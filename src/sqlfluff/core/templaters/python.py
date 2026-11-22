@@ -246,15 +246,18 @@ class PythonTemplater(RawTemplater):
             template variable containing "." into a dictionary lookup.
                 Example:  {foo.bar} => {sqlfluff[foo.bar]}
             """
+
+            def replace_dotted_field(match: re.Match[str]) -> str:
+                """Rewrite a real dotted field, leaving escaped braces alone."""
+                if match.group(1):
+                    return match.expand(r"{sqlfluff[\1]\2\3}")
+                return match.group(0)
+
             # Hack to allow template variables with dot notation (e.g. foo.bar).
             # Consume escaped brace pairs first so their contents stay literal.
             raw_str_with_dot_notation_hack = re.sub(
-                r"{{|}}|{([^{}:!]*\.[^{}:!]*)(![ars])?(:[^\s{}]*)?}",
-                lambda match: (
-                    match.expand(r"{sqlfluff[\1]\2\3}")
-                    if match.group(1)
-                    else match.group(0)
-                ),
+                r"{{|}}|{([^{}:!]*\.[^{}:!]*)(![ars])?(:\S*)?}",
+                replace_dotted_field,
                 raw_str,
             )
             templater_logger.debug(
