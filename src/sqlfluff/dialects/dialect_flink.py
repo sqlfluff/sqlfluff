@@ -1267,18 +1267,12 @@ class CreateMaterializedTableStatementSegment(BaseSegment):
             optional=True,
         ),
         Sequence("COMMENT", Ref("QuotedLiteralSegment"), optional=True),
-        AnySetOf(
-            Ref("DistributionDefinitionSegment"),
-            Ref("PartitionDefinitionSegment"),
-            optional=True,
-        ),
+        Ref("DistributionDefinitionSegment", optional=True),
+        Ref("PartitionDefinitionSegment", optional=True),
         Ref("CreateTableConnectorOptionsSegment", optional=True),
-        AnySetOf(
-            Ref("FlinkStartModeClauseGrammar"),
-            Ref("FlinkFreshnessClauseGrammar"),
-            Ref("FlinkRefreshModeClauseGrammar"),
-            optional=True,
-        ),
+        Ref("FlinkStartModeClauseGrammar", optional=True),
+        Ref("FlinkFreshnessClauseGrammar", optional=True),
+        Ref("FlinkRefreshModeClauseGrammar", optional=True),
         "AS",
         OptionallyBracketed(Ref("SelectableGrammar")),
     )
