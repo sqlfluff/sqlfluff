@@ -60,6 +60,14 @@ class Rule_CV02(BaseRule):
         if parent and parent.is_type("function_name") and len(parent.segments) != 1:
             return None
 
+        # Only a call can be the builtin. Elsewhere, like in
+        # `CREATE FUNCTION ifnull(...)` or `DROP FUNCTION nvl(...)`, the name is a
+        # user defined function, and replacing it would name another function.
+        if len(context.parent_stack) < 2 or not context.parent_stack[-2].is_type(
+            "function"
+        ):
+            return None
+
         # Create fix to replace ``IFNULL`` or ``NVL`` with ``COALESCE``.
         fix = LintFix.replace(
             context.segment,

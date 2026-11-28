@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: f28ace35c2cfbac99f101aab3bbf466d8837ee7f52e7d7dd19b7d792fb9f8726
+_hash: c80673d4625632c767b8b3f38102d997e22987668e9de0e79184fccabadc0ed7
 file:
 - statement:
     drop_aggregate_statement:
@@ -75,9 +75,11 @@ file:
     - comma: ','
     - function_name:
         quoted_identifier: '"MyAvg"'
-    - bracketed:
-        start_bracket: (
-        word: integer
-        end_bracket: )
-    - word: CASCADE
+    - function_parameter_list:
+        bracketed:
+          start_bracket: (
+          data_type:
+            keyword: integer
+          end_bracket: )
+    - keyword: CASCADE
 - statement_terminator: ;

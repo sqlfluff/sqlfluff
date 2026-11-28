@@ -1684,8 +1684,9 @@ class DropAggregateStatementSegment(BaseSegment):
                 Ref("FunctionNameSegment"),
                 OneOf(
                     Ref("FunctionParameterListGrammar"),
-                    # TODO: Is this too permissive?
-                    Anything(),
+                    # Other argument lists, like `(*)` or one with ORDER BY. In
+                    # brackets, so the drop behaviour after it isn't swallowed.
+                    Bracketed(Anything()),
                     Ref("StarSegment"),
                 ),
             ),
