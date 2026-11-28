@@ -673,6 +673,24 @@ postgres_dialect.add(
     DollarNumericLiteralSegment=TypedParser(
         "dollar_numeric_literal", LiteralSegment, type="dollar_numeric_literal"
     ),
+    # The target in SET STATISTICS: a signed integer, or DEFAULT (Postgres 17).
+    # gram.y set_statistics_value, used by ALTER TABLE, ALTER INDEX,
+    # ALTER MATERIALIZED VIEW, ALTER FOREIGN TABLE and ALTER STATISTICS.
+    # https://www.postgresql.org/docs/17/sql-altertable.html
+    StatisticsTargetGrammar=OneOf(
+        Sequence(
+            Ref("SignedSegmentGrammar", optional=True),
+            Ref("IntegerLiteralSegment"),
+        ),
+        "DEFAULT",
+    ),
+    # A decimal integer literal, as ICONST in scan.l: digits with optional `_`
+    # separators. Fractions and exponents (`0.5`, `1e2`) are not integers.
+    IntegerLiteralSegment=RegexParser(
+        r"[0-9]+(?:_[0-9]+)*",
+        LiteralSegment,
+        type="numeric_literal",
+    ),
     ForeignDataWrapperGrammar=Sequence("FOREIGN", "DATA", "WRAPPER"),
     # The options of the OPTIONS clause: `name 'value' [, ...]`. The name can be
     # any word, even a reserved keyword like `null`, or a quoted identifier, which
@@ -850,6 +868,18 @@ postgres_dialect.add(
 
 postgres_dialect.replace(
     LikeGrammar=OneOf("LIKE", "ILIKE", Sequence("SIMILAR", "TO")),
+    # PostgreSQL 16 role membership options, e.g.
+    # `WITH ADMIN OPTION, INHERIT FALSE, SET TRUE`. OPTION is a synonym for TRUE.
+    # https://www.postgresql.org/docs/16/sql-grant.html
+    GrantRoleOptionsGrammar=Sequence(
+        "WITH",
+        Delimited(
+            Sequence(
+                OneOf("ADMIN", "INHERIT", "SET"),
+                OneOf("OPTION", Ref("BooleanLiteralGrammar")),
+            )
+        ),
+    ),
     ArithmeticBinaryOperatorGrammar=ansi_dialect.get_grammar(
         "ArithmeticBinaryOperatorGrammar"
     ).copy(insert=[Ref("HashOperatorSegment")]),
@@ -936,7 +966,12 @@ postgres_dialect.replace(
         ),
     ),
     ParameterNameSegment=RegexParser(
-        r'[A-Z_][A-Z0-9_$]*|"[^"]*"', CodeSegment, type="parameter"
+        # Like an identifier: Unicode letters, `""` in quotes, or `U&"..."`, which
+        # goes first, as the name pattern would only match its `U`.
+        r'U&"([^"]|"")*"(\s*UESCAPE\s*\'[^\']\')?'
+        r'|[\p{L}_][\p{L}\p{N}_$]*|"([^"]|"")*"',
+        CodeSegment,
+        type="parameter",
     ),
     FunctionNameIdentifierSegment=OneOf(
         RegexParser(
@@ -1681,11 +1716,12 @@ class DropAggregateStatementSegment(BaseSegment):
         Ref("IfExistsGrammar", optional=True),
         Delimited(
             Sequence(
-                Ref("ObjectReferenceSegment"),
+                Ref("FunctionNameSegment"),
                 OneOf(
                     Ref("FunctionParameterListGrammar"),
-                    # TODO: Is this too permissive?
-                    Anything(),
+                    # Other argument lists, like `(*)` or one with ORDER BY. In
+                    # brackets, so the drop behaviour after it isn't swallowed.
+                    Bracketed(Anything()),
                     Ref("StarSegment"),
                 ),
             ),
@@ -1705,7 +1741,7 @@ class CreateAggregateStatementSegment(BaseSegment):
         "CREATE",
         Ref("OrReplaceGrammar", optional=True),
         "AGGREGATE",
-        Ref("ObjectReferenceSegment"),
+        Ref("FunctionNameSegment"),
         Bracketed(
             # TODO: Is this too permissive?
             Anything(),
@@ -1724,7 +1760,7 @@ class AlterAggregateStatementSegment(BaseSegment):
     match_grammar: Matchable = Sequence(
         "ALTER",
         "AGGREGATE",
-        Ref("ObjectReferenceSegment"),
+        Ref("FunctionNameSegment"),
         Bracketed(
             OneOf(
                 Ref("FunctionParameterListGrammar"),
@@ -1818,7 +1854,9 @@ class CreateFunctionStatementSegment(ansi.CreateFunctionStatementSegment):
                             OneOf(
                                 Ref("DatatypeSegment"),
                                 Sequence(
-                                    Ref("ColumnReferenceSegment"),
+                                    # A column of RETURNS TABLE is an output
+                                    # parameter, like `OUT x int`.
+                                    Ref("ParameterNameSegment"),
                                     OneOf(
                                         Ref("DatatypeSegment"),
                                         Ref("ColumnTypeReferenceSegment"),
@@ -1855,7 +1893,7 @@ class DropFunctionStatementSegment(BaseSegment):
         Ref("IfExistsGrammar", optional=True),
         Delimited(
             Sequence(
-                Ref("ObjectReferenceSegment"),
+                Ref("FunctionNameSegment"),
                 Ref("FunctionParameterListGrammar", optional=True),
             )
         ),
@@ -3493,7 +3531,7 @@ class AlterTableActionSegment(BaseSegment):
                     "IDENTITY",
                     Ref("IfExistsGrammar", optional=True),
                 ),
-                Sequence("SET", "STATISTICS", Ref("NumericLiteralSegment")),
+                Sequence("SET", "STATISTICS", Ref("StatisticsTargetGrammar")),
                 Sequence("SET", Ref("RelationOptionsSegment")),
                 # Documentation says you can only provide keys in RESET options, but the
                 # actual grammar lets you pass in values too.
@@ -3707,7 +3745,7 @@ class AlterExtensionStatementSegment(BaseSegment):
                     ),
                     Sequence(
                         "AGGREGATE",
-                        Ref("ObjectReferenceSegment"),
+                        Ref("FunctionNameSegment"),
                         Bracketed(
                             Sequence(
                                 # TODO: Is this too permissive?
@@ -4048,7 +4086,7 @@ class AlterMaterializedViewActionSegment(BaseSegment):
             Ref.keyword("COLUMN", optional=True),
             Ref("ColumnReferenceSegment"),
             OneOf(
-                Sequence("SET", "STATISTICS", Ref("NumericLiteralSegment")),
+                Sequence("SET", "STATISTICS", Ref("StatisticsTargetGrammar")),
                 Sequence(
                     "SET",
                     Bracketed(
@@ -5453,7 +5491,7 @@ class CommentOnStatementSegment(BaseSegment):
                         "PROCEDURE",
                         "ROUTINE",
                     ),
-                    Ref("ObjectReferenceSegment"),
+                    Ref("FunctionNameSegment"),
                     Bracketed(
                         Sequence(
                             # TODO: Is this too permissive?
@@ -5550,7 +5588,7 @@ class AlterIndexStatementSegment(BaseSegment):
                         Ref("NumericLiteralSegment"),
                         "SET",
                         "STATISTICS",
-                        Ref("NumericLiteralSegment"),
+                        Ref("StatisticsTargetGrammar"),
                     ),
                 ),
             ),
@@ -5880,7 +5918,7 @@ class AlterStatisticsStatementSegment(BaseSegment):
                     ),
                     Sequence(
                         "STATISTICS",
-                        Ref("NumericLiteralSegment"),
+                        Ref("StatisticsTargetGrammar"),
                     ),
                 ),
             ),
