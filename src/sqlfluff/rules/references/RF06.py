@@ -306,13 +306,17 @@ class Rule_RF06(BaseRule):
             name.upper() for name in context.dialect.sets("bare_functions")
         }:
             return None
-        # Unquoted as a type name, a keyword that can't be one is the SQL syntax for
-        # a built-in type, which can be a different type: in PostgreSQL, `"char"`
-        # is a one-byte type, but `char` is `character(1)`. After a schema, as in
-        # `pg_catalog."char"`, it's an ordinary name, so the quotes can go there.
+        # Some keywords, like `time` in PostgreSQL, can't be the name of a type or
+        # a function, or of a `RETURNS TABLE` column, which is a function
+        # parameter. Unquoted there, such a keyword is the SQL syntax for something
+        # built in, or PostgreSQL can't parse it: `"char"` is a one-byte type, but
+        # `char` is `character(1)`; `"coalesce"(x)` calls a function, but
+        # `coalesce(x)` is the COALESCE expression; and PostgreSQL can't parse
+        # `CREATE FUNCTION f() RETURNS TABLE (time timestamp)`. After a schema, as
+        # in `pg_catalog."char"`, it's an ordinary name, so the quotes can go there.
         if identifier_contents.upper() in context.dialect.sets(
             "cannot_be_type_keywords"
-        ) and self._is_bare_type_name(context):
+        ) and self._is_bare_type_or_function_name(context):
             return None
 
         return LintResult(
@@ -345,10 +349,21 @@ class Rule_RF06(BaseRule):
         )
 
     @staticmethod
-    def _is_bare_type_name(context: RuleContext) -> bool:
-        """Whether the segment is the name in a data type, without a schema."""
+    def _is_bare_type_or_function_name(context: RuleContext) -> bool:
+        """Whether the segment names a type, a function or a RETURNS TABLE column.
+
+        Not when it's after a schema.
+        """
         parent = context.parent_stack[-1]
-        if not parent.is_type("data_type"):
+        if parent.is_type("column_reference"):
+            # A column of `RETURNS TABLE (...)`, which is bracketed straight
+            # inside the `CREATE FUNCTION` statement.
+            return (
+                len(context.parent_stack) >= 3
+                and context.parent_stack[-2].is_type("bracketed")
+                and context.parent_stack[-3].is_type("create_function_statement")
+            )
+        if not parent.is_type("data_type", "function_name"):
             return False
         position = next(
             i for i, seg in enumerate(parent.segments) if seg is context.segment

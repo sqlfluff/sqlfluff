@@ -126,6 +126,58 @@ test_fail_postgres_keyword_column_name_unquoted:
     core:
       dialect: postgres
 
+test_pass_postgres_keyword_function_names_remain_quoted:
+  # Unquoted, these keywords can't name a function, so PostgreSQL can't parse
+  # `CREATE FUNCTION position()` or `CALL time()`.
+  pass_str: |
+    CREATE FUNCTION "position"(flags text) RETURNS int
+    LANGUAGE sql AS $$ SELECT 1 $$;
+
+    SELECT "position"(flags) FROM events;
+
+    CALL "time"();
+  configs:
+    core:
+      dialect: postgres
+
+test_pass_postgres_keyword_returns_table_column_remains_quoted:
+  # A `RETURNS TABLE` column is a function parameter, so unquoted, PostgreSQL
+  # can't parse `RETURNS TABLE (time timestamp)`.
+  pass_str: |
+    CREATE FUNCTION recent_events() RETURNS TABLE (id int, "time" timestamp)
+    LANGUAGE sql AS $$ SELECT id, created_at FROM events $$
+  configs:
+    core:
+      dialect: postgres
+
+test_fail_postgres_returns_table_column_unquoted:
+  # A `RETURNS TABLE` column that isn't one of these keywords is unquoted.
+  fail_str: |
+    CREATE FUNCTION recent_events() RETURNS TABLE ("id" int, "time" timestamp)
+    LANGUAGE sql AS $$ SELECT id, created_at FROM events $$
+  fix_str: |
+    CREATE FUNCTION recent_events() RETURNS TABLE (id int, "time" timestamp)
+    LANGUAGE sql AS $$ SELECT id, created_at FROM events $$
+  configs:
+    core:
+      dialect: postgres
+
+test_fail_postgres_qualified_keyword_function_name_unquoted:
+  # After a schema, the function name is an ordinary name.
+  fail_str: SELECT util."time"(created_at) FROM events
+  fix_str: SELECT util.time(created_at) FROM events
+  configs:
+    core:
+      dialect: postgres
+
+test_fail_postgres_keyword_alias_unquoted:
+  # As an alias, `time` is an ordinary name.
+  fail_str: SELECT created_at AS "time" FROM events
+  fix_str: SELECT created_at AS time FROM events
+  configs:
+    core:
+      dialect: postgres
+
 test_pass_reference_tsql:
   # Tests the TSQL bracket quotes.
   # TSQL casefolds UPPERCASE.
