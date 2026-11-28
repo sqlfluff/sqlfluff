@@ -155,6 +155,15 @@ class RsLexer:
     def _lex(
         self, lex_input: Union[str, "TemplatedFile"]
     ) -> Tuple[List[RsToken], List[Any]]: ...
+    @staticmethod
+    def tokens_to_segments(
+        tokens: Any,
+        py_template: "TemplatedFile",
+        segment_type_entries: dict[str, tuple[Any, int]],
+        default_raw_cls: Any,
+        pos_marker_cls: Any,
+        obj_new: Any,
+    ) -> tuple[Any, ...]: ...
 
 class RsMatchResult:
     """Result of a Rust parser match operation."""

@@ -741,3 +741,169 @@ def test__parser__pyrs_lexer_slices_have_no_step():
     marker = segments[0].pos_marker
     assert marker.source_slice == slice(0, 6)
     assert marker.templated_slice == slice(0, 6)
+
+
+def _assert_pos_marker_identical(got, exp, tf):
+    """Compare all PositionMarker fields (PositionMarker.__eq__ checks working_loc only)."""
+    assert got.source_slice == exp.source_slice
+    assert got.templated_slice == exp.templated_slice
+    assert got.source_slice.step is None
+    assert got.templated_slice.step is None
+    assert got.templated_file is tf
+    assert got.working_loc == exp.working_loc
+
+
+@pytest.mark.skipif(not HAS_RUST_LEXER, reason="Rust lexer not available")
+@pytest.mark.parametrize(
+    "dialect,sql",
+    [
+        ("ansi", "SELECT \"MyCol\", 'a''b', 1 -- note\nFROM t"),
+        ("ansi", "SELECT 'café', 'ß', \"Straße\" FROM t"),
+        ("snowflake", "SELECT col_a, 'x''y' FROM my_tbl"),
+        ("bigquery", "SELECT @param, @@project_id FROM `my_tbl`"),
+    ],
+)
+def test__parser__pyrs_lexer_batch_matches_from_rstoken(dialect, sql):
+    """Batch Rust materialization matches per-token from_rstoken output."""
+    from sqlfluff.core.parser.lexer import segment_types
+    from sqlfluff.core.parser.segments import MetaSegment, RawSegment
+
+    config = FluffConfig(overrides={"dialect": dialect})
+    lexer = PyRsLexer(config=config)
+    tf = TemplatedFile.from_string(sql)
+    tokens, _ = lexer._lex(tf)
+
+    batched = PyRsLexer._tokens_to_segments(tokens, tf)
+    expected = tuple(
+        segment_types.get(tok.type, RawSegment).from_rstoken(tok, tf) for tok in tokens
+    )
+    assert len(batched) == len(expected)
+    for got, exp in zip(batched, expected):
+        assert type(got) is type(exp)
+        assert got.raw == exp.raw
+        assert got.raw_upper == exp.raw_upper
+        assert got._raw_value == exp._raw_value
+        assert got.segments == exp.segments
+        assert got.instance_types == exp.instance_types
+        assert got.trim_start == exp.trim_start
+        assert got.trim_chars == exp.trim_chars
+        assert got.quoted_value == exp.quoted_value
+        assert got.escape_replacements == exp.escape_replacements
+        assert got.casefold == exp.casefold
+        if not isinstance(got, MetaSegment):
+            assert got.uuid == exp.uuid
+        _assert_pos_marker_identical(got.pos_marker, exp.pos_marker, tf)
+        assert got.source_fixes == exp.source_fixes
+        assert getattr(got, "is_template", None) == getattr(exp, "is_template", None)
+        assert getattr(got, "block_uuid", None) == getattr(exp, "block_uuid", None)
+        assert getattr(got, "source_str", None) == getattr(exp, "source_str", None)
+        assert getattr(got, "block_type", None) == getattr(exp, "block_type", None)
+        assert got._rstoken is exp._rstoken
+
+    # PyRsLexer.lex(tf) reuses the caller's TemplatedFile directly.
+    lexed, errors = lexer.lex(tf)
+    assert not errors
+    assert all(seg.pos_marker.templated_file is tf for seg in lexed)
+
+
+@pytest.mark.skipif(not HAS_RUST_LEXER, reason="Rust lexer not available")
+def test__parser__pyrs_lexer_batch_templated_placeholders():
+    """Batch Rust materialization preserves TemplateSegment and block_uuid."""
+    from sqlfluff.core.parser.lexer import segment_types
+    from sqlfluff.core.parser.segments import RawSegment
+    from sqlfluff.core.templaters import JinjaTemplater
+
+    config = FluffConfig(overrides={"dialect": "ansi", "templater": "jinja"})
+    tf, _ = JinjaTemplater().process(
+        in_str="SELECT {% if true %}{{ col }}{% endif %} FROM t",
+        fname="test.sql",
+        config=config,
+        formatter=None,
+    )
+    lexer = PyRsLexer(config=config)
+    tokens, _ = lexer._lex(tf)
+    batched = PyRsLexer._tokens_to_segments(tokens, tf)
+    expected = tuple(
+        segment_types.get(tok.type, RawSegment).from_rstoken(tok, tf) for tok in tokens
+    )
+    assert len(batched) == len(expected)
+    for got, exp in zip(batched, expected):
+        assert type(got) is type(exp)
+        _assert_pos_marker_identical(got.pos_marker, exp.pos_marker, tf)
+        assert getattr(got, "block_uuid", None) == getattr(exp, "block_uuid", None)
+        assert getattr(got, "source_str", None) == getattr(exp, "source_str", None)
+        assert getattr(got, "block_type", None) == getattr(exp, "block_type", None)
+        assert got._rstoken is exp._rstoken
+
+
+@pytest.mark.skipif(not HAS_RUST_LEXER, reason="Rust lexer not available")
+def test__parser__pyrs_lexer_custom_subclass_and_mutating_fallback(monkeypatch):
+    """Custom segment classes dispatch via from_rstoken without PyToken borrow conflicts."""
+    from sqlfluff.core.parser import lexer as lexer_mod
+    from sqlfluff.core.parser.segments import (
+        MetaSegment,
+        RawSegment,
+        TemplateSegment,
+    )
+
+    class CustomNewRaw(RawSegment):
+        type = "custom_new_raw"
+
+        def __new__(cls, *args, **kwargs):
+            return super().__new__(cls)
+
+    class CustomSetAttrRaw(RawSegment):
+        type = "custom_setattr_raw"
+
+        def __setattr__(self, key, value):
+            super().__setattr__(key, value)
+
+    class CustomRawProp(RawSegment):
+        type = "custom_raw_prop"
+
+        @property
+        def raw(self) -> str:
+            return self._raw.upper()
+
+    class CustomNormMeta(MetaSegment):
+        type = "custom_norm_meta"
+
+        def normalize(self, value=None):
+            return "CUSTOM_NORM"
+
+    class CustomRawTemplate(TemplateSegment):
+        type = "custom_raw_tpl"
+
+        @property
+        def raw(self) -> str:
+            return "CUSTOM_TPL_RAW"
+
+    class MutatingWord(RawSegment):
+        type = "word"
+
+        @classmethod
+        def from_rstoken(cls, token, tf):
+            # Exercises mutable borrow on PyToken inside fallback callback.
+            token.pos_marker = token.pos_marker
+            seg = super().from_rstoken(token, tf)
+            seg.__dict__["custom_marker"] = True
+            return seg
+
+    assert lexer_mod._classify_lex_segment(CustomNewRaw) == lexer_mod._LEX_KIND_CUSTOM
+    assert (
+        lexer_mod._classify_lex_segment(CustomSetAttrRaw) == lexer_mod._LEX_KIND_CUSTOM
+    )
+    assert lexer_mod._classify_lex_segment(CustomRawProp) == lexer_mod._LEX_KIND_CUSTOM
+    assert lexer_mod._classify_lex_segment(CustomNormMeta) == lexer_mod._LEX_KIND_CUSTOM
+    assert (
+        lexer_mod._classify_lex_segment(CustomRawTemplate) == lexer_mod._LEX_KIND_CUSTOM
+    )
+    assert lexer_mod._classify_lex_segment(MutatingWord) == lexer_mod._LEX_KIND_CUSTOM
+
+    monkeypatch.setitem(lexer_mod.segment_types, "word", MutatingWord)
+    config = FluffConfig(overrides={"dialect": "ansi"})
+    tf = TemplatedFile.from_string("SELECT 1")
+    tokens, _ = PyRsLexer(config=config)._lex(tf)
+    segs = PyRsLexer._tokens_to_segments(tokens, tf)
+    assert isinstance(segs[0], MutatingWord)
+    assert segs[0].__dict__.get("custom_marker") is True
