@@ -1,0 +1,112 @@
+rule: ST13
+
+# This rule is opt-in because some projects intentionally use this pattern.
+configs:
+  rules:
+    structure.outer_join_where:
+      force_enable: true
+
+test_fail_simple_comparison:
+  fail_str: |
+    SELECT u.id
+    FROM users AS u
+    LEFT JOIN orders AS o ON u.id = o.user_id
+    WHERE o.status = 'paid'
+  violations:
+    - start_line_no: 4
+      start_line_pos: 7
+      code: ST13
+      description: Avoid filtering unmatched rows from a left outer join in 'WHERE'.
+      name: structure.outer_join_where
+      warning: false
+      fixes: []
+      start_file_pos: 76
+      end_line_no: 4
+      end_line_pos: 15
+      end_file_pos: 84
+
+test_fail_is_not_null:
+  fail_str: |
+    SELECT u.id
+    FROM users AS u
+    LEFT JOIN orders AS o ON u.id = o.user_id
+    WHERE o.id IS NOT NULL
+  violations:
+    - start_line_no: 4
+      start_line_pos: 7
+      code: ST13
+      description: Avoid filtering unmatched rows from a left outer join in 'WHERE'.
+      name: structure.outer_join_where
+      warning: false
+      fixes: []
+      start_file_pos: 76
+      end_line_no: 4
+      end_line_pos: 11
+      end_file_pos: 80
+
+test_fail_parenthesized_and_predicate:
+  fail_str: |
+    SELECT u.id
+    FROM users AS u
+    LEFT JOIN orders AS o ON u.id = o.user_id
+    WHERE (o.status IN ('paid', 'shipped')) AND u.active = 1
+  violations:
+    - start_line_no: 4
+      start_line_pos: 8
+      code: ST13
+      description: Avoid filtering unmatched rows from a left outer join in 'WHERE'.
+      name: structure.outer_join_where
+      warning: false
+      fixes: []
+      start_file_pos: 77
+      end_line_no: 4
+      end_line_pos: 16
+      end_file_pos: 85
+
+test_pass_anti_join:
+  pass_str: |
+    SELECT u.id
+    FROM users AS u
+    LEFT JOIN orders AS o ON u.id = o.user_id
+    WHERE o.id IS NULL
+
+test_pass_null_preserving_or:
+  pass_str: |
+    SELECT u.id
+    FROM users AS u
+    LEFT JOIN orders AS o ON u.id = o.user_id
+    WHERE o.id IS NULL OR o.status = 'paid'
+
+test_pass_excluded_join_and_reference_types:
+  pass_str: |
+    SELECT u.id
+    FROM users AS u
+    INNER JOIN orders AS o ON u.id = o.user_id
+    WHERE o.status = 'paid';
+
+    SELECT u.id
+    FROM users AS u
+    RIGHT JOIN orders AS o ON u.id = o.user_id
+    WHERE o.status = 'paid';
+
+    SELECT u.id
+    FROM users AS u
+    LEFT JOIN orders AS o ON u.id = o.user_id
+    WHERE status = 'paid';
+
+    SELECT u.id
+    FROM users AS u
+    LEFT JOIN orders AS o ON u.id = o.user_id
+    WHERE LOWER(o.status) = 'paid'
+
+test_pass_disabled_by_default:
+  # Same anti-pattern as test_fail_simple_comparison, without opting in.
+  pass_str: |
+    SELECT u.id
+    FROM users AS u
+    LEFT JOIN orders AS o ON u.id = o.user_id
+    WHERE o.status = 'paid'
+  configs:
+    rules:
+      structure.outer_join_where:
+        force_enable: false
