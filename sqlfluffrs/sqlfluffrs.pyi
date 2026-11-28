@@ -177,6 +177,25 @@ class RsMatchResult:
         leading: List[RsToken],
         trailing: List[RsToken],
     ) -> "RsTree": ...
+    def apply_to_python(
+        self,
+        segments: Tuple[Any, ...],
+        tokens: List[RsToken],
+        py_template: Optional[Any],
+        pos_marker_cls: Any,
+        obj_new: Any,
+        class_cache: dict[str, Any],
+        resolve_class: Any,
+        indent_cls: Any,
+        implicit_indent_cls: Any,
+        dedent_cls: Any,
+        point_pos_fn: Any,
+        sql_parse_error_cls: Any,
+        str_upper: Any,
+        str_lower: Any,
+        max_parse_nodes: int = 0,
+        current_parse_nodes: int = 0,
+    ) -> Tuple[Tuple[Any, ...], int]: ...
 
 class RsHandle:
     """A lightweight cursor into an :class:`RsTree` arena node.

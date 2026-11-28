@@ -26,6 +26,8 @@ pub(crate) mod types;
 pub(crate) mod arena_py;
 #[cfg(feature = "python")]
 pub mod python;
+#[cfg(feature = "python")]
+mod python_apply;
 
 // Re-export public types
 pub use core::{intern_indent_config, Parser};
