@@ -245,16 +245,14 @@ def test_several_dialects(capsys):
 def test_default_run_names_the_rule(capsys, no_known_failures):
     """Without `--rules`, the rules with a fix are tried one at a time.
 
-    RF06 removes the quotes from "time" in a RETURNS TABLE column, which
-    PostgreSQL can't parse: the known failure, unlisted here.
+    ST05 moves a subquery into a CTE, which changes the tree: a known failure,
+    unlisted here.
     """
     pytest.importorskip("pglast")
-    code, out, _ = _run(
-        capsys, "--dialect", "postgres", "--filter", "create_function.sql"
-    )
+    code, out, _ = _run(capsys, "--dialect", "postgres", "--filter", "subquery.sql")
     assert code == 1
     assert "Flagged fixes that aren't listed: 1." in out
-    assert "The postgres parser can't parse the fixed statement. Rules: RF06." in out
+    assert "The fix changes the syntax tree. Rules: ST05." in out
 
 
 def test_fixing_raises(capsys, monkeypatch, no_known_failures):
