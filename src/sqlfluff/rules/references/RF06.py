@@ -5,13 +5,23 @@ from typing import TYPE_CHECKING, Optional, cast
 
 import regex
 
-from sqlfluff.core.parser import CodeSegment, IdentifierSegment, PyLexer
+from sqlfluff.core.parser import (
+    BaseSegment,
+    CodeSegment,
+    IdentifierSegment,
+    PyLexer,
+    WhitespaceSegment,
+)
 from sqlfluff.core.rules import BaseRule, LintFix, LintResult, RuleContext
 from sqlfluff.core.rules.crawlers import SegmentSeekerCrawler
 from sqlfluff.utils.functional import FunctionalContext, sp
 
 if TYPE_CHECKING:  # pragma: no cover
     from sqlfluff.core.parser.parsers import RegexParser
+
+
+# A character that can be part of a word, like a name, keyword or number.
+_WORD_CHARACTER = regex.compile(r"[\p{L}\p{N}_$]")
 
 
 class Rule_RF06(BaseRule):
@@ -323,16 +333,36 @@ class Rule_RF06(BaseRule):
             fixes=[
                 LintFix.replace(
                     context.segment,
-                    [
+                    self._kept_apart(
                         NakedIdentifierSegment(
                             raw=identifier_contents,
                             **naked_identifier_parser.segment_kwargs(),
-                        )
-                    ],
+                        ),
+                        context,
+                    ),
                 )
             ],
             description=f"Unnecessary quoted identifier {context.segment.raw}.",
         )
+
+    @staticmethod
+    def _kept_apart(identifier: BaseSegment, context: RuleContext) -> list[BaseSegment]:
+        """The unquoted identifier, with a space where it would touch a word.
+
+        The quotes keep a name apart from a word right next to it, so without
+        them, `"t"ON` would be the one word `tON`.
+        """
+        segments = [identifier]
+        pos_marker = context.segment.pos_marker
+        if not pos_marker:  # pragma: no cover
+            return segments
+        sql = pos_marker.templated_file.templated_str
+        start, stop = pos_marker.templated_slice.start, pos_marker.templated_slice.stop
+        if start > 0 and _WORD_CHARACTER.fullmatch(sql[start - 1]):
+            segments.insert(0, WhitespaceSegment())
+        if stop < len(sql) and _WORD_CHARACTER.fullmatch(sql[stop]):
+            segments.append(WhitespaceSegment())
+        return segments
 
     @staticmethod
     def _lexes_as_number(raw: str, context: RuleContext) -> bool:
