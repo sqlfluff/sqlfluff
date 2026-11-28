@@ -307,13 +307,12 @@ class Rule_RF06(BaseRule):
         }:
             return None
         # Some keywords, like `time` in PostgreSQL, can't be the name of a type or
-        # a function, or of a `RETURNS TABLE` column, which is a function
-        # parameter. Unquoted there, such a keyword is the SQL syntax for something
-        # built in, or PostgreSQL can't parse it: `"char"` is a one-byte type, but
-        # `char` is `character(1)`; `"coalesce"(x)` calls a function, but
+        # a function. Unquoted there, such a keyword is the SQL syntax for
+        # something built in, or PostgreSQL can't parse it: `"char"` is a one-byte
+        # type, but `char` is `character(1)`; `"coalesce"(x)` calls a function, but
         # `coalesce(x)` is the COALESCE expression; and PostgreSQL can't parse
-        # `CREATE FUNCTION f() RETURNS TABLE (time timestamp)`. After a schema, as
-        # in `pg_catalog."char"`, it's an ordinary name, so the quotes can go there.
+        # `CREATE FUNCTION time()`. After a schema, as in `pg_catalog."char"`, it's
+        # an ordinary name, so the quotes can go there.
         if identifier_contents.upper() in context.dialect.sets(
             "cannot_be_type_keywords"
         ) and self._is_bare_type_or_function_name(context):
@@ -350,19 +349,8 @@ class Rule_RF06(BaseRule):
 
     @staticmethod
     def _is_bare_type_or_function_name(context: RuleContext) -> bool:
-        """Whether the segment names a type, a function or a RETURNS TABLE column.
-
-        Not when it's after a schema.
-        """
+        """Whether the segment is the name of a type or function, without a schema."""
         parent = context.parent_stack[-1]
-        if parent.is_type("column_reference"):
-            # A column of `RETURNS TABLE (...)`, which is bracketed straight
-            # inside the `CREATE FUNCTION` statement.
-            return (
-                len(context.parent_stack) >= 3
-                and context.parent_stack[-2].is_type("bracketed")
-                and context.parent_stack[-3].is_type("create_function_statement")
-            )
         if not parent.is_type("data_type", "function_name"):
             return False
         position = next(

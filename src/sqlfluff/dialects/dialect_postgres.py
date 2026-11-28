@@ -1818,7 +1818,9 @@ class CreateFunctionStatementSegment(ansi.CreateFunctionStatementSegment):
                             OneOf(
                                 Ref("DatatypeSegment"),
                                 Sequence(
-                                    Ref("ColumnReferenceSegment"),
+                                    # A column of RETURNS TABLE is an output
+                                    # parameter, like `OUT x int`.
+                                    Ref("ParameterNameSegment"),
                                     OneOf(
                                         Ref("DatatypeSegment"),
                                         Ref("ColumnTypeReferenceSegment"),
