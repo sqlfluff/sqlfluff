@@ -1,5 +1,7 @@
 """Test the RawSegment class."""
 
+import pytest
+
 from sqlfluff.core.parser.segments.base import PathStep
 from sqlfluff.core.parser.segments.raw import RawSegment
 
@@ -41,3 +43,62 @@ def test__parser__raw_class_types_merge_cache():
     expected = frozenset(("custom_a", "custom_b")) | seg_a._class_types
     assert seg_a.class_types == expected
     assert seg_a.class_types is seg_b.class_types
+
+
+def test__parser__raw_from_result_segments():
+    """RawSegment.from_result_segments handles fast path and custom subclasses."""
+    base = RawSegment(
+        raw='"foo""bar"',
+        quoted_value=(r'^"(.*)"$', 1),
+        escape_replacements=[(r'""', '"')],
+    )
+    assert base.raw_normalized() == 'foo"bar'
+
+    # Inherited quoted_value/escape_replacements reuses precomputed _raw_value.
+    retyped = RawSegment.from_result_segments((base,), {"type": "quoted_identifier"})
+    assert retyped.instance_types == ("quoted_identifier",)
+    assert retyped.raw_normalized() == 'foo"bar'
+
+    # Overridden quoted_value re-normalizes.
+    overridden = RawSegment.from_result_segments(
+        (base,), {"quoted_value": None, "escape_replacements": None}
+    )
+    assert overridden.raw_normalized() == '"foo""bar"'
+
+    # Custom __init__ subclass falls back to cls(...) via _get_raw_segment_kwargs.
+    class CustomRawSegment(RawSegment):
+        def __init__(self, *args, custom_flag=False, **kwargs):
+            self.custom_flag = custom_flag
+            super().__init__(*args, **kwargs)
+
+    custom = CustomRawSegment.from_result_segments((base,), {"custom_flag": True})
+    assert custom.custom_flag is True
+    assert custom.raw_normalized() == 'foo"bar'
+
+    # KeywordSegment uses the fast path for valid kwargs, rejects unsupported
+    # kwargs, and subclasses overriding __init__ fall back to their own __init__.
+    from sqlfluff.core.parser.segments import KeywordSegment
+
+    kw = KeywordSegment.from_result_segments((base,), {"casefold": str.upper})
+    assert isinstance(kw, KeywordSegment)
+    assert kw.raw_normalized() == 'FOO"BAR'
+    with pytest.raises(TypeError):
+        KeywordSegment.from_result_segments((base,), {"type": "bad_kwarg"})
+
+    class CustomKeywordSegment(KeywordSegment):
+        def __init__(self, *args, **kwargs):
+            self.custom_attr = "was_set"
+            super().__init__(*args, **kwargs)
+
+    ck = CustomKeywordSegment.from_result_segments((base,), {})
+    assert ck.custom_attr == "was_set"
+
+    # Subclass overriding normalize() is invoked in both __init__ and from_result_segments.
+    class CustomNormRaw(RawSegment):
+        def normalize(self, value=None):
+            return (value or self.raw).strip("!")
+
+    norm_seg = CustomNormRaw(raw="!hello!")
+    assert norm_seg.raw_normalized() == "hello"
+    norm_retyped = CustomNormRaw.from_result_segments((RawSegment(raw="!world!"),), {})
+    assert norm_retyped.raw_normalized() == "world"
