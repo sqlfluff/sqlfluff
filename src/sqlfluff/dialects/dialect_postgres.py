@@ -966,7 +966,12 @@ postgres_dialect.replace(
         ),
     ),
     ParameterNameSegment=RegexParser(
-        r'[A-Z_][A-Z0-9_$]*|"[^"]*"', CodeSegment, type="parameter"
+        # Like an identifier: Unicode letters, `""` in quotes, or `U&"..."`, which
+        # goes first, as the name pattern would only match its `U`.
+        r'U&"([^"]|"")*"(\s*UESCAPE\s*\'[^\']\')?'
+        r'|[\p{L}_][\p{L}\p{N}_$]*|"([^"]|"")*"',
+        CodeSegment,
+        type="parameter",
     ),
     FunctionNameIdentifierSegment=OneOf(
         RegexParser(
@@ -1849,7 +1854,9 @@ class CreateFunctionStatementSegment(ansi.CreateFunctionStatementSegment):
                             OneOf(
                                 Ref("DatatypeSegment"),
                                 Sequence(
-                                    Ref("ColumnReferenceSegment"),
+                                    # A column of RETURNS TABLE is an output
+                                    # parameter, like `OUT x int`.
+                                    Ref("ParameterNameSegment"),
                                     OneOf(
                                         Ref("DatatypeSegment"),
                                         Ref("ColumnTypeReferenceSegment"),
