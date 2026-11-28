@@ -1711,11 +1711,12 @@ class DropAggregateStatementSegment(BaseSegment):
         Ref("IfExistsGrammar", optional=True),
         Delimited(
             Sequence(
-                Ref("ObjectReferenceSegment"),
+                Ref("FunctionNameSegment"),
                 OneOf(
                     Ref("FunctionParameterListGrammar"),
-                    # TODO: Is this too permissive?
-                    Anything(),
+                    # Other argument lists, like `(*)` or one with ORDER BY. In
+                    # brackets, so the drop behaviour after it isn't swallowed.
+                    Bracketed(Anything()),
                     Ref("StarSegment"),
                 ),
             ),
@@ -1735,7 +1736,7 @@ class CreateAggregateStatementSegment(BaseSegment):
         "CREATE",
         Ref("OrReplaceGrammar", optional=True),
         "AGGREGATE",
-        Ref("ObjectReferenceSegment"),
+        Ref("FunctionNameSegment"),
         Bracketed(
             # TODO: Is this too permissive?
             Anything(),
@@ -1754,7 +1755,7 @@ class AlterAggregateStatementSegment(BaseSegment):
     match_grammar: Matchable = Sequence(
         "ALTER",
         "AGGREGATE",
-        Ref("ObjectReferenceSegment"),
+        Ref("FunctionNameSegment"),
         Bracketed(
             OneOf(
                 Ref("FunctionParameterListGrammar"),
@@ -1885,7 +1886,7 @@ class DropFunctionStatementSegment(BaseSegment):
         Ref("IfExistsGrammar", optional=True),
         Delimited(
             Sequence(
-                Ref("ObjectReferenceSegment"),
+                Ref("FunctionNameSegment"),
                 Ref("FunctionParameterListGrammar", optional=True),
             )
         ),
@@ -3737,7 +3738,7 @@ class AlterExtensionStatementSegment(BaseSegment):
                     ),
                     Sequence(
                         "AGGREGATE",
-                        Ref("ObjectReferenceSegment"),
+                        Ref("FunctionNameSegment"),
                         Bracketed(
                             Sequence(
                                 # TODO: Is this too permissive?
@@ -5483,7 +5484,7 @@ class CommentOnStatementSegment(BaseSegment):
                         "PROCEDURE",
                         "ROUTINE",
                     ),
-                    Ref("ObjectReferenceSegment"),
+                    Ref("FunctionNameSegment"),
                     Bracketed(
                         Sequence(
                             # TODO: Is this too permissive?
