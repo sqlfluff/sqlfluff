@@ -132,12 +132,16 @@ class Rule_ST13(BaseRule):
 
     def _condition_is_null_rejecting(self, segments: Iterable[BaseSegment]) -> bool:
         """Return whether a simple condition uses a null-rejecting operator."""
-        raw = " ".join(segment.raw_upper for segment in segments)
-        compact = "".join(
+        condition_segments = list(self._walk(segments))
+        tokens = [
             segment.raw_upper
-            for segment in segments
+            for segment in condition_segments
             if not segment.is_type("whitespace", "newline")
-        )
+        ]
+        raw = " ".join(tokens)
+        compact = "".join(tokens)
+        if "ISDISTINCTFROM" in compact or "ISNOTDISTINCTFROM" in compact:
+            return False
         if "ISNOTNULL" in compact:
             return True
         if any(
@@ -152,7 +156,9 @@ class Rule_ST13(BaseRule):
             )
         ):
             return True
-        return any(segment.is_type("comparison_operator") for segment in segments)
+        return any(
+            segment.is_type("comparison_operator") for segment in condition_segments
+        )
 
     def _eval(self, context: RuleContext) -> Optional[list[LintResult]]:
         """Detect left-joined table filters that discard unmatched rows."""
@@ -175,7 +181,11 @@ class Rule_ST13(BaseRule):
             return None
 
         results = []
-        for expression in where_clause.get_children("expression"):
+        expressions = list(where_clause.get_children("expression"))
+        if not expressions:
+            for bracketed in where_clause.get_children("bracketed"):
+                expressions.extend(bracketed.get_children("expression"))
+        for expression in expressions:
             for condition in self._split_and_conditions(expression):
                 reference = self._find_joined_reference(
                     condition, joined_tables, context.dialect.name

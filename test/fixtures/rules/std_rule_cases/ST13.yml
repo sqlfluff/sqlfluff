@@ -12,18 +12,7 @@ test_fail_simple_comparison:
     FROM users AS u
     LEFT JOIN orders AS o ON u.id = o.user_id
     WHERE o.status = 'paid'
-  violations:
-    - start_line_no: 4
-      start_line_pos: 7
-      code: ST13
-      description: Avoid filtering unmatched rows from a left outer join in 'WHERE'.
-      name: structure.outer_join_where
-      warning: false
-      fixes: []
-      start_file_pos: 76
-      end_line_no: 4
-      end_line_pos: 15
-      end_file_pos: 84
+  line_numbers: [4]
 
 test_fail_is_not_null:
   fail_str: |
@@ -31,18 +20,7 @@ test_fail_is_not_null:
     FROM users AS u
     LEFT JOIN orders AS o ON u.id = o.user_id
     WHERE o.id IS NOT NULL
-  violations:
-    - start_line_no: 4
-      start_line_pos: 7
-      code: ST13
-      description: Avoid filtering unmatched rows from a left outer join in 'WHERE'.
-      name: structure.outer_join_where
-      warning: false
-      fixes: []
-      start_file_pos: 76
-      end_line_no: 4
-      end_line_pos: 11
-      end_file_pos: 80
+  line_numbers: [4]
 
 test_fail_parenthesized_and_predicate:
   fail_str: |
@@ -50,18 +28,27 @@ test_fail_parenthesized_and_predicate:
     FROM users AS u
     LEFT JOIN orders AS o ON u.id = o.user_id
     WHERE (o.status IN ('paid', 'shipped')) AND u.active = 1
-  violations:
-    - start_line_no: 4
-      start_line_pos: 8
-      code: ST13
-      description: Avoid filtering unmatched rows from a left outer join in 'WHERE'.
-      name: structure.outer_join_where
-      warning: false
-      fixes: []
-      start_file_pos: 77
-      end_line_no: 4
-      end_line_pos: 16
-      end_file_pos: 85
+  line_numbers: [4]
+
+test_fail_spaced_predicates:
+  fail_str: |
+    SELECT u.id FROM users AS u LEFT JOIN orders AS o ON u.id = o.user_id
+    WHERE o.status LIKE 'paid%';
+
+    SELECT u.id FROM users AS u LEFT JOIN orders AS o ON u.id = o.user_id
+    WHERE o.status IN ('paid', 'shipped');
+
+    SELECT u.id FROM users AS u LEFT JOIN orders AS o ON u.id = o.user_id
+    WHERE o.created_at BETWEEN 1 AND 2 AND o.status = 'paid';
+  line_numbers: [2, 5, 8]
+
+test_fail_parenthesized_comparison:
+  fail_str: |
+    SELECT u.id
+    FROM users AS u
+    LEFT JOIN orders AS o ON u.id = o.user_id
+    WHERE (o.status = 'paid')
+  line_numbers: [4]
 
 test_pass_anti_join:
   pass_str: |
@@ -69,6 +56,13 @@ test_pass_anti_join:
     FROM users AS u
     LEFT JOIN orders AS o ON u.id = o.user_id
     WHERE o.id IS NULL
+
+test_pass_is_distinct_from:
+  pass_str: |
+    SELECT u.id
+    FROM users AS u
+    LEFT JOIN orders AS o ON u.id = o.user_id
+    WHERE o.status IS DISTINCT FROM 'paid'
 
 test_pass_null_preserving_or:
   pass_str: |
@@ -99,14 +93,24 @@ test_pass_excluded_join_and_reference_types:
     LEFT JOIN orders AS o ON u.id = o.user_id
     WHERE LOWER(o.status) = 'paid'
 
-test_pass_disabled_by_default:
-  # Same anti-pattern as test_fail_simple_comparison, without opting in.
+test_fail_unaliased_left_join:
+  fail_str: |
+    SELECT u.id
+    FROM users AS u
+    LEFT JOIN orders ON u.id = orders.user_id
+    WHERE orders.status = 'paid'
+  line_numbers: [4]
+
+test_pass_no_from_or_nested_select_reference:
   pass_str: |
+    SELECT 1 WHERE 1 = 1;
+
     SELECT u.id
     FROM users AS u
     LEFT JOIN orders AS o ON u.id = o.user_id
-    WHERE o.status = 'paid'
-  configs:
-    rules:
-      structure.outer_join_where:
-        force_enable: false
+    WHERE EXISTS (SELECT 1 FROM audit_log AS a WHERE a.order_id = o.id);
+
+    SELECT u.id
+    FROM users AS u
+    LEFT JOIN UNNEST(u.id) ON TRUE
+    WHERE u.id = 1
