@@ -349,10 +349,19 @@ class Rule_RF06(BaseRule):
 
     @staticmethod
     def _is_bare_type_or_function_name(context: RuleContext) -> bool:
-        """Whether the segment is the name of a type or function, without a schema."""
+        """Whether the segment is a function name alone, or starts a type name.
+
+        Those are where PostgreSQL can't take one of the `cannot_be_type_keywords`.
+        """
         parent = context.parent_stack[-1]
-        if not parent.is_type("data_type", "function_name"):
+        if parent.is_type("function_name"):
+            # With a schema, any part can be one of these keywords, as in
+            # `time.util(x)` or `util.time(x)`.
+            return not any(seg.is_type("dot") for seg in parent.segments)
+        if not parent.is_type("data_type"):
             return False
+        # In a type name, only the first part can't be one: `"time".my_type` keeps
+        # its quotes, but `pg_catalog."char"` doesn't need them.
         position = next(
             i for i, seg in enumerate(parent.segments) if seg is context.segment
         )

@@ -159,6 +159,22 @@ test_fail_postgres_qualified_keyword_function_name_unquoted:
     core:
       dialect: postgres
 
+test_fail_postgres_keyword_function_schema_unquoted:
+  # As the schema of a function, `time` is an ordinary name.
+  fail_str: SELECT "time".util(created_at) FROM events
+  fix_str: SELECT time.util(created_at) FROM events
+  configs:
+    core:
+      dialect: postgres
+
+test_pass_postgres_keyword_type_schema_remains_quoted:
+  # The first part of a type name can't be one of these keywords, so PostgreSQL
+  # can't parse `time.my_type`.
+  pass_str: CREATE TABLE events (flag "time".my_type)
+  configs:
+    core:
+      dialect: postgres
+
 test_fail_postgres_keyword_alias_unquoted:
   # As an alias, `time` is an ordinary name.
   fail_str: SELECT created_at AS "time" FROM events

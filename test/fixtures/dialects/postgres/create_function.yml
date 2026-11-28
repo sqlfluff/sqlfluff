@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: 111b581e9a19a72b4ac8ad67cae9ed71591015d9ece3b12ae24a581bd10dcb97
+_hash: d336a57086af1b036998d9e1aae31737e664b91f79c6ae05fd4a46aee6e88884
 file:
 - statement:
     create_function_statement:
@@ -1687,4 +1687,48 @@ file:
                     end_bracket: )
       - statement_terminator: ;
       - keyword: END
+- statement_terminator: ;
+- statement:
+    create_function_statement:
+    - keyword: CREATE
+    - keyword: FUNCTION
+    - function_name:
+        naked_identifier: größen
+    - function_parameter_list:
+        bracketed:
+        - start_bracket: (
+        - parameter: größe
+        - data_type:
+            keyword: int
+        - comma: ','
+        - parameter: '"Pre""fix"'
+        - data_type:
+            keyword: text
+        - comma: ','
+        - parameter: U&"d\0061t"
+        - data_type:
+            keyword: int
+        - end_bracket: )
+    - keyword: RETURNS
+    - keyword: TABLE
+    - bracketed:
+      - start_bracket: (
+      - parameter: größe
+      - data_type:
+          keyword: int
+      - comma: ','
+      - parameter: '"Pre""fix"'
+      - data_type:
+          keyword: text
+      - comma: ','
+      - parameter: U&"d\0061t"
+      - data_type:
+          keyword: int
+      - end_bracket: )
+    - function_definition:
+        language_clause:
+          keyword: LANGUAGE
+          naked_identifier: sql
+        keyword: AS
+        quoted_literal: "$$ SELECT 1, 'a', 2 $$"
 - statement_terminator: ;
