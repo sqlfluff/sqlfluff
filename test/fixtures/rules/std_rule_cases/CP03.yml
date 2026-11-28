@@ -143,3 +143,18 @@ test_pass_clickhouse_case_sensitive_functions_lower_policy:
     rules:
       capitalisation.functions:
         extended_capitalisation_policy: lower
+
+test_fail_postgres_function_name_in_drop:
+  # The name in DROP FUNCTION and DROP AGGREGATE is a function name, as in
+  # DROP PROCEDURE.
+  fail_str: |
+    SELECT my_avg(x) FROM t;
+    DROP FUNCTION My_Avg(integer);
+    DROP AGGREGATE MY_AVG(integer);
+  fix_str: |
+    SELECT my_avg(x) FROM t;
+    DROP FUNCTION my_avg(integer);
+    DROP AGGREGATE my_avg(integer);
+  configs:
+    core:
+      dialect: postgres
