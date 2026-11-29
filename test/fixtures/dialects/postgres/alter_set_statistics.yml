@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: 28a5f27232a7ef40339908e7b47f80255852bf3d59d5cc7377978f81c6eabb5b
+_hash: 3498616c1b02ee83f7d3d4bbd950414dd4136a8fc508d9197232b89cd59ad36b
 file:
 - statement:
     alter_table_statement:
@@ -218,4 +218,48 @@ file:
     - keyword: STATISTICS
     - sign_indicator: '-'
     - numeric_literal: '1'
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - alter_table_action_segment:
+      - keyword: ALTER
+      - keyword: COLUMN
+      - column_reference:
+          naked_identifier: c
+      - keyword: SET
+      - keyword: STATISTICS
+      - numeric_literal: '0x64'
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - alter_table_action_segment:
+      - keyword: ALTER
+      - keyword: COLUMN
+      - column_reference:
+          naked_identifier: c
+      - keyword: SET
+      - keyword: STATISTICS
+      - sign_indicator: '-'
+      - numeric_literal: 0o17
+- statement_terminator: ;
+- statement:
+    alter_index_statement:
+    - keyword: ALTER
+    - keyword: INDEX
+    - index_reference:
+        naked_identifier: i
+    - keyword: ALTER
+    - keyword: COLUMN
+    - numeric_literal: '1'
+    - keyword: SET
+    - keyword: STATISTICS
+    - numeric_literal: '0b1_0'
 - statement_terminator: ;
