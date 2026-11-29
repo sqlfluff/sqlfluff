@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: c4a79c61d2e03abde6d56c9b815672f73acc507d1bba2c6a50f9969d67fbdacc
+_hash: 06441e39304927d770e574dbc7ac391c6d6de4757390d0a1c7a90f2c531ca879
 file:
 - statement:
     alter_extension_statement:
@@ -124,5 +124,37 @@ file:
         comma: ','
         data_type:
           keyword: integer
+        end_bracket: )
+- statement_terminator: ;
+- statement:
+    alter_extension_statement:
+    - keyword: ALTER
+    - keyword: EXTENSION
+    - extension_reference:
+        naked_identifier: hstore
+    - keyword: ADD
+    - keyword: AGGREGATE
+    - function_name:
+        naked_identifier: util
+        dot: .
+        function_name_identifier: my_agg
+    - bracketed:
+        start_bracket: (
+        word: integer
+        end_bracket: )
+- statement_terminator: ;
+- statement:
+    alter_extension_statement:
+    - keyword: ALTER
+    - keyword: EXTENSION
+    - extension_reference:
+        naked_identifier: hstore
+    - keyword: DROP
+    - keyword: AGGREGATE
+    - function_name:
+        quoted_identifier: '"MyAgg"'
+    - bracketed:
+        start_bracket: (
+        star: '*'
         end_bracket: )
 - statement_terminator: ;

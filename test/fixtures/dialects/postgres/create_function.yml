@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: 3b35c4689f558f3c294eac49369e2e430ee58f45f02138b84d07665fcbefff6e
+_hash: da1428305bad035ff7668a3104c3fdf209af204ec2fd1292be60657c41b736df
 file:
 - statement:
     create_function_statement:
@@ -394,13 +394,11 @@ file:
     - keyword: TABLE
     - bracketed:
       - start_bracket: (
-      - column_reference:
-          naked_identifier: f1
+      - parameter: f1
       - data_type:
           keyword: int
       - comma: ','
-      - column_reference:
-          naked_identifier: f2
+      - parameter: f2
       - data_type:
           keyword: text
       - end_bracket: )
@@ -427,13 +425,11 @@ file:
     - keyword: TABLE
     - bracketed:
       - start_bracket: (
-      - column_reference:
-          quoted_identifier: '"f1"'
+      - parameter: '"f1"'
       - data_type:
           keyword: int
       - comma: ','
-      - column_reference:
-          quoted_identifier: '"f2"'
+      - parameter: '"f2"'
       - data_type:
           keyword: text
       - end_bracket: )
@@ -820,8 +816,7 @@ file:
     - keyword: table
     - bracketed:
         start_bracket: (
-        column_reference:
-          naked_identifier: num
+        parameter: num
         data_type:
           keyword: integer
         end_bracket: )
@@ -1412,8 +1407,7 @@ file:
     - keyword: TABLE
     - bracketed:
         start_bracket: (
-        column_reference:
-          quoted_identifier: '"time"'
+        parameter: '"time"'
         data_type:
           datetime_type_identifier:
           - keyword: timestamp
@@ -1598,8 +1592,7 @@ file:
     - keyword: TABLE
     - bracketed:
         start_bracket: (
-        column_reference:
-          naked_identifier: pp
+        parameter: pp
         column_type_reference:
           column_reference:
           - naked_identifier: time_table
@@ -1694,4 +1687,48 @@ file:
                     end_bracket: )
       - statement_terminator: ;
       - keyword: END
+- statement_terminator: ;
+- statement:
+    create_function_statement:
+    - keyword: CREATE
+    - keyword: FUNCTION
+    - function_name:
+        naked_identifier: größen
+    - function_parameter_list:
+        bracketed:
+        - start_bracket: (
+        - parameter: größe
+        - data_type:
+            keyword: int
+        - comma: ','
+        - parameter: '"Pre""fix"'
+        - data_type:
+            keyword: text
+        - comma: ','
+        - parameter: U&"d\0061t"
+        - data_type:
+            keyword: int
+        - end_bracket: )
+    - keyword: RETURNS
+    - keyword: TABLE
+    - bracketed:
+      - start_bracket: (
+      - parameter: größe
+      - data_type:
+          keyword: int
+      - comma: ','
+      - parameter: '"Pre""fix"'
+      - data_type:
+          keyword: text
+      - comma: ','
+      - parameter: U&"d\0061t"
+      - data_type:
+          keyword: int
+      - end_bracket: )
+    - function_definition:
+        language_clause:
+          keyword: LANGUAGE
+          naked_identifier: sql
+        keyword: AS
+        quoted_literal: "$$ SELECT 1, 'a', 2 $$"
 - statement_terminator: ;
