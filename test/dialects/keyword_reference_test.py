@@ -2931,9 +2931,7 @@ def _unused_unimplemented_message(dialect: Dialect, words: list[str]) -> str:
     name = dialect.name
     return "\n".join(
         [
-            f"Unimplemented in {name}, and no grammar {name} reaches uses "
-            "them: grammar that needed them is overridden, or was never "
-            "inherited. This is where a word the server lacks should end up.",
+            f"Unimplemented in {name}, and no grammar {name} reaches uses them.",
             *_words_by_origin(dialect, words, "unimplemented_keywords"),
         ]
     )
@@ -2961,9 +2959,7 @@ def _future_only_message(name: str, words: list[str]) -> str:
             f"These words are only future reserved in {name}. The vendor "
             "plans to reserve them, but they have no present status, so they "
             "aren't keywords now: grammar can't use them (a reference to one "
-            "doesn't resolve), and lint rules see them only as future reserved. "
-            f"Give one a present status, usually unreserved, if {name}'s grammar "
-            "needs it.",
+            "doesn't resolve), and lint rules see them only as future reserved.",
             "- the words:",
             *_word_rows(words),
         ]
