@@ -337,6 +337,28 @@ def _lineage(dialect: Dialect) -> tuple[Dialect, list[Dialect]]:
     return start, cached.ancestors
 
 
+def _present_keywords(dialect: Dialect) -> set[str]:
+    """Every word with a present status: reserved, unreserved or unimplemented."""
+    words: set[str] = set()
+    for label in ("reserved_keywords", "unreserved_keywords", "unimplemented_keywords"):
+        words |= dialect.sets(label)
+    return words
+
+
+def _undeclared_present_keywords(dialect: Dialect) -> set[str]:
+    """The dialect's present-status words its own declare_keyword_sets() didn't list.
+
+    These are the statuses it inherited without deciding them. This is the one
+    place the audit reads _declared_present_keywords. A dialect with no parent
+    inherits nothing, so it has none; one with a parent that never made the
+    call declared nothing, so all of its words are undeclared.
+    """
+    if dialect.inherits_from is None:
+        return set()
+    declared = dialect._declared_present_keywords or frozenset()
+    return _present_keywords(dialect) - declared
+
+
 # One walk per dialect object: the checks each need it, and a walk takes
 # hundreds of milliseconds. Keyed weakly, so a dialect built for one test is
 # forgotten with it. The walk follows the library, which doesn't change after
@@ -1780,6 +1802,53 @@ def _declare(dialect: Dialect, mode: str = "add", **lists: list[str]) -> None:
         future_reserved_mode="replace",
         unspecified_parent_keywords="unreserved",
     )
+
+
+def test_undeclared_keywords_are_the_inherited_ones_not_listed() -> None:
+    """Test the undeclared set through a parent, a child and a grandchild.
+
+    The child lists two words, so they're declared there; everything it
+    inherited from the parent is undeclared, whoever decided it upstream. The
+    grandchild lists nothing, so all its words are undeclared.
+    """
+    parent = load_raw_dialect("ansi").copy_as("zzundeclaredparent")
+    _declare(parent, unreserved=["ZZPARENTWORD"], unimplemented=["ZZPARENTOFF"])
+    child = parent.copy_as("zzundeclaredchild")
+    _declare(child, reserved=["ZZCHILDRES"], unimplemented=["ZZCHILDOFF"])
+    grandchild = child.copy_as("zzundeclaredgrandchild")
+    _declare(grandchild)
+    child_undeclared = _undeclared_present_keywords(child.expand())
+    grandchild_expanded = grandchild.expand()
+
+    assert not {"ZZCHILDRES", "ZZCHILDOFF"} & child_undeclared
+    assert {"ZZPARENTWORD", "ZZPARENTOFF", "SELECT"} <= child_undeclared
+    assert child_undeclared == _present_keywords(child) - {"ZZCHILDRES", "ZZCHILDOFF"}
+    assert _undeclared_present_keywords(grandchild_expanded) == _present_keywords(
+        grandchild_expanded
+    )
+
+
+def test_a_dialect_with_no_parent_has_no_undeclared_keywords() -> None:
+    """Test that ansi, which never calls declare_keyword_sets(), owns its words."""
+    assert _undeclared_present_keywords(dialect_selector("ansi")) == set()
+
+
+def test_a_dialect_with_a_parent_but_no_call_declared_nothing() -> None:
+    """Test that a child that never calls has every word undeclared."""
+    child = load_raw_dialect("ansi").copy_as("zznocall").expand()
+
+    assert _undeclared_present_keywords(child) == _present_keywords(child)
+
+
+@pytest.mark.parametrize("dialect_name", ALL_DIALECTS)
+def test_undeclared_keywords_are_present_and_not_declared(dialect_name: str) -> None:
+    """Test the undeclared set on every real dialect against its definition."""
+    dialect = _report_dialect(dialect_name)
+    undeclared = _undeclared_present_keywords(dialect)
+    declared = dialect._declared_present_keywords or frozenset()
+
+    assert undeclared <= _present_keywords(dialect)
+    assert not undeclared & declared
 
 
 class _ClassWordModifierSegment(BaseSegment):

@@ -377,6 +377,60 @@ def test_error_docs_survive_expand_but_not_inheritance() -> None:
     assert child.copy_as("zz_grandchild").keyword_reference_error_docs is None
 
 
+def test_declared_present_keywords_are_the_calls_present_lists() -> None:
+    """Test that the call records the words it gives a present status.
+
+    Future reserved isn't a present status, so a word only listed there is
+    recorded apart. Inherited words the call doesn't list aren't recorded.
+    """
+    child = _child()
+    _declare(
+        child,
+        reserved=("ZZNEWRES",),
+        unreserved=("ZZNEWUNRES",),
+        unimplemented=("ZZOFF",),
+        future_reserved=("ZZLATER",),
+    )
+
+    assert child._declared_present_keywords == {"ZZNEWRES", "ZZNEWUNRES", "ZZOFF"}
+    assert child._declared_future_keywords == {"ZZLATER"}
+
+
+def test_declared_present_keywords_survive_expand_but_not_inheritance() -> None:
+    """Test that the record belongs to one dialect.
+
+    A child's call records the child's words; copying the parent's record
+    would make the child look as if it had declared them.
+    """
+    child = _child()
+    _declare(child, unreserved=("ZZNEW",), future_reserved=("ZZLATER",))
+    grandchild = child.copy_as("zz_grandchild")
+
+    assert child.expand()._declared_present_keywords == {"ZZNEW"}
+    assert child.expand()._declared_future_keywords == {"ZZLATER"}
+    assert grandchild._declared_present_keywords is None
+    assert grandchild._declared_future_keywords is None
+
+
+def test_a_dialect_without_a_call_has_no_declared_keywords() -> None:
+    """Test that a dialect with no parent, which never calls, records nothing."""
+    assert load_raw_dialect("ansi")._declared_present_keywords is None
+    assert load_raw_dialect("ansi")._declared_future_keywords is None
+
+
+def test_a_dialect_declares_its_keywords_once() -> None:
+    """Test that a second call is refused.
+
+    It would take the first call's results as inherited, and the record would
+    lose the first call's words.
+    """
+    child = _child()
+    _declare(child, unreserved=("ZZNEW",))
+
+    with pytest.raises(ValueError, match="already called"):
+        _declare(child, unreserved=("ZZOTHER",))
+
+
 @pytest.mark.parametrize("name", ["ansi", "mysql", "mariadb", "tsql"])
 def test_expand_keeps_the_dialects_identity(name: str) -> None:
     """Test that an expanded dialect is the same dialect, parent included.

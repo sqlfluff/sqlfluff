@@ -67,6 +67,17 @@ class Dialect:
         # dialect. Printed as is in the keyword audit's report on this
         # dialect (test/dialects/keyword_reference_test.py). Not inherited.
         self.keyword_reference_error_docs = keyword_reference_error_docs
+        # The words this dialect's declare_keyword_sets() call gives a present
+        # status: its reserved, unreserved and unimplemented lists. Only the
+        # keyword audit reads it, to tell the statuses this dialect decided
+        # from the ones it inherited. None until the call; a dialect with no
+        # parent never makes one, and all its words are its own. Not inherited.
+        self._declared_present_keywords: Optional[frozenset[str]] = None
+        # The words the call lists as future reserved, also only for the
+        # audit. A future listing can change a present status: in add mode,
+        # an inherited reserved word listed here becomes unreserved, and the
+        # audit uses this to say why. None until the call. Not inherited.
+        self._declared_future_keywords: Optional[frozenset[str]] = None
 
     def __repr__(self) -> str:  # pragma: no cover
         return f"<Dialect: {self.name}>"
@@ -99,6 +110,8 @@ class Dialect:
             keyword_reference_error_docs=self.keyword_reference_error_docs,
         )
         expanded_copy.inherits_from = self.inherits_from
+        expanded_copy._declared_present_keywords = self._declared_present_keywords
+        expanded_copy._declared_future_keywords = self._declared_future_keywords
         # Expand any callable elements of the dialect.
         for key in expanded_copy._library:
             seg_gen = expanded_copy._library[key]
@@ -300,7 +313,16 @@ class Dialect:
         address other sets, as they don't tend to cause bad refs on inheritance
         as grammar does not look for a single member and fail as they would
         with one of the above addressed keyword sets.
+
+        A dialect makes one call. A second one is refused: it would take the
+        first call's results as inherited, and the record of what this dialect
+        declared would lose the first call's words.
         """
+        if self._declared_present_keywords is not None:
+            raise ValueError(
+                f"declare_keyword_sets() was already called for {self.name}. "
+                "Give a dialect all its keyword statuses in one call."
+            )
         for argument, mode in (
             ("reserved_mode", reserved_mode),
             ("future_reserved_mode", future_reserved_mode),
@@ -405,6 +427,10 @@ class Dialect:
             keyword_set = self.sets(label)
             keyword_set.clear()
             keyword_set.update(new_sets[label])
+        self._declared_present_keywords = frozenset(
+            listed_reserved | listed_unreserved | listed_unimplemented
+        )
+        self._declared_future_keywords = frozenset(listed_future)
 
     def copy_as(
         self,
