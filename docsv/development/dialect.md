@@ -354,7 +354,8 @@ python test/dialects/keyword_reference_test.py tsql
 It shows what the checks find in each named dialect and in every dialect that
 inherits from it, and ends in PASS or FAIL. `--level notice` adds inherited
 grammar each dialect's unimplemented words switch off; `--level info` adds the
-keywords no grammar uses, and words that are only future reserved. `--no-children` leaves out the sections for the dialects
+keywords no grammar uses, inherited keywords grammar uses that the dialect
+didn't declare, and words that are only future reserved. `--no-children` leaves out the sections for the dialects
 that inherit from the named ones; they are still audited, and still count
 toward PASS or FAIL. Passing means nothing crashes and no check fails, not
 that a dialect's keyword lists match its database.

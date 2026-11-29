@@ -143,7 +143,8 @@ crashes and no check fails, not that the keyword lists are right. It shows
 what these checks find in each dialect: errors and warnings are the failures
 pytest would show. As notices, it also lists
 inherited grammar that unimplemented words switch off; as info, the keywords no
-grammar uses and words that are only future reserved. --level error,
+grammar uses, inherited keywords grammar uses that the dialect didn't declare,
+and words that are only future reserved. --level error,
 warning, notice or info sets how much is shown. Name dialects as arguments to
 report on just those and the dialects that inherit from them, as the parser's
 "not found in the ... dialect" errors suggest. The verdict then counts those
@@ -2512,6 +2513,58 @@ def _details_by_origin(
     return lines
 
 
+def _undeclared_used_keywords(dialect: Dialect) -> dict[str, list[str]]:
+    """Reserved and unreserved words grammar uses that the dialect didn't declare.
+
+    Keyed by keyword set. Unimplemented ones aren't here: grammar that uses
+    one stops matching, and "Inherited grammar that stops matching" lists
+    those.
+    """
+    words = _undeclared_present_keywords(dialect) & _keywords_used(dialect)
+    found: dict[str, list[str]] = {}
+    for label in ("reserved_keywords", "unreserved_keywords"):
+        in_set = sorted(words & dialect.sets(label))
+        if in_set:
+            found[label] = in_set
+    return found
+
+
+def _undeclared_used_message(dialect: Dialect, found: dict[str, list[str]]) -> str:
+    """List inherited keywords grammar uses that the dialect didn't declare."""
+    name = dialect.name
+    lines = [
+        f"{name}'s grammar uses these keywords, but {name}'s "
+        "declare_keyword_sets() call doesn't list them: they are keywords here "
+        f"only because {dialect.inherits_from} has them. If {name}'s server has "
+        "a word, list it with its status. If it doesn't, list it as "
+        "unimplemented; step 4 of the guide at the top of "
+        "test/dialects/keyword_reference_test.py says what to do with the "
+        "grammar that then stops matching."
+    ]
+    for label, words in found.items():
+        lines.extend(_words_by_origin(dialect, words, label))
+    return "\n".join(lines)
+
+
+def _undeclared_tally(dialect: Dialect, info_shown: bool) -> Optional[str]:
+    """One line counting the inherited words the dialect didn't declare.
+
+    None for a dialect with no parent, which declares all its words.
+    """
+    undeclared = _undeclared_present_keywords(dialect)
+    if not undeclared:
+        return None
+    used = undeclared & _keywords_used(dialect)
+    line = (
+        f"{len(undeclared)} inherited keyword(s) not declared with a present "
+        "status here, "
+        f"{len(used)} of them used by grammar."
+    )
+    if not info_shown:
+        line += " --level info lists them."
+    return line
+
+
 def _unused_finding(name: str, dialect: Dialect) -> "Finding | None":
     """The dialect's unreserved keywords no grammar it can reach uses.
 
@@ -2960,6 +3013,17 @@ def _audit_findings(name: str, dialect: Dialect) -> list[Finding]:
                 _switched_off_message(dialect, switched_off),
             )
         )
+    undeclared_used = _undeclared_used_keywords(dialect)
+    if undeclared_used:
+        findings.append(
+            Finding(
+                "Inherited keywords grammar uses, not declared with a present "
+                "status here",
+                "info",
+                sum(len(words) for words in undeclared_used.values()),
+                _undeclared_used_message(dialect, undeclared_used),
+            )
+        )
     unused_unimplemented = _unused_unimplemented(dialect)
     if unused_unimplemented:
         findings.append(
@@ -3149,6 +3213,10 @@ def _audit_report_of(
         lines.append("")
         lines.append("")
         lines.extend(_heading(name, "="))
+        tally = _undeclared_tally(dialects[name], "info" in shown_levels)
+        if tally:
+            lines.append("")
+            lines.extend(_paragraph(tally, "  "))
         if not counts["error"] and not counts["warning"]:
             lines.append("")
             lines.append("  No errors or warnings.")
@@ -3502,6 +3570,63 @@ def test_status_origins_say_where_each_status_came_from() -> None:
         ),
     }
     assert ansi == {"SELECT": (0, "declared reserved here")}
+
+
+class _InheritedUseSegment(BaseSegment):
+    """Parent grammar that uses ZZPARENTUSED and ZZPARENTRES."""
+
+    type = "zz_inherited_use"
+    match_grammar = Sequence(Ref.keyword("ZZPARENTUSED"), Ref.keyword("ZZPARENTRES"))
+
+
+_InheritedUseSegment.__module__ = "sqlfluff.dialects.dialect_zzuseparent"
+
+
+def test_inherited_keywords_grammar_uses_are_listed_by_status() -> None:
+    """Test the info finding and the tally for undeclared words grammar uses.
+
+    zzusechild inherits ZZPARENTUSED (unreserved) and ZZPARENTRES (reserved)
+    and lists neither; it declares ZZPARENTUNUSED, so that one isn't listed. It
+    also inherits ansi's words through the parent, undeclared.
+    """
+    parent = _hooked(
+        load_raw_dialect("ansi").copy_as("zzuseparent"), _InheritedUseSegment
+    )
+    _declare(
+        parent, reserved=["ZZPARENTRES"], unreserved=["ZZPARENTUSED", "ZZPARENTUNUSED"]
+    )
+    child = parent.copy_as("zzusechild")
+    _declare(child, unreserved=["ZZPARENTUNUSED"])
+
+    with _registered(parent):
+        expanded = child.expand()
+        found = _undeclared_used_keywords(expanded)
+        report = _audit_report_of({"zzusechild": expanded}, level="info").text
+        hidden = _audit_report_of({"zzusechild": expanded}).text
+
+    assert "ZZPARENTUSED" in found["unreserved_keywords"]
+    assert "ZZPARENTUNUSED" not in found["unreserved_keywords"]
+    assert "ZZPARENTRES" in found["reserved_keywords"]
+    assert (
+        "-- Inherited keywords grammar uses, not declared with a present status "
+        "here (" in report
+    )
+    assert re.search(
+        r"\* \d+ reserved in zzuseparent, and not declared with a present status "
+        r"here:",
+        report,
+    )
+    assert re.search(
+        r"\* \d+ unreserved in zzuseparent, and not declared with a present "
+        r"status here:",
+        report,
+    )
+    assert re.search(
+        r"\d+ inherited keyword\(s\) not declared with a present status here, "
+        r"\d+ of them used by grammar\.",
+        _flat(report),
+    )
+    assert "used by grammar. --level info lists them." in _flat(hidden)
 
 
 def test_unused_findings_are_absent_when_everything_is_used() -> None:
