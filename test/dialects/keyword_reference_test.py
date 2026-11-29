@@ -566,6 +566,21 @@ def _segments_and_files(owners: set[Owner]) -> tuple[str, list[str]]:
     return names, modules
 
 
+def _grammar_location(dialect_name: str, owners: set[Owner]) -> str:
+    """The segments that use a word, and whose grammar they are.
+
+    Like "SelectSegment: ansi's own grammar", or "defined in ansi" when the
+    dialect inherited the segments.
+    """
+    segments, modules = _segments_and_files(owners)
+    if f"dialect_{dialect_name}" in modules:
+        where = f"{dialect_name}'s own grammar"
+    else:
+        defined = " and ".join(module.removeprefix("dialect_") for module in modules)
+        where = f"defined in {defined}"
+    return f"{segments}: {where}"
+
+
 def _dialect_knows(dialect_name: str, word: str) -> bool:
     """Whether a dialect gives the word a keyword status: reserved or unreserved."""
     try:
@@ -720,7 +735,6 @@ def _unmatchable_keywords_message(
 ) -> str:
     """Say which grammar keywords can never match, and what the lexer makes of them."""
     name = dialect.name
-    own_module = f"dialect_{name}"
     lines = [
         f"{name}'s grammar uses keywords that {name}'s lexer never makes into one "
         "token, so the grammar that needs them can never match. Nothing "
@@ -728,15 +742,9 @@ def _unmatchable_keywords_message(
         "them is unparsable."
     ]
     for word, (tokens, owners) in sorted(found.items()):
-        segments, modules = _segments_and_files(owners)
-        if own_module in modules:
-            where = f"{name}'s own grammar"
-        else:
-            where = "defined in " + " and ".join(
-                module.removeprefix("dialect_") for module in modules
-            )
         lines.append(
-            f"- {word!r} (in {segments}: {where}): the lexer makes "
+            f"- {word!r} ({_status_of(dialect, word)}, in "
+            f"{_grammar_location(name, owners)}): the lexer makes "
             f"{', '.join(tokens) or 'nothing'} of it."
         )
     lines.append(
@@ -761,7 +769,8 @@ def _missing_keywords_message(dialect: Dialect, keywords: dict[str, set[Owner]])
     known = dialect.sets("reserved_keywords") | dialect.sets("unreserved_keywords")
     future = dialect.sets("future_reserved_keywords")
     lines = [
-        f"{name}'s grammar uses keywords that have no status in {name}. {CRASH_EFFECT}"
+        f"{name}'s grammar uses keywords that have no present status in {name}. "
+        f"{CRASH_EFFECT}"
     ]
     dropped: dict[str, list[tuple[str, str]]] = {}
     singles: list[tuple[str, str, str]] = []
@@ -776,11 +785,6 @@ def _missing_keywords_message(dialect: Dialect, keywords: dict[str, set[Owner]])
         if listers:
             dropped.setdefault(" and ".join(listers), []).append((word, segments))
             continue
-        if own_module in modules:
-            where = f"{name}'s own grammar"
-        else:
-            defined = " and ".join(m.removeprefix("dialect_") for m in modules)
-            where = f"defined in {defined}"
         hint = _not_a_word(word)
         if not hint and word in future:
             hint = (
@@ -792,7 +796,7 @@ def _missing_keywords_message(dialect: Dialect, keywords: dict[str, set[Owner]])
             match = get_close_matches(word, known, n=1, cutoff=0.8)
             if match:
                 hint = f" Did you mean {match[0]}, which {name} has?"
-        singles.append((word, f"{segments}: {where}", hint))
+        singles.append((word, _grammar_location(name, owners), hint))
     for word, where, hint in singles:
         lines.append(f"- {word} (in {where}):{hint or ' no close keyword.'}")
     if singles:
@@ -890,31 +894,37 @@ def _overlaps(dialect: Dialect) -> dict[str, list[str]]:
     return overlaps
 
 
-def _overlap_behaviour(labels: list[str]) -> str:
-    """How a word with these overlapping statuses behaves, and what to drop.
+def _overlap_advice(labels: list[str]) -> str:
+    """Which of a word's clashing statuses to take out.
 
-    expand() lets unimplemented win in grammar, so such a word never
-    parses as a keyword; reserved also keeps it from being a bare name.
-    Which status goes depends on whether the database has the word.
+    Which one to keep depends on what the server does with the word. Each
+    clashing pair gets one sentence saying how to tell.
     """
     reserved = "reserved_keywords" in labels
+    unreserved = "unreserved_keywords" in labels
+    advice: list[str] = []
     if "unimplemented_keywords" in labels:
         keyword_lists = " and ".join(
             label
             for label in labels
             if label in ("reserved_keywords", "unreserved_keywords")
         )
-        advice = (
-            " If the database has the word, take it out of unimplemented_keywords; "
+        advice.append(
+            "If the database has the word, take it out of unimplemented_keywords; "
             f"if it doesn't, out of {keyword_lists}."
         )
-        if reserved:
-            return (
-                "It never parses as a keyword, and being reserved, it can't be "
-                "a bare name either." + advice
-            )
-        return "It never parses as a keyword." + advice
-    return "It behaves as reserved: a keyword that can't be a name."
+    elif reserved and unreserved:
+        advice.append(
+            "If the server never lets it be a name, take it out of "
+            "unreserved_keywords; if it does, out of reserved_keywords."
+        )
+    if reserved and "future_reserved_keywords" in labels:
+        advice.append(
+            "If the server reserves it now, take it out of "
+            "future_reserved_keywords; if the vendor only plans to, out of "
+            "reserved_keywords."
+        )
+    return " ".join(advice)
 
 
 def _overlaps_message(dialect: Dialect, overlaps: dict[str, list[str]]) -> str:
@@ -927,7 +937,7 @@ def _overlaps_message(dialect: Dialect, overlaps: dict[str, list[str]]) -> str:
         f"{_where_keywords_are_set(name)}"
     ]
     for word, labels in sorted(overlaps.items()):
-        lines.append(f"- {word}: {' and '.join(labels)}. {_overlap_behaviour(labels)}")
+        lines.append(f"- {word}: {' and '.join(labels)}. {_overlap_advice(labels)}")
     return "\n".join(lines) + _docs_line(dialect)
 
 
@@ -937,6 +947,22 @@ def _known_keywords(dialect: Dialect) -> set[str]:
     for label in KEYWORD_STATUS_SETS:
         known.update(dialect.sets(label))
     return known
+
+
+def _status_of(dialect: Dialect, word: str) -> str:
+    """The word's statuses in the dialect, for a finding's per-word details.
+
+    Usually one, like "reserved". A word in two sets gets both, joined by
+    "and"; a word in none is "no status".
+    """
+    statuses = [
+        label.removesuffix("_keywords").replace("_", " ")
+        for label in KEYWORD_STATUS_SETS
+        if word in dialect.sets(label)
+    ]
+    if not statuses:
+        return "no status"
+    return " and ".join(statuses)
 
 
 def _non_word_keywords(dialect: Dialect) -> dict[str, list[str]]:
@@ -1055,7 +1081,8 @@ def _misnamed_keyword_parsers_message(
     for word, (matches, module) in sorted(found.items()):
         segment_name = word.capitalize() + "KeywordSegment"
         lines.append(
-            f"- {word}: {segment_name} matches {matches}, defined in "
+            f"- {word} ({_status_of(dialect, word)}): {segment_name} matches "
+            f"{matches}, defined in "
             f"{_dialect_file(module)}"
         )
     return "\n".join(lines) + _docs_line(dialect)
@@ -1121,7 +1148,8 @@ def _keywords_without_a_parser_message(
     for word, (kind, module) in sorted(found.items()):
         segment_name = word.capitalize() + "KeywordSegment"
         lines.append(
-            f"- {word}: {segment_name} is a {kind}, defined in {_dialect_file(module)}"
+            f"- {word} ({_status_of(dialect, word)}): {segment_name} is a {kind}, "
+            f"defined in {_dialect_file(module)}"
         )
     return "\n".join(lines) + _docs_line(dialect)
 
@@ -1232,7 +1260,9 @@ def _unimplemented_with_own_segment(dialect: Dialect) -> dict[str, str]:
     return found
 
 
-def _keyword_names_taken_by_classes(dialect: Dialect) -> dict[str, tuple[str, str]]:
+def _keyword_names_taken_by_classes(
+    dialect: Dialect,
+) -> dict[str, tuple[set[Owner], str]]:
     """Keywords whose <Word>KeywordSegment name is taken by a segment class.
 
     A segment class lands in the library under its own name whenever a
@@ -1240,31 +1270,31 @@ def _keyword_names_taken_by_classes(dialect: Dialect) -> dict[str, tuple[str, st
     name is also the one a keyword resolves to, expand() makes no parser for
     the word, and grammar that uses it gets the class instead: a statement
     reaching it crashes the parser. Found for any word grammar uses or any word
-    in a keyword set, used or not. Returns each word with why it counts and
-    the dialect module that defined the class.
+    in a keyword set, used or not. Returns each word with the grammar that
+    uses it, if any, and the dialect module that defined the class.
     """
-    used = {
-        name[: -len("KeywordSegment")].upper()
-        for name in _reference_uses(dialect)
+    used: dict[str, set[Owner]] = {
+        name[: -len("KeywordSegment")].upper(): owners
+        for name, owners in _reference_uses(dialect).items()
         if name.endswith("KeywordSegment") and name != "KeywordSegment"
     }
     listed: set[str] = set()
     for label in KEYWORD_STATUS_SETS:
         listed.update(dialect.sets(label))
-    found: dict[str, tuple[str, str]] = {}
-    for word in sorted(used | listed):
+    found: dict[str, tuple[set[Owner], str]] = {}
+    for word in sorted(used.keys() | listed):
         if not word:
             continue
         segment_name = word.capitalize() + "KeywordSegment"
         element = dialect._library.get(segment_name)
         if isinstance(element, type) and issubclass(element, BaseSegment):
-            why = "used by grammar" if word in used else "in a keyword list"
-            found[word] = (why, _defining_module(dialect, segment_name))
+            owners = used.get(word, set())
+            found[word] = (owners, _defining_module(dialect, segment_name))
     return found
 
 
 def _keyword_names_taken_by_classes_message(
-    dialect: Dialect, found: dict[str, tuple[str, str]]
+    dialect: Dialect, found: dict[str, tuple[set[Owner], str]]
 ) -> str:
     """Say which keywords' segment names are taken by a segment class."""
     name = dialect.name
@@ -1275,11 +1305,15 @@ def _keyword_names_taken_by_classes_message(
         "class instead, and a statement that reaches it crashes the parser. "
         "Rename the class, or stop treating the word as a keyword."
     ]
-    for word, (why, module) in sorted(found.items()):
+    for word, (owners, module) in sorted(found.items()):
         segment_name = word.capitalize() + "KeywordSegment"
+        if owners:
+            usage = f"in {_grammar_location(name, owners)}"
+        else:
+            usage = "no grammar uses it"
         lines.append(
-            f"- {word} ({why}): {segment_name} is a class, defined in "
-            f"{_dialect_file(module)}"
+            f"- {word} ({_status_of(dialect, word)}, {usage}): {segment_name} is "
+            f"a class, defined in {_dialect_file(module)}"
         )
     return "\n".join(lines) + _docs_line(dialect)
 
@@ -1376,7 +1410,10 @@ def test_misnamed_keyword_parsers_are_found() -> None:
     message = _flat(_misnamed_keyword_parsers_message(expanded, found))
 
     assert found == {"ZZORC": ("ZZORCFILE", "dialect_zzmisnamed")}
-    assert "- ZZORC: ZzorcKeywordSegment matches ZZORCFILE, defined in" in message
+    assert (
+        "- ZZORC (no status): ZzorcKeywordSegment matches ZZORCFILE, defined in"
+        in message
+    )
 
 
 @pytest.mark.parametrize("dialect_name", ALL_DIALECTS)
@@ -1438,13 +1475,25 @@ def test_keyword_names_taken_by_classes_are_found() -> None:
         listed_expanded = listed.expand()
         statuses[status] = _keyword_names_taken_by_classes(listed_expanded)
         assert not _unimplemented_with_own_segment(listed_expanded)
+        listed_message = _flat(
+            _keyword_names_taken_by_classes_message(listed_expanded, statuses[status])
+        )
+        assert f"- ZZCLS ({status}, no grammar uses it):" in listed_message
     message = _flat(_keyword_names_taken_by_classes_message(used.expand(), used_found))
 
-    assert used_found == {"ZZCLS": ("used by grammar", "dialect_zzclsused")}
+    assert used_found == {
+        "ZZCLS": (
+            {("_ClassWordModifierSegment", "dialect_zzclsused")},
+            "dialect_zzclsused",
+        )
+    }
     for status, found in statuses.items():
-        expected = {"ZZCLS": ("in a keyword list", f"dialect_zzcls{status}")}
+        expected = {"ZZCLS": (set(), f"dialect_zzcls{status}")}
         assert found == expected, status
-    assert "- ZZCLS (used by grammar): ZzclsKeywordSegment is a class" in message
+    assert (
+        "- ZZCLS (no status, in _ClassWordModifierSegment: zzclsused's own "
+        "grammar): ZzclsKeywordSegment is a class" in message
+    )
 
 
 def test_keyword_names_taken_by_classes_are_found_in_descendants() -> None:
@@ -1466,7 +1515,7 @@ def test_keyword_names_taken_by_classes_are_found_in_descendants() -> None:
             for dialect in (parent, child, grandchild)
         }
 
-    expected = {"ZZCLS": ("in a keyword list", "dialect_zzclsparent")}
+    expected = {"ZZCLS": (set(), "dialect_zzclsparent")}
     assert found == {
         "zzclsparent": expected,
         "zzclschild": expected,
@@ -1529,7 +1578,9 @@ def test_keywords_without_a_parser_are_found() -> None:
         "ZZSEQ": ("Sequence", "dialect_zznoparser"),
     }
     assert not _unimplemented_with_own_segment(expanded)
-    assert "- ZZFOO: ZzfooKeywordSegment is a Nothing, defined in" in message
+    assert (
+        "- ZZFOO (unreserved): ZzfooKeywordSegment is a Nothing, defined in" in message
+    )
     assert "declare it unimplemented as well" in message
     assert "give the grammar a name of its own" in message
     only_grammar = {"ZZSEQ": found["ZZSEQ"]}
@@ -1982,16 +2033,20 @@ def test_checker_finds_and_explains_an_overlap() -> None:
     }
     assert (
         "- ZZSELECT: reserved_keywords and unreserved_keywords and "
-        "future_reserved_keywords. It behaves as reserved" in message
+        "future_reserved_keywords. If the server never lets it be a name, take "
+        "it out of unreserved_keywords; if it does, out of reserved_keywords. "
+        "If the server reserves it now, take it out of future_reserved_keywords; "
+        "if the vendor only plans to, out of reserved_keywords." in message
     )
     assert (
         "- ZZBOTH: unreserved_keywords and unimplemented_keywords. "
-        "It never parses as a keyword. If the database has the word, take it "
+        "If the database has the word, take it "
         "out of unimplemented_keywords; if it doesn't, out of "
         "unreserved_keywords." in message
     )
     assert "if it doesn't, out of reserved_keywords." in message
-    assert "can't be a bare name either" in message
+    assert "behaves" not in message
+    assert "never parses" not in message
     # The overlap is reported once, here, not again as a missing parser.
     assert not _keywords_without_a_parser(expanded)
     assert "src/sqlfluff/dialects/dialect_zzoverlap.py" in message
@@ -2294,12 +2349,12 @@ def test_checker_finds_grammar_keywords_that_can_never_match() -> None:
 
     assert set(found) == {"ZZEND-ZZEXEC", "ZZWITHIN ZZGROUP"}
     assert (
-        "'ZZEND-ZZEXEC' (in _UnmatchableSegment: zzunmatchable's own grammar)"
-        in message
+        "'ZZEND-ZZEXEC' (unreserved, in _UnmatchableSegment: zzunmatchable's "
+        "own grammar)" in message
     )
     assert "the lexer makes ZZEND, -, ZZEXEC of it." in message
     assert (
-        "'ZZWITHIN ZZGROUP' (in _SharedUnmatchableSegment: defined in "
+        "'ZZWITHIN ZZGROUP' (unreserved, in _SharedUnmatchableSegment: defined in "
         "keyword_reference_test): the lexer makes ZZWITHIN, ZZGROUP of it."
     ) in message
     assert "is several tokens to the lexer" in _not_a_word("ZZ-NO-STATUS")
@@ -2363,9 +2418,9 @@ def _unused_finding(name: str, dialect: Dialect) -> "Finding | None":
     from_parent = [word for word in unused if word in inherited]
     own = [word for word in unused if word not in inherited]
     lines = [
-        "These do no harm to parsing: nothing refers to them, so they can't "
-        "change any parse. RF04 treats them as keywords, so it flags aliases "
-        "named after them. These are leads to investigate, not a to-do list: "
+        "These are unreserved and do not change parsing, but RF04 flags them "
+        "as keywords when used as names. That might or might not be "
+        "intentional. These are leads to follow, not a to-do list: "
         "check each against the server's docs, and against how sqlfluff parses "
         "it today, before changing grammar or keyword lists."
     ]
@@ -2376,7 +2431,7 @@ def _unused_finding(name: str, dialect: Dialect) -> "Finding | None":
         lines.append(f"- {len(own)} only in {name}'s keywords:")
         lines.extend(_word_rows(own))
     return Finding(
-        "Keywords no grammar uses",
+        "Unreserved keywords no grammar uses",
         "info",
         len(unused),
         "\n".join(lines),
@@ -2414,7 +2469,8 @@ def _never_used_finding(dialects: dict[str, Dialect]) -> "Finding | None":
         ]
     )
     return Finding(
-        f"Keywords no grammar in these {len(dialects)} dialects uses",
+        f"Reserved or unreserved keywords no grammar in these {len(dialects)} "
+        "dialects uses",
         "info",
         len(never),
         message,
@@ -3251,17 +3307,19 @@ def test_audit_report_lists_unused_keywords_as_info() -> None:
     hidden = _audit_report_of(dialects, level="notice").text
     alone = _audit_report_of({"zzunused": dialects["zzunused"]}, level="info").text
 
-    assert "-- Keywords no grammar uses (" in shown
+    assert "-- Unreserved keywords no grammar uses (" in shown
     assert "unreserved) [info] --" in shown
     assert "also in ansi's keywords:" in shown
     assert "only in zzunused's keywords:" in shown
     assert re.search(
-        r"== Keywords no grammar in these 2 dialects uses \(\d+\) \[info\]", shown
+        r"== Reserved or unreserved keywords no grammar in these 2 dialects uses "
+        r"\(\d+\) \[info\]",
+        shown,
     )
     assert re.search(r"\* the dialects:\n +zzsibling zzunused\n", shown)
     assert "no grammar in these" not in alone
-    assert "These do no harm" in _flat(shown)
-    assert "Keywords no grammar uses (" not in hidden
+    assert "These are unreserved and do not change parsing" in _flat(shown)
+    assert "Unreserved keywords no grammar uses (" not in hidden
     assert re.search(
         r"\nInfo not shown \(\d+\)\. Show them with --level info:\n  \d", hidden
     )
