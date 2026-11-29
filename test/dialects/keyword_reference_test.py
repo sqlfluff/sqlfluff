@@ -617,9 +617,9 @@ def _segments_and_files(owners: set[Owner]) -> tuple[str, list[str]]:
 def _where_used(dialect: Dialect, word: str, owners: set[Owner]) -> str:
     """Where grammar uses a keyword, with the dialect behind each segment.
 
-    Like "SelectSegment (ansi)", or "AccessPermissionSegment (postgres,
-    copied from ansi's AccessPermissionSegment)" for a segment of the
-    dialect's own that copies its parent's grammar.
+    Like "ansi SelectSegment", or "postgres AccessPermissionSegment (copied
+    from ansi AccessPermissionSegment)" for a segment of the dialect's own
+    that copies its parent's grammar. See _segments_by_dialect().
     """
     sources = _use_sources(dialect).get(word.capitalize() + "KeywordSegment")
     return _segments_by_dialect(owners, sources)
