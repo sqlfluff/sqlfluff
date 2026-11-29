@@ -165,6 +165,12 @@ jobs:
         working-directory: sqlfluffrs
         run: cargo clippy --workspace --all-targets --features python,verbose-debug -- -D warnings
 
+      - name: Check documentation
+        working-directory: sqlfluffrs
+        env:
+          RUSTDOCFLAGS: -D warnings
+        run: cargo doc --workspace --no-deps --features python
+
       # --tests: unit and integration tests, but not the criterion benches.
       - name: Run tests
         working-directory: sqlfluffrs
