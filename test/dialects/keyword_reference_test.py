@@ -1719,7 +1719,17 @@ def test_keyword_lists_hold_only_words(dialect_name: str) -> None:
     assert not found, _non_word_keywords_message(dialect, found)
 
 
-def test_settled_unimplemented_words_are_info() -> None:
+class _AcceptsUnimplementedSegment(BaseSegment):
+    """Grammar that matches an unimplemented word through a keyword parser."""
+
+    type = "zz_accepts_unimplemented"
+    match_grammar = MultiStringParser(["ZZACCEPTED"], KeywordSegment)
+
+
+_AcceptsUnimplementedSegment.__module__ = "sqlfluff.dialects.dialect_zzaccepts"
+
+
+def test_unused_unimplemented_words_are_info() -> None:
     """Test that an unimplemented word no grammar uses is info, not a notice.
 
     ZZPARENTWORD is used by the grammar the dialect inherits, so it switches
@@ -1737,6 +1747,18 @@ def test_settled_unimplemented_words_are_info() -> None:
     assert [f.level for f in settled] == ["info"]
     assert "ZZSETTLED" in settled[0].message
     assert "ZZPARENTWORD" not in settled[0].message
+
+
+def test_unimplemented_words_a_keyword_parser_matches_are_used() -> None:
+    """Test that an unimplemented word a keyword parser matches isn't unused.
+
+    The parser is its own warning; here it only means grammar uses the word.
+    """
+    dialect = load_raw_dialect("ansi").copy_as("zzaccepts")
+    _hooked(dialect, _AcceptsUnimplementedSegment)
+    _declare(dialect, unimplemented=["ZZACCEPTED", "ZZSETTLED"])
+
+    assert _unused_unimplemented(dialect.expand()) == ["ZZSETTLED"]
 
 
 def test_unaudited_dialects_all_exist() -> None:
@@ -2558,18 +2580,17 @@ def _switched_off(dialect: Dialect) -> dict[str, set[Owner]]:
     return found
 
 
-def _settled_unimplemented(dialect: Dialect) -> list[str]:
+def _unused_unimplemented(dialect: Dialect) -> list[str]:
     """Unimplemented words that no grammar the dialect can reach uses.
 
-    The end state for a word the server lacks: researched, and the grammar
-    that needed it overridden or never inherited.
+    Used means the same as for the unreserved words no grammar uses: see
+    _keywords_used().
     """
-    return sorted(
-        set(dialect.sets("unimplemented_keywords")) - set(_switched_off(dialect))
-    )
+    unimplemented = dialect.sets("unimplemented_keywords")
+    return sorted(unimplemented - _keywords_used(dialect))
 
 
-def _settled_unimplemented_message(name: str, words: list[str]) -> str:
+def _unused_unimplemented_message(name: str, words: list[str]) -> str:
     """List unimplemented words that no longer hide any grammar."""
     return "\n".join(
         [
@@ -2865,14 +2886,14 @@ def _audit_findings(name: str, dialect: Dialect) -> list[Finding]:
                 _switched_off_message(name, switched_off),
             )
         )
-    settled = _settled_unimplemented(dialect)
-    if settled:
+    unused_unimplemented = _unused_unimplemented(dialect)
+    if unused_unimplemented:
         findings.append(
             Finding(
                 "Unimplemented keywords no grammar uses",
                 "info",
-                len(settled),
-                _settled_unimplemented_message(name, settled),
+                len(unused_unimplemented),
+                _unused_unimplemented_message(name, unused_unimplemented),
             )
         )
     unused = _unused_finding(name, dialect)
