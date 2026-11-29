@@ -258,8 +258,12 @@ def test__templater_dbt_catalogs_duplicate_names(catalog_templater):
         "      - {name: active, catalog_type: iceberg_rest}\n"
     )
     (project / "catalogs.yml").write_text("catalogs:\n" + catalog * 2)
-    with pytest.raises(SQLFluffUserError, match="catalogs.yml") as error:
+    with pytest.raises(
+        SQLFluffUserError, match="Duplicate catalog names in catalogs.yml"
+    ) as error:
         templater._register_catalog_integrations()
+    assert error.value.__context__ is None
+    assert error.value.__cause__ is None
     assert "private-sentinel" not in "".join(traceback.format_exception(error.value))
     adapter.add_catalog_integration.assert_not_called()
 

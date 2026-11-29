@@ -378,8 +378,11 @@ class DbtTemplater(JinjaTemplater):
             if error_message is None:
                 incoming = {c.name: c for c in integrations}
                 if len(incoming) != len(integrations):
-                    raise ValueError("Duplicate catalog names.")
-                if any(
+                    error_message = (
+                        "Duplicate catalog names in catalogs.yml. "
+                        "Each catalog must have a unique name."
+                    )
+                elif any(
                     name not in incoming or previous != incoming[name]
                     for name, previous in registered.items()
                 ):
