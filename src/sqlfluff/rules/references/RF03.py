@@ -602,22 +602,14 @@ def _check_references(
         yield lint_res
 
 
-def _qualifier_raw(source: RawSegment, table_ref_str: str) -> str:
-    """Return raw text for a qualifier, matching the table's quoting.
+def _table_component_raw(source: RawSegment) -> str:
+    """Return the last component of a multipart identifier's raw spelling.
 
-    For a multipart identifier (e.g. BigQuery ``project.dataset.table``), the
-    qualifier is only the table component, not the whole path. Rebuild it with
-    the source's quote characters so it still parses as an identifier.
+    BigQuery keeps a quoted path such as ``project.dataset.table`` in one
+    identifier segment. Only the last component belongs in a qualifier. Keep
+    the source's quote characters and spelling.
     """
     raw = source.raw
-    if (
-        raw == table_ref_str
-        or source.raw_trimmed() == table_ref_str
-        or source.raw_normalized(casefold=False) == table_ref_str
-    ):
-        # The source already is the table component. Keep its spelling so
-        # escaped quote characters survive the fix.
-        return raw
     quote = next(
         (
             pair
@@ -626,7 +618,23 @@ def _qualifier_raw(source: RawSegment, table_ref_str: str) -> str:
         ),
         ("", ""),
     )
-    return f"{quote[0]}{table_ref_str}{quote[1]}"
+    inner = raw[len(quote[0]) : len(raw) - len(quote[1])]
+    return f"{quote[0]}{inner.split('.')[-1]}{quote[1]}"
+
+
+def _mysql_string_alias_qualifier(table_ref_str: str) -> IdentifierSegment:
+    """Build a valid MySQL identifier from a string-quoted alias.
+
+    MySQL accepts single-quoted and double-quoted aliases, but those quotes
+    are string delimiters in a column qualifier. Use backticks instead.
+    """
+    escaped = table_ref_str.replace("`", "``")
+    return IdentifierSegment(
+        raw=f"`{escaped}`",
+        instance_types=("quoted_identifier", "identifier", "back_quote"),
+        trim_chars=("`",),
+        quoted_value=(r"`((?:[^`\\]|\\.)*)`", 1),
+    )
 
 
 def _validate_one_reference(
@@ -727,25 +735,26 @@ def _validate_one_reference(
 
     fixes = None
     if fixable and not ref_is_templated:
-        # Reuse the table's own identifier segment so that the inserted
-        # qualifier keeps the same quoting and segment type as the table
-        # name in the FROM clause. A synthesized naked identifier fails
-        # the reparse validation for quoted table names (silently
-        # dropping the fix) and, in dialects like MySQL, strips the
-        # quotes entirely, which breaks keyword table names like
-        # `order`.
         # AliasInfo.segment is always a RawSegment (an identifier) in
         # practice; mypy only sees the wider Optional[BaseSegment] type.
         table_source = cast(RawSegment, table_ref_str_source)
-        table_identifier = IdentifierSegment(
-            raw=_qualifier_raw(table_source, table_ref_str),
-            instance_types=table_source.instance_types,
-            trim_start=table_source.trim_start,
-            trim_chars=table_source.trim_chars,
-            quoted_value=table_source.quoted_value,
-            escape_replacements=table_source.escape_replacements,
-            casefold=table_source.casefold,
-        )
+        table_identifier: BaseSegment
+        if dialect_name == "mysql" and table_source.raw.startswith(("'", '"')):
+            # A string-quoted alias parses in FROM but not as a qualifier.
+            table_identifier = _mysql_string_alias_qualifier(table_ref_str)
+        else:
+            # Reuse the source segment when its spelling can stay unchanged.
+            # edit() keeps its class, types, escaping and normalization data.
+            # For BigQuery paths, extract the table component first and let
+            # edit() keep that component's original quote style.
+            if (
+                table_source.raw_trimmed() == table_ref_str
+                or table_source.raw_normalized(casefold=False) == table_ref_str
+            ):
+                qualifier_raw = table_source.raw
+            else:
+                qualifier_raw = _table_component_raw(table_source)
+            table_identifier = table_source.edit(raw=qualifier_raw)
         fixes = [
             LintFix.create_before(
                 ref.segments[0] if len(ref.segments) else ref,

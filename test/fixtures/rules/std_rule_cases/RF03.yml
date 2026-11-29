@@ -1970,3 +1970,27 @@ test_fail_qualify_single_table_escaped_quote_alias:
     rules:
       references.consistent:
         single_table_references: qualified
+
+test_fail_qualify_single_table_mysql_single_quoted_alias:
+  # MySQL allows a string-quoted alias in FROM, but the qualifier needs
+  # identifier quoting. This runs with RF03 alone, so AL05 cannot hide the
+  # regression by removing the alias first.
+  fail_str: SELECT c FROM t AS 'a';
+  fix_str: SELECT `a`.c FROM t AS 'a';
+  configs:
+    core:
+      dialect: mysql
+    rules:
+      references.consistent:
+        single_table_references: qualified
+
+test_fail_qualify_single_table_mysql_double_quoted_alias:
+  # Same for double-quoted MySQL aliases.
+  fail_str: SELECT c FROM t AS "a";
+  fix_str: SELECT `a`.c FROM t AS "a";
+  configs:
+    core:
+      dialect: mysql
+    rules:
+      references.consistent:
+        single_table_references: qualified
