@@ -995,3 +995,14 @@ test_fail_unquoted_identifier_next_to_punctuation:
   configs:
     core:
       dialect: postgres
+
+test_fail_unquoted_identifier_kept_apart_from_dialect_name_characters:
+  # In T-SQL, `#` can be part of a name, so `x#t` would be one name.
+  fail_str: SELECT "x"#t FROM events
+  fix_str: 'SELECT x #t FROM events'
+  configs:
+    core:
+      dialect: tsql
+    rules:
+      references.quoting:
+        case_sensitive: false

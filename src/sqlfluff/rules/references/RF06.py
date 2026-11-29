@@ -339,6 +339,7 @@ class Rule_RF06(BaseRule):
                             **naked_identifier_parser.segment_kwargs(),
                         ),
                         context,
+                        naked_identifier_parser.template,
                     ),
                 )
             ],
@@ -346,11 +347,15 @@ class Rule_RF06(BaseRule):
         )
 
     @staticmethod
-    def _kept_apart(identifier: BaseSegment, context: RuleContext) -> list[BaseSegment]:
+    def _kept_apart(
+        identifier: BaseSegment, context: RuleContext, template: str
+    ) -> list[BaseSegment]:
         """The unquoted identifier, with a space where it would touch a word.
 
         The quotes keep a name apart from a word right next to it, so without
-        them, `"t"ON` would be the one word `tON`.
+        them, `"t"ON` would be the one word `tON`. A character touches a word
+        if it can be part of a word, or of a name in the dialect, like `#` in
+        T-SQL and Oracle.
         """
         segments = [identifier]
         pos_marker = context.segment.pos_marker
@@ -358,9 +363,17 @@ class Rule_RF06(BaseRule):
             return segments
         sql = pos_marker.templated_file.templated_str
         start, stop = pos_marker.templated_slice.start, pos_marker.templated_slice.stop
-        if start > 0 and _WORD_CHARACTER.fullmatch(sql[start - 1]):
+        raw = identifier.raw
+
+        def joins(merged: str, character: str) -> bool:
+            return bool(
+                _WORD_CHARACTER.fullmatch(character)
+                or regex.fullmatch(template, merged, regex.IGNORECASE)
+            )
+
+        if start > 0 and joins(sql[start - 1] + raw, sql[start - 1]):
             segments.insert(0, WhitespaceSegment())
-        if stop < len(sql) and _WORD_CHARACTER.fullmatch(sql[stop]):
+        if stop < len(sql) and joins(raw + sql[stop], sql[stop]):
             segments.append(WhitespaceSegment())
         return segments
 
