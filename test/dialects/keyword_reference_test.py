@@ -163,6 +163,7 @@ import textwrap
 import weakref
 from collections.abc import Iterator, Mapping
 from difflib import get_close_matches
+from enum import IntEnum
 from typing import NamedTuple, Optional, Union
 from weakref import WeakKeyDictionary
 
@@ -2471,24 +2472,35 @@ def _word_rows(words: list[str]) -> list[str]:
     return _wrapped(words, indent="    ", width=REPORT_WIDTH - 2)
 
 
+class _Origin(IntEnum):
+    """Where a word's status came from, in the order findings list them."""
+
+    DECLARED = 0
+    SAME_IN_PARENT = 1
+    UNSPECIFIED_UNIMPLEMENTED = 2
+    LISTED_ONLY_FUTURE = 3
+    RESERVED_MODE_REPLACE = 4
+    SET_DIRECTLY = 5
+
+
 def _status_origins(
     dialect: Dialect, words: list[str], label: str
-) -> dict[str, tuple[int, str]]:
+) -> dict[str, tuple[_Origin, str]]:
     """Where the dialect got each word's status in this keyword set.
 
     A word the dialect's own declare_keyword_sets() call lists was declared
     here. Any other came from the parent: with the same status, or changed by
     the call (unspecified_parent_keywords="unimplemented", listing it only as
     future reserved, or reserved_mode="replace"). Failing all of those,
-    something set it directly. Each origin is a sentence fragment for a
-    finding, with a rank that orders the origins the same way in every one.
+    something set it directly. Each word gets its _Origin, which orders the
+    origins the same way in every finding, and a sentence fragment saying it.
     """
     status = label.removesuffix("_keywords")
     parent_name = dialect.inherits_from
     undeclared = _undeclared_present_keywords(dialect)
-    origins: dict[str, tuple[int, str]] = {}
+    origins: dict[str, tuple[_Origin, str]] = {}
     for word in sorted(set(words) - undeclared):
-        origins[word] = (0, f"declared {status} here")
+        origins[word] = (_Origin.DECLARED, f"declared {status} here")
     inherited = sorted(set(words) & undeclared)
     if not inherited:
         return origins
@@ -2504,7 +2516,7 @@ def _status_origins(
     for word in inherited:
         if word in parent_status:
             origins[word] = (
-                1,
+                _Origin.SAME_IN_PARENT,
                 f"{status} in {parent_name}, and not declared with a present "
                 "status here",
             )
@@ -2514,7 +2526,7 @@ def _status_origins(
             and word in parent_keywords
         ):
             origins[word] = (
-                2,
+                _Origin.UNSPECIFIED_UNIMPLEMENTED,
                 f'{status} because of unspecified_parent_keywords="unimplemented"',
             )
         elif (
@@ -2525,7 +2537,7 @@ def _status_origins(
             # Future reserved means not reserved yet, so the call keeps the
             # word a keyword, as unreserved.
             origins[word] = (
-                3,
+                _Origin.LISTED_ONLY_FUTURE,
                 f"reserved in {parent_name}, and listed here only as future "
                 "reserved, so unreserved now",
             )
@@ -2533,20 +2545,23 @@ def _status_origins(
             # In add mode an unlisted inherited reserved word stays reserved,
             # so only replace mode makes it unreserved.
             origins[word] = (
-                4,
+                _Origin.RESERVED_MODE_REPLACE,
                 f"reserved in {parent_name}, and unreserved here because of "
                 'reserved_mode="replace"',
             )
         else:
-            origins[word] = (5, f"{status} here, set directly rather than declared")
+            origins[word] = (
+                _Origin.SET_DIRECTLY,
+                f"{status} here, set directly rather than declared",
+            )
     return origins
 
 
 def _origin_groups(
     dialect: Dialect, words: list[str], label: str
 ) -> list[tuple[str, list[str]]]:
-    """These words grouped by where their status came from, in rank order."""
-    groups: dict[tuple[int, str], list[str]] = {}
+    """These words grouped by where their status came from, in _Origin order."""
+    groups: dict[tuple[_Origin, str], list[str]] = {}
     for word, origin in _status_origins(dialect, words, label).items():
         groups.setdefault(origin, []).append(word)
     return [(origin, sorted(group)) for (_, origin), group in sorted(groups.items())]
@@ -2609,23 +2624,48 @@ def _undeclared_used_message(dialect: Dialect, found: dict[str, list[str]]) -> s
     return "\n".join(lines)
 
 
-def _undeclared_tally(dialect: Dialect, info_shown: bool) -> Optional[str]:
-    """One line counting the inherited words the dialect didn't declare.
+def _undeclared_tally(dialect: Dialect, info_shown: bool) -> list[str]:
+    """Sentences counting the keywords the dialect didn't declare, by origin.
 
-    None for a dialect with no parent, which declares all its words.
+    One sentence for each way such a word got its status, in _Origin order,
+    each saying how many of them grammar uses. Empty for a dialect with no
+    parent, which declares all its words.
     """
     undeclared = _undeclared_present_keywords(dialect)
     if not undeclared:
-        return None
-    used = undeclared & _keywords_used(dialect)
-    line = (
-        f"{len(undeclared)} inherited keyword(s) not declared with a present "
-        "status here, "
-        f"{len(used)} of them used by grammar."
-    )
+        return []
+    parent_name = dialect.inherits_from
+    by_origin: dict[_Origin, set[str]] = {}
+    for label in ("reserved_keywords", "unreserved_keywords", "unimplemented_keywords"):
+        words = sorted(undeclared & dialect.sets(label))
+        for word, (origin, _) in _status_origins(dialect, words, label).items():
+            by_origin.setdefault(origin, set()).add(word)
+    how = {
+        _Origin.SAME_IN_PARENT: (
+            f"inherited keyword(s) kept from {parent_name} without being declared here"
+        ),
+        _Origin.UNSPECIFIED_UNIMPLEMENTED: (
+            "inherited keyword(s) made unimplemented by "
+            'unspecified_parent_keywords="unimplemented"'
+        ),
+        _Origin.LISTED_ONLY_FUTURE: (
+            f"inherited keyword(s) reserved in {parent_name}, and unreserved here "
+            "because they're listed only as future reserved"
+        ),
+        _Origin.RESERVED_MODE_REPLACE: (
+            f"inherited keyword(s) reserved in {parent_name}, and unreserved here "
+            'because of reserved_mode="replace"'
+        ),
+        _Origin.SET_DIRECTLY: "keyword(s) set directly here rather than declared",
+    }
+    used = _keywords_used(dialect)
+    sentences = [
+        f"{len(words)} {how[origin]}. Grammar uses {len(words & used)} of them."
+        for origin, words in sorted(by_origin.items())
+    ]
     if not info_shown:
-        line += " --level info lists them."
-    return line
+        sentences.append("--level info lists them.")
+    return sentences
 
 
 def _unused_finding(name: str, dialect: Dialect) -> "Finding | None":
@@ -3317,7 +3357,8 @@ def _audit_report_of(
         tally = _undeclared_tally(dialects[name], "info" in shown_levels)
         if tally:
             lines.append("")
-            lines.extend(_paragraph(tally, "  "))
+            for sentence in tally:
+                lines.extend(_paragraph(sentence, "  "))
         if not counts["error"] and not counts["warning"]:
             lines.append("")
             lines.append("  No errors or warnings.")
@@ -3640,37 +3681,40 @@ def test_status_origins_say_where_each_status_came_from() -> None:
         )
 
     assert unreserved == {
-        "ZZOWN": (0, "declared unreserved here"),
+        "ZZOWN": (_Origin.DECLARED, "declared unreserved here"),
         "ZZPUNRES": (
-            1,
+            _Origin.SAME_IN_PARENT,
             "unreserved in zzoriginsparent, and not declared with a present "
             "status here",
         ),
         "ZZPRES": (
-            4,
+            _Origin.RESERVED_MODE_REPLACE,
             "reserved in zzoriginsparent, and unreserved here because of "
             'reserved_mode="replace"',
         ),
         "ZZPFUT": (
-            3,
+            _Origin.LISTED_ONLY_FUTURE,
             "reserved in zzoriginsparent, and listed here only as future "
             "reserved, so unreserved now",
         ),
-        "ZZBYHAND": (5, "unreserved here, set directly rather than declared"),
+        "ZZBYHAND": (
+            _Origin.SET_DIRECTLY,
+            "unreserved here, set directly rather than declared",
+        ),
     }
     assert unimplemented == {
-        "ZZOWNOFF": (0, "declared unimplemented here"),
+        "ZZOWNOFF": (_Origin.DECLARED, "declared unimplemented here"),
         "ZZPOFF": (
-            1,
+            _Origin.SAME_IN_PARENT,
             "unimplemented in zzoriginsparent, and not declared with a present "
             "status here",
         ),
         "ZZPUNRES": (
-            2,
+            _Origin.UNSPECIFIED_UNIMPLEMENTED,
             'unimplemented because of unspecified_parent_keywords="unimplemented"',
         ),
     }
-    assert ansi == {"SELECT": (0, "declared reserved here")}
+    assert ansi == {"SELECT": (_Origin.DECLARED, "declared reserved here")}
 
 
 class _InheritedUseSegment(BaseSegment):
@@ -3723,11 +3767,12 @@ def test_inherited_keywords_grammar_uses_are_listed_by_status() -> None:
         report,
     )
     assert re.search(
-        r"\d+ inherited keyword\(s\) not declared with a present status here, "
-        r"\d+ of them used by grammar\.",
+        r"\d+ inherited keyword\(s\) kept from zzuseparent without being "
+        r"declared here\. Grammar uses \d+ of them\.",
         _flat(report),
     )
-    assert "used by grammar. --level info lists them." in _flat(hidden)
+    assert "--level info lists them." not in _flat(report)
+    assert "of them. --level info lists them." in _flat(hidden)
 
 
 def test_segments_by_dialect_groups_each_dialects_segments() -> None:
@@ -3741,6 +3786,46 @@ def test_segments_by_dialect_groups_each_dialects_segments() -> None:
     assert _segments_by_dialect(owners) == (
         "AccessSchemaPluralObjectSegment, FromClauseSegment (ansi), "
         "AlterOperatorStatementSegment (postgres)"
+    )
+
+
+def test_tally_counts_what_unspecified_parent_keywords_made_unimplemented() -> None:
+    """Test that the tally counts the flag's words apart from the others.
+
+    zzflagged makes every unlisted inherited keyword unimplemented, so all
+    its undeclared words are the flag's. zzunflagged keeps them, so none are.
+    """
+    parent = load_raw_dialect("ansi").copy_as("zzflagparent")
+    _declare(parent, unreserved=["ZZPARENTWORD"])
+    flagged = parent.copy_as("zzflagged")
+    flagged.declare_keyword_sets(
+        reserved=[],
+        reserved_mode="replace",
+        unreserved=[],
+        unimplemented=[],
+        future_reserved=[],
+        future_reserved_mode="replace",
+        unspecified_parent_keywords="unimplemented",
+    )
+    unflagged = parent.copy_as("zzunflagged")
+    _declare(unflagged)
+
+    with _registered(parent):
+        flagged_tally = _undeclared_tally(flagged.expand(), info_shown=True)
+        unflagged_tally = _undeclared_tally(unflagged.expand(), info_shown=True)
+
+    assert len(flagged_tally) == 1
+    assert re.fullmatch(
+        r"\d+ inherited keyword\(s\) made unimplemented by "
+        r'unspecified_parent_keywords="unimplemented"\. '
+        r"Grammar uses \d+ of them\.",
+        flagged_tally[0],
+    )
+    assert not any("unspecified_parent_keywords" in line for line in unflagged_tally)
+    assert any(
+        "inherited keyword(s) kept from zzflagparent without being declared here."
+        in line
+        for line in unflagged_tally
     )
 
 
