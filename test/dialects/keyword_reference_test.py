@@ -508,6 +508,18 @@ def _parent_refs(dialect: Dialect) -> _ParentRefs:
     return cached
 
 
+def _parent_parser_owners(dialect: Dialect) -> dict[int, Owner]:
+    """Where the dialect's parent uses each parser its grammar reaches.
+
+    copy() shares parsers rather than copying them, so a parser in grammar a
+    dialect copied from its parent is the parent's own object.
+    """
+    parent = _parent_refs(dialect).parent
+    if parent is None:
+        return {}
+    return {id(parser): owner for owner, parser in _parser_walk(parent)}
+
+
 def _parent_source(dialect: Dialect, ref: Ref) -> Optional[tuple[Owner, bool]]:
     """Where the parent uses this Ref, if it is the parent's grammar.
 
@@ -526,6 +538,30 @@ def _parent_source(dialect: Dialect, ref: Ref) -> Optional[tuple[Owner, bool]]:
         source = source._copied_from
         copied = True
     return None
+
+
+_USE_SOURCES: "WeakKeyDictionary[Dialect, dict[str, dict[Owner, tuple[Owner, bool]]]]" = WeakKeyDictionary()
+
+
+def _use_sources(dialect: Dialect) -> dict[str, dict[Owner, tuple[Owner, bool]]]:
+    """For each name, the dialect's own segments whose use is its parent's.
+
+    Each such segment maps to where the parent uses that grammar, and
+    whether it was copied: see _parent_source(). Made once per dialect.
+    """
+    cached = _USE_SOURCES.get(dialect)
+    if cached is not None:
+        return cached
+    own_module = f"dialect_{dialect.name}"
+    found: dict[str, dict[Owner, tuple[Owner, bool]]] = {}
+    for owner, ref in _reference_walk(dialect):
+        if owner[1] != own_module:
+            continue
+        source = _parent_source(dialect, ref)
+        if source is not None:
+            found.setdefault(ref._ref, {})[owner] = source
+    _USE_SOURCES[dialect] = found
+    return found
 
 
 def _unimplemented_in_own_grammar(dialect: Dialect) -> dict[str, set[Owner]]:
@@ -578,27 +614,28 @@ def _segments_and_files(owners: set[Owner]) -> tuple[str, list[str]]:
     return names, modules
 
 
-def _grammar_location(dialect_name: str, owners: set[Owner]) -> str:
-    """The segments that use a word, and whose grammar they are.
+def _where_used(dialect: Dialect, word: str, owners: set[Owner]) -> str:
+    """Where grammar uses a keyword, with the dialect behind each segment.
 
-    Like "SelectSegment: ansi's own grammar", or "defined in ansi" when the
-    dialect inherited the segments.
+    Like "SelectSegment (ansi)", or "AccessPermissionSegment (postgres,
+    copied from ansi's AccessPermissionSegment)" for a segment of the
+    dialect's own that copies its parent's grammar.
     """
-    segments, modules = _segments_and_files(owners)
-    if f"dialect_{dialect_name}" in modules:
-        where = f"{dialect_name}'s own grammar"
-    else:
-        defined = " and ".join(module.removeprefix("dialect_") for module in modules)
-        where = f"defined in {defined}"
-    return f"{segments}: {where}"
+    sources = _use_sources(dialect).get(word.capitalize() + "KeywordSegment")
+    return _segments_by_dialect(owners, sources)
 
 
 def _dialect_knows(dialect_name: str, word: str) -> bool:
-    """Whether a dialect gives the word a keyword status: reserved or unreserved."""
-    try:
-        dialect = _report_dialect(dialect_name)
-    except KeyError:
-        return False
+    """Whether a dialect gives the word a keyword status: reserved or unreserved.
+
+    A dialect built in a test is found by name too, once it is registered.
+    """
+    dialect = _TEST_DIALECTS.get(dialect_name)
+    if dialect is None:
+        try:
+            dialect = _report_dialect(dialect_name)
+        except KeyError:
+            return False
     return any(
         word in dialect.sets(label)
         for label in ("reserved_keywords", "unreserved_keywords")
@@ -756,11 +793,11 @@ def _unmatchable_keywords_message(
     for word, (tokens, owners) in sorted(found.items()):
         lines.append(
             f"- {word!r} ({_status_of(dialect, word)}, in "
-            f"{_grammar_location(name, owners)}): the lexer makes "
+            f"{_where_used(dialect, word, owners)}): the lexer makes "
             f"{', '.join(tokens) or 'nothing'} of it."
         )
     lines.append(
-        "  Each keyword reference has to name one token. A phrase is separate "
+        "Each keyword reference has to name one token. A phrase is separate "
         'keywords in sequence, e.g. Sequence("WITHIN", "GROUP"). A word the '
         "server reads as one token needs the lexer to produce that token first."
     )
@@ -787,15 +824,23 @@ def _missing_keywords_message(dialect: Dialect, keywords: dict[str, set[Owner]])
     dropped: dict[str, list[tuple[str, str]]] = {}
     singles: list[tuple[str, str, str]] = []
     for word, owners in sorted(keywords.items()):
-        segments, modules = _segments_and_files(owners)
+        _, modules = _segments_and_files(owners)
+        # Grammar of this dialect's own that is its parent's, copied or used
+        # by reference, belongs to the dialect it came from.
+        sources = _use_sources(dialect).get(word.capitalize() + "KeywordSegment", {})
+        modules = sorted(
+            set(modules)
+            | {source[1] for owner, (source, _) in sources.items() if owner in owners}
+        )
         listers = sorted(
             module.removeprefix("dialect_")
             for module in modules
             if module != own_module
             and _dialect_knows(module.removeprefix("dialect_"), word)
         )
+        where = _where_used(dialect, word, owners)
         if listers:
-            dropped.setdefault(" and ".join(listers), []).append((word, segments))
+            dropped.setdefault(" and ".join(listers), []).append((word, where))
             continue
         hint = _not_a_word(word)
         if not hint and word in future:
@@ -808,11 +853,11 @@ def _missing_keywords_message(dialect: Dialect, keywords: dict[str, set[Owner]])
             match = get_close_matches(word, known, n=1, cutoff=0.8)
             if match:
                 hint = f" Did you mean {match[0]}, which {name} has?"
-        singles.append((word, _grammar_location(name, owners), hint))
+        singles.append((word, where, hint))
     for word, where, hint in singles:
         lines.append(f"- {word} (in {where}):{hint or ' no close keyword.'}")
     if singles:
-        lines.append(f"  {_status_needed(dialect)}")
+        lines.append(_status_needed(dialect))
     for listed_by, words in sorted(dropped.items()):
         width = max(len(word) for word, _ in words)
         lines.append(
@@ -820,8 +865,8 @@ def _missing_keywords_message(dialect: Dialect, keywords: dict[str, set[Owner]])
             "keyword setup drops words it inherits; declare_keyword_sets() "
             "never drops them, in either mode:"
         )
-        for word, segments in words:
-            lines.append(f"    {word.ljust(width)}  in {segments}")
+        for word, where in words:
+            lines.append(f"    {word.ljust(width)}  in {where}")
         lines.append(f"  {_status_needed(dialect)}")
     return "\n".join(lines) + _docs_line(dialect)
 
@@ -1241,13 +1286,23 @@ def _keyword_parsers_accepting_unimplemented_message(
         "present status other than unimplemented; if it doesn't, take it out "
         "of the parser."
     ]
+    own_module = f"dialect_{name}"
+    parent_parsers = _parent_parser_owners(dialect)
+    sources: dict[str, dict[Owner, tuple[Owner, bool]]] = {}
+    for owner, parser in _parser_walk(dialect):
+        parent_owner = parent_parsers.get(id(parser))
+        if owner[1] != own_module or parent_owner is None:
+            continue
+        for word in _unimplemented_words_claimed(dialect, parser):
+            sources.setdefault(word, {})[owner] = (parent_owner, False)
     inherited = False
     details: dict[str, str] = {}
     for word, owners in found.items():
-        where, modules = _segments_and_files(owners)
+        _, modules = _segments_and_files(owners)
+        where = _segments_by_dialect(owners, sources.get(word))
         files = ", ".join(_dialect_file(module) for module in modules)
         details[word] = f"accepted by a keyword parser in {where} ({files})"
-        if any(module != f"dialect_{name}" for module in modules):
+        if word in sources or any(module != own_module for module in modules):
             inherited = True
     lines.extend(_details_by_origin(dialect, details, "unimplemented_keywords"))
     if inherited:
@@ -1330,7 +1385,7 @@ def _keyword_names_taken_by_classes_message(
     for word, (owners, module) in sorted(found.items()):
         segment_name = word.capitalize() + "KeywordSegment"
         if owners:
-            usage = f"in {_grammar_location(name, owners)}"
+            usage = f"in {_where_used(dialect, word, owners)}"
         else:
             usage = "no grammar uses it"
         lines.append(
@@ -1509,8 +1564,8 @@ def test_keyword_names_taken_by_classes_are_found() -> None:
         expected = {"ZZCLS": (set(), f"dialect_zzcls{status}")}
         assert found == expected, status
     assert (
-        "- ZZCLS (no status, in _ClassWordModifierSegment: zzclsused's own "
-        "grammar): ZzclsKeywordSegment is a class" in message
+        "- ZZCLS (no status, in zzclsused _ClassWordModifierSegment): "
+        "ZzclsKeywordSegment is a class" in message
     )
 
 
@@ -1684,7 +1739,7 @@ def test_keyword_parsers_accepting_unimplemented_are_found() -> None:
     assert inline_found == {"ZZB": {("_InlineFormsSegment", "dialect_zzinline")}}
     assert (
         "- 1 declared unimplemented here: ZZB: accepted by a keyword parser in "
-        "_InlineFormsSegment" in message
+        "zzinline _InlineFormsSegment" in message
     )
 
 
@@ -1789,7 +1844,8 @@ def _unimplemented_in_own_grammar_message(
         f"for {name}. {_where_keywords_are_set(name)}"
     ]
     details = {
-        word: f"in {_segments_and_files(owners)[0]}" for word, owners in found.items()
+        word: f"in {_where_used(dialect, word, owners)}"
+        for word, owners in found.items()
     }
     lines.extend(_details_by_origin(dialect, details, "unimplemented_keywords"))
     return "\n".join(lines)
@@ -1996,9 +2052,7 @@ def test_checker_says_where_inherited_grammar_comes_from() -> None:
     message = _missing_keywords_message(dialect, keywords)
 
     # _FaultySegment is defined in this test module, not in zzchild's.
-    assert (
-        "- ZZPLAIN (in _FaultySegment: defined in keyword_reference_test):" in message
-    )
+    assert "- ZZPLAIN (in keyword_reference_test _FaultySegment):" in message
     assert (
         "zzchild sets its keywords in src/sqlfluff/dialects/dialect_zzchild.py."
         in message
@@ -2092,12 +2146,9 @@ def test_checker_explains_a_keyword_in_the_dialects_own_grammar() -> None:
 
     message = _missing_keywords_message(dialect, keywords)
 
-    assert "- ZZSELEECT (in SomeSegment: zzfaulty's own grammar):" in message
+    assert "- ZZSELEECT (in zzfaulty SomeSegment):" in message
     assert "Did you mean ZZSELECT, which zzfaulty has?" in message
-    assert (
-        "- ZZNOTHINGLIKEIT (in SomeSegment: zzfaulty's own grammar): no close"
-        in message
-    )
+    assert "- ZZNOTHINGLIKEIT (in zzfaulty SomeSegment): no close" in message
     assert (
         "zzfaulty sets its keywords in src/sqlfluff/dialects/dialect_zzfaulty.py."
         in message
@@ -2167,7 +2218,7 @@ def test_checker_finds_an_unimplemented_word_in_own_grammar() -> None:
 
     assert found == {"ZZOWNWORD": {("_OwnGrammarSegment", "dialect_zzown")}}
     assert (
-        "- 1 declared unimplemented here:\n    ZZOWNWORD: in _OwnGrammarSegment"
+        "- 1 declared unimplemented here:\n    ZZOWNWORD: in zzown _OwnGrammarSegment"
         in message
     )
     titles = {finding.title for finding in _audit_findings("zzown", expanded)}
@@ -2278,6 +2329,75 @@ def test_walk_doesnt_reach_what_a_copy_removed() -> None:
 
     assert "ZZKEPT" in used
     assert "ZZREMOVED" not in used
+
+
+class _CopySourceSegment(BaseSegment):
+    """A zzcopysrc segment whose grammar a child copies."""
+
+    type = "zz_hook"
+    match_grammar = OneOf(
+        Ref.keyword("ZZLOSTWORD"),
+        StringParser("ZZPARSEDWORD", KeywordSegment),
+    )
+
+
+_CopySourceSegment.__module__ = "sqlfluff.dialects.dialect_zzcopysrc"
+
+
+class _CopiedSourceSegment(BaseSegment):
+    """A zzcopydst segment that copies zzcopysrc's grammar."""
+
+    type = "zz_hook"
+    match_grammar = _CopySourceSegment.match_grammar.copy()
+
+
+_CopiedSourceSegment.__module__ = "sqlfluff.dialects.dialect_zzcopydst"
+
+
+def test_findings_name_the_parent_behind_copied_grammar() -> None:
+    """Test that findings on copied grammar point at the parent it came from.
+
+    zzcopydst copies zzcopysrc's grammar. ZZLOSTWORD, which the parent
+    lists, lost its status in the child, so it is grouped as lost, and
+    labelled as a copy. ZZPARSEDWORD is unimplemented in the child but
+    matched by the parent's parser, so the inherited-parser advice applies.
+    """
+    parent = _hooked(load_raw_dialect("ansi").copy_as("zzcopysrc"), _CopySourceSegment)
+    _declare(parent, unreserved=["ZZLOSTWORD", "ZZPARSEDWORD"])
+    child = parent.copy_as("zzcopydst")
+    child.replace(ZzHookSegment=_CopiedSourceSegment)
+    _declare(child, unimplemented=["ZZPARSEDWORD"])
+    child.sets("unreserved_keywords").discard("ZZLOSTWORD")
+
+    with _registered(parent):
+        expanded = child.expand()
+        missing = _flat(
+            _missing_keywords_message(
+                expanded,
+                {
+                    word.removesuffix("KeywordSegment").upper(): owners
+                    for word, owners in _unresolved_references(expanded).items()
+                    if word.endswith("KeywordSegment")
+                },
+            )
+        )
+        accepted = _keyword_parsers_accepting_unimplemented(expanded)
+        accepted_message = _flat(
+            _keyword_parsers_accepting_unimplemented_message(expanded, accepted)
+        )
+
+    assert "- 1 that zzcopysrc lists, lost in zzcopydst." in missing
+    assert (
+        "ZZLOSTWORD in zzcopydst _CopiedSourceSegment (copied from zzcopysrc "
+        "_CopySourceSegment)" in missing
+    )
+    assert (
+        "accepted by a keyword parser in zzcopydst _CopiedSourceSegment (using "
+        "zzcopysrc _CopySourceSegment)" in accepted_message
+    )
+    assert "Some of these parsers come from a dialect zzcopydst inherits" in (
+        accepted_message
+    )
 
 
 def test_checker_counts_wrapped_parent_grammar_as_inherited() -> None:
@@ -2418,13 +2538,12 @@ def test_checker_finds_grammar_keywords_that_can_never_match() -> None:
 
     assert set(found) == {"ZZEND-ZZEXEC", "ZZWITHIN ZZGROUP"}
     assert (
-        "'ZZEND-ZZEXEC' (unreserved, in _UnmatchableSegment: zzunmatchable's "
-        "own grammar)" in message
+        "'ZZEND-ZZEXEC' (unreserved, in zzunmatchable _UnmatchableSegment)" in message
     )
     assert "the lexer makes ZZEND, -, ZZEXEC of it." in message
     assert (
-        "'ZZWITHIN ZZGROUP' (unreserved, in _SharedUnmatchableSegment: defined in "
-        "keyword_reference_test): the lexer makes ZZWITHIN, ZZGROUP of it."
+        "'ZZWITHIN ZZGROUP' (unreserved, in keyword_reference_test "
+        "_SharedUnmatchableSegment): the lexer makes ZZWITHIN, ZZGROUP of it."
     ) in message
     assert "is several tokens to the lexer" in _not_a_word("ZZ-NO-STATUS")
 
@@ -2954,30 +3073,35 @@ class Finding(NamedTuple):
 def _segments_by_dialect(
     owners: set[Owner], sources: Optional[dict[Owner, tuple[Owner, bool]]] = None
 ) -> str:
-    """The segments, each group followed by the dialect that defines it.
+    """The segments, each group after the dialect that defines it.
 
-    Like "AlterOperatorStatementSegment (postgres)": the definition in use,
-    which is the one to read or override. A segment whose use is its
-    parent's grammar, as sources says, is named on its own with where that
-    grammar came from: "AccessPermissionSegment (postgres, copied from
-    ansi's AccessPermissionSegment)".
+    Like "ansi DateTimeLiteralGrammar, IntervalExpressionSegment; in tsql
+    PartitionClauseSegment", for a caller to put after "in": the definitions
+    in use, which are the ones to read or override. A segment whose use is
+    its parent's grammar, as sources says, is named on its own with where
+    that grammar came from: "postgres AccessPermissionSegment (copied from
+    ansi AccessPermissionSegment)".
     """
     sources = sources or {}
     by_dialect: dict[str, list[str]] = {}
+    from_parent: list[str] = []
     for segment, module in owners:
         dialect_name = module.removeprefix("dialect_")
         source = sources.get((segment, module))
-        if source is not None:
-            (source_segment, source_module), copied = source
-            how = "copied from" if copied else "using"
-            dialect_name += (
-                f", {how} {source_module.removeprefix('dialect_')}'s {source_segment}"
-            )
-        by_dialect.setdefault(dialect_name, []).append(segment)
-    return ", ".join(
-        f"{', '.join(sorted(segments))} ({dialect_name})"
+        if source is None:
+            by_dialect.setdefault(dialect_name, []).append(segment)
+            continue
+        (source_segment, source_module), copied = source
+        how = "copied from" if copied else "using"
+        from_parent.append(
+            f"{dialect_name} {segment} ({how} "
+            f"{source_module.removeprefix('dialect_')} {source_segment})"
+        )
+    groups = [
+        f"{dialect_name} {', '.join(sorted(segments))}"
         for dialect_name, segments in sorted(by_dialect.items())
-    )
+    ]
+    return "; in ".join(groups + sorted(from_parent))
 
 
 def _switched_off_message(dialect: Dialect, switched_off: dict[str, set[Owner]]) -> str:
@@ -2989,17 +3113,8 @@ def _switched_off_message(dialect: Dialect, switched_off: dict[str, set[Owner]])
         "Step 4 of the guide at the top of "
         "test/dialects/keyword_reference_test.py says what to do with each."
     ]
-    own_module = f"dialect_{name}"
-    sources: dict[str, dict[Owner, tuple[Owner, bool]]] = {}
-    for owner, ref in _reference_walk(dialect):
-        word = ref._ref.removesuffix("KeywordSegment").upper()
-        if owner[1] != own_module or owner not in switched_off.get(word, set()):
-            continue
-        source = _parent_source(dialect, ref)
-        if source is not None:
-            sources.setdefault(word, {})[owner] = source
     details = {
-        word: f"in {_segments_by_dialect(owners, sources.get(word))}"
+        word: f"in {_where_used(dialect, word, owners)}"
         for word, owners in switched_off.items()
     }
     lines.extend(_details_by_origin(dialect, details, "unimplemented_keywords"))
@@ -3485,7 +3600,7 @@ def test_audit_report_covers_passing_and_failing_dialects() -> None:
     assert "== zzclean ==" in report
     assert "  No errors or warnings." in report
     assert "== zzfailing ==" in report
-    assert "ZZPLAIN (in _FaultySegment" in report
+    assert "ZZPLAIN (in keyword_reference_test _FaultySegment" in report
     assert "zzclean    PASS  0 errors, 0 warnings, " in report
     assert re.search(r"zzclean    PASS  [^\n]* \d+ info\b", report)
     assert re.search(r"zzfailing  FAIL  \d+ errors?, \d+ warnings?", report)
@@ -3507,7 +3622,7 @@ def test_audit_report_covers_segments_and_overlaps() -> None:
     assert "-- Inherited grammar that stops matching (1) [notice] --" in report
     assert (
         "* 1 unimplemented here, set directly rather than declared:\n"
-        "      ZZTERMINATOR: in _FaultySegment (keyword_reference_test)" in report
+        "      ZZTERMINATOR: in keyword_reference_test _FaultySegment" in report
     )
     assert "-- Keyword list entries that aren't words (1) [warning] --" in report
 
@@ -3531,7 +3646,7 @@ def test_audit_report_shows_a_dialect_its_pytest_failures() -> None:
     assert "These words have two statuses that can't go together in" in flat
     assert "== zzown ==" in report
     assert (
-        "* 1 declared unimplemented here:\n      ZZOWNWORD: in _OwnGrammarSegment"
+        "* 1 declared unimplemented here:\n      ZZOWNWORD: in zzown _OwnGrammarSegment"
         in report
     )
 
@@ -3784,8 +3899,8 @@ def test_segments_by_dialect_groups_each_dialects_segments() -> None:
     }
 
     assert _segments_by_dialect(owners) == (
-        "AccessSchemaPluralObjectSegment, FromClauseSegment (ansi), "
-        "AlterOperatorStatementSegment (postgres)"
+        "ansi AccessSchemaPluralObjectSegment, FromClauseSegment; in "
+        "postgres AlterOperatorStatementSegment"
     )
 
 
