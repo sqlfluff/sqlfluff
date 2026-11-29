@@ -185,7 +185,7 @@ from sqlfluff.core.parser import (
     StringParser,
 )
 from sqlfluff.core.parser.grammar.anyof import OneOf
-from sqlfluff.core.parser.grammar.base import Nothing, Ref
+from sqlfluff.core.parser.grammar.base import BaseGrammar, Nothing, Ref
 from sqlfluff.core.parser.grammar.sequence import Sequence
 from sqlfluff.core.parser.lexer import PyLexer
 
@@ -473,30 +473,58 @@ def _unresolved_references(dialect: Dialect) -> dict[str, set[Owner]]:
     return unresolved
 
 
-def _direct_references(grammar: object) -> set[str]:
-    """The names a grammar refers to itself, without following its Refs."""
-    names: set[str] = set()
-    seen: set[int] = set()
-    stack = [grammar]
-    while stack:
-        node = stack.pop()
-        if id(node) in seen or inspect.isclass(node):
-            continue
-        seen.add(id(node))
-        if isinstance(node, Ref):
-            names.add(node._ref)
-        stack.extend(_grammar_children(node))
-    return names
+class _ParentRefs(NamedTuple):
+    """The parent's grammar, expanded, and every Ref it reaches by identity.
+
+    The parent is kept so its Refs stay alive: an id() is only unique while
+    its object exists.
+    """
+
+    parent: Optional[Dialect]
+    owners: dict[int, Owner]
 
 
-def _parent_uses(parent: Dialect, element_name: str) -> set[str]:
-    """The names the parent's element of that name refers to directly."""
-    element = parent._library.get(element_name)
-    if inspect.isclass(element):
-        element = getattr(element, "match_grammar", None)
-    if element is None:
-        return set()
-    return _direct_references(element)
+_PARENT_REFS: "WeakKeyDictionary[Dialect, _ParentRefs]" = WeakKeyDictionary()
+
+
+def _parent_refs(dialect: Dialect) -> _ParentRefs:
+    """Where the dialect's parent uses each Ref its grammar reaches, made once."""
+    cached = _PARENT_REFS.get(dialect)
+    if cached is not None:
+        return cached
+    parent_name = dialect.inherits_from
+    if not parent_name:
+        cached = _ParentRefs(None, {})
+    else:
+        test_parent = _TEST_DIALECTS.get(parent_name)
+        if test_parent is None:
+            parent = _report_dialect(parent_name)
+        else:
+            parent = test_parent.expand()
+        owners = {id(ref): owner for owner, ref in _reference_walk(parent)}
+        cached = _ParentRefs(parent, owners)
+    _PARENT_REFS[dialect] = cached
+    return cached
+
+
+def _parent_source(dialect: Dialect, ref: Ref) -> Optional[tuple[Owner, bool]]:
+    """Where the parent uses this Ref, if it is the parent's grammar.
+
+    It is when it is the parent's own object, from grammar the dialect uses
+    by reference (OneOf(parent.X.match_grammar, ...)), or a copy() of one,
+    perhaps of a copy. Returns where the parent uses it, and whether it was
+    copied. None means the dialect wrote it.
+    """
+    owners = _parent_refs(dialect).owners
+    source: Optional[BaseGrammar] = ref
+    copied = False
+    while source is not None:
+        owner = owners.get(id(source))
+        if owner is not None:
+            return owner, copied
+        source = source._copied_from
+        copied = True
+    return None
 
 
 def _unimplemented_in_own_grammar(dialect: Dialect) -> dict[str, set[Owner]]:
@@ -508,31 +536,22 @@ def _unimplemented_in_own_grammar(dialect: Dialect) -> dict[str, set[Owner]]:
 
     Own means written for this dialect. A dialect's segment often reuses its
     parent's grammar (match_grammar.copy(...), or OneOf(parent.X.match_grammar,
-    ...)), and the parent's keywords inside it are still inherited. So a use is
-    own only if the parent's element of the same name doesn't use that keyword.
+    ...)), and the parent's keywords inside it are still inherited, so a
+    parent's later change to that grammar never fails the child. Grammar the
+    dialect wrote in its own segment, even where it matches the parent's, is
+    its own: _parent_source() tells the two apart.
     """
     own_module = f"dialect_{dialect.name}"
-    parent = None
-    if dialect.inherits_from:
-        parent = _raw_dialect(dialect.inherits_from)
     unimplemented = {
         word.capitalize() + "KeywordSegment": word
         for word in dialect.sets("unimplemented_keywords")
-    }
-    # A segment is registered under its library name, which may differ from
-    # its class name; the parent's element is found by the library name.
-    library_names = {
-        element.__name__: name
-        for name, element in dialect._library.items()
-        if isinstance(element, type)
     }
     found: dict[str, set[Owner]] = {}
     for owner, ref in _reference_walk(dialect):
         word = unimplemented.get(ref._ref)
         if not word or owner[1] != own_module:
             continue
-        element_name = library_names.get(owner[0], owner[0])
-        if parent is not None and ref._ref in _parent_uses(parent, element_name):
+        if _parent_source(dialect, ref) is not None:
             continue
         found.setdefault(word, set()).add(owner)
     return found
@@ -2211,6 +2230,33 @@ def test_checker_counts_copied_parent_grammar_as_inherited() -> None:
     assert set(found) == {"ZZOWNWORD"}
 
 
+class _RewritingSegment(BaseSegment):
+    """A zzrewrite segment that writes the parent's grammar again, by hand."""
+
+    type = "zz_hook"
+    match_grammar = Sequence(Ref.keyword("ZZPARENTWORD"))
+
+
+_RewritingSegment.__module__ = "sqlfluff.dialects.dialect_zzrewrite"
+
+
+def test_checker_counts_rewritten_parent_grammar_as_own() -> None:
+    """Test that a keyword the dialect writes itself is its own grammar.
+
+    The parent's segment of the same name uses ZZPARENTWORD too, but this
+    grammar is the dialect's own, not a copy, so the word is its own use.
+    """
+    parent = _parent_dialect()
+    dialect = parent.copy_as("zzrewrite")
+    dialect.replace(ZzHookSegment=_RewritingSegment)
+    _declare(dialect, unimplemented=["ZZPARENTWORD"])
+
+    with _registered(parent):
+        found = _unimplemented_in_own_grammar(dialect.expand())
+
+    assert found == {"ZZPARENTWORD": {("_RewritingSegment", "dialect_zzrewrite")}}
+
+
 class _RemovingSegment(BaseSegment):
     """A zzremove segment: a copy of the parent's grammar, its keyword removed."""
 
@@ -2249,15 +2295,6 @@ def test_checker_counts_wrapped_parent_grammar_as_inherited() -> None:
         found = _unimplemented_in_own_grammar(dialect.expand())
 
     assert set(found) == {"ZZOWNWORD"}
-
-
-def test_checker_reads_direct_references_only() -> None:
-    """Test that the direct walk names each Ref once and stops at segments."""
-    shared = Ref.keyword("ZZSHARED")
-    grammar = Sequence(shared, Sequence(shared), _FutureSegment)
-
-    assert _direct_references(grammar) == {"ZzsharedKeywordSegment"}
-    assert _parent_uses(load_raw_dialect("ansi"), "ZzNoSuchSegment") == set()
 
 
 def test_checker_says_a_symbol_or_number_is_not_a_keyword() -> None:
@@ -2874,15 +2911,29 @@ class Finding(NamedTuple):
     number_text: str = ""
 
 
-def _segments_by_dialect(owners: set[Owner]) -> str:
+def _segments_by_dialect(
+    owners: set[Owner], sources: Optional[dict[Owner, tuple[Owner, bool]]] = None
+) -> str:
     """The segments, each group followed by the dialect that defines it.
 
     Like "AlterOperatorStatementSegment (postgres)": the definition in use,
-    which is the one to read or override.
+    which is the one to read or override. A segment whose use is its
+    parent's grammar, as sources says, is named on its own with where that
+    grammar came from: "AccessPermissionSegment (postgres, copied from
+    ansi's AccessPermissionSegment)".
     """
+    sources = sources or {}
     by_dialect: dict[str, list[str]] = {}
     for segment, module in owners:
-        by_dialect.setdefault(module.removeprefix("dialect_"), []).append(segment)
+        dialect_name = module.removeprefix("dialect_")
+        source = sources.get((segment, module))
+        if source is not None:
+            (source_segment, source_module), copied = source
+            how = "copied from" if copied else "using"
+            dialect_name += (
+                f", {how} {source_module.removeprefix('dialect_')}'s {source_segment}"
+            )
+        by_dialect.setdefault(dialect_name, []).append(segment)
     return ", ".join(
         f"{', '.join(sorted(segments))} ({dialect_name})"
         for dialect_name, segments in sorted(by_dialect.items())
@@ -2898,8 +2949,17 @@ def _switched_off_message(dialect: Dialect, switched_off: dict[str, set[Owner]])
         "Step 4 of the guide at the top of "
         "test/dialects/keyword_reference_test.py says what to do with each."
     ]
+    own_module = f"dialect_{name}"
+    sources: dict[str, dict[Owner, tuple[Owner, bool]]] = {}
+    for owner, ref in _reference_walk(dialect):
+        word = ref._ref.removesuffix("KeywordSegment").upper()
+        if owner[1] != own_module or owner not in switched_off.get(word, set()):
+            continue
+        source = _parent_source(dialect, ref)
+        if source is not None:
+            sources.setdefault(word, {})[owner] = source
     details = {
-        word: f"in {_segments_by_dialect(owners)}"
+        word: f"in {_segments_by_dialect(owners, sources.get(word))}"
         for word, owners in switched_off.items()
     }
     lines.extend(_details_by_origin(dialect, details, "unimplemented_keywords"))
