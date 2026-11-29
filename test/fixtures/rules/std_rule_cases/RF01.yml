@@ -1800,3 +1800,17 @@ test_fail_case_mismatch_case_sensitive_dialect:
   configs:
     core:
       dialect: clickhouse
+
+test_pass_sqlite_trigger_upper_case_new_old:
+  # SQLite is case-insensitive, so the implicit trigger targets also
+  # resolve when referenced in a different case.
+  pass_str: |
+    CREATE TRIGGER x
+    AFTER UPDATE
+    ON y
+    BEGIN
+    SELECT 1 WHERE OLD.xyz != New.xyz;
+    END;
+  configs:
+    core:
+      dialect: sqlite

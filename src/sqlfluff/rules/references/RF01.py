@@ -13,6 +13,7 @@ from sqlfluff.core.dialects.common import (
     iter_raw_references,
 )
 from sqlfluff.core.parser import BaseSegment, RawSegment
+from sqlfluff.core.parser.parsers import BaseParser
 from sqlfluff.core.rules import BaseRule, LintResult, RuleContext
 from sqlfluff.core.rules.crawlers import SegmentSeekerCrawler
 from sqlfluff.core.rules.reference import object_ref_matches_table
@@ -136,6 +137,18 @@ class Rule_RF01(BaseRule):
         if segment.casefold:
             normalized = segment.casefold(normalized)
         return normalized
+
+    @staticmethod
+    def _maybe_casefold_literals(
+        names: list[tuple[str, ...]], query: RF01Query, canonical: bool
+    ) -> list[tuple[str, ...]]:
+        """In the canonical pass, fold synthesized names like naked identifiers."""
+        if not canonical:
+            return names
+        naked = cast(BaseParser, query.dialect.ref("NakedIdentifierSegment"))
+        if not naked.casefold:
+            return names  # pragma: no cover
+        return [tuple(naked.casefold(part) for part in name) for name in names]
 
     def _alias_info_as_tuples(
         self, alias_info: AliasInfo, dialect: Dialect, *, canonical: bool = False
@@ -490,11 +503,13 @@ class Rule_RF01(BaseRule):
                 return []
             for seg in maybe_create_trigger.segments:
                 if seg.is_type("keyword") and seg.raw_upper == "INSERT":
-                    return [("new",)]
+                    return self._maybe_casefold_literals([("new",)], query, canonical)
                 elif seg.is_type("keyword") and seg.raw_upper == "UPDATE":
-                    return [("new",), ("old",)]
+                    return self._maybe_casefold_literals(
+                        [("new",), ("old",)], query, canonical
+                    )
                 elif seg.is_type("keyword") and seg.raw_upper == "DELETE":
-                    return [("old",)]
+                    return self._maybe_casefold_literals([("old",)], query, canonical)
                 else:
                     pass  # pragma: no cover
 
