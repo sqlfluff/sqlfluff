@@ -198,6 +198,9 @@ redshift_dialect.sets("datetime_units").update(
 )
 
 redshift_dialect.replace(
+    # Redshift uses COLLATE() in expressions. In a column definition, COLLATE
+    # starts a column attribute, even when it follows a DEFAULT expression.
+    StringBinaryOperatorGrammar=ansi_dialect.get_grammar("StringBinaryOperatorGrammar"),
     LateralColumnAliasExpressionGrammar=Sequence(
         Ref("ExpressionSegment"),
         Ref("AliasExpressionSegment"),
@@ -243,6 +246,16 @@ redshift_dialect.patch_lexer_matchers(
         ),
         # So `#` is an operator only when no name follows it. `##` always is.
         RegexLexer("hash", r"##|#(?![0-9a-zA-Z_])", CodeSegment),
+    ]
+)
+
+# Redshift has no hexadecimal, octal or binary integer literals (those are
+# Postgres 16), so keep lexing text like `0x1F` as a word, as before.
+redshift_dialect.set_lexer_matchers(
+    [
+        matcher
+        for matcher in redshift_dialect.get_lexer_matchers()
+        if matcher.name != "non_decimal_integer_literal"
     ]
 )
 
@@ -829,6 +842,9 @@ class AlterTableActionSegment(BaseSegment):
 
     type = "alter_table_action_segment"
 
+    # Constraints can precede the first column attribute or follow any of them.
+    _column_constraints = AnyNumberOf(Ref("ColumnConstraintSegment"))
+
     match_grammar = OneOf(
         Sequence(
             "ADD",
@@ -924,10 +940,14 @@ class AlterTableActionSegment(BaseSegment):
             Ref.keyword("COLUMN", optional=True),
             Ref("ColumnReferenceSegment"),
             Ref("DatatypeSegment"),
-            Sequence("DEFAULT", Ref("ExpressionSegment"), optional=True),
-            Sequence("ENCODE", Ref("ColumnEncodingGrammar"), optional=True),
-            Sequence("COLLATE", Ref("CollationReferenceSegment"), optional=True),
-            AnyNumberOf(Ref("ColumnConstraintSegment")),
+            _column_constraints,
+            AnySetOf(
+                Sequence("DEFAULT", Ref("ExpressionSegment"), _column_constraints),
+                Sequence("ENCODE", Ref("ColumnEncodingGrammar"), _column_constraints),
+                Sequence(
+                    "COLLATE", Ref("CollationReferenceSegment"), _column_constraints
+                ),
+            ),
         ),
         Sequence(
             "DROP",

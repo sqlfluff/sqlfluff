@@ -2121,14 +2121,22 @@ class FunctionDefinitionGrammar(ansi.FunctionDefinitionGrammar):
 class StatementSegment(ansi.StatementSegment):
     """A generic segment, to any of its child subsegments."""
 
-    match_grammar = ansi.StatementSegment.match_grammar.copy(
-        # NOTE: The Scripting Block segment must be tried before
-        # we get to the transaction statement (from the ansi dialect)
-        # because they both start with BEGIN.
-        insert=[
-            Ref("ScriptingBlockStatementSegment"),
-        ],
-        before=Ref("TransactionStatementSegment"),
+    match_grammar = (
+        ansi.StatementSegment.match_grammar.copy(
+            # NOTE: The Scripting Block segment must be tried before
+            # we get to the transaction statement (from the ansi dialect)
+            # because they both start with BEGIN.
+            insert=[
+                Ref("ScriptingBlockStatementSegment"),
+            ],
+            before=Ref("TransactionStatementSegment"),
+        ).copy(
+            insert=[
+                Ref("DropDatabaseRoleStatementSegment"),
+                Ref("DropApplicationRoleStatementSegment"),
+            ],
+            before=Ref("DropDatabaseStatementSegment"),
+        )
     ).copy(
         insert=[
             Ref("AccessStatementSegment"),
@@ -2203,7 +2211,10 @@ class StatementSegment(ansi.StatementSegment):
             Ref("RemoveStatementSegment"),
             Ref("CreateDatabaseStatementSegment"),
             Ref("CreateDatabaseRoleStatementSegment"),
+            Ref("CreateApplicationRoleStatementSegment"),
             Ref("AlterRoleStatementSegment"),
+            Ref("AlterDatabaseRoleStatementSegment"),
+            Ref("AlterApplicationRoleStatementSegment"),
             Ref("AlterStorageIntegrationSegment"),
             Ref("ExecuteImmediateClauseSegment"),
             Ref("ExecuteTaskClauseSegment"),
@@ -2255,6 +2266,8 @@ class StatementSegment(ansi.StatementSegment):
             Ref("AlterComputePoolStatementSegment"),
             Ref("CreateExternalAccessIntegrationStatementSegment"),
             Ref("AlterExternalAccessIntegrationStatementSegment"),
+            Ref("CreateImageRepositoryStatementSegment"),
+            Ref("AlterImageRepositoryStatementSegment"),
             Ref("ScriptingIfStatementSegment"),
             Ref("ScriptingRaiseStatementSegment"),
         ],
@@ -3759,6 +3772,60 @@ class CreateGitRepositoryStatementSegment(BaseSegment):
     )
 
 
+class CreateImageRepositoryStatementSegment(BaseSegment):
+    """A Snowflake `CREATE IMAGE REPOSITORY` statement.
+
+    https://docs.snowflake.com/en/sql-reference/sql/create-image-repository
+    """
+
+    type = "create_image_repository_statement"
+
+    match_grammar = Sequence(
+        "CREATE",
+        Ref("OrReplaceGrammar", optional=True),
+        "IMAGE",
+        "REPOSITORY",
+        Ref("IfNotExistsGrammar", optional=True),
+        Ref("ObjectReferenceSegment"),
+        AnySetOf(
+            Sequence(
+                "ENCRYPTION",
+                Ref("EqualsSegment"),
+                Bracketed(
+                    Sequence("TYPE", Ref("EqualsSegment"), Ref("QuotedLiteralSegment"))
+                ),
+            ),
+            Ref("CommentEqualsClauseSegment"),
+            Ref("TagBracketedEqualsSegment"),
+        ),
+    )
+
+
+class AlterImageRepositoryStatementSegment(BaseSegment):
+    """A Snowflake `ALTER IMAGE REPOSITORY` statement.
+
+    https://docs.snowflake.com/en/sql-reference/sql/alter-image-repository
+    """
+
+    type = "alter_image_repository_statement"
+
+    match_grammar = Sequence(
+        "ALTER",
+        "IMAGE",
+        "REPOSITORY",
+        Ref("IfExistsGrammar", optional=True),
+        Ref("ObjectReferenceSegment"),
+        OneOf(
+            Sequence(
+                "SET",
+                OneOf(Ref("CommentEqualsClauseSegment"), Ref("TagEqualsSegment")),
+            ),
+            Sequence("UNSET", "TAG", Delimited(Ref("TagReferenceSegment"))),
+            Sequence("UNSET", "COMMENT"),
+        ),
+    )
+
+
 class AlterGitRepositoryStatementSegment(BaseSegment):
     """A Snowflake `ALTER GIT REPOSITORY` statement.
 
@@ -4383,6 +4450,7 @@ class AccessSchemaObjectSegment(ansi.AccessSchemaObjectSegment):
         Sequence("PROJECTION", "POLICY"),
         Sequence("CORTEX", "SEARCH", "SERVICE"),
         Sequence("GIT", "REPOSITORY"),
+        Sequence("IMAGE", "REPOSITORY"),
     )
 
 
@@ -4529,6 +4597,7 @@ class AccessPermissionSegment(ansi.AccessPermissionSegment):
         ),
         Sequence("MONITOR", OneOf("EXECUTION", "USAGE")),
         Sequence("OVERRIDE", "SHARE", "RESTRICTIONS"),
+        Sequence("SERVICE", OneOf("READ", "WRITE")),
         Sequence(
             OneOf(
                 Sequence(
@@ -6164,6 +6233,110 @@ class AlterRoleStatementSegment(BaseSegment):
                 ),
             ),
         ),
+    )
+
+
+class AlterDatabaseRoleStatementSegment(BaseSegment):
+    """An `ALTER DATABASE ROLE` statement.
+
+    https://docs.snowflake.com/en/sql-reference/sql/alter-database-role
+    """
+
+    type = "alter_database_role_statement"
+
+    match_grammar = Sequence(
+        "ALTER",
+        "DATABASE",
+        "ROLE",
+        Ref("IfExistsGrammar", optional=True),
+        Ref("DatabaseRoleReferenceSegment"),
+        OneOf(
+            Sequence(
+                "SET",
+                OneOf(
+                    Ref("TagEqualsSegment"),
+                    Ref("CommentEqualsClauseSegment"),
+                ),
+            ),
+            Sequence(
+                "UNSET",
+                OneOf(
+                    Sequence("TAG", Delimited(Ref("TagReferenceSegment"))),
+                    Sequence("COMMENT"),
+                ),
+            ),
+            Sequence(
+                "RENAME",
+                "TO",
+                Ref("DatabaseRoleReferenceSegment"),
+            ),
+        ),
+    )
+
+
+class AlterApplicationRoleStatementSegment(BaseSegment):
+    """An `ALTER APPLICATION ROLE` statement.
+
+    https://docs.snowflake.com/en/sql-reference/sql/alter-application-role
+    """
+
+    type = "alter_application_role_statement"
+
+    match_grammar = Sequence(
+        "ALTER",
+        "APPLICATION",
+        "ROLE",
+        Ref("IfExistsGrammar", optional=True),
+        Ref("ApplicationRoleReferenceSegment"),
+        OneOf(
+            Sequence(
+                "SET",
+                Ref("CommentEqualsClauseSegment"),
+            ),
+            Sequence(
+                "UNSET",
+                Sequence("COMMENT"),
+            ),
+            Sequence(
+                "RENAME",
+                "TO",
+                Ref("ApplicationRoleReferenceSegment"),
+            ),
+        ),
+    )
+
+
+class DropDatabaseRoleStatementSegment(BaseSegment):
+    """A `DROP DATABASE ROLE` statement.
+
+    https://docs.snowflake.com/en/sql-reference/sql/drop-database-role
+    """
+
+    type = "drop_database_role_statement"
+
+    match_grammar = Sequence(
+        "DROP",
+        "DATABASE",
+        "ROLE",
+        Ref("IfExistsGrammar", optional=True),
+        Ref("DatabaseRoleReferenceSegment"),
+    )
+
+
+class DropApplicationRoleStatementSegment(BaseSegment):
+    """A `DROP APPLICATION ROLE` statement.
+
+    https://docs.snowflake.com/en/sql-reference/sql/drop-application-role
+    """
+
+    type = "drop_application_role_statement"
+
+    match_grammar = Sequence(
+        "DROP",
+        "APPLICATION",
+        "ROLE",
+        Ref("IfExistsGrammar", optional=True),
+        Ref("ApplicationRoleReferenceSegment"),
     )
 
 
@@ -10264,6 +10437,8 @@ class ShowStatementSegment(BaseSegment):
         Sequence("PASSWORD", "POLICIES"),
         Sequence("CORTEX", "SEARCH", "SERVICES"),
         Sequence("GIT", OneOf("BRANCHES", "TAGS", "REPOSITORIES")),
+        Sequence("IMAGE", "REPOSITORIES"),
+        "IMAGES",
         Sequence("RESOURCE", "MONITORS"),
         Sequence("COMPUTE", "POOLS"),
         Sequence("STORAGE", "LIFECYCLE", "POLICIES"),
@@ -10302,6 +10477,7 @@ class ShowStatementSegment(BaseSegment):
                 Sequence("DBT", "PROJECT"),
                 Sequence("DCM", "PROJECT"),
                 Sequence("GIT", "REPOSITORY"),
+                Sequence("IMAGE", "REPOSITORY"),
             ),
             Ref("ObjectReferenceSegment", optional=True),
         ),
@@ -10556,6 +10732,32 @@ class CreateDatabaseRoleStatementSegment(BaseSegment):
             Sequence("DEFINE", "DATABASE", "ROLE"),
         ),
         Ref("DatabaseRoleReferenceSegment"),
+        Ref(
+            "CommentEqualsClauseSegment",
+            optional=True,
+        ),
+    )
+
+
+class CreateApplicationRoleStatementSegment(BaseSegment):
+    """A `CREATE APPLICATION ROLE` statement.
+
+    https://docs.snowflake.com/en/sql-reference/sql/create-application-role
+    """
+
+    type = "create_application_role_statement"
+    match_grammar = Sequence(
+        OneOf(
+            Sequence(
+                "CREATE",
+                Ref("AlterOrReplaceGrammar", optional=True),
+                "APPLICATION",
+                "ROLE",
+                Ref("IfNotExistsGrammar", optional=True),
+            ),
+            Sequence("DEFINE", "APPLICATION", "ROLE"),
+        ),
+        Ref("ApplicationRoleReferenceSegment"),
         Ref(
             "CommentEqualsClauseSegment",
             optional=True,
@@ -11870,6 +12072,7 @@ class DropObjectStatementSegment(BaseSegment):
                     Sequence("CORTEX", "SEARCH", "SERVICE"),
                     Sequence("FILE", "FORMAT"),
                     Sequence("GIT", "REPOSITORY"),
+                    Sequence("IMAGE", "REPOSITORY"),
                     Sequence("MCP", "SERVER"),
                     Sequence(
                         OneOf(
