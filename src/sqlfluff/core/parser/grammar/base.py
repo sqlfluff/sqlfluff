@@ -83,6 +83,14 @@ class BaseGrammar(Matchable):
     # If they wish to support other modes, they should declare
     # it by overriding this attribute.
     supported_parse_modes: set[ParseMode] = {ParseMode.STRICT}
+    # The grammar this one is a copy() of, or None if it was written
+    # directly. copy() copies every grammar element, so a dialect's copy of
+    # its parent's grammar shares no objects with it; this is the link back.
+    # Parsing never reads it. The keyword audit
+    # (test/dialects/keyword_reference_test.py) does, to tell grammar a
+    # dialect copied from its parent from grammar it wrote itself. It isn't
+    # in equality_kwargs, so a copy still equals its original.
+    _copied_from: Optional["BaseGrammar"] = None
 
     @staticmethod
     def _resolve_ref(elem: Union[str, Matchable]) -> Matchable:
@@ -305,6 +313,7 @@ class BaseGrammar(Matchable):
                     )
         new_grammar = copy.copy(self)
         new_grammar._elements = new_elems
+        new_grammar._copied_from = self
 
         if replace_terminators:  # pragma: no cover
             # Override (NOTE: Not currently used).

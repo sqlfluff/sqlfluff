@@ -222,7 +222,11 @@ def _grammar_children(node: object) -> Iterator[object]:
         if match_grammar is not None:
             yield match_grammar
         return
-    for value in vars(node).values():
+    for attribute, value in vars(node).items():
+        # The grammar a copy was made from isn't inside it: following it
+        # would reach what the copy's remove= took out.
+        if attribute == "_copied_from":
+            continue
         if isinstance(value, (list, tuple, set, frozenset)):
             items = value
         else:
@@ -2205,6 +2209,28 @@ def test_checker_counts_copied_parent_grammar_as_inherited() -> None:
         found = _unimplemented_in_own_grammar(dialect.expand())
 
     assert set(found) == {"ZZOWNWORD"}
+
+
+class _RemovingSegment(BaseSegment):
+    """A zzremove segment: a copy of the parent's grammar, its keyword removed."""
+
+    type = "zz_hook"
+    match_grammar = OneOf(Ref.keyword("ZZKEPT"), Ref.keyword("ZZREMOVED")).copy(
+        remove=[Ref.keyword("ZZREMOVED")]
+    )
+
+
+_RemovingSegment.__module__ = "sqlfluff.dialects.dialect_zzremove"
+
+
+def test_walk_doesnt_reach_what_a_copy_removed() -> None:
+    """Test that the walk doesn't follow a copy back to its original."""
+    dialect = _hooked(load_raw_dialect("ansi").copy_as("zzremove"), _RemovingSegment)
+    _declare(dialect, unreserved=["ZZKEPT", "ZZREMOVED"])
+    used = _keywords_used(dialect.expand())
+
+    assert "ZZKEPT" in used
+    assert "ZZREMOVED" not in used
 
 
 def test_checker_counts_wrapped_parent_grammar_as_inherited() -> None:
