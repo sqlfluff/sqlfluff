@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: 67197423e476aadda55cd7be9144412fbe20df9f0ea9d834b02e1dc8562f562a
+_hash: 969839a704e53f4dac8b97ef18f332ecc864319857517a62dda596a9b070fb16
 file:
 - statement:
     comment_clause:
@@ -41,8 +41,8 @@ file:
     - keyword: COMMENT
     - keyword: 'ON'
     - keyword: AGGREGATE
-    - object_reference:
-        naked_identifier: my_aggregate
+    - function_name:
+        function_name_identifier: my_aggregate
     - bracketed:
       - start_bracket: (
       - word: double
@@ -375,8 +375,8 @@ file:
     - keyword: COMMENT
     - keyword: 'ON'
     - keyword: PROCEDURE
-    - object_reference:
-        naked_identifier: my_proc
+    - function_name:
+        function_name_identifier: my_proc
     - bracketed:
       - start_bracket: (
       - word: integer
@@ -391,8 +391,8 @@ file:
     - keyword: comment
     - keyword: 'on'
     - keyword: procedure
-    - object_reference:
-        naked_identifier: procedure1
+    - function_name:
+        function_name_identifier: procedure1
     - keyword: is
     - quoted_literal: "'comment'"
 - statement_terminator: ;
@@ -401,8 +401,8 @@ file:
     - keyword: comment
     - keyword: 'on'
     - keyword: procedure
-    - object_reference:
-        naked_identifier: procedure2
+    - function_name:
+        function_name_identifier: procedure2
     - bracketed:
         start_bracket: (
         end_bracket: )
@@ -434,8 +434,8 @@ file:
     - keyword: COMMENT
     - keyword: 'ON'
     - keyword: ROUTINE
-    - object_reference:
-        naked_identifier: my_routine
+    - function_name:
+        function_name_identifier: my_routine
     - bracketed:
       - start_bracket: (
       - word: integer
@@ -610,4 +610,39 @@ file:
         naked_identifier: my_view
     - keyword: IS
     - quoted_literal: "'View of departmental costs'"
+- statement_terminator: ;
+- statement:
+    comment_clause:
+    - keyword: COMMENT
+    - keyword: 'ON'
+    - keyword: AGGREGATE
+    - function_name:
+        naked_identifier: util
+        dot: .
+        function_name_identifier: my_aggregate
+    - bracketed:
+      - start_bracket: (
+      - word: double
+      - word: precision
+      - end_bracket: )
+    - keyword: IS
+    - quoted_literal: "'Computes sample variance'"
+- statement_terminator: ;
+- statement:
+    comment_clause:
+    - keyword: COMMENT
+    - keyword: 'ON'
+    - keyword: PROCEDURE
+    - function_name:
+        naked_identifier: util
+        dot: .
+        quoted_identifier: '"MyProc"'
+    - bracketed:
+      - start_bracket: (
+      - word: integer
+      - comma: ','
+      - word: integer
+      - end_bracket: )
+    - keyword: IS
+    - quoted_literal: "'Runs a report'"
 - statement_terminator: ;
