@@ -243,6 +243,16 @@ db2_dialect.add(
             ),
         ),
     ),
+    # A boundary value in a PARTITION BY RANGE clause. Multi-column partition
+    # keys use a bracketed list of values, e.g. STARTING (1, 10).
+    TablePartitionBoundaryValueGrammar=OneOf(
+        "MINVALUE",
+        "MAXVALUE",
+        Bracketed(
+            Delimited("MINVALUE", "MAXVALUE", Ref("ExpressionSegment")),
+        ),
+        Ref("ExpressionSegment"),
+    ),
     # https://www.ibm.com/docs/en/db2/11.5?topic=expressions-datetime-operations-durations
     LabeledDurationGrammar=Sequence(
         OneOf(
@@ -568,6 +578,80 @@ class WithRestrictOnDropClauseSegment(BaseSegment):
     match_grammar = Sequence("WITH", "RESTRICT", "ON", "DROP")
 
 
+class TablePartitionStartingClauseSegment(BaseSegment):
+    """The ``STARTING`` clause of a Db2 table partition element.
+
+    https://www.ibm.com/docs/en/db2/11.5?topic=statements-create-table
+    """
+
+    type = "table_partition_starting_clause"
+    match_grammar = Sequence(
+        "STARTING",
+        Ref.keyword("FROM", optional=True),
+        Ref("TablePartitionBoundaryValueGrammar"),
+        OneOf("INCLUSIVE", "EXCLUSIVE", optional=True),
+    )
+
+
+class TablePartitionEndingClauseSegment(BaseSegment):
+    """The ``ENDING`` clause of a Db2 table partition element.
+
+    https://www.ibm.com/docs/en/db2/11.5?topic=statements-create-table
+    """
+
+    type = "table_partition_ending_clause"
+    match_grammar = Sequence(
+        "ENDING",
+        Ref.keyword("AT", optional=True),
+        Ref("TablePartitionBoundaryValueGrammar"),
+        OneOf("INCLUSIVE", "EXCLUSIVE", optional=True),
+    )
+
+
+class TablePartitionElementSegment(BaseSegment):
+    """A single element of a Db2 ``PARTITION BY RANGE`` specification.
+
+    https://www.ibm.com/docs/en/db2/11.5?topic=statements-create-table
+    """
+
+    type = "table_partition_element"
+    match_grammar = Sequence(
+        Sequence("PARTITION", Ref("SingleIdentifierGrammar"), optional=True),
+        AnySetOf(
+            Ref("TablePartitionStartingClauseSegment"),
+            Ref("TablePartitionEndingClauseSegment"),
+            Ref("TablespaceClauseSegment"),
+            min_times=1,
+        ),
+        Sequence("EVERY", Ref("ExpressionSegment"), optional=True),
+    )
+
+
+class TablePartitioningClauseSegment(BaseSegment):
+    """The ``PARTITION BY RANGE`` clause of a Db2 ``CREATE TABLE`` statement.
+
+    https://www.ibm.com/docs/en/db2/11.5?topic=statements-create-table
+    """
+
+    type = "table_partitioning_clause"
+    match_grammar = Sequence(
+        "PARTITION",
+        "BY",
+        "RANGE",
+        Bracketed(
+            Delimited(
+                Sequence(
+                    Ref("ColumnReferenceSegment"),
+                    Sequence("NULLS", OneOf("FIRST", "LAST"), optional=True),
+                ),
+            ),
+        ),
+        Bracketed(
+            Delimited(Ref("TablePartitionElementSegment")),
+        ),
+    )
+
+
 class TableEndClauseSegment(ansi.TableEndClauseSegment):
     """Db2-specific trailing clauses for ``CREATE TABLE``."""
 
@@ -575,6 +659,7 @@ class TableEndClauseSegment(ansi.TableEndClauseSegment):
         Ref("TableOrganizationClauseSegment"),
         Ref("DistributionClauseSegment"),
         Ref("TablespaceClauseSegment"),
+        Ref("TablePartitioningClauseSegment"),
         Ref("WithRestrictOnDropClauseSegment"),
         Ref("CompressClauseGrammar"),
         Ref("ValueCompressionClauseGrammar"),
@@ -583,6 +668,113 @@ class TableEndClauseSegment(ansi.TableEndClauseSegment):
         Ref("CcsidClauseGrammar"),
         Ref("SecurityPolicyClauseGrammar"),
         Ref("TableOptionsClauseGrammar"),
+    )
+
+
+class TableConstraintSegment(ansi.TableConstraintSegment):
+    """A table constraint, e.g. for ``CREATE TABLE``.
+
+    Db2 also allows ``CHECK`` constraints in the table element list.
+
+    https://www.ibm.com/docs/en/db2/11.5?topic=statements-create-table
+    """
+
+    match_grammar = Sequence(
+        Sequence(  # [ CONSTRAINT <Constraint name> ]
+            "CONSTRAINT", Ref("ObjectReferenceSegment"), optional=True
+        ),
+        OneOf(
+            Sequence(  # UNIQUE ( column_name [, ... ] )
+                "UNIQUE",
+                Ref("BracketedColumnReferenceListGrammar"),
+            ),
+            Sequence(  # PRIMARY KEY ( column_name [, ... ] )
+                Ref("PrimaryKeyGrammar"),
+                Ref("BracketedColumnReferenceListGrammar"),
+            ),
+            Sequence(  # FOREIGN KEY ( column_name [, ... ] )
+                # REFERENCES reftable [ ( refcolumn [, ... ] ) ]
+                Ref("ForeignKeyGrammar"),
+                Ref("BracketedColumnReferenceListGrammar"),
+                Ref("ReferenceDefinitionGrammar"),
+            ),
+            Sequence(  # CHECK ( check-condition )
+                "CHECK",
+                Bracketed(Ref("ExpressionSegment")),
+            ),
+        ),
+    )
+
+
+class AlterTableStatementSegment(ansi.AlterTableStatementSegment):
+    """An ``ALTER TABLE`` statement.
+
+    https://www.ibm.com/docs/en/db2/11.5?topic=statements-alter-table
+    """
+
+    type = "alter_table_statement"
+
+    match_grammar = Sequence(
+        "ALTER",
+        "TABLE",
+        Ref("TableReferenceSegment"),
+        OneOf(
+            AnyNumberOf(
+                # ADD [COLUMN] column-definition or ADD table-constraint
+                Sequence(
+                    "ADD",
+                    Ref.keyword("COLUMN", optional=True),
+                    OneOf(
+                        Ref("TableConstraintSegment"),
+                        Ref("ColumnDefinitionSegment"),
+                    ),
+                ),
+                # DROP CONSTRAINT constraint-name
+                Sequence("DROP", "CONSTRAINT", Ref("ObjectReferenceSegment")),
+                # DROP [COLUMN] column-name [CASCADE | RESTRICT]
+                Ref("AlterTableDropColumnGrammar"),
+                # ALTER [COLUMN] column-name action
+                Sequence(
+                    "ALTER",
+                    Ref.keyword("COLUMN", optional=True),
+                    Ref("SingleIdentifierGrammar"),
+                    OneOf(
+                        Sequence("SET", "DATA", "TYPE", Ref("DatatypeSegment")),
+                        Sequence("SET", "DEFAULT", Ref("ExpressionSegment")),
+                        Sequence("SET", "NOT", "NULL"),
+                        Sequence("SET", "GENERATED", "ALWAYS"),
+                        Sequence("SET", "GENERATED", "BY", "DEFAULT"),
+                        Sequence(
+                            "SET",
+                            "INCREMENT",
+                            "BY",
+                            Ref("SignedSegmentGrammar", optional=True),
+                            Ref("NumericLiteralSegment"),
+                        ),
+                        Sequence("DROP", "DEFAULT"),
+                        Sequence("DROP", "NOT", "NULL"),
+                        Sequence(
+                            "RESTART",
+                            Ref.keyword("WITH", optional=True),
+                            Ref("SignedSegmentGrammar", optional=True),
+                            Ref("NumericLiteralSegment", optional=True),
+                        ),
+                    ),
+                ),
+                # RENAME COLUMN source-column-name TO target-column-name
+                Sequence(
+                    "RENAME",
+                    "COLUMN",
+                    Ref("SingleIdentifierGrammar"),
+                    "TO",
+                    Ref("SingleIdentifierGrammar"),
+                ),
+                min_times=1,
+            ),
+            # Db2 table options that aren't modelled yet (e.g. `PCTFREE 10`)
+            # fall back to ANSI
+            Ref("AlterTableOptionsGrammar"),
+        ),
     )
 
 
