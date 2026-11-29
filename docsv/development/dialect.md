@@ -322,17 +322,13 @@ database, is in the docstring at the top of
 
 ### The keyword audit
 
-`test/dialects/keyword_reference_test.py` audits every dialect not listed in
-its `UNAUDITED_DIALECTS`. For an audited dialect it fails if:
+`test/dialects/keyword_reference_test.py` audits every dialect. It fails if:
 
 - a word has two statuses that can't go together;
 - grammar refers to a keyword or segment the dialect doesn't have (a word that
   is only future reserved counts: it has no present status);
 - a keyword list holds something that isn't a word;
-- the dialect's own grammar uses one of its unimplemented words.
-
-For every dialect, audited or not, it also fails if:
-
+- the dialect's own grammar uses one of its unimplemented words;
 - grammar uses a keyword the lexer can never make into one token;
 - a parser registered as `<Word>KeywordSegment` doesn't match WORD;
 - a reserved or unreserved word's `<Word>KeywordSegment` isn't a parser (for
@@ -356,11 +352,9 @@ python test/dialects/keyword_reference_test.py tsql
 ```
 
 It shows what the checks find in each named dialect and in every dialect that
-inherits from it, including unaudited ones, says when an unaudited dialect
-passes and can come off the list, and ends in PASS or FAIL. `--level notice`
-adds inherited grammar each dialect's unimplemented words switch off;
-`--level info` adds the keywords no grammar uses, and words that are only
-future reserved. `--no-children` leaves out the sections for the dialects
+inherits from it, and ends in PASS or FAIL. `--level notice` adds inherited
+grammar each dialect's unimplemented words switch off; `--level info` adds the
+keywords no grammar uses, and words that are only future reserved. `--no-children` leaves out the sections for the dialects
 that inherit from the named ones; they are still audited, and still count
 toward PASS or FAIL. Passing means nothing crashes and no check fails, not
 that a dialect's keyword lists match its database.

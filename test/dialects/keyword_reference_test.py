@@ -14,9 +14,8 @@ status crashes the parser.
 
 The essentials:
 
-You get these almost for free by using declare_keyword_sets(), and for an
-audited dialect (every dialect not in UNAUDITED_DIALECTS below) the audit tests
-lock them in, in CI.
+You get these almost for free by using declare_keyword_sets(), and the audit
+tests lock them in for every dialect, in CI.
 
 1. Get the reserved keywords from the docs, or better, from the server's own
    grammar or keyword table: docs can be wrong. Pass them as reserved=, with
@@ -108,8 +107,8 @@ Why declare_keyword_sets():
 What this file checks
 =====================
 
-An audited dialect is held to these rules, checked on its final keyword sets
-however it built them:
+Every dialect is held to these rules, checked on its final keyword sets however
+it built them:
 
 - No word has two statuses that exclude each other: reserved and unreserved,
   unimplemented and either of those, or reserved and future reserved.
@@ -120,9 +119,6 @@ however it built them:
   only future reserved doesn't resolve: it has no present status.
 - Its keyword lists hold only words, or words joined by - or a space.
 - Its own grammar doesn't use its unimplemented words.
-
-Every dialect, audited or not, is also held to these:
-
 - Every keyword its grammar uses is one token to its lexer, so it can match.
 - A parser registered as <Word>KeywordSegment matches WORD (it may match
   other forms too).
@@ -144,16 +140,14 @@ The report
 Run this file directly, ``python test/dialects/keyword_reference_test.py``, for
 a report, which ends in PASS or FAIL and exits 1 on FAIL. Passing means nothing
 crashes and no check fails, not that the keyword lists are right. It shows
-what these checks find in each dialect: for an audited one, the failures
-pytest would show; for an unaudited one, what auditing it would bring, and
-when it passes, that it can come off the list. As notices, it also lists
+what these checks find in each dialect: errors and warnings are the failures
+pytest would show. As notices, it also lists
 inherited grammar that unimplemented words switch off; as info, the keywords no
 grammar uses and words that are only future reserved. --level error,
 warning, notice or info sets how much is shown. Name dialects as arguments to
 report on just those and the dialects that inherit from them, as the parser's
 "not found in the ... dialect" errors suggest. The verdict then counts those
-descendants that are required to pass too; --no-children leaves their sections
-out, but they still count.
+descendants too; --no-children leaves their sections out, but they still count.
 """
 
 import contextlib
@@ -194,14 +188,7 @@ from sqlfluff.core.parser.grammar.base import Nothing, Ref
 from sqlfluff.core.parser.grammar.sequence import Sequence
 from sqlfluff.core.parser.lexer import PyLexer
 
-# Dialects these checks don't run for yet. Every other dialect, including any
-# new one, is audited. To audit one of these, run this file with its name as
-# an argument, fix what the report shows, and remove it from here.
-UNAUDITED_DIALECTS: set[str] = set()
-
 ALL_DIALECTS = sorted(info.label for info in dialect_readout())
-
-AUDITED_DIALECTS = sorted(set(ALL_DIALECTS) - UNAUDITED_DIALECTS)
 
 # What a missing keyword does, said wherever one is reported.
 CRASH_EFFECT = (
@@ -1354,10 +1341,7 @@ def _unimplemented_with_own_segment_message(
 
 @pytest.mark.parametrize("dialect_name", ALL_DIALECTS)
 def test_grammar_keywords_can_match(dialect_name: str) -> None:
-    """Test that every keyword the grammar uses is one token to the lexer.
-
-    Every dialect passes, so this runs for all of them, audited or not.
-    """
+    """Test that every keyword the grammar uses is one token to the lexer."""
     dialect = _report_dialect(dialect_name)
     found = _unmatchable_keywords(dialect)
 
@@ -1386,8 +1370,7 @@ def test_where_keywords_are_set_names_the_keyword_file() -> None:
 def test_keyword_parsers_match_their_word(dialect_name: str) -> None:
     """Test that every <Word>KeywordSegment parser matches its word.
 
-    A misnamed one makes the word unparsable wherever grammar uses it, so
-    this runs for every dialect, audited or not.
+    A misnamed one makes the word unparsable wherever grammar uses it.
     """
     dialect = _report_dialect(dialect_name)
     found = _misnamed_keyword_parsers(dialect)
@@ -1428,8 +1411,7 @@ def test_misnamed_keyword_parsers_are_found() -> None:
 def test_unimplemented_keywords_have_no_own_segment(dialect_name: str) -> None:
     """Test that no unimplemented word also has a hand-written keyword segment.
 
-    The two contradict each other, so this runs for every dialect, audited or
-    not.
+    The two contradict each other.
     """
     dialect = _report_dialect(dialect_name)
     found = _unimplemented_with_own_segment(dialect)
@@ -1441,8 +1423,7 @@ def test_unimplemented_keywords_have_no_own_segment(dialect_name: str) -> None:
 def test_keyword_names_are_not_taken_by_classes(dialect_name: str) -> None:
     """Test that no keyword's segment name is a segment class.
 
-    Grammar using such a keyword would get the class, not a parser, so this
-    runs for every dialect, audited or not.
+    Grammar using such a keyword would get the class, not a parser.
     """
     dialect = _report_dialect(dialect_name)
     found = _keyword_names_taken_by_classes(dialect)
@@ -1554,7 +1535,7 @@ def test_keywords_have_a_parser(dialect_name: str) -> None:
     """Test that every reserved or unreserved word's segment is a parser.
 
     A Nothing() or other grammar under a keyword's name means the keyword
-    never parses, so this runs for every dialect, audited or not.
+    never parses.
     """
     dialect = _report_dialect(dialect_name)
     found = _keywords_without_a_parser(dialect)
@@ -1600,8 +1581,7 @@ def test_keywords_without_a_parser_are_found() -> None:
 def test_keyword_parsers_accept_no_unimplemented_word(dialect_name: str) -> None:
     """Test that no parser making a KeywordSegment accepts an unimplemented word.
 
-    The two contradict each other, so this runs for every dialect, audited or
-    not.
+    The two contradict each other.
     """
     dialect = _report_dialect(dialect_name)
     found = _keyword_parsers_accepting_unimplemented(dialect)
@@ -1710,7 +1690,7 @@ def test_unimplemented_with_own_segment_is_found() -> None:
     assert "replace it with Nothing()" not in own_message
 
 
-@pytest.mark.parametrize("dialect_name", AUDITED_DIALECTS)
+@pytest.mark.parametrize("dialect_name", ALL_DIALECTS)
 def test_keyword_lists_hold_only_words(dialect_name: str) -> None:
     """Test that every keyword set entry is a single word."""
     dialect = _report_dialect(dialect_name)
@@ -1761,16 +1741,6 @@ def test_unimplemented_words_a_keyword_parser_matches_are_used() -> None:
     assert _unused_unimplemented(dialect.expand()) == ["ZZSETTLED"]
 
 
-def test_unaudited_dialects_all_exist() -> None:
-    """Test that the unaudited list names only real dialects."""
-    not_dialects = sorted(UNAUDITED_DIALECTS - set(ALL_DIALECTS))
-
-    assert not not_dialects, (
-        f"UNAUDITED_DIALECTS names dialects that don't exist: {not_dialects}. "
-        "Remove them, or fix the spelling."
-    )
-
-
 def _unimplemented_in_own_grammar_message(
     dialect: Dialect, found: dict[str, set[Owner]]
 ) -> str:
@@ -1789,7 +1759,7 @@ def _unimplemented_in_own_grammar_message(
     return "\n".join(lines)
 
 
-@pytest.mark.parametrize("dialect_name", AUDITED_DIALECTS)
+@pytest.mark.parametrize("dialect_name", ALL_DIALECTS)
 def test_unimplemented_keywords_are_not_in_own_grammar(dialect_name: str) -> None:
     """Test that no unimplemented keyword is used by the dialect's own grammar."""
     dialect = _report_dialect(dialect_name)
@@ -1798,7 +1768,7 @@ def test_unimplemented_keywords_are_not_in_own_grammar(dialect_name: str) -> Non
     assert not found, _unimplemented_in_own_grammar_message(dialect, found)
 
 
-@pytest.mark.parametrize("dialect_name", AUDITED_DIALECTS)
+@pytest.mark.parametrize("dialect_name", ALL_DIALECTS)
 def test_keyword_statuses_are_disjoint(dialect_name: str) -> None:
     """Test that no word has two statuses that can't go together."""
     dialect = _report_dialect(dialect_name)
@@ -1807,7 +1777,7 @@ def test_keyword_statuses_are_disjoint(dialect_name: str) -> None:
     assert not overlaps, _overlaps_message(dialect, overlaps)
 
 
-@pytest.mark.parametrize("dialect_name", AUDITED_DIALECTS)
+@pytest.mark.parametrize("dialect_name", ALL_DIALECTS)
 def test_grammar_references_resolve(dialect_name: str) -> None:
     """Test that every reference the dialect's grammar can reach resolves."""
     dialect = _report_dialect(dialect_name)
@@ -1964,16 +1934,6 @@ def _failing_dialect(name: str) -> Dialect:
     dialect = _faulty_dialect(name)
     dialect.sets("unreserved_keywords").add("ZZSELECT")
     return dialect
-
-
-@contextlib.contextmanager
-def _unaudited(*names: str) -> Iterator[None]:
-    """Treat these test dialects as not required to pass, for a while."""
-    UNAUDITED_DIALECTS.update(names)
-    try:
-        yield
-    finally:
-        UNAUDITED_DIALECTS.difference_update(names)
 
 
 def test_checker_finds_every_kind_of_unresolved_reference() -> None:
@@ -2389,12 +2349,7 @@ def test_checker_finds_grammar_keywords_that_can_never_match() -> None:
     ) in message
     assert "is several tokens to the lexer" in _not_a_word("ZZ-NO-STATUS")
 
-    dialects = {"zzunmatchable": expanded}
-    UNAUDITED_DIALECTS.update(dialects)
-    try:
-        report = _audit_report_of(dialects).text
-    finally:
-        UNAUDITED_DIALECTS.difference_update(dialects)
+    report = _audit_report_of({"zzunmatchable": expanded}).text
     assert "-- Grammar keywords that can never match (2) [warning] --" in report
 
 
@@ -2547,9 +2502,7 @@ def _audit_report(
 ) -> "AuditReport":
     """What the checks in this file find in each of these dialects.
 
-    For an audited dialect, errors and warnings are the failures pytest would
-    show. For one in UNAUDITED_DIALECTS, they are the problems to fix before
-    auditing it.
+    Errors and warnings are the failures pytest would show.
     """
     return _audit_report_of(
         {name: _report_dialect(name) for name in dialect_names},
@@ -2923,7 +2876,7 @@ def _plural(count: int, word: str) -> str:
 
 
 class AuditReport(NamedTuple):
-    """The report's text, and whether an audited dialect failed."""
+    """The report's text, and whether a dialect failed."""
 
     text: str
     failed: bool
@@ -2942,22 +2895,16 @@ def _verdict(
 ) -> tuple[list[str], bool]:
     """The pass or fail lines for the report, and whether it failed.
 
-    Named dialects are what was asked about, so they decide, whether or not
-    they are required to pass this audit yet. Their descendants are in the
-    report because a change to a dialect reaches them, so those required to
-    pass decide too: a parent's change that breaks a child fails. With none
-    named, the dialects required to pass decide. Dialects in the report that
-    aren't required to pass would fail it forever, so they are counted on a
-    line of their own.
+    Every dialect in the report decides. With dialects named, the report
+    holds them and their descendants, because a change to a dialect reaches
+    them: a parent's change that breaks a child fails.
     """
 
     def has_problems(name: str) -> bool:
         return any(finding.level in ("error", "warning") for finding in findings[name])
 
+    judged = list(findings)
     if named:
-        judged = [
-            name for name in findings if name in named or name not in UNAUDITED_DIALECTS
-        ]
         named_judged = [name for name in judged if name in named]
         inherited = len(judged) - len(named_judged)
         if len(named_judged) == 1:
@@ -2974,13 +2921,10 @@ def _verdict(
             scope = subject
             what = "named dialects"
     else:
-        judged = [name for name in findings if name not in UNAUDITED_DIALECTS]
-        what = "dialects required to pass this audit"
+        what = "dialects"
         scope = f"the {len(judged)} {what}"
     failing = [name for name in judged if has_problems(name)]
-    if not judged:
-        lines = ["*** NO VERDICT *** no dialect in this run is required to pass."]
-    elif failing:
+    if failing:
         detail = ", ".join(
             f"{name} ({_problem_counts(findings[name])})" for name in failing
         )
@@ -2996,21 +2940,6 @@ def _verdict(
         lines = [f"*** PASS *** {judged[0]} has no errors or warnings."]
     else:
         lines = [f"*** PASS *** {scope} have no errors or warnings."]
-    not_required = [name for name in judged if name in UNAUDITED_DIALECTS]
-    for name in not_required:
-        if has_problems(name):
-            lines.append(
-                f"{name} isn't required to pass this audit yet (it's in "
-                "UNAUDITED_DIALECTS), so its tests don't fail on these."
-            )
-    others = [
-        f"{name} {_problem_counts(findings[name])}"
-        for name in findings
-        if name not in judged and has_problems(name)
-    ]
-    if others:
-        lines.append("Not required to pass this audit yet:")
-        lines.extend(f"  {other}" for other in others)
     return lines, bool(failing)
 
 
@@ -3022,8 +2951,8 @@ def _audit_report_of(
 ) -> AuditReport:
     """The audit report for these dialects, by name, down to a level.
 
-    named are the dialects asked about, which decide the verdict; with none,
-    the dialects required to pass this audit decide. Findings below the level
+    named are the dialects asked about; the verdict covers them and their
+    descendants, or every dialect when none are named. Findings below the level
     are counted in a footer, never silently dropped. Without show_children,
     the named dialects' descendants are audited and counted in the verdict
     and the summary, but get no sections of their own.
@@ -3053,9 +2982,8 @@ def _audit_report_of(
             "each dialect. Errors crash the parser; warnings fail the audit "
             "without crashing; notices are leads worth a look, not problems; info "
             "is an inventory. Passing means nothing crashes and no check fails; "
-            "it doesn't mean a dialect's keyword lists match its server. For a "
-            "dialect required to pass this audit, its tests fail on errors and "
-            "warnings. How to set up a dialect's keywords, and reconcile them "
+            "it doesn't mean a dialect's keyword lists match its server. A "
+            "dialect's tests fail on its errors and warnings. How to set up a dialect's keywords, and reconcile them "
             "with its server as far as you want to go, is in the docstring at "
             "the top of test/dialects/keyword_reference_test.py.",
             "",
@@ -3064,7 +2992,6 @@ def _audit_report_of(
     lines.append("")
     width = max(len(name) for name in dialects)
     for name, found in findings.items():
-        status = "not yet" if name in UNAUDITED_DIALECTS else "required"
         counts = _level_counts(found)
         passes = not counts["error"] and not counts["warning"]
         # Errors and warnings decide, so they are always shown, zeros too;
@@ -3076,11 +3003,11 @@ def _audit_report_of(
         ]
         lines.extend(
             textwrap.wrap(
-                f"{name.ljust(width)}  {status:8}  {'PASS' if passes else 'FAIL'}  "
+                f"{name.ljust(width)}  {'PASS' if passes else 'FAIL'}  "
                 f"{', '.join(parts)}",
                 width=REPORT_WIDTH,
                 initial_indent="  ",
-                subsequent_indent=" " * (2 + width + 2 + 8 + 2 + 4 + 2),
+                subsequent_indent=" " * (2 + width + 2 + 4 + 2),
                 break_long_words=False,
             )
         )
@@ -3094,31 +3021,16 @@ def _audit_report_of(
                 "  ",
             )
         )
-    ready: list[str] = []
     hidden: dict[str, list[str]] = {}
     for name in sectioned:
         found = findings[name]
-        audited = name not in UNAUDITED_DIALECTS
         counts = _level_counts(found)
         lines.append("")
         lines.append("")
-        requirement = "required to pass" if audited else "not required to pass yet"
-        lines.extend(_heading(f"{name} ({requirement})", "="))
+        lines.extend(_heading(name, "="))
         if not counts["error"] and not counts["warning"]:
             lines.append("")
-            if audited:
-                lines.append("  No errors or warnings.")
-            else:
-                lines.extend(
-                    _paragraph(
-                        f'{name} passes every check. Lock it in: remove "{name}" '
-                        "from UNAUDITED_DIALECTS in "
-                        "test/dialects/keyword_reference_test.py. Its tests then "
-                        "require it to pass this audit.",
-                        "  ",
-                    )
-                )
-                ready.append(name)
+            lines.append("  No errors or warnings.")
         for finding in found:
             if finding.level not in shown_levels:
                 hidden.setdefault(finding.level, []).append(
@@ -3152,17 +3064,6 @@ def _audit_report_of(
             hidden.setdefault(never.level, []).append(
                 f"{never.number} {never.title.lower()}"
             )
-    if ready:
-        lines.append("")
-        lines.append("")
-        lines.extend(
-            _paragraph(
-                f"Ready to audit: {', '.join(ready)}. Remove "
-                f"{'it' if len(ready) == 1 else 'them'} from UNAUDITED_DIALECTS in "
-                "test/dialects/keyword_reference_test.py.",
-                "",
-            )
-        )
     if hidden:
         lines.append("")
         lines.append("")
@@ -3242,44 +3143,34 @@ def _flat(text: str) -> str:
     return " ".join(text.split())
 
 
-def test_audit_report_covers_audited_and_unaudited_dialects() -> None:
-    """Test that the report answers for any dialect it is given."""
+def test_audit_report_covers_passing_and_failing_dialects() -> None:
+    """Test that the report answers for a passing and a failing dialect."""
     dialects = {
         "zzclean": _ready_dialect("zzclean"),
         "zzfailing": _failing_dialect("zzfailing"),
     }
-    with _unaudited("zzfailing"):
-        report = _audit_report_of(dialects).text
+    report = _audit_report_of(dialects).text
 
-    assert "== zzclean (required to pass) ==" in report
+    assert "== zzclean ==" in report
     assert "  No errors or warnings." in report
-    assert "== zzfailing (not required to pass yet) ==" in report
+    assert "== zzfailing ==" in report
     assert "ZZPLAIN (in _FaultySegment" in report
-    assert "zzclean    required  PASS  0 errors, 0 warnings, " in report
-    assert re.search(r"zzclean    required  PASS  [^\n]* \d+ info\b", report)
-    assert re.search(r"zzfailing  not yet   FAIL  \d+ errors?, \d+ warnings?", report)
+    assert "zzclean    PASS  0 errors, 0 warnings, " in report
+    assert re.search(r"zzclean    PASS  [^\n]* \d+ info\b", report)
+    assert re.search(r"zzfailing  FAIL  \d+ errors?, \d+ warnings?", report)
 
 
-def test_audit_report_covers_ready_dialects_segments_and_overlaps() -> None:
-    """Test the report's other parts on a ready and a broken dialect."""
-    ready = load_raw_dialect("ansi").copy_as("zzready")
+def test_audit_report_covers_segments_and_overlaps() -> None:
+    """Test the report's other parts on a broken dialect."""
     broken = _faulty_dialect("zzbroken")
     broken.sets("unreserved_keywords").add("ZZSELECT")
     # _FaultySegment isn't zzbroken's own grammar, so this is inherited use.
     broken.sets("unimplemented_keywords").add("ZZTERMINATOR")
     broken.sets("unreserved_keywords").add("ZZ,")
-    dialects = {"zzready": ready.expand(), "zzbroken": broken}
-    UNAUDITED_DIALECTS.update(dialects)
-    try:
-        report = _audit_report_of(dialects, level="notice").text
-    finally:
-        UNAUDITED_DIALECTS.difference_update(dialects)
+    report = _audit_report_of({"zzbroken": broken}, level="notice").text
 
     flat = _flat(report)
 
-    assert 'zzready passes every check. Lock it in: remove "zzready"' in flat
-    assert "Its tests then require it to pass this audit." in flat
-    assert "Ready to audit: zzready." in flat
     assert "refers to segments or grammars that don't exist" in flat
     assert "two statuses that can't go together" in flat
     assert "-- Inherited grammar that stops matching (1) [notice] --" in report
@@ -3287,26 +3178,24 @@ def test_audit_report_covers_ready_dialects_segments_and_overlaps() -> None:
     assert "-- Keyword list entries that aren't words (1) [warning] --" in report
 
 
-def test_audit_report_shows_an_audited_dialect_its_pytest_failures() -> None:
-    """Test that a broken audited dialect gets the messages pytest gives it."""
-    broken = _faulty_dialect("zzauditedbroken")
+def test_audit_report_shows_a_dialect_its_pytest_failures() -> None:
+    """Test that a broken dialect gets the messages pytest gives it."""
+    broken = _faulty_dialect("zzbroken")
     broken.sets("unreserved_keywords").add("ZZSELECT")
     own = load_raw_dialect("ansi").copy_as("zzown")
     _hooked(own, _OwnGrammarSegment)
     _declare(own, unimplemented=["ZZOWNWORD"])
 
-    result = _audit_report_of({"zzauditedbroken": broken, "zzown": own.expand()})
+    result = _audit_report_of({"zzbroken": broken, "zzown": own.expand()})
     report = result.text
     flat = _flat(report)
 
     assert result.failed
-    assert report.startswith(
-        "*** FAIL *** 2 of 2 dialects required to pass this audit have errors"
-    )
+    assert report.startswith("*** FAIL *** 2 of 2 dialects have errors")
 
-    assert "== zzauditedbroken (required to pass) ==" in report
+    assert "== zzbroken ==" in report
     assert "These words have two statuses that can't go together in" in flat
-    assert "== zzown (required to pass) ==" in report
+    assert "== zzown ==" in report
     assert "* ZZOWNWORD:\n      in _OwnGrammarSegment" in report
 
 
@@ -3415,10 +3304,9 @@ def test_unused_findings_are_absent_when_everything_is_used() -> None:
 
 def test_audit_report_at_error_level_still_mentions_warnings() -> None:
     """Test that hiding warnings never makes a failing dialect look clean."""
-    with _unaudited("zzfailing"):
-        report = _audit_report_of(
-            {"zzfailing": _failing_dialect("zzfailing")}, level="error"
-        ).text
+    report = _audit_report_of(
+        {"zzfailing": _failing_dialect("zzfailing")}, level="error"
+    ).text
     flat = _flat(report)
 
     assert "[error]" in report
@@ -3438,73 +3326,61 @@ def test_audit_report_reads_real_dialects_by_name() -> None:
     """
     report = _audit_report(["ansi"], level="info").text
 
-    assert "== ansi (" in report
+    assert "== ansi =" in report
     assert re.search(r"\*\*\* (PASS|FAIL) \*\*\*", report)
 
 
 def test_audit_verdict_judges_what_was_asked() -> None:
-    """Test the verdict: named dialects decide; with none, the required ones."""
+    """Test the verdict on one named dialect, and on all of them."""
     clean = {"zzclean": _ready_dialect("zzclean")}
+    tidy = {"zztidy": _ready_dialect("zztidy")}
     failing = {"zzfailing": _failing_dialect("zzfailing")}
-    with _unaudited("zzfailing"):
-        one = _audit_report_of(clean, named=frozenset({"zzclean"}))
-        named_failing = _audit_report_of(failing, named=frozenset({"zzfailing"}))
-        everything = _audit_report_of(clean | failing)
-        nothing = _audit_report_of(failing)
+    one = _audit_report_of(clean, named=frozenset({"zzclean"}))
+    named_failing = _audit_report_of(failing, named=frozenset({"zzfailing"}))
+    passing = _audit_report_of(clean | tidy)
+    everything = _audit_report_of(clean | failing)
 
     assert not one.failed
     assert one.text.startswith("*** PASS *** zzclean has no errors or warnings.")
     assert one.text.rstrip().endswith("*** PASS *** zzclean has no errors or warnings.")
     assert named_failing.failed
     assert named_failing.text.startswith("*** FAIL *** zzfailing (")
-    assert "zzfailing isn't required to pass this audit yet" in named_failing.text
-    assert not everything.failed
-    assert everything.text.startswith("*** PASS *** zzclean has no errors or warnings.")
-    assert "Not required to pass this audit yet:\n  zzfailing " in everything.text
-    assert nothing.text.startswith("*** NO VERDICT ***")
+    assert not passing.failed
+    assert passing.text.startswith("*** PASS *** the 2 dialects have no errors")
+    assert everything.failed
+    assert everything.text.startswith(
+        "*** FAIL *** 1 of 2 dialects has errors or warnings: zzfailing ("
+    )
 
 
 def test_audit_verdict_counts_several_named_dialects() -> None:
     """Test the wording when several named dialects pass or one fails."""
     clean = {"zzclean": _ready_dialect("zzclean"), "zztidy": _ready_dialect("zztidy")}
     failing = {"zzfailing": _failing_dialect("zzfailing")}
-    with _unaudited("zzfailing"):
-        passing = _audit_report_of(clean, named=frozenset(clean))
-        mixed = _audit_report_of(
-            {"zzclean": clean["zzclean"]} | failing,
-            named=frozenset({"zzclean", "zzfailing"}),
-        )
-        with_children = _audit_report_of(
-            {"zzclean": clean["zzclean"]} | failing, named=frozenset({"zzclean"})
-        )
+    passing = _audit_report_of(clean, named=frozenset(clean))
+    mixed = _audit_report_of(
+        {"zzclean": clean["zzclean"]} | failing,
+        named=frozenset({"zzclean", "zzfailing"}),
+    )
 
     assert passing.text.startswith("*** PASS *** the 2 named dialects have no")
     assert mixed.text.startswith("*** FAIL *** 1 of 2 named dialects has errors")
-    assert "Not required to pass this audit yet:\n  zzfailing " in with_children.text
 
 
-def test_audit_verdict_counts_required_descendants() -> None:
-    """Test that a named parent fails when a child required to pass fails.
+def test_audit_verdict_counts_descendants() -> None:
+    """Test that a named parent fails when a child fails.
 
     The report holds the named dialect and its descendants; zzfailing stands
-    in for a child, required to pass in the first report and not in the second.
+    in for a child.
     """
     clean = {"zzclean": _ready_dialect("zzclean")}
     failing = {"zzfailing": _failing_dialect("zzfailing")}
     required_child = _audit_report_of(clean | failing, named=frozenset({"zzclean"}))
-    with _unaudited("zzfailing"):
-        unaudited_child = _audit_report_of(
-            clean | failing, named=frozenset({"zzclean"})
-        )
 
     assert required_child.failed
     assert _flat(required_child.text).startswith(
         "*** FAIL *** 1 of 2 dialects checked (zzclean and the 1 dialect(s) "
         "that inherit from it) has errors or warnings: zzfailing ("
-    )
-    assert not unaudited_child.failed
-    assert unaudited_child.text.startswith(
-        "*** PASS *** zzclean has no errors or warnings."
     )
 
 
@@ -3536,10 +3412,10 @@ def test_audit_report_without_children_still_judges_them() -> None:
     flat = _flat(report.text)
 
     assert report.failed
-    assert "== zzclean (required to pass)" in flat
+    assert "== zzclean ==" in flat
     assert "== zzfailing" not in flat
     assert "Not shown (--no-children): zzfailing." in flat
-    assert "zzfailing required FAIL" in flat
+    assert "zzfailing FAIL" in flat
     assert "Add --no-children" not in flat
 
 

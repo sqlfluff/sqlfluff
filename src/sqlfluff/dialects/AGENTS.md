@@ -344,17 +344,16 @@ it would crash the parser.
 
 How to set up a dialect's keywords, and how far to take reconciling them with
 the server, is in the docstring at the top of
-`test/dialects/keyword_reference_test.py`. That file also audits every dialect
-not in its `UNAUDITED_DIALECTS`. After changing any dialect's grammar or
-keywords, run:
+`test/dialects/keyword_reference_test.py`. That file also audits every
+dialect. After changing any dialect's grammar or keywords, run:
 
 ```bash
 python test/dialects/keyword_reference_test.py <dialect>
 ```
 
-It reports problems for that dialect and every dialect that inherits from it,
-audited or not. Add `--level notice` to see inherited grammar the dialect's
-unimplemented words switch off.
+It reports problems for that dialect and every dialect that inherits from it.
+Add `--level notice` to see inherited grammar the dialect's unimplemented words
+switch off.
 
 ## Common Dialect Patterns
 
