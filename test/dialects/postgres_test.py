@@ -286,6 +286,9 @@ def test_get_keywords() -> None:
         ("-1", True),
         ("+10", True),
         ("1_000", True),
+        ("0x64", True),
+        ("-0o17", True),
+        ("0b1_0", True),
         ("DEFAULT", True),
         # Postgres rejects anything that isn't an integer (SQLSTATE 42601).
         ("0.5", False),
@@ -294,7 +297,7 @@ def test_get_keywords() -> None:
     ],
 )
 def test_set_statistics_target_is_an_integer(target: str, parses: bool) -> None:
-    """SET STATISTICS takes a signed integer or DEFAULT, not a fraction."""
+    """SET STATISTICS takes a signed integer (any base) or DEFAULT, not a fraction."""
     lnt = Linter(dialect="postgres")
     parsed = lnt.parse_string(
         f"ALTER TABLE t ALTER COLUMN c SET STATISTICS {target};\n"

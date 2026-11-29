@@ -684,10 +684,14 @@ postgres_dialect.add(
         ),
         "DEFAULT",
     ),
-    # A decimal integer literal, as ICONST in scan.l: digits with optional `_`
-    # separators. Fractions and exponents (`0.5`, `1e2`) are not integers.
+    # An integer literal, as ICONST in scan.l: decimal digits with optional `_`
+    # separators, or a hexadecimal, octal or binary integer (Postgres 16, lexed
+    # by `non_decimal_integer_literal`). Fractions and exponents (`0.5`, `1e2`)
+    # are not integers. The prefixed forms come first so that `0x1F` is not cut
+    # short at `0`.
     IntegerLiteralSegment=RegexParser(
-        r"[0-9]+(?:_[0-9]+)*",
+        r"0[xX](?:_?[0-9a-fA-F])+|0[oO](?:_?[0-7])+|0[bB](?:_?[01])+"
+        r"|[0-9]+(?:_[0-9]+)*",
         LiteralSegment,
         type="numeric_literal",
     ),
