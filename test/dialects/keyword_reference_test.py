@@ -1217,15 +1217,17 @@ def _keyword_parsers_accepting_unimplemented_message(
         "of the parser."
     ]
     inherited = False
-    for word, owners in sorted(found.items()):
+    details: dict[str, str] = {}
+    for word, owners in found.items():
         where, modules = _segments_and_files(owners)
         files = ", ".join(_dialect_file(module) for module in modules)
-        lines.append(f"- {word}: accepted by a keyword parser in {where} ({files})")
+        details[word] = f"accepted by a keyword parser in {where} ({files})"
         if any(module != f"dialect_{name}" for module in modules):
             inherited = True
+    lines.extend(_details_by_origin(dialect, details, "unimplemented_keywords"))
     if inherited:
         lines.append(
-            f"  Some of these parsers come from a dialect {name} inherits from. "
+            f"Some of these parsers come from a dialect {name} inherits from. "
             f"The conflict is only in {name}, so to take the word out for {name} "
             f"alone, override the parser or the grammar using it in {name}. "
             "Changing the original changes every dialect that uses it."
@@ -1327,12 +1329,14 @@ def _unimplemented_with_own_segment_message(
         "present status other than unimplemented; if it doesn't, the segment "
         f"is wrong for {name}."
     ]
-    for word, module in sorted(found.items()):
-        segment_name = word.capitalize() + "KeywordSegment"
-        lines.append(f"- {word}: {segment_name}, defined in {_dialect_file(module)}")
+    details = {
+        word: f"{word.capitalize()}KeywordSegment, defined in {_dialect_file(module)}"
+        for word, module in found.items()
+    }
+    lines.extend(_details_by_origin(dialect, details, "unimplemented_keywords"))
     if any(module != f"dialect_{name}" for module in found.values()):
         lines.append(
-            f"  Some of these segments come from a dialect {name} inherits from. "
+            f"Some of these segments come from a dialect {name} inherits from. "
             f"To drop one for {name} alone, replace it with Nothing() in {name}. "
             "Changing the original changes every dialect that uses it."
         )
@@ -1653,7 +1657,10 @@ def test_keyword_parsers_accepting_unimplemented_are_found() -> None:
     assert not own_parsers
     assert own_segments
     assert inline_found == {"ZZB": {("_InlineFormsSegment", "dialect_zzinline")}}
-    assert "- ZZB: accepted by a keyword parser in _InlineFormsSegment" in message
+    assert (
+        "- 1 declared unimplemented here: ZZB: accepted by a keyword parser in "
+        "_InlineFormsSegment" in message
+    )
 
 
 def test_unimplemented_with_own_segment_is_found() -> None:
@@ -1681,7 +1688,10 @@ def test_unimplemented_with_own_segment_is_found() -> None:
 
     assert own_found == {"ZZOWN": "dialect_zzownsegment"}
     assert inherited_found == {"ZZFMT": "dialect_zzfmtparent"}
-    assert "- ZZFMT: ZzfmtKeywordSegment, defined in" in message
+    assert (
+        "- 1 declared unimplemented here: ZZFMT: ZzfmtKeywordSegment, defined in"
+        in message
+    )
     assert "dialect_zzfmtparent.py" in message
     assert "replace it with Nothing() in zzfmtchild" in message
     own_message = _flat(
@@ -1753,9 +1763,10 @@ def _unimplemented_in_own_grammar_message(
         "and they need to be reserved or unreserved, or the grammar is wrong "
         f"for {name}. {_where_keywords_are_set(name)}"
     ]
-    for word, owners in sorted(found.items()):
-        segments, _ = _segments_and_files(owners)
-        lines.append(f"- {word}: in {segments}")
+    details = {
+        word: f"in {_segments_and_files(owners)[0]}" for word, owners in found.items()
+    }
+    lines.extend(_details_by_origin(dialect, details, "unimplemented_keywords"))
     return "\n".join(lines)
 
 
@@ -2130,7 +2141,10 @@ def test_checker_finds_an_unimplemented_word_in_own_grammar() -> None:
     message = _unimplemented_in_own_grammar_message(expanded, found)
 
     assert found == {"ZZOWNWORD": {("_OwnGrammarSegment", "dialect_zzown")}}
-    assert "- ZZOWNWORD: in _OwnGrammarSegment" in message
+    assert (
+        "- 1 declared unimplemented here:\n    ZZOWNWORD: in _OwnGrammarSegment"
+        in message
+    )
     titles = {finding.title for finding in _audit_findings("zzown", expanded)}
     assert "Unimplemented words in own grammar" in titles
     assert "Inherited grammar that stops matching" not in titles
@@ -2393,6 +2407,111 @@ def _word_rows(words: list[str]) -> list[str]:
     return _wrapped(words, indent="    ", width=REPORT_WIDTH - 2)
 
 
+def _status_origins(
+    dialect: Dialect, words: list[str], label: str
+) -> dict[str, tuple[int, str]]:
+    """Where the dialect got each word's status in this keyword set.
+
+    A word the dialect's own declare_keyword_sets() call lists was declared
+    here. Any other came from the parent: with the same status, or changed by
+    the call (unspecified_parent_keywords="unimplemented", listing it only as
+    future reserved, or reserved_mode="replace"). Failing all of those,
+    something set it directly. Each origin is a sentence fragment for a
+    finding, with a rank that orders the origins the same way in every one.
+    """
+    status = label.removesuffix("_keywords")
+    parent_name = dialect.inherits_from
+    undeclared = _undeclared_present_keywords(dialect)
+    origins: dict[str, tuple[int, str]] = {}
+    for word in sorted(set(words) - undeclared):
+        origins[word] = (0, f"declared {status} here")
+    inherited = sorted(set(words) & undeclared)
+    if not inherited:
+        return origins
+    # A dialect with no parent declares everything, so undeclared words
+    # always have a parent to have come from.
+    assert parent_name
+    parent = _raw_dialect(parent_name)
+    parent_status = set(parent.sets(label))
+    parent_reserved = set(parent.sets("reserved_keywords"))
+    parent_keywords = parent_reserved | set(parent.sets("unreserved_keywords"))
+    made_a_call = dialect._declared_present_keywords is not None
+    declared_future = dialect._declared_future_keywords or frozenset()
+    for word in inherited:
+        if word in parent_status:
+            origins[word] = (
+                1,
+                f"{status} in {parent_name}, and not declared with a present "
+                "status here",
+            )
+        elif (
+            made_a_call
+            and label == "unimplemented_keywords"
+            and word in parent_keywords
+        ):
+            origins[word] = (
+                2,
+                f'{status} because of unspecified_parent_keywords="unimplemented"',
+            )
+        elif (
+            label == "unreserved_keywords"
+            and word in parent_reserved
+            and word in declared_future
+        ):
+            # Future reserved means not reserved yet, so the call keeps the
+            # word a keyword, as unreserved.
+            origins[word] = (
+                3,
+                f"reserved in {parent_name}, and listed here only as future "
+                "reserved, so unreserved now",
+            )
+        elif made_a_call and label == "unreserved_keywords" and word in parent_reserved:
+            # In add mode an unlisted inherited reserved word stays reserved,
+            # so only replace mode makes it unreserved.
+            origins[word] = (
+                4,
+                f"reserved in {parent_name}, and unreserved here because of "
+                'reserved_mode="replace"',
+            )
+        else:
+            origins[word] = (5, f"{status} here, set directly rather than declared")
+    return origins
+
+
+def _origin_groups(
+    dialect: Dialect, words: list[str], label: str
+) -> list[tuple[str, list[str]]]:
+    """These words grouped by where their status came from, in rank order."""
+    groups: dict[tuple[int, str], list[str]] = {}
+    for word, origin in _status_origins(dialect, words, label).items():
+        groups.setdefault(origin, []).append(word)
+    return [(origin, sorted(group)) for (_, origin), group in sorted(groups.items())]
+
+
+def _words_by_origin(dialect: Dialect, words: list[str], label: str) -> list[str]:
+    """Message lines listing these words under a heading for each origin."""
+    lines: list[str] = []
+    for origin, group in _origin_groups(dialect, words, label):
+        lines.append(f"- {len(group)} {origin}:")
+        lines.extend(_word_rows(group))
+    return lines
+
+
+def _details_by_origin(
+    dialect: Dialect, details: dict[str, str], label: str
+) -> list[str]:
+    """Message lines giving each word's details, under a heading for each origin.
+
+    One row per word, as "WORD: details", for findings whose details fit on
+    one. The report wraps a long row with a hanging indent.
+    """
+    lines: list[str] = []
+    for origin, group in _origin_groups(dialect, list(details), label):
+        lines.append(f"- {len(group)} {origin}:")
+        lines.extend(f"    {word}: {details[word]}" for word in group)
+    return lines
+
+
 def _unused_finding(name: str, dialect: Dialect) -> "Finding | None":
     """The dialect's unreserved keywords no grammar it can reach uses.
 
@@ -2404,12 +2523,6 @@ def _unused_finding(name: str, dialect: Dialect) -> "Finding | None":
     unused = sorted(unreserved - _keywords_used(dialect))
     if not unused:
         return None
-    inherited: set[str] = set()
-    parent_name = dialect.inherits_from
-    if parent_name:
-        inherited = _known_keywords(_raw_dialect(parent_name))
-    from_parent = [word for word in unused if word in inherited]
-    own = [word for word in unused if word not in inherited]
     lines = [
         "These are unreserved and do not change parsing, but RF04 flags them "
         "as keywords when used as names. That might or might not be "
@@ -2417,18 +2530,13 @@ def _unused_finding(name: str, dialect: Dialect) -> "Finding | None":
         "check each against the server's docs, and against how sqlfluff parses "
         "it today, before changing grammar or keyword lists."
     ]
-    if from_parent:
-        lines.append(f"- {len(from_parent)} also in {parent_name}'s keywords:")
-        lines.extend(_word_rows(from_parent))
-    if own:
-        lines.append(f"- {len(own)} only in {name}'s keywords:")
-        lines.extend(_word_rows(own))
+    lines.extend(_words_by_origin(dialect, unused, "unreserved_keywords"))
     return Finding(
         "Unreserved keywords no grammar uses",
         "info",
         len(unused),
         "\n".join(lines),
-        f"{len(unused)} of {len(unreserved)} unreserved",
+        f"{len(unused)} of {len(unreserved)}",
     )
 
 
@@ -2543,15 +2651,15 @@ def _unused_unimplemented(dialect: Dialect) -> list[str]:
     return sorted(unimplemented - _keywords_used(dialect))
 
 
-def _unused_unimplemented_message(name: str, words: list[str]) -> str:
+def _unused_unimplemented_message(dialect: Dialect, words: list[str]) -> str:
     """List unimplemented words that no longer hide any grammar."""
+    name = dialect.name
     return "\n".join(
         [
             f"Unimplemented in {name}, and no grammar {name} reaches uses "
             "them: grammar that needed them is overridden, or was never "
             "inherited. This is where a word the server lacks should end up.",
-            "- the words:",
-            *_word_rows(words),
+            *_words_by_origin(dialect, words, "unimplemented_keywords"),
         ]
     )
 
@@ -2614,12 +2722,22 @@ def _render_message(message: str) -> list[str]:
     (a word or reference and its advice), rows indented by four spaces (a
     list under an item), lines indented by two (more advice for the item),
     and closing notes. Here each item gets its own block, separated by blank
-    lines, wrapped with hanging indents.
+    lines, wrapped with hanging indents. A row too long for the report wraps
+    with a hanging indent too, so its continuation can't pass for a row.
     """
     lines: list[str] = []
     for line in message.splitlines():
         if line.startswith("    "):
-            lines.append("      " + line.strip())
+            lines.extend(
+                textwrap.wrap(
+                    line.strip(),
+                    width=REPORT_WIDTH,
+                    initial_indent="      ",
+                    subsequent_indent="        ",
+                    break_long_words=False,
+                    break_on_hyphens=False,
+                )
+            )
         elif line.startswith("  "):
             lines.extend(_paragraph(line.strip(), "      "))
         elif line.startswith("- "):
@@ -2677,17 +2795,20 @@ class Finding(NamedTuple):
     number_text: str = ""
 
 
-def _switched_off_message(name: str, switched_off: dict[str, set[Owner]]) -> str:
+def _switched_off_message(dialect: Dialect, switched_off: dict[str, set[Owner]]) -> str:
     """List inherited grammar that stops matching because of unimplemented words."""
+    name = dialect.name
     lines = [
         f"These words are unimplemented in {name}, so inherited grammar that "
         "needs them stops matching. Check that the server really lacks them. "
         "Step 4 of the guide at the top of "
         "test/dialects/keyword_reference_test.py says what to do with each."
     ]
-    for word, owners in sorted(switched_off.items()):
-        users, _ = _segments_and_files(owners)
-        lines.append(f"- {word}: {users}")
+    details = {
+        word: f"in {_segments_and_files(owners)[0]}"
+        for word, owners in switched_off.items()
+    }
+    lines.extend(_details_by_origin(dialect, details, "unimplemented_keywords"))
     return "\n".join(lines)
 
 
@@ -2836,7 +2957,7 @@ def _audit_findings(name: str, dialect: Dialect) -> list[Finding]:
                 "Inherited grammar that stops matching",
                 "notice",
                 len(switched_off),
-                _switched_off_message(name, switched_off),
+                _switched_off_message(dialect, switched_off),
             )
         )
     unused_unimplemented = _unused_unimplemented(dialect)
@@ -2846,7 +2967,7 @@ def _audit_findings(name: str, dialect: Dialect) -> list[Finding]:
                 "Unimplemented keywords no grammar uses",
                 "info",
                 len(unused_unimplemented),
-                _unused_unimplemented_message(name, unused_unimplemented),
+                _unused_unimplemented_message(dialect, unused_unimplemented),
             )
         )
     unused = _unused_finding(name, dialect)
@@ -3174,7 +3295,10 @@ def test_audit_report_covers_segments_and_overlaps() -> None:
     assert "refers to segments or grammars that don't exist" in flat
     assert "two statuses that can't go together" in flat
     assert "-- Inherited grammar that stops matching (1) [notice] --" in report
-    assert "* ZZTERMINATOR:" in report
+    assert (
+        "* 1 unimplemented here, set directly rather than declared:\n"
+        "      ZZTERMINATOR: in _FaultySegment" in report
+    )
     assert "-- Keyword list entries that aren't words (1) [warning] --" in report
 
 
@@ -3196,7 +3320,10 @@ def test_audit_report_shows_a_dialect_its_pytest_failures() -> None:
     assert "== zzbroken ==" in report
     assert "These words have two statuses that can't go together in" in flat
     assert "== zzown ==" in report
-    assert "* ZZOWNWORD:\n      in _OwnGrammarSegment" in report
+    assert (
+        "* 1 declared unimplemented here:\n      ZZOWNWORD: in _OwnGrammarSegment"
+        in report
+    )
 
 
 def test_checker_says_when_a_lower_dialect_dropped_a_keyword() -> None:
@@ -3234,9 +3361,15 @@ def test_audit_report_lists_unused_keywords_as_info() -> None:
     alone = _audit_report_of({"zzunused": dialects["zzunused"]}, level="info").text
 
     assert "-- Unreserved keywords no grammar uses (" in shown
-    assert "unreserved) [info] --" in shown
-    assert "also in ansi's keywords:" in shown
-    assert "only in zzunused's keywords:" in shown
+    assert re.search(r"no grammar uses \(\d+ of \d+\) \[info\] --", shown)
+    assert re.search(
+        r"\* \d+ unreserved in ansi, and not declared with a present status here:",
+        shown,
+    )
+    assert (
+        "* 1 unreserved here, set directly rather than declared:\n      ZZNOGRAMMAR"
+        in shown
+    )
     assert re.search(
         r"== Reserved or unreserved keywords no grammar in these 2 dialects uses "
         r"\(\d+\) \[info\]",
@@ -3290,6 +3423,85 @@ def test_words_a_keyword_parser_matches_are_used() -> None:
     assert "ZZUNREACHED" in message
     assert "ZZPARSED" not in message
     assert "ZZMULTI" not in message
+
+
+def test_status_origins_say_where_each_status_came_from() -> None:
+    """Test each origin a word's status can have, on a parent and two children.
+
+    zzorigins keeps the parent's unlisted words unreserved; zzoriginsoff
+    makes them unimplemented. Both replace the parent's reserved words.
+    """
+    parent = load_raw_dialect("ansi").copy_as("zzoriginsparent")
+    _declare(
+        parent,
+        reserved=["ZZPRES", "ZZPFUT"],
+        unreserved=["ZZPUNRES"],
+        unimplemented=["ZZPOFF"],
+    )
+    child = parent.copy_as("zzorigins")
+    _declare(
+        child,
+        mode="replace",
+        unreserved=["ZZOWN"],
+        future_reserved=["ZZPFUT"],
+    )
+    child.sets("unreserved_keywords").add("ZZBYHAND")
+    off = parent.copy_as("zzoriginsoff")
+    off.declare_keyword_sets(
+        reserved=[],
+        reserved_mode="replace",
+        unreserved=[],
+        unimplemented=["ZZOWNOFF"],
+        future_reserved=[],
+        future_reserved_mode="replace",
+        unspecified_parent_keywords="unimplemented",
+    )
+
+    with _registered(parent):
+        unreserved = _status_origins(
+            child,
+            ["ZZOWN", "ZZPUNRES", "ZZPRES", "ZZPFUT", "ZZBYHAND"],
+            "unreserved_keywords",
+        )
+        unimplemented = _status_origins(
+            off, ["ZZOWNOFF", "ZZPOFF", "ZZPUNRES"], "unimplemented_keywords"
+        )
+        ansi = _status_origins(
+            load_raw_dialect("ansi"), ["SELECT"], "reserved_keywords"
+        )
+
+    assert unreserved == {
+        "ZZOWN": (0, "declared unreserved here"),
+        "ZZPUNRES": (
+            1,
+            "unreserved in zzoriginsparent, and not declared with a present "
+            "status here",
+        ),
+        "ZZPRES": (
+            4,
+            "reserved in zzoriginsparent, and unreserved here because of "
+            'reserved_mode="replace"',
+        ),
+        "ZZPFUT": (
+            3,
+            "reserved in zzoriginsparent, and listed here only as future "
+            "reserved, so unreserved now",
+        ),
+        "ZZBYHAND": (5, "unreserved here, set directly rather than declared"),
+    }
+    assert unimplemented == {
+        "ZZOWNOFF": (0, "declared unimplemented here"),
+        "ZZPOFF": (
+            1,
+            "unimplemented in zzoriginsparent, and not declared with a present "
+            "status here",
+        ),
+        "ZZPUNRES": (
+            2,
+            'unimplemented because of unspecified_parent_keywords="unimplemented"',
+        ),
+    }
+    assert ansi == {"SELECT": (0, "declared reserved here")}
 
 
 def test_unused_findings_are_absent_when_everything_is_used() -> None:
