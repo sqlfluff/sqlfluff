@@ -1738,3 +1738,65 @@ test_pass_bigquery_dbt_max_partition_default_disabled:
     core:
       dialect: bigquery
       templater: raw
+
+test_pass_case_insensitive_alias_reference:
+  # An unquoted reference resolves to an unquoted alias declared with
+  # different letter case, per the dialect's own casefold rules.
+  # https://github.com/sqlfluff/sqlfluff/issues/8594
+  pass_str: |
+    SELECT CI.id
+    FROM source_table AS ci
+    JOIN second_table AS b ON ci.id = b.id;
+
+test_pass_case_insensitive_unaliased_table_reference:
+  # The same applies to an unaliased table name, on a lower-folding dialect.
+  pass_str: |
+    SELECT SOURCE_TABLE.id
+    FROM source_table;
+  configs:
+    core:
+      dialect: postgres
+
+test_pass_case_insensitive_reference_reversed_case:
+  # Declared upper-case, referenced lower-case.
+  pass_str: |
+    SELECT ci.id
+    FROM source_table AS CI
+    JOIN second_table AS b ON ci.id = b.id;
+
+test_pass_naked_reference_to_quoted_lower_table:
+  # In postgres an unquoted name folds to lower case, so it reaches a
+  # quoted lower-case table.
+  pass_str: |
+    SELECT MYTABLE.id
+    FROM "mytable";
+  configs:
+    core:
+      dialect: postgres
+
+test_pass_naked_reference_to_quoted_upper_table:
+  # ansi folds unquoted names upward instead.
+  pass_str: |
+    SELECT mytable.id
+    FROM "MYTABLE";
+
+test_fail_quoted_identifier_case_mismatch:
+  # Quoted identifiers keep their case: unquoted MYTABLE folds to
+  # mytable, which is not "MYTABLE".
+  fail_str: |
+    SELECT "myschema".MYTABLE.id
+    FROM MYSCHEMA."MYTABLE";
+  configs:
+    core:
+      dialect: postgres
+
+test_fail_case_mismatch_case_sensitive_dialect:
+  # ClickHouse identifiers are case-sensitive (no casefold), so a
+  # different-case reference stays unresolved.
+  fail_str: |
+    SELECT CI.id
+    FROM source_table AS ci
+    JOIN second_table AS b ON ci.id = b.id;
+  configs:
+    core:
+      dialect: clickhouse
