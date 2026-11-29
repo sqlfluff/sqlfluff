@@ -1206,3 +1206,31 @@ test_fail_no_fix_list_wrapping_fill_jinja:
       max_line_length: 45
     indentation:
       list_wrapping: fill
+
+test_fail_teradata_run_file_preserves_command:
+  fail_str: |
+    .RUN FILE=/reports/monthly/summary.sql; --flag
+    SELECT a FROM t WHERE a = 12345 AND b = 12345;
+  fix_str: |
+    .RUN FILE=/reports/monthly/summary.sql; --flag
+    SELECT a
+    FROM t
+    WHERE
+        a = 12345
+        AND b = 12345;
+  configs:
+    core:
+      dialect: teradata
+      max_line_length: 24
+  violations_after_fix:
+    - code: LT05
+      description: Line is too long (46 > 24).
+      start_line_no: 1
+      start_line_pos: 1
+      fixes: []
+      name: layout.long_lines
+      warning: false
+      start_file_pos: 0
+      end_line_no: 1
+      end_line_pos: 2
+      end_file_pos: 1
