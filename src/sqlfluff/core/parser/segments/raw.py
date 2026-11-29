@@ -135,6 +135,7 @@ class RawSegment(BaseSegment):
                 quoted_value
                 or escape_replacements
                 or self.__class__.normalize is not RawSegment.normalize
+                or self.__class__.raw is not RawSegment.raw
             )
             else _raw
         )
@@ -372,12 +373,15 @@ class RawSegment(BaseSegment):
         else:
             allowed_kwargs = None
 
+        raw_cls = type(raw_seg)
         if (
             allowed_kwargs is not None
             and cls.__new__ is object.__new__
             and cls.normalize is RawSegment.normalize
-            and type(raw_seg)._get_raw_segment_kwargs
-            is RawSegment._get_raw_segment_kwargs
+            and cls.raw is RawSegment.raw
+            and raw_cls.normalize is RawSegment.normalize
+            and raw_cls.raw is RawSegment.raw
+            and raw_cls._get_raw_segment_kwargs is RawSegment._get_raw_segment_kwargs
             and (not segment_kwargs or segment_kwargs.keys() <= allowed_kwargs)
         ):
             # Populate __dict__ directly to avoid copying kwargs, unpacking

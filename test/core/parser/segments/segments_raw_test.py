@@ -93,7 +93,8 @@ def test__parser__raw_from_result_segments():
     ck = CustomKeywordSegment.from_result_segments((base,), {})
     assert ck.custom_attr == "was_set"
 
-    # Subclass overriding normalize() is invoked in both __init__ and from_result_segments.
+    # Subclass overriding normalize() is invoked in both __init__ and from_result_segments,
+    # and remapping it to a base class recomputes _raw_value with the target normalizer.
     class CustomNormRaw(RawSegment):
         def normalize(self, value=None):
             return (value or self.raw).strip("!")
@@ -102,3 +103,20 @@ def test__parser__raw_from_result_segments():
     assert norm_seg.raw_normalized() == "hello"
     norm_retyped = CustomNormRaw.from_result_segments((RawSegment(raw="!world!"),), {})
     assert norm_retyped.raw_normalized() == "world"
+    remapped_from_norm = RawSegment.from_result_segments((norm_seg,), {})
+    assert remapped_from_norm.raw_normalized() == "!hello!"
+
+    # Subclass overriding the raw property still runs normalize() in __init__
+    # and falls back cleanly in from_result_segments (both as target and source).
+    class CustomRawProp(RawSegment):
+        @property
+        def raw(self) -> str:
+            return self._raw.upper()
+
+    raw_prop_seg = CustomRawProp(raw="abc")
+    assert raw_prop_seg.raw_normalized() == "ABC"
+    remapped_to_prop = CustomRawProp.from_result_segments((RawSegment(raw="def"),), {})
+    assert remapped_to_prop.raw_normalized() == "DEF"
+    remapped_from_prop = RawSegment.from_result_segments((raw_prop_seg,), {})
+    assert remapped_from_prop.raw == "ABC"
+    assert remapped_from_prop.raw_normalized() == "ABC"
