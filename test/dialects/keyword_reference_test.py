@@ -2848,6 +2848,21 @@ class Finding(NamedTuple):
     number_text: str = ""
 
 
+def _segments_by_dialect(owners: set[Owner]) -> str:
+    """The segments, each group followed by the dialect that defines it.
+
+    Like "AlterOperatorStatementSegment (postgres)": the definition in use,
+    which is the one to read or override.
+    """
+    by_dialect: dict[str, list[str]] = {}
+    for segment, module in owners:
+        by_dialect.setdefault(module.removeprefix("dialect_"), []).append(segment)
+    return ", ".join(
+        f"{', '.join(sorted(segments))} ({dialect_name})"
+        for dialect_name, segments in sorted(by_dialect.items())
+    )
+
+
 def _switched_off_message(dialect: Dialect, switched_off: dict[str, set[Owner]]) -> str:
     """List inherited grammar that stops matching because of unimplemented words."""
     name = dialect.name
@@ -2858,7 +2873,7 @@ def _switched_off_message(dialect: Dialect, switched_off: dict[str, set[Owner]])
         "test/dialects/keyword_reference_test.py says what to do with each."
     ]
     details = {
-        word: f"in {_segments_and_files(owners)[0]}"
+        word: f"in {_segments_by_dialect(owners)}"
         for word, owners in switched_off.items()
     }
     lines.extend(_details_by_origin(dialect, details, "unimplemented_keywords"))
@@ -3365,7 +3380,7 @@ def test_audit_report_covers_segments_and_overlaps() -> None:
     assert "-- Inherited grammar that stops matching (1) [notice] --" in report
     assert (
         "* 1 unimplemented here, set directly rather than declared:\n"
-        "      ZZTERMINATOR: in _FaultySegment" in report
+        "      ZZTERMINATOR: in _FaultySegment (keyword_reference_test)" in report
     )
     assert "-- Keyword list entries that aren't words (1) [warning] --" in report
 
@@ -3627,6 +3642,20 @@ def test_inherited_keywords_grammar_uses_are_listed_by_status() -> None:
         _flat(report),
     )
     assert "used by grammar. --level info lists them." in _flat(hidden)
+
+
+def test_segments_by_dialect_groups_each_dialects_segments() -> None:
+    """Test that segments are grouped under the dialect that defines them."""
+    owners = {
+        ("FromClauseSegment", "dialect_ansi"),
+        ("AlterOperatorStatementSegment", "dialect_postgres"),
+        ("AccessSchemaPluralObjectSegment", "dialect_ansi"),
+    }
+
+    assert _segments_by_dialect(owners) == (
+        "AccessSchemaPluralObjectSegment, FromClauseSegment (ansi), "
+        "AlterOperatorStatementSegment (postgres)"
+    )
 
 
 def test_unused_findings_are_absent_when_everything_is_used() -> None:
