@@ -1184,6 +1184,21 @@ def _keyword_parsers_accepting_unimplemented(
     return found
 
 
+def _keyword_parser_words(parser: TemplateParser) -> set[str]:
+    """The words a parser matches as keywords.
+
+    Empty unless the parser makes a KeywordSegment: a parser making any other
+    segment, such as a literal or an identifier, doesn't treat its words as
+    keywords.
+    """
+    raw_class = parser.raw_class
+    if not (isinstance(raw_class, type) and issubclass(raw_class, KeywordSegment)):
+        return set()
+    if isinstance(parser, StringParser):
+        return {parser.template}
+    return set(parser.templates)
+
+
 def _unimplemented_words_claimed(dialect: Dialect, parser: TemplateParser) -> list[str]:
     """The unimplemented words a parser claims as keywords.
 
@@ -1191,16 +1206,9 @@ def _unimplemented_words_claimed(dialect: Dialect, parser: TemplateParser) -> li
     <Word>KeywordSegment is this parser is left to
     _unimplemented_with_own_segment().
     """
-    raw_class = parser.raw_class
-    if not (isinstance(raw_class, type) and issubclass(raw_class, KeywordSegment)):
-        return []
-    if isinstance(parser, StringParser):
-        words = {parser.template}
-    else:
-        words = set(parser.templates)
     unimplemented = dialect.sets("unimplemented_keywords")
     claimed = []
-    for word in sorted(words & unimplemented):
+    for word in sorted(_keyword_parser_words(parser) & unimplemented):
         own_name = word.capitalize() + "KeywordSegment"
         if dialect._library.get(own_name) is not parser:
             claimed.append(word)
@@ -2369,12 +2377,20 @@ def test_checker_finds_grammar_keywords_that_can_never_match() -> None:
 
 
 def _keywords_used(dialect: Dialect) -> set[str]:
-    """The words the dialect's grammar refers to as keywords."""
-    return {
+    """The words the dialect's grammar uses as keywords.
+
+    A word is used when grammar the dialect can reach refers to it as a
+    keyword, or reaches a parser that matches it as one, like a
+    StringParser("TRUE", LiteralKeywordSegment) for a boolean literal.
+    """
+    used = {
         name[: -len("KeywordSegment")].upper()
         for name in _reference_uses(dialect)
         if name.endswith("KeywordSegment")
     }
+    for _, parser in _parser_walk(dialect):
+        used |= _keyword_parser_words(parser)
+    return used
 
 
 def _wrapped(words: list[str], indent: str = "    ", width: int = 88) -> list[str]:
@@ -3323,6 +3339,47 @@ def test_audit_report_lists_unused_keywords_as_info() -> None:
     assert re.search(
         r"\nInfo not shown \(\d+\)\. Show them with --level info:\n  \d", hidden
     )
+
+
+class _ParserWordsSegment(BaseSegment):
+    """Grammar that matches words through parsers, with no keyword reference."""
+
+    type = "zz_parser_words"
+    match_grammar = OneOf(
+        StringParser("ZZPARSED", KeywordSegment),
+        MultiStringParser(["ZZMULTI"], KeywordSegment),
+        StringParser("ZZNOTKEYWORD", CodeSegment),
+    )
+
+
+_ParserWordsSegment.__module__ = "sqlfluff.dialects.dialect_zzparserwords"
+
+
+def test_words_a_keyword_parser_matches_are_used() -> None:
+    """Test that a word grammar matches through a keyword parser counts as used.
+
+    ZZPARSED and ZZMULTI are matched by parsers that make keywords, so they
+    are used. ZZNOTKEYWORD's parser makes a plain segment, so its word isn't
+    used as a keyword, and ZZUNREACHED's parser is one no grammar reaches.
+    """
+    dialect = load_raw_dialect("ansi").copy_as("zzparserwords")
+    _hooked(dialect, _ParserWordsSegment)
+    dialect.add(ZzunreachedGrammar=StringParser("ZZUNREACHED", KeywordSegment))
+    words = ["ZZPARSED", "ZZMULTI", "ZZNOTKEYWORD", "ZZUNREACHED"]
+    _declare(dialect, unreserved=words)
+    expanded = dialect.expand()
+
+    used = _keywords_used(expanded)
+    finding = _unused_finding("zzparserwords", expanded)
+
+    assert {"ZZPARSED", "ZZMULTI"} <= used
+    assert not {"ZZNOTKEYWORD", "ZZUNREACHED"} & used
+    assert finding is not None
+    message = _flat(finding.message)
+    assert "ZZNOTKEYWORD" in message
+    assert "ZZUNREACHED" in message
+    assert "ZZPARSED" not in message
+    assert "ZZMULTI" not in message
 
 
 def test_unused_findings_are_absent_when_everything_is_used() -> None:
