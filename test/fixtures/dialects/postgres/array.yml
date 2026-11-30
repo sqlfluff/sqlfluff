@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: f84b4ba0ade3f0f6607e670ee31a4b91820d30aa6ec7e94740747d7d6b0ccd26
+_hash: 13a1026b14253d0b8bcdd63c2099de14574103c48532a285e4528715e32a1b20
 file:
 - statement:
     select_statement:
@@ -623,7 +623,7 @@ file:
               quoted_literal: "'{Hello,World}'"
               casting_operator: '::'
               data_type:
-                naked_identifier: _text
+                data_type_identifier: _text
           alias_expression:
             alias_operator:
               keyword: AS
@@ -649,7 +649,7 @@ file:
                 - end_square_bracket: ']'
               casting_operator: '::'
               data_type:
-                naked_identifier: _TEXT
+                data_type_identifier: _TEXT
 - statement_terminator: ;
 - statement:
     select_statement:

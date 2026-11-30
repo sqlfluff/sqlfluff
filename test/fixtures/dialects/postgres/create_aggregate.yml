@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: 89df9cfd7fb04e9c08f1fe8d855ac479581d2a4f7ef115f98d182c92281075ef
+_hash: f55b39203b116c005de2a5356b51b96c6adc1c1bbd5f58a388436960829e1d42
 file:
 - statement:
     create_aggregate_statement:
@@ -17,40 +17,32 @@ file:
       - comma: ','
       - word: numeric
       - end_bracket: )
-    - function_parameter_list:
-        bracketed:
-        - start_bracket: (
-        - data_type:
-            naked_identifier: SFUNC
-        - comparison_operator:
-            raw_comparison_operator: '='
-        - expression:
-            column_reference:
-              naked_identifier: mysfunc_accum
-        - comma: ','
-        - data_type:
-            naked_identifier: STYPE
-        - comparison_operator:
-            raw_comparison_operator: '='
-        - expression:
-            column_reference:
-              naked_identifier: numeric
-        - comma: ','
-        - data_type:
-            naked_identifier: COMBINEFUNC
-        - comparison_operator:
-            raw_comparison_operator: '='
-        - expression:
-            column_reference:
-              naked_identifier: mycombine_accum
-        - comma: ','
-        - data_type:
-            naked_identifier: INITCOND
-        - comparison_operator:
-            raw_comparison_operator: '='
-        - expression:
-            numeric_literal: '0'
-        - end_bracket: )
+    - bracketed:
+      - start_bracket: (
+      - keyword: SFUNC
+      - comparison_operator:
+          raw_comparison_operator: '='
+      - function_name:
+          function_name_identifier: mysfunc_accum
+      - comma: ','
+      - keyword: STYPE
+      - comparison_operator:
+          raw_comparison_operator: '='
+      - data_type:
+          keyword: numeric
+      - comma: ','
+      - keyword: COMBINEFUNC
+      - comparison_operator:
+          raw_comparison_operator: '='
+      - function_name:
+          function_name_identifier: mycombine_accum
+      - comma: ','
+      - keyword: INITCOND
+      - comparison_operator:
+          raw_comparison_operator: '='
+      - expression:
+          numeric_literal: '0'
+      - end_bracket: )
 - statement_terminator: ;
 - statement:
     create_aggregate_statement:
@@ -64,27 +56,23 @@ file:
         start_square_bracket: '['
         end_square_bracket: ']'
         end_bracket: )
-    - function_parameter_list:
-        bracketed:
-        - start_bracket: (
-        - data_type:
-            naked_identifier: SFUNC
-        - comparison_operator:
-            raw_comparison_operator: '='
-        - expression:
-            column_reference:
-              naked_identifier: mysfunc_accum
-        - comma: ','
-        - data_type:
-            naked_identifier: STYPE
-        - comparison_operator:
-            raw_comparison_operator: '='
-        - data_type:
-            keyword: numeric
-            array_type_suffix:
-              start_square_bracket: '['
-              end_square_bracket: ']'
-        - end_bracket: )
+    - bracketed:
+      - start_bracket: (
+      - keyword: SFUNC
+      - comparison_operator:
+          raw_comparison_operator: '='
+      - function_name:
+          function_name_identifier: mysfunc_accum
+      - comma: ','
+      - keyword: STYPE
+      - comparison_operator:
+          raw_comparison_operator: '='
+      - data_type:
+          keyword: numeric
+          array_type_suffix:
+            start_square_bracket: '['
+            end_square_bracket: ']'
+      - end_bracket: )
 - statement_terminator: ;
 - statement:
     create_aggregate_statement:
@@ -100,23 +88,202 @@ file:
       - comma: ','
       - word: numeric
       - end_bracket: )
-    - function_parameter_list:
-        bracketed:
-        - start_bracket: (
-        - data_type:
-            naked_identifier: SFUNC
-        - comparison_operator:
-            raw_comparison_operator: '='
-        - expression:
-            column_reference:
-              naked_identifier: mysfunc_accum
-        - comma: ','
-        - data_type:
-            naked_identifier: STYPE
-        - comparison_operator:
-            raw_comparison_operator: '='
-        - expression:
-            column_reference:
-              naked_identifier: numeric
-        - end_bracket: )
+    - bracketed:
+      - start_bracket: (
+      - keyword: SFUNC
+      - comparison_operator:
+          raw_comparison_operator: '='
+      - function_name:
+          function_name_identifier: mysfunc_accum
+      - comma: ','
+      - keyword: STYPE
+      - comparison_operator:
+          raw_comparison_operator: '='
+      - data_type:
+          keyword: numeric
+      - end_bracket: )
+- statement_terminator: ;
+- statement:
+    create_aggregate_statement:
+    - keyword: CREATE
+    - keyword: AGGREGATE
+    - function_name:
+        function_name_identifier: agg_options
+    - bracketed:
+        start_bracket: (
+        word: numeric
+        end_bracket: )
+    - bracketed:
+      - start_bracket: (
+      - keyword: SFUNC
+      - comparison_operator:
+          raw_comparison_operator: '='
+      - function_name:
+          naked_identifier: util
+          dot: .
+          function_name_identifier: mysfunc_accum
+      - comma: ','
+      - keyword: STYPE
+      - comparison_operator:
+          raw_comparison_operator: '='
+      - data_type:
+          keyword: numeric
+          array_type_suffix:
+            start_square_bracket: '['
+            end_square_bracket: ']'
+      - comma: ','
+      - keyword: SSPACE
+      - comparison_operator:
+          raw_comparison_operator: '='
+      - expression:
+          numeric_literal: '8'
+      - comma: ','
+      - keyword: FINALFUNC
+      - comparison_operator:
+          raw_comparison_operator: '='
+      - function_name:
+          naked_identifier: util
+          dot: .
+          function_name_identifier: myfinalfunc
+      - comma: ','
+      - keyword: FINALFUNC_EXTRA
+      - comma: ','
+      - keyword: FINALFUNC_MODIFY
+      - comparison_operator:
+          raw_comparison_operator: '='
+      - keyword: READ_ONLY
+      - comma: ','
+      - keyword: COMBINEFUNC
+      - comparison_operator:
+          raw_comparison_operator: '='
+      - function_name:
+          naked_identifier: util
+          dot: .
+          function_name_identifier: mycombine_accum
+      - comma: ','
+      - keyword: SERIALFUNC
+      - comparison_operator:
+          raw_comparison_operator: '='
+      - function_name:
+          naked_identifier: util
+          dot: .
+          function_name_identifier: myserialfunc
+      - comma: ','
+      - keyword: DESERIALFUNC
+      - comparison_operator:
+          raw_comparison_operator: '='
+      - function_name:
+          naked_identifier: util
+          dot: .
+          function_name_identifier: mydeserialfunc
+      - comma: ','
+      - keyword: INITCOND
+      - comparison_operator:
+          raw_comparison_operator: '='
+      - expression:
+          quoted_literal: "'{}'"
+      - comma: ','
+      - keyword: MSFUNC
+      - comparison_operator:
+          raw_comparison_operator: '='
+      - function_name:
+          naked_identifier: util
+          dot: .
+          function_name_identifier: mymsfunc
+      - comma: ','
+      - keyword: MINVFUNC
+      - comparison_operator:
+          raw_comparison_operator: '='
+      - function_name:
+          naked_identifier: util
+          dot: .
+          function_name_identifier: myminvfunc
+      - comma: ','
+      - keyword: MSTYPE
+      - comparison_operator:
+          raw_comparison_operator: '='
+      - data_type:
+          keyword: numeric
+          array_type_suffix:
+            start_square_bracket: '['
+            end_square_bracket: ']'
+      - comma: ','
+      - keyword: MSSPACE
+      - comparison_operator:
+          raw_comparison_operator: '='
+      - expression:
+          numeric_literal: '16'
+      - comma: ','
+      - keyword: MFINALFUNC
+      - comparison_operator:
+          raw_comparison_operator: '='
+      - function_name:
+          naked_identifier: util
+          dot: .
+          function_name_identifier: mymfinalfunc
+      - comma: ','
+      - keyword: MFINALFUNC_EXTRA
+      - comma: ','
+      - keyword: MFINALFUNC_MODIFY
+      - comparison_operator:
+          raw_comparison_operator: '='
+      - keyword: SHAREABLE
+      - comma: ','
+      - keyword: MINITCOND
+      - comparison_operator:
+          raw_comparison_operator: '='
+      - expression:
+          quoted_literal: "'{}'"
+      - comma: ','
+      - keyword: SORTOP
+      - comparison_operator:
+          raw_comparison_operator: '='
+      - operator_name:
+          naked_identifier: pg_catalog
+          dot: .
+          operator: <
+      - comma: ','
+      - keyword: SUPPORT
+      - comparison_operator:
+          raw_comparison_operator: '='
+      - function_name:
+          naked_identifier: util
+          dot: .
+          function_name_identifier: mysupport
+      - comma: ','
+      - keyword: PARALLEL
+      - comparison_operator:
+          raw_comparison_operator: '='
+      - keyword: SAFE
+      - end_bracket: )
+- statement_terminator: ;
+- statement:
+    create_aggregate_statement:
+    - keyword: CREATE
+    - keyword: AGGREGATE
+    - function_name:
+        function_name_identifier: agg_ordered
+    - bracketed:
+      - start_bracket: (
+      - word: numeric
+      - word: ORDER
+      - word: BY
+      - word: numeric
+      - end_bracket: )
+    - bracketed:
+      - start_bracket: (
+      - keyword: SFUNC
+      - comparison_operator:
+          raw_comparison_operator: '='
+      - function_name:
+          function_name_identifier: mysfunc_accum
+      - comma: ','
+      - keyword: STYPE
+      - comparison_operator:
+          raw_comparison_operator: '='
+      - data_type:
+          keyword: numeric
+      - comma: ','
+      - keyword: HYPOTHETICAL
+      - end_bracket: )
 - statement_terminator: ;

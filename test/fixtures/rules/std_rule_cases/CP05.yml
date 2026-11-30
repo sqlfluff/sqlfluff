@@ -280,6 +280,22 @@ test_pass_clickhouse_case_sensitive_types_lower_policy:
       capitalisation.types:
         extended_capitalisation_policy: lower
 
+test_fail_postgres_aggregate_state_type:
+  fail_str: |
+    CREATE AGGREGATE agg(numeric) (
+        SFUNC = accum, STYPE = numeric, MSTYPE = integer[]
+    );
+  fix_str: |
+    CREATE AGGREGATE agg(numeric) (
+        SFUNC = accum, STYPE = NUMERIC, MSTYPE = INTEGER[]
+    );
+  configs:
+    core:
+      dialect: postgres
+    rules:
+      capitalisation.types:
+        extended_capitalisation_policy: upper
+
 test_fail_postgres_builtin_and_user_defined_types:
   fail_str: |
     CREATE TABLE t (a integer, b varchar(10), c My_Type[], d public.My_Type);
@@ -288,6 +304,40 @@ test_fail_postgres_builtin_and_user_defined_types:
   configs:
     core:
       dialect: postgres
+    rules:
+      capitalisation.types:
+        extended_capitalisation_policy: upper
+
+test_fail_postgres_builtin_array_type_names:
+  fail_str: |
+    CREATE TABLE t (a _int4, b _text, c _varchar, d _int4range, e _mood);
+    SELECT a::pg_catalog._int4, CAST(b AS _text) FROM t;
+  fix_str: |
+    CREATE TABLE t (a _INT4, b _TEXT, c _VARCHAR, d _INT4RANGE, e _mood);
+    SELECT a::pg_catalog._INT4, CAST(b AS _TEXT) FROM t;
+  configs:
+    core:
+      dialect: postgres
+    rules:
+      capitalisation.types:
+        extended_capitalisation_policy: upper
+
+test_fail_duckdb_binary_type_alias:
+  fail_str: CREATE TABLE t (a binary, b my_type);
+  fix_str: CREATE TABLE t (a BINARY, b my_type);
+  configs:
+    core:
+      dialect: duckdb
+    rules:
+      capitalisation.types:
+        extended_capitalisation_policy: upper
+
+test_fail_duckdb_tuple_type:
+  fail_str: SELECT CAST(NULL AS tuple(INTEGER, VARCHAR));
+  fix_str: SELECT CAST(NULL AS TUPLE(INTEGER, VARCHAR));
+  configs:
+    core:
+      dialect: duckdb
     rules:
       capitalisation.types:
         extended_capitalisation_policy: upper

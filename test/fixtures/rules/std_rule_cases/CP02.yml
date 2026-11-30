@@ -718,6 +718,44 @@ test_fail_ansi_mixed_case_identifiers:
       capitalisation.identifiers:
         extended_capitalisation_policy: lower
 
+test_pass_postgres_builtin_array_type_names:
+  pass_str: CREATE TABLE T (A _int4, B _text, C _varchar, D _int4range);
+  configs:
+    core:
+      dialect: postgres
+    rules:
+      capitalisation.identifiers:
+        extended_capitalisation_policy: upper
+
+test_fail_postgres_custom_underscore_type_name:
+  fail_str: CREATE TABLE t (a _Mood, b _int4);
+  fix_str: CREATE TABLE t (a _mood, b _int4);
+  configs:
+    core:
+      dialect: postgres
+    rules:
+      capitalisation.identifiers:
+        extended_capitalisation_policy: lower
+
+test_pass_duckdb_binary_type_alias:
+  pass_str: CREATE TABLE t (a BINARY);
+  configs:
+    core:
+      dialect: duckdb
+    rules:
+      capitalisation.identifiers:
+        extended_capitalisation_policy: lower
+
+test_pass_duckdb_tuple_type:
+  # Keep the existing tuple argument parsing outside this type-name regression.
+  pass_str: SELECT CAST(NULL AS TUPLE(integer, varchar));
+  configs:
+    core:
+      dialect: duckdb
+    rules:
+      capitalisation.identifiers:
+        extended_capitalisation_policy: lower
+
 test_fail_postgres_create_type:
   fail_str: |
     CREATE TYPE mood AS ENUM ('sad', 'ok', 'happy');
@@ -763,6 +801,57 @@ test_fail_postgres_user_defined_type_upper:
     rules:
       capitalisation.identifiers:
         extended_capitalisation_policy: upper
+
+test_pass_postgres_aggregate_option_keywords:
+  pass_str: |
+    CREATE AGGREGATE agg(numeric) (
+        SFUNC = util.accum,
+        STYPE = numeric[],
+        SSPACE = 8,
+        FINALFUNC = finish,
+        FINALFUNC_EXTRA,
+        FINALFUNC_MODIFY = READ_ONLY,
+        COMBINEFUNC = combine,
+        SERIALFUNC = serialize,
+        DESERIALFUNC = deserialize,
+        INITCOND = '{}',
+        MSFUNC = moving_accum,
+        MINVFUNC = moving_inverse,
+        MSTYPE = numeric[],
+        MSSPACE = 8,
+        MFINALFUNC = moving_finish,
+        MFINALFUNC_EXTRA,
+        MFINALFUNC_MODIFY = SHAREABLE,
+        MINITCOND = '{}',
+        SORTOP = pg_catalog.<,
+        SUPPORT = support_func,
+        PARALLEL = SAFE
+    );
+    CREATE AGGREGATE ordered_agg(numeric ORDER BY numeric) (
+        SFUNC = accum, STYPE = numeric, HYPOTHETICAL
+    );
+  configs:
+    core:
+      dialect: postgres
+    rules:
+      capitalisation.identifiers:
+        extended_capitalisation_policy: lower
+
+test_fail_postgres_aggregate_custom_state_type:
+  fail_str: |
+    CREATE AGGREGATE agg(numeric) (
+        SFUNC = accum, STYPE = MyState[], MSTYPE = util.MyState
+    );
+  fix_str: |
+    CREATE AGGREGATE agg(numeric) (
+        SFUNC = accum, STYPE = mystate[], MSTYPE = util.mystate
+    );
+  configs:
+    core:
+      dialect: postgres
+    rules:
+      capitalisation.identifiers:
+        extended_capitalisation_policy: lower
 
 test_pass_postgres_substring_keywords:
   pass_str: SELECT substring('Thomas' SIMILAR '%"o_a"%' ESCAPE '"');
