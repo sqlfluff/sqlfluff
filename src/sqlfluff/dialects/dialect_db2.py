@@ -44,7 +44,7 @@ db2_dialect = ansi_dialect.copy_as(
 # (ON as an alias, for one), so they are taken out of the unreserved list here
 # and stay reserved, as they always have. db2's keyword lists aren't great and
 # need help from someone who knows Db2, checked against the server. Run
-# `python test/dialects/keyword_reference_test.py db2 --level notice`
+# `python utils/keyword_audit.py db2 --level notice`
 # after any change.
 ansi_reserved_keywords = set(ansi_dialect.sets("reserved_keywords"))
 db2_dialect.declare_keyword_sets(

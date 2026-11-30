@@ -65,7 +65,7 @@ The dialect for `ClickHouse <https://clickhouse.com/>`_.""",
 # docs aren't a reliable guide, so it means checking against the server what it
 # accepts as a bare name, and every word moved changes where sqlfluff thinks a
 # name ends, so the clickhouse fixtures need checking too. Run
-# `python test/dialects/keyword_reference_test.py clickhouse --level notice`
+# `python utils/keyword_audit.py clickhouse --level notice`
 # after any change.
 #
 # clickhouse's keyword list repeats a few of ansi's reserved words (NOT,

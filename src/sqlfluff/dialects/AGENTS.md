@@ -346,12 +346,13 @@ the parent's words, and any grammar that uses one then fails the audit, because
 it would crash the parser.
 
 How to set up a dialect's keywords, and how far to take reconciling them with
-the server, is in the docstring at the top of
-`test/dialects/keyword_reference_test.py`. That file also audits every
-dialect. After changing any dialect's grammar or keywords, run:
+the server, is in the docstring at the top of `utils/keyword_audit.py`. The
+same file audits every dialect, and its checks run in CI through
+`test/dialects/keyword_reference_test.py`. After changing any dialect's grammar
+or keywords, run:
 
 ```bash
-python test/dialects/keyword_reference_test.py <dialect>
+python utils/keyword_audit.py <dialect>
 ```
 
 It reports problems for that dialect and every dialect that inherits from it.

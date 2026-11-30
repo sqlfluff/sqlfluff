@@ -317,12 +317,12 @@ drops the parent's words, and any of the parent's grammar that uses one then
 fails the audit, because it would crash the parser in your dialect.
 
 The full guide, from the essentials to reconciling every keyword with your
-database, is in the docstring at the top of
-`test/dialects/keyword_reference_test.py`.
+database, is in the docstring at the top of `utils/keyword_audit.py`.
 
 ### The keyword audit
 
-`test/dialects/keyword_reference_test.py` audits every dialect. It fails if:
+`utils/keyword_audit.py` audits every dialect, and
+`test/dialects/keyword_reference_test.py` runs its checks in CI. It fails if:
 
 - a word has two statuses that can't go together;
 - grammar refers to a keyword or segment the dialect doesn't have (a word that
@@ -348,7 +348,7 @@ your change does to them.
 Run the test file directly, with dialect names as arguments:
 
 ```bash
-python test/dialects/keyword_reference_test.py tsql
+python utils/keyword_audit.py tsql
 ```
 
 It shows what the checks find in each named dialect and in every dialect that

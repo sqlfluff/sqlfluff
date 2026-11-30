@@ -18,7 +18,7 @@ from sqlfluff.core.parser.matchable import Matchable
 from sqlfluff.core.parser.types import BracketPairTuple, DialectElementType
 
 # The sets that hold a dialect's keyword statuses. declare_keyword_sets()
-# explains them, and test/dialects/keyword_reference_test.py checks them.
+# explains them, and utils/keyword_audit.py checks them.
 KEYWORD_STATUS_SETS = (
     "reserved_keywords",
     "unreserved_keywords",
@@ -65,7 +65,7 @@ class Dialect:
         # probably working on another dialect, usually a parent, and has hit a
         # keyword reference error here: how to look up a keyword in this
         # dialect. Printed as is in the keyword audit's report on this
-        # dialect (test/dialects/keyword_reference_test.py). Not inherited.
+        # dialect (utils/keyword_audit.py). Not inherited.
         self.keyword_reference_error_docs = keyword_reference_error_docs
         # The words this dialect's declare_keyword_sets() call gives a present
         # status: its reserved, unreserved and unimplemented lists. Only the
@@ -281,7 +281,7 @@ class Dialect:
             unimplemented: Words the dialect's server (not sqlfluff) doesn't
                 implement. In inherited grammar, they evaluate to Nothing()
                 and stop matching. You can see which ones block grammar with
-                keyword_reference_test.py <dialect> --level notice
+                python utils/keyword_audit.py <dialect> --level notice
             future_reserved: Words the vendor says will become reserved. A
                 future status, which may go with unreserved, unimplemented, or
                 no present status.
@@ -295,9 +295,9 @@ class Dialect:
                 "unimplemented": they become unimplemented. This says the lists
                 are complete for the server and the dialect doesn't follow its
                 parent closely, so it needs reserved_mode "replace". A close
-                child usually wants "unreserved". Run keyword_reference_test.py
-                <dialect> --level notice to see the inherited grammar this
-                switches off.
+                child usually wants "unreserved". Run
+                python utils/keyword_audit.py <dialect> --level notice to see
+                the inherited grammar this switches off.
 
         A word may not lose all present status, as inherited grammar may use it
         either now or after future parent edits. This allows effortless feature
@@ -606,7 +606,7 @@ class Dialect:
         """
         return (
             "\n\nIf you are changing this dialect in a sqlfluff checkout, run "
-            f"`python test/dialects/keyword_reference_test.py {dialect_name}`. "
+            f"`python utils/keyword_audit.py {dialect_name}`. "
             "It lists every keyword and segment that grammar refers to but a "
             f"dialect doesn't have, in {dialect_name} and in the dialects that "
             "inherit from it, and what to do about each."

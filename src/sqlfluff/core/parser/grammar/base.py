@@ -87,7 +87,7 @@ class BaseGrammar(Matchable):
     # directly. copy() copies every grammar element, so a dialect's copy of
     # its parent's grammar shares no objects with it; this is the link back.
     # Parsing never reads it. The keyword audit
-    # (test/dialects/keyword_reference_test.py) does, to tell grammar a
+    # (utils/keyword_audit.py) does, to tell grammar a
     # dialect copied from its parent from grammar it wrote itself. It isn't
     # in equality_kwargs, so a copy still equals its original.
     _copied_from: Optional["BaseGrammar"] = None
