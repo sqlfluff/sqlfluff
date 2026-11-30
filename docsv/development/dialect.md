@@ -350,7 +350,7 @@ your change does to them.
 
 ### Finding these problems in any dialect
 
-Run the test file directly, with dialect names as arguments:
+Run the audit, with dialect names as arguments:
 
 ```bash
 python utils/keyword_audit.py tsql
