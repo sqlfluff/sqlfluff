@@ -86,10 +86,20 @@ class BaseGrammar(Matchable):
     # The grammar this one is a copy() of, or None if it was written
     # directly. copy() copies every grammar element, so a dialect's copy of
     # its parent's grammar shares no objects with it; this is the link back.
-    # Parsing never reads it. The keyword audit
-    # (utils/keyword_audit.py) does, to tell grammar a
-    # dialect copied from its parent from grammar it wrote itself. It isn't
-    # in equality_kwargs, so a copy still equals its original.
+    # Parsing never reads it. The keyword audit (utils/keyword_audit.py) does,
+    # to tell grammar a dialect copied from its parent from grammar it wrote
+    # itself: an unimplemented word in the first is a notice, in the second a
+    # failure, so a parent's later change to grammar a child copied never
+    # fails the child. It isn't in equality_kwargs, so a copy still equals
+    # its original.
+    #
+    # It costs almost no memory: what it points at is nearly always a
+    # segment's match_grammar, which stays loaded with its dialect anyway.
+    # Only a throwaway middle copy, as in X.copy(...).copy(...), is kept alive
+    # that would otherwise be freed; about 0.3 MB across all dialects. It's a
+    # plain reference because a weak one would lose that middle copy and break
+    # the chain back to the parent, and mypyc's compiled classes don't support
+    # weak references by default.
     _copied_from: Optional["BaseGrammar"] = None
 
     @staticmethod

@@ -68,15 +68,21 @@ class Dialect:
         # dialect (utils/keyword_audit.py). Not inherited.
         self.keyword_reference_error_docs = keyword_reference_error_docs
         # The words this dialect's declare_keyword_sets() call gives a present
-        # status: its reserved, unreserved and unimplemented lists. Only the
-        # keyword audit reads it, to tell the statuses this dialect decided
-        # from the ones it inherited. None until the call; a dialect with no
-        # parent never makes one, and all its words are its own. Not inherited.
+        # status: its reserved, unreserved and unimplemented lists. Parsing
+        # never reads it. The keyword audit (utils/keyword_audit.py) does, to
+        # tell the statuses this dialect decided from the ones it inherited,
+        # which can't be worked out afterwards: once the call has run, an
+        # inherited status and a declared one look the same. It's one frozenset
+        # of the call's own words, per dialect. None until the call; a dialect
+        # with no parent never makes one, and all its words are its own. Not
+        # inherited.
         self._declared_present_keywords: Optional[frozenset[str]] = None
-        # The words the call lists as future reserved, also only for the
+        # The words the call lists as future reserved, also read only by the
         # audit. A future listing can change a present status: in add mode,
         # an inherited reserved word listed here becomes unreserved, and the
-        # audit uses this to say why. None until the call. Not inherited.
+        # audit uses this to say why. The dialect's future reserved set can't
+        # tell it, because it also holds inherited words. None until the call.
+        # Not inherited.
         self._declared_future_keywords: Optional[frozenset[str]] = None
 
     def __repr__(self) -> str:  # pragma: no cover
@@ -90,8 +96,17 @@ class Dialect:
 
         NOTE: This method returns a copy of the current dialect
         so that we don't pollute the original dialect and get
-        dependency issues.
+        dependency issues. The copy keeps this dialect's identity:
+        its name, formatted name, docstring and inherits_from.
 
+        Each reserved or unreserved word gets a keyword parser, unless a
+        segment or grammar already has its <Word>KeywordSegment name, and each
+        unimplemented word gets Nothing(), so grammar that uses it never
+        matches. A word that is only future reserved gets neither, because a
+        future status isn't a present one: grammar that refers to it fails to
+        resolve. Before declare_keyword_sets(), future reserved words got a
+        parser too, so a dialect that relied on that needs to give those words
+        a present status.
 
         Returns:
             :obj:`Dialect`: a copy of the given dialect but
