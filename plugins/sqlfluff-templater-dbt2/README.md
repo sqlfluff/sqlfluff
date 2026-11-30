@@ -5,9 +5,11 @@ This is a reference consumer for the render-trace API proposed in
 Python SQLFluff plugin can lint and fix original Jinja SQL using provenance from
 dbt's actual Rust renderer.
 
-**The upstream API is not released.** Installing a stock dbt v2 package is not
-currently sufficient. For Parquet, use the [producer follow-up](https://github.com/alanmcruickshank/dbt/pull/1)
-to that PR. The original producer remains supported through protocol-v1 JSON.
+**The upstream API is not yet in a PyPI release.** Installing a stock released
+dbt v2 package is not currently sufficient; build a wheel from
+[`dbt-labs/dbt`](https://github.com/dbt-labs/dbt) `main` (synced at
+[`ef88177667`](https://github.com/dbt-labs/dbt/commit/ef88177667f151d3085184d8c25b4e797f0f7030)).
+The original proposal remains supported through protocol-v1 JSON.
 This plugin contains no dbt binary, Rust code, renderer patches or commit-specific
 runtime checks.
 
@@ -86,7 +88,9 @@ eventual normal installation can then obtain the upstream runtime through pip.
 
 ## How the consumer works
 
-1. Compile the selected models together once per lint pass with `--generate-info-schema --feature write_render_trace`, using fresh
+1. Compile the selected models together once per lint pass with
+   `DBT_ENGINE_EXPERIMENTAL_WRITE_RENDER_TRACE=1` and `--generate-info-schema`,
+   using fresh
    temporary target and log directories. Load the manifest and trace artifacts once,
    then serve per-file traces from memory after removing the temporary output.
 2. Read the protocol-v2 Parquet snapshot when present, or protocol-v1
@@ -98,11 +102,12 @@ eventual normal installation can then obtain the upstream runtime through pip.
 
 ### Parquet producer compatibility
 
-The [Parquet producer follow-up](https://github.com/alanmcruickshank/dbt/pull/1)
+Upstream [`dbt-labs/dbt`](https://github.com/dbt-labs/dbt) `main`
+([`ef88177667`](https://github.com/dbt-labs/dbt/commit/ef88177667f151d3085184d8c25b4e797f0f7030))
 writes
 `target/info_schema/v1/dbt.render_traces.parquet`.
 Public export requires `--generate-info-schema` alongside
-`--feature write_render_trace`. The feature alone records private epochs. `--target-path`
+`DBT_ENGINE_EXPERIMENTAL_WRITE_RENDER_TRACE=1`. The environment variable alone records private epochs. `--target-path`
 relocates the target root. Private incremental epochs remain producer-owned;
 consumers read only this latest-row public table. The intermediate single-file
 `target/render_traces.parquet` layout is not supported.

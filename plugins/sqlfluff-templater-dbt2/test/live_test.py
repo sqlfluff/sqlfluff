@@ -119,9 +119,9 @@ def test_live_batch_with_elif_and_parallel_workers(tmp_path, monkeypatch):
     execute = Dbt2Templater._execute
     calls = []
 
-    def counted(command, timeout):
+    def counted(command, timeout, env=None):
         calls.append(command)
-        return execute(command, timeout)
+        return execute(command, timeout, env=env)
 
     monkeypatch.setattr(Dbt2Templater, "_execute", staticmethod(counted))
     result = Linter(config=config).lint_paths(
@@ -159,9 +159,9 @@ def test_live_disabled_models_warn_without_template_errors(
     execute = Dbt2Templater._execute
     calls = []
 
-    def counted(command, timeout):
+    def counted(command, timeout, env=None):
         calls.append(command)
-        return execute(command, timeout)
+        return execute(command, timeout, env=env)
 
     monkeypatch.setattr(Dbt2Templater, "_execute", staticmethod(counted))
     with caplog.at_level(logging.WARNING, logger="sqlfluff.linter"):
@@ -276,8 +276,10 @@ def test_live_public_parquet_contract(tmp_path, monkeypatch):
     execute = Dbt2Templater._execute
     recorded = []
 
-    def inspect_snapshot(command, timeout):
-        result = execute(command, timeout)
+    def inspect_snapshot(command, timeout, env=None):
+        assert env is not None
+        assert env.get("DBT_ENGINE_EXPERIMENTAL_WRITE_RENDER_TRACE") == "1"
+        result = execute(command, timeout, env=env)
         target = Path(command[command.index("--target-path") + 1])
         assert not (target / "render_traces.parquet").exists()
         assert not list(target.rglob("*.render_trace.json"))

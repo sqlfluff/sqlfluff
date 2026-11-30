@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import re
 import subprocess
 import sys
@@ -26,6 +27,7 @@ if TYPE_CHECKING:
 templater_logger = logging.getLogger("sqlfluff.templater")
 
 TRACE_PR = "https://github.com/dbt-labs/dbt/pull/16870"
+TRACE_ENV_VAR = "DBT_ENGINE_EXPERIMENTAL_WRITE_RENDER_TRACE"
 LEGACY_DBT = (
     "The dbt2 templater requires the Rust dbt v2 runtime. For legacy Python "
     "dbt Core 1.x, install sqlfluff-templater-dbt and set templater = dbt."
@@ -117,13 +119,18 @@ class Dbt2Templater(RawTemplater):
             raise SQLTemplaterError(f"dbt2 trace export failed: {error}") from error
 
     @staticmethod
-    def _execute(command: list[str], timeout: int) -> str:
+    def _execute(
+        command: list[str],
+        timeout: int,
+        env: dict[str, str] | None = None,
+    ) -> str:
         result = subprocess.run(
             command,
             capture_output=True,
             encoding="utf-8",
             errors="strict",
             timeout=timeout,
+            env=env,
         )
         for stream, output in (("stdout", result.stdout), ("stderr", result.stderr)):
             if output:
@@ -244,8 +251,6 @@ class Dbt2Templater(RawTemplater):
                 str(Path(temporary) / "logs"),
                 "--select",
                 *[f"path:{path.relative_to(project).as_posix()}" for path in paths],
-                "--feature",
-                "write_render_trace",
                 "--generate-info-schema",
             ]
             for key in ("profiles_dir", "profile", "target"):
@@ -257,7 +262,11 @@ class Dbt2Templater(RawTemplater):
             context = {**settings.get("context", {}), **self.override_context}
             if context:
                 command.extend(["--vars", json.dumps(context)])
-            self._execute(command, int(settings.get("timeout", 300)))
+            self._execute(
+                command,
+                int(settings.get("timeout", 300)),
+                env={**os.environ, TRACE_ENV_VAR: "1"},
+            )
             return RenderArtifacts.load(target, project)
 
     @staticmethod

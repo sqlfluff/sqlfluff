@@ -1,6 +1,7 @@
 """Exercise runtime selection, invocation identity and useful failure messages."""
 
 import json
+import os
 import subprocess
 import sys
 from importlib import metadata
@@ -58,7 +59,7 @@ def test_default_interpreter(version, monkeypatch):
 )
 def test_external_legacy_runtime(output, monkeypatch):
     """The external CLI option gives the same legacy-generation guidance."""
-    monkeypatch.setattr(Dbt2Templater, "_execute", lambda *_: output)
+    monkeypatch.setattr(Dbt2Templater, "_execute", lambda *_args, **_kwargs: output)
     with pytest.raises(SQLFluffUserError, match="sqlfluff-templater-dbt and"):
         Dbt2Templater()._command({"runtime_path": "dbt"})
 
@@ -109,9 +110,11 @@ def test_runtime_command_and_artifact(tmp_path, monkeypatch, traces):
             ),
             encoding="utf-8",
         )
-        assert (
-            "env" not in kwargs
-        )  # No private exporter variables or forced log levels.
+        # Only the experimental render-trace toggle is added; no forced log levels.
+        assert kwargs["env"] == {
+            **os.environ,
+            "DBT_ENGINE_EXPERIMENTAL_WRITE_RENDER_TRACE": "1",
+        }
         return subprocess.CompletedProcess(command, 0, "", "")
 
     monkeypatch.setattr(subprocess, "run", runtime)
@@ -122,7 +125,7 @@ def test_runtime_command_and_artifact(tmp_path, monkeypatch, traces):
         assert tf.templated_str == traces["literal"]["rendered"]
     assert len(calls) == 2
     assert calls[0] != calls[1]
-    assert calls[0][calls[0].index("--feature") + 1] == "write_render_trace"
+    assert "--feature" not in calls[0]
     assert "--generate-info-schema" in calls[0]
     assert json.loads(calls[0][-1]) == {"x": 1}
     assert calls[0][calls[0].index("--target") + 1] == "dev"

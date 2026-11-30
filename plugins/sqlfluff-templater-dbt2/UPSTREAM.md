@@ -6,12 +6,13 @@ implemented in dbt; this repository implements the consumer.
 
 ## Parquet producer
 
-Use the [producer follow-up](https://github.com/alanmcruickshank/dbt/pull/1)
-to dbt-labs/dbt#16870. The validated Parquet producer revision is
-[`e7813a27b1d`](https://github.com/dataders/dbt-core/commit/e7813a27b1d).
+The Parquet render-trace exporter landed on [`dbt-labs/dbt`](https://github.com/dbt-labs/dbt)
+`main` at [`ef88177667`](https://github.com/dbt-labs/dbt/commit/ef88177667f151d3085184d8c25b4e797f0f7030)
+(superseding [dbt-labs/dbt#16870](https://github.com/dbt-labs/dbt/pull/16870)).
 It publishes protocol-v2 rows, including ingestion timestamps, to
 `target/info_schema/v1/dbt.render_traces.parquet`.
-A stock released dbt build does not provide this experimental API.
+The experimental flag is enabled via `DBT_ENGINE_EXPERIMENTAL_WRITE_RENDER_TRACE=1`
+(replacing the removed `--feature write_render_trace` CLI option).
 The plugin selects compatibility by protocol, not commit hash or version label.
 
 ## Build the prerequisite
@@ -21,9 +22,8 @@ Protocol Buffers compiler (`protoc`). Check `protoc --version` before building.
 Then build the public producer and install its wheel into the SQLFluff environment:
 
 ```sh
-git clone --branch codex/render-trace-columnar-dbt https://github.com/dataders/dbt-core.git
-cd dbt-core
-git checkout e7813a27b1d
+git clone https://github.com/dbt-labs/dbt.git
+cd dbt
 uvx maturin build --manifest-path crates/dbt-sa-python/Cargo.toml --out dist
 uv pip install --python /path/to/sqlfluff/.venv/bin/python dist/dbt_core-<version>-<platform>.whl
 ```
@@ -47,7 +47,7 @@ intermediate single-file Parquet and parallel-array JSON formats are not support
 The consumer invokes:
 
 ```sh
-dbt compile --select path:models/example.sql --generate-info-schema --feature write_render_trace
+DBT_ENGINE_EXPERIMENTAL_WRITE_RENDER_TRACE=1 dbt compile --select path:models/example.sql --generate-info-schema
 ```
 
 The [producer's design notes](https://github.com/dataders/dbt-core/blob/e7813a27b1d/docs/architecture/render-trace.md)

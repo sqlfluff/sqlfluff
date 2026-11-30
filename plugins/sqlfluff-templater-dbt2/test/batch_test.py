@@ -30,7 +30,9 @@ def test_one_compile_serves_multiple_files(batch_runtime):
         tf, _ = templater.process(in_str=path.read_text(), fname=str(path), config=cfg)
         assert tf.templated_str == "select 1"
     assert len(calls) == 1
-    assert calls[0][calls[0].index("--select") + 1 : calls[0].index("--feature")] == [
+    assert calls[0][
+        calls[0].index("--select") + 1 : calls[0].index("--generate-info-schema")
+    ] == [
         "path:first.sql",
         "path:second.sql",
     ]

@@ -29,12 +29,15 @@ def batch_runtime(tmp_path, monkeypatch, traces):
 
     def run(command, **kwargs):
         calls.append(command)
+        assert kwargs["env"]["DBT_ENGINE_EXPERIMENTAL_WRITE_RENDER_TRACE"] == "1"
         if failures:
             return subprocess.CompletedProcess(command, 1, "", "compile failed")
         target = Path(command[command.index("--target-path") + 1])
         target.mkdir()
         manifest = {"metadata": {"invocation_id": "invocation"}, "nodes": {}}
-        selectors = command[command.index("--select") + 1 : command.index("--feature")]
+        selectors = command[
+            command.index("--select") + 1 : command.index("--generate-info-schema")
+        ]
         for selector in selectors:
             path = tmp_path / selector.removeprefix("path:")
             uid = f"model.example.{path.stem}"

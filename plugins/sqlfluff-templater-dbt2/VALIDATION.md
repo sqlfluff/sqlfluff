@@ -2,12 +2,13 @@
 
 ## Public Parquet integration
 
-On Linux x86-64 and Python 3.12, built the public producer at
-[`e7813a27b1d`](https://github.com/dataders/dbt-core/commit/e7813a27b1d)
+On Linux x86-64 and Python 3.12, built the upstream producer from
+[`dbt-labs/dbt`](https://github.com/dbt-labs/dbt) `main`
+([`ef88177667`](https://github.com/dbt-labs/dbt/commit/ef88177667f151d3085184d8c25b4e797f0f7030))
 as an ABI3 wheel and installed it into the consumer test environment.
 
 - All 130 plugin tests passed, including five live producer integrations.
-- The templater requests both `--generate-info-schema` and `--feature write_render_trace`.
+- The templater enables `DBT_ENGINE_EXPERIMENTAL_WRITE_RENDER_TRACE=1` and passes `--generate-info-schema`.
 - The new artifact contract test inspects actual
   `target/info_schema/v1/dbt.render_traces.parquet` files before the
   loader removes its temporary target. It checks signed 64-bit protocol,
