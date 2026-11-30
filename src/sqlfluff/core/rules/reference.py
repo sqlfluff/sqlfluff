@@ -20,8 +20,11 @@ def object_ref_matches_table(
     # there was an earlier "USE <<database>>" or similar directive.
     for pr in possible_references:
         for t in targets:
-            if (len(pr) < len(t) and pr == t[-len(pr) :]) or (
-                len(t) < len(pr) and t == pr[-len(t) :]
-            ):
+            if _is_proper_suffix(pr, t) or _is_proper_suffix(t, pr):
                 return True
     return False
+
+
+def _is_proper_suffix(shorter: tuple[str, ...], longer: tuple[str, ...]) -> bool:
+    """Return True if `shorter` is shorter than `longer` and matches its end."""
+    return len(shorter) < len(longer) and shorter == longer[-len(shorter) :]
