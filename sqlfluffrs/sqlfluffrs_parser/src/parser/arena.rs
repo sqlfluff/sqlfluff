@@ -568,7 +568,9 @@ impl Arena {
                 });
                 let non_code_by_type = segment_type.contains("comment")
                     || matches!(segment_type.as_ref(), "whitespace" | "newline");
-                let non_code_by_class = class_types.iter().any(|t| t == "comment");
+                let non_code_by_class = class_types
+                    .iter()
+                    .any(|t| matches!(t.as_str(), "comment" | "whitespace" | "newline"));
                 !(non_code_by_instance || non_code_by_type || non_code_by_class)
             }
             ArenaKind::Segment { .. } => self.children(id).iter().any(|&c| self.is_code(c)),

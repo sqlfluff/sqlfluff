@@ -76,9 +76,10 @@ fn reflow_sequence<'py>(
     let config = ReflowConfig::from_layout(layout);
     tree.with_arena(|arena| {
         let seq = build(arena, &config);
-        let leaf_idx: HashMap<_, _> = arena
-            .raw_segments(arena.root())
-            .into_iter()
+        let leaf_idx: HashMap<_, _> = seq
+            .depth_map
+            .iter()
+            .map(|(id, _)| *id)
             .enumerate()
             .map(|(i, id)| (id, i))
             .collect();

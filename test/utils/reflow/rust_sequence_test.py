@@ -5,6 +5,7 @@ templated SQL.
 """
 
 import copy
+import os
 
 import pytest
 
@@ -88,10 +89,14 @@ def _rs_sequence(tree, config):
     return out
 
 
-@pytest.mark.skipif(not _HAS_RUST_PARSER, reason="Rust parser not available")
 @pytest.mark.parametrize("test_case", _CASES, ids=_IDS)
 def test__reflow_sequence_rust_matches_python(test_case):
     """Every element of the Rust sequence equals Python's, field by field."""
+    if not _HAS_RUST_PARSER:
+        tox_env = os.environ.get("TOX_ENV_NAME", "")
+        if tox_env == "rust" or tox_env.endswith("-rust"):
+            pytest.fail("sqlfluffrs is not installed in a Rust tox environment")
+        pytest.skip("Rust parser not available")
     configs = copy.deepcopy(test_case.configs or {})
     configs.setdefault("core", {}).update(use_rust_parser=True, use_rust_rules=True)
     config = _setup_config(test_case.rule, configs)
