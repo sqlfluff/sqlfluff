@@ -318,10 +318,11 @@ def test_declare_keyword_sets_refuses_a_bad_mode_and_strings() -> None:
 
 
 def test_unspecified_parent_keywords_unimplemented_needs_replace_mode() -> None:
-    """Test that complete lists and kept inherited reserved words are refused.
+    """Test that unimplemented unlisted words with kept reserved ones are refused.
 
-    unspecified_parent_keywords="unimplemented" says the lists are complete;
-    reserved_mode="add" keeps reserved words they don't list. Both can't hold.
+    unspecified_parent_keywords="unimplemented" makes unlisted inherited
+    keywords unimplemented; reserved_mode="add" keeps the reserved ones. Both
+    can't hold.
     """
     child = _child()
     with pytest.raises(ValueError, match='Use reserved_mode="replace"'):

@@ -310,9 +310,10 @@ reserved words stay. `unspecified_parent_keywords` says what happens to the
 inherited keywords the call doesn't list: `"unreserved"` keeps them as
 keywords, and `"unimplemented"` makes them unimplemented (this needs
 `reserved_mode="replace"`). A dialect that follows its parent closely usually
-wants `"unreserved"`; `"unimplemented"` is for one that only borrows its
-parent's syntax and has lists complete for the server. Nothing is ever dropped
-from having a present status. Avoid `sets("reserved_keywords").clear()`: it
+wants `"unreserved"`; `"unimplemented"` suits one that only borrows its
+parent's syntax and has lists complete for the server (see
+`declare_keyword_sets()`'s docstring). Nothing is ever dropped from having a
+present status. Avoid `sets("reserved_keywords").clear()`: it
 drops the parent's words, and any of the parent's grammar that uses one then
 fails the audit, because it would crash the parser in your dialect.
 

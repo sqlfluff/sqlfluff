@@ -288,14 +288,15 @@ class Dialect:
             future_reserved_mode:
                 "add": parent future_reserved are kept, unless reserved above.
                 "replace": parent future_reserved are dropped.
-            unspecified_parent_keywords: What happens to inherited reserved and
-                unreserved words that this call doesn't list as reserved,
-                unreserved or unimplemented.
-                "unreserved": they keep a keyword status, as reserved_mode says
-                "unimplemented": they become unimplemented. This says the lists
-                are complete for the server and the dialect doesn't follow its
-                parent closely, so it needs reserved_mode "replace". A close
-                child usually wants "unreserved". Run
+            unspecified_parent_keywords: Decides the default for inherited
+                reserved and unreserved words this call doesn't list as
+                reserved, unreserved or unimplemented.
+                "unreserved": they stay keywords, with the status reserved_mode
+                gives them. The usual choice for a child that follows its
+                parent closely.
+                "unimplemented": they become unimplemented. The usual choice
+                when this dialect's lists are complete for its server. Needs
+                reserved_mode "replace". Run
                 python utils/keyword_audit.py <dialect> --level notice to see
                 the inherited grammar this switches off.
 
@@ -340,9 +341,10 @@ class Dialect:
         if unspecified_parent_keywords == "unimplemented" and reserved_mode == "add":
             raise ValueError(
                 "declare_keyword_sets() was given "
-                'unspecified_parent_keywords="unimplemented", which says these '
-                'lists are complete, and reserved_mode="add", which keeps '
-                "inherited reserved words they don't list. Use "
+                'unspecified_parent_keywords="unimplemented", which makes '
+                "inherited keywords these lists leave out unimplemented, and "
+                'reserved_mode="add", which keeps inherited reserved words they '
+                "don't list. Use "
                 'reserved_mode="replace", or keep the inherited words with '
                 'unspecified_parent_keywords="unreserved".'
             )
@@ -403,8 +405,7 @@ class Dialect:
             inherited_unimplemented - listed_reserved - listed_unreserved
         ) | listed_unimplemented
         if unspecified_parent_keywords == "unimplemented":
-            # The lists are complete, so an inherited keyword they don't give a
-            # present status isn't one here.
+            # Inherited keywords the call doesn't list become unimplemented.
             new_unimplemented |= (inherited_reserved | inherited_unreserved) - (
                 listed_reserved | listed_unreserved | listed_unimplemented
             )

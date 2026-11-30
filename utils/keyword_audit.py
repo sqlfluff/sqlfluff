@@ -35,7 +35,7 @@ test/dialects/keyword_reference_test.py locks them in for every dialect, in CI.
    unspecified_parent_keywords decides what happens to inherited keywords you
    don't list. If your dialect follows its parent closely, pass "unreserved":
    words you don't list are likely ones your server shares with its parent but
-   doesn't publish. If your dialect only borrows its parent's syntax, and your
+   doesn't publish. If your dialect only borrows its parent's syntax and your
    lists are complete for the server, "unimplemented" (with
    reserved_mode="replace") is probably right, and those words become
    unimplemented. Then do step 4, and list any word the server uses that its
@@ -532,7 +532,9 @@ def _parent_source(dialect: Dialect, ref: Ref) -> Optional[tuple[Owner, bool]]:
     return None
 
 
-_USE_SOURCES: "WeakKeyDictionary[Dialect, dict[str, dict[Owner, tuple[Owner, bool]]]]" = WeakKeyDictionary()
+# Where a dialect's own segments use their parent's grammar, by Ref name.
+_Sources = dict[str, dict[Owner, tuple[Owner, bool]]]
+_USE_SOURCES: "WeakKeyDictionary[Dialect, _Sources]" = WeakKeyDictionary()
 
 
 def _use_sources(dialect: Dialect) -> dict[str, dict[Owner, tuple[Owner, bool]]]:
@@ -2289,8 +2291,9 @@ def _audit_report_of(
             "without crashing; notices are leads worth a look, not problems; info "
             "is an inventory. Passing means nothing crashes and no check fails; "
             "it doesn't mean a dialect's keyword lists match its server. A "
-            "dialect's tests fail on its errors and warnings. How to set up a dialect's keywords, and reconcile them "
-            "with its server as far as you want to go, is in the docstring at "
+            "dialect's tests fail on its errors and warnings. How to set up a "
+            "dialect's keywords, and reconcile them with its server as far as "
+            "you want to go, is in the docstring at "
             "the top of utils/keyword_audit.py.",
             "",
         )
