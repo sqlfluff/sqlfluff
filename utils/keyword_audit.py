@@ -1604,6 +1604,27 @@ def _undeclared_used_keywords(dialect: Dialect) -> dict[str, list[str]]:
     return found
 
 
+def _keyword_users(dialect: Dialect) -> dict[str, set[Owner]]:
+    """Where the dialect's grammar uses each keyword, as _keywords_used() counts.
+
+    A keyword reference counts, and so does a parser that matches the word as
+    a keyword.
+    """
+    users: dict[str, set[Owner]] = {}
+    for name, owners in _reference_uses(dialect).items():
+        if name.endswith("KeywordSegment") and name != "KeywordSegment":
+            word = name[: -len("KeywordSegment")].upper()
+            users.setdefault(word, set()).update(owners)
+    for owner, parser in _parser_walk(dialect):
+        for word in _keyword_parser_words(parser):
+            # A word's own <Word>KeywordSegment parser is where its keyword
+            # references lead, not a separate use of the word.
+            if owner[0] == word.capitalize() + "KeywordSegment":
+                continue
+            users.setdefault(word, set()).add(owner)
+    return users
+
+
 def _undeclared_used_message(dialect: Dialect, found: dict[str, list[str]]) -> str:
     """List inherited keywords grammar uses that the dialect didn't declare."""
     name = dialect.name
@@ -1616,8 +1637,13 @@ def _undeclared_used_message(dialect: Dialect, found: dict[str, list[str]]) -> s
         "utils/keyword_audit.py says what to do with the "
         "grammar that then stops matching."
     ]
+    users = _keyword_users(dialect)
     for label, words in found.items():
-        lines.extend(_words_by_origin(dialect, words, label))
+        details = {
+            word: f"in {_where_used(dialect, word, users.get(word, set()))}"
+            for word in words
+        }
+        lines.extend(_details_by_origin(dialect, details, label))
     return "\n".join(lines)
 
 

@@ -1364,6 +1364,9 @@ def test_inherited_keywords_grammar_uses_are_listed_by_status() -> None:
         r"status here:",
         report,
     )
+    # Each word says where grammar uses it, not the word's own parser.
+    assert "ZZPARENTUSED: in zzuseparent _InheritedUseSegment" in report
+    assert "ZzparentusedKeywordSegment" not in report
     assert re.search(
         r"\d+ inherited keyword\(s\) kept from zzuseparent without being "
         r"declared here\. Grammar uses \d+ of them\.",
