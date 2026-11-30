@@ -279,3 +279,20 @@ test_pass_postgres_collation_words_as_column_definitions:
   configs:
     core:
       dialect: postgres
+
+test_pass_redshift_cancel_alias:
+  # `CANCEL` is matched locally in Redshift system-permission GRANT/REVOKE
+  # rather than registered globally as a keyword, so `cancel` stays an
+  # unflagged alias under RF04.
+  pass_str: SELECT 1 AS cancel;
+  configs:
+    core:
+      dialect: redshift
+
+test_pass_redshift_grant_revoke_cancel:
+  pass_str: |
+    GRANT CANCEL TO ROLE example;
+    REVOKE CANCEL FROM ROLE example;
+  configs:
+    core:
+      dialect: redshift
