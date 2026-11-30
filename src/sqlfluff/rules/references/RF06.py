@@ -1,6 +1,5 @@
 """Implementation of Rule RF06."""
 
-from functools import cached_property
 from typing import TYPE_CHECKING, Optional, cast
 
 import regex
@@ -367,17 +366,6 @@ class Rule_RF06(BaseRule):
         )
         before = [seg for seg in parent.segments[:position] if seg.is_code]
         return not (before and before[-1].is_type("dot"))
-
-    @cached_property
-    def ignore_words_list(self) -> list[str]:
-        """Words that the rule should ignore.
-
-        Cached so that it's only evaluated on the first pass.
-        """
-        ignore_words_config: str = str(getattr(self, "ignore_words"))
-        if ignore_words_config and ignore_words_config != "None":
-            return self.split_comma_separated_string(ignore_words_config.lower())
-        return []
 
     def _get_preferred_quoted_identifier(self, raw: str) -> IdentifierSegment:
         """Build a quoted identifier segment for an inserted keyword-quoting fix."""

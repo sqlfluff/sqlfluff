@@ -64,13 +64,8 @@ class Rule_RF04(BaseRule):
         if len(context.segment.raw) == 1:
             return LintResult(memory=context.memory)
 
-        # Get the ignore list configuration and cache it
-        try:
-            ignore_words_list = self.ignore_words_list
-        except AttributeError:
-            # First-time only, read the settings from configuration.
-            # So we can cache them for next time for speed.
-            ignore_words_list = self._init_ignore_string()
+        # Get the ignore list configuration.
+        ignore_words_list = self.ignore_words_list
 
         # Skip if in ignore list
         if ignore_words_list and context.segment.raw.lower() in ignore_words_list:
@@ -113,17 +108,3 @@ class Rule_RF04(BaseRule):
             return LintResult(anchor=context.segment)
         else:
             return None
-
-    def _init_ignore_string(self) -> list[str]:
-        """Called first time rule is evaluated to fetch & cache the ignore_words."""
-        # Use str() in case bools are passed which might otherwise be read as bool
-        ignore_words_config = str(getattr(self, "ignore_words"))
-        if ignore_words_config and ignore_words_config != "None":
-            self.ignore_words_list = self.split_comma_separated_string(
-                ignore_words_config.lower()
-            )
-        else:
-            self.ignore_words_list = []
-
-        ignore_words_list = self.ignore_words_list
-        return ignore_words_list
