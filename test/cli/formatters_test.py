@@ -151,6 +151,22 @@ def test__cli__helpers__cli_table_colorize():
     assert txt == "<a>:    1 <b>:    2"
 
 
+def test__cli__helpers__cli_table_uses_overridden_row(tmpdir):
+    """Test that cli_table makes its rows with an overridden cli_table_row."""
+
+    class RowFormatter(OutputStreamFormatter):
+        def cli_table_row(self, fields, col_width, **kwargs):
+            return ",".join(f"{label}={value}" for label, value in fields)
+
+    formatter = RowFormatter(
+        FileOutput(FluffConfig(require_dialect=False), str(tmpdir / "out.txt")),
+        False,
+        OutputPolicy(),
+    )
+    txt = formatter.cli_table([("a", 1), ("b", 2.5), ("c", 3)])
+    assert txt == "a=1,b=2.50\nc=3"
+
+
 @pytest.mark.parametrize(
     "sql,fix_args,expected",
     [

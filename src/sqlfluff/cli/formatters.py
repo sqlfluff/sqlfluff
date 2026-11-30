@@ -2,8 +2,9 @@
 
 import os
 import sys
+from collections.abc import Iterable
 from io import StringIO
-from typing import Callable, Optional, Union
+from typing import Any, Callable, Optional, Union
 
 import click
 from colorama import Style
@@ -80,12 +81,12 @@ class CliTable:
     def format_row(
         self,
         fields: list[tuple[str, str]],
-        col_width,
-        max_label_width=10,
-        sep_char=": ",
-        divider_char=" ",
-        label_color=Color.light,
-        val_align="right",
+        col_width: int,
+        max_label_width: int = 10,
+        sep_char: str = ": ",
+        divider_char: str = " ",
+        label_color: Optional[Color] = Color.light,
+        val_align: str = "right",
     ) -> str:
         """Make a row of a CLI table, using wrapped values."""
         # Do some intel first
@@ -137,52 +138,53 @@ class CliTable:
                     buff.write("\n")
         return buff.getvalue()
 
+    @staticmethod
+    def split_rows(
+        fields: Iterable[tuple[Any, Any]],
+        cols: int = 2,
+        float_format: str = "{0:.2f}",
+    ) -> list[list[tuple[str, str]]]:
+        """Format (label, value) pairs as strings and group them into rows."""
+        formatted_fields = [
+            (
+                str(label),
+                float_format.format(value) if isinstance(value, float) else str(value),
+            )
+            for label, value in fields
+        ]
+        return [
+            formatted_fields[idx : idx + cols]
+            for idx in range(0, len(formatted_fields), cols)
+        ]
+
     def format(
         self,
-        fields,
-        col_width=20,
-        cols=2,
-        divider_char=" ",
-        sep_char=": ",
-        label_color=Color.light,
-        float_format="{0:.2f}",
-        max_label_width=10,
-        val_align="right",
+        fields: Iterable[tuple[Any, Any]],
+        col_width: int = 20,
+        cols: int = 2,
+        divider_char: str = " ",
+        sep_char: str = ": ",
+        label_color: Optional[Color] = Color.light,
+        float_format: str = "{0:.2f}",
+        max_label_width: int = 10,
+        val_align: str = "right",
     ) -> str:
         """Make a crude ascii table.
 
         Assume that `fields` is an iterable of (label, value) pairs.
         """
-        # First format all the values into strings
-        formatted_fields = []
-        for label, value in fields:
-            label = str(label)
-            if isinstance(value, float):
-                value = float_format.format(value)
-            else:
-                value = str(value)
-            formatted_fields.append((label, value))
-
-        # Set up a buffer to hold the whole table
-        buff = StringIO()
-        while len(formatted_fields) > 0:
-            row_buff: list[tuple[str, str]] = []
-            while len(row_buff) < cols and len(formatted_fields) > 0:
-                row_buff.append(formatted_fields.pop(0))
-            buff.write(
-                self.format_row(
-                    row_buff,
-                    col_width=col_width,
-                    max_label_width=max_label_width,
-                    sep_char=sep_char,
-                    divider_char=divider_char,
-                    label_color=label_color,
-                    val_align=val_align,
-                )
+        return "\n".join(
+            self.format_row(
+                row,
+                col_width=col_width,
+                max_label_width=max_label_width,
+                sep_char=sep_char,
+                divider_char=divider_char,
+                label_color=label_color,
+                val_align=val_align,
             )
-            if len(formatted_fields) > 0:
-                buff.write("\n")
-        return buff.getvalue()
+            for row in self.split_rows(fields, cols=cols, float_format=float_format)
+        )
 
 
 class OutputStreamFormatter(FormatterInterface):
@@ -490,17 +492,24 @@ class OutputStreamFormatter(FormatterInterface):
         max_label_width=10,
         val_align="right",
     ) -> str:
-        """Make a crude ascii table, see :meth:`CliTable.format`."""
-        return self._table.format(
-            fields,
-            col_width=col_width,
-            cols=cols,
-            divider_char=divider_char,
-            sep_char=sep_char,
-            label_color=label_color,
-            float_format=float_format,
-            max_label_width=max_label_width,
-            val_align=val_align,
+        """Make a crude ascii table.
+
+        Assume that `fields` is an iterable of (label, value) pairs. Rows are
+        made with :meth:`cli_table_row`, so subclasses can override it.
+        """
+        return "\n".join(
+            self.cli_table_row(
+                row,
+                col_width=col_width,
+                max_label_width=max_label_width,
+                sep_char=sep_char,
+                divider_char=divider_char,
+                label_color=label_color,
+                val_align=val_align,
+            )
+            for row in self._table.split_rows(
+                fields, cols=cols, float_format=float_format
+            )
         )
 
     def format_filename(
