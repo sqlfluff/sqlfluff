@@ -7,7 +7,7 @@ import textwrap
 import pytest
 
 from sqlfluff.cli.commands import fix
-from sqlfluff.cli.formatters import OutputStreamFormatter
+from sqlfluff.cli.formatters import CliTable, OutputStreamFormatter
 from sqlfluff.cli.outputstream import FileOutput, OutputKind, OutputPolicy
 from sqlfluff.core import FluffConfig
 from sqlfluff.core.errors import SQLLintError
@@ -137,6 +137,18 @@ def test__cli__helpers__cli_table(tmpdir):
     txt = formatter.cli_table(vals, col_width=7, divider_char="|", label_color=None)
     # NB: No trailing newline
     assert txt == "a:    3|b:    c\nd: 4.77|e:    9"
+    # A single row can also be made directly.
+    row = formatter.cli_table_row(
+        [("a", "3"), ("b", "c")], col_width=7, divider_char="|", label_color=None
+    )
+    assert row == "a:    3|b:    c"
+
+
+def test__cli__helpers__cli_table_colorize():
+    """Test that a CliTable colours labels with the function it is given."""
+    table = CliTable(lambda s, color: f"<{s}>" if color else s)
+    txt = table.format([("a", 1), ("b", 2)], col_width=7, label_color=Color.red)
+    assert txt == "<a>:    1 <b>:    2"
 
 
 @pytest.mark.parametrize(
