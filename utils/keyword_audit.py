@@ -1948,6 +1948,38 @@ def _render_message(message: str) -> list[str]:
 
 LEVELS = ("error", "warning", "notice", "info")
 
+# The levels that fail a dialect: its tests and the report's verdict.
+#
+# A failure blocks whoever made the change, so it must mean something is
+# broken now: a crash (error), or a dialect contradicting itself (warning).
+# That holds even when fixing it needs knowledge the person lacks. Notices
+# must not fail, because nothing is broken: a notice is inherited grammar
+# that a dialect's unimplemented word switches off, which is that dialect's
+# decision. If notices failed, someone adding grammar to a parent would be
+# blocked until they decided, for every child, whether that child's server
+# has the syntax. They usually don't know the child well, so a ruling
+# forced out of them would often be a wrong guess, made to get past CI. The
+# child's maintainer does know, so the notice is a lead for them, not a
+# failure for the person who changed the parent.
+#
+# Failing on notices would also freeze every parent dialect again: any
+# change to its grammar would need a ruling from each of its descendants
+# first. The more descendants, the harder the freeze, and ansi, which every
+# dialect inherits from, would be frozen solid. Someone changing a parent
+# must not be drafted into maintaining its children, nor left stuck waiting
+# on a child with no maintainer to give the ruling. Otherwise the choice is
+# between dropping dialects and making whoever changes a parent decide
+# things they are poorly equipped to decide. That is the freeze
+# unimplemented keywords exist to lift: they let a child decline a parent's
+# syntax, so the parent can change without the child crashing.
+#
+# It makes grammar that uses keywords work the same as grammar that
+# doesn't. A parent adding syntax without new keywords never needed a ruling
+# from each child: the children inherit it, and a child whose server lacks
+# it overrides it. Grammar using keywords gets the same deal, and the notice
+# is how the child finds out. Don't add "notice" here.
+FAILING_LEVELS = ("error", "warning")
+
 # How the footer names each level's hidden findings.
 _LEVEL_PLURALS = {
     "error": "Errors",
@@ -2198,6 +2230,16 @@ def _audit_findings(name: str, dialect: Dialect) -> list[Finding]:
     return findings
 
 
+def failing_findings(name: str) -> list[Finding]:
+    """The findings that fail a real dialect: its errors and warnings.
+
+    The test in test/dialects/keyword_reference_test.py gates CI on this, so
+    every check the audit runs at a failing level gates CI too.
+    """
+    findings = _audit_findings(name, _report_dialect(name))
+    return [finding for finding in findings if finding.level in FAILING_LEVELS]
+
+
 def _level_counts(findings: list[Finding]) -> dict[str, int]:
     """How many findings of each level, by number of items."""
     counts = dict.fromkeys(LEVELS, 0)
@@ -2228,9 +2270,7 @@ class AuditReport(NamedTuple):
 def _problem_counts(found: list[Finding]) -> str:
     """'5 errors, 39 warnings', leaving out notices, info and zero counts."""
     counts = _level_counts(found)
-    return ", ".join(
-        _plural(counts[lvl], lvl) for lvl in ("error", "warning") if counts[lvl]
-    )
+    return ", ".join(_plural(counts[lvl], lvl) for lvl in FAILING_LEVELS if counts[lvl])
 
 
 def _verdict(
@@ -2244,7 +2284,7 @@ def _verdict(
     """
 
     def has_problems(name: str) -> bool:
-        return any(finding.level in ("error", "warning") for finding in findings[name])
+        return any(finding.level in FAILING_LEVELS for finding in findings[name])
 
     judged = list(findings)
     if named:
@@ -2337,13 +2377,13 @@ def _audit_report_of(
     width = max(len(name) for name in dialects)
     for name, found in findings.items():
         counts = _level_counts(found)
-        passes = not counts["error"] and not counts["warning"]
+        passes = not any(counts[lvl] for lvl in FAILING_LEVELS)
         # Errors and warnings decide, so they are always shown, zeros too;
         # notices and info only when there are some.
         parts = [
             _level_count(counts[lvl], lvl)
             for lvl in LEVELS
-            if lvl in ("error", "warning") or counts[lvl]
+            if lvl in FAILING_LEVELS or counts[lvl]
         ]
         lines.extend(
             textwrap.wrap(

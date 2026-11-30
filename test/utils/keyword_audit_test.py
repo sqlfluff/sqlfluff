@@ -52,6 +52,7 @@ from utils.keyword_audit import (
     _parse_args,
     _present_keywords,
     _registered,
+    _report_dialect,
     _segments_by_dialect,
     _status_origins,
     _undeclared_present_keywords,
@@ -501,6 +502,17 @@ def test_a_dialect_with_a_parent_but_no_call_declared_nothing() -> None:
     child = load_raw_dialect("ansi").copy_as("zznocall").expand()
 
     assert _undeclared_present_keywords(child) == _present_keywords(child)
+
+
+@pytest.mark.parametrize("dialect_name", ALL_DIALECTS)
+def test_undeclared_keywords_are_present_and_not_declared(dialect_name: str) -> None:
+    """Test the undeclared set on every real dialect against its definition."""
+    dialect = _report_dialect(dialect_name)
+    undeclared = _undeclared_present_keywords(dialect)
+    declared = dialect._declared_present_keywords or frozenset()
+
+    assert undeclared <= _present_keywords(dialect)
+    assert not undeclared & declared
 
 
 class _ClassWordModifierSegment(BaseSegment):
