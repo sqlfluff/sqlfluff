@@ -281,6 +281,8 @@ test_pass_clickhouse_case_sensitive_types_lower_policy:
         extended_capitalisation_policy: lower
 
 test_fail_postgres_aggregate_state_type:
+  # Aggregate argument lists still use Anything(), as on main. This regression
+  # covers state types in the option list; it leaves argument casing unchanged.
   fail_str: |
     CREATE AGGREGATE agg(numeric) (
         SFUNC = accum, STYPE = numeric, MSTYPE = integer[]

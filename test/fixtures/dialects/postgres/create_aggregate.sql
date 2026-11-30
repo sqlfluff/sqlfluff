@@ -34,9 +34,15 @@ CREATE AGGREGATE agg_options(numeric) (
    MFINALFUNC_EXTRA,
    MFINALFUNC_MODIFY = SHAREABLE,
    MINITCOND = '{}',
-   SORTOP = pg_catalog.<,
+   SORTOP = OPERATOR(pg_catalog.<),
    SUPPORT = util.mysupport,
    PARALLEL = SAFE
+);
+
+CREATE AGGREGATE agg_bare_sortop(integer) (
+   SFUNC = int4larger,
+   STYPE = integer,
+   SORTOP = >
 );
 
 CREATE AGGREGATE agg_ordered(numeric ORDER BY numeric) (

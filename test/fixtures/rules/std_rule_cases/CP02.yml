@@ -823,7 +823,7 @@ test_pass_postgres_aggregate_option_keywords:
         MFINALFUNC_EXTRA,
         MFINALFUNC_MODIFY = SHAREABLE,
         MINITCOND = '{}',
-        SORTOP = pg_catalog.<,
+        SORTOP = OPERATOR(pg_catalog.<),
         SUPPORT = support_func,
         PARALLEL = SAFE
     );

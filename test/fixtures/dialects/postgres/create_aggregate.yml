@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: 029414be9c81568ab63afbb3a0004066755fc678b7af62c2fbd20b116d08ffaf
+_hash: 33585967b3c9faf7e674c9b833ebb441682c43fd04029564617036f26809eb26
 file:
 - statement:
     create_aggregate_statement:
@@ -238,10 +238,15 @@ file:
       - keyword: SORTOP
       - comparison_operator:
           raw_comparison_operator: '='
-      - operator_name:
-          naked_identifier: pg_catalog
-          dot: .
-          operator: <
+      - qualified_operator:
+          keyword: OPERATOR
+          bracketed:
+            start_bracket: (
+            operator_name:
+              naked_identifier: pg_catalog
+              dot: .
+              operator: <
+            end_bracket: )
       - comma: ','
       - keyword: SUPPORT
       - comparison_operator:
@@ -255,6 +260,37 @@ file:
       - comparison_operator:
           raw_comparison_operator: '='
       - keyword: SAFE
+      - end_bracket: )
+- statement_terminator: ;
+- statement:
+    create_aggregate_statement:
+    - keyword: CREATE
+    - keyword: AGGREGATE
+    - function_name:
+        function_name_identifier: agg_bare_sortop
+    - bracketed:
+        start_bracket: (
+        word: integer
+        end_bracket: )
+    - bracketed:
+      - start_bracket: (
+      - keyword: SFUNC
+      - comparison_operator:
+          raw_comparison_operator: '='
+      - function_name:
+          function_name_identifier: int4larger
+      - comma: ','
+      - keyword: STYPE
+      - comparison_operator:
+          raw_comparison_operator: '='
+      - data_type:
+          keyword: integer
+      - comma: ','
+      - keyword: SORTOP
+      - comparison_operator:
+          raw_comparison_operator: '='
+      - operator_name:
+          operator: '>'
       - end_bracket: )
 - statement_terminator: ;
 - statement:
