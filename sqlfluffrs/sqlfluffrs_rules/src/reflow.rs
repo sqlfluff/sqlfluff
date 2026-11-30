@@ -11,7 +11,7 @@ use sqlfluffrs_parser::{Arena, NodeId};
 
 /// `[sqlfluff:layout:type:<type>]` for one segment type.
 #[derive(Default, Clone)]
-pub struct TypeConfig {
+pub(crate) struct ReflowTypeConfig {
     pub spacing_before: Option<String>,
     pub spacing_after: Option<String>,
     pub spacing_within: Option<String>,
@@ -20,17 +20,17 @@ pub struct TypeConfig {
     pub keyword_line_position_exclusions: Option<String>,
 }
 
-pub struct ReflowConfig {
-    pub types: HashMap<String, TypeConfig>,
+pub(crate) struct ReflowConfig {
+    pub(crate) types: HashMap<String, ReflowTypeConfig>,
 }
 
 impl ReflowConfig {
-    pub fn from_layout(layout: HashMap<String, HashMap<String, String>>) -> Self {
+    pub(crate) fn from_layout(layout: HashMap<String, HashMap<String, String>>) -> Self {
         let types = layout
             .into_iter()
             .map(|(seg_type, mut cfg)| {
                 let mut take = |k: &str| cfg.remove(k).filter(|v| !v.is_empty());
-                let tc = TypeConfig {
+                let tc = ReflowTypeConfig {
                     spacing_before: take("spacing_before"),
                     spacing_after: take("spacing_after"),
                     spacing_within: take("spacing_within"),
@@ -47,18 +47,18 @@ impl ReflowConfig {
 
 /// Python's `BlockConfig`.
 #[derive(Clone)]
-pub struct BlockConfig {
-    pub spacing_before: String,
-    pub spacing_after: String,
-    pub spacing_within: Option<String>,
-    pub line_position: Option<String>,
-    pub keyword_line_position: Option<String>,
-    pub keyword_line_position_exclusions: Vec<String>,
+pub(crate) struct ReflowBlockConfig {
+    pub(crate) spacing_before: String,
+    pub(crate) spacing_after: String,
+    pub(crate) spacing_within: Option<String>,
+    pub(crate) line_position: Option<String>,
+    pub(crate) keyword_line_position: Option<String>,
+    pub(crate) keyword_line_position_exclusions: Vec<String>,
 }
 
-impl Default for BlockConfig {
+impl Default for ReflowBlockConfig {
     fn default() -> Self {
-        BlockConfig {
+        ReflowBlockConfig {
             spacing_before: "single".into(),
             spacing_after: "single".into(),
             spacing_within: None,
@@ -69,9 +69,9 @@ impl Default for BlockConfig {
     }
 }
 
-impl BlockConfig {
+impl ReflowBlockConfig {
     /// `BlockConfig.incorporate(config=...)`.
-    fn incorporate(&mut self, c: &TypeConfig) {
+    fn incorporate(&mut self, c: &ReflowTypeConfig) {
         if let Some(v) = &c.spacing_before {
             self.spacing_before.clone_from(v);
         }
@@ -99,7 +99,7 @@ impl BlockConfig {
 }
 
 #[derive(Clone, Copy, PartialEq)]
-pub enum PosType {
+pub(crate) enum PositionType {
     None,
     Solo,
     Start,
@@ -108,63 +108,63 @@ pub enum PosType {
 
 /// Python's `StackPosition`.
 #[derive(Clone, Copy)]
-pub struct StackPosition {
-    pub idx: u32,
-    pub len: u32,
-    pub ty: PosType,
+pub(crate) struct StackPosition {
+    pub(crate) idx: u32,
+    pub(crate) len: u32,
+    pub(crate) ty: PositionType,
 }
 
 /// Python's `DepthInfo`. `positions[i]` is the position, within `stack[i]`,
 /// of the child on the path to this raw. Siblings share `stack`.
 #[derive(Clone)]
-pub struct DepthInfo {
-    pub stack: Rc<[NodeId]>,
-    pub stack_class_types: Rc<[Arc<Vec<String>>]>,
-    pub positions: Vec<StackPosition>,
+pub(crate) struct DepthInfo {
+    pub(crate) stack: Rc<[NodeId]>,
+    pub(crate) stack_class_types: Rc<[Arc<Vec<String>>]>,
+    pub(crate) positions: Vec<StackPosition>,
 }
 
 #[derive(Clone)]
-pub struct Block {
-    pub segment: NodeId,
-    pub config: BlockConfig,
-    pub depth_info: DepthInfo,
+pub(crate) struct ReflowBlock {
+    pub(crate) segment: NodeId,
+    pub(crate) config: ReflowBlockConfig,
+    pub(crate) depth_info: DepthInfo,
     /// (stack index, value) for each ancestor that configures it.
-    pub stack_spacing_configs: Vec<(u32, String)>,
-    pub line_position_configs: Vec<(u32, String)>,
-    pub keyword_line_position_configs: Vec<(u32, String)>,
-    pub keyword_line_position_exclusions_configs: Vec<(u32, Vec<String>)>,
+    pub(crate) stack_spacing_configs: Vec<(u32, String)>,
+    pub(crate) line_position_configs: Vec<(u32, String)>,
+    pub(crate) keyword_line_position_configs: Vec<(u32, String)>,
+    pub(crate) keyword_line_position_exclusions_configs: Vec<(u32, Vec<String>)>,
 }
 
 #[derive(Clone)]
-pub struct Point {
-    pub segments: Vec<NodeId>,
-    pub impulse: i32,
-    pub trough: i32,
-    pub implicit_indents: Vec<i32>,
+pub(crate) struct ReflowPoint {
+    pub(crate) segments: Vec<NodeId>,
+    pub(crate) impulse: i32,
+    pub(crate) trough: i32,
+    pub(crate) implicit_indents: Vec<i32>,
 }
 
 #[derive(Clone)]
-pub enum Element {
-    Block(Box<Block>),
-    Point(Point),
+pub(crate) enum ReflowElement {
+    Block(Box<ReflowBlock>),
+    Point(ReflowPoint),
 }
 
-pub struct ReflowSequence {
-    pub elements: Vec<Element>,
+pub(crate) struct ReflowSequence {
+    pub(crate) elements: Vec<ReflowElement>,
     /// Depth info for every raw, in raw order (Python's `DepthMap`).
-    pub depth_map: Vec<(NodeId, DepthInfo)>,
+    pub(crate) depth_map: Vec<(NodeId, DepthInfo)>,
 }
 
-struct Builder<'a> {
+struct ReflowBuilder<'a> {
     arena: &'a Arena,
     config: &'a ReflowConfig,
     code: HashMap<NodeId, bool>,
     /// Python's `get_parent_block_config` cache, per ancestor node.
-    parent_cfg: HashMap<NodeId, Option<Rc<BlockConfig>>>,
+    parent_cfg: HashMap<NodeId, Option<Rc<ReflowBlockConfig>>>,
     depth_map: Vec<(NodeId, DepthInfo)>,
 }
 
-impl<'a> Builder<'a> {
+impl<'a> ReflowBuilder<'a> {
     /// `is_code`, memoised (the arena recomputes it for containers).
     fn is_code(&mut self, id: NodeId) -> bool {
         if let Some(&c) = self.code.get(&id) {
@@ -207,13 +207,13 @@ impl<'a> Builder<'a> {
         }
         for (i, &child) in kids.iter().enumerate() {
             let ty = if n_code == 1 {
-                PosType::Solo
+                PositionType::Solo
             } else if Some(i) == first_code {
-                PosType::Start
+                PositionType::Start
             } else if Some(i) == last_code {
-                PosType::End
+                PositionType::End
             } else {
-                PosType::None
+                PositionType::None
             };
             positions.push(StackPosition {
                 idx: i as u32,
@@ -251,14 +251,15 @@ impl<'a> Builder<'a> {
         &mut self,
         node: NodeId,
         class_types: &[String],
-    ) -> Option<Rc<BlockConfig>> {
+    ) -> Option<Rc<ReflowBlockConfig>> {
         if let Some(c) = self.parent_cfg.get(&node) {
             return c.clone();
         }
-        let mut cfg: Option<BlockConfig> = None;
+        let mut cfg: Option<ReflowBlockConfig> = None;
         for t in class_types {
             if let Some(tc) = self.config.types.get(t) {
-                cfg.get_or_insert_with(BlockConfig::default).incorporate(tc);
+                cfg.get_or_insert_with(ReflowBlockConfig::default)
+                    .incorporate(tc);
             }
         }
         let cfg = cfg.map(Rc::new);
@@ -267,17 +268,17 @@ impl<'a> Builder<'a> {
     }
 
     /// `ReflowBlock.from_config`.
-    fn block(&mut self, seg: NodeId, depth_info: DepthInfo) -> Block {
+    fn block(&mut self, seg: NodeId, depth_info: DepthInfo) -> ReflowBlock {
         let types = &self.config.types;
         // `ReflowConfig.get_block_config`.
-        let mut config = BlockConfig::default();
+        let mut config = ReflowBlockConfig::default();
         let (mut parent_start, mut parent_end) = (true, true);
         for i in (0..depth_info.stack.len()).rev() {
             let ty = depth_info.positions[i].ty;
-            if !matches!(ty, PosType::Solo | PosType::Start) {
+            if !matches!(ty, PositionType::Solo | PositionType::Start) {
                 parent_start = false;
             }
-            if !matches!(ty, PosType::Solo | PosType::End) {
+            if !matches!(ty, PositionType::Solo | PositionType::End) {
                 parent_end = false;
             }
             if !(parent_start || parent_end) {
@@ -304,7 +305,7 @@ impl<'a> Builder<'a> {
             }
         }
 
-        let mut block = Block {
+        let mut block = ReflowBlock {
             segment: seg,
             config,
             stack_spacing_configs: Vec::new(),
@@ -340,7 +341,7 @@ impl<'a> Builder<'a> {
 }
 
 /// `ReflowPoint._generate_indent_stats`.
-fn point(arena: &Arena, segments: Vec<NodeId>) -> Point {
+fn point(arena: &Arena, segments: Vec<NodeId>) -> ReflowPoint {
     let (mut trough, mut sum, mut implicit) = (0, 0, Vec::new());
     for &seg in &segments {
         if let Some(is_implicit) = arena.is_implicit(seg) {
@@ -353,7 +354,7 @@ fn point(arena: &Arena, segments: Vec<NodeId>) -> Point {
             trough = sum;
         }
     }
-    Point {
+    ReflowPoint {
         segments,
         impulse: sum,
         trough,
@@ -385,9 +386,9 @@ fn py_isspace(c: char) -> bool {
 }
 
 /// `ReflowSequence.from_root`.
-pub fn build(arena: &Arena, config: &ReflowConfig) -> ReflowSequence {
+pub(crate) fn build(arena: &Arena, config: &ReflowConfig) -> ReflowSequence {
     let root = arena.root();
-    let mut b = Builder {
+    let mut b = ReflowBuilder {
         arena,
         config,
         code: HashMap::new(),
@@ -408,12 +409,17 @@ pub fn build(arena: &Arena, config: &ReflowConfig) -> ReflowSequence {
             continue;
         }
         if !elements.is_empty() || !buff.is_empty() {
-            elements.push(Element::Point(point(arena, std::mem::take(&mut buff))));
+            elements.push(ReflowElement::Point(point(
+                arena,
+                std::mem::take(&mut buff),
+            )));
         }
-        elements.push(Element::Block(Box::new(b.block(*seg, depth_info.clone()))));
+        elements.push(ReflowElement::Block(Box::new(
+            b.block(*seg, depth_info.clone()),
+        )));
     }
     if !buff.is_empty() {
-        elements.push(Element::Point(point(arena, buff)));
+        elements.push(ReflowElement::Point(point(arena, buff)));
     }
     ReflowSequence {
         elements,

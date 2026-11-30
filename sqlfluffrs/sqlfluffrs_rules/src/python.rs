@@ -71,7 +71,7 @@ fn reflow_sequence<'py>(
     tree: &PyTree,
     layout: HashMap<String, HashMap<String, String>>,
 ) -> PyResult<Vec<Bound<'py, PyDict>>> {
-    use crate::reflow::{build, Element, PosType, ReflowConfig};
+    use crate::reflow::{build, PositionType, ReflowConfig, ReflowElement};
 
     let config = ReflowConfig::from_layout(layout);
     tree.with_arena(|arena| {
@@ -87,7 +87,7 @@ fn reflow_sequence<'py>(
             .map(|e| {
                 let d = PyDict::new(py);
                 match e {
-                    Element::Block(b) => {
+                    ReflowElement::Block(b) => {
                         let c = &b.config;
                         let di = &b.depth_info;
                         let positions: Vec<_> = di
@@ -95,10 +95,10 @@ fn reflow_sequence<'py>(
                             .iter()
                             .map(|p| {
                                 let ty = match p.ty {
-                                    PosType::None => "",
-                                    PosType::Solo => "solo",
-                                    PosType::Start => "start",
-                                    PosType::End => "end",
+                                    PositionType::None => "",
+                                    PositionType::Solo => "solo",
+                                    PositionType::Start => "start",
+                                    PositionType::End => "end",
                                 };
                                 (p.idx, p.len, ty)
                             })
@@ -129,7 +129,7 @@ fn reflow_sequence<'py>(
                             &b.keyword_line_position_exclusions_configs,
                         )?;
                     }
-                    Element::Point(p) => {
+                    ReflowElement::Point(p) => {
                         let segs: Vec<_> = p.segments.iter().map(|s| leaf_idx[s]).collect();
                         d.set_item("block", false)?;
                         d.set_item("segments", segs)?;
