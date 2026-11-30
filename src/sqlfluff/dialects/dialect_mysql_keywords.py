@@ -1,6 +1,10 @@
 """A List of MySQL SQL keywords.
 
-https://dev.mysql.com/doc/refman/8.0/en/keywords.html
+https://dev.mysql.com/doc/refman/8.4/en/keywords.html
+
+mysql_reserved_keywords is exactly the words MySQL 8.4 reserves: the 262
+rows with RESERVED = 1 in INFORMATION_SCHEMA.KEYWORDS, checked against a
+MySQL 8.4.11 server on 2026-11-30.
 """
 
 # These may look wrong but are right. MySQL 8.0.2+ reserves the window

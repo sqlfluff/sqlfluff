@@ -211,8 +211,11 @@ UNRESERVED_KEYWORDS = [
     "VIEW",
     "WITH",
     "WITHOUT",
-    # Not in the keyword list, but SQLite reads them as 1 and 0 (since 3.23.0)
-    # and still takes them as names.
+    # Not in the keyword list, but since 3.23.0 SQLite reads them as the
+    # boolean literals 1 and 0, unless something is already named TRUE or
+    # FALSE: https://www.sqlite.org/lang_expr.html#boolean_expressions
+    # They're keywords here because the grammar needs them: SQLite parses
+    # them with ANSI's boolean literal grammar.
     "TRUE",
     "FALSE",
 ]

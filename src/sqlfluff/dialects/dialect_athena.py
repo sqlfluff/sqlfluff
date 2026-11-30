@@ -126,10 +126,14 @@ athena_dialect.add(
     RightArrowOperator=StringParser("->", SymbolSegment, type="binary_operator"),
     JsonfileKeywordSegment=StringParser("JSONFILE", KeywordSegment, type="file_format"),
     RcfileKeywordSegment=StringParser("RCFILE", KeywordSegment, type="file_format"),
-    # Athena documents ORC, PARQUET, AVRO and ION. Before this, these matched
-    # only ORCFILE, PARQUETFILE, AVROFILE and IONFILE, so those still parse:
-    # Hive, whose DDL Athena's is based on, takes the first three, and IONFILE
-    # is kept because it parsed here before, though no source names it.
+    # STORED AS file formats. Athena documents SEQUENCEFILE, TEXTFILE, RCFILE,
+    # ORC, PARQUET, AVRO and ION:
+    # https://docs.aws.amazon.com/athena/latest/ug/create-table.html
+    # Athena's DDL comes from Hive, which also takes ORCFILE, PARQUETFILE,
+    # AVROFILE and JSONFILE (Hive's IOConstants and its ORC, Parquet and Avro
+    # StorageFormatDescriptors), so those parse too. IONFILE is in neither
+    # source; it's kept on purpose, because it parsed here before and
+    # accepting it costs nothing.
     OrcKeywordSegment=StringParser("ORC", KeywordSegment, type="file_format"),
     OrcfileKeywordSegment=StringParser("ORCFILE", KeywordSegment, type="file_format"),
     ParquetKeywordSegment=StringParser("PARQUET", KeywordSegment, type="file_format"),
