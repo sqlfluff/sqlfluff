@@ -26,3 +26,48 @@ test_fail_nvl:
   fix_str: |
     SELECT COALESCE(foo, 0) AS bar,
     FROM baz;
+
+test_pass_function_named_ifnull_in_ddl:
+  # Outside a call, the name is a user defined function, so replacing it with
+  # COALESCE would name another function.
+  pass_str: |
+    CREATE FUNCTION ifnull(a int, b int) RETURNS int
+    LANGUAGE sql AS $$ SELECT 1 $$;
+
+    ALTER FUNCTION ifnull(int, int) OWNER TO admin;
+
+    COMMENT ON FUNCTION ifnull(int, int) IS 'Not the builtin';
+
+    GRANT EXECUTE ON FUNCTION ifnull(int, int) TO reporter;
+
+    DROP PROCEDURE nvl(int);
+
+    DROP FUNCTION nvl(int, int);
+  configs:
+    core:
+      dialect: postgres
+
+test_pass_snowflake_function_named_nvl_in_ddl:
+  pass_str: |
+    CREATE FUNCTION nvl(a int, b int) RETURNS int AS 'a';
+
+    DROP FUNCTION nvl(int, int);
+  configs:
+    core:
+      dialect: snowflake
+
+test_fail_ifnull_called_in_ddl:
+  # A call inside DDL is still the builtin.
+  fail_str: |
+    CREATE FUNCTION first_set(a int, b int) RETURNS int
+    LANGUAGE sql AS $$ SELECT 1 $$;
+
+    CREATE VIEW v AS SELECT ifnull(a, b) AS c FROM t;
+  fix_str: |
+    CREATE FUNCTION first_set(a int, b int) RETURNS int
+    LANGUAGE sql AS $$ SELECT 1 $$;
+
+    CREATE VIEW v AS SELECT COALESCE(a, b) AS c FROM t;
+  configs:
+    core:
+      dialect: postgres
