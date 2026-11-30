@@ -26,6 +26,7 @@ from sqlfluff.core.parser.grammar.base import Nothing, Ref
 from sqlfluff.core.parser.grammar.sequence import Sequence
 from utils.keyword_audit import (
     ALL_DIALECTS,
+    Owner,
     _audit_findings,
     _audit_report,
     _audit_report_of,
@@ -174,7 +175,9 @@ def test_keyword_names_taken_by_classes_are_found() -> None:
         )
     }
     for status, found in statuses.items():
-        expected = {"ZZCLS": (set(), f"dialect_zzcls{status}")}
+        expected: dict[str, tuple[set[Owner], str]] = {
+            "ZZCLS": (set(), f"dialect_zzcls{status}")
+        }
         assert found == expected, status
     assert (
         "- ZZCLS (no status, in zzclsused _ClassWordModifierSegment): "
@@ -201,7 +204,9 @@ def test_keyword_names_taken_by_classes_are_found_in_descendants() -> None:
             for dialect in (parent, child, grandchild)
         }
 
-    expected = {"ZZCLS": (set(), "dialect_zzclsparent")}
+    expected: dict[str, tuple[set[Owner], str]] = {
+        "ZZCLS": (set(), "dialect_zzclsparent")
+    }
     assert found == {
         "zzclsparent": expected,
         "zzclschild": expected,
