@@ -120,7 +120,8 @@ def test_live_batch_with_elif_and_parallel_workers(tmp_path, monkeypatch):
     calls = []
 
     def counted(command, timeout, env=None):
-        calls.append(command)
+        if "compile" in command:
+            calls.append(command)
         return execute(command, timeout, env=env)
 
     monkeypatch.setattr(Dbt2Templater, "_execute", staticmethod(counted))
@@ -160,7 +161,8 @@ def test_live_disabled_models_warn_without_template_errors(
     calls = []
 
     def counted(command, timeout, env=None):
-        calls.append(command)
+        if "compile" in command:
+            calls.append(command)
         return execute(command, timeout, env=env)
 
     monkeypatch.setattr(Dbt2Templater, "_execute", staticmethod(counted))
@@ -277,6 +279,8 @@ def test_live_public_parquet_contract(tmp_path, monkeypatch):
     recorded = []
 
     def inspect_snapshot(command, timeout, env=None):
+        if "compile" not in command:
+            return execute(command, timeout, env=env)
         assert env is not None
         assert env.get("DBT_ENGINE_EXPERIMENTAL_WRITE_RENDER_TRACE") == "1"
         result = execute(command, timeout, env=env)

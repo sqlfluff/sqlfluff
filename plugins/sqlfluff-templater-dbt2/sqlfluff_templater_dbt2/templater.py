@@ -6,6 +6,7 @@ import json
 import logging
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -143,31 +144,44 @@ class Dbt2Templater(RawTemplater):
             )
         return result.stdout
 
-    def _command(self, settings: dict[str, Any]) -> list[str]:
-        """Use this interpreter's dbt, or an explicitly selected external CLI."""
-        if executable := settings.get("runtime_path"):
-            command = [str(executable)]
-            output = self._execute(
-                command + ["--version"], int(settings.get("timeout", 300))
-            )
-            match = re.search(
-                r"(?im)^\s*(?:dbt(?:-oss|-core|-fusion)?\s+|\-\s*installed:\s*)"
-                r"(\d+\.\d+[^\s]*)",
-                output,
-            )
-            if not match:
-                raise SQLFluffUserError(f"Cannot identify dbt version: {output}")
-            version = match.group(1)
-        else:
+    @staticmethod
+    def _python_distribution_version() -> str | None:
+        for distribution in ("dbt", "dbt-core"):
             try:
-                version = metadata.version("dbt-core")
+                return metadata.version(distribution)
             except metadata.PackageNotFoundError:
-                raise SQLFluffUserError(
-                    "Install a dbt-core v2 build with the render-trace API from "
-                    f"{TRACE_PR}. No dbt runtime is bundled with this plugin."
-                ) from None
+                continue
+        return None
+
+    def _external_command(self, executable: str, timeout: int) -> tuple[list[str], str]:
+        command = [executable]
+        output = self._execute(command + ["--version"], timeout)
+        match = re.search(
+            r"(?im)^\s*(?:dbt(?:-oss|-core|-fusion)?\s+|\-\s*installed:\s*)"
+            r"(\d+\.\d+[^\s]*)",
+            output,
+        )
+        if not match:
+            raise SQLFluffUserError(f"Cannot identify dbt version: {output}")
+        return command, match.group(1)
+
+    def _command(self, settings: dict[str, Any]) -> list[str]:
+        """Resolve an explicit CLI, active Python dbt/dbt-core wheel, or PATH dbt."""
+        timeout = int(settings.get("timeout", 300))
+        if executable := settings.get("runtime_path"):
+            command, version = self._external_command(str(executable), timeout)
+        elif (dist_version := self._python_distribution_version()) is not None:
+            version = dist_version
             # Calling cli() explicitly also works when dbt.cli.main has no __main__.
             command = [sys.executable, "-c", "from dbt.cli.main import cli; cli()"]
+        elif executable := shutil.which("dbt"):
+            command, version = self._external_command(executable, timeout)
+        else:
+            raise SQLFluffUserError(
+                "Install a dbt v2 CLI on PATH, configure runtime_path, or install "
+                "a dbt/dbt-core v2 wheel with the render-trace API from "
+                f"{TRACE_PR}. No dbt runtime is bundled with this plugin."
+            )
         if Version(version).major < 2:
             raise SQLFluffUserError(LEGACY_DBT)
         return command

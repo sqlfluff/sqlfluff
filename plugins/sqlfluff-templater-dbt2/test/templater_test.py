@@ -2,6 +2,7 @@
 
 import json
 import os
+import shutil
 import subprocess
 import sys
 from importlib import metadata
@@ -35,12 +36,13 @@ def test_legacy_distribution(version, monkeypatch):
 
 
 def test_missing_distribution(monkeypatch):
-    """Explain the unreleased upstream prerequisite if dbt is absent."""
+    """Explain the unreleased upstream prerequisite if no dbt v2 runtime is found."""
 
-    def missing(_):
-        raise metadata.PackageNotFoundError("dbt-core")
+    def missing(name):
+        raise metadata.PackageNotFoundError(name)
 
     monkeypatch.setattr(metadata, "version", missing)
+    monkeypatch.setattr(shutil, "which", lambda _: None)
     with pytest.raises(SQLFluffUserError, match="dbt-labs/dbt/pull/16870"):
         Dbt2Templater()._command({})
 
@@ -52,6 +54,67 @@ def test_default_interpreter(version, monkeypatch):
     command = Dbt2Templater()._command({})
     assert command[:2] == [sys.executable, "-c"]
     assert "dbt.cli.main" in command[2]
+
+
+@pytest.mark.parametrize("distribution", ["dbt", "dbt-core"])
+def test_default_interpreter_supports_dbt_and_dbt_core_wheels(
+    distribution, monkeypatch
+):
+    """Discover either the proprietary dbt or source-available dbt-core v2 wheel."""
+
+    def version_for(name):
+        if name == distribution:
+            return "2.0.12"
+        raise metadata.PackageNotFoundError(name)
+
+    monkeypatch.setattr(metadata, "version", version_for)
+    monkeypatch.setattr(shutil, "which", lambda _: None)
+    command = Dbt2Templater()._command({})
+    assert command[:2] == [sys.executable, "-c"]
+    assert "dbt.cli.main" in command[2]
+
+
+@pytest.mark.parametrize(
+    "output",
+    ["dbt 2.1.0.dev20261103", "dbt-oss 2.0.12", "dbt-fusion 2.0.0-beta.42"],
+)
+def test_path_fallback_cli(output, monkeypatch):
+    """Fall back to a standalone dbt v2 binary on PATH when no wheel is installed."""
+
+    def missing(name):
+        raise metadata.PackageNotFoundError(name)
+
+    monkeypatch.setattr(metadata, "version", missing)
+    monkeypatch.setattr(shutil, "which", lambda name: "/usr/local/bin/dbt")
+    monkeypatch.setattr(Dbt2Templater, "_execute", lambda *_args, **_kwargs: output)
+    assert Dbt2Templater()._command({}) == ["/usr/local/bin/dbt"]
+
+
+def test_path_fallback_rejects_legacy_cli(monkeypatch):
+    """Reject a legacy dbt 1.x binary discovered on PATH with the same guidance."""
+
+    def missing(name):
+        raise metadata.PackageNotFoundError(name)
+
+    monkeypatch.setattr(metadata, "version", missing)
+    monkeypatch.setattr(shutil, "which", lambda name: "/usr/local/bin/dbt")
+    monkeypatch.setattr(
+        Dbt2Templater,
+        "_execute",
+        lambda *_args, **_kwargs: "Core:\n  - installed: 1.10.15",
+    )
+    with pytest.raises(SQLFluffUserError, match="sqlfluff-templater-dbt and"):
+        Dbt2Templater()._command({})
+
+
+def test_runtime_path_overrides_python_and_path(monkeypatch):
+    """Explicit runtime_path takes precedence over installed wheels and PATH."""
+    monkeypatch.setattr(metadata, "version", lambda _: "1.10.15")
+    monkeypatch.setattr(shutil, "which", lambda _: "/usr/bin/dbt")
+    monkeypatch.setattr(
+        Dbt2Templater, "_execute", lambda *_args, **_kwargs: "dbt-oss 2.0.12"
+    )
+    assert Dbt2Templater()._command({"runtime_path": "/custom/dbt"}) == ["/custom/dbt"]
 
 
 @pytest.mark.parametrize(
