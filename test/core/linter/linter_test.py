@@ -1552,6 +1552,64 @@ def test__linter__discovery_ignores_bad_nested_config(tmp_path):
     ]
 
 
+def test__linter__discovery_ignores_unloadable_nested_config(tmp_path):
+    """A nested config file which can't be loaded doesn't stop discovery.
+
+    Discovery already reads `.sqlfluff` and `pyproject.toml` files for ignore
+    patterns, but not other config files (e.g. a `tox.ini` of an unrelated
+    project). If one of those can't be loaded, the root extensions are used for
+    its directory instead.
+    """
+    tmp_path.joinpath(".sqlfluff").write_text(
+        "[sqlfluff]\ndialect = ansi\n", encoding="utf-8"
+    )
+    tmp_path.joinpath("a.sql").write_text("SELECT 1\n", encoding="utf-8")
+    nested = tmp_path / "nested"
+    nested.mkdir()
+    nested.joinpath("tox.ini").write_text("not an ini file\n", encoding="utf-8")
+    nested.joinpath("readme.txt").write_text("Not SQL.\n", encoding="utf-8")
+    lntr = Linter(config=FluffConfig.from_path(str(tmp_path)))
+
+    result = lntr.lint_paths((str(tmp_path),))
+
+    assert [file.path for path in result.paths for file in path.files] == [
+        str(tmp_path / "a.sql")
+    ]
+
+
+def test__linter__root_config_file_exts_used_outside_cwd(tmp_path, monkeypatch):
+    """Config files outside the working directory don't beat the root config.
+
+    A config file next to a path outside the working directory, which sets the
+    same value as the working directory's config file, is not treated as
+    nested config, so the value from the root config applies.
+    """
+    cwd = tmp_path / "cwd"
+    cwd.mkdir()
+    cwd.joinpath(".sqlfluff").write_text(
+        "[sqlfluff]\nsql_file_exts = .sql\n", encoding="utf-8"
+    )
+    sibling = tmp_path / "sibling"
+    sibling.mkdir()
+    sibling.joinpath(".sqlfluff").write_text(
+        "[sqlfluff]\nsql_file_exts = .sql\n", encoding="utf-8"
+    )
+    sibling.joinpath("a.txt").write_text("SELECT 1\n", encoding="utf-8")
+    sibling.joinpath("b.sql").write_text("SELECT 1\n", encoding="utf-8")
+    monkeypatch.chdir(cwd)
+    lntr = Linter(
+        config=FluffConfig(
+            configs={"core": {"sql_file_exts": ".txt"}}, overrides={"dialect": "ansi"}
+        )
+    )
+
+    result = lntr.lint_paths((str(sibling),))
+
+    assert [file.path for path in result.paths for file in path.files] == [
+        str(sibling / "a.txt")
+    ]
+
+
 @pytest.mark.parametrize("main_process_root", [False, True])
 def test__linter__ignores_nested_main_process_templater(main_process_root):
     """Templaters which can't render in workers are only used from the root."""
@@ -1605,6 +1663,14 @@ def test__linter__uses_templater_from_file_config(processes, fix):
         processes=processes,
     )
 
+    # Both files are linted, each with its own templater. Parallel runs return
+    # files in the order they finish.
+    assert sorted(file.path for path in result.paths for file in path.files) == [
+        os.path.join("test/fixtures/linter/mixed_templaters", "jinja.sql"),
+        os.path.join(
+            "test/fixtures/linter/mixed_templaters/placeholder", "placeholder.sql"
+        ),
+    ]
     assert not result.get_violations()
 
 

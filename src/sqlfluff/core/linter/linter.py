@@ -1052,8 +1052,10 @@ class Linter:
             return None
         cwd = Path.cwd().resolve()
         target = Path(path).resolve()
+        if not target.is_relative_to(cwd):
+            return None
         for config_dir in (target, *target.parents):
-            if config_dir == cwd or config_dir in cwd.parents:
+            if config_dir == cwd:
                 break
             if config_dir.is_dir():
                 core_config = load_config_at_path(str(config_dir)).get("core", {})
@@ -1273,8 +1275,15 @@ class Linter:
         """Return the file extensions to discover at a path."""
         # NOTE: An empty value falls back to the root config, as splitting it
         # would give an empty extension, which matches every file.
-        extensions: str = self._nested_core_value(path, "sql_file_exts") or (
-            self.config.get("sql_file_exts", default=".sql")
+        try:
+            nested_extensions = self._nested_core_value(path, "sql_file_exts")
+        except SQLFluffUserError:
+            # A config file which can't be loaded doesn't stop discovery. Use
+            # the root extensions, so that the error is only raised if a file
+            # next to it is linted.
+            nested_extensions = None
+        extensions: str = nested_extensions or self.config.get(
+            "sql_file_exts", default=".sql"
         )
         return extensions.lower().split(",")
 
