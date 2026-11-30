@@ -282,6 +282,24 @@ class PositionMarker:
         """
         return self.templated_file.is_source_slice_literal(self.source_slice)
 
+    def is_semantically_literal_templated(self) -> bool:
+        """Whether all non-literal raw slices here are semantically literal.
+
+        This applies to placeholder-tagged template slices which are
+        semantically literal SQL (e.g. ``${catalog}``).
+        """
+        non_literal_slices = []
+        for raw_slice in self.templated_file.raw_sliced:
+            if raw_slice.end_source_idx() <= self.source_slice.start:
+                continue
+            if raw_slice.source_idx >= self.source_slice.stop:
+                break
+            if raw_slice.slice_type != "literal":
+                non_literal_slices.append(raw_slice)
+        return bool(non_literal_slices) and all(
+            raw_slice.tag == "literal" for raw_slice in non_literal_slices
+        )
+
     def source_str(self) -> str:
         """Returns the string in the source at this position."""
         return self.templated_file.source_str[self.source_slice]
