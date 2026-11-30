@@ -312,10 +312,14 @@ keywords, and `"unimplemented"` makes them unimplemented (this needs
 `reserved_mode="replace"`). A dialect that follows its parent closely usually
 wants `"unreserved"`; `"unimplemented"` suits one that only borrows its
 parent's syntax and has lists complete for the server (see
-`declare_keyword_sets()`'s docstring). Nothing is ever dropped from having a
-present status. Avoid `sets("reserved_keywords").clear()`: it
-drops the parent's words, and any of the parent's grammar that uses one then
-fails the audit, because it would crash the parser in your dialect.
+`declare_keyword_sets()`'s docstring). To see what your lists leave out, run
+`python utils/keyword_audit.py <dialect> --level info`: it lists each inherited
+keyword your grammar needs that your lists don't cover, with where grammar uses
+it. Step 3 of the guide in `utils/keyword_audit.py` says what to do with each.
+Nothing is ever dropped from having a present status. Avoid
+`sets("reserved_keywords").clear()`: it drops the parent's words, and any of the
+parent's grammar that uses one then fails the audit, because it would crash the
+parser in your dialect.
 
 The full guide, from the essentials to reconciling every keyword with your
 database, is in the docstring at the top of `utils/keyword_audit.py`.

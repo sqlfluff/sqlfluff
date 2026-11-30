@@ -32,46 +32,55 @@ test/dialects/keyword_reference_test.py locks them in for every dialect, in CI.
    them, and RF06 (only with prefer_quoted_keywords) treats them as keywords.
    Both may flag names they arguably shouldn't.
 
-   unspecified_parent_keywords decides what happens to inherited keywords you
-   don't list. If your dialect follows its parent closely, pass "unreserved":
-   words you don't list are likely ones your server shares with its parent but
-   doesn't publish. If your dialect only borrows its parent's syntax and your
-   lists are complete for the server, "unimplemented" (with
-   reserved_mode="replace") is probably right, and those words become
-   unimplemented. Then do step 4, and list any word the server uses that its
-   published list leaves out. Don't pass "unimplemented" only to quiet RF04:
-   it switches off inherited grammar that uses those words, which the server
-   may actually support.
+   unspecified_parent_keywords decides the default for inherited keywords you
+   don't list. "unreserved" keeps them as keywords, which suits a dialect that
+   follows its parent closely: words it doesn't list are likely ones its
+   server shares with its parent but doesn't publish. "unimplemented" (with
+   reserved_mode="replace") makes them unimplemented, which suits a dialect
+   that only borrows its parent's syntax and has lists complete for its
+   server. Step 3 shows what your lists leave out, under either default.
 
 This is a good place to stop. You never have to do step 3 or later, but if you
-want RF04 cleaned up, or you know for sure your server doesn't use a word, do
-step 3 too.
+want RF04 cleaned up, or want to know what your lists leave out, do step 3.
 
 Optional:
 
-3. When the docs, or anything else you know about this server, show that it
-   doesn't implement a word, pass it in unimplemented=. That does two things:
-   if the parent dialect adds grammar that uses the word, that grammar won't
-   match in your dialect, and RF04 is more accurate. Only do this with
-   evidence. A word missing from a vendor's grammar file isn't enough on its
-   own: the server may still accept it as a plain identifier.
+3. Find out what your lists leave out. Run
+   ``python utils/keyword_audit.py <dialect> --level info``. "Inherited
+   keywords grammar uses, not declared with a present status here" lists
+   every inherited keyword your grammar needs that your lists don't cover,
+   with where grammar uses it, the dialect that grammar comes from, and
+   whether your dialect copied it. For each word:
+
+   - If your server has it, list it in unreserved= or reserved=, with a
+     comment saying where it comes from.
+   - If it doesn't, list it in unimplemented=. Grammar that uses it then
+     stops matching. In your own grammar that's a warning, so fix the
+     grammar. In inherited grammar it's a notice, and you can override that
+     grammar in your own dialect, with Nothing() or with a copy of the
+     parent's grammar minus the parts your server lacks, so anyone reading
+     the code later can see it was on purpose.
+
+   The report shows what to decide, not the answers: check each word against
+   the server's docs or behaviour. If your vendor publishes only its reserved
+   words, expect a long list. "Unreserved keywords no grammar uses" lists the
+   inherited words nothing needs; RF04 still flags them.
+
+   Then decide the default for words you still don't list, with
+   unspecified_parent_keywords: keep "unreserved", or switch to
+   "unimplemented" (with reserved_mode="replace"), which also takes the
+   unused ones out of RF04. Either is defensible; it depends on which
+   default you want for a word nobody has checked. Run --level notice to see
+   the inherited grammar "unimplemented" switches off, and don't pick it only
+   to quiet RF04.
+
+   You can list a word in unimplemented= at any time, under either default,
+   but only with evidence. A word missing from a vendor's grammar file isn't
+   enough on its own: the server may still accept it as a plain identifier.
 
 Even more optional:
 
-4. Run ``python utils/keyword_audit.py <dialect> --level
-   notice`` to see the inherited grammar your unimplemented words switch off.
-   If you picked those words correctly, every entry is right. If you didn't,
-   this finds grammar support that a wrong choice is hiding. Check each one:
-
-   - If your server supports it, list the word in unreserved= or
-     reserved=, and take it out of unimplemented= if it's there.
-   - If it doesn't, you can override that grammar in your own dialect, with
-     Nothing() or with a copy of the parent's grammar minus the parts your
-     server lacks, so anyone reading the code later can see it was on
-     purpose. The word then drops off the notice list, which makes the next
-     audit easy after the parent dialect (usually ansi) changes.
-
-5. Update your keyword lists from the server's docs or source at least every
+4. Update your keyword lists from the server's docs or source at least every
    few years, to keep the dialect current. Remember, the server may use words
    that aren't in its published list, and sqlfluff needs some of them to parse
    correctly, so don't remove a word without checking whether the server uses
@@ -1633,7 +1642,7 @@ def _undeclared_used_message(dialect: Dialect, found: dict[str, list[str]]) -> s
         "declare_keyword_sets() call doesn't list them: they are keywords here "
         f"only because {dialect.inherits_from} has them. If {name}'s server has "
         "a word, list it with its status. If it doesn't, list it as "
-        "unimplemented; step 4 of the guide at the top of "
+        "unimplemented; step 3 of the guide at the top of "
         "utils/keyword_audit.py says what to do with the "
         "grammar that then stops matching."
     ]
@@ -2003,7 +2012,7 @@ def _switched_off_message(dialect: Dialect, switched_off: dict[str, set[Owner]])
     lines = [
         f"These words are unimplemented in {name}, so inherited grammar that "
         "needs them stops matching. Check that the server really lacks them. "
-        "Step 4 of the guide at the top of "
+        "Step 3 of the guide at the top of "
         "utils/keyword_audit.py says what to do with each."
     ]
     details = {
