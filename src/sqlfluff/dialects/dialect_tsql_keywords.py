@@ -1037,7 +1037,7 @@ UNRESERVED_KEYWORDS = [
     "RESTRICTED_USER",
     "RESUME",
     "RETENTION_PERIOD",
-    "RETURNING",
+    "RETURNING",  # Used by grammar (JSON_VALUE ... RETURNING type); not in Microsoft's lists.
     "ROBUST",
     "ROLE",  # From FUTURE_RESERVED_KEYWORDS, used by grammar.
     "ROLLUP",  # From FUTURE_RESERVED_KEYWORDS, used by grammar.
