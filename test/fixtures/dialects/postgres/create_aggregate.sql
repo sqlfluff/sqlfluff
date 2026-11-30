@@ -44,3 +44,35 @@ CREATE AGGREGATE agg_ordered(numeric ORDER BY numeric) (
    STYPE = numeric,
    HYPOTHETICAL
 );
+
+CREATE AGGREGATE agg_boolean_literals(numeric ORDER BY numeric) (
+   SFUNC = mysfunc_accum,
+   STYPE = numeric,
+   FINALFUNC_EXTRA = true,
+   MFINALFUNC_EXTRA = false,
+   HYPOTHETICAL = true
+);
+
+CREATE AGGREGATE agg_quoted_booleans(numeric ORDER BY numeric) (
+   SFUNC = mysfunc_accum,
+   STYPE = numeric,
+   FINALFUNC_EXTRA = 'true',
+   MFINALFUNC_EXTRA = 'false',
+   HYPOTHETICAL = 'on'
+);
+
+CREATE AGGREGATE agg_numeric_booleans(numeric ORDER BY numeric) (
+   SFUNC = mysfunc_accum,
+   STYPE = numeric,
+   FINALFUNC_EXTRA = 0,
+   MFINALFUNC_EXTRA = 1,
+   HYPOTHETICAL = 1
+);
+
+CREATE AGGREGATE agg_keyword_booleans(numeric ORDER BY numeric) (
+   SFUNC = mysfunc_accum,
+   STYPE = numeric,
+   FINALFUNC_EXTRA = ON,
+   MFINALFUNC_EXTRA = OFF,
+   HYPOTHETICAL = 'off'
+);

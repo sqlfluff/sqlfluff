@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: f55b39203b116c005de2a5356b51b96c6adc1c1bbd5f58a388436960829e1d42
+_hash: 029414be9c81568ab63afbb3a0004066755fc678b7af62c2fbd20b116d08ffaf
 file:
 - statement:
     create_aggregate_statement:
@@ -285,5 +285,184 @@ file:
           keyword: numeric
       - comma: ','
       - keyword: HYPOTHETICAL
+      - end_bracket: )
+- statement_terminator: ;
+- statement:
+    create_aggregate_statement:
+    - keyword: CREATE
+    - keyword: AGGREGATE
+    - function_name:
+        function_name_identifier: agg_boolean_literals
+    - bracketed:
+      - start_bracket: (
+      - word: numeric
+      - word: ORDER
+      - word: BY
+      - word: numeric
+      - end_bracket: )
+    - bracketed:
+      - start_bracket: (
+      - keyword: SFUNC
+      - comparison_operator:
+          raw_comparison_operator: '='
+      - function_name:
+          function_name_identifier: mysfunc_accum
+      - comma: ','
+      - keyword: STYPE
+      - comparison_operator:
+          raw_comparison_operator: '='
+      - data_type:
+          keyword: numeric
+      - comma: ','
+      - keyword: FINALFUNC_EXTRA
+      - comparison_operator:
+          raw_comparison_operator: '='
+      - boolean_literal: 'true'
+      - comma: ','
+      - keyword: MFINALFUNC_EXTRA
+      - comparison_operator:
+          raw_comparison_operator: '='
+      - boolean_literal: 'false'
+      - comma: ','
+      - keyword: HYPOTHETICAL
+      - comparison_operator:
+          raw_comparison_operator: '='
+      - boolean_literal: 'true'
+      - end_bracket: )
+- statement_terminator: ;
+- statement:
+    create_aggregate_statement:
+    - keyword: CREATE
+    - keyword: AGGREGATE
+    - function_name:
+        function_name_identifier: agg_quoted_booleans
+    - bracketed:
+      - start_bracket: (
+      - word: numeric
+      - word: ORDER
+      - word: BY
+      - word: numeric
+      - end_bracket: )
+    - bracketed:
+      - start_bracket: (
+      - keyword: SFUNC
+      - comparison_operator:
+          raw_comparison_operator: '='
+      - function_name:
+          function_name_identifier: mysfunc_accum
+      - comma: ','
+      - keyword: STYPE
+      - comparison_operator:
+          raw_comparison_operator: '='
+      - data_type:
+          keyword: numeric
+      - comma: ','
+      - keyword: FINALFUNC_EXTRA
+      - comparison_operator:
+          raw_comparison_operator: '='
+      - expression:
+          quoted_literal: "'true'"
+      - comma: ','
+      - keyword: MFINALFUNC_EXTRA
+      - comparison_operator:
+          raw_comparison_operator: '='
+      - expression:
+          quoted_literal: "'false'"
+      - comma: ','
+      - keyword: HYPOTHETICAL
+      - comparison_operator:
+          raw_comparison_operator: '='
+      - expression:
+          quoted_literal: "'on'"
+      - end_bracket: )
+- statement_terminator: ;
+- statement:
+    create_aggregate_statement:
+    - keyword: CREATE
+    - keyword: AGGREGATE
+    - function_name:
+        function_name_identifier: agg_numeric_booleans
+    - bracketed:
+      - start_bracket: (
+      - word: numeric
+      - word: ORDER
+      - word: BY
+      - word: numeric
+      - end_bracket: )
+    - bracketed:
+      - start_bracket: (
+      - keyword: SFUNC
+      - comparison_operator:
+          raw_comparison_operator: '='
+      - function_name:
+          function_name_identifier: mysfunc_accum
+      - comma: ','
+      - keyword: STYPE
+      - comparison_operator:
+          raw_comparison_operator: '='
+      - data_type:
+          keyword: numeric
+      - comma: ','
+      - keyword: FINALFUNC_EXTRA
+      - comparison_operator:
+          raw_comparison_operator: '='
+      - expression:
+          numeric_literal: '0'
+      - comma: ','
+      - keyword: MFINALFUNC_EXTRA
+      - comparison_operator:
+          raw_comparison_operator: '='
+      - expression:
+          numeric_literal: '1'
+      - comma: ','
+      - keyword: HYPOTHETICAL
+      - comparison_operator:
+          raw_comparison_operator: '='
+      - expression:
+          numeric_literal: '1'
+      - end_bracket: )
+- statement_terminator: ;
+- statement:
+    create_aggregate_statement:
+    - keyword: CREATE
+    - keyword: AGGREGATE
+    - function_name:
+        function_name_identifier: agg_keyword_booleans
+    - bracketed:
+      - start_bracket: (
+      - word: numeric
+      - word: ORDER
+      - word: BY
+      - word: numeric
+      - end_bracket: )
+    - bracketed:
+      - start_bracket: (
+      - keyword: SFUNC
+      - comparison_operator:
+          raw_comparison_operator: '='
+      - function_name:
+          function_name_identifier: mysfunc_accum
+      - comma: ','
+      - keyword: STYPE
+      - comparison_operator:
+          raw_comparison_operator: '='
+      - data_type:
+          keyword: numeric
+      - comma: ','
+      - keyword: FINALFUNC_EXTRA
+      - comparison_operator:
+          raw_comparison_operator: '='
+      - keyword: 'ON'
+      - comma: ','
+      - keyword: MFINALFUNC_EXTRA
+      - comparison_operator:
+          raw_comparison_operator: '='
+      - keyword: 'OFF'
+      - comma: ','
+      - keyword: HYPOTHETICAL
+      - comparison_operator:
+          raw_comparison_operator: '='
+      - expression:
+          quoted_literal: "'off'"
       - end_bracket: )
 - statement_terminator: ;

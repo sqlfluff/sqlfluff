@@ -1866,9 +1866,20 @@ class CreateAggregateStatementSegment(BaseSegment):
                     Ref("EqualsSegment"),
                     OneOf(Ref("QualifiedOperatorSegment"), Ref("OperatorNameSegment")),
                 ),
-                MultiStringParser(
-                    ["FINALFUNC_EXTRA", "MFINALFUNC_EXTRA", "HYPOTHETICAL"],
-                    KeywordSegment,
+                Sequence(
+                    MultiStringParser(
+                        ["FINALFUNC_EXTRA", "MFINALFUNC_EXTRA", "HYPOTHETICAL"],
+                        KeywordSegment,
+                    ),
+                    Sequence(
+                        Ref("EqualsSegment"),
+                        OneOf(
+                            Ref("BooleanLiteralGrammar"),
+                            MultiStringParser(["ON", "OFF"], KeywordSegment),
+                            Ref("ExpressionSegment"),
+                        ),
+                        optional=True,
+                    ),
                 ),
                 # Retain the existing permissive path for extension options.
                 Ref("FunctionParameterGrammar"),

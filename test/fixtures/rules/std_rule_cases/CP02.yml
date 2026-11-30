@@ -837,6 +837,40 @@ test_pass_postgres_aggregate_option_keywords:
       capitalisation.identifiers:
         extended_capitalisation_policy: lower
 
+test_pass_postgres_aggregate_boolean_options:
+  pass_str: |
+    CREATE AGGREGATE agg(numeric ORDER BY numeric) (
+        SFUNC = accum, STYPE = numeric,
+        FINALFUNC_EXTRA = true, MFINALFUNC_EXTRA = false, HYPOTHETICAL = true
+    );
+    CREATE AGGREGATE agg(numeric ORDER BY numeric) (
+        SFUNC = accum, STYPE = numeric,
+        FINALFUNC_EXTRA = 'true', MFINALFUNC_EXTRA = 'false', HYPOTHETICAL = 'on'
+    );
+    CREATE AGGREGATE agg(numeric ORDER BY numeric) (
+        SFUNC = accum, STYPE = numeric,
+        FINALFUNC_EXTRA = 0, MFINALFUNC_EXTRA = 1, HYPOTHETICAL = 1
+    );
+  configs:
+    core:
+      dialect: postgres
+    rules:
+      capitalisation.identifiers:
+        extended_capitalisation_policy: lower
+
+test_pass_postgres_aggregate_boolean_keyword_values:
+  pass_str: |
+    CREATE AGGREGATE agg(numeric ORDER BY numeric) (
+        SFUNC = accum, STYPE = numeric,
+        FINALFUNC_EXTRA = ON, MFINALFUNC_EXTRA = OFF, HYPOTHETICAL = 'off'
+    );
+  configs:
+    core:
+      dialect: postgres
+    rules:
+      capitalisation.identifiers:
+        extended_capitalisation_policy: lower
+
 test_fail_postgres_aggregate_custom_state_type:
   fail_str: |
     CREATE AGGREGATE agg(numeric) (
