@@ -74,6 +74,7 @@ class Rule_RF02(Rule_AL04):
                 parent_select, rule_context.dialect
             )
             if parent_select_info:
+                parent_semi_anti_scopes = self._get_semi_anti_join_scopes(parent_select)
                 # If we are looking at a subquery, include any table references
                 for table_alias in parent_select_info.table_aliases:
                     is_from = self._is_root_from_clause(rule_context)
@@ -87,11 +88,26 @@ class Rule_RF02(Rule_AL04):
                         # Skip the subquery alias itself or if the subquery is inside
                         # of a `from` or `join`` clause that isn't a nested where clause
                         continue
+                    elem_uuid = table_alias.from_expression_element.uuid
+                    if any(
+                        elem_uuid in rhs
+                        and not any(
+                            on_cond.path_to(rule_context.segment)
+                            for on_cond in on_conditions
+                        )
+                        for rhs, _, on_conditions in parent_semi_anti_scopes
+                    ):
+                        continue
                     table_aliases.append(table_alias)
 
         # Do we have more than one? If so, all references should be qualified.
         if len(table_aliases) <= 1:
             return None
+
+        semi_anti_scopes = self._get_semi_anti_join_scopes(rule_context.segment)
+        excluded_rhs_uuids = {
+            uuid for rhs, _, _ in semi_anti_scopes for uuid in rhs
+        }
 
         # Get the ignore_words_list configuration.
         try:
@@ -103,10 +119,8 @@ class Rule_RF02(Rule_AL04):
 
         sql_variables = self._find_sql_variables(rule_context)
         using_col_names = {using_col.raw_normalized() for using_col in using_cols}
-        row_reference_aliases = (
-            {alias.segment.raw_normalized() for alias in table_aliases if alias.segment}
-            if rule_context.dialect.name in self._dialects_with_row_references
-            else set()
+        use_row_reference_aliases = (
+            rule_context.dialect.name in self._dialects_with_row_references
         )
 
         # A buffer to keep any violations.
@@ -124,6 +138,34 @@ class Rule_RF02(Rule_AL04):
             # Skip if matches ignore regex
             if self.ignore_words_regex and regex.search(self.ignore_words_regex, r.raw):
                 continue
+
+            if excluded_rhs_uuids:
+                in_scope_rhs_uuids = {
+                    uuid
+                    for rhs, on_refs, _ in semi_anti_scopes
+                    if r.uuid in on_refs
+                    for uuid in rhs
+                }
+                active_tables = [
+                    alias
+                    for alias in table_aliases
+                    if alias.from_expression_element.uuid not in excluded_rhs_uuids
+                    or alias.from_expression_element.uuid in in_scope_rhs_uuids
+                ]
+                if len(active_tables) <= 1:
+                    continue
+            else:
+                active_tables = table_aliases
+
+            row_reference_aliases = (
+                {
+                    alias.segment.raw_normalized()
+                    for alias in active_tables
+                    if alias.segment
+                }
+                if use_row_reference_aliases
+                else set()
+            )
 
             this_ref_type = qualification(r, rule_context.dialect.name)
             # Discard column aliases that
@@ -157,6 +199,49 @@ class Rule_RF02(Rule_AL04):
                 )
 
         return violation_buff or None
+
+    @staticmethod
+    def _get_semi_anti_join_scopes(
+        select_segment: BaseSegment,
+    ) -> list[tuple[set[int], set[int], list[BaseSegment]]]:
+        """Collect right-hand table UUIDs and ON-clause refs for left semi/anti joins.
+
+        In a ``LEFT SEMI``, ``LEFT ANTI``, or bare ``SEMI``/``ANTI`` join, the
+        right-hand table is only in scope within that join's ``ON``/``USING``
+        clause and cannot be projected or referenced elsewhere in the SELECT.
+        """
+        from_clause = select_segment.get_child("from_clause")
+        if not from_clause:
+            return []
+        scopes: list[tuple[set[int], set[int], list[BaseSegment]]] = []
+        for join_clause in from_clause.recursive_crawl(
+            "join_clause", no_recursive_seg_type="select_statement"
+        ):
+            join_keywords = {
+                kw.raw_upper for kw in join_clause.get_children("keyword")
+            }
+            if (
+                not join_keywords.intersection({"SEMI", "ANTI"})
+                or "RIGHT" in join_keywords
+            ):
+                continue
+            rhs_uuids = {
+                elem.uuid
+                for elem in join_clause.get_children("from_expression_element")
+            }
+            if not rhs_uuids:  # pragma: no cover
+                continue
+            on_conditions = list(join_clause.get_children("join_on_condition"))
+            on_ref_uuids = {
+                ref.uuid
+                for on_cond in on_conditions
+                for ref in on_cond.recursive_crawl(
+                    "object_reference",
+                    no_recursive_seg_type=["select_statement", "merge_statement"],
+                )
+            }
+            scopes.append((rhs_uuids, on_ref_uuids, on_conditions))
+        return scopes
 
     def _is_root_from_clause(self, rule_context: RuleContext) -> bool:
         """This is to determine if a subquery is part of the from clause.
