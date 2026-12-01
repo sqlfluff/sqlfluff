@@ -120,7 +120,7 @@ impl Arena {
     // -- construction --------------------------------------------------------
 
     /// Build an arena from an existing [`Node`] tree.
-    pub(crate) fn from_node(node: &Node) -> Self {
+    pub fn from_node(node: &Node) -> Self {
         let mut arena = Arena {
             nodes: Vec::new(),
             root: NodeId(0),

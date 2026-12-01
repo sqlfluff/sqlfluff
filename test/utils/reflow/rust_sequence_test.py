@@ -24,6 +24,11 @@ except ImportError:  # pragma: no cover
 _IDS, _CASES = load_test_cases("test/fixtures/rules/std_rule_cases/LT*.yml")
 
 
+def _is_rust_tox_environment():
+    tox_env = os.environ.get("TOX_ENV_NAME", "")
+    return tox_env == "rust" or tox_env.endswith("-rust")
+
+
 def _py_sequence(tree, config):
     seq = ReflowSequence.from_root(tree, config=config)
     leaf_idx = {id(s): i for i, s in enumerate(tree.raw_segments)}
@@ -93,8 +98,7 @@ def _rs_sequence(tree, config):
 def test__reflow_sequence_rust_matches_python(test_case):
     """Every element of the Rust sequence equals Python's, field by field."""
     if not _HAS_RUST_PARSER:
-        tox_env = os.environ.get("TOX_ENV_NAME", "")
-        if tox_env == "rust" or tox_env.endswith("-rust"):
+        if _is_rust_tox_environment():
             pytest.fail("sqlfluffrs is not installed in a Rust tox environment")
         pytest.skip("Rust parser not available")
     configs = copy.deepcopy(test_case.configs or {})
@@ -105,7 +109,13 @@ def test__reflow_sequence_rust_matches_python(test_case):
         if sql is None:
             continue
         tree = Linter(config=config).parse_string(sql).tree
-        if tree is None or getattr(tree, "_rs_tree", None) is None:
+        if tree is None:
+            continue
+        if getattr(tree, "_rs_tree", None) is None:
+            if _is_rust_tox_environment() and any(
+                seg.is_code for seg in tree.raw_segments
+            ):
+                pytest.fail("arena missing for a successfully parsed code tree")
             continue
         assert _rs_sequence(tree, config) == _py_sequence(tree, config)
         checked += 1

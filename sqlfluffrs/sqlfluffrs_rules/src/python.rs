@@ -63,7 +63,9 @@ fn cp04_violations(
 /// Build the reflow sequence natively and describe each element as a dict,
 /// so tests can compare it with Python's `ReflowSequence.from_root`.
 ///
-/// `layout` is `ReflowConfig._config_dict` (align keys already expanded).
+/// `layout` maps each layout type to string values. Align keys may already be
+/// expanded. `None` values must be dropped and other values stringified before
+/// calling because Python's `ReflowConfig._config_dict` can contain `None`.
 /// Segments are leaf indices into `raw_segments`; ancestors are stack indices.
 #[pyfunction]
 fn reflow_sequence<'py>(

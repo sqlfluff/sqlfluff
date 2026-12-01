@@ -98,7 +98,7 @@ impl ReflowBlockConfig {
     }
 }
 
-#[derive(Clone, Copy, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum PositionType {
     None,
     Solo,
@@ -120,7 +120,7 @@ pub(crate) struct StackPosition {
 pub(crate) struct DepthInfo {
     pub(crate) stack: Rc<[NodeId]>,
     pub(crate) stack_class_types: Rc<[Arc<Vec<String>>]>,
-    pub(crate) positions: Vec<StackPosition>,
+    pub(crate) positions: Rc<[StackPosition]>,
 }
 
 #[derive(Clone)]
@@ -164,69 +164,122 @@ struct ReflowBuilder<'a> {
     depth_map: Vec<(NodeId, DepthInfo)>,
 }
 
+struct WalkFrame {
+    node: NodeId,
+    stack: Rc<[NodeId]>,
+    class_types: Rc<[Arc<Vec<String>>]>,
+    positions: Rc<[StackPosition]>,
+    first_code: Option<usize>,
+    last_code: Option<usize>,
+    n_code: usize,
+    next_child: usize,
+}
+
 impl<'a> ReflowBuilder<'a> {
     /// `is_code`, memoised (the arena recomputes it for containers).
     fn is_code(&mut self, id: NodeId) -> bool {
         if let Some(&c) = self.code.get(&id) {
             return c;
         }
-        let kids = self.arena.children(id);
-        let c = if kids.is_empty() {
-            self.arena.is_code(id)
-        } else {
-            let mut any = false;
-            for &k in kids {
-                // Visit all, so every child is memoised.
-                any |= self.is_code(k);
+
+        let mut pending = vec![(id, false)];
+        while let Some((node, visited)) = pending.pop() {
+            if self.code.contains_key(&node) {
+                continue;
             }
-            any
-        };
-        self.code.insert(id, c);
-        c
+            let kids = self.arena.children(node);
+            if kids.is_empty() {
+                self.code.insert(node, self.arena.is_code(node));
+            } else if visited {
+                let any_code = kids
+                    .iter()
+                    .any(|child| self.code.get(child).copied().unwrap_or(false));
+                self.code.insert(node, any_code);
+            } else {
+                pending.push((node, true));
+                pending.extend(kids.iter().rev().map(|&child| (child, false)));
+            }
+        }
+        self.code.get(&id).copied().unwrap_or(false)
+    }
+
+    fn walk_frame(
+        &mut self,
+        node: NodeId,
+        stack: Rc<[NodeId]>,
+        class_types: Rc<[Arc<Vec<String>>]>,
+        positions: Rc<[StackPosition]>,
+    ) -> WalkFrame {
+        let mut first_code = None;
+        let mut last_code = None;
+        let mut n_code = 0;
+        for (i, &child) in self.arena.children(node).iter().enumerate() {
+            if self.is_code(child) {
+                n_code += 1;
+                first_code.get_or_insert(i);
+                last_code = Some(i);
+            }
+        }
+        WalkFrame {
+            node,
+            stack,
+            class_types,
+            positions,
+            first_code,
+            last_code,
+            n_code,
+            next_child: 0,
+        }
     }
 
     /// `DepthMap.from_parent`.
     fn walk(
         &mut self,
         node: NodeId,
-        stack: &Rc<[NodeId]>,
-        class_types: &Rc<[Arc<Vec<String>>]>,
-        positions: &mut Vec<StackPosition>,
+        stack: Rc<[NodeId]>,
+        class_types: Rc<[Arc<Vec<String>>]>,
+        positions: Rc<[StackPosition]>,
     ) {
-        let arena = self.arena;
-        let kids = arena.children(node);
-        let mut first_code = None;
-        let mut last_code = None;
-        let mut n_code = 0;
-        for (i, &k) in kids.iter().enumerate() {
-            if self.is_code(k) {
-                n_code += 1;
-                first_code.get_or_insert(i);
-                last_code = Some(i);
+        let mut frames = vec![self.walk_frame(node, stack, class_types, positions)];
+        while let Some(frame) = frames.last_mut() {
+            let kids = self.arena.children(frame.node);
+            if frame.next_child >= kids.len() {
+                frames.pop();
+                continue;
             }
-        }
-        for (i, &child) in kids.iter().enumerate() {
-            let ty = if n_code == 1 {
+
+            let i = frame.next_child;
+            frame.next_child += 1;
+            let child = kids[i];
+            let ty = if frame.n_code == 1 {
                 PositionType::Solo
-            } else if Some(i) == first_code {
+            } else if Some(i) == frame.first_code {
                 PositionType::Start
-            } else if Some(i) == last_code {
+            } else if Some(i) == frame.last_code {
                 PositionType::End
             } else {
                 PositionType::None
             };
-            positions.push(StackPosition {
-                idx: i as u32,
-                len: kids.len() as u32,
-                ty,
-            });
-            if arena.children(child).is_empty() {
+            let child_positions: Rc<[StackPosition]> = frame
+                .positions
+                .iter()
+                .copied()
+                .chain(std::iter::once(StackPosition {
+                    idx: i as u32,
+                    len: kids.len() as u32,
+                    ty,
+                }))
+                .collect();
+            let stack = frame.stack.clone();
+            let class_types = frame.class_types.clone();
+
+            if self.arena.children(child).is_empty() {
                 self.depth_map.push((
                     child,
                     DepthInfo {
-                        stack: stack.clone(),
-                        stack_class_types: class_types.clone(),
-                        positions: positions.clone(),
+                        stack,
+                        stack_class_types: class_types,
+                        positions: child_positions,
                     },
                 ));
             } else {
@@ -238,11 +291,11 @@ impl<'a> ReflowBuilder<'a> {
                 let child_ct: Rc<[Arc<Vec<String>>]> = class_types
                     .iter()
                     .cloned()
-                    .chain(std::iter::once(arena.class_types(child)))
+                    .chain(std::iter::once(self.arena.class_types(child)))
                     .collect();
-                self.walk(child, &child_stack, &child_ct, positions);
+                let child_frame = self.walk_frame(child, child_stack, child_ct, child_positions);
+                frames.push(child_frame);
             }
-            positions.pop();
         }
     }
 
@@ -397,7 +450,7 @@ pub(crate) fn build(arena: &Arena, config: &ReflowConfig) -> ReflowSequence {
     };
     let stack: Rc<[NodeId]> = Rc::from(vec![root]);
     let class_types: Rc<[Arc<Vec<String>>]> = Rc::from(vec![arena.class_types(root)]);
-    b.walk(root, &stack, &class_types, &mut Vec::new());
+    b.walk(root, stack, class_types, Rc::from([]));
 
     // `_elements_from_raw_segments`.
     let depth_map = std::mem::take(&mut b.depth_map);
@@ -424,5 +477,116 @@ pub(crate) fn build(arena: &Arena, config: &ReflowConfig) -> ReflowSequence {
     ReflowSequence {
         elements,
         depth_map,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use sqlfluffrs_parser::parser::{Node, RawSegmentKwargs};
+
+    fn raw(segment_type: &str, raw: &str) -> Node {
+        Node::new_raw(
+            format!("{segment_type}Segment"),
+            segment_type.to_string(),
+            raw.to_string(),
+            None,
+            vec![segment_type.to_string()],
+            RawSegmentKwargs::default(),
+        )
+    }
+
+    #[test]
+    fn build_matches_python_sequence_shape() {
+        let select = Node::Segment {
+            segment_class: "SelectStatementSegment".into(),
+            segment_type: Some("select_statement".into()),
+            pos_marker: None,
+            class_types: vec!["select_statement".to_string(), "statement".to_string()],
+            children: vec![
+                raw("keyword", "SELECT"),
+                raw("whitespace", " "),
+                raw("naked_identifier", "foo"),
+            ],
+        };
+        let tree = Node::Segment {
+            segment_class: "FileSegment".into(),
+            segment_type: Some("file".into()),
+            pos_marker: None,
+            class_types: vec!["file".to_string(), "base".to_string()],
+            children: vec![raw("whitespace", "\n"), select, raw("newline", "\n")],
+        };
+        let arena = Arena::from_node(&tree);
+        let config = ReflowConfig::from_layout(HashMap::from([(
+            "select_statement".to_string(),
+            HashMap::from([
+                ("spacing_before".to_string(), "touch".to_string()),
+                ("spacing_after".to_string(), "touch:inline".to_string()),
+            ]),
+        )]));
+
+        let sequence = build(&arena, &config);
+
+        assert_eq!(sequence.elements.len(), 5);
+        assert_eq!(sequence.depth_map.len(), 5);
+        let leading = match sequence.elements.first() {
+            Some(ReflowElement::Point(point)) => point,
+            _ => panic!("expected leading point"),
+        };
+        assert_eq!(leading.segments.len(), 1);
+        assert_eq!((leading.impulse, leading.trough), (0, 0));
+        assert!(leading.implicit_indents.is_empty());
+        assert!(matches!(
+            sequence.elements.last(),
+            Some(ReflowElement::Point(_))
+        ));
+
+        let first = match &sequence.elements[1] {
+            ReflowElement::Block(block) => block,
+            ReflowElement::Point(_) => panic!("expected leading select block"),
+        };
+        assert_eq!(arena.raw(first.segment), "SELECT");
+        assert_eq!(first.config.spacing_before, "touch");
+        assert_eq!(
+            first
+                .depth_info
+                .positions
+                .iter()
+                .map(|p| p.ty)
+                .collect::<Vec<_>>(),
+            vec![PositionType::Solo, PositionType::Start]
+        );
+        assert_eq!(
+            first
+                .depth_info
+                .positions
+                .iter()
+                .map(|p| (p.idx, p.len))
+                .collect::<Vec<_>>(),
+            vec![(1, 3), (0, 3)]
+        );
+
+        let last = match &sequence.elements[3] {
+            ReflowElement::Block(block) => block,
+            ReflowElement::Point(_) => panic!("expected trailing identifier block"),
+        };
+        assert_eq!(arena.raw(last.segment), "foo");
+        assert_eq!(last.config.spacing_after, "touch:inline");
+        assert_eq!(
+            last.depth_info
+                .positions
+                .iter()
+                .map(|p| p.ty)
+                .collect::<Vec<_>>(),
+            vec![PositionType::Solo, PositionType::End]
+        );
+        assert_eq!(
+            last.depth_info
+                .positions
+                .iter()
+                .map(|p| (p.idx, p.len))
+                .collect::<Vec<_>>(),
+            vec![(1, 3), (2, 3)]
+        );
     }
 }

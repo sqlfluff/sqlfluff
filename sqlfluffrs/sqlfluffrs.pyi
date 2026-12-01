@@ -314,8 +314,9 @@ def reflow_sequence(
 ) -> List[Dict[str, Any]]:
     """Build the reflow sequence natively; one dict per block or point.
 
-    ``layout`` is ``ReflowConfig._config_dict``. Segments are indices into
-    ``raw_segments``; ancestor configs are keyed by stack index.
+    ``layout`` is the string-only subset of ``ReflowConfig._config_dict``,
+    with ``None`` values removed. Segments are indices into ``raw_segments``;
+    ancestor configs are lists of ``(stack_index, value)`` pairs.
     """
     ...
 
