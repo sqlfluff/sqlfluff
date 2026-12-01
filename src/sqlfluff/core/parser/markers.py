@@ -178,27 +178,28 @@ class PositionMarker:
         Returns:
             Visual column position (0-indexed).
         """
-        # Get the line content up to this position
-        line_start_idx = 0
-        for newline_idx in self.templated_file._templated_newlines:
-            if newline_idx >= self.templated_slice.start:
-                break
-            line_start_idx = newline_idx + 1
+        return self._visual_column(
+            self.templated_file.templated_str,
+            self.templated_slice.start,
+            tab_space_size,
+        )
 
-        # Extract content from line start to this position
-        line_content = self.templated_file.templated_str[
-            line_start_idx : self.templated_slice.start
-        ]
+    def source_visual_column(self, tab_space_size: int = 4) -> int:
+        """Return the 0-indexed source column with tabs expanded."""
+        return self._visual_column(
+            self.templated_file.source_str, self.source_slice.start, tab_space_size
+        )
 
-        # Calculate visual column by expanding tabs
+    @staticmethod
+    def _visual_column(content: str, position: int, tab_space_size: int) -> int:
+        """Calculate a visual column in the given text."""
+        line_start_idx = content.rfind("\n", 0, position) + 1
+        line_content = content[line_start_idx:position]
         visual_col = 0
         for char in line_content:
             if char == "\t":
-                # Move to next tab stop
                 visual_col = ((visual_col // tab_space_size) + 1) * tab_space_size
             else:
-                # Regular character (excluding newlines which shouldn't be
-                # in line_content)
                 visual_col += 1
 
         return visual_col

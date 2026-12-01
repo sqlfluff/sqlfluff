@@ -97,6 +97,15 @@ def _jinja_file():
     )
 
 
+@pytest.mark.parametrize("tab_size", [2, 4, 8])
+def test_markers__source_visual_column(tab_size):
+    """Source and rendered columns use their own text and tab stops."""
+    templ = _jinja_file()
+    pos = PositionMarker.from_point(7, 11, templ)
+    assert pos.source_visual_column(tab_size) == 7
+    assert pos.working_visual_column(tab_size) == tab_size
+
+
 @pytest.mark.skipif(RsPositionMarker is None, reason="Rust extension not available")
 @pytest.mark.parametrize(
     "templ,source_point,templated_point",

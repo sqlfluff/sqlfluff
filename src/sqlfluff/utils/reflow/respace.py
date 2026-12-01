@@ -139,6 +139,8 @@ def _pos_col(
     Returns:
         Column position in the chosen coordinate space.
     """
+    if use_source and indent_unit == "tab":
+        return pm.source_visual_column(tab_space_size)
     if use_source:
         return pm.line_pos
     # For working positions with tabs, use visual columns;

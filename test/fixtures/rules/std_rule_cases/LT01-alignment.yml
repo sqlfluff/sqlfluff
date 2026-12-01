@@ -519,6 +519,20 @@ test_align_alias_with_tabs:
           align_within: select_clause
           align_scope: bracketed
 
+test_align_alias_with_tabs_source_coordinate_space:
+  fail_str: "SELECT\n\ta AS x,\n\tbbb AS z\n"
+  fix_str: "SELECT\n\ta\tAS x,\n\tbbb\tAS z\n"
+  configs:
+    indentation:
+      indent_unit: tab
+    layout:
+      type:
+        alias_expression:
+          spacing_before: align
+          align_within: select_clause
+          align_scope: bracketed
+          alignment_coordinate_space: source
+
 test_align_alias_with_tabs_different_lengths:
   # Test tab alignment with different length column names
   fail_str: |
