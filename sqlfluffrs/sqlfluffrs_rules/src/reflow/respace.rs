@@ -573,30 +573,30 @@ fn respace_point(
     let (pre, post, strip) = determine_constraints(arena, prev, next, false)?;
 
     // `process_spacing`.
-    let mut removed: Vec<NodeId> = Vec::new();
+    let mut has_newline = false;
     let mut last_ws: Vec<NodeId> = Vec::new();
     for &seg in &point.segments {
         if arena.is_type(seg, "whitespace") {
             last_ws.push(seg);
         } else if arena.is_type(seg, "newline") || arena.is_type(seg, "end_of_file") {
+            let is_newline = arena.is_type(seg, "newline");
             if arena.pos_marker(seg).is_some_and(|pm| !pm.is_literal()) {
+                has_newline |= is_newline;
                 last_ws.clear();
                 continue;
             }
-            if strip && arena.is_type(seg, "newline") {
-                removed.push(seg);
+            if strip && is_newline {
                 results.push(delete(seg, "Unexpected line break."));
                 continue;
             }
+            has_newline |= is_newline;
             for &ws in &last_ws {
-                removed.push(ws);
                 results.push(delete(ws, "Unnecessary trailing whitespace."));
             }
             last_ws.clear();
         }
     }
     for &ws in last_ws.iter().skip(1) {
-        removed.push(ws);
         results.push(delete(ws, "Removing duplicate whitespace."));
     }
     let mut last_whitespace = last_ws.first().copied();
@@ -608,14 +608,9 @@ fn respace_point(
                 ws,
                 "Unnecessary trailing whitespace at end of file.",
             ));
-            removed.push(ws);
         }
     }
 
-    let has_newline = point
-        .segments
-        .iter()
-        .any(|s| !removed.contains(s) && arena.is_type(*s, "newline"));
     if (has_newline && !strip) || next_is_eof {
         // Indentation's job, bar one case: whitespace after a newline where
         // the positions imply something was removed between them. That needs
