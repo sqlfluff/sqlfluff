@@ -77,10 +77,10 @@ class Rule_LT01(BaseRule):
     def _eval_rust(self, context: RuleContext) -> Optional[list[LintResult]]:
         """Run spacing checks on the arena, falling back for unsupported cases."""
         if not _HAS_RUST_RESPACE:
-            return None
+            return None  # pragma: no cover
         rs_tree = getattr(context.segment, "_rs_tree", None)
         if rs_tree is None:
-            return None
+            return None  # pragma: no cover
         reflow_config = ReflowConfig.from_fluff_config(context.config)
         found = sqlfluffrs.reflow_respace(
             rs_tree,
@@ -98,12 +98,15 @@ class Rule_LT01(BaseRule):
                 fix = LintFix.delete(target)
             elif kind == "replace":
                 fix = LintFix.replace(target, [target.edit(edit)])
-            elif kind == "create_before":
+            elif kind == "create_before":  # pragma: no cover
+                # This doesn't currently get triggered in LT01, may need to revisit.
                 fix = LintFix.create_before(target, [WhitespaceSegment(edit)])
             elif kind == "create_after":
                 fix = LintFix.create_after(target, [WhitespaceSegment(edit)])
             else:
-                raise ValueError(f"Unknown Rust respace fix kind: {kind}")
+                raise ValueError(
+                    f"Unknown Rust respace fix kind: {kind}"
+                )  # pragma: no cover
             results.append(LintResult(raws[anchor_idx], [fix], description=description))
         return results
 
