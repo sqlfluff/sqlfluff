@@ -17,6 +17,9 @@
 /plugins/sqlfluff-templater-sqlmesh/pyproject.toml @sqlfluff/sqlfluff-admins
 /sqlfluffrs/pyproject.toml                       @sqlfluff/sqlfluff-admins
 /sqlfluffrs/Cargo.toml                           @sqlfluff/sqlfluff-admins
+/sqlfluffrs/**/Cargo.toml                        @sqlfluff/sqlfluff-admins
+/sqlfluffrs/rust-toolchain.toml                  @sqlfluff/sqlfluff-admins
+/sqlfluffrs/**/build.rs                          @sqlfluff/sqlfluff-admins
 /sqlfluffrs/Cargo.lock                           @sqlfluff/sqlfluff-admins
 
 # Rust release build tooling and Docker image inputs
