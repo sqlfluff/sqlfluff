@@ -4866,6 +4866,7 @@ class SetStatementSegment(BaseSegment):
                         Ref("ParameterNameSegment"),
                     ),
                 ),
+                Sequence("FIPS_FLAGGER", Ref("QuotedLiteralSegment")),
                 Sequence(
                     Delimited(
                         "DATEFIRST",
