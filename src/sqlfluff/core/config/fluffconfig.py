@@ -244,6 +244,7 @@ class FluffConfig:
         state = self.__dict__.copy()
         # Remove the unpicklable entries.
         del state["_plugin_manager"]
+        state.pop("_reflow_config", None)
         # The dbt templater doesn't pickle well, but isn't required
         # within threaded operations. If it was, it could easily be
         # rehydrated within the thread. For rules which want to determine
@@ -290,6 +291,9 @@ class FluffConfig:
 
         config_copy = copy(self)
         config_copy._configs = configs_attribute_copy
+        cached_reflow_config = self.__dict__.get("_reflow_config")
+        if cached_reflow_config is not None:
+            config_copy.__dict__["_reflow_config"] = cached_reflow_config
         return config_copy
 
     @classmethod
@@ -700,6 +704,7 @@ class FluffConfig:
             dict_elem = dict_buff.pop()
             dict_buff[-1][elem] = dict_elem
         self._configs = dict_buff[0]
+        self.__dict__.pop("_reflow_config", None)
 
     def iter_vals(
         self, cfg: Optional[ConfigMappingType] = None

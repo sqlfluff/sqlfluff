@@ -14,6 +14,7 @@ from sqlfluff.utils.reflow.config import (
     _DEFAULT_BLOCK_CONFIG,
     _EMPTY_LIST_BLOCK_CONFIG,
     BlockConfig,
+    ReflowConfig,
 )
 from sqlfluff.utils.reflow.elements import (
     _EMPTY_INDENT_STATS,
@@ -39,6 +40,20 @@ def assert_reflow_structure(sequence, StartClass, raw_elems):
     assert all(type(elem) is StartClass for elem in sequence.elements[::2])
     OtherClass = ReflowBlock if StartClass is ReflowPoint else ReflowPoint
     assert all(type(elem) is OtherClass for elem in sequence.elements[1::2])
+
+
+def test_reflow_config_cached_per_fluff_config():
+    """Reflow config is shared until the FluffConfig is mutated."""
+    config = FluffConfig(overrides={"dialect": "ansi"})
+    original = ReflowConfig.from_fluff_config(config)
+
+    assert ReflowConfig.from_fluff_config(config) is original
+    assert ReflowConfig.from_fluff_config(config.copy()) is original
+
+    config.set_value(["indentation", "tab_space_size"], 8)
+    changed = ReflowConfig.from_fluff_config(config)
+    assert changed is not original
+    assert changed.tab_space_size == 8
 
 
 @pytest.mark.parametrize(

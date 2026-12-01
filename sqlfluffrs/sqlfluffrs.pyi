@@ -246,6 +246,11 @@ class RsParseError(Exception):
 
     pos: int
 
+class RsReflowConfig:
+    """Reusable Rust-native reflow layout configuration."""
+
+    def __init__(self, config: Any) -> None: ...
+
 MISSING_REF_PREFIX: str
 """Sentinel prefix on an ``RsParseError`` message for an unresolvable Ref.
 
@@ -310,19 +315,17 @@ def cp04_violations(
 
 def reflow_respace(
     tree: RsTree,
-    layout: dict[str, dict[str, str]],
+    config: RsReflowConfig,
     indent_unit: str,
     tab_space_size: int,
 ) -> Optional[list[tuple[int, str, str, int, str]]]: ...
 def reflow_sequence(
     tree: RsTree,
-    layout: Dict[str, Dict[str, str]],
+    config: RsReflowConfig,
 ) -> List[Dict[str, Any]]:
     """Build the reflow sequence natively; one dict per block or point.
 
-    ``layout`` is derived from ``ReflowConfig._config_dict`` by removing
-    ``None`` values and converting all remaining values to strings. Segments
-    are indices into ``raw_segments``; ancestor configs are lists of
+    Segments are indices into ``raw_segments``; ancestor configs are lists of
     ``(stack_index, value)`` pairs.
     """
     ...

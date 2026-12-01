@@ -82,13 +82,9 @@ class Rule_LT01(BaseRule):
         if rs_tree is None:
             return None
         reflow_config = ReflowConfig.from_fluff_config(context.config)
-        layout = {
-            seg_type: {k: str(v) for k, v in cfg.items() if v is not None}
-            for seg_type, cfg in reflow_config._config_dict.items()
-        }
         found = sqlfluffrs.reflow_respace(
             rs_tree,
-            layout,
+            reflow_config.get_rust_config(),
             str(reflow_config.indent_unit),
             int(reflow_config.tab_space_size),
         )

@@ -5,10 +5,41 @@
 //! results the Python side anchors fixes from.
 
 use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 
 use pyo3::prelude::*;
 use pyo3::types::PyDict;
 use sqlfluffrs_parser::PyTree;
+
+/// Reusable Rust representation of Python's expanded layout configuration.
+#[pyclass(name = "RsReflowConfig", module = "sqlfluffrs", frozen)]
+pub struct PyReflowConfig {
+    config: Arc<crate::reflow::ReflowConfig>,
+}
+
+#[pymethods]
+impl PyReflowConfig {
+    #[new]
+    fn new(reflow_config: &Bound<'_, PyAny>) -> PyResult<Self> {
+        let layout = reflow_config.call_method0("get_layout_config")?;
+        let layout = layout.cast::<PyDict>()?;
+        let mut types = HashMap::new();
+        for (segment_type, values) in layout {
+            let segment_type: String = segment_type.extract()?;
+            let values = values.cast::<PyDict>()?;
+            let mut converted = HashMap::new();
+            for (key, value) in values {
+                if !value.is_none() {
+                    converted.insert(key.extract::<String>()?, value.str()?.to_string());
+                }
+            }
+            types.insert(segment_type, converted);
+        }
+        Ok(Self {
+            config: Arc::new(crate::reflow::ReflowConfig::from_layout(types)),
+        })
+    }
+}
 
 /// Experimental: detect CP01 (keyword capitalisation) violations natively.
 ///
@@ -71,13 +102,12 @@ fn cp04_violations(
 fn reflow_sequence<'py>(
     py: Python<'py>,
     tree: &PyTree,
-    layout: HashMap<String, HashMap<String, String>>,
+    config: &PyReflowConfig,
 ) -> PyResult<Vec<Bound<'py, PyDict>>> {
-    use crate::reflow::{build, PositionType, ReflowConfig, ReflowElement};
+    use crate::reflow::{build, PositionType, ReflowElement};
 
-    let config = ReflowConfig::from_layout(layout);
     tree.with_arena(|arena| {
-        let seq = build(arena, &config);
+        let seq = build(arena, config.config.as_ref());
         let leaf_idx: HashMap<_, _> = seq
             .depth_map
             .iter()
@@ -153,13 +183,12 @@ fn reflow_sequence<'py>(
 #[allow(clippy::type_complexity)]
 fn reflow_respace(
     tree: &PyTree,
-    layout: HashMap<String, HashMap<String, String>>,
+    config: &PyReflowConfig,
     indent_unit: String,
     tab_space_size: usize,
 ) -> Option<Vec<(usize, String, &'static str, usize, String)>> {
-    let config = crate::reflow::ReflowConfig::from_layout(layout);
     tree.with_arena(|arena| {
-        let seq = crate::reflow::build(arena, &config);
+        let seq = crate::reflow::build(arena, config.config.as_ref());
         let results = crate::reflow::respace(arena, &seq, &indent_unit, tab_space_size)?;
         if results.is_empty() {
             return Some(Vec::new());
@@ -189,6 +218,7 @@ fn reflow_respace(
 
 /// Register this crate's rule bindings on the extension module.
 pub fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
+    m.add_class::<PyReflowConfig>()?;
     m.add_function(wrap_pyfunction!(reflow_sequence, m)?)?;
     m.add_function(wrap_pyfunction!(reflow_respace, m)?)?;
     m.add_function(wrap_pyfunction!(cp01_violations, m)?)?;

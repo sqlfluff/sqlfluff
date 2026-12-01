@@ -95,6 +95,7 @@ class ReflowConfig:
     _parent_block_configs: dict[tuple[str, ...], BlockConfig] = field(
         default_factory=dict, init=False, repr=False, compare=False
     )
+    _rust_config: Any = field(default=None, init=False, repr=False, compare=False)
 
     @classmethod
     def from_dict(cls, config_dict: ConfigDictType, **kwargs: Any) -> "ReflowConfig":
@@ -124,7 +125,10 @@ class ReflowConfig:
     @classmethod
     def from_fluff_config(cls, config: FluffConfig) -> "ReflowConfig":
         """Constructs a ReflowConfig from a FluffConfig."""
-        return cls.from_dict(
+        cached = getattr(config, "_reflow_config", None)
+        if cached is not None:
+            return cached
+        reflow_config = cls.from_dict(
             config.get_section(["layout", "type"]),
             indent_unit=config.get("indent_unit", ["indentation"]),
             tab_space_size=config.get("tab_space_size", ["indentation"]),
@@ -145,6 +149,20 @@ class ReflowConfig:
             list_wrapping=config.get("list_wrapping", ["indentation"]),
             ignore_comment_lines=config.get("ignore_comment_lines", ["indentation"]),
         )
+        config.__dict__["_reflow_config"] = reflow_config
+        return reflow_config
+
+    def get_layout_config(self) -> ConfigDictType:
+        """Return the expanded layout config in a form usable by native rules."""
+        return self._config_dict
+
+    def get_rust_config(self) -> Any:
+        """Return a cached Rust-native representation of this reflow config."""
+        if self._rust_config is None:
+            import sqlfluffrs
+
+            object.__setattr__(self, "_rust_config", sqlfluffrs.RsReflowConfig(self))
+        return self._rust_config
 
     def _get_block_config(
         self,

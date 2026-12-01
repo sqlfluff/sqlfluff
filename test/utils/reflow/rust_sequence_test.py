@@ -83,11 +83,8 @@ def _py_sequence(tree, config):
 
 
 def _rs_sequence(tree, config):
-    layout = {
-        seg_type: {k: str(v) for k, v in cfg.items() if v is not None}
-        for seg_type, cfg in ReflowConfig.from_fluff_config(config)._config_dict.items()
-    }
-    out = sqlfluffrs.reflow_sequence(tree._rs_tree, layout)
+    rust_config = ReflowConfig.from_fluff_config(config).get_rust_config()
+    out = sqlfluffrs.reflow_sequence(tree._rs_tree, rust_config)
     for e in out:
         if e["block"]:
             e["stack_class_types"] = [set(c) for c in e["stack_class_types"]]
