@@ -16,6 +16,12 @@ SELECT * FROM Produce
 UNPIVOT EXCLUDE NULLS (sales FOR quarter IN (Q1, Q2, Q3, Q4));
 
 SELECT * FROM Produce
+UNPIVOT((sales) FOR quarter IN ((Q1) AS 'first_quarter'));
+
+SELECT * FROM Produce
+UNPIVOT((sales) FOR quarter IN ((Q1), (Q2)));
+
+SELECT * FROM Produce
 UNPIVOT(
   (first_half_sales, second_half_sales)
   FOR semesters
