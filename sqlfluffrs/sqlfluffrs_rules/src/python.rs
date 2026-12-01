@@ -161,6 +161,9 @@ fn reflow_respace(
     tree.with_arena(|arena| {
         let seq = crate::reflow::build(arena, &config);
         let results = crate::reflow::respace(arena, &seq, &indent_unit, tab_space_size)?;
+        if results.is_empty() {
+            return Some(Vec::new());
+        }
         let leaf: HashMap<_, _> = seq
             .depth_map
             .iter()
