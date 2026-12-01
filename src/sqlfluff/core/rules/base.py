@@ -441,6 +441,19 @@ class BaseRule(metaclass=RuleMetaclass):
     # Configuration that is defined in the Config.py file
     split_comma_separated_string = staticmethod(split_comma_separated_string)
 
+    @functools.cached_property
+    def ignore_words_list(self) -> list[str]:
+        """Words that the rule should ignore, from its ``ignore_words`` option.
+
+        Cached so that it's only evaluated on the first pass. Rules without
+        that option get an empty list.
+        """
+        # Use str() in case bools are passed which might otherwise be read as bool
+        ignore_words_config = str(getattr(self, "ignore_words", None))
+        if ignore_words_config and ignore_words_config != "None":
+            return self.split_comma_separated_string(ignore_words_config.lower())
+        return []
+
     def __init__(self, code: str, description: str, **kwargs: Any) -> None:
         self.description = description
         self.code = code
