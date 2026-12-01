@@ -17,6 +17,10 @@ class Rule_RF02(Rule_AL04):
     .. note::
        Except if they're present in a ``USING`` clause.
 
+       The right-hand table of a ``SEMI`` or ``ANTI`` join is only in scope
+       inside that join's own clause, so it does not make references
+       elsewhere in the select ambiguous.
+
     **Anti-pattern**
 
     In this example, the reference ``vee`` has not been declared,
@@ -93,6 +97,11 @@ class Rule_RF02(Rule_AL04):
         if len(table_aliases) <= 1:
             return None
 
+        # Identify any SEMI or ANTI joins in this select. Their right-hand
+        # tables are only in scope inside the join clause itself, so they
+        # should not count as referenced tables for references elsewhere.
+        semi_anti_scopes = self._semi_anti_join_scopes(rule_context.segment)
+
         # Get the ignore_words_list configuration.
         try:
             ignore_words_list = self.ignore_words_list
@@ -147,6 +156,10 @@ class Rule_RF02(Rule_AL04):
                 # Allow whole-row references to table aliases in dialects that
                 # support them.
                 and r.raw_normalized() not in row_reference_aliases
+                # Allow unqualified references that can only resolve to one
+                # table once the right-hand tables of any SEMI or ANTI joins
+                # are out of scope.
+                and self._tables_in_scope(r, table_aliases, semi_anti_scopes) > 1
             ):
                 violation_buff.append(
                     LintResult(
@@ -157,6 +170,69 @@ class Rule_RF02(Rule_AL04):
                 )
 
         return violation_buff or None
+
+    @staticmethod
+    def _semi_anti_join_scopes(
+        select_statement: BaseSegment,
+    ) -> list[tuple[set[int], set[int]]]:
+        """Identify the SEMI and ANTI joins of a select statement.
+
+        Returns one entry per SEMI or ANTI join clause, holding the uuids of
+        the from expression elements that declare the join's right-hand
+        table, and the uuids of the object references inside the join clause
+        itself, which is the only place that table is in scope.
+        """
+        scopes: list[tuple[set[int], set[int]]] = []
+        from_clause = select_statement.get_child("from_clause")
+        if not from_clause:
+            return scopes
+        for join_clause in from_clause.recursive_crawl(
+            "join_clause", no_recursive_seg_type="select_statement"
+        ):
+            join_keywords = {
+                keyword.raw_upper for keyword in join_clause.get_children("keyword")
+            }
+            if not join_keywords.intersection({"SEMI", "ANTI"}):
+                continue
+            scopes.append(
+                (
+                    {
+                        element.uuid
+                        for element in join_clause.get_children(
+                            "from_expression_element"
+                        )
+                    },
+                    {
+                        reference.uuid
+                        for reference in join_clause.recursive_crawl("object_reference")
+                    },
+                )
+            )
+        return scopes
+
+    @staticmethod
+    def _tables_in_scope(
+        reference: BaseSegment,
+        table_aliases: list[AliasInfo],
+        semi_anti_scopes: list[tuple[set[int], set[int]]],
+    ) -> int:
+        """Count the tables a reference could resolve to.
+
+        The right-hand table of a SEMI or ANTI join is not counted for
+        references outside that join's own clause, because a semi or anti
+        join only returns columns from its left-hand side.
+        """
+        count = len(table_aliases)
+        for table_uuids, reference_uuids in semi_anti_scopes:
+            if reference.uuid in reference_uuids:
+                # Inside the join clause, both sides are in scope.
+                continue
+            count -= sum(
+                1
+                for alias in table_aliases
+                if alias.from_expression_element.uuid in table_uuids
+            )
+        return count
 
     def _is_root_from_clause(self, rule_context: RuleContext) -> bool:
         """This is to determine if a subquery is part of the from clause.
