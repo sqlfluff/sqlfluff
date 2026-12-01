@@ -6,6 +6,10 @@ use sqlfluffrs_parser::{Arena, NodeId};
 use super::elements::{ReflowBlock, ReflowElement, ReflowPoint};
 use super::sequence::ReflowSequence;
 
+// LT01 respace
+// ---------------------------------------------------------------------------
+
+#[derive(Clone, Copy)]
 pub(crate) enum FixKind {
     Delete,
     Replace,
@@ -225,22 +229,279 @@ fn determine_constraints<'a>(
     Some((pre, post, strip))
 }
 
-/// `_determine_aligned_inline_spacing`: the whitespace which lines `next`
-/// up with its siblings, for an `align:...` constraint. `tab` is the tab
-/// size when indenting with tabs.
+type Location = (usize, usize);
+type VisualColumns = HashMap<(*const (), bool), Vec<usize>>;
+
+fn alignment_loc(arena: &Arena, id: NodeId, source: bool) -> Option<Location> {
+    let pm = arena.pos_marker(id)?;
+    Some(if source {
+        pm.source_position()
+    } else {
+        pm.working_loc()
+    })
+}
+
+fn alignment_visual_column(
+    arena: &Arena,
+    id: NodeId,
+    source: bool,
+    tab: usize,
+    end: bool,
+    visual_columns: &mut VisualColumns,
+) -> Option<usize> {
+    let pm = arena.pos_marker(id)?;
+    let file = &pm.templated_file;
+    let (text, slice) = if source {
+        (&file.source_str, &pm.source_slice)
+    } else {
+        (&file.templated_str, &pm.templated_slice)
+    };
+    let columns = visual_columns
+        .entry((Arc::as_ptr(file).cast(), source))
+        .or_insert_with(|| {
+            let mut columns = Vec::with_capacity(text.len() + 1);
+            let mut col = 0;
+            columns.push(col);
+            for c in text.chars() {
+                col = match c {
+                    '\n' => 0,
+                    '\t' => (col / tab + 1) * tab,
+                    _ => col + 1,
+                };
+                columns.push(col);
+            }
+            columns
+        });
+    let offset = if end { slice.stop } else { slice.start };
+    columns.get(offset).or_else(|| columns.last()).copied()
+}
+
+fn alignment_col(
+    arena: &Arena,
+    id: NodeId,
+    source: bool,
+    tab: Option<usize>,
+    visual_columns: &mut VisualColumns,
+) -> Option<usize> {
+    Some(match tab {
+        Some(tab) => alignment_visual_column(arena, id, source, tab, false, visual_columns)?,
+        None => alignment_loc(arena, id, source)?.1,
+    })
+}
+
+fn alignment_end(arena: &Arena, id: NodeId, source: bool) -> Option<Location> {
+    let pm = arena.pos_marker(id)?;
+    Some(if source {
+        pm.templated_file
+            .get_line_pos_of_char_pos(pm.source_slice.stop, true)
+    } else {
+        pm.working_loc_after(&arena.raw(id))
+    })
+}
+
+struct AlignmentGroup {
+    positions: HashMap<Location, usize>,
+    counts: Vec<usize>,
+    maxima: Vec<Option<usize>>,
+    // Prefix maxima preserve the original first-raw-at-or-after lookup even
+    // when source positions are not monotonic (e.g. template loops).
+    raw_prefix: Vec<Location>,
+    code_by_line: HashMap<usize, Vec<(usize, NodeId)>>,
+}
+
+impl AlignmentGroup {
+    fn new(
+        arena: &Arena,
+        siblings: &[NodeId],
+        raws: &[NodeId],
+        source: bool,
+        tab: Option<usize>,
+        visual_columns: &mut VisualColumns,
+    ) -> Option<Self> {
+        let mut by_line: HashMap<usize, Vec<(usize, NodeId)>> = HashMap::new();
+        for &sibling in siblings {
+            let line = alignment_loc(arena, sibling, source)?.0;
+            let col = alignment_col(arena, sibling, source, tab, visual_columns)?;
+            by_line.entry(line).or_default().push((col, sibling));
+        }
+
+        let mut positions = HashMap::new();
+        let mut counts = Vec::new();
+        let mut by_working: HashMap<Location, Vec<(usize, usize)>> = HashMap::new();
+        for (line, segs) in &mut by_line {
+            segs.sort_by_key(|(col, _)| *col);
+            for (index, &(col, sibling)) in segs.iter().enumerate() {
+                positions.entry((*line, col)).or_insert(index);
+                if counts.len() <= index {
+                    counts.resize(index + 1, 0);
+                }
+                counts[index] += 1;
+                by_working
+                    .entry(arena.pos_marker(sibling)?.working_loc())
+                    .or_default()
+                    .push((index, *line));
+            }
+        }
+
+        let mut maxima = vec![Some(0usize); counts.len()];
+        let mut raw_prefix = Vec::new();
+        let mut code_by_line: HashMap<usize, Vec<(usize, NodeId)>> = HashMap::new();
+        let mut last_code = None;
+        for &raw in raws {
+            if let Some(pm) = arena.pos_marker(raw) {
+                if let Some(code) = last_code {
+                    for &(index, line) in by_working.get(&pm.working_loc()).into_iter().flatten() {
+                        if counts[index] <= 1 || maxima[index].is_none() {
+                            continue;
+                        }
+                        maxima[index] = (|| {
+                            let end = alignment_end(arena, code, source)?;
+                            let previous = maxima[index]?;
+                            if end.0 != line {
+                                return Some(previous);
+                            }
+                            let col = match tab {
+                                Some(tab) => alignment_visual_column(
+                                    arena,
+                                    code,
+                                    source,
+                                    tab,
+                                    true,
+                                    visual_columns,
+                                )?,
+                                None => end.1,
+                            };
+                            Some(previous.max(col))
+                        })();
+                    }
+                }
+                let loc = alignment_loc(arena, raw, source)?;
+                let prefix = raw_prefix
+                    .last()
+                    .copied()
+                    .map_or(loc, |p: Location| p.max(loc));
+                let index = raw_prefix.len();
+                raw_prefix.push(prefix);
+                if arena.is_code(raw) {
+                    code_by_line.entry(loc.0).or_default().push((index, raw));
+                }
+            }
+            if arena.is_code(raw) {
+                last_code = Some(raw);
+            }
+        }
+        Some(Self {
+            positions,
+            counts,
+            maxima,
+            raw_prefix,
+            code_by_line,
+        })
+    }
+
+    fn spacing(
+        &self,
+        arena: &Arena,
+        ws: NodeId,
+        next: NodeId,
+        source: bool,
+        tab: Option<usize>,
+        visual_columns: &mut VisualColumns,
+    ) -> Option<String> {
+        let next_loc = (
+            alignment_loc(arena, next, source)?.0,
+            alignment_col(arena, next, source, tab, visual_columns)?,
+        );
+        let Some(&index) = self.positions.get(&next_loc) else {
+            return Some(" ".to_string());
+        };
+        if self.counts[index] <= 1 {
+            return Some(" ".to_string());
+        }
+        let max_pos = self.maxima[index]?;
+        let ws_loc = alignment_loc(arena, ws, source)?;
+        let limit = self.raw_prefix.partition_point(|loc| *loc < ws_loc);
+        let code_before = self.code_by_line.get(&ws_loc.0).and_then(|codes| {
+            let end = codes.partition_point(|(idx, _)| *idx < limit);
+            end.checked_sub(1).map(|i| codes[i].1)
+        });
+        let current = match (code_before, tab) {
+            (Some(code), Some(tab)) => {
+                alignment_visual_column(arena, code, source, tab, true, visual_columns)?
+            }
+            (Some(code), None) => alignment_end(arena, code, source)?.1,
+            (None, _) => alignment_col(arena, ws, source, tab, visual_columns)?,
+        };
+        if let Some(tab) = tab {
+            let target = (max_pos / tab + 1) * tab;
+            let (mut at, mut tabs) = (current, 0);
+            while at < target {
+                at = (at / tab + 1) * tab;
+                tabs += 1;
+            }
+            return Some("\t".repeat(tabs));
+        }
+        let pad = (1 + max_pos as i64 - current as i64).max(1);
+        Some(" ".repeat(pad as usize))
+    }
+}
+
+struct AlignmentContext {
+    siblings: Vec<NodeId>,
+    raws: Vec<NodeId>,
+    has_templated: bool,
+    source: Option<Option<AlignmentGroup>>,
+    templated: Option<Option<AlignmentGroup>>,
+}
+
+impl AlignmentContext {
+    fn new(arena: &Arena, parent: NodeId, seg_type: &str, scope: Option<&str>) -> Self {
+        let mut siblings = Vec::new();
+        let mut stack = vec![(parent, false)];
+        while let Some((id, blocked)) = stack.pop() {
+            if arena.is_type(id, seg_type) && !blocked {
+                siblings.push(id);
+            }
+            if !arena.descendant_type_set(id).contains(seg_type) {
+                continue;
+            }
+            let child_blocked = blocked || scope.is_some_and(|sc| arena.is_type(id, sc));
+            stack.extend(arena.children(id).iter().rev().map(|c| (*c, child_blocked)));
+        }
+        let raws = arena.raw_segments(parent);
+        let has_templated = siblings.iter().any(|s| !is_literal(arena, *s))
+            || raws
+                .iter()
+                .any(|r| arena.is_code(*r) && !is_literal(arena, *r));
+        Self {
+            siblings,
+            raws,
+            has_templated,
+            source: None,
+            templated: None,
+        }
+    }
+}
+
+#[derive(Default)]
+struct AlignmentCache {
+    contexts: HashMap<NodeId, HashMap<String, AlignmentContext>>,
+    visual_columns: VisualColumns,
+}
+
+/// `_determine_aligned_inline_spacing`, sharing group work within one respace.
 fn aligned_spacing(
     arena: &Arena,
     ws: NodeId,
     next: NodeId,
     constraint: &str,
     tab: Option<usize>,
+    cache: &mut AlignmentCache,
 ) -> Option<String> {
-    let single = Some(" ".to_string());
     let mut parts = constraint.split(':').skip(1);
     let seg_type = parts.next()?;
     let (within, scope, space) = (parts.next(), parts.next(), parts.next());
 
-    // The outermost `within` above `next`, short of a `scope` boundary.
     let mut parent = None;
     let mut up = arena.parent(next);
     while let Some(id) = up {
@@ -253,163 +514,40 @@ fn aligned_spacing(
         up = arena.parent(id);
     }
     let Some(parent) = parent else {
-        return single;
+        return Some(" ".to_string());
     };
-
-    // `_find_alignment_siblings`: what to line up with, in tree order.
-    let mut siblings: Vec<NodeId> = Vec::new();
-    let mut stack = vec![(parent, false)];
-    while let Some((id, blocked)) = stack.pop() {
-        if arena.is_type(id, seg_type) && !blocked {
-            siblings.push(id);
-        }
-        if !arena.descendant_type_set(id).contains(seg_type) {
-            continue;
-        }
-        let child_blocked = blocked || scope.is_some_and(|sc| arena.is_type(id, sc));
-        stack.extend(arena.children(id).iter().rev().map(|c| (*c, child_blocked)));
-    }
-
     let next_pos = arena.pos_marker(next)?;
-    let raws = arena.raw_segments(parent);
-    // Source positions where anything is templated, unless told which.
-    let use_source = match space {
+    let contexts = cache.contexts.entry(parent).or_default();
+    if !contexts.contains_key(constraint) {
+        contexts.insert(
+            constraint.to_string(),
+            AlignmentContext::new(arena, parent, seg_type, scope),
+        );
+    }
+    let context = contexts.get_mut(constraint)?;
+    let source = match space {
         Some("source") => true,
         Some("templated") => false,
-        _ => {
-            !next_pos.is_literal()
-                || siblings.iter().any(|s| !is_literal(arena, *s))
-                || raws
-                    .iter()
-                    .any(|r| arena.is_code(*r) && !is_literal(arena, *r))
-        }
+        _ => context.has_templated || !next_pos.is_literal(),
     };
-    let loc = |id: NodeId| -> Option<(usize, usize)> {
-        let pm = arena.pos_marker(id)?;
-        Some(if use_source {
-            pm.source_position()
-        } else {
-            pm.working_loc()
+    let group = if source {
+        &mut context.source
+    } else {
+        &mut context.templated
+    };
+    group
+        .get_or_insert_with(|| {
+            AlignmentGroup::new(
+                arena,
+                &context.siblings,
+                &context.raws,
+                source,
+                tab,
+                &mut cache.visual_columns,
+            )
         })
-    };
-    // `_pos_col`: the column to compare by, visual when using tabs.
-    let col = |id: NodeId| -> Option<usize> {
-        let pm = arena.pos_marker(id)?;
-        Some(match tab {
-            Some(tab) if use_source => pm.source_visual_column(tab),
-            None if use_source => pm.source_position().1,
-            Some(tab) => pm.working_visual_column(tab),
-            None => pm.working_loc().1,
-        })
-    };
-    // The visual column a segment ends at.
-    let visual_end = |id: NodeId, tab: usize| -> Option<usize> {
-        let pm = arena.pos_marker(id)?.end_point_marker();
-        Some(if use_source {
-            pm.source_visual_column(tab)
-        } else {
-            pm.working_visual_column(tab)
-        })
-    };
-    // Where a segment ends, in the same coordinates.
-    let end_loc = |id: NodeId| -> Option<(usize, usize)> {
-        let pm = arena.pos_marker(id)?;
-        Some(if use_source {
-            pm.templated_file
-                .get_line_pos_of_char_pos(pm.source_slice.stop, true)
-        } else {
-            pm.working_loc_after(&arena.raw(id))
-        })
-    };
-
-    // `_group_siblings_by_line`: lines in the order first seen, each sorted
-    // by column.
-    let mut by_line: Vec<(usize, Vec<(usize, NodeId)>)> = Vec::new();
-    for &sibling in &siblings {
-        let (line, at) = (loc(sibling)?.0, col(sibling)?);
-        match by_line.iter_mut().find(|(l, _)| *l == line) {
-            Some((_, segs)) => segs.push((at, sibling)),
-            None => by_line.push((line, vec![(at, sibling)])),
-        }
-    }
-    for (_, segs) in &mut by_line {
-        segs.sort_by_key(|(col, _)| *col);
-    }
-    let (next_line, next_col) = (loc(next)?.0, col(next)?);
-    let Some(target_index) = by_line
-        .iter()
-        .find(|(l, _)| *l == next_line)
-        .and_then(|(_, segs)| segs.iter().position(|(col, _)| *col == next_col))
-    else {
-        return single;
-    };
-    // The sibling in that place on each line.
-    let column: Vec<NodeId> = by_line
-        .iter()
-        .filter_map(|(_, segs)| segs.get(target_index).map(|(_, id)| *id))
-        .collect();
-    if column.len() <= 1 {
-        return single;
-    }
-
-    // The furthest any of them has code before it on its own line.
-    let mut by_working: HashMap<(usize, usize), Vec<NodeId>> = HashMap::new();
-    for &sibling in &column {
-        by_working
-            .entry(arena.pos_marker(sibling)?.working_loc())
-            .or_default()
-            .push(sibling);
-    }
-    let mut last_code: Option<NodeId> = None;
-    let mut max_pos = 0usize;
-    for &raw in &raws {
-        if let (Some(pm), Some(code)) = (arena.pos_marker(raw), last_code) {
-            for &sibling in by_working.get(&pm.working_loc()).into_iter().flatten() {
-                let end = end_loc(code)?;
-                if end.0 == loc(sibling)?.0 {
-                    max_pos = max_pos.max(match tab {
-                        Some(tab) => visual_end(code, tab)?,
-                        None => end.1,
-                    });
-                }
-            }
-        }
-        if arena.is_code(raw) {
-            last_code = Some(raw);
-        }
-    }
-
-    // Where the code before this whitespace, on its line, ends.
-    let ws_loc = loc(ws)?;
-    let mut code_before: Option<NodeId> = None;
-    for &raw in &raws {
-        let Some(raw_loc) = loc(raw) else {
-            continue;
-        };
-        if raw_loc >= ws_loc {
-            break;
-        }
-        if arena.is_code(raw) && raw_loc.0 == ws_loc.0 {
-            code_before = Some(raw);
-        }
-    }
-    let current = match (code_before, tab) {
-        (Some(code), Some(tab)) => visual_end(code, tab)?,
-        (Some(code), _) => end_loc(code)?.1,
-        (None, _) => col(ws)?,
-    };
-    if let Some(tab) = tab {
-        // Tabs to the first tab stop past the widest line.
-        let target = (max_pos / tab + 1) * tab;
-        let (mut at, mut tabs) = (current, 0);
-        while at < target {
-            at = (at / tab + 1) * tab;
-            tabs += 1;
-        }
-        return Some("\t".repeat(tabs));
-    }
-    let pad = (1 + max_pos as i64 - current as i64).max(1);
-    Some(" ".repeat(pad as usize))
+        .as_ref()?
+        .spacing(arena, ws, next, source, tab, &mut cache.visual_columns)
 }
 
 fn delete(seg: NodeId, description: &str) -> RespaceResult {
@@ -429,6 +567,7 @@ fn respace_point(
     prev: Option<&ReflowBlock>,
     next: Option<&ReflowBlock>,
     tab: Option<usize>,
+    alignment_cache: &mut AlignmentCache,
     results: &mut Vec<RespaceResult>,
 ) -> Option<()> {
     let (pre, post, strip) = determine_constraints(arena, prev, next, false)?;
@@ -526,7 +665,7 @@ fn respace_point(
         }
         let raw = arena.raw(ws);
         if let (true, Some(n)) = (post.starts_with("align"), next) {
-            let desired = aligned_spacing(arena, ws, n.segment, post, tab)?;
+            let desired = aligned_spacing(arena, ws, n.segment, post, tab, alignment_cache)?;
             if raw != desired {
                 let seg_type = post.split(':').nth(1).unwrap_or("");
                 results.push(RespaceResult {
@@ -620,6 +759,7 @@ pub(crate) fn respace(
     // The tab size, when indenting (and so aligning) with tabs.
     let tab = (indent_unit == "tab" && tab_space_size > 0).then_some(tab_space_size);
     let mut results = Vec::new();
+    let mut alignment_cache = AlignmentCache::default();
     let block = |i: usize| match seq.elements.get(i) {
         Some(ReflowElement::Block(b)) => Some(&**b),
         _ => None,
@@ -627,7 +767,15 @@ pub(crate) fn respace(
     for (idx, elem) in seq.elements.iter().enumerate() {
         if let ReflowElement::Point(point) = elem {
             let prev = if idx > 0 { block(idx - 1) } else { None };
-            respace_point(arena, point, prev, block(idx + 1), tab, &mut results)?;
+            respace_point(
+                arena,
+                point,
+                prev,
+                block(idx + 1),
+                tab,
+                &mut alignment_cache,
+                &mut results,
+            )?;
         }
     }
     Some(results)
