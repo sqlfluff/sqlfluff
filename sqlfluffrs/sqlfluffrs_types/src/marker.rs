@@ -85,17 +85,33 @@ impl PositionMarker {
     /// tab stops. Mirrors Python `PositionMarker.working_visual_column`.
     #[must_use]
     pub fn working_visual_column(&self, tab_space_size: usize) -> usize {
-        let start = self.templated_slice.start;
-        let newlines = self.templated_file.templated_newlines();
+        Self::visual_column(
+            &self.templated_file.templated_str,
+            self.templated_file.templated_newlines(),
+            self.templated_slice.start,
+            tab_space_size,
+        )
+    }
+
+    /// Visual column (0-indexed) of the source start, expanding tabs.
+    #[must_use]
+    pub fn source_visual_column(&self, tab_space_size: usize) -> usize {
+        Self::visual_column(
+            &self.templated_file.source_str,
+            self.templated_file.source_newlines(),
+            self.source_slice.start,
+            tab_space_size,
+        )
+    }
+
+    fn visual_column(text: &str, newlines: &[usize], start: usize, tab_space_size: usize) -> usize {
         let line_start = match newlines.partition_point(|&nl| nl < start) {
             0 => 0,
             n => newlines[n - 1] + 1,
         };
         // O(offset) char walk to the line start. If this shows up in a
         // profile, cache newline byte offsets on TemplatedFile on first use.
-        self.templated_file
-            .templated_str
-            .chars()
+        text.chars()
             .skip(line_start)
             .take(start.saturating_sub(line_start))
             .fold(0, |col, c| {
@@ -355,6 +371,16 @@ mod tests {
         assert_eq!(b.working_visual_column(4), 4);
         assert_eq!(b.working_visual_column(2), 2);
         assert_eq!(marker(&tf, (0, 6), (0, 6)).working_visual_column(4), 0);
+    }
+
+    #[test]
+    fn source_visual_column_uses_source_text() {
+        let tf = jinja_file();
+        let b = marker(&tf, (7, 17), (11, 12));
+        for tab in [2, 4, 8] {
+            assert_eq!(b.source_visual_column(tab), 7);
+            assert_eq!(b.working_visual_column(tab), tab);
+        }
     }
 
     #[test]

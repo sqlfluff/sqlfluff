@@ -225,22 +225,6 @@ fn determine_constraints<'a>(
     Some((pre, post, strip))
 }
 
-/// `PositionMarker.working_visual_column`: the column `pos` shows at in the
-/// rendered file, with tabs running to the next tab stop.
-// ponytail: walks the file from its start per call; index line starts if
-// tab-aligned files get large.
-fn visual_column(templated: &str, pos: usize, tab: usize) -> usize {
-    let mut col = 0;
-    for c in templated.chars().take(pos) {
-        match c {
-            '\n' => col = 0,
-            '\t' => col = (col / tab + 1) * tab,
-            _ => col += 1,
-        }
-    }
-    col
-}
-
 /// `_determine_aligned_inline_spacing`: the whitespace which lines `next`
 /// up with its siblings, for an `align:...` constraint. `tab` is the tab
 /// size when indenting with tabs.
@@ -312,23 +296,20 @@ fn aligned_spacing(
     let col = |id: NodeId| -> Option<usize> {
         let pm = arena.pos_marker(id)?;
         Some(match tab {
-            _ if use_source => pm.source_position().1,
-            Some(tab) => visual_column(
-                &pm.templated_file.templated_str,
-                pm.templated_slice.start,
-                tab,
-            ),
+            Some(tab) if use_source => pm.source_visual_column(tab),
+            None if use_source => pm.source_position().1,
+            Some(tab) => pm.working_visual_column(tab),
             None => pm.working_loc().1,
         })
     };
     // The visual column a segment ends at.
     let visual_end = |id: NodeId, tab: usize| -> Option<usize> {
-        let pm = arena.pos_marker(id)?;
-        Some(visual_column(
-            &pm.templated_file.templated_str,
-            pm.templated_slice.stop,
-            tab,
-        ))
+        let pm = arena.pos_marker(id)?.end_point_marker();
+        Some(if use_source {
+            pm.source_visual_column(tab)
+        } else {
+            pm.working_visual_column(tab)
+        })
     };
     // Where a segment ends, in the same coordinates.
     let end_loc = |id: NodeId| -> Option<(usize, usize)> {
@@ -387,9 +368,8 @@ fn aligned_spacing(
                 let end = end_loc(code)?;
                 if end.0 == loc(sibling)?.0 {
                     max_pos = max_pos.max(match tab {
-                        Some(tab) if !use_source => visual_end(code, tab)?,
+                        Some(tab) => visual_end(code, tab)?,
                         None => end.1,
-                        _ => end.1,
                     });
                 }
             }
@@ -414,7 +394,7 @@ fn aligned_spacing(
         }
     }
     let current = match (code_before, tab) {
-        (Some(code), Some(tab)) if !use_source => visual_end(code, tab)?,
+        (Some(code), Some(tab)) => visual_end(code, tab)?,
         (Some(code), _) => end_loc(code)?.1,
         (None, _) => col(ws)?,
     };
