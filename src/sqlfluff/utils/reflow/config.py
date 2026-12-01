@@ -154,7 +154,13 @@ class ReflowConfig:
 
     def get_layout_config(self) -> ConfigDictType:
         """Return the expanded layout config in a form usable by native rules."""
-        return self._config_dict
+        return {
+            segment_type: {
+                key: ",".join(map(str, value)) if isinstance(value, list) else value
+                for key, value in config.items()
+            }
+            for segment_type, config in self._config_dict.items()
+        }
 
     def get_rust_config(self) -> Any:
         """Return a cached Rust-native representation of this reflow config."""
