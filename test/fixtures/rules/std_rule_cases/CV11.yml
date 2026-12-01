@@ -818,3 +818,23 @@ test_fail_chained_shorthand_with_inline_comment_to_cast:
     rules:
       convention.casting_style:
         preferred_type_casting_style: cast
+
+test_fail_duckdb_cast_with_array_accessor_to_shorthand:
+  fail_str: SELECT CAST(y AS TEXT)[1] FROM a;
+  fix_str: SELECT (y::TEXT)[1] FROM a;
+  configs:
+    core:
+      dialect: duckdb
+    rules:
+      convention.casting_style:
+        preferred_type_casting_style: shorthand
+
+test_fail_postgres_cast_with_array_accessor_to_shorthand:
+  fail_str: SELECT CAST(a + b AS INT[])[1] FROM t;
+  fix_str: SELECT ((a + b)::INT[])[1] FROM t;
+  configs:
+    core:
+      dialect: postgres
+    rules:
+      convention.casting_style:
+        preferred_type_casting_style: shorthand

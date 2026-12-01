@@ -286,8 +286,29 @@ class Rule_CV11(BaseRule):
         return fixes
 
     @staticmethod
+    def _has_trailing_array_accessor(context: RuleContext) -> bool:
+        """Return True if the cast segment is immediately followed by an array_accessor."""
+        if not context.parent_stack:
+            return False
+        parent = context.parent_stack[-1]
+        try:
+            idx = parent.segments.index(context.segment)
+        except ValueError:
+            return False
+        for seg in parent.segments[idx + 1 :]:
+            if seg.is_meta or seg.is_type(
+                "whitespace", "newline", "comment", "inline_comment"
+            ):
+                continue
+            return seg.is_type("array_accessor")
+        return False
+
+    @classmethod
     def _shorthand_fix_list(
-        context: RuleContext, shorthand_arg_1: BaseSegment, shorthand_arg_2: BaseSegment
+        cls,
+        context: RuleContext,
+        shorthand_arg_1: BaseSegment,
+        shorthand_arg_2: BaseSegment,
     ) -> list[LintFix]:
         """Generate list of fixes to convert CAST and CONVERT to ShorthandCast."""
         if len(shorthand_arg_1.raw_segments) > 1:
@@ -304,6 +325,14 @@ class Rule_CV11(BaseRule):
                 shorthand_arg_2,
             ]
         )
+        # Parenthesize the shorthand cast when followed by an array subscript so
+        # `y::TEXT[1]` is not parsed as casting to an array type `TEXT[1]`.
+        if cls._has_trailing_array_accessor(context):
+            edits = [
+                SymbolSegment("(", type="start_bracket"),
+                *edits,
+                SymbolSegment(")", type="end_bracket"),
+            ]
 
         fixes = [
             LintFix.replace(
