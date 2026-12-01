@@ -387,8 +387,9 @@ fn aligned_spacing(
                 let end = end_loc(code)?;
                 if end.0 == loc(sibling)?.0 {
                     max_pos = max_pos.max(match tab {
-                        Some(tab) => visual_end(code, tab)?,
+                        Some(tab) if !use_source => visual_end(code, tab)?,
                         None => end.1,
+                        _ => end.1,
                     });
                 }
             }
