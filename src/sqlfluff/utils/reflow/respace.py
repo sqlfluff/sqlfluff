@@ -637,7 +637,11 @@ def _determine_aligned_inline_spacing(
                     )
                     continue
                 # When using tabs, convert to visual column position
-                if indent_unit == "tab" and last_code.pos_marker:
+                if (
+                    indent_unit == "tab"
+                    and not use_source_positions
+                    and last_code.pos_marker
+                ):
                     # Get visual position after the last code segment
                     # Use end_point_marker to get position after the segment
                     end_pm = last_code.pos_marker.end_point_marker()
