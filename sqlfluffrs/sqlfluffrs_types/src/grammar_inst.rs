@@ -1,7 +1,7 @@
 //! Table-Driven Grammar Instruction Format
 //!
 //! This module defines the compact instruction format for representing SQL grammars
-//! in a table-driven parser. Instead of Arc<Grammar> trees, we use flat arrays of
+//! in a table-driven parser. Instead of `Arc<Grammar>` trees, we use flat arrays of
 //! GrammarInst structs indexed by u32 IDs.
 //!
 //! # Memory Comparison
@@ -177,7 +177,7 @@ impl GrammarFlags {
 
 /// Compact grammar instruction (20 bytes)
 ///
-/// Replaces Arc<Grammar> with a flat, indexable structure.
+/// Replaces `Arc<Grammar>` with a flat, indexable structure.
 /// All fields carefully packed to minimize size while maintaining alignment.
 ///
 /// # Memory Layout (20 bytes total)
