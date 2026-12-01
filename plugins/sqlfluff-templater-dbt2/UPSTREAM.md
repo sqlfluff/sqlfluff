@@ -6,33 +6,42 @@ implemented in dbt; this repository implements the consumer.
 
 ## Parquet producer
 
-Use the [producer follow-up](https://github.com/alanmcruickshank/dbt/pull/1)
-to dbt-labs/dbt#16870. The validated Parquet producer revision is
-[`e7813a27b1d`](https://github.com/dataders/dbt-core/commit/e7813a27b1d).
+The Parquet render-trace exporter landed on [`dbt-labs/dbt`](https://github.com/dbt-labs/dbt)
+`main` at [`ef88177667`](https://github.com/dbt-labs/dbt/commit/ef88177667f151d3085184d8c25b4e797f0f7030)
+(superseding [dbt-labs/dbt#16870](https://github.com/dbt-labs/dbt/pull/16870)).
 It publishes protocol-v2 rows, including ingestion timestamps, to
 `target/info_schema/v1/dbt.render_traces.parquet`.
-A stock released dbt build does not provide this experimental API.
+The experimental flag is enabled via `DBT_ENGINE_EXPERIMENTAL_WRITE_RENDER_TRACE=1`
+(replacing the removed `--feature write_render_trace` CLI option).
 The plugin selects compatibility by protocol, not commit hash or version label.
 
 ## Build the prerequisite
 
-Follow dbt's contributor prerequisites, including its Rust toolchain and
-Protocol Buffers compiler (`protoc`). Check `protoc --version` before building.
-Then build the public producer and install its wheel into the SQLFluff environment:
+Until a released dbt v2 CLI or wheel includes `ef88177667`, build the standalone
+CLI binary from [`dbt-labs/dbt`](https://github.com/dbt-labs/dbt) `main`
+(requires the Rust toolchain and the Protocol Buffers compiler `protoc` on
+`PATH`):
 
 ```sh
-git clone --branch codex/render-trace-columnar-dbt https://github.com/dataders/dbt-core.git
-cd dbt-core
-git checkout e7813a27b1d
-uvx maturin build --manifest-path crates/dbt-sa-python/Cargo.toml --out dist
-uv pip install --python /path/to/sqlfluff/.venv/bin/python dist/dbt_core-<version>-<platform>.whl
+git clone https://github.com/dbt-labs/dbt.git
+cd dbt
+cargo build -p dbt-sa-cli --release
 ```
 
-These commands build dbt's own wheel; the plugin bundles no native runtime.
-The debug runtime validation sets `RUST_LOG=debug` and `DBT_LOG_LEVEL=debug`
-to avoid an upstream tracing-initialization panic also seen without trace export.
-Those settings are inherited by subprocesses, not forced on users by the plugin.
-Release builds have not been validated.
+Point `.sqlfluff` at `target/release/dbt-sa-cli` with
+`runtime_path = /path/to/dbt-sa-cli`, or symlink it as `dbt` on `PATH`. No
+Python wheel is required: the templater invokes dbt as a subprocess.
+
+If you prefer testing against a Python wheel in the same virtual environment as
+SQLFluff, you can optionally build the `dbt-core` wheel instead:
+
+```sh
+uvx maturin build --manifest-path crates/dbt-sa-python/Cargo.toml --out dist
+```
+
+These commands build dbt's own binary or wheel; the plugin bundles no native
+runtime. Both the standalone CLI and the `dbt` / `dbt-core` wheels expose the
+same trace exporter.
 
 ## Legacy JSON producer
 
@@ -47,12 +56,11 @@ intermediate single-file Parquet and parallel-array JSON formats are not support
 The consumer invokes:
 
 ```sh
-dbt compile --select path:models/example.sql --generate-info-schema --feature write_render_trace
+DBT_ENGINE_EXPERIMENTAL_WRITE_RENDER_TRACE=1 dbt compile --select path:models/example.sql --generate-info-schema
 ```
 
-The [producer's design notes](https://github.com/dataders/dbt-core/blob/e7813a27b1d/docs/architecture/render-trace.md)
-and the [Parquet compatibility contract](README.md#parquet-producer-compatibility)
-describe the format. `--generate-info-schema` is required to publish the public table. SQLFluff depends on:
+The [Parquet compatibility contract](README.md#parquet-producer-compatibility)
+describes the format. `--generate-info-schema` is required to publish the public table. SQLFluff depends on:
 
 - Protocol version 1 (JSON sidecars) or version 2 (nested Parquet snapshot), and
   the `jinja_before_ephemeral_injection` render stage. See the

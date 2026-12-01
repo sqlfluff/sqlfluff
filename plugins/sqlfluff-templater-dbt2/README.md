@@ -5,9 +5,11 @@ This is a reference consumer for the render-trace API proposed in
 Python SQLFluff plugin can lint and fix original Jinja SQL using provenance from
 dbt's actual Rust renderer.
 
-**The upstream API is not released.** Installing a stock dbt v2 package is not
-currently sufficient. For Parquet, use the [producer follow-up](https://github.com/alanmcruickshank/dbt/pull/1)
-to that PR. The original producer remains supported through protocol-v1 JSON.
+**The upstream API is not yet in a released dbt v2 build.** Until the next
+release includes [`dbt-labs/dbt`](https://github.com/dbt-labs/dbt) `main`
+([`ef88177667`](https://github.com/dbt-labs/dbt/commit/ef88177667f151d3085184d8c25b4e797f0f7030)),
+build the standalone `dbt` CLI (or an optional `dbt-core` wheel) from `main`.
+The original proposal remains supported through protocol-v1 JSON.
 This plugin contains no dbt binary, Rust code, renderer patches or commit-specific
 runtime checks.
 
@@ -32,10 +34,18 @@ With a development install of this SQLFluff checkout active:
 python -m pip install -e ./plugins/sqlfluff-templater-dbt2
 ```
 
-Install a dbt-core wheel built from the upstream PR in the same Python
-environment. [UPSTREAM.md](UPSTREAM.md) documents the tested revision and build
-steps. The default invocation uses this interpreter's `dbt.cli.main.cli()` in a
-child process, keeping dbt execution isolated from SQLFluff.
+Provide a trace-capable dbt v2 runtime in any of three ways (checked in order):
+
+1. Set `runtime_path = /absolute/path/to/dbt` in `.sqlfluff` to target a
+   specific standalone CLI binary.
+2. Install a `dbt` or `dbt-core` v2 Python wheel in the active SQLFluff
+   environment (invoked in a child process via `dbt.cli.main.cli()`).
+3. Put a standalone dbt v2 CLI binary named `dbt` on `PATH` (for example from
+   the official dbt installer, Homebrew, or `cargo build -p dbt-sa-cli`).
+
+[UPSTREAM.md](UPSTREAM.md) documents the tested revision and build steps.
+In every mode dbt runs in an isolated child process, never imported into
+SQLFluff's worker processes.
 
 ```ini
 [sqlfluff]
@@ -86,7 +96,9 @@ eventual normal installation can then obtain the upstream runtime through pip.
 
 ## How the consumer works
 
-1. Compile the selected models together once per lint pass with `--generate-info-schema --feature write_render_trace`, using fresh
+1. Compile the selected models together once per lint pass with
+   `DBT_ENGINE_EXPERIMENTAL_WRITE_RENDER_TRACE=1` and `--generate-info-schema`,
+   using fresh
    temporary target and log directories. Load the manifest and trace artifacts once,
    then serve per-file traces from memory after removing the temporary output.
 2. Read the protocol-v2 Parquet snapshot when present, or protocol-v1
@@ -98,11 +110,12 @@ eventual normal installation can then obtain the upstream runtime through pip.
 
 ### Parquet producer compatibility
 
-The [Parquet producer follow-up](https://github.com/alanmcruickshank/dbt/pull/1)
+Upstream [`dbt-labs/dbt`](https://github.com/dbt-labs/dbt) `main`
+([`ef88177667`](https://github.com/dbt-labs/dbt/commit/ef88177667f151d3085184d8c25b4e797f0f7030))
 writes
 `target/info_schema/v1/dbt.render_traces.parquet`.
 Public export requires `--generate-info-schema` alongside
-`--feature write_render_trace`. The feature alone records private epochs. `--target-path`
+`DBT_ENGINE_EXPERIMENTAL_WRITE_RENDER_TRACE=1`. The environment variable alone records private epochs. `--target-path`
 relocates the target root. Private incremental epochs remain producer-owned;
 consumers read only this latest-row public table. The intermediate single-file
 `target/render_traces.parquet` layout is not supported.
@@ -158,7 +171,8 @@ They require no dbt installation or Rust compiler:
 python -m pytest plugins/sqlfluff-templater-dbt2/test
 ```
 
-With a trace-capable dbt-core build installed, enable the live test:
+With a trace-capable dbt v2 CLI on `PATH`, configured via `runtime_path`, or
+installed as a `dbt`/`dbt-core` wheel, enable the live tests:
 
 ```sh
 # POSIX shell; in PowerShell use $env:SQLFLUFF_DBT2_INTEGRATION = "1".
