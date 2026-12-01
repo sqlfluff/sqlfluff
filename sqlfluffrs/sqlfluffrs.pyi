@@ -308,6 +308,12 @@ def cp04_violations(
     """
     ...
 
+def reflow_respace(
+    tree: RsTree,
+    layout: dict[str, dict[str, str]],
+    indent_unit: str,
+    tab_space_size: int,
+) -> Optional[list[tuple[int, str, str, int, str]]]: ...
 def reflow_sequence(
     tree: RsTree,
     layout: Dict[str, Dict[str, str]],

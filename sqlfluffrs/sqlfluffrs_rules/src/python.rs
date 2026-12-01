@@ -147,9 +147,47 @@ fn reflow_sequence<'py>(
     })
 }
 
+/// Run LT01 over the arena, returning leaf-indexed fixes, or decline cases
+/// that require Python's full reflow implementation.
+#[pyfunction]
+#[allow(clippy::type_complexity)]
+fn reflow_respace(
+    tree: &PyTree,
+    layout: HashMap<String, HashMap<String, String>>,
+    indent_unit: String,
+    tab_space_size: usize,
+) -> Option<Vec<(usize, String, &'static str, usize, String)>> {
+    let config = crate::reflow::ReflowConfig::from_layout(layout);
+    tree.with_arena(|arena| {
+        let seq = crate::reflow::build(arena, &config);
+        let results = crate::reflow::respace(arena, &seq, &indent_unit, tab_space_size)?;
+        let leaf: HashMap<_, _> = seq
+            .depth_map
+            .iter()
+            .enumerate()
+            .map(|(i, (id, _))| (*id, i))
+            .collect();
+        Some(
+            results
+                .into_iter()
+                .map(|r| {
+                    (
+                        leaf[&r.anchor],
+                        r.description,
+                        r.kind.as_str(),
+                        leaf[&r.fix_anchor],
+                        r.edit,
+                    )
+                })
+                .collect(),
+        )
+    })
+}
+
 /// Register this crate's rule bindings on the extension module.
 pub fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(reflow_sequence, m)?)?;
+    m.add_function(wrap_pyfunction!(reflow_respace, m)?)?;
     m.add_function(wrap_pyfunction!(cp01_violations, m)?)?;
     m.add_function(wrap_pyfunction!(cp03_violations, m)?)?;
     m.add_function(wrap_pyfunction!(cp04_violations, m)?)?;

@@ -1,8 +1,9 @@
-//! Reflow configuration and sequencing.
+//! Reflow configuration, sequencing, and spacing operations.
 
 mod config;
 mod depthmap;
 mod elements;
+mod respace;
 mod sequence;
 
 #[cfg(feature = "python")]
@@ -11,5 +12,7 @@ pub(crate) use config::ReflowConfig;
 pub(crate) use depthmap::PositionType;
 #[cfg(feature = "python")]
 pub(crate) use elements::ReflowElement;
+#[cfg(feature = "python")]
+pub(crate) use respace::respace;
 #[cfg(feature = "python")]
 pub(crate) use sequence::build;

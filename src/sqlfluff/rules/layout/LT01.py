@@ -2,9 +2,18 @@
 
 from typing import Optional
 
-from sqlfluff.core.rules import BaseRule, LintResult, RuleContext
+from sqlfluff.core.parser import WhitespaceSegment
+from sqlfluff.core.rules import BaseRule, LintFix, LintResult, RuleContext
 from sqlfluff.core.rules.crawlers import RootOnlyCrawler
+from sqlfluff.utils.reflow.config import ReflowConfig
 from sqlfluff.utils.reflow.sequence import ReflowSequence
+
+try:
+    import sqlfluffrs
+
+    _HAS_RUST_RESPACE = hasattr(sqlfluffrs, "reflow_respace")
+except ImportError:  # pragma: no cover
+    _HAS_RUST_RESPACE = False
 
 
 class Rule_LT01(BaseRule):
@@ -64,6 +73,43 @@ class Rule_LT01(BaseRule):
     groups = ("all", "core", "layout")
     crawl_behaviour = RootOnlyCrawler()
     is_fix_compatible = True
+
+    def _eval_rust(self, context: RuleContext) -> Optional[list[LintResult]]:
+        """Run spacing checks on the arena, falling back for unsupported cases."""
+        if not _HAS_RUST_RESPACE:
+            return None
+        rs_tree = getattr(context.segment, "_rs_tree", None)
+        if rs_tree is None:
+            return None
+        reflow_config = ReflowConfig.from_fluff_config(context.config)
+        layout = {
+            seg_type: {k: str(v) for k, v in cfg.items() if v is not None}
+            for seg_type, cfg in reflow_config._config_dict.items()
+        }
+        found = sqlfluffrs.reflow_respace(
+            rs_tree,
+            layout,
+            str(reflow_config.indent_unit),
+            int(reflow_config.tab_space_size),
+        )
+        if found is None:
+            return None
+        raws = context.segment.raw_segments
+        results = []
+        for anchor_idx, description, kind, fix_idx, edit in found:
+            target = raws[fix_idx]
+            if kind == "delete":
+                fix = LintFix.delete(target)
+            elif kind == "replace":
+                fix = LintFix.replace(target, [target.edit(edit)])
+            elif kind == "create_before":
+                fix = LintFix.create_before(target, [WhitespaceSegment(edit)])
+            elif kind == "create_after":
+                fix = LintFix.create_after(target, [WhitespaceSegment(edit)])
+            else:
+                raise ValueError(f"Unknown Rust respace fix kind: {kind}")
+            results.append(LintResult(raws[anchor_idx], [fix], description=description))
+        return results
 
     def _eval(self, context: RuleContext) -> Optional[list[LintResult]]:
         """Unnecessary whitespace."""
