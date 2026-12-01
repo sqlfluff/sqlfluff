@@ -1168,3 +1168,25 @@ test_fail_semi_join_with_inner_join_sparksql:
   configs:
     core:
       dialect: sparksql
+
+test_pass_semi_join_bracketed_join_target_sparksql:
+  # The right-hand side of a SEMI join may itself be a bracketed join
+  # expression; its tables are still only in scope inside the join clause.
+  pass_str: |
+    SELECT id, amount
+    FROM tbl_a AS a
+    LEFT SEMI JOIN (tbl_b AS b JOIN tbl_c AS c ON b.id = c.id) ON a.id = b.id
+  configs:
+    core:
+      dialect: sparksql
+
+test_fail_semi_join_bracketed_join_target_unqualified_sparksql:
+  # Inside the ON clause of the bracketed join both of its tables are in
+  # scope, so an unqualified reference there is still ambiguous.
+  fail_str: |
+    SELECT a.id
+    FROM tbl_a AS a
+    LEFT SEMI JOIN (tbl_b AS b JOIN tbl_c AS c ON id = c.id) ON a.id = b.id
+  configs:
+    core:
+      dialect: sparksql

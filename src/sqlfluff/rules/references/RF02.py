@@ -181,6 +181,11 @@ class Rule_RF02(Rule_AL04):
         the from expression elements that declare the join's right-hand
         table, and the uuids of the object references inside the join clause
         itself, which is the only place that table is in scope.
+
+        The right-hand table may be a bracketed join expression, in which
+        case its tables are nested from expression elements rather than
+        direct children of the join clause, so the elements are crawled
+        recursively instead of read off the join clause's children.
         """
         scopes: list[tuple[set[int], set[int]]] = []
         from_clause = select_statement.get_child("from_clause")
@@ -198,8 +203,9 @@ class Rule_RF02(Rule_AL04):
                 (
                     {
                         element.uuid
-                        for element in join_clause.get_children(
-                            "from_expression_element"
+                        for element in join_clause.recursive_crawl(
+                            "from_expression_element",
+                            no_recursive_seg_type="select_statement",
                         )
                     },
                     {
