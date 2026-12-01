@@ -1665,10 +1665,12 @@ def test__linter__uses_templater_from_file_config(processes, fix):
 
     # Both files are linted, each with its own templater. Parallel runs return
     # files in the order they finish.
+    # Normalise the expected paths, so that they use the native separator on
+    # Windows, where mixed separators never compare equal.
     assert sorted(file.path for path in result.paths for file in path.files) == [
-        os.path.join("test/fixtures/linter/mixed_templaters", "jinja.sql"),
-        os.path.join(
-            "test/fixtures/linter/mixed_templaters/placeholder", "placeholder.sql"
+        os.path.normpath("test/fixtures/linter/mixed_templaters/jinja.sql"),
+        os.path.normpath(
+            "test/fixtures/linter/mixed_templaters/placeholder/placeholder.sql"
         ),
     ]
     assert not result.get_violations()
