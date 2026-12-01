@@ -120,7 +120,7 @@ impl Arena {
     // -- construction --------------------------------------------------------
 
     /// Build an arena from an existing [`Node`] tree.
-    pub(crate) fn from_node(node: &Node) -> Self {
+    pub fn from_node(node: &Node) -> Self {
         let mut arena = Arena {
             nodes: Vec::new(),
             root: NodeId(0),
@@ -497,6 +497,17 @@ impl Arena {
         }
     }
 
+    /// `source_str` of a template placeholder meta; `None` for anything else.
+    pub fn source_str(&self, id: NodeId) -> Option<&str> {
+        match &self.node(id).kind {
+            ArenaKind::Meta {
+                meta_type: MetaType::Template { source_str, .. },
+                ..
+            } => Some(source_str.as_str()),
+            _ => None,
+        }
+    }
+
     /// Template block identity (`Uuid::as_u128`) of a meta; `None` for
     /// parser-inserted metas and non-metas.
     pub fn block_uuid(&self, id: NodeId) -> Option<u128> {
@@ -557,7 +568,9 @@ impl Arena {
                 });
                 let non_code_by_type = segment_type.contains("comment")
                     || matches!(segment_type.as_ref(), "whitespace" | "newline");
-                let non_code_by_class = class_types.iter().any(|t| t == "comment");
+                let non_code_by_class = class_types
+                    .iter()
+                    .any(|t| matches!(t.as_str(), "comment" | "whitespace" | "newline"));
                 !(non_code_by_instance || non_code_by_type || non_code_by_class)
             }
             ArenaKind::Segment { .. } => self.children(id).iter().any(|&c| self.is_code(c)),
