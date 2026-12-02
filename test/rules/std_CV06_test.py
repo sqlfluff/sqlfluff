@@ -52,6 +52,62 @@ def test__rules__CV06_atomic_schema_elements(
     assert linter.lint_string(fixed, fix=True).fix_string() == (fixed, False)
 
 
+@pytest.mark.parametrize(
+    "tail,expected_tail",
+    [
+        (";\n", ";\n"),
+        ("\nCREATE TABLE u (id INT);\n", "\nCREATE TABLE u (id INT);\n"),
+        ("\nGRANT SELECT ON t TO reader;\n", "\nGRANT SELECT ON t TO reader;\n"),
+        ("\nGRANT ROLE reader TO admin;\n", ";\nGRANT ROLE reader TO admin;\n"),
+        (";\nALTER TABLE t RENAME TO u;\n", ";\nALTER TABLE t RENAME TO u;\n"),
+    ],
+)
+def test__rules__CV06_redshift_schema_ctas(tail: str, expected_tail: str) -> None:
+    """A nested CTAS ends with its schema, before the next top-level statement."""
+    schema = "CREATE SCHEMA s\nCREATE TABLE t AS SELECT 1 AS id"
+    linter = Linter(dialect="redshift", rules=["CV06"])
+    sql = schema + tail
+    assert not linter.parse_string(sql).violations
+    fixed, _ = linter.lint_string(sql, fix=True).fix_string()
+    assert fixed == schema + expected_tail
+    assert not linter.lint_string(fixed).get_violations()
+    assert linter.lint_string(fixed, fix=True).fix_string() == (fixed, False)
+
+
+@pytest.mark.parametrize(
+    "sql,require_final,expected_ending",
+    [
+        ("SELECT 1 AS x \\gset\nCREATE TABLE t (id INT);", False, ""),
+        ("SELECT 1 AS x \\gexec\nCREATE TABLE t (id INT);", False, ""),
+        ("SELECT 1 AS x \\crosstabview\nCREATE TABLE t (id INT);", False, ""),
+        (r"SELECT 1 AS x \gset prefix_", True, ""),
+        (r"SELECT 1 AS x \gexec", True, ""),
+        (r"SELECT 1 AS x \crosstabview x", True, ""),
+        ("SELECT 1 AS x \\gset\nSELECT 2", True, ";"),
+        (r"SELECT '\gset'", True, ";"),
+    ],
+)
+def test__rules__CV06_psql_query_buffer(
+    sql: str, require_final: bool, expected_ending: str
+) -> None:
+    """Query-buffer commands terminate their query and leave later SQL independent."""
+    config = FluffConfig(
+        configs={
+            "rules": {
+                "convention.terminator": {"require_final_semicolon": require_final}
+            }
+        },
+        overrides={"dialect": "postgres", "rules": "CV06"},
+    )
+    linter = Linter(config=config)
+    source = sql + "\n"
+    assert not linter.parse_string(source).violations
+    fixed, _ = linter.lint_string(source, fix=True).fix_string()
+    assert fixed == sql + expected_ending + "\n"
+    assert not linter.lint_string(fixed).get_violations()
+    assert linter.lint_string(fixed, fix=True).fix_string() == (fixed, False)
+
+
 @pytest.mark.parametrize("command", [":r script.sql", ":setvar variable value"])
 @pytest.mark.parametrize("require_final_semicolon", [False, True])
 @pytest.mark.parametrize(

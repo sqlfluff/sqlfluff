@@ -91,6 +91,17 @@ class Rule_CV06(BaseRule):
         last_statement = self._get_last_statement(file_segment)
 
         if last_statement is not None:
+            # A psql query-buffer command can also precede more SQL in this statement.
+            # It terminates the file only if it is the last code token.
+            if next(
+                (
+                    raw.is_type("meta_command_query_buffer")
+                    for raw in reversed(last_statement.raw_segments)
+                    if raw.is_code
+                ),
+                False,
+            ):
+                return True
             statement_terminators = list(
                 last_statement.recursive_crawl("statement_terminator")
             )
@@ -542,7 +553,7 @@ class Rule_CV06(BaseRule):
             trailing.append(raw_segment)
         else:  # pragma: no cover
             return None
-        if anchor.is_type("statement_terminator"):
+        if anchor.is_type("statement_terminator", "meta_command_query_buffer"):
             return None
 
         create_segments: list[BaseSegment] = [

@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: b2ae3fbac8a8adba3bac79805a504629bfa4a99563532313b4abef80347e7e55
+_hash: a9acd8dd49017c3fc751c878576e49482d3a1f8d62e413cbd5f96f534f8fe21e
 file:
 - statement:
     create_schema_statement:
@@ -267,6 +267,41 @@ file:
             keyword: TABLE
           object_reference:
             naked_identifier: test
+      - keyword: TO
+      - access_target:
+          role_reference:
+            naked_identifier: reader
+- statement_terminator: ;
+- statement:
+    create_schema_statement:
+    - keyword: CREATE
+    - keyword: SCHEMA
+    - schema_reference:
+        naked_identifier: analytics
+    - create_table_as_statement:
+      - keyword: CREATE
+      - keyword: TABLE
+      - object_reference:
+          naked_identifier: totals
+      - keyword: AS
+      - select_statement:
+          select_clause:
+            keyword: SELECT
+            select_clause_element:
+              numeric_literal: '1'
+              alias_expression:
+                alias_operator:
+                  keyword: AS
+                naked_identifier: id
+    - grant_statement:
+      - keyword: GRANT
+      - access_permissions:
+          access_permission:
+            keyword: SELECT
+      - keyword: 'ON'
+      - access_object:
+          object_reference:
+            naked_identifier: totals
       - keyword: TO
       - access_target:
           role_reference:
