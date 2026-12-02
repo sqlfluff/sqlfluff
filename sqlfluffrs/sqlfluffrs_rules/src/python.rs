@@ -139,10 +139,9 @@ fn cp04_violations(
 /// Build the reflow sequence natively and describe each element as a dict,
 /// so tests can compare it with Python's `ReflowSequence.from_root`.
 ///
-/// `layout` maps each layout type to string values. Align keys must already be
-/// expanded. `None` values must be dropped and other values stringified before
-/// calling because Python's `ReflowConfig._config_dict` can contain `None`.
-/// Segments are leaf indices into `raw_segments`; ancestors are stack indices.
+/// `config` is the reusable Rust representation of Python's expanded reflow
+/// configuration. Segments are leaf indices into `raw_segments`; ancestors
+/// are stack indices.
 #[pyfunction]
 fn reflow_sequence<'py>(
     py: Python<'py>,
