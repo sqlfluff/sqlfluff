@@ -231,10 +231,11 @@ def _convert_trace(trace: dict[str, Any], source: str, fname: str) -> TemplatedF
             start = max(source_cursor, item.source_idx)
             end = min(stop, item.end_source_idx())
             if start < end:
+                # Keep skipped text as a source-only placeholder. The patcher
+                # counts literal slices as actual occurrences in rendered SQL.
+                kind = "templated" if item.slice_type == "literal" else item.slice_type
                 sliced.append(
-                    TemplatedFileSlice(
-                        item.slice_type, slice(start, end), slice(cursor, cursor)
-                    )
+                    TemplatedFileSlice(kind, slice(start, end), slice(cursor, cursor))
                 )
         source_cursor = stop
 

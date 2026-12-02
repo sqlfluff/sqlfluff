@@ -46,10 +46,7 @@ def test_upstream_traces(case, traces):
     tf = trace_to_templated_file(trace, source, trace["filename"])
     assert tf.templated_str == normalize_newlines(trace["rendered"])
     for item in tf.sliced_file:
-        if (
-            item.slice_type == "literal"
-            and item.templated_slice.start != item.templated_slice.stop
-        ):
+        if item.slice_type == "literal":
             assert source[item.source_slice] == tf.templated_str[item.templated_slice]
 
 
