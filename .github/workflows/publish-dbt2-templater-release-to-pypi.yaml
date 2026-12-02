@@ -35,9 +35,6 @@ jobs:
     if: github.repository == 'sqlfluff/sqlfluff'
     needs: build
     runs-on: ubuntu-latest
-    environment:
-      name: pypi-dbt2
-      url: https://pypi.org/project/sqlfluff-templater-dbt2/
     permissions:
       id-token: write
     steps:
