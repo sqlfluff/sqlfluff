@@ -2209,6 +2209,7 @@ class StatementSegment(ansi.StatementSegment):
             Ref("RenameUserStatementSegment"),
             Ref("ResetMasterStatementSegment"),
             Ref("ResetPersistStatementSegment"),
+            Ref("ResetReplicaStatementSegment"),
             Ref("StartReplicaStatementSegment"),
             Ref("StopReplicaStatementSegment"),
             Ref("PurgeBinaryLogsStatementSegment"),
@@ -3961,6 +3962,21 @@ class ResetPersistStatementSegment(BaseSegment):
             Ref("SingleIdentifierGrammar"),
             optional=True,
         ),
+    )
+
+
+class ResetReplicaStatementSegment(BaseSegment):
+    """A `RESET REPLICA` statement.
+
+    https://dev.mysql.com/doc/refman/8.4/en/reset-replica.html
+    """
+
+    type = "reset_replica_statement"
+    match_grammar = Sequence(
+        "RESET",
+        "REPLICA",
+        Ref.keyword("ALL", optional=True),
+        Ref("ReplicaChannelOptionGrammar", optional=True),
     )
 
 

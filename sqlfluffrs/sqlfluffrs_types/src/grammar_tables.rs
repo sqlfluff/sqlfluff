@@ -6,7 +6,7 @@
 //!
 //! # Architecture
 //!
-//! Instead of Arc<Grammar> trees with scattered heap allocations, we use
+//! Instead of `Arc<Grammar>` trees with scattered heap allocations, we use
 //! four flat tables with indexed access:
 //!
 //! 1. **GRAMMAR_TABLE**: Main instruction array (`&[GrammarInst]`)

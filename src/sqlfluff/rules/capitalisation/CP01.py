@@ -125,13 +125,7 @@ class Rule_CP01(BaseRule):
             # has an arena), but guard in case _eval_rust is called directly.
             return None  # pragma: no cover
 
-        ignore_words_config = str(getattr(self, "ignore_words", None))
-        if ignore_words_config and ignore_words_config != "None":
-            ignore_words = self.split_comma_separated_string(
-                ignore_words_config.lower()
-            )
-        else:
-            ignore_words = []
+        ignore_words = self.ignore_words_list
         ignore_templated = bool(context.config.get("ignore_templated_areas"))
 
         violations = violations_fn(rs_tree, policy, ignore_words, ignore_templated)
@@ -385,14 +379,6 @@ class Rule_CP01(BaseRule):
         self.cap_policy = getattr(self, cap_policy_name)
         valid_options = get_config_info()[cap_policy_name]["validation"] or []
         self.cap_policy_opts = [opt for opt in valid_options if opt != "consistent"]
-        # Use str() as CP04 uses bools which might otherwise be read as bool
-        ignore_words_config = str(getattr(self, "ignore_words"))
-        if ignore_words_config and ignore_words_config != "None":
-            self.ignore_words_list = self.split_comma_separated_string(
-                ignore_words_config.lower()
-            )
-        else:
-            self.ignore_words_list = []
         self.logger.debug(
             f"Selected '{cap_policy_name}': '{self.cap_policy}' from options "
             f"{self.cap_policy_opts}"
