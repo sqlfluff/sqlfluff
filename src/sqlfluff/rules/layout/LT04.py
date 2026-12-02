@@ -14,10 +14,11 @@ from sqlfluff.core.templaters.base import TemplatedFile
 from sqlfluff.rules.layout.LT03 import Rule_LT03
 from sqlfluff.utils.reflow import ReflowSequence
 
-# PL/pgSQL comments in Redshift end at the first */. Standard identifiers
-# may contain multibyte UTF-8 characters, including in unquoted names.
+# PL/pgSQL block comments end at the first */ outside a line comment.
+# Standard identifiers may contain multibyte UTF-8 characters, including
+# in unquoted names.
 _PROCEDURE_PATTERNS = {
-    "block_comment": r"/\*.*?\*/",
+    "block_comment": r"/\*(?:(?>--[^\r\n]*)|[^*\-]|-(?!-)|\*(?!/))*\*/",
     "word": r"#?(?:[0-9a-zA-Z_]|[^\x00-\x7f])(?:[0-9a-zA-Z_$]|[^\x00-\x7f])*",
 }
 

@@ -693,3 +693,32 @@ redshift_procedure_comma_in_alternate_string_variant:
       jinja:
         context:
           quote_values: false
+
+redshift_procedure_block_comment_hidden_delimiter:
+  fail_str: |
+    CREATE PROCEDURE p() AS $$
+    BEGIN
+        /*
+        -- */
+        SELECT 1
+            , 2;
+        */
+        RAISE NOTICE 'n %'
+            , 3;
+    END;
+    $$ LANGUAGE plpgsql;
+  fix_str: |
+    CREATE PROCEDURE p() AS $$
+    BEGIN
+        /*
+        -- */
+        SELECT 1
+            , 2;
+        */
+        RAISE NOTICE 'n %',
+            3;
+    END;
+    $$ LANGUAGE plpgsql;
+  configs:
+    core:
+      dialect: redshift
