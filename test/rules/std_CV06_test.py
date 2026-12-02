@@ -75,6 +75,36 @@ def test__rules__CV06_redshift_schema_ctas(tail: str, expected_tail: str) -> Non
 
 
 @pytest.mark.parametrize(
+    "dialect,query_element,role_grant",
+    [
+        ("postgres", "VIEW v", "GRANT reader TO analyst"),
+        ("redshift", "TABLE u", "GRANT ROLE reader TO analyst"),
+    ],
+)
+def test__rules__CV06_schema_qualified_keywords(
+    dialect: str, query_element: str, role_grant: str
+) -> None:
+    """Qualified keywords belong to the query even before another schema element."""
+    schema = (
+        f"CREATE SCHEMA s\nCREATE {query_element} AS SELECT t.grant, t.create FROM t\n"
+        "CREATE TABLE next_table (id INT)\nGRANT SELECT ON next_table TO reader"
+    )
+    sql = f"{schema}\n{role_grant};\n"
+    linter = Linter(dialect=dialect, rules=["CV06"])
+    parsed = linter.parse_string(sql)
+    assert not parsed.violations
+    assert parsed.tree is not None
+    assert [s.raw for s in parsed.tree.get_children("statement")] == [
+        schema,
+        role_grant,
+    ]
+    fixed, _ = linter.lint_string(sql, fix=True).fix_string()
+    assert fixed == f"{schema};\n{role_grant};\n"
+    assert not linter.lint_string(fixed).get_violations()
+    assert linter.lint_string(fixed, fix=True).fix_string() == (fixed, False)
+
+
+@pytest.mark.parametrize(
     "sql,require_final,expected_ending",
     [
         ("SELECT 1 AS x \\gset\nCREATE TABLE t (id INT);", False, ""),

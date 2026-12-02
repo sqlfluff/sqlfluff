@@ -191,7 +191,12 @@ redshift_dialect.sets("datetime_units").update(
 
 redshift_dialect.replace(
     SchemaElementGrammar=postgres_dialect.get_grammar("SchemaElementGrammar").copy(
-        insert=[Ref("CreateTableAsStatementSegment", terminators=["CREATE", "GRANT"])],
+        insert=[
+            Ref(
+                "CreateTableAsStatementSegment",
+                terminators=[Ref("SchemaElementTerminatorGrammar")],
+            )
+        ],
         remove=[
             Ref("CreateIndexStatementSegment"),
             Ref("CreateSequenceStatementSegment"),

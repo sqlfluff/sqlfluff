@@ -37,7 +37,10 @@ from sqlfluff.core.parser import (
     WhitespaceSegment,
     WordSegment,
 )
-from sqlfluff.core.parser.grammar.lookbehind import is_distinct_from_lookbehind
+from sqlfluff.core.parser.grammar.lookbehind import (
+    PrecededByMatcher,
+    is_distinct_from_lookbehind,
+)
 from sqlfluff.dialects import dialect_ansi as ansi
 from sqlfluff.dialects.dialect_postgres_keywords import (
     get_keywords,
@@ -467,9 +470,18 @@ postgres_dialect.sets("date_part_function_name").clear()
 postgres_dialect.sets("value_table_functions").update(["UNNEST", "GENERATE_SERIES"])
 
 postgres_dialect.add(
+    # CREATE and GRANT may also name a column after a qualification dot.
+    SchemaElementTerminatorGrammar=OneOf(
+        "CREATE",
+        "GRANT",
+        exclude=PrecededByMatcher(preceding_sequences=((".",),)),
+    ),
     SchemaElementGrammar=OneOf(
         Ref("CreateTableStatementSegment"),
-        Ref("CreateViewStatementSegment", terminators=["CREATE", "GRANT"]),
+        Ref(
+            "CreateViewStatementSegment",
+            terminators=[Ref("SchemaElementTerminatorGrammar")],
+        ),
         Ref("CreateIndexStatementSegment"),
         Ref("CreateSequenceStatementSegment"),
         Ref("CreateTriggerStatementSegment"),

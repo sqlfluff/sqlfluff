@@ -33,5 +33,5 @@ CREATE SCHEMA IF NOT EXISTS staging AUTHORIZATION dwuser QUOTA 10 GB
     GRANT SELECT ON TABLE test TO reader;
 
 CREATE SCHEMA analytics
-    CREATE TABLE totals AS SELECT 1 AS id
+    CREATE TABLE totals AS SELECT t.create AS id FROM staging.source_table AS t
     GRANT SELECT ON totals TO reader;

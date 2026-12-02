@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: b8a24a9ca9a5824d819953548eac1853fd621fc40acfb9d381ab0312ebe40ad6
+_hash: c1161792651cf1eca9dd6adb95465d65b98d774fd505a4af9597d98f2fc39ecd
 file:
 - statement:
     create_schema_statement:
@@ -79,12 +79,17 @@ file:
       - table_reference:
           naked_identifier: test
       - bracketed:
-          start_bracket: (
-          column_definition:
+        - start_bracket: (
+        - column_definition:
             naked_identifier: id
             data_type:
               keyword: INT
-          end_bracket: )
+        - comma: ','
+        - column_definition:
+            quoted_identifier: '"grant"'
+            data_type:
+              keyword: INT
+        - end_bracket: )
     - create_sequence_statement:
       - keyword: CREATE
       - keyword: SEQUENCE
@@ -137,7 +142,9 @@ file:
             keyword: SELECT
             select_clause_element:
               column_reference:
-                naked_identifier: id
+                naked_identifier: test
+                dot: .
+                naked_identifier_all: grant
           from_clause:
             keyword: FROM
             from_expression:
