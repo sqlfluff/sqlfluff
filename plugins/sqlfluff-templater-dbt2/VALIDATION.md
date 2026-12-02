@@ -1,5 +1,13 @@
 # Reference implementation validation
 
+## Published nightly
+
+CI pins the standalone dbt nightly `2.1.0.dev20261202` on Windows x86-64 and
+runs the plugin suite with `SQLFLUFF_DBT2_INTEGRATION=1`. With Python 3.13, all
+142 plugin tests passed locally, including the six live tests. The live LT02
+test saves the expected nested-loop indentation fix, recompiles, and verifies a
+second fix makes no edits.
+
 ## Public Parquet integration
 
 On Linux x86-64 and Python 3.12, validated against the upstream producer from
@@ -21,9 +29,8 @@ environment.
   and parallel workers run cleanly in both modes.
 - Repository-wide pre-commit checks passed.
 
-This verifies the producer/consumer artifact contract. The separate
-[nested-loop LT02 fix cycle](https://github.com/dataders/sqlfluff-dbt2-indent-repro)
-remains unresolved and is not covered by those capitalization-fix integrations.
+These earlier runs verified the producer/consumer contract. The published-nightly
+tests also cover the [nested-loop LT02 fix cycle](https://github.com/dataders/sqlfluff-dbt2-indent-repro).
 
 ## Historical JSON producer validation
 
@@ -55,13 +62,13 @@ and the subsequent CodeScene refactor).
 - Version-selection tests check both templaters' guidance and lazy import
   behavior, including dbt v2 prereleases and legacy Python dbt.
 - The opt-in live tests compile the DuckDB fixture using the actual upstream
-  build, checks a pre-injection trace with an ephemeral dependency, fixes source,
-  recompiles idempotently and persists a source fix through the real SQLFluff CLI.
+  build, check a pre-injection trace with an ephemeral dependency, fix source,
+  recompile idempotently and persist a source fix through the real SQLFluff CLI.
   A two-model pass, including elif, uses one real compile with two lint workers.
   A disabled model produces a skip warning without a templater error.
   Fixes also preserve the source's final newline when dbt strips it from a
   wholly literal model's rendered output.
-  The review regression pass checks thirteen models with raw whitespace control,
+  The review regression pass checks fourteen models with raw whitespace control,
   nested named blocks, empty/nonempty for/else and filtered loops using two
   workers, preserving tags, stripped whitespace and unexecuted source. It also
   checks nested break/continue, top-level returns and named-block returns.
@@ -76,10 +83,9 @@ environment. Those are inherited by child processes, not forced by the plugin.
 
 ## Limits
 
-This is a tested consumer of the proposed artifact, not a claim that the
-unreleased API is stable or that all Fusion/dbt v2 projects are supported.
-Validation does not cover live warehouse introspection, all adapters,
-product-specific factories, release builds or other operating systems.
+The published nightly exposes an experimental trace API. Validation covers
+DuckDB fixtures on the tested standalone build. Live warehouse introspection,
+other adapters and product-specific factories need separate validation.
 The reference implementation deliberately rejects unsaved source and
 unmappable inputs; snapshot rewriting, branch exploration and
 broader compatibility coverage remains follow-up work.

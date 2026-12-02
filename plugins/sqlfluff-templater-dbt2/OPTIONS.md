@@ -7,10 +7,10 @@ SQLFluff can identify original source positions and safely apply fixes.
 
 ## Upstream render-trace export: implemented reference
 
-[dbt-labs/dbt#16870](https://github.com/dbt-labs/dbt/pull/16870) exports ordered
-events from the real render. This plugin consumes those events through a
-versioned JSON sidecar or nested Parquet epochs. Both feed the same validated
-source-mapping conversion. It needs no patched runtime in the SQLFluff wheel.
+The dbt exporter, originally proposed in
+[dbt-labs/dbt#16870](https://github.com/dbt-labs/dbt/pull/16870), records ordered
+events from the real render. Both the original versioned JSON sidecar and the
+public nested Parquet snapshot feed the same validated source-mapping conversion.
 
 Assumptions: the shipped runtime exposes the exporter; event and offset
 semantics remain compatible; source/invocation identity is reliable; and the

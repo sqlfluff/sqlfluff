@@ -1,8 +1,7 @@
 # Relationship to the upstream dbt contribution
 
-This SQLFluff draft consumes the artifact proposed by
-[dbt-labs/dbt#16870](https://github.com/dbt-labs/dbt/pull/16870). The producer is
-implemented in dbt; this repository implements the consumer.
+This SQLFluff plugin consumes the dbt render-trace artifact originally proposed
+in [dbt-labs/dbt#16870](https://github.com/dbt-labs/dbt/pull/16870).
 
 ## Parquet producer
 
@@ -15,33 +14,18 @@ The experimental flag is enabled via `DBT_ENGINE_EXPERIMENTAL_WRITE_RENDER_TRACE
 (replacing the removed `--feature write_render_trace` CLI option).
 The plugin selects compatibility by protocol, not commit hash or version label.
 
-## Build the prerequisite
+## Install the pinned prerequisite
 
-Until a released dbt v2 CLI or wheel includes `ef88177667`, build the standalone
-CLI binary from [`dbt-labs/dbt`](https://github.com/dbt-labs/dbt) `main`
-(requires the Rust toolchain and the Protocol Buffers compiler `protoc` on
-`PATH`):
+The published standalone dbt nightly `2.1.0.dev20261202` includes the exporter.
+For reproducible tests, install that build with dbt's standalone CLI updater:
 
 ```sh
-git clone https://github.com/dbt-labs/dbt.git
-cd dbt
-cargo build -p dbt-sa-cli --release
+dbt system update --version 2.1.0.dev20261202
 ```
 
-Point `.sqlfluff` at `target/release/dbt-sa-cli` with
-`runtime_path = /path/to/dbt-sa-cli`, or symlink it as `dbt` on `PATH`. No
-Python wheel is required: the templater invokes dbt as a subprocess.
-
-If you prefer testing against a Python wheel in the same virtual environment as
-SQLFluff, you can optionally build the `dbt-core` wheel instead:
-
-```sh
-uvx maturin build --manifest-path crates/dbt-sa-python/Cargo.toml --out dist
-```
-
-These commands build dbt's own binary or wheel; the plugin bundles no native
-runtime. Both the standalone CLI and the `dbt` / `dbt-core` wheels expose the
-same trace exporter.
+Set `runtime_path` to the installed executable or put `dbt` on `PATH`.
+CI downloads the Windows x64 archive for this exact version from the dbt CDN.
+The plugin uses the executable in a subprocess.
 
 ## Legacy JSON producer
 

@@ -1,24 +1,16 @@
 # Experimental dbt v2 templater for SQLFluff
 
-This is a reference consumer for the render-trace API proposed in
-[dbt-labs/dbt#16870](https://github.com/dbt-labs/dbt/pull/16870). It shows how a
-Python SQLFluff plugin can lint and fix original Jinja SQL using provenance from
-dbt's actual Rust renderer.
-
-**The upstream API is not yet in a released dbt v2 build.** Until the next
-release includes [`dbt-labs/dbt`](https://github.com/dbt-labs/dbt) `main`
-([`ef88177667`](https://github.com/dbt-labs/dbt/commit/ef88177667f151d3085184d8c25b4e797f0f7030)),
-build the standalone `dbt` CLI (or an optional `dbt-core` wheel) from `main`.
-The original proposal remains supported through protocol-v1 JSON.
-This plugin contains no dbt binary, Rust code, renderer patches or commit-specific
-runtime checks.
+This plugin lints and fixes original Jinja SQL using render traces from dbt's
+Rust renderer. The public Parquet exporter is available in the standalone dbt
+nightly **`2.1.0.dev20261202`**, which is the version used in CI. The exporter
+and trace format are experimental.
 
 ## Choose the matching templater
 
 | Runtime | Package | SQLFluff configuration |
 | --- | --- | --- |
 | Legacy Python dbt Core 1.x | `sqlfluff-templater-dbt` | `templater = dbt` |
-| Rust dbt v2, with the proposed trace API | `sqlfluff-templater-dbt2` | `templater = dbt2` |
+| Rust dbt v2 with render tracing | `sqlfluff-templater-dbt2` | `templater = dbt2` |
 
 The [legacy templater](../sqlfluff-templater-dbt/README.md) cannot use Rust dbt's
 Python namespace as if it contained the old compiler internals. Both plugins
@@ -26,7 +18,17 @@ report the correct package and configuration when the wrong generation is
 selected. The legacy package also constrains its dependency to dbt Core 1.x.
 Use the matching runtime in the environment where you install that plugin.
 
-## Install and try the reference implementation
+## Install and try the plugin
+
+Install the [standalone dbt v2 CLI](https://docs.getdbt.com/docs/dbt/dbt-releases#current-versions)
+and select the exact nightly:
+
+```sh
+dbt system update --version 2.1.0.dev20261202
+dbt --version
+```
+
+Set `runtime_path` to that executable or put it on `PATH`.
 
 With a development install of this SQLFluff checkout active:
 
@@ -43,7 +45,7 @@ Provide a trace-capable dbt v2 runtime in any of three ways (checked in order):
 3. Put a standalone dbt v2 CLI binary named `dbt` on `PATH` (for example from
    the official dbt installer, Homebrew, or `cargo build -p dbt-sa-cli`).
 
-[UPSTREAM.md](UPSTREAM.md) documents the tested revision and build steps.
+[UPSTREAM.md](UPSTREAM.md) documents the pinned build and producer contract.
 In every mode dbt runs in an isolated child process, never imported into
 SQLFluff's worker processes.
 
@@ -89,10 +91,9 @@ Use `-vvvv` for debug logging of captured dbt stdout/stderr, batch size, loaded
 artifacts and per-file trace reuse. Library calls without a formatter emit no
 progress output.
 
-The Python plugin intentionally does not declare a dependency on a released dbt
-version that lacks the proposed exporter. Before publication, that requirement
-must name the first upstream release shipping a supported trace API. The
-eventual normal installation can then obtain the upstream runtime through pip.
+Install the dbt runtime separately from the Python plugin. A dbt v2 binary
+must provide the experimental exporter. In particular, the stable `2.0.14`
+build lacks the export flag.
 
 ## How the consumer works
 
@@ -193,7 +194,7 @@ python plugins/sqlfluff-templater-dbt2/scripts/record_traces.py
 
 See [VALIDATION.md](VALIDATION.md) for executed checks.
 
-## Scope of this draft
+## Scope
 
 This is a reference implementation, not a claim of Core-templater parity.
 It requires current on-disk source. The normal CLI/lint-paths flow compiles all

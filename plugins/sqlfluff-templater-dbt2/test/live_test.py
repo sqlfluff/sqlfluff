@@ -1,4 +1,4 @@
-"""Opt-in end-to-end validation against an installed dbt#16870 runtime build."""
+"""Opt-in end-to-end validation against a dbt runtime with render tracing."""
 
 import json
 import logging
@@ -18,7 +18,7 @@ pytestmark = [
     pytest.mark.integration,
     pytest.mark.skipif(
         os.environ.get("SQLFLUFF_DBT2_INTEGRATION") != "1",
-        reason="Set SQLFLUFF_DBT2_INTEGRATION=1 with a dbt#16870 build installed",
+        reason="Set SQLFLUFF_DBT2_INTEGRATION=1 with a trace-capable dbt build installed",
     ),
 ]
 

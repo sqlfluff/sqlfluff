@@ -504,6 +504,49 @@ jobs:
     secrets:
       gh_token: ${{ secrets.github_token }}
 
+  dbt2-tests:
+    name: dbt2 Plugin Tests
+    runs-on: windows-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    env:
+      DBT_NIGHTLY_VERSION: '2.1.0.dev20261202'
+      SQLFLUFF_DBT2_INTEGRATION: '1'
+
+    steps:
+
+    - name: Set git to use LF
+      run: git config --global core.autocrlf false
+
+    - uses: actions/checkout@v7
+
+    - name: Set up Python
+      uses: actions/setup-python@v7
+      with:
+        python-version: '3.13'
+
+    - name: Install the pinned dbt nightly
+      run: |
+        $name = "fs-v${env:DBT_NIGHTLY_VERSION}-x86_64-pc-windows-msvc.zip"
+        $archive = Join-Path $env:RUNNER_TEMP $name
+        $runtime = Join-Path $env:RUNNER_TEMP 'dbt2'
+        Invoke-WebRequest -Uri "https://public.cdn.getdbt.com/fs/cli/$name" -OutFile $archive
+        Expand-Archive -LiteralPath $archive -DestinationPath $runtime
+        $dbt = Join-Path $runtime 'dbt.exe'
+        $version = & $dbt --version
+        if ($LASTEXITCODE -ne 0 -or $version -ne "dbt $env:DBT_NIGHTLY_VERSION") {
+            throw "Expected dbt $env:DBT_NIGHTLY_VERSION, got '$version'"
+        }
+        Write-Host $version
+        Add-Content -LiteralPath $env:GITHUB_PATH -Value $runtime -Encoding utf8
+
+    - name: Install SQLFluff and the dbt2 plugin
+      run: python -m pip install . ./plugins/sqlfluff-templater-dbt2 pytest
+
+    - name: Run the dbt2 plugin tests
+      run: python -m pytest -ra plugins/sqlfluff-templater-dbt2/test
+
   sqlmesh-tests:
     name: SQLMesh Plugin Tests
     strategy:
