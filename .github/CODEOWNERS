@@ -7,6 +7,11 @@
 /.github/actions/                                @sqlfluff/sqlfluff-admins
 /.github/release-drafter.yml                     @sqlfluff/sqlfluff-admins
 
+# Test and pre-commit configuration
+/tox.ini                                         @sqlfluff/sqlfluff-admins
+/.pre-commit-config.yaml                         @sqlfluff/sqlfluff-admins
+/.pre-commit-hooks.yaml                          @sqlfluff/sqlfluff-admins
+
 # Release preparation and version metadata
 /Makefile                                        @sqlfluff/sqlfluff-admins
 /util.py                                         @sqlfluff/sqlfluff-admins
@@ -20,7 +25,7 @@
 /sqlfluffrs/**/Cargo.toml                        @sqlfluff/sqlfluff-admins
 /sqlfluffrs/rust-toolchain.toml                  @sqlfluff/sqlfluff-admins
 /sqlfluffrs/**/build.rs                          @sqlfluff/sqlfluff-admins
-/sqlfluffrs/Cargo.lock                           @sqlfluff/sqlfluff-admins
+/sqlfluffrs/**/Cargo.lock                        @sqlfluff/sqlfluff-admins
 
 # Rust release build tooling and Docker image inputs
 /utils/rustify.py                                @sqlfluff/sqlfluff-admins
