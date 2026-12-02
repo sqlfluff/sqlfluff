@@ -426,6 +426,29 @@ tsql_dialect.add(
             optional=True,
         ),
     ),
+    # Options of CREATE EXTERNAL MODEL and ALTER EXTERNAL MODEL
+    # https://learn.microsoft.com/en-us/sql/t-sql/statements/create-external-model-transact-sql
+    ExternalModelOptionsGrammar=Bracketed(
+        Delimited(
+            Sequence(
+                OneOf(
+                    "LOCATION",
+                    "API_FORMAT",
+                    "MODEL",
+                    "PARAMETERS",
+                    "LOCAL_RUNTIME_PATH",
+                ),
+                Ref("EqualsSegment"),
+                Ref("QuotedLiteralSegmentOptWithN"),
+            ),
+            Sequence("MODEL_TYPE", Ref("EqualsSegment"), "EMBEDDINGS"),
+            Sequence(
+                "CREDENTIAL",
+                Ref("EqualsSegment"),
+                Ref("ObjectReferenceSegment"),
+            ),
+        ),
+    ),
     AzureBlobStoragePath=RegexParser(
         r"'https://[a-z0-9][a-z0-9-]{1,61}[a-z0-9]\.blob\.core\.windows\.net/[a-z0-9]"
         r"[a-z0-9\.-]{1,61}[a-z0-9](?:/.+)?'",
@@ -520,6 +543,11 @@ tsql_dialect.add(
     ),
     ActionParameterSegment=RegexParser(
         r"\$ACTION", CodeSegment, type="action_parameter"
+    ),
+    # XML namespace prefixes are case-sensitive, even in a case-insensitive
+    # database, so they aren't identifiers which CP02 could recase.
+    XmlNamespacePrefixSegment=RegexParser(
+        r"[A-Z_\p{L}][A-Z0-9_\p{L}]*", CodeSegment, type="xml_namespace_prefix"
     ),
     # $PARTITION.<partition_function>(), parsed as a function name prefix.
     PartitionFunctionPrefixSegment=RegexParser(
@@ -939,6 +967,9 @@ class StatementSegment(ansi.StatementSegment):
             Ref("DropSecurityPolicySegment"),
             Ref("AddSensitivityClassificationStatementSegment"),
             Ref("DropSensitivityClassificationStatementSegment"),
+            Ref("CreateEventSessionStatementSegment"),
+            Ref("AlterEventSessionStatementSegment"),
+            Ref("DropEventSessionStatementSegment"),
             Ref("CreateSynonymStatementSegment"),
             Ref("DropSynonymStatementSegment"),
             Ref("CreateServerRoleStatementSegment"),
@@ -998,6 +1029,9 @@ class StatementSegment(ansi.StatementSegment):
             Ref("CreateExternalTableStatementSegment"),
             Ref("CreateExternalTableAsSelectStatementSegment"),
             Ref("DropExternalTableStatementSegment"),
+            Ref("CreateExternalModelStatementSegment"),
+            Ref("AlterExternalModelStatementSegment"),
+            Ref("DropExternalModelStatementSegment"),
             Ref("CopyIntoTableStatementSegment"),
             Ref("CreateFullTextIndexStatementSegment"),
             Ref("AlterFullTextIndexStatementSegment"),
@@ -1611,7 +1645,7 @@ class AlterDatabaseStatementSegment(BaseSegment):
         Sequence(
             "ADD",
             "FILE",
-            Ref("FileSpecSegmentInAlterDatabase"),
+            Delimited(Ref("FileSpecSegmentInAlterDatabase")),
             Sequence(
                 "TO",
                 "FILEGROUP",
@@ -1623,12 +1657,12 @@ class AlterDatabaseStatementSegment(BaseSegment):
             "ADD",
             "LOG",
             "FILE",
-            Delimited(Ref("FileSpecSegmentInAlterDatabase"), min_delimiters=1),
+            Delimited(Ref("FileSpecSegmentInAlterDatabase")),
         ),
         Sequence(
             "REMOVE",
             "FILE",
-            Ref("LiteralSegment"),
+            Ref("NakedOrQuotedIdentifierGrammar"),
         ),
         Sequence(
             "MODIFY",
@@ -1637,12 +1671,41 @@ class AlterDatabaseStatementSegment(BaseSegment):
         ),
     )
 
-    _add_or_modify_filegroups = Sequence(
-        OneOf(
+    _add_or_modify_filegroups = OneOf(
+        Sequence(
             "ADD",
-            "REMOVE",
+            "FILEGROUP",
+            Ref("NakedOrQuotedIdentifierGrammar"),
+            Sequence(
+                "CONTAINS",
+                OneOf("FILESTREAM", "MEMORY_OPTIMIZED_DATA"),
+                optional=True,
+            ),
         ),
-        "FILEGROUP",
+        Sequence(
+            "REMOVE",
+            "FILEGROUP",
+            Ref("NakedOrQuotedIdentifierGrammar"),
+        ),
+        Sequence(
+            "MODIFY",
+            "FILEGROUP",
+            Ref("NakedOrQuotedIdentifierGrammar"),
+            OneOf(
+                "READONLY",
+                "READWRITE",
+                "READ_ONLY",
+                "READ_WRITE",
+                "DEFAULT",
+                Sequence(
+                    "NAME",
+                    Ref("EqualsSegment"),
+                    Ref("NakedOrQuotedIdentifierGrammar"),
+                ),
+                "AUTOGROW_SINGLE_FILE",
+                "AUTOGROW_ALL_FILES",
+            ),
+        ),
     )
 
     _accelerated_database_recovery = Sequence(
@@ -1935,7 +1998,7 @@ class LogicalFileNameSegment(BaseSegment):
         "NAME",
         Ref("EqualsSegment"),
         OneOf(
-            Ref("NakedIdentifierSegment"),
+            Ref("NakedOrQuotedIdentifierGrammar"),
             Ref("QuotedLiteralSegmentOptWithN"),
         ),
     )
@@ -1961,7 +2024,10 @@ class FileSpecNewNameSegment(BaseSegment):
         Ref("CommaSegment"),
         "NEWNAME",
         Ref("EqualsSegment"),
-        Ref("QuotedLiteralSegmentOptWithN"),
+        OneOf(
+            Ref("NakedOrQuotedIdentifierGrammar"),
+            Ref("QuotedLiteralSegmentOptWithN"),
+        ),
     )
 
 
@@ -2049,7 +2115,7 @@ class FileSpecSegment(BaseSegment):
 class FileSpecSegmentInAlterDatabase(BaseSegment):
     """A file specification for ALTER DATABASE statements."""
 
-    # make FILENAME optional and add NEWNAME segment
+    # make FILENAME optional and add NEWNAME segment and OFFLINE
     _inner = UnbracketedFileSpecSegment.match_grammar.copy(
         remove=[Ref("FileSpecFileNameSegment")],
         insert=[
@@ -2057,6 +2123,8 @@ class FileSpecSegmentInAlterDatabase(BaseSegment):
             Ref("FileSpecFileNameSegment", optional=True),
         ],
         before=Ref("FileSpecSizeSegment", optional=True),
+    ).copy(
+        insert=[Sequence(Ref("CommaSegment"), "OFFLINE", optional=True)],
     )
 
     type = "file_spec"
@@ -2520,12 +2588,44 @@ class BulkInsertStatementWithSegment(BaseSegment):
     )
 
 
+class XmlNamespacesClauseSegment(BaseSegment):
+    """An `XMLNAMESPACES` clause, which comes first in a `WITH` clause.
+
+    https://learn.microsoft.com/en-us/sql/t-sql/xml/with-xmlnamespaces
+    """
+
+    type = "xml_namespaces_clause"
+    match_grammar = Sequence(
+        "XMLNAMESPACES",
+        Bracketed(
+            Delimited(
+                OneOf(
+                    Sequence(
+                        Ref("QuotedLiteralSegmentOptWithN"),
+                        "AS",
+                        OneOf(
+                            Ref("XmlNamespacePrefixSegment"),
+                            Ref("QuotedIdentifierSegment"),
+                            Ref("BracketedIdentifierSegment"),
+                        ),
+                    ),
+                    Sequence(
+                        "DEFAULT",
+                        Ref("QuotedLiteralSegmentOptWithN"),
+                    ),
+                ),
+            ),
+        ),
+    )
+
+
 class WithCompoundStatementSegment(BaseSegment):
     """A `SELECT` statement preceded by a selection of `WITH` clauses.
 
     `WITH tab (col1,col2) AS (SELECT a,b FROM x)`
 
-    Overriding ANSI to remove the greedy use of terminators.
+    Overriding ANSI to remove the greedy use of terminators and to allow
+    `XMLNAMESPACES`.
     """
 
     type = "with_compound_statement"
@@ -2535,7 +2635,10 @@ class WithCompoundStatementSegment(BaseSegment):
         Ref.keyword("RECURSIVE", optional=True),
         Conditional(Indent, indented_ctes=True),
         Delimited(
-            Ref("CTEDefinitionSegment"),
+            OneOf(
+                Ref("XmlNamespacesClauseSegment"),
+                Ref("CTEDefinitionSegment"),
+            ),
             terminators=["SELECT"],
         ),
         Conditional(Dedent, indented_ctes=True),
@@ -2560,7 +2663,10 @@ class CursorWithCompoundStatementSegment(BaseSegment):
         Ref.keyword("RECURSIVE", optional=True),
         Conditional(Indent, indented_ctes=True),
         Delimited(
-            Ref("CTEDefinitionSegment"),
+            OneOf(
+                Ref("XmlNamespacesClauseSegment"),
+                Ref("CTEDefinitionSegment"),
+            ),
             terminators=["SELECT"],
         ),
         Conditional(Dedent, indented_ctes=True),
@@ -4760,6 +4866,7 @@ class SetStatementSegment(BaseSegment):
                         Ref("ParameterNameSegment"),
                     ),
                 ),
+                Sequence("FIPS_FLAGGER", Ref("QuotedLiteralSegment")),
                 Sequence(
                     Delimited(
                         "DATEFIRST",
@@ -5119,6 +5226,19 @@ class JsonAggFunctionNameSegment(BaseSegment):
     match_grammar = OneOf("JSON_ARRAYAGG", "JSON_OBJECTAGG")
 
 
+class AiGenerateEmbeddingsFunctionNameSegment(BaseSegment):
+    """AI_GENERATE_EMBEDDINGS function name segment.
+
+    https://learn.microsoft.com/en-us/sql/t-sql/functions/ai-generate-embeddings-transact-sql
+
+    Need to be able to specify this as type function_name
+    so that linting rules identify it properly
+    """
+
+    type = "function_name"
+    match_grammar = Sequence("AI_GENERATE_EMBEDDINGS")
+
+
 class RankFunctionNameSegment(BaseSegment):
     """Rank function name segment.
 
@@ -5298,6 +5418,29 @@ class ReplicateFunctionContentsSegment(BaseSegment):
             ),
             Ref("CommaSegment"),
             Ref("ExpressionSegment"),
+        ),
+    )
+
+
+class AiGenerateEmbeddingsFunctionContentsSegment(BaseSegment):
+    """AI_GENERATE_EMBEDDINGS function contents.
+
+    https://learn.microsoft.com/en-us/sql/t-sql/functions/ai-generate-embeddings-transact-sql
+    """
+
+    type = "function_contents"
+
+    match_grammar = Bracketed(
+        Ref("ExpressionSegment"),  # source
+        "USE",
+        "MODEL",
+        # The model name is a single identifier, kept out of object_reference
+        # so that references rules don't treat it as a column.
+        Ref("SingleIdentifierGrammar"),
+        Sequence(
+            "PARAMETERS",
+            Ref("ExpressionSegment"),
+            optional=True,
         ),
     )
 
@@ -5555,6 +5698,10 @@ class FunctionSegment(BaseSegment):
         Sequence(
             Ref("ReplicateFunctionNameSegment"),
             Ref("ReplicateFunctionContentsSegment"),
+        ),
+        Sequence(
+            Ref("AiGenerateEmbeddingsFunctionNameSegment"),
+            Ref("AiGenerateEmbeddingsFunctionContentsSegment"),
         ),
         Sequence(
             Ref("WithinGroupFunctionNameSegment"),
@@ -9559,6 +9706,60 @@ class DropExternalTableStatementSegment(BaseSegment):
     )
 
 
+class CreateExternalModelStatementSegment(BaseSegment):
+    """A `CREATE EXTERNAL MODEL` statement.
+
+    https://learn.microsoft.com/en-us/sql/t-sql/statements/create-external-model-transact-sql
+    """
+
+    type = "create_external_model_statement"
+    match_grammar = Sequence(
+        "CREATE",
+        "EXTERNAL",
+        "MODEL",
+        Ref("ObjectReferenceSegment"),
+        Sequence(
+            "AUTHORIZATION",
+            Ref("RoleReferenceSegment"),
+            optional=True,
+        ),
+        "WITH",
+        Ref("ExternalModelOptionsGrammar"),
+    )
+
+
+class AlterExternalModelStatementSegment(BaseSegment):
+    """An `ALTER EXTERNAL MODEL` statement.
+
+    https://learn.microsoft.com/en-us/sql/t-sql/statements/alter-external-model-transact-sql
+    """
+
+    type = "alter_external_model_statement"
+    match_grammar = Sequence(
+        "ALTER",
+        "EXTERNAL",
+        "MODEL",
+        Ref("ObjectReferenceSegment"),
+        "SET",
+        Ref("ExternalModelOptionsGrammar"),
+    )
+
+
+class DropExternalModelStatementSegment(BaseSegment):
+    """A `DROP EXTERNAL MODEL` statement.
+
+    https://learn.microsoft.com/en-us/sql/t-sql/statements/drop-external-model-transact-sql
+    """
+
+    type = "drop_external_model_statement"
+    match_grammar = Sequence(
+        "DROP",
+        "EXTERNAL",
+        "MODEL",
+        Ref("ObjectReferenceSegment"),
+    )
+
+
 class StorageLocationSegment(BaseSegment):
     """A tsql external storage location.
 
@@ -10217,6 +10418,207 @@ class DropSensitivityClassificationStatementSegment(BaseSegment):
         "CLASSIFICATION",
         "FROM",
         Delimited(Ref("ColumnReferenceSegment")),
+    )
+
+
+class CreateEventSessionStatementSegment(BaseSegment):
+    """A `CREATE EVENT SESSION` statement."""
+
+    # https://learn.microsoft.com/en-us/sql/t-sql/statements/create-event-session-transact-sql
+
+    type = "create_event_session_statement"
+
+    match_grammar: Matchable = Sequence(
+        "CREATE",
+        "EVENT",
+        "SESSION",
+        Ref("ObjectReferenceSegment"),
+        "ON",
+        OneOf("SERVER", "DATABASE"),
+        Delimited(Ref("EventSessionEventSegment")),
+        Delimited(Ref("EventSessionTargetSegment"), optional=True),
+        Ref("EventSessionOptionsSegment", optional=True),
+    )
+
+
+class AlterEventSessionStatementSegment(BaseSegment):
+    """An `ALTER EVENT SESSION` statement."""
+
+    # https://learn.microsoft.com/en-us/sql/t-sql/statements/alter-event-session-transact-sql
+
+    type = "alter_event_session_statement"
+
+    match_grammar: Matchable = Sequence(
+        "ALTER",
+        "EVENT",
+        "SESSION",
+        Ref("ObjectReferenceSegment"),
+        "ON",
+        OneOf("SERVER", "DATABASE"),
+        OneOf(
+            Sequence(
+                Delimited(
+                    OneOf(
+                        Ref("EventSessionEventSegment"),
+                        Sequence("DROP", "EVENT", Ref("ObjectReferenceSegment")),
+                    ),
+                    optional=True,
+                ),
+                Delimited(
+                    OneOf(
+                        Ref("EventSessionTargetSegment"),
+                        Sequence("DROP", "TARGET", Ref("ObjectReferenceSegment")),
+                    ),
+                    optional=True,
+                ),
+                Ref("EventSessionOptionsSegment", optional=True),
+            ),
+            Sequence("STATE", Ref("EqualsSegment"), OneOf("START", "STOP")),
+        ),
+    )
+
+
+class DropEventSessionStatementSegment(BaseSegment):
+    """A `DROP EVENT SESSION` statement."""
+
+    # https://learn.microsoft.com/en-us/sql/t-sql/statements/drop-event-session-transact-sql
+
+    type = "drop_event_session_statement"
+
+    match_grammar: Matchable = Sequence(
+        "DROP",
+        "EVENT",
+        "SESSION",
+        Ref("ObjectReferenceSegment"),
+        "ON",
+        OneOf("SERVER", "DATABASE"),
+    )
+
+
+class EventSessionEventSegment(BaseSegment):
+    """An `ADD EVENT` clause of a `CREATE` or `ALTER EVENT SESSION` statement.
+
+    Event and action names take the form `[module_guid.]package.name`.
+    """
+
+    type = "event_session_event"
+
+    match_grammar: Matchable = Sequence(
+        "ADD",
+        "EVENT",
+        Ref("ObjectReferenceSegment"),
+        Bracketed(
+            Ref("EventSessionSetClauseSegment", optional=True),
+            Sequence(
+                "ACTION",
+                Bracketed(Delimited(Ref("ObjectReferenceSegment"))),
+                optional=True,
+            ),
+            # The predicate compares event fields or package-qualified sources,
+            # or calls comparators such as package0.greater_than_uint64(...).
+            Ref("WhereClauseSegment", optional=True),
+            optional=True,
+        ),
+    )
+
+
+class EventSessionTargetSegment(BaseSegment):
+    """An `ADD TARGET` clause of a `CREATE` or `ALTER EVENT SESSION` statement."""
+
+    type = "event_session_target"
+
+    match_grammar: Matchable = Sequence(
+        "ADD",
+        "TARGET",
+        Ref("ObjectReferenceSegment"),
+        Bracketed(Ref("EventSessionSetClauseSegment"), optional=True),
+    )
+
+
+class EventSessionSetClauseSegment(BaseSegment):
+    """The `SET name = value, ...` list of an event session event or target."""
+
+    type = "event_session_set_clause"
+
+    match_grammar: Matchable = Sequence(
+        "SET",
+        Indent,
+        Delimited(
+            Sequence(
+                Ref("SingleIdentifierGrammar"),
+                Ref("EqualsSegment"),
+                Ref("ExpressionSegment"),
+            ),
+        ),
+        Dedent,
+    )
+
+
+class EventSessionOptionsSegment(BaseSegment):
+    """The `WITH` options of a `CREATE` or `ALTER EVENT SESSION` statement."""
+
+    type = "event_session_options"
+
+    match_grammar: Matchable = Sequence(
+        "WITH",
+        Bracketed(
+            Delimited(
+                Sequence(
+                    OneOf("MAX_MEMORY", "MAX_EVENT_SIZE"),
+                    Ref("EqualsSegment"),
+                    OneOf(
+                        # e.g. 4096KB, which is lexed as a single word
+                        Ref("SizeLiteralSegment"),
+                        Sequence(
+                            Ref("NumericLiteralSegment"),
+                            OneOf("KB", "MB", optional=True),
+                        ),
+                    ),
+                ),
+                Sequence(
+                    "EVENT_RETENTION_MODE",
+                    Ref("EqualsSegment"),
+                    OneOf(
+                        "ALLOW_SINGLE_EVENT_LOSS",
+                        "ALLOW_MULTIPLE_EVENT_LOSS",
+                        "NO_EVENT_LOSS",
+                    ),
+                ),
+                Sequence(
+                    "MAX_DISPATCH_LATENCY",
+                    Ref("EqualsSegment"),
+                    OneOf(
+                        Sequence(Ref("NumericLiteralSegment"), "SECONDS"),
+                        # e.g. 5SECONDS, which is lexed as a single word
+                        RegexParser(
+                            r"\d+SECONDS", LiteralSegment, type="numeric_literal"
+                        ),
+                        "INFINITE",
+                    ),
+                ),
+                Sequence(
+                    "MEMORY_PARTITION_MODE",
+                    Ref("EqualsSegment"),
+                    OneOf("NONE", "PER_NODE", "PER_CPU"),
+                ),
+                Sequence(
+                    OneOf("TRACK_CAUSALITY", "STARTUP_STATE"),
+                    Ref("EqualsSegment"),
+                    OneOf("ON", "OFF"),
+                ),
+                Sequence(
+                    "MAX_DURATION",
+                    Ref("EqualsSegment"),
+                    OneOf(
+                        Sequence(
+                            Ref("NumericLiteralSegment"),
+                            OneOf("SECONDS", "MINUTES", "HOURS", "DAYS"),
+                        ),
+                        "UNLIMITED",
+                    ),
+                ),
+            ),
+        ),
     )
 
 

@@ -126,6 +126,63 @@ test_fail_postgres_keyword_column_name_unquoted:
     core:
       dialect: postgres
 
+test_pass_postgres_keyword_function_names_remain_quoted:
+  # Unquoted, these keywords can't name a function, so PostgreSQL can't parse
+  # `CREATE FUNCTION position()` or `CALL time()`.
+  pass_str: |
+    CREATE FUNCTION "position"(flags text) RETURNS int
+    LANGUAGE sql AS $$ SELECT 1 $$;
+
+    SELECT "position"(flags) FROM events;
+
+    CALL "time"();
+  configs:
+    core:
+      dialect: postgres
+
+test_pass_postgres_returns_table_columns_remain_quoted:
+  # A `RETURNS TABLE` column is an output parameter, so like the parameters in
+  # `f("time" timestamp)`, it isn't a reference RF06 checks. Unquoted, PostgreSQL
+  # can't parse `RETURNS TABLE (time timestamp)`.
+  pass_str: |
+    CREATE FUNCTION recent_events() RETURNS TABLE ("id" int, "time" timestamp)
+    LANGUAGE sql AS $$ SELECT id, created_at FROM events $$
+  configs:
+    core:
+      dialect: postgres
+
+test_fail_postgres_qualified_keyword_function_name_unquoted:
+  # After a schema, the function name is an ordinary name.
+  fail_str: SELECT util."time"(created_at) FROM events
+  fix_str: SELECT util.time(created_at) FROM events
+  configs:
+    core:
+      dialect: postgres
+
+test_fail_postgres_keyword_function_schema_unquoted:
+  # As the schema of a function, `time` is an ordinary name.
+  fail_str: SELECT "time".util(created_at) FROM events
+  fix_str: SELECT time.util(created_at) FROM events
+  configs:
+    core:
+      dialect: postgres
+
+test_pass_postgres_keyword_type_schema_remains_quoted:
+  # The first part of a type name can't be one of these keywords, so PostgreSQL
+  # can't parse `time.my_type`.
+  pass_str: CREATE TABLE events (flag "time".my_type)
+  configs:
+    core:
+      dialect: postgres
+
+test_fail_postgres_keyword_alias_unquoted:
+  # As an alias, `time` is an ordinary name.
+  fail_str: SELECT created_at AS "time" FROM events
+  fix_str: SELECT created_at AS time FROM events
+  configs:
+    core:
+      dialect: postgres
+
 test_pass_reference_tsql:
   # Tests the TSQL bracket quotes.
   # TSQL casefolds UPPERCASE.
@@ -915,3 +972,37 @@ test_pass_sparksql_typed_number_like_names_remain_quoted:
   configs:
     core:
       dialect: sparksql
+
+test_fail_unquoted_identifier_kept_apart_from_words:
+  # The quotes keep a name apart from a word right next to it, so without
+  # them, `"users"ON` would be the one word `usersON`.
+  fail_str: |
+    SELECT"id"AS event_id, "été"AS summer
+    FROM events
+    INNER JOIN "users"ON (events.user_id = "users".id)
+  fix_str: |
+    SELECT id AS event_id, été AS summer
+    FROM events
+    INNER JOIN users ON (events.user_id = users.id)
+  configs:
+    core:
+      dialect: postgres
+
+test_fail_unquoted_identifier_next_to_punctuation:
+  # Next to punctuation, no space is needed.
+  fail_str: SELECT "a"::int,("b"),x."c"||"d" FROM events
+  fix_str: SELECT a::int,(b),x.c||d FROM events
+  configs:
+    core:
+      dialect: postgres
+
+test_fail_unquoted_identifier_kept_apart_from_dialect_name_characters:
+  # In T-SQL, `#` can be part of a name, so `x#t` would be one name.
+  fail_str: SELECT "x"#t FROM events
+  fix_str: 'SELECT x #t FROM events'
+  configs:
+    core:
+      dialect: tsql
+    rules:
+      references.quoting:
+        case_sensitive: false
