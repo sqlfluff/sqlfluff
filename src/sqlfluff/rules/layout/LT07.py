@@ -68,10 +68,11 @@ class Rule_LT07(BaseRule):
         if len(positions) > 1:
             # A loop can render one source location as a bracket on one
             # iteration and SQL string data on another, even across statements.
+            # A single-line CTE query closer is also safe to move.
             cte_positions = {
                 bracket.pos_marker.templated_slice.start
                 for statement in root.recursive_crawl("with_compound_statement")
-                for bracket in self._multiline_cte_end_brackets(statement)
+                for bracket in self._cte_end_brackets(statement, multiline_only=False)
                 if bracket.pos_marker
                 and bracket.pos_marker.source_slice == marker.source_slice
             }
@@ -93,8 +94,10 @@ class Rule_LT07(BaseRule):
             else set()
         )
 
-    def _multiline_cte_end_brackets(self, statement: BaseSegment) -> set[RawSegment]:
-        """Find the query closing brackets belonging to this WITH statement."""
+    def _cte_end_brackets(
+        self, statement: BaseSegment, *, multiline_only: bool
+    ) -> set[RawSegment]:
+        """Find CTE query closers, optionally restricting them to multiline queries."""
         # Find the end brackets for the CTE *query* (i.e. ignore optional
         # list of CTE columns).
         cte_end_brackets: set[RawSegment] = set()
@@ -114,7 +117,6 @@ class Rule_LT07(BaseRule):
                     cte_start_bracket,
                     cte_end_bracket,
                 )
-                # Are they on the same line?
                 # NOTE: We deliberately inspect the tree structure for a
                 # newline between the brackets rather than comparing the
                 # position markers (`line_no`) of the brackets. During an
@@ -125,7 +127,7 @@ class Rule_LT07(BaseRule):
                 # `fix` non-idempotent: a CTE which *became* multi-line was
                 # not picked up until a second pass. A structural newline
                 # check reflects the current tree immediately.
-                spans_multiple_lines = any(
+                if multiline_only and not any(
                     elem.is_type("newline")
                     or (
                         elem.is_type("placeholder")
@@ -133,9 +135,7 @@ class Rule_LT07(BaseRule):
                         and "\n" in cast(TemplateSegment, elem).source_str
                     )
                     for elem in cte_bracketed[0].raw_segments
-                )
-                if not spans_multiple_lines:
-                    # Same line
+                ):
                     self.logger.debug("Skipping because on same line.")
                     continue
                 # Otherwise add to the ones to check.
@@ -145,7 +145,7 @@ class Rule_LT07(BaseRule):
 
     def _eval(self, context: RuleContext) -> list[LintResult]:
         """WITH clause closing bracket should be aligned with WITH keyword."""
-        cte_end_brackets = self._multiline_cte_end_brackets(context.segment)
+        cte_end_brackets = self._cte_end_brackets(context.segment, multiline_only=True)
         results = []
         raw_segments = context.segment.raw_segments
         for seg in cte_end_brackets:

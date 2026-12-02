@@ -48,14 +48,42 @@ def test_cte_repeated_closer(closer):
     assert linter.lint_string(fixed, fix=True).fix_string() == (fixed, False)
 
 
+@pytest.mark.parametrize("closer", [")", "{{ ')' }}"])
+@pytest.mark.parametrize(
+    "gap",
+    ["{% if loop.first %}\n    {% endif %}", "{% if loop.last %}\n    {% endif %}", ""],
+    ids=["multiline-first", "multiline-last", "both-single-line"],
+)
+def test_cte_repeated_closer_with_single_line_cte(gap, closer):
+    """A newline before a shared query closer is safe in either CTE."""
+    sql = (
+        "WITH {% for name in ['a', 'b'] %}{{ name }} AS ("
+        + gap
+        + "SELECT {{ loop.index }} AS v"
+        + closer
+        + "{% if not loop.last %},\n{% endif %}{% endfor %}\n\n"
+        "SELECT a.v, b.v FROM a CROSS JOIN b;\n"
+    )
+    linter = Linter(dialect="ansi", rules=["LT07"])
+    assert [v.rule_code() for v in linter.lint_string(sql).get_violations()] == (
+        ["LT07"] if gap else []
+    )
+    fixed, changed = linter.lint_string(sql, fix=True).fix_string()
+    assert changed == bool(gap)
+    assert fixed == (sql.replace("AS v" + closer, "AS v\n" + closer) if gap else sql)
+    assert not linter.lint_string(fixed).get_violations()
+    assert linter.lint_string(fixed, fix=True).fix_string() == (fixed, False)
+
+
+@pytest.mark.parametrize("names", ["['a', 'b']", "['b', 'a']"])
 @pytest.mark.parametrize("gap", ["", "\n{#- trim #}"])
-def test_cte_repeated_literal_after_sql_text(gap):
+def test_cte_repeated_literal_after_sql_text(gap, names):
     """Keep a shared source bracket when another iteration renders string data."""
     sql = (
-        "WITH {% for name in ['a','b'] %}{{ name }} AS (\n"
-        "    SELECT {% if loop.first %}1 + {% else %}'{% endif %}42"
+        "WITH {% for name in " + names + " %}{{ name }} AS (\n"
+        "    SELECT {% if name == 'a' %}1 + {% else %}'{% endif %}42"
         + gap
-        + "){% if not loop.first %}'\n    ){% endif %}{% if not loop.last %},\n"
+        + "){% if name == 'b' %}'\n    ){% endif %}{% if not loop.last %},\n"
         "{% endif %}{% endfor %}\n\nSELECT * FROM b;\n"
     )
     linter = Linter(dialect="ansi", rules=["LT07"])
