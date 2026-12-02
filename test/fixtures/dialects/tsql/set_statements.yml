@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: d8ee096a6a8365e518e861ecea78fe0e9c30ce2f215e1734d47f7de360d24aeb
+_hash: 25e94b3440ed15dd03e2261c5f7ced18e30dc0dfa9ed1df7d7baaca3bd3ffb1f
 file:
   batch:
   - statement:
@@ -31,4 +31,31 @@ file:
           raw_comparison_operator: '='
         expression:
           binary_literal: '0xFA'
+  - statement_terminator: ;
+  - statement:
+      set_segment:
+      - keyword: SET
+      - keyword: FIPS_FLAGGER
+      - quoted_literal: "'ENTRY'"
+  - statement_terminator: ;
+  - statement:
+      set_segment:
+      - keyword: SET
+      - keyword: FIPS_FLAGGER
+      - quoted_literal: "'INTERMEDIATE'"
+      - comma: ','
+      - keyword: QUERY_GOVERNOR_COST_LIMIT
+      - numeric_literal: '10'
+  - statement_terminator: ;
+  - statement:
+      set_segment:
+      - keyword: SET
+      - keyword: FIPS_FLAGGER
+      - quoted_literal: "'FULL'"
+  - statement_terminator: ;
+  - statement:
+      set_segment:
+      - keyword: SET
+      - keyword: FIPS_FLAGGER
+      - keyword: 'OFF'
   - statement_terminator: ;

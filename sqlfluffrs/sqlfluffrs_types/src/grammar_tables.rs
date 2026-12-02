@@ -6,7 +6,7 @@
 //!
 //! # Architecture
 //!
-//! Instead of Arc<Grammar> trees with scattered heap allocations, we use
+//! Instead of `Arc<Grammar>` trees with scattered heap allocations, we use
 //! four flat tables with indexed access:
 //!
 //! 1. **GRAMMAR_TABLE**: Main instruction array (`&[GrammarInst]`)
@@ -211,7 +211,7 @@ impl GrammarTables {
     /// Get simple hint for a grammar by its ID
     ///
     /// Returns None if the grammar has no hint (hint_idx = 0).
-    /// Note: hint_idx=0 actually maps to SIMPLE_HINTS[0] which is empty().
+    /// Note: hint_idx=0 actually maps to `SIMPLE_HINTS[0]` which is empty().
     #[inline]
     pub fn get_simple_hint_for_grammar(&self, id: GrammarId) -> Option<&SimpleHintData> {
         if id.get() as usize >= self.simple_hint_indices.len() {

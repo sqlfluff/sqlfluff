@@ -94,14 +94,10 @@ class Rule_RF02(Rule_AL04):
             return None
 
         # Get the ignore_words_list configuration.
-        try:
-            ignore_words_list = self.ignore_words_list
-        except AttributeError:
-            # First-time only, read the settings from configuration. This is
-            # very slow.
-            ignore_words_list = self._init_ignore_words_list()
+        ignore_words_list = self.ignore_words_list
 
         sql_variables = self._find_sql_variables(rule_context)
+        using_col_names = {using_col.raw_normalized() for using_col in using_cols}
         row_reference_aliases = (
             {alias.segment.raw_normalized() for alias in table_aliases if alias.segment}
             if rule_context.dialect.name in self._dialects_with_row_references
@@ -139,7 +135,7 @@ class Rule_RF02(Rule_AL04):
                 # in a different select clause element.
                 and r.raw not in col_alias_names
                 # Allow columns defined in a USING expression.
-                and r.raw not in [using_col.raw for using_col in using_cols]
+                and r.raw_normalized() not in using_col_names
                 # Allow columns defined as standalone aliases
                 # (e.g. value table functions from bigquery)
                 and r.raw not in [a.raw for a in standalone_aliases]
@@ -171,18 +167,6 @@ class Rule_RF02(Rule_AL04):
             elif x.is_type("where_clause"):
                 break
         return is_from
-
-    def _init_ignore_words_list(self) -> list[str]:
-        """Called first time rule is evaluated to fetch & cache the policy."""
-        ignore_words_config: str = str(getattr(self, "ignore_words"))
-        if ignore_words_config and ignore_words_config != "None":
-            self.ignore_words_list = self.split_comma_separated_string(
-                ignore_words_config.lower()
-            )
-        else:
-            self.ignore_words_list = []
-
-        return self.ignore_words_list
 
     def _find_sql_variables(self, rule_context: RuleContext) -> set[str]:
         """Get any `DECLARE`d variables in the whole of the linted file.

@@ -17,6 +17,7 @@ missing.
 import bdb
 import copy
 import fnmatch
+import functools
 import logging
 import pathlib
 import re
@@ -35,7 +36,7 @@ from typing import (
 
 import regex
 
-from sqlfluff.core.errors import SQLFluffUserError, SQLLintError
+from sqlfluff.core.errors import SQLFluffUserError, SQLLintError, _SQLRuleError
 from sqlfluff.core.helpers.string import split_comma_separated_string
 from sqlfluff.core.parser import BaseSegment, RawSegment
 from sqlfluff.core.plugin.host import is_main_process, plugins_loaded
@@ -64,6 +65,12 @@ RuleGhost = namedtuple("RuleGhost", ["code", "name", "description"])
 rules_logger = logging.getLogger("sqlfluff.rules")
 
 linter_logger: logging.Logger = logging.getLogger("sqlfluff.linter")
+
+
+@functools.lru_cache(maxsize=4)
+def _path(fname: str) -> pathlib.Path:
+    """The path for a file name: every rule asks for the same one per file."""
+    return pathlib.Path(fname)
 
 
 class RuleLoggingAdapter(_LoggerAdapter):
@@ -374,6 +381,12 @@ class RuleMetaclass(type):
 class BaseRule(metaclass=RuleMetaclass):
     """The base class for a rule.
 
+    One instance lints every file with the same ``rules``, ``rule_allowlist``
+    and ``rule_denylist`` config, possibly on several threads at once. Only
+    values from ``config_keywords`` are safe to cache on ``self``: read other
+    config and the dialect from the ``RuleContext`` on each ``_eval`` or
+    ``_eval_rust`` call, and keep per-call state in locals.
+
     Args:
         code (:obj:`str`): The identifier for this rule, used in inclusion
             or exclusion.
@@ -427,6 +440,19 @@ class BaseRule(metaclass=RuleMetaclass):
     # Add comma separated string to Base Rule to ensure that it uses the same
     # Configuration that is defined in the Config.py file
     split_comma_separated_string = staticmethod(split_comma_separated_string)
+
+    @functools.cached_property
+    def ignore_words_list(self) -> list[str]:
+        """Words that the rule should ignore, from its ``ignore_words`` option.
+
+        Cached so that it's only evaluated on the first pass. Rules without
+        that option get an empty list.
+        """
+        # Use str() in case bools are passed which might otherwise be read as bool
+        ignore_words_config = str(getattr(self, "ignore_words", None))
+        if ignore_words_config and ignore_words_config != "None":
+            return self.split_comma_separated_string(ignore_words_config.lower())
+        return []
 
     def __init__(self, code: str, description: str, **kwargs: Any) -> None:
         self.description = description
@@ -532,7 +558,7 @@ class BaseRule(metaclass=RuleMetaclass):
             dialect=dialect,
             fix=fix,
             templated_file=templated_file,
-            path=pathlib.Path(fname) if fname else None,
+            path=_path(fname) if fname else None,
             segment=tree,
             config=config,
         )
@@ -568,7 +594,7 @@ class BaseRule(metaclass=RuleMetaclass):
                 exception_line, _ = root_context.segment.pos_marker.source_position()
                 self._log_critical_errors(e)
                 vs.append(
-                    SQLLintError(
+                    _SQLRuleError(
                         rule=self,
                         segment=root_context.segment,
                         fixes=[],
@@ -628,7 +654,7 @@ class BaseRule(metaclass=RuleMetaclass):
                 exception_line, _ = context.segment.pos_marker.source_position()
                 self._log_critical_errors(e)
                 vs.append(
-                    SQLLintError(
+                    _SQLRuleError(
                         rule=self,
                         segment=context.segment,
                         fixes=[],
@@ -1107,7 +1133,12 @@ class RuleSet:
             # AND codes) so that we preserve the most backward compatibility
             # with existing references to legacy codes in config files.
             else:
-                matched_refs = fnmatch.filter(reference_map.keys(), r)
+                r_lower = r.lower()
+                matched_refs = [
+                    k
+                    for k in reference_map.keys()
+                    if fnmatch.fnmatchcase(k.lower(), r_lower)
+                ]
                 for matched in matched_refs:
                     expanded_rule_set.update(reference_map[matched])
         return expanded_rule_set
@@ -1253,7 +1284,9 @@ class RuleSet:
             r
             for r in allowlist
             # Add valid groups to the register when searching for invalid rules _only_
-            if not fnmatch.filter(reference_map.keys(), r)
+            if not any(
+                fnmatch.fnmatchcase(k.lower(), r.lower()) for k in reference_map.keys()
+            )
         ]
         if any(allowlisted_unknown_rule_codes):
             rules_logger.warning(
@@ -1263,7 +1296,11 @@ class RuleSet:
             )
 
         denylisted_unknown_rule_codes = [
-            r for r in denylist if not fnmatch.filter(reference_map.keys(), r)
+            r
+            for r in denylist
+            if not any(
+                fnmatch.fnmatchcase(k.lower(), r.lower()) for k in reference_map.keys()
+            )
         ]
         if any(denylisted_unknown_rule_codes):  # pragma: no cover
             rules_logger.warning(

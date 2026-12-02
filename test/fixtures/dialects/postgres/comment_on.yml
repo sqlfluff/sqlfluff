@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: 00b5ada20d2830d952d308896106cf7e630812ea7427d6222fe1339d23f7b411
+_hash: 969839a704e53f4dac8b97ef18f332ecc864319857517a62dda596a9b070fb16
 file:
 - statement:
     comment_clause:
@@ -41,8 +41,8 @@ file:
     - keyword: COMMENT
     - keyword: 'ON'
     - keyword: AGGREGATE
-    - object_reference:
-        naked_identifier: my_aggregate
+    - function_name:
+        function_name_identifier: my_aggregate
     - bracketed:
       - start_bracket: (
       - word: double
@@ -255,12 +255,107 @@ file:
     comment_clause:
     - keyword: COMMENT
     - keyword: 'ON'
+    - keyword: LARGE
+    - keyword: OBJECT
+    - numeric_literal: '346344'
+    - keyword: IS
+    - quoted_literal: "'Planning document'"
+- statement_terminator: ;
+- statement:
+    comment_clause:
+    - keyword: COMMENT
+    - keyword: 'ON'
     - keyword: MATERIALIZED
     - keyword: VIEW
     - object_reference:
         naked_identifier: my_matview
     - keyword: IS
     - quoted_literal: "'Summary of order history'"
+- statement_terminator: ;
+- statement:
+    comment_clause:
+    - keyword: COMMENT
+    - keyword: 'ON'
+    - keyword: OPERATOR
+    - operator_name:
+        operator: ^
+    - bracketed:
+      - start_bracket: (
+      - data_type:
+          keyword: text
+      - comma: ','
+      - data_type:
+          keyword: text
+      - end_bracket: )
+    - keyword: IS
+    - quoted_literal: "'Performs intersection of two texts'"
+- statement_terminator: ;
+- statement:
+    comment_clause:
+    - keyword: COMMENT
+    - keyword: 'ON'
+    - keyword: OPERATOR
+    - operator_name:
+        operator: '-'
+    - bracketed:
+        start_bracket: (
+        keyword: NONE
+        comma: ','
+        data_type:
+          keyword: integer
+        end_bracket: )
+    - keyword: IS
+    - quoted_literal: "'Unary minus'"
+- statement_terminator: ;
+- statement:
+    comment_clause:
+    - keyword: COMMENT
+    - keyword: 'ON'
+    - keyword: OPERATOR
+    - operator_name:
+      - naked_identifier: public
+      - dot: .
+      - operator: '='
+      - operator: '='
+      - operator: '='
+    - bracketed:
+      - start_bracket: (
+      - data_type:
+          keyword: box
+      - comma: ','
+      - data_type:
+          keyword: box
+      - end_bracket: )
+    - keyword: IS
+    - quoted_literal: "'Equal area'"
+- statement_terminator: ;
+- statement:
+    comment_clause:
+    - keyword: COMMENT
+    - keyword: 'ON'
+    - keyword: OPERATOR
+    - keyword: CLASS
+    - object_reference:
+        naked_identifier: int4ops
+    - keyword: USING
+    - index_access_method:
+        naked_identifier: btree
+    - keyword: IS
+    - quoted_literal: "'4 byte integer operators for btrees'"
+- statement_terminator: ;
+- statement:
+    comment_clause:
+    - keyword: COMMENT
+    - keyword: 'ON'
+    - keyword: OPERATOR
+    - keyword: FAMILY
+    - object_reference:
+        naked_identifier: integer_ops
+    - keyword: USING
+    - index_access_method:
+        naked_identifier: btree
+    - keyword: IS
+    - quoted_literal: "'all integer operators for btrees'"
 - statement_terminator: ;
 - statement:
     comment_clause:
@@ -280,8 +375,8 @@ file:
     - keyword: COMMENT
     - keyword: 'ON'
     - keyword: PROCEDURE
-    - object_reference:
-        naked_identifier: my_proc
+    - function_name:
+        function_name_identifier: my_proc
     - bracketed:
       - start_bracket: (
       - word: integer
@@ -296,8 +391,8 @@ file:
     - keyword: comment
     - keyword: 'on'
     - keyword: procedure
-    - object_reference:
-        naked_identifier: procedure1
+    - function_name:
+        function_name_identifier: procedure1
     - keyword: is
     - quoted_literal: "'comment'"
 - statement_terminator: ;
@@ -306,8 +401,8 @@ file:
     - keyword: comment
     - keyword: 'on'
     - keyword: procedure
-    - object_reference:
-        naked_identifier: procedure2
+    - function_name:
+        function_name_identifier: procedure2
     - bracketed:
         start_bracket: (
         end_bracket: )
@@ -339,8 +434,8 @@ file:
     - keyword: COMMENT
     - keyword: 'ON'
     - keyword: ROUTINE
-    - object_reference:
-        naked_identifier: my_routine
+    - function_name:
+        function_name_identifier: my_routine
     - bracketed:
       - start_bracket: (
       - word: integer
@@ -515,4 +610,39 @@ file:
         naked_identifier: my_view
     - keyword: IS
     - quoted_literal: "'View of departmental costs'"
+- statement_terminator: ;
+- statement:
+    comment_clause:
+    - keyword: COMMENT
+    - keyword: 'ON'
+    - keyword: AGGREGATE
+    - function_name:
+        naked_identifier: util
+        dot: .
+        function_name_identifier: my_aggregate
+    - bracketed:
+      - start_bracket: (
+      - word: double
+      - word: precision
+      - end_bracket: )
+    - keyword: IS
+    - quoted_literal: "'Computes sample variance'"
+- statement_terminator: ;
+- statement:
+    comment_clause:
+    - keyword: COMMENT
+    - keyword: 'ON'
+    - keyword: PROCEDURE
+    - function_name:
+        naked_identifier: util
+        dot: .
+        quoted_identifier: '"MyProc"'
+    - bracketed:
+      - start_bracket: (
+      - word: integer
+      - comma: ','
+      - word: integer
+      - end_bracket: )
+    - keyword: IS
+    - quoted_literal: "'Runs a report'"
 - statement_terminator: ;
