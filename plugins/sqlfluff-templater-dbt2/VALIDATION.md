@@ -23,7 +23,7 @@ environment.
 - The new artifact contract test inspects actual
   `target/info_schema/v1/dbt.render_traces.parquet` files before the
   loader removes its temporary target. It checks signed 64-bit protocol,
-  ingestion and offset fields; nested ordered events; and invocation identity.
+  ingestion and source_start offset fields; nested ordered events; and invocation identity.
   Loaded source, rendered SQL and event order match the producer rows exactly.
 - Live source fixes, recompilation/idempotence, CLI persistence, disabled models
   and parallel workers run cleanly in both modes.
