@@ -32,26 +32,26 @@ def test_legacy_distribution(version, monkeypatch):
     with pytest.raises(
         SQLFluffUserError, match="sqlfluff-templater-dbt and set templater = dbt"
     ):
-        Dbt2Templater()._command({})
+        Dbt2Templater()._command({}, 300)
 
 
 def test_missing_distribution(monkeypatch):
-    """Explain the unreleased upstream prerequisite if no dbt v2 runtime is found."""
+    """Identify the verified standalone CLI when no dbt runtime is found."""
 
     def missing(name):
         raise metadata.PackageNotFoundError(name)
 
     monkeypatch.setattr(metadata, "version", missing)
     monkeypatch.setattr(shutil, "which", lambda _: None)
-    with pytest.raises(SQLFluffUserError, match="dbt-labs/dbt/pull/16870"):
-        Dbt2Templater()._command({})
+    with pytest.raises(SQLFluffUserError, match=r"2\.1\.0\.dev20261202.*runtime_path"):
+        Dbt2Templater()._command({}, 300)
 
 
 @pytest.mark.parametrize("version", ["2.0.0rc9", "2.0.8", "2.99.0"])
 def test_default_interpreter(version, monkeypatch):
     """Use the project's installed runtime rather than a bundled dbt binary."""
     monkeypatch.setattr(metadata, "version", lambda _: version)
-    command = Dbt2Templater()._command({})
+    command = Dbt2Templater()._command({}, 300)
     assert command[:2] == [sys.executable, "-c"]
     assert "dbt.cli.main" in command[2]
 
@@ -69,7 +69,7 @@ def test_default_interpreter_supports_dbt_and_dbt_core_wheels(
 
     monkeypatch.setattr(metadata, "version", version_for)
     monkeypatch.setattr(shutil, "which", lambda _: None)
-    command = Dbt2Templater()._command({})
+    command = Dbt2Templater()._command({}, 300)
     assert command[:2] == [sys.executable, "-c"]
     assert "dbt.cli.main" in command[2]
 
@@ -87,7 +87,7 @@ def test_path_fallback_cli(output, monkeypatch):
     monkeypatch.setattr(metadata, "version", missing)
     monkeypatch.setattr(shutil, "which", lambda name: "/usr/local/bin/dbt")
     monkeypatch.setattr(Dbt2Templater, "_execute", lambda *_args, **_kwargs: output)
-    assert Dbt2Templater()._command({}) == ["/usr/local/bin/dbt"]
+    assert Dbt2Templater()._command({}, 300) == ["/usr/local/bin/dbt"]
 
 
 def test_path_fallback_rejects_legacy_cli(monkeypatch):
@@ -104,7 +104,7 @@ def test_path_fallback_rejects_legacy_cli(monkeypatch):
         lambda *_args, **_kwargs: "Core:\n  - installed: 1.10.15",
     )
     with pytest.raises(SQLFluffUserError, match="sqlfluff-templater-dbt and"):
-        Dbt2Templater()._command({})
+        Dbt2Templater()._command({}, 300)
 
 
 def test_runtime_path_overrides_python_and_path(monkeypatch):
@@ -114,7 +114,9 @@ def test_runtime_path_overrides_python_and_path(monkeypatch):
     monkeypatch.setattr(
         Dbt2Templater, "_execute", lambda *_args, **_kwargs: "dbt-oss 2.0.12"
     )
-    assert Dbt2Templater()._command({"runtime_path": "/custom/dbt"}) == ["/custom/dbt"]
+    assert Dbt2Templater()._command({"runtime_path": "/custom/dbt"}, 300) == [
+        "/custom/dbt"
+    ]
 
 
 @pytest.mark.parametrize(
@@ -124,7 +126,33 @@ def test_external_legacy_runtime(output, monkeypatch):
     """The external CLI option gives the same legacy-generation guidance."""
     monkeypatch.setattr(Dbt2Templater, "_execute", lambda *_args, **_kwargs: output)
     with pytest.raises(SQLFluffUserError, match="sqlfluff-templater-dbt and"):
-        Dbt2Templater()._command({"runtime_path": "dbt"})
+        Dbt2Templater()._command({"runtime_path": "dbt"}, 300)
+
+
+def test_missing_runtime_path(monkeypatch):
+    """Show the missing path and how to select the verified executable."""
+
+    def run(*args, **kwargs):
+        raise FileNotFoundError
+
+    monkeypatch.setattr(subprocess, "run", run)
+    with pytest.raises(
+        SQLFluffUserError, match=r"Cannot find.*missing-dbt.*runtime_path"
+    ):
+        Dbt2Templater()._command({"runtime_path": "missing-dbt"}, 300)
+
+
+@pytest.mark.parametrize("timeout", ["bad", 0, -1, 1.5, True])
+def test_invalid_timeout(timeout, tmp_path):
+    """Surface bad timeout values through the usual batched render errors."""
+    model = tmp_path / "model.sql"
+    source = "select 1"
+    model.write_text(source, encoding="utf-8")
+    cfg = config(tmp_path, timeout=timeout)
+    templater = Dbt2Templater()
+    templater.sequence_files([str(model)], config=cfg)
+    with pytest.raises(SQLFluffUserError, match="timeout.*positive integer"):
+        templater.process(in_str=source, fname=str(model), config=cfg)
 
 
 @pytest.mark.parametrize("case", ["stdin", "unsaved", "outside"])
@@ -154,6 +182,7 @@ def test_runtime_command_and_artifact(tmp_path, monkeypatch, traces):
 
     def runtime(command, **kwargs):
         calls.append(command)
+        assert kwargs["timeout"] == 42
         target = Path(command[command.index("--target-path") + 1])
         target.mkdir()
         trace = {
@@ -182,7 +211,13 @@ def test_runtime_command_and_artifact(tmp_path, monkeypatch, traces):
 
     monkeypatch.setattr(subprocess, "run", runtime)
     templater = Dbt2Templater()
-    cfg = config(tmp_path, profiles_dir=str(tmp_path), target="dev", context={"x": 1})
+    cfg = config(
+        tmp_path,
+        profiles_dir=str(tmp_path),
+        target="dev",
+        context={"x": 1},
+        timeout="42",
+    )
     for _ in range(2):
         tf, _ = templater.process(in_str=source, fname=str(model), config=cfg)
         assert tf.templated_str == traces["literal"]["rendered"]
@@ -227,7 +262,7 @@ def test_reject_mismatched_artifacts(mutation, tmp_path, traces):
         )
 
 
-@pytest.mark.parametrize("failure", ["exit", "missing", "timeout"])
+@pytest.mark.parametrize("failure", ["exit", "unsupported_trace", "missing", "timeout"])
 def test_runtime_failures(failure, monkeypatch):
     """Translate subprocess failures into templater errors."""
 
@@ -236,14 +271,32 @@ def test_runtime_failures(failure, monkeypatch):
             raise FileNotFoundError("dbt")
         if failure == "timeout":
             raise subprocess.TimeoutExpired("dbt", 300)
-        return subprocess.CompletedProcess(
-            args[0], 1, "", "unknown write_render_trace feature"
-        )
+        if failure == "unsupported_trace":
+            output = (
+                "[error] [InvalidConfig (dbt1005)]: The following environment variable(s) "
+                "use this reserved prefix: DBT_ENGINE_EXPERIMENTAL_WRITE_RENDER_TRACE."
+            )
+        else:
+            output = "Model compilation failed"
+        return subprocess.CompletedProcess(args[0], 1, "", output)
 
     monkeypatch.setattr(subprocess, "run", run)
-    if failure == "exit":
-        with pytest.raises(SQLTemplaterError, match="dbt-labs/dbt/pull/16870"):
-            Dbt2Templater._execute(["dbt", "compile"], 300)
+    if failure in ("exit", "unsupported_trace"):
+        with pytest.raises(SQLTemplaterError) as raised:
+            Dbt2Templater._execute(
+                ["dbt", "compile"],
+                300,
+                env={"DBT_ENGINE_EXPERIMENTAL_WRITE_RENDER_TRACE": "1"},
+            )
+        message = str(raised.value)
+        if failure == "unsupported_trace":
+            assert "does not support render tracing" in message
+            assert "2.1.0.dev20261202" in message
+            assert "runtime_path" in message
+            assert "dbt1005" in message
+        else:
+            assert "Model compilation failed" in message
+            assert "2.1.0.dev20261202" not in message
     else:
         # process() owns the translation of OS and timeout errors.
         monkeypatch.setattr(

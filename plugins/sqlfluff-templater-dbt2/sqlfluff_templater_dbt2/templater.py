@@ -1,4 +1,4 @@
-"""Consume the experimental render-trace API proposed in dbt-labs/dbt#16870."""
+"""Consume dbt's experimental render traces."""
 
 from __future__ import annotations
 
@@ -27,8 +27,11 @@ if TYPE_CHECKING:
 
 templater_logger = logging.getLogger("sqlfluff.templater")
 
-TRACE_PR = "https://github.com/dbt-labs/dbt/pull/16870"
 TRACE_ENV_VAR = "DBT_ENGINE_EXPERIMENTAL_WRITE_RENDER_TRACE"
+TRACE_RUNTIME_GUIDANCE = (
+    "Install the standalone dbt nightly 2.1.0.dev20261202 "
+    "and set runtime_path in [sqlfluff:templater:dbt2] to its executable."
+)
 LEGACY_DBT = (
     "The dbt2 templater requires the Rust dbt v2 runtime. For legacy Python "
     "dbt Core 1.x, install sqlfluff-templater-dbt and set templater = dbt."
@@ -137,11 +140,20 @@ class Dbt2Templater(RawTemplater):
             if output:
                 templater_logger.debug("dbt2 %s:\n%s", stream, output.rstrip())
         if result.returncode:
-            raise SQLTemplaterError(
-                f"dbt exited {result.returncode}:\n"
-                f"{result.stderr[-8000:]}\n{result.stdout[-8000:]}\n"
-                f"This experimental templater needs the trace API from {TRACE_PR}."
-            )
+            output = f"{result.stderr[-8000:]}\n{result.stdout[-8000:]}"
+            message = f"dbt exited {result.returncode}:\n{output}"
+            if (
+                env is not None
+                and TRACE_ENV_VAR in env
+                and TRACE_ENV_VAR in output
+                and "dbt1005" in output
+                and "reserved prefix" in output
+            ):
+                message = (
+                    "The selected dbt runtime does not support render tracing. "
+                    f"{TRACE_RUNTIME_GUIDANCE}\n{message}"
+                )
+            raise SQLTemplaterError(message)
         return result.stdout
 
     @staticmethod
@@ -155,7 +167,12 @@ class Dbt2Templater(RawTemplater):
 
     def _external_command(self, executable: str, timeout: int) -> tuple[list[str], str]:
         command = [executable]
-        output = self._execute(command + ["--version"], timeout)
+        try:
+            output = self._execute(command + ["--version"], timeout)
+        except FileNotFoundError as error:
+            raise SQLFluffUserError(
+                f"Cannot find the dbt executable {executable!r}. {TRACE_RUNTIME_GUIDANCE}"
+            ) from error
         match = re.search(
             r"(?im)^\s*(?:dbt(?:-oss|-core|-fusion)?\s+|\-\s*installed:\s*)"
             r"(\d+\.\d+[^\s]*)",
@@ -165,9 +182,8 @@ class Dbt2Templater(RawTemplater):
             raise SQLFluffUserError(f"Cannot identify dbt version: {output}")
         return command, match.group(1)
 
-    def _command(self, settings: dict[str, Any]) -> list[str]:
+    def _command(self, settings: dict[str, Any], timeout: int) -> list[str]:
         """Resolve an explicit CLI, active Python dbt/dbt-core wheel, or PATH dbt."""
-        timeout = int(settings.get("timeout", 300))
         if executable := settings.get("runtime_path"):
             command, version = self._external_command(str(executable), timeout)
         elif (dist_version := self._python_distribution_version()) is not None:
@@ -177,11 +193,7 @@ class Dbt2Templater(RawTemplater):
         elif executable := shutil.which("dbt"):
             command, version = self._external_command(executable, timeout)
         else:
-            raise SQLFluffUserError(
-                "Install a dbt v2 CLI on PATH, configure runtime_path, or install "
-                "a dbt/dbt-core v2 wheel with the render-trace API from "
-                f"{TRACE_PR}. No dbt runtime is bundled with this plugin."
-            )
+            raise SQLFluffUserError(f"No dbt runtime found. {TRACE_RUNTIME_GUIDANCE}")
         if Version(version).major < 2:
             raise SQLFluffUserError(LEGACY_DBT)
         return command
@@ -252,7 +264,18 @@ class Dbt2Templater(RawTemplater):
         self, settings: dict[str, Any], project: Path, paths: list[Path]
     ) -> RenderArtifacts:
         """Invoke dbt once and load its artifacts before deleting temporary files."""
-        command = self._command(settings)
+        configured_timeout = settings.get("timeout", 300)
+        try:
+            timeout = int(str(configured_timeout))
+            if timeout <= 0:
+                raise ValueError
+        except ValueError:
+            raise SQLFluffUserError(
+                f"Invalid dbt2 timeout {configured_timeout!r}. "
+                "Set timeout in [sqlfluff:templater:dbt2] to a positive integer "
+                "number of seconds, for example timeout = 300."
+            ) from None
+        command = self._command(settings, timeout)
         with tempfile.TemporaryDirectory(prefix="sqlfluff-dbt2-") as temporary:
             target = Path(temporary) / "target"
             command += [
@@ -278,7 +301,7 @@ class Dbt2Templater(RawTemplater):
                 command.extend(["--vars", json.dumps(context)])
             self._execute(
                 command,
-                int(settings.get("timeout", 300)),
+                timeout,
                 env={**os.environ, TRACE_ENV_VAR: "1"},
             )
             return RenderArtifacts.load(target, project)

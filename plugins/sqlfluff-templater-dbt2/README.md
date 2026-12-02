@@ -68,6 +68,7 @@ timeout = 300
 some_variable = value
 ```
 
+`timeout` takes a positive whole number of seconds and defaults to 300.
 `context` is forwarded as dbt CLI vars. The selected runtime is responsible for
 project semantics, packages, adapters and warehouse access. Compilation can make
 introspective warehouse queries, as with the existing dbt templater.
