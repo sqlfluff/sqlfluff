@@ -32,12 +32,16 @@ class RenderArtifacts:
             or not isinstance(manifest.get("metadata"), dict)
         ):
             raise SQLTemplaterError("Invalid dbt2 invocation manifest")
+        invocation_id = manifest["metadata"].get("invocation_id")
+        if not isinstance(invocation_id, str) or not invocation_id.strip():
+            raise SQLTemplaterError(
+                "dbt2 manifest.json must contain a non-blank string "
+                "at metadata.invocation_id"
+            )
         traces: dict[Path, list[dict[str, Any]]] = {}
         snapshot = target / "info_schema/v1/dbt.render_traces.parquet"
         if snapshot.exists():
-            records = cls._read_parquet(
-                [snapshot], manifest["metadata"].get("invocation_id")
-            )
+            records = cls._read_parquet([snapshot], invocation_id)
         else:
             records = [
                 json.loads(artifact.read_text(encoding="utf-8"))
@@ -55,13 +59,11 @@ class RenderArtifacts:
         return cls(project, manifest, traces)
 
     @staticmethod
-    def _read_parquet(paths: list[Path], invocation_id: Any) -> list[dict[str, Any]]:
+    def _read_parquet(paths: list[Path], invocation_id: str) -> list[dict[str, Any]]:
         """Select fresh protocol-v2 rows without changing ordered nested events."""
         import pyarrow as pa
         import pyarrow.parquet as pq
 
-        if not isinstance(invocation_id, str) or not invocation_id:
-            raise SQLTemplaterError("Invalid dbt2 invocation identity")
         latest: dict[str, dict[str, Any]] = {}
         for path in paths:
             try:

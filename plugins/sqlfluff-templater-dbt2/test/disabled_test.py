@@ -1,5 +1,6 @@
 """Distinguish deliberately disabled models from failed or missing render output."""
 
+import json
 import logging
 
 import pytest
@@ -28,10 +29,28 @@ def manifest_for(path="model.sql", enabled=False):
 
 
 def test_disabled_model_skips_without_stub_trace(tmp_path):
-    """An explicit disabled entry is sufficient; no synthetic render is needed."""
-    artifacts = RenderArtifacts(tmp_path, manifest_for(), {})
+    """An explicit disabled entry in a valid manifest explains a missing trace."""
+    (tmp_path / "manifest.json").write_text(
+        json.dumps(manifest_for()), encoding="utf-8"
+    )
+    artifacts = RenderArtifacts.load(tmp_path, tmp_path)
     with pytest.raises(SQLFluffSkipFile, match="disabled dbt model"):
         artifacts.trace_for(tmp_path / "model.sql", "select 1")
+
+
+@pytest.mark.parametrize(
+    "metadata",
+    [{}, {"invocation_id": ""}, {"invocation_id": "  "}, {"invocation_id": 123}],
+    ids=["missing", "empty", "blank", "non-string"],
+)
+def test_disabled_model_requires_valid_manifest_invocation_id(tmp_path, metadata):
+    """Reject malformed manifest identity before any disabled-model skip."""
+    manifest = {**manifest_for(), "metadata": metadata}
+    (tmp_path / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+    with pytest.raises(
+        SQLTemplaterError, match=r"manifest\.json.*metadata\.invocation_id"
+    ):
+        RenderArtifacts.load(tmp_path, tmp_path)
 
 
 @pytest.mark.parametrize("mutation", ["enabled", "unrelated", "absent", "missing_flag"])
