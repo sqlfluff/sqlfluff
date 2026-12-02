@@ -33,18 +33,35 @@ def test_cte_template_closing_bracket(rules, body, closer):
     assert linter.lint_string(fixed, fix=True).fix_string() == (fixed, False)
 
 
-def test_cte_repeated_templated_closer():
+@pytest.mark.parametrize("closer", [")", "{{ ')' }}"])
+def test_cte_repeated_closer(closer):
     """Keep ordinary fixes when each iteration renders a CTE closing bracket."""
     sql = (
         "WITH {% for name in ['a', 'b'] %}{{ name }} AS (\n"
-        "    SELECT 1{{ ')' }}{% if not loop.last %},\n"
+        "    SELECT 1" + closer + "{% if not loop.last %},\n"
         "{% endif %}{% endfor %}\n\nSELECT * FROM b;\n"
     )
     linter = Linter(dialect="ansi", rules=["LT02", "LT07"])
     fixed, _ = linter.lint_string(sql, fix=True).fix_string()
-    assert fixed == sql.replace("1{{", "1\n{{")
+    assert fixed == sql.replace("1" + closer, "1\n" + closer)
     assert not linter.lint_string(fixed).get_violations()
     assert linter.lint_string(fixed, fix=True).fix_string() == (fixed, False)
+
+
+@pytest.mark.parametrize("gap", ["", "\n{#- trim #}"])
+def test_cte_repeated_literal_after_sql_text(gap):
+    """Keep a shared source bracket when another iteration renders string data."""
+    sql = (
+        "WITH {% for name in ['a','b'] %}{{ name }} AS (\n"
+        "    SELECT {% if loop.first %}1 + {% else %}'{% endif %}42"
+        + gap
+        + "){% if not loop.first %}'\n    ){% endif %}{% if not loop.last %},\n"
+        "{% endif %}{% endfor %}\n\nSELECT * FROM b;\n"
+    )
+    linter = Linter(dialect="ansi", rules=["LT07"])
+    assert not linter.parse_string(sql).violations
+    assert not linter.lint_string(sql).get_violations()
+    assert linter.lint_string(sql, fix=True).fix_string() == (sql, False)
 
 
 def test_cte_closer_reused_as_quoted_value():

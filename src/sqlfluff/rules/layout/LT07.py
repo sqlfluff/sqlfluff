@@ -187,8 +187,9 @@ class Rule_LT07(BaseRule):
             assert seg.pos_marker
             marker = seg.pos_marker
             is_literal = marker.is_literal()
-            if not is_literal or not contains_non_whitespace:
-                # One source tag may generate many CTEs. Check it once per tree.
+            if not is_literal or len(marker.templated_file.sliced_file) > 1:
+                # A template can repeat literal SQL as string data elsewhere.
+                # Check all renderings once per source bracket and tree.
                 key = (marker.source_slice.start, marker.source_slice.stop)
                 if key not in context.memory:
                     context.memory[key] = self._safe_bracket_positions(
