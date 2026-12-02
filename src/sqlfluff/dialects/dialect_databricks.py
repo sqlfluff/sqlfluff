@@ -243,9 +243,32 @@ databricks_dialect.replace(
         ]
     ),
     CollateGrammar=Sequence("COLLATE", Ref("CollationReferenceSegment")),
+    # Timestamp time travel accepts an arithmetic timestamp expression.
+    TimestampAsOfGrammar=Sequence(
+        "TIMESTAMP",
+        "AS",
+        "OF",
+        Ref("ExpressionSegment"),
+    ),
 )
 
 databricks_dialect.add(
+    # A default collation may be a bare identifier (CREATE) or a quoted string
+    # (ALTER CATALOG / SCHEMA). RETAIN DROPPED takes FOR on the CREATE
+    # statements and TO on ALTER, with an optional SET.
+    DefaultCollationClauseGrammar=Sequence(
+        "DEFAULT",
+        "COLLATION",
+        OneOf(Ref("SingleIdentifierGrammar"), Ref("QuotedLiteralSegment")),
+    ),
+    RetainDroppedClauseGrammar=Sequence(
+        Ref.keyword("SET", optional=True),
+        "RETAIN",
+        "DROPPED",
+        OneOf("FOR", "TO"),
+        Ref("NumericLiteralSegment"),
+        OneOf("HOUR", "HOURS", "DAY", "DAYS", "WEEK", "WEEKS"),
+    ),
     PredictiveOptimizationGrammar=Sequence(
         OneOf("ENABLE", "DISABLE", "INHERIT"),
         "PREDICTIVE",
@@ -1054,6 +1077,26 @@ class AlterCatalogStatementSegment(BaseSegment):
             Ref("SetTagsGrammar"),
             Ref("UnsetTagsGrammar"),
             Ref("PredictiveOptimizationGrammar"),
+            Ref("DefaultCollationClauseGrammar"),
+            Ref("RetainDroppedClauseGrammar"),
+            Sequence("SET", "MANAGED", "LOCATION", Ref("QuotedLiteralSegment")),
+            Sequence(
+                "OPTIONS",
+                Bracketed(
+                    Delimited(
+                        Sequence(
+                            OneOf(
+                                Ref("ObjectReferenceSegment"),
+                                Ref("QuotedLiteralSegment"),
+                            ),
+                            OneOf(
+                                Ref("LiteralGrammar"),
+                                Ref("FunctionSegment"),
+                            ),
+                        )
+                    )
+                ),
+            ),
         ),
     )
 
@@ -1151,6 +1194,9 @@ class AlterDatabaseStatementSegment(sparksql.AlterDatabaseStatementSegment):
             Ref("SetTagsGrammar"),
             Ref("UnsetTagsGrammar"),
             Ref("PredictiveOptimizationGrammar"),
+            Ref("DefaultCollationClauseGrammar"),
+            Ref("RetainDroppedClauseGrammar"),
+            Sequence("SET", "MANAGED", "LOCATION", Ref("QuotedLiteralSegment")),
         ),
     )
 
@@ -1265,23 +1311,24 @@ class CreateDatabaseStatementSegment(sparksql.CreateDatabaseStatementSegment):
 class CreateTableStatementSegment(sparksql.CreateTableStatementSegment):
     """A `CREATE TABLE` statement, including an inline pipeline flow.
 
-    A streaming table may declare one flow inline instead of an AS query:
+    A streaming or pipeline table may declare one flow inline instead of an
+    AS query:
 
     https://docs.databricks.com/aws/en/ldp/developer/ldp-sql-ref-create-streaming-table
     """
 
     match_grammar = Sequence(
         OneOf(
-            # Inline FLOW is only valid on a streaming table, so this alternative
-            # requires STREAMING and a flow clause. An optional FLOW clause on the
-            # shared table grammar would also accept `CREATE TABLE t FLOW ...`,
-            # which Databricks rejects.
+            # A flow declared inline instead of an AS query, on a streaming
+            # table or a pipeline table:
+            # https://docs.databricks.com/aws/en/ldp/developer/ldp-sql-ref-create-table-flow
             Sequence(
                 "CREATE",
                 Ref("OrRefreshGrammar", optional=True),
                 OneOf(
                     Sequence(Ref.keyword("PRIVATE"), Ref.keyword("STREAMING")),
                     Ref.keyword("STREAMING"),
+                    optional=True,
                 ),
                 Ref("TableDefinitionSegment"),
                 Ref("FlowClauseSegment"),
@@ -1468,7 +1515,7 @@ class CreateMaterializedViewStatementSegment(BaseSegment):
     _view_clauses = AnyNumberOf(
         Ref("PartitionSpecGrammar"),
         Ref("TableClusterByClauseSegment"),
-        Ref("CommentGrammar"),
+        Ref("CommentClauseSegment"),
         Sequence(
             "DEFAULT",
             "COLLATION",
@@ -1813,41 +1860,45 @@ class AlterTableStatementSegment(sparksql.AlterTableStatementSegment):
             Sequence(
                 OneOf("ALTER", "CHANGE"),
                 Ref.keyword("COLUMN", optional=True),
-                Ref("ColumnReferenceSegment"),
-                OneOf(
-                    Ref("CommentGrammar"),
-                    Ref("FirstOrAfterGrammar"),
+                Delimited(
                     Sequence(
-                        OneOf("SET", "DROP"),
-                        "NOT",
-                        "NULL",
+                        Ref("ColumnReferenceSegment"),
+                        OneOf(
+                            Ref("CommentGrammar"),
+                            Ref("FirstOrAfterGrammar"),
+                            Sequence(
+                                OneOf("SET", "DROP"),
+                                "NOT",
+                                "NULL",
+                            ),
+                            Sequence(
+                                "TYPE",
+                                Ref("DatatypeSegment"),
+                            ),
+                            Sequence(
+                                "SET",
+                                Ref("ColumnDefaultGrammar"),
+                            ),
+                            Sequence(
+                                "DROP",
+                                "DEFAULT",
+                            ),
+                            Sequence(
+                                "SYNC",
+                                "IDENTITY",
+                            ),
+                            Sequence(
+                                "SET",
+                                Ref("MaskStatementSegment"),
+                            ),
+                            Sequence(
+                                "DROP",
+                                "MASK",
+                            ),
+                            Ref("SetTagsGrammar"),
+                            Ref("UnsetTagsGrammar"),
+                        ),
                     ),
-                    Sequence(
-                        "TYPE",
-                        Ref("DatatypeSegment"),
-                    ),
-                    Sequence(
-                        "SET",
-                        Ref("ColumnDefaultGrammar"),
-                    ),
-                    Sequence(
-                        "DROP",
-                        "DEFAULT",
-                    ),
-                    Sequence(
-                        "SYNC",
-                        "IDENTITY",
-                    ),
-                    Sequence(
-                        "SET",
-                        Ref("MaskStatementSegment"),
-                    ),
-                    Sequence(
-                        "DROP",
-                        "MASK",
-                    ),
-                    Ref("SetTagsGrammar"),
-                    Ref("UnsetTagsGrammar"),
                 ),
             ),
             Sequence(
@@ -1954,6 +2005,39 @@ class AlterTableStatementSegment(sparksql.AlterTableStatementSegment):
                     optional=True,
                 ),
                 Ref("UnsetTagsGrammar"),
+            ),
+            Ref("DefaultCollationClauseGrammar"),
+            Sequence(
+                "SET",
+                "EXTERNAL",
+                Sequence("DRY", "RUN", optional=True),
+            ),
+            Sequence(
+                "SET",
+                "MANAGED",
+                OneOf(
+                    Sequence("TRUNCATE", "UNIFORM", "HISTORY"),
+                    "MOVE",
+                    "COPY",
+                    optional=True,
+                ),
+            ),
+            Sequence(
+                "UNSET",
+                "MANAGED",
+                Sequence("TRUNCATE", "UNIFORM", "HISTORY", optional=True),
+            ),
+            Sequence(
+                "REPLACE",
+                "PARTITIONED",
+                "BY",
+                "WITH",
+                "CLUSTER",
+                "BY",
+                OneOf(
+                    "AUTO",
+                    Bracketed(Delimited(Ref("ColumnReferenceSegment"))),
+                ),
             ),
             Ref("TableClusterByClauseSegment"),
             Ref("PredictiveOptimizationGrammar"),
@@ -2075,6 +2159,8 @@ class OptimizeTableStatementSegment(BaseSegment):
     match_grammar = Sequence(
         "OPTIMIZE",
         Ref("TableReferenceSegment"),
+        # The FULL mode is a full-file rewrite (DBR 16.0+).
+        Ref.keyword("FULL", optional=True),
         Sequence(
             "WHERE",
             Ref("ExpressionSegment"),
@@ -2087,6 +2173,42 @@ class OptimizeTableStatementSegment(BaseSegment):
             optional=True,
         ),
     )
+
+
+class VacuumStatementSegment(sparksql.VacuumStatementSegment):
+    """A `VACUUM` statement, with the FULL and LITE modes.
+
+    https://docs.databricks.com/aws/en/sql/language-manual/delta-vacuum
+    """
+
+    match_grammar: Matchable = Sequence(
+        "VACUUM",
+        OneOf(
+            Ref("QuotedLiteralSegment"),
+            Ref("FileReferenceSegment"),
+            Ref("TableReferenceSegment"),
+        ),
+        AnySetOf(
+            Sequence(
+                "RETAIN",
+                Ref("NumericLiteralSegment"),
+                Ref("DatetimeUnitSegment"),
+            ),
+            Sequence("DRY", "RUN"),
+            OneOf("FULL", "LITE"),
+        ),
+    )
+
+
+databricks_dialect.replace(
+    # MERGE [WITH SCHEMA EVOLUTION] INTO
+    # https://docs.databricks.com/aws/en/sql/language-manual/delta-merge-into
+    MergeIntoLiteralGrammar=Sequence(
+        "MERGE",
+        Sequence("WITH", "SCHEMA", "EVOLUTION", optional=True),
+        "INTO",
+    ),
+)
 
 
 class MergeInsertClauseSegment(sparksql.MergeInsertClauseSegment):
@@ -2111,6 +2233,344 @@ class MergeInsertClauseSegment(sparksql.MergeInsertClauseSegment):
                     )
                 ),
             ),
+        ),
+    )
+
+
+class AlterConnectionStatementSegment(BaseSegment):
+    """An `ALTER CONNECTION` statement.
+
+    https://docs.databricks.com/aws/en/sql/language-manual/sql-ref-syntax-ddl-alter-connection
+    """
+
+    type = "alter_connection_statement"
+
+    match_grammar = Sequence(
+        "ALTER",
+        "CONNECTION",
+        Ref("SingleIdentifierGrammar"),
+        OneOf(
+            Ref("SetOwnerGrammar"),
+            Sequence("RENAME", "TO", Ref("ObjectReferenceSegment")),
+            Sequence(
+                "OPTIONS",
+                Bracketed(
+                    Delimited(
+                        Sequence(
+                            OneOf(
+                                Ref("ObjectReferenceSegment"),
+                                Ref("QuotedLiteralSegment"),
+                            ),
+                            OneOf(
+                                Ref("LiteralGrammar"),
+                                Ref("FunctionSegment"),
+                            ),
+                        )
+                    )
+                ),
+            ),
+        ),
+    )
+
+
+class AlterExternalLocationStatementSegment(BaseSegment):
+    """An `ALTER EXTERNAL LOCATION` statement.
+
+    https://docs.databricks.com/aws/en/sql/language-manual/sql-ref-syntax-ddl-alter-location
+    """
+
+    type = "alter_external_location_statement"
+
+    match_grammar = Sequence(
+        "ALTER",
+        "EXTERNAL",
+        "LOCATION",
+        Ref("SingleIdentifierGrammar"),
+        OneOf(
+            Sequence("RENAME", "TO", Ref("ObjectReferenceSegment")),
+            Sequence(
+                "SET",
+                "URL",
+                Ref("QuotedLiteralSegment"),
+                Sequence("FORCE", optional=True),
+            ),
+            Sequence(
+                "SET",
+                "STORAGE",
+                "CREDENTIAL",
+                Ref("ObjectReferenceSegment"),
+            ),
+            Ref("SetOwnerGrammar"),
+        ),
+    )
+
+
+class AlterCredentialStatementSegment(BaseSegment):
+    """An `ALTER [STORAGE | SERVICE] CREDENTIAL` statement.
+
+    https://docs.databricks.com/aws/en/sql/language-manual/sql-ref-syntax-ddl-alter-credential
+    """
+
+    type = "alter_credential_statement"
+
+    match_grammar = Sequence(
+        "ALTER",
+        OneOf("STORAGE", "SERVICE", optional=True),
+        "CREDENTIAL",
+        Ref("SingleIdentifierGrammar"),
+        OneOf(
+            Sequence("RENAME", "TO", Ref("ObjectReferenceSegment")),
+            Ref("SetOwnerGrammar"),
+        ),
+    )
+
+
+class AlterGroupStatementSegment(BaseSegment):
+    """An `ALTER GROUP` statement.
+
+    https://docs.databricks.com/aws/en/sql/language-manual/security-alter-group
+    """
+
+    type = "alter_group_statement"
+
+    match_grammar = Sequence(
+        "ALTER",
+        "GROUP",
+        Ref("SingleIdentifierGrammar"),
+        OneOf("ADD", "DROP"),
+        OneOf(
+            Sequence("GROUP", Delimited(Ref("ObjectReferenceSegment"))),
+            Sequence("USER", Delimited(Ref("ObjectReferenceSegment"))),
+        ),
+    )
+
+
+databricks_dialect.add(
+    # The `schedule` of ALTER MATERIALIZED VIEW and ALTER STREAMING TABLE.
+    AlterScheduleGrammar=OneOf(
+        Sequence(
+            "SCHEDULE",
+            Ref.keyword("REFRESH", optional=True),
+            OneOf(
+                Sequence(
+                    "EVERY",
+                    Ref("NumericLiteralSegment"),
+                    OneOf("HOUR", "HOURS", "DAY", "DAYS", "WEEK", "WEEKS"),
+                ),
+                Sequence(
+                    "CRON",
+                    Ref("QuotedLiteralSegment"),
+                    Sequence(
+                        "AT", "TIME", "ZONE", Ref("QuotedLiteralSegment"), optional=True
+                    ),
+                ),
+            ),
+        ),
+        Sequence(
+            "TRIGGER",
+            "ON",
+            "UPDATE",
+            Sequence(
+                "AT",
+                "MOST",
+                "EVERY",
+                Ref("IntervalExpressionSegment"),
+                optional=True,
+            ),
+        ),
+    ),
+    # The `column_clause` of the same two statements.
+    AlterColumnClauseGrammar=Sequence(
+        Ref("ColumnReferenceSegment"),
+        OneOf(
+            Ref("CommentGrammar"),
+            Sequence("SET", Ref("MaskStatementSegment")),
+            Sequence("DROP", "MASK"),
+            Ref("SetTagsGrammar"),
+            Ref("UnsetTagsGrammar"),
+        ),
+    ),
+)
+
+
+class AlterMaterializedViewStatementSegment(BaseSegment):
+    """An `ALTER MATERIALIZED VIEW` statement.
+
+    https://docs.databricks.com/aws/en/sql/language-manual/sql-ref-syntax-ddl-alter-materialized-view
+    """
+
+    type = "alter_materialized_view_statement"
+
+    match_grammar = Sequence(
+        "ALTER",
+        "MATERIALIZED",
+        "VIEW",
+        Ref("TableReferenceSegment"),
+        OneOf(
+            Sequence(OneOf("ADD", "ALTER"), Ref("AlterScheduleGrammar")),
+            Sequence("DROP", "SCHEDULE"),
+            Sequence("ALTER", "COLUMN", Ref("AlterColumnClauseGrammar")),
+            Sequence("SET", Ref("RowFilterClauseGrammar")),
+            Sequence("DROP", "ROW", "FILTER"),
+            Ref("SetTagsGrammar"),
+            Ref("UnsetTagsGrammar"),
+            Ref("SetOwnerGrammar"),
+        ),
+    )
+
+
+class AlterStreamingTableStatementSegment(BaseSegment):
+    """An `ALTER STREAMING TABLE` statement.
+
+    https://docs.databricks.com/aws/en/sql/language-manual/sql-ref-syntax-ddl-alter-streaming-table
+    """
+
+    type = "alter_streaming_table_statement"
+
+    match_grammar = Sequence(
+        "ALTER",
+        "STREAMING",
+        "TABLE",
+        Ref("TableReferenceSegment"),
+        OneOf(
+            Sequence(OneOf("ADD", "ALTER"), Ref("AlterScheduleGrammar")),
+            Sequence("DROP", "SCHEDULE"),
+            Sequence("ALTER", "COLUMN", Ref("AlterColumnClauseGrammar")),
+            Sequence("SET", Ref("RowFilterClauseGrammar")),
+            Sequence("DROP", "ROW", "FILTER"),
+            Ref("SetTagsGrammar"),
+            Ref("UnsetTagsGrammar"),
+            Ref("SetOwnerGrammar"),
+        ),
+    )
+
+
+class AlterRecipientStatementSegment(BaseSegment):
+    """An `ALTER RECIPIENT` statement.
+
+    https://docs.databricks.com/aws/en/sql/language-manual/sql-ref-syntax-ddl-alter-recipient
+    """
+
+    type = "alter_recipient_statement"
+
+    match_grammar = Sequence(
+        "ALTER",
+        "RECIPIENT",
+        Ref("SingleIdentifierGrammar"),
+        OneOf(
+            Sequence("RENAME", "TO", Ref("ObjectReferenceSegment")),
+            Ref("SetOwnerGrammar"),
+            Sequence(
+                "SET",
+                "PROPERTIES",
+                Bracketed(
+                    Delimited(
+                        Sequence(
+                            Ref("ObjectReferenceSegment"),
+                            Ref("EqualsSegment", optional=True),
+                            Ref("QuotedLiteralSegment"),
+                        )
+                    )
+                ),
+            ),
+            Sequence(
+                "UNSET",
+                "PROPERTIES",
+                Ref("BracketedPropertyNameListGrammar"),
+            ),
+        ),
+    )
+
+
+class AlterProviderStatementSegment(BaseSegment):
+    """An `ALTER PROVIDER` statement.
+
+    https://docs.databricks.com/aws/en/sql/language-manual/sql-ref-syntax-ddl-alter-provider
+    """
+
+    type = "alter_provider_statement"
+
+    match_grammar = Sequence(
+        "ALTER",
+        "PROVIDER",
+        Ref("SingleIdentifierGrammar"),
+        OneOf(
+            Sequence("RENAME", "TO", Ref("ObjectReferenceSegment")),
+            Ref("SetOwnerGrammar"),
+        ),
+    )
+
+
+class AlterShareStatementSegment(BaseSegment):
+    """An `ALTER SHARE` statement.
+
+    https://docs.databricks.com/aws/en/sql/language-manual/sql-ref-syntax-ddl-alter-share
+    """
+
+    type = "alter_share_statement"
+
+    # { ALTER | ADD } <object>. TABLE is the only optional keyword.
+    _add_object = Sequence(
+        OneOf("ALTER", "ADD"),
+        OneOf(
+            Sequence(
+                "MATERIALIZED",
+                "VIEW",
+                Ref("ObjectReferenceSegment"),
+                Ref("CommentGrammar", optional=True),
+                Sequence("AS", Ref("ObjectReferenceSegment"), optional=True),
+            ),
+            Sequence(
+                "SCHEMA",
+                Ref("ObjectReferenceSegment"),
+                Ref("CommentGrammar", optional=True),
+            ),
+            Sequence(
+                "VIEW",
+                Ref("ObjectReferenceSegment"),
+                Ref("CommentGrammar", optional=True),
+                Sequence("AS", Ref("ObjectReferenceSegment"), optional=True),
+            ),
+            Sequence(
+                "MODEL",
+                Ref("ObjectReferenceSegment"),
+                Ref("CommentGrammar", optional=True),
+                Sequence("AS", Ref("ObjectReferenceSegment"), optional=True),
+            ),
+            Sequence(
+                Ref.keyword("TABLE", optional=True),
+                Ref("ObjectReferenceSegment"),
+                Ref("CommentGrammar", optional=True),
+                Ref("PartitionSpecGrammar", optional=True),
+                Sequence("AS", Ref("ObjectReferenceSegment"), optional=True),
+                OneOf(
+                    Sequence("WITH", "HISTORY"),
+                    Sequence("WITHOUT", "HISTORY"),
+                    optional=True,
+                ),
+            ),
+        ),
+    )
+
+    match_grammar = Sequence(
+        "ALTER",
+        "SHARE",
+        Ref("SingleIdentifierGrammar"),
+        OneOf(
+            _add_object,
+            Sequence(
+                "REMOVE",
+                OneOf(
+                    Sequence("MATERIALIZED", "VIEW"),
+                    "TABLE",
+                    "SCHEMA",
+                    "VIEW",
+                    "MODEL",
+                ),
+                Ref("ObjectReferenceSegment"),
+            ),
+            Sequence("RENAME", "TO", Ref("ObjectReferenceSegment")),
+            Ref("SetOwnerGrammar"),
         ),
     )
 
@@ -2238,6 +2698,473 @@ class SetRecipientStatementSegment(BaseSegment):
 
     type = "set_recipient_statement"
     match_grammar = Sequence("SET", "RECIPIENT", Ref("ObjectReferenceSegment"))
+
+
+class RestoreTableStatementSegment(sparksql.RestoreTableStatementSegment):
+    """A `RESTORE` statement with optional `TABLE` and `TO`.
+
+    https://docs.databricks.com/aws/en/sql/language-manual/delta-restore
+    """
+
+    match_grammar = Sequence(
+        "RESTORE",
+        Ref.keyword("TABLE", optional=True),
+        OneOf(
+            Ref("QuotedLiteralSegment"),
+            Ref("FileReferenceSegment"),
+            Ref("TableReferenceSegment"),
+        ),
+        Ref.keyword("TO", optional=True),
+        OneOf(
+            Ref("TimestampAsOfGrammar"),
+            Ref("VersionAsOfGrammar"),
+        ),
+    )
+
+
+class FsckRepairTableStatementSegment(BaseSegment):
+    """An `FSCK REPAIR TABLE` statement.
+
+    https://docs.databricks.com/aws/en/sql/language-manual/delta-fsck
+    """
+
+    type = "fsck_repair_table_statement"
+    match_grammar = Sequence(
+        "FSCK",
+        "REPAIR",
+        "TABLE",
+        Ref("TableReferenceSegment"),
+        OneOf(
+            Sequence("METADATA", "ONLY"),
+            Sequence("VERIFY", "ALL", "FILES"),
+            Sequence(
+                "VERIFY",
+                "FILES",
+                "MODIFIED",
+                "BETWEEN",
+                Ref("Expression_B_Grammar"),
+                "AND",
+                Ref("Expression_B_Grammar"),
+            ),
+            optional=True,
+        ),
+        Sequence("DRY", "RUN", optional=True),
+    )
+
+
+class ReorgTableStatementSegment(BaseSegment):
+    """A `REORG TABLE` statement.
+
+    https://docs.databricks.com/aws/en/sql/language-manual/delta-reorg-table
+    """
+
+    type = "reorg_table_statement"
+    match_grammar = Sequence(
+        "REORG",
+        Ref.keyword("TABLE", optional=True),
+        Ref("TableReferenceSegment"),
+        Sequence("WHERE", Ref("ExpressionSegment"), optional=True),
+        "APPLY",
+        Bracketed(
+            OneOf(
+                "PURGE",
+                "CHECKPOINT",
+                Sequence(
+                    "UPGRADE",
+                    "UNIFORM",
+                    Bracketed(
+                        "ICEBERG_COMPAT_VERSION",
+                        Ref("EqualsSegment"),
+                        Ref("NumericLiteralSegment"),
+                    ),
+                ),
+                Sequence(
+                    "SET",
+                    "PARQUET",
+                    Bracketed(
+                        "FORMAT_VERSION",
+                        Ref("EqualsSegment"),
+                        Ref("QuotedLiteralSegment"),
+                    ),
+                ),
+            )
+        ),
+    )
+
+
+class CacheSelectStatementSegment(BaseSegment):
+    """A `CACHE SELECT` statement.
+
+    https://docs.databricks.com/aws/en/sql/language-manual/delta-cache
+    """
+
+    type = "cache_select_statement"
+    match_grammar = Sequence(
+        "CACHE",
+        "SELECT",
+        Delimited(
+            Ref("WildcardExpressionSegment"),
+            Ref("ColumnReferenceSegment"),
+        ),
+        "FROM",
+        Ref("TableReferenceSegment"),
+        Sequence("WHERE", Ref("ExpressionSegment"), optional=True),
+    )
+
+
+class DropBloomFilterIndexStatementSegment(BaseSegment):
+    """A `DROP BLOOMFILTER INDEX` statement.
+
+    https://docs.databricks.com/aws/en/sql/language-manual/delta-drop-bloomfilter-index
+    """
+
+    type = "drop_bloom_filter_index_statement"
+    match_grammar = Sequence(
+        "DROP",
+        "BLOOMFILTER",
+        "INDEX",
+        "ON",
+        Ref.keyword("TABLE", optional=True),
+        Ref("TableReferenceSegment"),
+        Sequence(
+            "FOR",
+            "COLUMNS",
+            Bracketed(Delimited(Ref("ColumnReferenceSegment"))),
+            optional=True,
+        ),
+    )
+
+
+class MsckRepairTableStatementSegment(sparksql.MsckRepairTableStatementSegment):
+    """A `[MSCK] REPAIR TABLE` statement.
+
+    https://docs.databricks.com/aws/en/sql/language-manual/sql-ref-syntax-ddl-repair-table
+    """
+
+    match_grammar = Sequence(
+        Ref.keyword("MSCK", optional=True),
+        "REPAIR",
+        "TABLE",
+        Ref("TableReferenceSegment"),
+        OneOf(
+            Sequence(OneOf("ADD", "DROP", "SYNC"), "PARTITIONS"),
+            Sequence("SYNC", "METADATA"),
+            optional=True,
+        ),
+    )
+
+
+class RefreshStatementSegment(sparksql.RefreshStatementSegment):
+    """A `REFRESH` statement.
+
+    https://docs.databricks.com/aws/en/sql/language-manual/sql-ref-syntax-ddl-refresh-full
+    https://docs.databricks.com/aws/en/sql/language-manual/sql-ref-syntax-ddl-refresh-foreign
+    """
+
+    type = "refresh_statement"
+    match_grammar = Sequence(
+        "REFRESH",
+        OneOf(
+            Sequence(
+                "FOREIGN",
+                OneOf(
+                    Sequence("CATALOG", Ref("CatalogReferenceSegment")),
+                    Sequence(
+                        "SCHEMA",
+                        Ref("DatabaseReferenceSegment"),
+                        Sequence("RESOLVE", "DBFS", "LOCATION", optional=True),
+                    ),
+                    Sequence(
+                        "TABLE",
+                        Ref("TableReferenceSegment"),
+                        Sequence("RESOLVE", "DBFS", "LOCATION", optional=True),
+                    ),
+                ),
+            ),
+            Sequence(
+                OneOf(
+                    Sequence("MATERIALIZED", "VIEW"),
+                    Sequence(Ref.keyword("STREAMING", optional=True), "TABLE"),
+                    optional=True,
+                ),
+                Ref("TableReferenceSegment"),
+                Ref.keyword("FULL", optional=True),
+                Sequence("WHERE", Ref("ExpressionSegment"), optional=True),
+                OneOf("SYNC", "ASYNC", optional=True),
+            ),
+            Sequence("FUNCTION", Ref("FunctionNameSegment")),
+            Ref("QuotedLiteralSegment"),
+        ),
+    )
+
+
+class UndropStatementSegment(BaseSegment):
+    """An `UNDROP` statement.
+
+    https://docs.databricks.com/aws/en/sql/language-manual/sql-ref-syntax-ddl-undrop-table
+    """
+
+    type = "undrop_statement"
+    match_grammar = Sequence(
+        "UNDROP",
+        OneOf(
+            Sequence("MATERIALIZED", "VIEW"),
+            "TABLE",
+        ),
+        OneOf(
+            Sequence("WITH", "ID", Ref("QuotedLiteralSegment")),
+            Ref("TableReferenceSegment"),
+        ),
+    )
+
+
+class SyncStatementSegment(BaseSegment):
+    """A `SYNC` statement.
+
+    https://docs.databricks.com/aws/en/sql/language-manual/sql-ref-syntax-aux-sync
+    """
+
+    type = "sync_statement"
+    match_grammar = Sequence(
+        "SYNC",
+        OneOf(
+            Sequence(
+                "SCHEMA",
+                Ref("DatabaseReferenceSegment"),
+                Sequence("AS", "EXTERNAL", optional=True),
+                "FROM",
+                Ref("DatabaseReferenceSegment"),
+            ),
+            Sequence(
+                "TABLE",
+                Ref("TableReferenceSegment"),
+                Sequence("AS", "EXTERNAL", optional=True),
+                "FROM",
+                Ref("TableReferenceSegment"),
+            ),
+        ),
+        Sequence(
+            "SET",
+            "OWNER",
+            Ref("PrincipalIdentifierSegment"),
+            optional=True,
+        ),
+        Sequence("DRY", "RUN", optional=True),
+    )
+
+
+class AnalyzeStorageMetricsStatementSegment(BaseSegment):
+    """An `ANALYZE TABLE ... COMPUTE STORAGE METRICS` statement.
+
+    https://docs.databricks.com/aws/en/sql/language-manual/sql-ref-syntax-aux-analyze-compute-storage-metrics
+    """
+
+    type = "analyze_storage_metrics_statement"
+    match_grammar = Sequence(
+        "ANALYZE",
+        "TABLE",
+        Ref("TableReferenceSegment"),
+        "COMPUTE",
+        "STORAGE",
+        "METRICS",
+        Sequence(
+            "USING",
+            "INVENTORY",
+            "LOCATION",
+            Ref("QuotedLiteralSegment"),
+            "CONF",
+            Ref("QuotedLiteralSegment"),
+            optional=True,
+        ),
+    )
+
+
+class CopyIntoTableStatementSegment(BaseSegment):
+    """A `COPY INTO` statement.
+
+    https://docs.databricks.com/aws/en/sql/language-manual/delta-copy-into
+    """
+
+    type = "copy_into_table_statement"
+
+    # ( { option_name = option_value } [, ...] )
+    _options = Bracketed(
+        Delimited(
+            Sequence(
+                Ref("SingleIdentifierGrammar"),
+                Ref("EqualsSegment"),
+                Ref("QuotedLiteralSegment"),
+            )
+        )
+    )
+
+    # source [ WITH ( [ CREDENTIAL { credential_name |
+    #                             (temporary_credential_options) } ]
+    #               [ ENCRYPTION (encryption_options) ] ) ]
+    _source_clause = Sequence(
+        OneOf(Ref("QuotedLiteralSegment"), Ref("FileReferenceSegment")),
+        Sequence(
+            "WITH",
+            Bracketed(
+                Sequence(
+                    "CREDENTIAL",
+                    OneOf(Ref("ObjectReferenceSegment"), _options),
+                    optional=True,
+                ),
+                Sequence("ENCRYPTION", _options, optional=True),
+            ),
+            optional=True,
+        ),
+    )
+
+    match_grammar = Sequence(
+        "COPY",
+        "INTO",
+        Ref("TableReferenceSegment"),
+        OneOf(
+            Sequence("BY", "POSITION"),
+            Bracketed(Delimited(Ref("ColumnReferenceSegment"))),
+            optional=True,
+        ),
+        "FROM",
+        OneOf(
+            _source_clause,
+            Bracketed(Ref("SelectStatementSegment")),
+        ),
+        "FILEFORMAT",
+        Ref("EqualsSegment"),
+        Ref("DataSourceFormatSegment"),
+        Sequence(
+            "VALIDATE",
+            OneOf(
+                "ALL",
+                Sequence(Ref("NumericLiteralSegment"), "ROWS"),
+                optional=True,
+            ),
+            optional=True,
+        ),
+        OneOf(
+            Sequence(
+                "FILES",
+                Ref("EqualsSegment"),
+                Bracketed(Delimited(Ref("QuotedLiteralSegment"))),
+            ),
+            Sequence(
+                "PATTERN",
+                Ref("EqualsSegment"),
+                Ref("QuotedLiteralSegment"),
+            ),
+            optional=True,
+        ),
+        Sequence("FORMAT_OPTIONS", _options, optional=True),
+        Sequence("COPY_OPTIONS", _options, optional=True),
+    )
+
+
+class ListStatementSegment(BaseSegment):
+    """A `LIST` statement.
+
+    https://docs.databricks.com/aws/en/sql/language-manual/sql-ref-syntax-aux-list
+    """
+
+    type = "list_statement"
+    match_grammar = Sequence(
+        "LIST",
+        Ref("QuotedLiteralSegment"),
+        Sequence(
+            "WITH",
+            Bracketed(
+                Sequence(
+                    "CREDENTIAL",
+                    Ref("ObjectReferenceSegment"),
+                )
+            ),
+            optional=True,
+        ),
+        Sequence("LIMIT", Ref("NumericLiteralSegment"), optional=True),
+    )
+
+
+class ReplaceOnConditionSegment(BaseSegment):
+    """The condition of a `REPLACE ON` ahead of a parenthesised query.
+
+    Comparisons of column references, joined by `AND` or `OR`. Typed as an
+    expression so the tree matches the general `REPLACE ON` form.
+    """
+
+    type = "expression"
+    match_grammar = Delimited(
+        Sequence(
+            Ref("ColumnReferenceSegment"),
+            Ref("ComparisonOperatorGrammar"),
+            Ref("ColumnReferenceSegment"),
+        ),
+        delimiter=Ref("BooleanBinaryOperatorGrammar"),
+    )
+
+
+class InsertStatementSegment(sparksql.InsertStatementSegment):
+    """An `INSERT` statement.
+
+    Adds `WITH SCHEMA EVOLUTION` and the `REPLACE ON` alternative.
+    https://docs.databricks.com/aws/en/sql/language-manual/sql-ref-syntax-dml-insert-into
+    """
+
+    type = "insert_statement"
+    match_grammar = Sequence(
+        "INSERT",
+        Sequence("WITH", "SCHEMA", "EVOLUTION", optional=True),
+        OneOf("INTO", "OVERWRITE"),
+        Ref.keyword("TABLE", optional=True),
+        Ref("TableReferenceSegment"),
+        OneOf(
+            Sequence(
+                Ref("PartitionSpecGrammar", optional=True),
+                OneOf(
+                    Ref("BracketedColumnReferenceListGrammar"),
+                    Sequence("BY", "NAME"),
+                    optional=True,
+                ),
+                Ref("InsertSourceGrammar"),
+            ),
+            Sequence(
+                "REPLACE",
+                Ref("WhereClauseSegment"),
+                Ref("InsertSourceGrammar"),
+            ),
+            Sequence(
+                "REPLACE",
+                "USING",
+                Ref("BracketedColumnReferenceListGrammar"),
+                Ref("InsertSourceGrammar"),
+            ),
+            # A parenthesised query source. It comes before the general
+            # `REPLACE ON` alternative because an expression greedily reads
+            # `s.a (SELECT ...)` as a function call, so the boolean here is
+            # bound tightly enough to leave the query for this grammar.
+            Sequence(
+                Sequence("AS", Ref("SingleIdentifierGrammar"), optional=True),
+                "REPLACE",
+                "ON",
+                Ref("ReplaceOnConditionSegment"),
+                Bracketed(Ref("SelectableGrammar")),
+                Ref("AliasExpressionSegment", optional=True),
+            ),
+            Sequence(
+                Sequence("AS", Ref("SingleIdentifierGrammar"), optional=True),
+                "REPLACE",
+                "ON",
+                Ref("ExpressionSegment"),
+                OneOf(
+                    Sequence(
+                        Bracketed(Ref("SelectableGrammar")),
+                        Ref("AliasExpressionSegment", optional=True),
+                    ),
+                    Ref("InsertSourceGrammar"),
+                ),
+            ),
+        ),
+    )
 
 
 class ScriptingLabelGrammar(BaseSegment):
@@ -2619,8 +3546,7 @@ class CreateProcedureStatementSegment(BaseSegment):
         Ref("IfNotExistsGrammar", optional=True),
         Ref("ObjectReferenceSegment"),
         Bracketed(
-            Delimited(Ref("ProcedureParameterGrammar")),
-            optional=True,
+            Delimited(Ref("ProcedureParameterGrammar"), optional=True),
         ),
         AnyNumberOf(
             Sequence("LANGUAGE", "SQL"),
@@ -2664,63 +3590,89 @@ class CallStatementSegment(BaseSegment):
 class StatementSegment(sparksql.StatementSegment):
     """Overriding StatementSegment to allow for additional segment parsing."""
 
-    match_grammar = sparksql.StatementSegment.match_grammar.copy(
-        # Databricks has its own, fuller, SQL function statement.
-        remove=[Ref("CreateSqlFunctionStatementSegment")],
-        # Segments defined in Databricks SQL dialect
-        insert=[
-            Ref("CreateGroupStatementSegment"),
-            Ref("DropGroupStatementSegment"),
-            Ref("DenyStatementSegment"),
-            Ref("GrantOnShareStatementSegment"),
-            Ref("RevokeOnShareStatementSegment"),
-            Ref("MsckRepairPrivilegesStatementSegment"),
-            Ref("SetRecipientStatementSegment"),
-            Ref("ScriptingBlockStatementSegment"),
-            Ref("ScriptingDeclareStatementSegment"),
-            Ref("ScriptingIfStatementSegment"),
-            Ref("ScriptingCaseStatementSegment"),
-            Ref("ScriptingWhileStatementSegment"),
-            Ref("ScriptingLoopStatementSegment"),
-            Ref("ScriptingRepeatStatementSegment"),
-            Ref("ScriptingForStatementSegment"),
-            Ref("ScriptingLeaveStatementSegment"),
-            Ref("ScriptingIterateStatementSegment"),
-            Ref("ScriptingResignalStatementSegment"),
-            Ref("ScriptingSignalStatementSegment"),
-            Ref("ScriptingGetDiagnosticsStatementSegment"),
-            Ref("CreateProcedureStatementSegment"),
-            Ref("DropProcedureStatementSegment"),
-            Ref("CallStatementSegment"),
-            # Unity Catalog
-            Ref("AlterCatalogStatementSegment"),
-            Ref("CreateCatalogStatementSegment"),
-            Ref("DropCatalogStatementSegment"),
-            Ref("AlterVolumeStatementSegment"),
-            Ref("CreateVolumeStatementSegment"),
-            Ref("DropVolumeStatementSegment"),
-            Ref("CreateDatabaseStatementSegment"),
-            Ref("SetTimeZoneStatementSegment"),
-            Ref("OptimizeTableStatementSegment"),
-            Ref("CreateDatabricksFunctionStatementSegment"),
-            Ref("CreateTableCloneStatementSegment"),
-            Ref("FunctionParameterListGrammarWithComments"),
-            Ref("DeclareOrReplaceVariableStatementSegment"),
-            Ref("CommentOnStatementSegment"),
-            Ref("TagStatementSegment"),
-            Ref("UnsetTagStatementSegment"),
-            # Notebook grammar
-            Ref("MagicCellStatementSegment"),
-            # Databricks - Delta Live Tables
-            Ref("ApplyChangesIntoStatementSegment"),
-            Ref("CreateFlowStatementSegment"),
-            Ref("CreateMaterializedViewStatementSegment"),
-        ],
-    ).copy(
-        # Ahead of the generic USE, which would read a bare `USE CATALOG` as a
-        # database named `catalog`.
-        insert=[Ref("UseCatalogStatementSegment")],
-        before=Ref("UseStatementSegment"),
+    match_grammar = (
+        sparksql.StatementSegment.match_grammar.copy(
+            # Databricks has its own, fuller, SQL function statement.
+            remove=[Ref("CreateSqlFunctionStatementSegment")],
+            # Segments defined in Databricks SQL dialect
+            insert=[
+                Ref("CreateGroupStatementSegment"),
+                Ref("DropGroupStatementSegment"),
+                Ref("DenyStatementSegment"),
+                Ref("GrantOnShareStatementSegment"),
+                Ref("RevokeOnShareStatementSegment"),
+                Ref("MsckRepairPrivilegesStatementSegment"),
+                Ref("SetRecipientStatementSegment"),
+                Ref("ScriptingBlockStatementSegment"),
+                Ref("ScriptingDeclareStatementSegment"),
+                Ref("ScriptingIfStatementSegment"),
+                Ref("ScriptingCaseStatementSegment"),
+                Ref("ScriptingWhileStatementSegment"),
+                Ref("ScriptingLoopStatementSegment"),
+                Ref("ScriptingRepeatStatementSegment"),
+                Ref("ScriptingForStatementSegment"),
+                Ref("ScriptingLeaveStatementSegment"),
+                Ref("ScriptingIterateStatementSegment"),
+                Ref("ScriptingResignalStatementSegment"),
+                Ref("ScriptingSignalStatementSegment"),
+                Ref("ScriptingGetDiagnosticsStatementSegment"),
+                Ref("CreateProcedureStatementSegment"),
+                Ref("DropProcedureStatementSegment"),
+                Ref("CallStatementSegment"),
+                # Unity Catalog
+                Ref("AlterCatalogStatementSegment"),
+                Ref("CreateCatalogStatementSegment"),
+                Ref("AlterConnectionStatementSegment"),
+                Ref("AlterExternalLocationStatementSegment"),
+                Ref("AlterCredentialStatementSegment"),
+                Ref("AlterGroupStatementSegment"),
+                Ref("AlterStreamingTableStatementSegment"),
+                Ref("AlterRecipientStatementSegment"),
+                Ref("AlterProviderStatementSegment"),
+                Ref("AlterShareStatementSegment"),
+                Ref("DropCatalogStatementSegment"),
+                Ref("AlterVolumeStatementSegment"),
+                Ref("CreateVolumeStatementSegment"),
+                Ref("DropVolumeStatementSegment"),
+                Ref("CreateDatabaseStatementSegment"),
+                Ref("SetTimeZoneStatementSegment"),
+                Ref("OptimizeTableStatementSegment"),
+                Ref("FsckRepairTableStatementSegment"),
+                Ref("ReorgTableStatementSegment"),
+                Ref("CacheSelectStatementSegment"),
+                Ref("DropBloomFilterIndexStatementSegment"),
+                Ref("UndropStatementSegment"),
+                Ref("SyncStatementSegment"),
+                Ref("AnalyzeStorageMetricsStatementSegment"),
+                Ref("CopyIntoTableStatementSegment"),
+                Ref("ListStatementSegment"),
+                Ref("CreateDatabricksFunctionStatementSegment"),
+                Ref("CreateTableCloneStatementSegment"),
+                Ref("FunctionParameterListGrammarWithComments"),
+                Ref("DeclareOrReplaceVariableStatementSegment"),
+                Ref("CommentOnStatementSegment"),
+                Ref("TagStatementSegment"),
+                Ref("UnsetTagStatementSegment"),
+                # Notebook grammar
+                Ref("MagicCellStatementSegment"),
+                # Databricks - Delta Live Tables
+                Ref("ApplyChangesIntoStatementSegment"),
+                Ref("CreateFlowStatementSegment"),
+                Ref("CreateMaterializedViewStatementSegment"),
+            ],
+        )
+        .copy(
+            # Ahead of the generic ALTER VIEW, which also accepts `MATERIALIZED`,
+            # so the clauses both statements share parse as the specialised one.
+            insert=[Ref("AlterMaterializedViewStatementSegment")],
+            before=Ref("AlterViewStatementSegment"),
+        )
+        .copy(
+            # Ahead of the generic USE, which would read a bare `USE CATALOG` as a
+            # database named `catalog`.
+            insert=[Ref("UseCatalogStatementSegment")],
+            before=Ref("UseStatementSegment"),
+        )
     )
 
 
@@ -3253,7 +4205,7 @@ class ParameterizedSegment(BaseSegment):
     match_grammar = OneOf(
         # Colon-based parameters: :param_name
         Sequence(
-            Ref("ColonSegment"),
+            Ref("ColonPrefixSegment"),
             OneOf(
                 Ref("NakedIdentifierSegment"),
                 Ref("BackQuotedIdentifierSegment"),

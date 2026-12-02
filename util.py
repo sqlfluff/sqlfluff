@@ -269,6 +269,7 @@ def release(new_version_num):
     for filename in [
         "plugins/sqlfluff-templater-dbt/pyproject.toml",
         "plugins/sqlfluff-templater-dbt2/pyproject.toml",
+        "plugins/sqlfluff-templater-sqlmesh/pyproject.toml",
     ]:
         click.echo(f"Updating {filename}")
         # NOTE: Toml files are always encoded in UTF-8.

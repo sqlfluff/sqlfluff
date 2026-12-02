@@ -14,10 +14,12 @@ from sqlfluff.core.config import FluffConfig, progress_bar_configuration
 from sqlfluff.core.errors import (
     SQLBaseError,
     SQLFluffSkipFile,
+    SQLFluffUserError,
     SQLLexError,
     SQLLintError,
     SQLParseError,
     SQLTemplaterError,
+    _SQLRuleError,
 )
 from sqlfluff.core.formatter import FormatterInterface
 from sqlfluff.core.helpers.file import get_encoding
@@ -41,6 +43,7 @@ from sqlfluff.core.linter.patch import generate_source_patches, merge_source_pat
 from sqlfluff.core.parser import Lexer, Parser
 from sqlfluff.core.parser.segments.base import BaseSegment, SourceFix
 from sqlfluff.core.rules import BaseRule, RulePack, get_ruleset
+from sqlfluff.core.rules.crawlers import forget_walk_index
 from sqlfluff.core.rules.fix import LintFix
 from sqlfluff.core.rules.noqa import IgnoreMask
 
@@ -71,7 +74,8 @@ class Linter:
         user_rules: Optional[list[type[BaseRule]]] = None,
         exclude_rules: Optional[list[str]] = None,
     ) -> None:
-        if config and (dialect or rules or exclude_rules):
+        has_convenience_kwargs = bool(dialect or rules or exclude_rules)
+        if config and has_convenience_kwargs:
             raise ValueError(  # pragma: no cover
                 "Linter does not support setting both `config` and any of "
                 "`dialect`, `rules` or `exclude_rules`. The latter are "
@@ -98,15 +102,43 @@ class Linter:
         self.formatter = formatter
         # Store references to user rule classes
         self.user_rules = user_rules or []
+        # directory -> (root config, file config shared by its files)
+        self._dir_configs: dict[str, tuple[FluffConfig, FluffConfig]] = {}
+        # The last rule pack built, and the config it was built from.
+        self._rulepack_cache: Optional[tuple[tuple[str, str, str], RulePack]] = None
 
     def get_rulepack(self, config: Optional[FluffConfig] = None) -> RulePack:
         """Get hold of a set of rules."""
+        cfg = config or self.config
+        # A pack depends only on these parts of the config, so the one built
+        # for the last file serves the next unless they differ.
+        key = (
+            repr(cfg.get_section("rules")),
+            repr(cfg.get("rule_allowlist")),
+            repr(cfg.get("rule_denylist")),
+        )
+        if self._rulepack_cache and self._rulepack_cache[0] == key:
+            return self._rulepack_cache[1]
         rs = get_ruleset()
         # Register any user rules
         for rule in self.user_rules:
             rs.register(rule)
-        cfg = config or self.config
-        return rs.get_rulepack(config=cfg)
+        pack = rs.get_rulepack(config=cfg)
+        self._rulepack_cache = (key, pack)
+        return pack
+
+    def _dir_config(self, fname: str, root_config: FluffConfig) -> FluffConfig:
+        """Get the file config shared by the directory of `fname`.
+
+        It is shared, so it must not be changed.
+        """
+        directory = os.path.dirname(os.path.abspath(fname))
+        cached = self._dir_configs.get(directory)
+        if cached is None or cached[0] is not root_config:
+            file_config = root_config.make_child_from_path(fname, require_dialect=False)
+            self._dir_configs[directory] = (root_config, file_config)
+            return file_config
+        return cached[1]
 
     def rule_tuples(self) -> list[RuleTuple]:
         """A simple pass through to access the rule tuples of the rule set."""
@@ -121,32 +153,38 @@ class Linter:
 
     @staticmethod
     def load_raw_file_and_config(
-        fname: str, root_config: FluffConfig
+        fname: str,
+        root_config: FluffConfig,
+        dir_config: Optional[FluffConfig] = None,
     ) -> tuple[str, FluffConfig, str]:
-        """Load a raw file and the associated config."""
+        """Load a raw file and the associated config.
+
+        `dir_config` is the shared config for the file's directory. It is
+        copied if the file has inline config.
+        """
         # The file may supply its dialect via an inline config directive.
         # Dialect validation happens in render_string() after those are processed.
-        file_config = root_config.make_child_from_path(fname, require_dialect=False)
+        file_config = dir_config
+        if file_config is None:
+            file_config = root_config.make_child_from_path(fname, require_dialect=False)
         config_encoding: str = file_config.get("encoding", default="autodetect")
         encoding = get_encoding(fname=fname, config_encoding=config_encoding)
         # Check file size before loading.
         limit = file_config.get("large_file_skip_byte_limit")
 
-        if limit:
+        if limit is not None:
             # make sure the limit becomes an integer
             try:
                 limit = int(limit)
-            except ValueError:
-                raise ValueError(f"""
-                large_file_skip_byte_limit parameter from config
-                cannot be converted to integer,
-                current value {limit}, type {type(limit)}
-                """)
-            except TypeError:
-                raise TypeError(f"""
-                failed to get large_file_skip_byte_limit parameter from config,
-                or it is of invalid type {type(limit)}
-                """)
+            except (ValueError, TypeError, OverflowError):
+                # A value which can't be converted is a problem with the user's
+                # config. Report it as a user error rather than letting a raw
+                # exception escape as a traceback.
+                raise SQLFluffUserError(
+                    "Config value 'large_file_skip_byte_limit' must be an "
+                    f"integer, but was {limit!r}."
+                ) from None
+        if limit:
             # Get the file size
             file_size = os.path.getsize(fname)
             if file_size > limit:
@@ -159,6 +197,11 @@ class Linter:
                 )
         with open(fname, encoding=encoding, errors="backslashreplace") as target_file:
             raw_file = target_file.read()
+        if dir_config is not None:
+            # No inline config, nothing to process. Over-matching costs a copy.
+            if "sqlfluff" not in raw_file:
+                return raw_file, file_config, encoding
+            file_config = file_config.copy()
         # Scan the raw file for config commands.
         file_config.process_raw_file_for_config(raw_file, fname)
         # Return the raw file and config
@@ -347,7 +390,7 @@ class Linter:
         # Filter out any linting errors in templated sections if relevant.
         result: list[SQLBaseError] = []
         for e in linting_errors:
-            if isinstance(e, SQLLintError):
+            if isinstance(e, SQLLintError) and not isinstance(e, _SQLRuleError):
                 assert e.segment.pos_marker
                 if (
                     # Is it in a literal section?
@@ -467,6 +510,26 @@ class Linter:
         formatter: Optional[FormatterInterface] = None,
     ) -> tuple[BaseSegment, list[SQLBaseError], Optional[IgnoreMask], RuleTimingsType]:
         """Lint and optionally fix a tree object."""
+        try:
+            return cls._lint_fix_parsed(
+                tree, config, rule_pack, fix, fname, templated_file, formatter
+            )
+        finally:
+            # Drop the crawlers' walk index on every exit (loop limit, errors
+            # too), so it doesn't hold this tree alive into the next file.
+            forget_walk_index()
+
+    @classmethod
+    def _lint_fix_parsed(
+        cls,
+        tree: BaseSegment,
+        config: FluffConfig,
+        rule_pack: RulePack,
+        fix: bool = False,
+        fname: Optional[str] = None,
+        templated_file: Optional["TemplatedFile"] = None,
+        formatter: Optional[FormatterInterface] = None,
+    ) -> tuple[BaseSegment, list[SQLBaseError], Optional[IgnoreMask], RuleTimingsType]:
         # Keep track of the linting errors on the very first linter pass. The
         # list of issues output by "lint" and "fix" only includes issues present
         # in the initial SQL code, EXCLUDING any issues that may be created by
@@ -506,13 +569,32 @@ class Linter:
         # interact and cause a cascade of fixes requiring multiple passes.
         # These are run the `runaway_limit` number of times (default 10).
         # 2. The post loop is for post-processing rules, not expected to trigger
-        # any downstream rules, e.g. capitalization fixes. They are run on the
-        # first loop and then twice at the end (once to fix, and once again to
-        # check result of fixes), but not in the intervening loops.
+        # any downstream rules, e.g. capitalization fixes.
+        # After the first pass `rules_this_phase` keeps the full rule list, so
+        # the main loops also run the post rules. The post phase then runs them
+        # again (up to twice, once to fix and once to check the result), unless
+        # it is skipped as described below.
         phases = ["main"]
         if fix:
             phases.append("post")
+        post_rules = (
+            [rule for rule in rule_pack.rules if rule.lint_phase == "post"]
+            if fix
+            else []
+        )
+        # Set when the main phase ends stable, no rule returned fixes in its
+        # final loop, and that loop's rule list included every post-phase rule.
+        # Rules are assumed to give the same result on an unchanged tree, so the
+        # post phase would return no fixes. The rule list check always passes
+        # today. It keeps the post phase running if the main loops ever stop
+        # including the post rules.
+        skip_post_phase = False
         for phase in phases:
+            if phase == "post" and skip_post_phase:
+                linter_logger.info(
+                    "Skipping post phase, the final main loop returned no fixes."
+                )
+                continue
             if len(phases) > 1:
                 rules_this_phase = [
                     rule for rule in rule_pack.rules if rule.lint_phase == phase
@@ -530,6 +612,7 @@ class Linter:
                     f"\n\nEntering linter phase {phase}, loop {loop + 1}/{loop_limit}\n"
                 )
                 changed = False
+                fixes_returned = False
 
                 if is_first_linter_pass():
                     # In order to compute initial_linting_errors correctly, need
@@ -576,6 +659,7 @@ class Linter:
                         initial_linting_errors += linting_errors
 
                     if fix and fixes:
+                        fixes_returned = True
                         linter_logger.info(f"Applying Fixes [{crawler.code}]: {fixes}")
                         # Do some sanity checks on the fixes before applying.
                         anchor_info = compute_anchor_edit_info(fixes)
@@ -670,6 +754,9 @@ class Linter:
                     linter_logger.info(
                         f"Fix loop complete for {phase} phase. Stability "
                         f"achieved after {loop}/{loop_limit} loops."
+                    )
+                    skip_post_phase = not fixes_returned and all(
+                        rule in rules_this_phase for rule in post_rules
                     )
                     break
             else:
@@ -893,8 +980,10 @@ class Linter:
         unexpanded_rules = tuple(r.strip() for r in disable_noqa_except.split(","))
         noqa_set = set()
         for r in unexpanded_rules:
-            for x in fnmatch.filter(output_map.keys(), r):
-                noqa_set |= output_map.get(x, set())
+            r_lower = r.lower()
+            for k, v in output_map.items():
+                if fnmatch.fnmatchcase(k.lower(), r_lower):
+                    noqa_set |= v
         # Return a new map with only the excluded rules
         return {k: v.intersection(noqa_set) for k, v in output_map.items()}
 
@@ -993,7 +1082,9 @@ class Linter:
     def render_file(self, fname: str, root_config: FluffConfig) -> RenderedFile:
         """Load and render a file with relevant config."""
         # Load the raw file.
-        raw_file, config, encoding = self.load_raw_file_and_config(fname, root_config)
+        raw_file, config, encoding = self.load_raw_file_and_config(
+            fname, root_config, self._dir_config(fname, root_config)
+        )
         # Render the file
         return self.render_string(raw_file, fname, config, encoding)
 
@@ -1268,7 +1359,7 @@ class Linter:
             # Load the file with the config and yield the result.
             try:
                 raw_file, config, encoding = self.load_raw_file_and_config(
-                    fname, self.config
+                    fname, self.config, self._dir_config(fname, self.config)
                 )
             except SQLFluffSkipFile as s:
                 linter_logger.warning(str(s))

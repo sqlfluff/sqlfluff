@@ -1,4 +1,4 @@
-from typing import TYPE_CHECKING, Any, List, Optional, Tuple, Union
+from typing import TYPE_CHECKING, Any, Dict, List, Optional, Tuple, Union
 from uuid import UUID
 
 if TYPE_CHECKING:
@@ -37,6 +37,9 @@ class RsPositionMarker:
     templated_file: RsTemplatedFile
     working_line_no: int
     working_line_pos: int
+
+    def working_visual_column(self, tab_space_size: int = 4) -> int: ...
+    def working_loc_after(self, raw: str) -> tuple[int, int]: ...
 
 class RsToken:
     raw: str
@@ -196,12 +199,17 @@ class RsHandle:
     children: List["RsHandle"]
     parent: Optional["RsHandle"]
 
+    def class_type(self) -> str: ...
     def is_type(self, seg_type: List[str]) -> bool: ...
     def is_raw(self) -> bool: ...
     def class_types(self) -> List[str]: ...
     def instance_types(self) -> List[str]: ...
     def is_implicit(self) -> Optional[bool]: ...
     def trim_chars(self) -> Optional[List[str]]: ...
+    def trim_start(self) -> Optional[tuple[str, ...]]: ...
+    def casefold(self) -> Optional[str]: ...
+    def block_type(self) -> Optional[str]: ...
+    def block_uuid(self) -> Optional[int]: ...
     def quoted_value(self) -> Optional[tuple[str, str]]: ...
     def escape_replacements(self) -> Optional[List[tuple[str, str]]]: ...
     def descendant_type_set(self) -> List[str]: ...
@@ -266,11 +274,12 @@ def cp01_violations(
     policy: str,
     ignore_words: List[str] = ...,
     ignore_templated: bool = ...,
-) -> List[Tuple[int, str]]:
+) -> List[Tuple[int, str, str]]:
     """Detect CP01 (keyword capitalisation) violations natively over the arena.
 
-    Returns ``(leaf_index, fixed_raw)`` pairs; ``leaf_index`` is 1:1 with the
-    parse tree's ``raw_segments`` order.
+    Returns ``(leaf_index, fixed_raw, concrete_policy)``; ``leaf_index`` is 1:1
+    with the parse tree's ``raw_segments`` order, ``concrete_policy`` is what
+    ``consistent`` resolved to (else the policy itself).
     """
     ...
 
@@ -279,7 +288,7 @@ def cp03_violations(
     policy: str,
     ignore_words: List[str] = ...,
     ignore_templated: bool = ...,
-) -> List[Tuple[int, str]]:
+) -> List[Tuple[int, str, str]]:
     """Detect CP03 (function-name capitalisation) violations natively over the arena.
 
     Same contract as ``cp01_violations``; ``policy`` additionally accepts
@@ -292,9 +301,53 @@ def cp04_violations(
     policy: str,
     ignore_words: List[str] = ...,
     ignore_templated: bool = ...,
-) -> List[Tuple[int, str]]:
+) -> List[Tuple[int, str, str]]:
     """Detect CP04 (boolean/null literal capitalisation) violations natively over the arena.
 
     Same contract as ``cp01_violations``.
+    """
+    ...
+
+def reflow_sequence(
+    tree: RsTree,
+    layout: Dict[str, Dict[str, str]],
+) -> List[Dict[str, Any]]:
+    """Build the reflow sequence natively; one dict per block or point.
+
+    ``layout`` is derived from ``ReflowConfig._config_dict`` by removing
+    ``None`` values and converting all remaining values to strings. Segments
+    are indices into ``raw_segments``; ancestor configs are lists of
+    ``(stack_index, value)`` pairs.
+    """
+    ...
+
+def engine_parse_paths(
+    paths: list[str],
+    config: "FluffConfig",
+    formatter: Any = None,
+    *,
+    stdin_content: Optional[str] = None,
+    stdin_filename: Optional[str] = None,
+    code_only: bool = False,
+    include_meta: bool = False,
+) -> list[dict[str, Any]]:
+    """Rust-driven discover->render->lex->parse for the `parse` command.
+
+    Returns one dict per file: `{fname, segments, templater_violations,
+    lex_errors, parse_errors}`. Violations/errors are pre-filtered against
+    the config's `ignore`/`warnings` settings (inline `noqa` comments are
+    not yet honored), so raw counts can drive the exit code.
+    """
+    ...
+
+def engine_render_string(
+    raw_sql: str,
+    fname: str,
+    config: "FluffConfig",
+    formatter: Any = None,
+) -> dict[str, Any]:
+    """Rust-driven render for the `render` command.
+
+    Returns `{templated_variants, templater_violations}`.
     """
     ...

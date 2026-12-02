@@ -53,10 +53,14 @@ The dialect for `DuckDB <https://duckdb.org/>`_.
 
 duckdb_dialect.sets("reserved_keywords").update(
     [
+        "DESCRIBE",
         "LAMBDA",
         "PIVOT",
         "PIVOT_LONGER",
         "PIVOT_WIDER",
+        "QUALIFY",
+        "SHOW",
+        "SUMMARIZE",
         "UNPIVOT",
     ]
 )
@@ -66,14 +70,25 @@ duckdb_dialect.sets("unreserved_keywords").update(
         "ANTI",
         "APPEND",
         "ASOF",
+        "BLOOM_FILTER_FALSE_POSITIVE_RATIO",
+        "CHUNK_SIZE",
+        "CODEC",
         "COMPRESSION",
         "COMPRESSION_LEVEL",
         "DATABASES",
+        "DATA_PAGE_SIZE_LIMIT",
         "DATEFORMAT",
         "DELIM",
+        "DICTIONARY_SIZE_LIMIT",
+        "EXPORT",
+        "FIELD_IDS",
+        "FILENAME_PATTERN",
+        "FILE_EXTENSION",
         "FILE_SIZE_BYTES",
+        "GEOPARQUET_VERSION",
         "GLOB",
         "INSTALL",
+        "KV_METADATA",
         "MACRO",
         "MAP",
         "NEW_LINE",
@@ -84,22 +99,39 @@ duckdb_dialect.sets("unreserved_keywords").update(
         "PARTITION_BY",
         "PERCENT",
         "PER_THREAD_OUTPUT",
+        "PERSISTENT",
         "POSITIONAL",
+        "PRAGMA",
         "PREFIX",
+        "PRESERVE_ORDER",
         "PROGRAM",
         "RESERVOIR",
+        "RETURN_FILES",
+        "RETURN_STATS",
+        "ROW_GROUPS_PER_FILE",
         "ROW_GROUP_SIZE",
         "ROW_GROUP_SIZE_BYTES",
         "SAMPLE",
+        "SECRET",
         "SEMI",
         "SEP",
+        "SHREDDING",
         "STRUCT",
         "SUFFIX",
         "TIMESTAMPFORMAT",
+        "TIMESTAMP_IS_ADJUSTED_TO_UTC",
+        "USE_TMP_FILE",
         "VARIABLES",
         "VIRTUAL",
+        "WRITE_BLOOM_FILTER",
         "WRITE_PARTITION_COLUMNS",
+        "WRITE_TIMESTAMP_AS_INT96",
     ]
+)
+
+# Postgres/ANSI don't reserve these, but DuckDB does.
+duckdb_dialect.sets("unreserved_keywords").difference_update(
+    ["DESCRIBE", "QUALIFY", "SHOW"]
 )
 
 # Add plural datetime units for interval expressions
@@ -108,6 +140,10 @@ duckdb_dialect.sets("unreserved_keywords").update(
 # MICROSECONDS (both plural). We add the missing MICROSECOND (singular) and
 # all other plural forms (DAYS, HOURS, MINUTES, MONTHS, QUARTERS, SECONDS,
 # WEEKS, YEARS).
+# `OFFSET` is reserved in DuckDB, so it can't name a type. Without this, in
+# `LIMIT 10% OFFSET 2` the `%` reads as a modulo of the typed literal `OFFSET 2`.
+duckdb_dialect.sets("cannot_be_type_keywords").update(["OFFSET"])
+
 duckdb_dialect.sets("datetime_units").update(
     [
         "DAYS",
@@ -205,17 +241,28 @@ duckdb_dialect.add(
         "DATABASES",
         "SCHEMAS",
         "VARIABLES",
-        Ref("SelectableGrammar"),
+        # Before SelectableGrammar, which would also match TABLE tbl.
         Sequence(Ref.keyword("TABLE", optional=True), Ref("TableReferenceSegment")),
+        Ref("SelectableGrammar"),
     ),
 )
 
 duckdb_dialect.replace(
-    FunctionNameIdentifierSegment=RegexParser(
-        r"[A-Z_][A-Z0-9_$]*",
-        CodeSegment,
-        type="function_name_identifier",
-        anti_template=r"^(STRUCT|UNION|ENUM)$",
+    FunctionNameIdentifierSegment=OneOf(
+        RegexParser(
+            r"[A-Za-z_][A-Za-z0-9_$]*",
+            CodeSegment,
+            type="function_name_identifier",
+            anti_template=r"(?i)^(STRUCT|UNION|ENUM)$",
+            casefold=str.lower,
+            ignore_case=False,
+        ),
+        RegexParser(
+            r"[A-Z_][A-Z0-9_$]*",
+            CodeSegment,
+            type="function_name_identifier",
+            anti_template=r"^(STRUCT|UNION|ENUM)$",
+        ),
     ),
     DivideSegment=OneOf(
         StringParser("//", BinaryOperatorSegment),
@@ -241,6 +288,10 @@ duckdb_dialect.replace(
         insert=[
             Ref("SimplifiedPivotExpressionSegment"),
             Ref("SimplifiedUnpivotExpressionSegment"),
+            # DuckDB can use these wherever a query can go, e.g. as a subquery.
+            Ref("DescribeStatementSegment"),
+            Ref("ShowStatementSegment"),
+            Ref("SummarizeStatementSegment"),
         ],
     ),
     NonStandardJoinTypeKeywordsGrammar=OneOf(
@@ -327,6 +378,9 @@ duckdb_dialect.replace(
         insert=[
             Ref("EqualsSegment_a"),
             Ref("GlobOperatorSegment"),
+            # `^@` is an alias of starts_with:
+            # https://duckdb.org/docs/stable/sql/functions/text#starts_withstring-search_string
+            Ref("StartsWithOperatorSegment"),
         ]
     ),
     LikeGrammar=postgres_dialect.get_grammar("LikeGrammar").copy(
@@ -378,6 +432,9 @@ duckdb_dialect.insert_lexer_matchers(
 
 duckdb_dialect.patch_lexer_matchers(
     [
+        # So `#` is an operator only when no column index follows it. `##` always
+        # is.
+        RegexLexer("hash", r"##|#(?![0-9])", CodeSegment),
         # In DuckDB, a double single/double quote resolves as a single/double quote in
         # the string.
         RegexLexer(
@@ -434,6 +491,51 @@ class UsingSampleClauseSegment(BaseSegment):
         "USING",
         "SAMPLE",
         Ref("SampleExpressionGrammar"),
+    )
+
+
+class LimitClauseSegment(ansi.LimitClauseSegment):
+    """A `LIMIT` clause like in `SELECT`.
+
+    Overrides the ANSI one because the limit can be a percentage of the rows,
+    as in `LIMIT 10%` or `LIMIT 10 PERCENT`.
+
+    https://duckdb.org/docs/stable/sql/query_syntax/limit
+    """
+
+    match_grammar: Matchable = Sequence(
+        "LIMIT",
+        Indent,
+        OptionallyBracketed(
+            OneOf(
+                # Allow a number by itself OR
+                Ref("NumericLiteralSegment"),
+                # An arbitrary expression
+                Ref("ExpressionSegment"),
+                "ALL",
+            )
+        ),
+        # A `%` after the value makes it a percentage, as DuckDB reads it: `LIMIT
+        # 2 * 5%` is 10% of the rows, while `LIMIT 10 % 3` is 1 row. `PERCENT`
+        # isn't in the docs, but DuckDB takes it as well, as in `USING SAMPLE`.
+        OneOf(Ref("ModuloSegment"), "PERCENT", optional=True),
+        OneOf(
+            Sequence(
+                "OFFSET",
+                OneOf(
+                    # Allow a number by itself OR
+                    Ref("NumericLiteralSegment"),
+                    # An arbitrary expression
+                    Ref("ExpressionSegment"),
+                ),
+            ),
+            Sequence(
+                Ref("CommaSegment"),
+                Ref("NumericLiteralSegment"),
+            ),
+            optional=True,
+        ),
+        Dedent,
     )
 
 
@@ -582,6 +684,7 @@ class InsertStatementSegment(ansi.InsertStatementSegment):
         "INSERT",
         OneOf(Ref("OrReplaceGrammar"), Ref("OrIgnoreGrammar"), optional=True),
         "INTO",
+        Indent,
         Ref("TableReferenceSegment"),
         Ref("AsAliasExpressionSegment", optional=True),
         OneOf(
@@ -590,6 +693,7 @@ class InsertStatementSegment(ansi.InsertStatementSegment):
             Sequence("BY", "NAME"),
             optional=True,
         ),
+        Dedent,
         OneOf(
             Sequence("DEFAULT", "VALUES"),
             Ref("SelectableGrammar"),
@@ -610,15 +714,76 @@ class InsertStatementSegment(ansi.InsertStatementSegment):
         ),
         Sequence(
             "RETURNING",
-            OneOf(
-                Ref("StarSegment"),
-                Delimited(
+            Delimited(
+                OneOf(
+                    Ref("StarSegment"),
                     Sequence(
                         Ref("ExpressionSegment"),
                         Ref("AsAliasExpressionSegment", optional=True),
                     ),
                 ),
             ),
+            optional=True,
+        ),
+    )
+
+
+class MergeStatementSegment(postgres.MergeStatementSegment):
+    """A `MERGE` statement.
+
+    Overriding Postgres to allow `USING (col, ...)` in place of the `ON`
+    condition, when the source and target share the column names.
+    https://duckdb.org/docs/stable/sql/statements/merge_into
+    """
+
+    match_grammar = postgres.MergeStatementSegment.match_grammar.copy(
+        insert=[
+            OneOf(
+                Ref("JoinOnConditionSegment"),
+                Ref("JoinUsingConditionGrammar"),
+            ),
+        ],
+        before=Ref("JoinOnConditionSegment"),
+        remove=[Ref("JoinOnConditionSegment")],
+    )
+
+
+class MergeUpdateClauseSegment(ansi.MergeUpdateClauseSegment):
+    """`UPDATE` clause within the `MERGE` statement.
+
+    Overriding ANSI to make the `SET` list optional. A bare `UPDATE` updates
+    every column from the source row.
+    https://duckdb.org/docs/stable/sql/statements/merge_into
+    """
+
+    match_grammar: Matchable = Sequence(
+        "UPDATE",
+        Indent,
+        Ref("SetClauseListSegment", optional=True),
+        Dedent,
+    )
+
+
+class MergeInsertClauseSegment(ansi.MergeInsertClauseSegment):
+    """`INSERT` clause within the `MERGE` statement.
+
+    Overriding ANSI to allow `INSERT BY NAME`, which matches the source
+    columns to the target columns by name. It takes no column list or
+    `VALUES` clause.
+    https://duckdb.org/docs/stable/sql/statements/merge_into
+    """
+
+    match_grammar: Matchable = Sequence(
+        "INSERT",
+        OneOf(
+            Sequence("BY", "NAME"),
+            Sequence(
+                Indent,
+                Ref("BracketedColumnReferenceListGrammar"),
+                Dedent,
+                Ref("ValuesClauseSegment", optional=True),
+            ),
+            Ref("ValuesClauseSegment"),
             optional=True,
         ),
     )
@@ -899,33 +1064,6 @@ class ListComprehensionExpressionSegment(BaseSegment):
     )
 
 
-class SelectStatementSegment(ansi.SelectStatementSegment):
-    """A duckdb `SELECT` statement including optional Qualify.
-
-    https://duckdb.org/docs/sql/query_syntax/qualify
-    """
-
-    type = "select_statement"
-
-    match_grammar = ansi.SelectStatementSegment.match_grammar.copy(
-        insert=[Ref("QualifyClauseSegment", optional=True)],
-        before=Ref("OrderByClauseSegment", optional=True),
-        replace_terminators=True,
-        terminators=[
-            Ref("SetOperatorSegment"),
-            Ref("WithNoSchemaBindingClauseSegment"),
-            Ref("WithDataClauseSegment"),
-            Sequence("ON", "CONFLICT"),
-            "RETURNING",
-            Ref("WithCheckOptionSegment"),
-            Ref("MetaCommandQueryBufferSegment"),
-        ],
-    ).copy(
-        # `USING SAMPLE` is query-level, so it trails the whole statement.
-        insert=[Ref("UsingSampleClauseSegment", optional=True)],
-    )
-
-
 class UnorderedSelectStatementSegment(ansi.UnorderedSelectStatementSegment):
     """A `SELECT` statement without any ORDER clauses or later.
 
@@ -946,6 +1084,7 @@ class UnorderedSelectStatementSegment(ansi.UnorderedSelectStatementSegment):
                 # From-First Syntax:
                 # https://duckdb.org/docs/sql/query_syntax/from
                 Ref("FromClauseSegment"),
+                Ref("UsingSampleClauseSegment", optional=True),
                 Ref("SelectClauseSegment", optional=True),
             ),
         ),
@@ -961,9 +1100,91 @@ class UnorderedSelectStatementSegment(ansi.UnorderedSelectStatementSegment):
             Ref("SetOperatorSegment"),
             Ref("OrderByClauseSegment"),
             Ref("LimitClauseSegment"),
+            Ref("OffsetClauseSegment"),
+            Ref("FetchClauseSegment"),
             Sequence("ON", "CONFLICT"),
             "RETURNING",
         ],
+        parse_mode=ParseMode.GREEDY_ONCE_STARTED,
+    )
+
+
+class SelectStatementSegment(ansi.SelectStatementSegment):
+    """A duckdb `SELECT` statement including optional Qualify.
+
+    https://duckdb.org/docs/sql/query_syntax/qualify
+    """
+
+    type = "select_statement"
+
+    # Inherit from DuckDB's UnorderedSelectStatementSegment so FROM-first
+    # queries also support ORDER BY, OFFSET, FETCH, LIMIT, and USING SAMPLE.
+    match_grammar = UnorderedSelectStatementSegment.match_grammar.copy(
+        insert=[
+            Ref("OrderByClauseSegment", optional=True),
+            Ref("OffsetClauseSegment", optional=True),
+            Ref("FetchClauseSegment", optional=True),
+            Ref("LimitClauseSegment", optional=True),
+        ],
+        before=Ref("UsingSampleClauseSegment", optional=True),
+        replace_terminators=True,
+        terminators=[
+            Ref("SetOperatorSegment"),
+            Ref("WithNoSchemaBindingClauseSegment"),
+            Ref("WithDataClauseSegment"),
+            Sequence("ON", "CONFLICT"),
+            "RETURNING",
+            Ref("WithCheckOptionSegment"),
+            Ref("MetaCommandQueryBufferSegment"),
+        ],
+    )
+
+
+class SelectClauseSegment(postgres.SelectClauseSegment):
+    """A group of elements in a select target statement.
+
+    Extends Postgres terminators so FROM-first queries (`FROM t SELECT a ...`)
+    can terminate the SELECT clause at GROUP BY, HAVING, WINDOW, QUALIFY,
+    OFFSET, FETCH, or USING SAMPLE without an intervening FROM.
+    """
+
+    match_grammar = postgres.SelectClauseSegment.match_grammar.copy(
+        terminators=[
+            Sequence("GROUP", "BY"),
+            "HAVING",
+            "WINDOW",
+            "QUALIFY",
+            "OFFSET",
+            "FETCH",
+            Sequence("USING", "SAMPLE"),
+        ],
+    )
+
+
+class CTEDefinitionSegment(postgres.CTEDefinitionSegment):
+    """A CTE Definition from a WITH statement.
+
+    Adds the `USING KEY` clause of recursive CTEs, whose key list can include
+    aggregates over the payload columns:
+    https://duckdb.org/docs/stable/sql/query_syntax/with#recursive-ctes-with-using-key
+    """
+
+    _using_key = Sequence(
+        "USING",
+        "KEY",
+        Bracketed(
+            Delimited(
+                OneOf(
+                    Ref("FunctionSegment"),
+                    Ref("ColumnReferenceSegment"),
+                ),
+            ),
+        ),
+    )
+
+    match_grammar = postgres.CTEDefinitionSegment.match_grammar.copy(
+        insert=[Sequence(_using_key, optional=True)],
+        before=Ref.keyword("AS"),
     )
 
 
@@ -1085,6 +1306,11 @@ class InstallStatementSegment(BaseSegment):
             OneOf(Ref("SingleIdentifierGrammar"), Ref("QuotedLiteralSegment")),
             optional=True,
         ),
+        Sequence(
+            "VERSION",
+            OneOf(Ref("SingleIdentifierGrammar"), Ref("QuotedLiteralSegment")),
+            optional=True,
+        ),
     )
 
 
@@ -1101,6 +1327,53 @@ class LoadStatementSegment(postgres.LoadStatementSegment):
     )
 
 
+class AttachStatementSegment(BaseSegment):
+    """An `ATTACH` statement.
+
+    `OR REPLACE` and `IF NOT EXISTS` are each optional and can be combined, in
+    that order. Option values can be arbitrary expressions.
+
+    https://duckdb.org/docs/stable/sql/statements/attach.html
+    """
+
+    type = "attach_statement"
+    match_grammar = Sequence(
+        "ATTACH",
+        Ref("OrReplaceGrammar", optional=True),
+        Ref("IfNotExistsGrammar", optional=True),
+        Ref.keyword("DATABASE", optional=True),
+        # The path can be any expression that evaluates to a string, e.g.
+        # getenv('DATABASE_PATH') or a concatenation.
+        Ref("ExpressionSegment"),
+        Sequence("AS", Ref("SingleIdentifierGrammar"), optional=True),
+        Bracketed(
+            Delimited(
+                Sequence(
+                    Ref("ParameterNameSegment"),
+                    # A bare option name (e.g. READ_ONLY) means true.
+                    Ref("ExpressionSegment", optional=True),
+                ),
+            ),
+            optional=True,
+        ),
+    )
+
+
+class DetachStatementSegment(BaseSegment):
+    """A `DETACH` statement.
+
+    https://duckdb.org/docs/stable/sql/statements/attach.html
+    """
+
+    type = "detach_statement"
+    match_grammar = Sequence(
+        "DETACH",
+        Ref.keyword("DATABASE", optional=True),
+        Ref("IfExistsGrammar", optional=True),
+        Ref("SingleIdentifierGrammar"),
+    )
+
+
 class CheckpointStatementSegment(BaseSegment):
     """A `CHECKPOINT` statement.
 
@@ -1112,6 +1385,42 @@ class CheckpointStatementSegment(BaseSegment):
         Ref.keyword("FORCE", optional=True),
         "CHECKPOINT",
         Ref("SingleIdentifierGrammar", optional=True),
+    )
+
+
+class PragmaReferenceSegment(ansi.ObjectReferenceSegment):
+    """A Pragma object."""
+
+    type = "pragma_reference"
+
+
+class PragmaStatementSegment(BaseSegment):
+    """A `PRAGMA` statement.
+
+    https://duckdb.org/docs/stable/configuration/pragmas
+    """
+
+    type = "pragma_statement"
+    match_grammar = Sequence(
+        "PRAGMA",
+        Ref("PragmaReferenceSegment"),
+        Bracketed(
+            Delimited(
+                OneOf(
+                    # Named arguments, e.g. `stemmer = 'porter'` for
+                    # `create_fts_index`.
+                    Sequence(
+                        Ref("ParameterNameSegment"),
+                        Ref("EqualsSegment"),
+                        Ref("ExpressionSegment"),
+                    ),
+                    Ref("ExpressionSegment"),
+                ),
+                optional=True,
+            ),
+            optional=True,
+        ),
+        Sequence(Ref("EqualsSegment"), Ref("ExpressionSegment"), optional=True),
     )
 
 
@@ -1143,6 +1452,24 @@ class ShowStatementSegment(postgres.ShowStatementSegment):
     )
 
 
+class SummarizeStatementSegment(BaseSegment):
+    """A `SUMMARIZE` statement.
+
+    Computes aggregates over every column of a table or query.
+    https://duckdb.org/docs/stable/guides/meta/summarize
+    """
+
+    type = "summarize_statement"
+    match_grammar = Sequence(
+        "SUMMARIZE",
+        OneOf(
+            # Before SelectableGrammar, which would also match TABLE tbl.
+            Sequence(Ref.keyword("TABLE", optional=True), Ref("TableReferenceSegment")),
+            Ref("SelectableGrammar"),
+        ),
+    )
+
+
 class StatementSegment(postgres.StatementSegment):
     """An element in the targets of a select statement."""
 
@@ -1150,8 +1477,15 @@ class StatementSegment(postgres.StatementSegment):
         insert=[
             Ref("SimplifiedPivotExpressionSegment"),
             Ref("SimplifiedUnpivotExpressionSegment"),
+            Ref("SummarizeStatementSegment"),
             Ref("InstallStatementSegment"),
-            Ref("CheckpointStatementSegment"),
+            Ref("PragmaStatementSegment"),
+            Ref("ExportStatementSegment"),
+            Ref("ImportStatementSegment"),
+            Ref("CreateSecretStatementSegment"),
+            Ref("DropSecretStatementSegment"),
+            Ref("AttachStatementSegment"),
+            Ref("DetachStatementSegment"),
         ]
     )
 
@@ -1307,6 +1641,50 @@ class SimplifiedUnpivotExpressionSegment(BaseSegment):
     )
 
 
+class CreateSecretStatementSegment(BaseSegment):
+    """A `CREATE SECRET` statement.
+
+    https://duckdb.org/docs/stable/sql/statements/create_secret
+    """
+
+    type = "create_secret_statement"
+    match_grammar = Sequence(
+        "CREATE",
+        Ref("OrReplaceGrammar", optional=True),
+        OneOf("PERSISTENT", "TEMPORARY", optional=True),
+        "SECRET",
+        Ref("IfNotExistsGrammar", optional=True),
+        Ref("SingleIdentifierGrammar", optional=True),
+        Sequence("IN", Ref("SingleIdentifierGrammar"), optional=True),
+        Bracketed(
+            Delimited(
+                Sequence(
+                    Ref("ParameterNameSegment"),
+                    OneOf(Ref("MapLiteralSegment"), Ref("ExpressionSegment")),
+                ),
+                allow_trailing=True,
+            ),
+        ),
+    )
+
+
+class DropSecretStatementSegment(BaseSegment):
+    """A `DROP SECRET` statement.
+
+    https://duckdb.org/docs/stable/sql/statements/create_secret
+    """
+
+    type = "drop_secret_statement"
+    match_grammar = Sequence(
+        "DROP",
+        OneOf("PERSISTENT", "TEMPORARY", optional=True),
+        "SECRET",
+        Ref("IfExistsGrammar", optional=True),
+        Ref("SingleIdentifierGrammar"),
+        Sequence("FROM", Ref("SingleIdentifierGrammar"), optional=True),
+    )
+
+
 class CreateViewStatementSegment(postgres.CreateViewStatementSegment):
     """An `Create VIEW` statement.
 
@@ -1442,6 +1820,13 @@ class CopyStatementSegment(postgres.CopyStatementSegment):
                         Ref("QuotedLiteralSegment"),
                     ),
                     Sequence(
+                        OneOf("FILENAME_PATTERN", "FILE_EXTENSION"),
+                        OneOf(
+                            Ref("QuotedLiteralSegment"),
+                            Ref("SingleIdentifierGrammar"),
+                        ),
+                    ),
+                    Sequence(
                         "FORCE_QUOTE",
                         OneOf(
                             Bracketed(Delimited(Ref("ColumnReferenceSegment"))),
@@ -1454,6 +1839,15 @@ class CopyStatementSegment(postgres.CopyStatementSegment):
                     ),
                     Sequence("OVERWRITE", Ref("BooleanLiteralGrammar", optional=True)),
                     Sequence("APPEND", Ref("BooleanLiteralGrammar", optional=True)),
+                    Sequence(
+                        OneOf(
+                            "USE_TMP_FILE",
+                            "PRESERVE_ORDER",
+                            "RETURN_FILES",
+                            "RETURN_STATS",
+                        ),
+                        Ref("BooleanLiteralGrammar", optional=True),
+                    ),
                     Sequence(
                         "PER_THREAD_OUTPUT",
                         OneOf(
@@ -1481,7 +1875,8 @@ class CopyStatementSegment(postgres.CopyStatementSegment):
                         Ref("BooleanLiteralGrammar", optional=True),
                     ),
                     Sequence(
-                        "COMPRESSION",
+                        # DuckDB also accepts CODEC as another name for COMPRESSION.
+                        OneOf("COMPRESSION", "CODEC"),
                         OneOf(
                             Ref("QuotedLiteralSegment"),
                             Ref("SingleIdentifierGrammar"),
@@ -1495,7 +1890,48 @@ class CopyStatementSegment(postgres.CopyStatementSegment):
                         ),
                     ),
                     Sequence("ROW_GROUP_SIZE", Ref("NumericLiteralSegment")),
-                    Sequence("PARQUET_VERSION", Ref("QuotedLiteralSegment")),
+                    Sequence(
+                        OneOf("PARQUET_VERSION", "GEOPARQUET_VERSION"),
+                        OneOf(
+                            Ref("QuotedLiteralSegment"),
+                            Ref("SingleIdentifierGrammar"),
+                        ),
+                    ),
+                    Sequence(
+                        OneOf(
+                            "ROW_GROUPS_PER_FILE",
+                            "CHUNK_SIZE",
+                            "DATA_PAGE_SIZE_LIMIT",
+                            "DICTIONARY_SIZE_LIMIT",
+                            "BLOOM_FILTER_FALSE_POSITIVE_RATIO",
+                        ),
+                        Ref("NumericLiteralSegment"),
+                    ),
+                    Sequence(
+                        OneOf("WRITE_BLOOM_FILTER", "WRITE_TIMESTAMP_AS_INT96"),
+                        Ref("BooleanLiteralGrammar"),
+                    ),
+                    Sequence(
+                        "TIMESTAMP_IS_ADJUSTED_TO_UTC",
+                        OneOf(
+                            Ref("BooleanLiteralGrammar"),
+                            Ref("QuotedLiteralSegment"),
+                            Ref("SingleIdentifierGrammar"),
+                        ),
+                    ),
+                    Sequence(
+                        "FIELD_IDS",
+                        OneOf(
+                            Ref("ObjectLiteralSegment"),
+                            Ref("QuotedLiteralSegment"),
+                            Ref("SingleIdentifierGrammar"),
+                        ),
+                    ),
+                    Sequence(
+                        OneOf("KV_METADATA", "SHREDDING"),
+                        Ref("ObjectLiteralSegment"),
+                    ),
+                    Sequence("ARRAY", Ref("BooleanLiteralGrammar", optional=True)),
                 )
             )
         ),
@@ -1522,8 +1958,46 @@ class CopyStatementSegment(postgres.CopyStatementSegment):
                 Ref("QuotedLiteralSegment"),
                 _copy_from_option,
             ),
+            # COPY FROM DATABASE
+            # https://duckdb.org/docs/stable/sql/statements/copy#copy-from-database--to
+            Sequence(
+                "FROM",
+                "DATABASE",
+                Ref("DatabaseReferenceSegment"),
+                "TO",
+                Ref("DatabaseReferenceSegment"),
+                Bracketed(OneOf("SCHEMA", "DATA"), optional=True),
+            ),
         ),
     )
+
+
+class ExportStatementSegment(BaseSegment):
+    """An `EXPORT DATABASE` statement.
+
+    It takes the same options as `COPY ... TO`, and exports the current database
+    unless one is named before `TO`.
+    https://duckdb.org/docs/stable/sql/statements/export
+    """
+
+    type = "export_statement"
+    match_grammar = Sequence(
+        "EXPORT",
+        "DATABASE",
+        Sequence(Ref("DatabaseReferenceSegment"), "TO", optional=True),
+        Ref("QuotedLiteralSegment"),
+        CopyStatementSegment._copy_to_option,
+    )
+
+
+class ImportStatementSegment(BaseSegment):
+    """An `IMPORT DATABASE` statement.
+
+    https://duckdb.org/docs/stable/sql/statements/export
+    """
+
+    type = "import_statement"
+    match_grammar = Sequence("IMPORT", "DATABASE", Ref("QuotedLiteralSegment"))
 
 
 class SetStatementSegment(postgres.SetStatementSegment):
@@ -1585,6 +2059,7 @@ class ValuesClauseSegment(postgres.ValuesClauseSegment):
 
     match_grammar = Sequence(
         "VALUES",
+        Indent,
         Delimited(
             Bracketed(
                 Delimited(
@@ -1598,6 +2073,7 @@ class ValuesClauseSegment(postgres.ValuesClauseSegment):
             ),
             allow_trailing=True,
         ),
+        Dedent,
         Ref("AliasExpressionSegment", optional=True),
         Ref("OrderByClauseSegment", optional=True),
         Ref("LimitClauseSegment", optional=True),
