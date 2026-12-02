@@ -116,8 +116,35 @@ impl ReflowBlockConfig {
             self.keyword_line_position
                 .clone_from(&c.keyword_line_position);
         }
-        if let Some(v) = &c.keyword_line_position_exclusions {
+        if let Some(v) = c
+            .keyword_line_position_exclusions
+            .as_ref()
+            .filter(|v| !v.is_empty())
+        {
             self.keyword_line_position_exclusions.clone_from(v);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn empty_exclusions_preserve_existing_values() {
+        let mut block = ReflowBlockConfig::default();
+        block.incorporate(&ReflowTypeConfig {
+            keyword_line_position_exclusions: Some(vec!["from_clause".to_string()]),
+            ..Default::default()
+        });
+        block.incorporate(&ReflowTypeConfig {
+            keyword_line_position_exclusions: Some(Vec::new()),
+            ..Default::default()
+        });
+
+        assert_eq!(
+            block.keyword_line_position_exclusions,
+            vec!["from_clause"]
+        );
     }
 }
