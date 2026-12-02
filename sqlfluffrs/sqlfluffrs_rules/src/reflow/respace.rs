@@ -3,6 +3,7 @@ use std::sync::Arc;
 
 use sqlfluffrs_parser::{Arena, NodeId};
 
+use super::config::ReflowConfig;
 use super::elements::{ReflowBlock, ReflowElement, ReflowPoint};
 use super::sequence::ReflowSequence;
 
@@ -39,7 +40,7 @@ pub(crate) struct RespaceResult {
 }
 
 /// Python's `repr()` of a str.
-fn py_repr(s: &str) -> String {
+pub(super) fn py_repr(s: &str) -> String {
     let quote = if s.contains('\'') && !s.contains('"') {
         '"'
     } else {
@@ -96,7 +97,7 @@ fn is_word_char(c: char) -> bool {
     c.is_alphanumeric() || c == '_'
 }
 
-fn is_literal(arena: &Arena, seg: NodeId) -> bool {
+pub(super) fn is_literal(arena: &Arena, seg: NodeId) -> bool {
     arena.pos_marker(seg).is_none_or(|pm| pm.is_literal())
 }
 
@@ -747,12 +748,12 @@ fn respace_point(
 /// `ReflowSequence.respace()`. `None` = a case this doesn't cover.
 pub(crate) fn respace(
     arena: &Arena,
+    config: &ReflowConfig,
     seq: &ReflowSequence,
-    indent_unit: &str,
-    tab_space_size: usize,
 ) -> Option<Vec<RespaceResult>> {
     // The tab size, when indenting (and so aligning) with tabs.
-    let tab = (indent_unit == "tab" && tab_space_size > 0).then_some(tab_space_size);
+    let tab =
+        (config.indent_unit == "tab" && config.tab_space_size > 0).then_some(config.tab_space_size);
     let mut results = Vec::new();
     let mut alignment_cache = AlignmentCache::default();
     let block = |i: usize| match seq.elements.get(i) {

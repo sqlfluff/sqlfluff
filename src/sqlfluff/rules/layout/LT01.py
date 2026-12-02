@@ -85,8 +85,6 @@ class Rule_LT01(BaseRule):
         found = sqlfluffrs.reflow_respace(
             rs_tree,
             reflow_config.get_rust_config(),
-            str(reflow_config.indent_unit),
-            int(reflow_config.tab_space_size),
         )
         if found is None:
             return None

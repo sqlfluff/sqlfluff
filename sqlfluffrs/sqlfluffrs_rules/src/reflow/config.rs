@@ -1,4 +1,11 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
+
+fn split_exclusions(s: &str) -> Vec<String> {
+    s.split(',')
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .collect()
+}
 
 /// `[sqlfluff:layout:type:<type>]` for one segment type.
 #[derive(Default, Clone)]
@@ -8,14 +15,40 @@ pub(crate) struct ReflowTypeConfig {
     pub spacing_within: Option<String>,
     pub line_position: Option<String>,
     pub keyword_line_position: Option<String>,
-    pub keyword_line_position_exclusions: Option<String>,
+    pub keyword_line_position_exclusions: Option<Vec<String>>,
 }
 
+/// Rust representation of Python's `ReflowConfig`.
 pub(crate) struct ReflowConfig {
     pub(crate) types: HashMap<String, ReflowTypeConfig>,
+    pub(crate) tab_space_size: usize,
+    pub(crate) indent_unit: String,
+    #[allow(dead_code)]
+    pub(crate) implicit_indents: String,
+    #[allow(dead_code)]
+    pub(crate) ignore_comment_lines: bool,
+    #[allow(dead_code)]
+    pub(crate) skip_indentation_in: HashSet<String>,
+    #[allow(dead_code)]
+    pub(crate) skip_implicit_indents_in: HashSet<String>,
+}
+
+impl Default for ReflowConfig {
+    fn default() -> Self {
+        Self {
+            types: HashMap::new(),
+            tab_space_size: 4,
+            indent_unit: "space".into(),
+            implicit_indents: "forbid".into(),
+            ignore_comment_lines: false,
+            skip_indentation_in: HashSet::new(),
+            skip_implicit_indents_in: HashSet::new(),
+        }
+    }
 }
 
 impl ReflowConfig {
+    #[cfg_attr(not(test), allow(dead_code))]
     pub(crate) fn from_layout(layout: HashMap<String, HashMap<String, String>>) -> Self {
         let types = layout
             .into_iter()
@@ -27,12 +60,16 @@ impl ReflowConfig {
                     spacing_within: take("spacing_within"),
                     line_position: take("line_position"),
                     keyword_line_position: take("keyword_line_position"),
-                    keyword_line_position_exclusions: take("keyword_line_position_exclusions"),
+                    keyword_line_position_exclusions: take("keyword_line_position_exclusions")
+                        .map(|v| split_exclusions(&v)),
                 };
                 (seg_type, tc)
             })
             .collect();
-        ReflowConfig { types }
+        ReflowConfig {
+            types,
+            ..Default::default()
+        }
     }
 }
 
@@ -80,11 +117,7 @@ impl ReflowBlockConfig {
                 .clone_from(&c.keyword_line_position);
         }
         if let Some(v) = &c.keyword_line_position_exclusions {
-            self.keyword_line_position_exclusions = v
-                .split(',')
-                .map(|s| s.trim().to_string())
-                .filter(|s| !s.is_empty())
-                .collect();
+            self.keyword_line_position_exclusions.clone_from(v);
         }
     }
 }

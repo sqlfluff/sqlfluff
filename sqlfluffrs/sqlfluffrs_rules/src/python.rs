@@ -5,38 +5,83 @@
 //! results the Python side anchors fixes from.
 
 use std::collections::{HashMap, HashSet};
-use std::sync::Arc;
 
 use pyo3::prelude::*;
-use pyo3::types::PyDict;
+use pyo3::types::{PyDict, PyList};
 use sqlfluffrs_parser::PyTree;
 
-/// Reusable Rust representation of Python's expanded layout configuration.
+/// Reusable Rust representation of Python's reflow configuration.
 #[pyclass(name = "RsReflowConfig", module = "sqlfluffrs", frozen)]
 pub struct PyReflowConfig {
-    config: Arc<crate::reflow::ReflowConfig>,
+    config: crate::reflow::ReflowConfig,
+}
+
+fn extract_str(value: &Bound<'_, PyAny>) -> PyResult<Option<String>> {
+    if value.is_none() {
+        return Ok(None);
+    }
+    let s = value.str()?.to_string();
+    Ok((!s.is_empty()).then_some(s))
+}
+
+fn extract_exclusions(value: &Bound<'_, PyAny>) -> PyResult<Option<Vec<String>>> {
+    if value.is_none() {
+        return Ok(None);
+    }
+    if let Ok(list) = value.cast::<PyList>() {
+        return list
+            .iter()
+            .map(|item| Ok(item.str()?.to_string()))
+            .collect::<PyResult<Vec<_>>>()
+            .map(Some);
+    }
+    let s = value.str()?.to_string();
+    Ok((!s.is_empty()).then(|| {
+        s.split(',')
+            .map(|part| part.trim().to_string())
+            .filter(|part| !part.is_empty())
+            .collect()
+    }))
 }
 
 #[pymethods]
 impl PyReflowConfig {
     #[new]
     fn new(reflow_config: &Bound<'_, PyAny>) -> PyResult<Self> {
-        let layout = reflow_config.call_method0("get_layout_config")?;
+        let layout = reflow_config.getattr("_config_dict")?;
         let layout = layout.cast::<PyDict>()?;
-        let mut types = HashMap::new();
+        let mut types = HashMap::with_capacity(layout.len());
         for (segment_type, values) in layout {
             let segment_type: String = segment_type.extract()?;
             let values = values.cast::<PyDict>()?;
-            let mut converted = HashMap::new();
+            let mut tc = crate::reflow::ReflowTypeConfig::default();
             for (key, value) in values {
-                if !value.is_none() {
-                    converted.insert(key.extract::<String>()?, value.str()?.to_string());
+                match key.extract::<&str>()? {
+                    "spacing_before" => tc.spacing_before = extract_str(&value)?,
+                    "spacing_after" => tc.spacing_after = extract_str(&value)?,
+                    "spacing_within" => tc.spacing_within = extract_str(&value)?,
+                    "line_position" => tc.line_position = extract_str(&value)?,
+                    "keyword_line_position" => tc.keyword_line_position = extract_str(&value)?,
+                    "keyword_line_position_exclusions" => {
+                        tc.keyword_line_position_exclusions = extract_exclusions(&value)?;
+                    }
+                    _ => {}
                 }
             }
-            types.insert(segment_type, converted);
+            types.insert(segment_type, tc);
         }
         Ok(Self {
-            config: Arc::new(crate::reflow::ReflowConfig::from_layout(types)),
+            config: crate::reflow::ReflowConfig {
+                types,
+                tab_space_size: reflow_config.getattr("tab_space_size")?.extract()?,
+                indent_unit: reflow_config.getattr("indent_unit")?.extract()?,
+                implicit_indents: reflow_config.getattr("implicit_indents")?.extract()?,
+                ignore_comment_lines: reflow_config.getattr("ignore_comment_lines")?.extract()?,
+                skip_indentation_in: reflow_config.getattr("skip_indentation_in")?.extract()?,
+                skip_implicit_indents_in: reflow_config
+                    .getattr("skip_implicit_indents_in")?
+                    .extract()?,
+            },
         })
     }
 }
@@ -107,7 +152,7 @@ fn reflow_sequence<'py>(
     use crate::reflow::{build, PositionType, ReflowElement};
 
     tree.with_arena(|arena| {
-        let seq = build(arena, config.config.as_ref());
+        let seq = build(arena, &config.config);
         let leaf_idx: HashMap<_, _> = seq
             .depth_map
             .iter()
@@ -184,12 +229,10 @@ fn reflow_sequence<'py>(
 fn reflow_respace(
     tree: &PyTree,
     config: &PyReflowConfig,
-    indent_unit: String,
-    tab_space_size: usize,
 ) -> Option<Vec<(usize, String, &'static str, usize, String)>> {
     tree.with_arena(|arena| {
-        let seq = crate::reflow::build(arena, config.config.as_ref());
-        let results = crate::reflow::respace(arena, &seq, &indent_unit, tab_space_size)?;
+        let seq = crate::reflow::build(arena, &config.config);
+        let results = crate::reflow::respace(arena, &config.config, &seq)?;
         if results.is_empty() {
             return Some(Vec::new());
         }
