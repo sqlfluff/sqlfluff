@@ -189,6 +189,13 @@ redshift_dialect.sets("datetime_units").update(
 )
 
 redshift_dialect.replace(
+    SchemaElementGrammar=postgres_dialect.get_grammar("SchemaElementGrammar").copy(
+        remove=[
+            Ref("CreateIndexStatementSegment"),
+            Ref("CreateSequenceStatementSegment"),
+            Ref("CreateTriggerStatementSegment"),
+        ],
+    ),
     LateralColumnAliasExpressionGrammar=Sequence(
         Ref("ExpressionSegment"),
         Ref("AliasExpressionSegment"),
@@ -1765,7 +1772,6 @@ class CreateSchemaStatementSegment(BaseSegment):
     """A `CREATE SCHEMA` statement.
 
     https://docs.aws.amazon.com/redshift/latest/dg/r_CREATE_SCHEMA.html
-    TODO: support optional SCHEMA_ELEMENT (should mostly be provided by ansi)
     """
 
     type = "create_schema_statement"
@@ -1788,6 +1794,7 @@ class CreateSchemaStatementSegment(BaseSegment):
             ),
         ),
         Ref("QuotaGrammar", optional=True),
+        AnyNumberOf(Ref("SchemaElementGrammar")),
     )
 
 

@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: 5884da012d93c06f3600f3449b67610e88369ece73a415609623e7b8d6781281
+_hash: b2ae3fbac8a8adba3bac79805a504629bfa4a99563532313b4abef80347e7e55
 file:
 - statement:
     create_schema_statement:
@@ -209,4 +209,66 @@ file:
         naked_identifier: dwuser
     - keyword: QUOTA
     - keyword: UNLIMITED
+- statement_terminator: ;
+- statement:
+    create_schema_statement:
+    - keyword: CREATE
+    - keyword: SCHEMA
+    - keyword: IF
+    - keyword: NOT
+    - keyword: EXISTS
+    - schema_reference:
+        naked_identifier: staging
+    - keyword: AUTHORIZATION
+    - role_reference:
+        naked_identifier: dwuser
+    - keyword: QUOTA
+    - numeric_literal: '10'
+    - keyword: GB
+    - create_table_statement:
+      - keyword: CREATE
+      - keyword: TABLE
+      - table_reference:
+          naked_identifier: test
+      - bracketed:
+          start_bracket: (
+          column_reference:
+            naked_identifier: id
+          data_type:
+            keyword: INT
+          end_bracket: )
+    - create_view_statement:
+      - keyword: CREATE
+      - keyword: VIEW
+      - table_reference:
+          naked_identifier: test_view
+      - keyword: AS
+      - select_statement:
+          select_clause:
+            keyword: SELECT
+            select_clause_element:
+              column_reference:
+                naked_identifier: id
+          from_clause:
+            keyword: FROM
+            from_expression:
+              from_expression_element:
+                table_expression:
+                  table_reference:
+                    naked_identifier: test
+    - grant_statement:
+      - keyword: GRANT
+      - access_permissions:
+          access_permission:
+            keyword: SELECT
+      - keyword: 'ON'
+      - access_object:
+          access_schema_object:
+            keyword: TABLE
+          object_reference:
+            naked_identifier: test
+      - keyword: TO
+      - access_target:
+          role_reference:
+            naked_identifier: reader
 - statement_terminator: ;

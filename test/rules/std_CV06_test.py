@@ -8,6 +8,50 @@ import pytest
 from sqlfluff.core import FluffConfig, Linter
 
 
+@pytest.mark.parametrize(
+    "dialect,next_statement",
+    [
+        ("duckdb", "CREATE TABLE test (id INT)"),
+        ("materialize", "CREATE TABLE test (id INT)"),
+        ("postgres", "GRANT analyst TO reporting"),
+        ("redshift", "GRANT ROLE analyst TO reporting"),
+        ("redshift", "GRANT SELECT FOR TABLES IN SCHEMA public TO reader"),
+    ],
+)
+def test__rules__CV06_after_standalone_schema(
+    dialect: str, next_statement: str
+) -> None:
+    """Add a separator when the following statement cannot be a schema element."""
+    sql = f"CREATE SCHEMA staging\n{next_statement};\n"
+    expected = f"CREATE SCHEMA staging;\n{next_statement};\n"
+    linter = Linter(dialect=dialect, rules=["CV06"])
+    assert not linter.parse_string(sql).violations
+    assert linter.lint_string(sql, fix=True).fix_string()[0] == expected
+    assert not linter.lint_string(expected).get_violations()
+
+
+@pytest.mark.parametrize("dialect", ["postgres", "redshift"])
+@pytest.mark.parametrize(
+    "ending,fixed_ending",
+    [
+        (";\n", ";\n"),
+        (";\nSELECT 1;\n", ";\nSELECT 1;\n"),
+        ("\nSELECT 1;\n", ";\nSELECT 1;\n"),
+    ],
+)
+def test__rules__CV06_atomic_schema_elements(
+    dialect: str, ending: str, fixed_ending: str
+) -> None:
+    """Terminate the whole schema definition before the next top-level statement."""
+    schema = "CREATE SCHEMA staging\nCREATE TABLE test (id INT)"
+    linter = Linter(dialect=dialect, rules=["CV06"])
+    sql = schema + ending
+    fixed, _ = linter.lint_string(sql, fix=True).fix_string()
+    assert fixed == schema + fixed_ending
+    assert not linter.lint_string(fixed).get_violations()
+    assert linter.lint_string(fixed, fix=True).fix_string() == (fixed, False)
+
+
 @pytest.mark.parametrize("command", [":r script.sql", ":setvar variable value"])
 @pytest.mark.parametrize("require_final_semicolon", [False, True])
 @pytest.mark.parametrize(

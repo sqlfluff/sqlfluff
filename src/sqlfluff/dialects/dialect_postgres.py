@@ -444,6 +444,19 @@ postgres_dialect.sets("date_part_function_name").clear()
 postgres_dialect.sets("value_table_functions").update(["UNNEST", "GENERATE_SERIES"])
 
 postgres_dialect.add(
+    SchemaElementGrammar=OneOf(
+        Ref("CreateTableStatementSegment"),
+        Ref("CreateViewStatementSegment", terminators=["CREATE", "GRANT"]),
+        Ref("CreateIndexStatementSegment"),
+        Ref("CreateSequenceStatementSegment"),
+        Ref("CreateTriggerStatementSegment"),
+        # Only object grants (GRANT ... ON ... TO ...) are schema elements.
+        # A grant that reaches TO first belongs to a separate statement.
+        Ref(
+            "GrantStatementSegment",
+            exclude=Sequence("GRANT", Anything(terminators=["ON", "TO"]), "TO"),
+        ),
+    ),
     JsonOperatorSegment=TypedParser(
         "json_operator", SymbolSegment, type="binary_operator"
     ),
@@ -2791,18 +2804,25 @@ class CreateSchemaStatementSegment(ansi.CreateSchemaStatementSegment):
     https://github.com/postgres/postgres/blob/4380c2509d51febad34e1fac0cfaeb98aaa716c5/src/backend/parser/gram.y#L1493
     """
 
+    _name_and_authorization = OneOf(
+        Sequence(
+            # The schema name defaults to the role if omitted.
+            Ref("SchemaReferenceSegment", optional=True),
+            "AUTHORIZATION",
+            Ref("RoleReferenceSegment"),
+        ),
+        Ref("SchemaReferenceSegment"),
+    )
     match_grammar: Matchable = Sequence(
         "CREATE",
         "SCHEMA",
-        Ref("IfNotExistsGrammar", optional=True),
         OneOf(
+            # PostgreSQL permits schema elements only without IF NOT EXISTS.
+            Sequence(Ref("IfNotExistsGrammar"), _name_and_authorization),
             Sequence(
-                # schema name defaults to role if not provided
-                Ref("SchemaReferenceSegment", optional=True),
-                "AUTHORIZATION",
-                Ref("RoleReferenceSegment"),
+                _name_and_authorization,
+                AnyNumberOf(Ref("SchemaElementGrammar")),
             ),
-            Ref("SchemaReferenceSegment"),
         ),
     )
 
