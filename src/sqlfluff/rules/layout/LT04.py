@@ -110,11 +110,12 @@ class Rule_LT04(Rule_LT03):
             ),
             None,
         )
-        if body is None or body.source_fixes or "," not in body.raw:
+        # Rust markers carry Rust slices; map against the original rendered variant.
+        template = context.templated_file
+        if template is None or body is None or body.source_fixes or "," not in body.raw:
             return []
 
         assert body.pos_marker
-        template = body.pos_marker.templated_file
         # Rules see one rendered variant at a time. Even a literal span that
         # occurs just once here may be inside a string in another branch.
         if any(part.slice_type.startswith("block_") for part in template.raw_sliced):
@@ -167,7 +168,7 @@ class Rule_LT04(Rule_LT03):
         results = []
         for comma in body_tokens.get_children("comma"):
             result = self._procedure_comma_fix(
-                context, body, body_tokens, comma, len(delimiter)
+                context, template, body, body_tokens, comma, len(delimiter)
             )
             if result:
                 results.append(result)
@@ -176,6 +177,7 @@ class Rule_LT04(Rule_LT03):
     @staticmethod
     def _procedure_comma_fix(
         context: RuleContext,
+        template: TemplatedFile,
         body: BaseSegment,
         body_tokens: BaseSegment,
         comma: BaseSegment,
@@ -200,7 +202,6 @@ class Rule_LT04(Rule_LT03):
             offset + first.pos_marker.templated_slice.stop,
             offset + last.pos_marker.templated_slice.start,
         )
-        template = body.pos_marker.templated_file
         source = template.templated_slice_to_source_slice(window)
         # A separator can move within literal SQL, even when an adjacent
         # argument is templated. Never move it across a template boundary.
