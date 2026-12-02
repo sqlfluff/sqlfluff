@@ -5,6 +5,121 @@ import pytest
 from sqlfluff.core import FluffConfig, Linter
 
 
+@pytest.mark.parametrize("rules", ["LT02", "LT07", "LT02,LT07"])
+@pytest.mark.parametrize(
+    "body,closer",
+    [
+        ('    SELECT 1\n    {{ "" }}', ")"),
+        ('    SELECT {{ "1" }}', '{{ ")" }}'),
+        ("    SELECT 1", "{{ '),' }}\nd AS (SELECT 2)"),
+    ],
+)
+def test_cte_template_closing_bracket(rules, body, closer):
+    """LT07 separates a source tag and the following literal or templated closer."""
+    sql = f"WITH c AS (\n{body}{closer}\n\nSELECT * FROM c;\n"
+    linter = Linter(
+        config=FluffConfig(
+            overrides={"dialect": "ansi", "templater": "jinja", "rules": rules}
+        )
+    )
+    assert [v.rule_code() for v in linter.lint_string(sql).get_violations()] == (
+        ["LT07"] if "LT07" in rules else []
+    )
+    expected = f"WITH c AS (\n{body}\n{closer}\n\nSELECT * FROM c;\n"
+    fixed, _ = linter.lint_string(sql, fix=True).fix_string()
+    assert fixed == (expected if "LT07" in rules else sql)
+    assert not linter.parse_string(fixed).violations
+    assert not linter.lint_string(fixed).get_violations()
+    assert linter.lint_string(fixed, fix=True).fix_string() == (fixed, False)
+
+
+def test_cte_repeated_templated_closer():
+    """Keep ordinary fixes when each iteration renders a CTE closing bracket."""
+    sql = (
+        "WITH {% for name in ['a', 'b'] %}{{ name }} AS (\n"
+        "    SELECT 1{{ ')' }}{% if not loop.last %},\n"
+        "{% endif %}{% endfor %}\n\nSELECT * FROM b;\n"
+    )
+    linter = Linter(dialect="ansi", rules=["LT02", "LT07"])
+    fixed, _ = linter.lint_string(sql, fix=True).fix_string()
+    assert fixed == sql.replace("1{{", "1\n{{")
+    assert not linter.lint_string(fixed).get_violations()
+    assert linter.lint_string(fixed, fix=True).fix_string() == (fixed, False)
+
+
+def test_cte_closer_reused_as_quoted_value():
+    """A bracket shared by two CTEs can be quoted string data in the second."""
+    sql = (
+        "WITH {% for name in ['a','b'] %}{{ name }} AS (\n"
+        "    SELECT {% if loop.first %}1{% else %}'{% endif %}{{ ')' }}"
+        "{% if not loop.first %}'\n    ){% endif %}{% if not loop.last %},\n"
+        "{% endif %}{% endfor %}\n\nSELECT * FROM b;\n"
+    )
+    linter = Linter(dialect="ansi", rules=["LT02", "LT07"])
+    assert not linter.parse_string(sql).violations
+    assert not linter.lint_string(sql).get_violations()
+    assert linter.lint_string(sql, fix=True).fix_string() == (sql, False)
+
+
+def test_cte_closer_repeated_across_statements():
+    """A single source edit can safely move both statements' closing brackets."""
+    sql = (
+        "{% for name in ['a', 'b'] %}WITH {{ name }} AS (\n"
+        "    SELECT 1{{ ')' }}\nSELECT * FROM {{ name }};\n{% endfor %}"
+    )
+    linter = Linter(dialect="ansi", rules=["LT07"])
+    fixed, _ = linter.lint_string(sql, fix=True).fix_string()
+    assert fixed == sql.replace("1{{", "1\n{{")
+    assert not linter.lint_string(fixed).get_violations()
+    assert linter.lint_string(fixed, fix=True).fix_string() == (fixed, False)
+
+
+def test_cte_literal_closer_reused_inside_string():
+    """A loop can render the same literal as a CTE bracket and as SQL string data."""
+    sql = (
+        "WITH c AS (\n"
+        """    SELECT {% for p in ["1", " SELECT 'begin"] %}{{ p }}"""
+        "\n    {{ '' }}){% endfor %}';\n"
+    )
+    linter = Linter(dialect="ansi", rules=["LT07"])
+    assert not linter.parse_string(sql).violations
+    assert not linter.lint_string(sql).get_violations()
+    assert linter.lint_string(sql, fix=True).fix_string() == (sql, False)
+
+
+@pytest.mark.parametrize("ignore_templated_areas", [True, False])
+@pytest.mark.parametrize(
+    "body",
+    [
+        'SELECT {{ "1)" }}\n\nSELECT * FROM c;',
+        (
+            """SELECT {% for p in [")", "end'"] %}"""
+            """{{ "'x'" if loop.first else " SELECT 'begin" }}{{ p }}{% endfor %};"""
+        ),
+    ],
+    ids=["bracket-inside-expression", "expression-reused-inside-string"],
+)
+def test_cte_bracket_without_unique_source_boundary(body, ignore_templated_areas):
+    """Moving the tag would change generated SQL beyond the closing bracket."""
+    sql = f"WITH c AS (\n    {body}\n"
+    linter = Linter(
+        config=FluffConfig(
+            overrides={
+                "dialect": "ansi",
+                "rules": "LT07",
+                "ignore_templated_areas": ignore_templated_areas,
+            }
+        )
+    )
+    assert not linter.parse_string(sql).violations
+    violations = linter.lint_string(sql).get_violations()
+    assert [v.rule_code() for v in violations] == (
+        [] if ignore_templated_areas else ["LT07"]
+    )
+    assert all(not v.fixes for v in violations)
+    assert linter.lint_string(sql, fix=True).fix_string() == (sql, False)
+
+
 @pytest.mark.parametrize("rules", ["LT07", "LT02,LT07"])
 @pytest.mark.parametrize("whitespace", ["\n", "\n    "])
 @pytest.mark.parametrize(

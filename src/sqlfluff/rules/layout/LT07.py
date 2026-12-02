@@ -2,11 +2,11 @@
 
 from typing import cast
 
-from sqlfluff.core.parser import NewlineSegment, RawSegment
+from sqlfluff.core.parser import BaseSegment, NewlineSegment, PositionMarker, RawSegment
 from sqlfluff.core.parser.segments import TemplateSegment
 from sqlfluff.core.rules import BaseRule, LintFix, LintResult, RuleContext
 from sqlfluff.core.rules.crawlers import SegmentSeekerCrawler
-from sqlfluff.utils.functional import FunctionalContext, sp
+from sqlfluff.utils.functional import Segments, sp
 
 
 class Rule_LT07(BaseRule):
@@ -43,21 +43,64 @@ class Rule_LT07(BaseRule):
     groups = ("all", "core", "layout")
     crawl_behaviour = SegmentSeekerCrawler({"with_compound_statement"})
     is_fix_compatible = True
+    targets_templated = True
+    template_safe_fixes = True
 
-    def _eval(self, context: RuleContext) -> list[LintResult]:
-        """WITH clause closing bracket should be aligned with WITH keyword.
+    def _safe_bracket_positions(
+        self, marker: PositionMarker, root: BaseSegment
+    ) -> set[int]:
+        """Find where a source insertion can safely move all its rendered closers."""
+        source_start = marker.source_slice.start
+        occurrences = [
+            part
+            for part in marker.templated_file.sliced_file
+            if part.source_slice.start <= source_start < part.source_slice.stop
+        ]
+        positions = {
+            part.templated_slice.start
+            + (
+                source_start - part.source_slice.start
+                if part.slice_type == "literal"
+                else 0
+            )
+            for part in occurrences
+        }
+        if len(positions) > 1:
+            # A loop can render one source location as a bracket on one
+            # iteration and SQL string data on another, even across statements.
+            cte_positions = {
+                bracket.pos_marker.templated_slice.start
+                for statement in root.recursive_crawl("with_compound_statement")
+                for bracket in self._multiline_cte_end_brackets(statement)
+                if bracket.pos_marker
+                and bracket.pos_marker.source_slice == marker.source_slice
+            }
+            if not positions <= cte_positions:
+                return set()
+        return (
+            positions
+            if all(
+                part.templated_slice.start < part.templated_slice.stop
+                and (
+                    part.slice_type == "literal"
+                    or (
+                        part.slice_type == "templated"
+                        and part.source_slice == marker.source_slice
+                    )
+                )
+                for part in occurrences
+            )
+            else set()
+        )
 
-        Look for a with clause and evaluate the position of closing brackets.
-        """
-        # We only trigger on start_bracket (open parenthesis)
-        assert context.segment.is_type("with_compound_statement")
-
+    def _multiline_cte_end_brackets(self, statement: BaseSegment) -> set[RawSegment]:
+        """Find the query closing brackets belonging to this WITH statement."""
         # Find the end brackets for the CTE *query* (i.e. ignore optional
         # list of CTE columns).
         cte_end_brackets: set[RawSegment] = set()
         for cte in (
-            FunctionalContext(context)
-            .segment.children(sp.is_type("common_table_expression"))
+            Segments(statement)
+            .children(sp.is_type("common_table_expression"))
             .iterate_segments()
         ):
             cte_bracketed = cte.children().last(sp.is_type("bracketed"))
@@ -98,6 +141,11 @@ class Rule_LT07(BaseRule):
                 # Otherwise add to the ones to check.
                 cte_end_brackets.add(cast(RawSegment, cte_end_bracket[0]))
 
+        return cte_end_brackets
+
+    def _eval(self, context: RuleContext) -> list[LintResult]:
+        """WITH clause closing bracket should be aligned with WITH keyword."""
+        cte_end_brackets = self._multiline_cte_end_brackets(context.segment)
         results = []
         raw_segments = context.segment.raw_segments
         for seg in cte_end_brackets:
@@ -133,20 +181,33 @@ class Rule_LT07(BaseRule):
                     contains_non_whitespace = True
                     break
 
-            if contains_non_whitespace:
-                # We have to move it to a newline
-                results.append(
-                    LintResult(
-                        anchor=seg,
-                        fixes=[
-                            LintFix.create_before(
-                                seg,
-                                [
-                                    NewlineSegment(),
-                                ],
-                            )
-                        ],
+            if not (contains_non_whitespace or seen_template):
+                continue
+
+            assert seg.pos_marker
+            marker = seg.pos_marker
+            is_literal = marker.is_literal()
+            if not is_literal or not contains_non_whitespace:
+                # One source tag may generate many CTEs. Check it once per tree.
+                key = (marker.source_slice.start, marker.source_slice.stop)
+                if key not in context.memory:
+                    context.memory[key] = self._safe_bracket_positions(
+                        marker, context.parent_stack[0]
                     )
-                )
+                if marker.templated_slice.start not in context.memory[key]:
+                    if not is_literal and not context.config.get(
+                        "ignore_templated_areas"
+                    ):
+                        results.append(LintResult(anchor=seg, memory=context.memory))
+                    continue
+
+            result = LintResult(
+                anchor=seg,
+                fixes=[LintFix.create_before(seg, [NewlineSegment()])],
+                memory=context.memory,
+            )
+            if is_literal:
+                self.discard_unsafe_fixes(result, context.templated_file)
+            results.append(result)
 
         return results
