@@ -3059,18 +3059,23 @@ class FromUnpivotExpressionSegment(BaseSegment):
                 Bracketed(
                     Delimited(
                         Sequence(
-                            Delimited(Ref("SingleIdentifierGrammar")),
+                            OneOf(
+                                Delimited(Ref("SingleIdentifierGrammar")),
+                                # A column in brackets, as in `IN ((b))`.
+                                Bracketed(Ref("SingleIdentifierGrammar")),
+                            ),
                             Ref("UnpivotAliasExpressionSegment", optional=True),
                         ),
                     ),
                 ),
             ),
-            # multi column unpivot
+            # multi column unpivot. A set may have a single column, as in
+            # `UNPIVOT((a) FOR y IN ((b) AS 'x'))`, and a column set of one column
+            # may be written without brackets.
             Bracketed(
                 Bracketed(
                     Delimited(
                         Ref("SingleIdentifierGrammar"),
-                        min_delimiters=1,
                     ),
                 ),
                 "FOR",
@@ -3079,11 +3084,13 @@ class FromUnpivotExpressionSegment(BaseSegment):
                 Bracketed(
                     Delimited(
                         Sequence(
-                            Bracketed(
-                                Delimited(
-                                    Ref("SingleIdentifierGrammar"),
-                                    min_delimiters=1,
+                            OneOf(
+                                Bracketed(
+                                    Delimited(
+                                        Ref("SingleIdentifierGrammar"),
+                                    ),
                                 ),
+                                Ref("SingleIdentifierGrammar"),
                             ),
                             Ref("UnpivotAliasExpressionSegment", optional=True),
                         ),

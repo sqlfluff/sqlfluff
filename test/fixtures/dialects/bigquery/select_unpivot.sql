@@ -39,3 +39,12 @@ UNPIVOT(
     IN ((foo1, foo2, foo3) AS 1,
        (foo4, foo5, foo6) AS 2,
        (foo7, foo8, foo9) AS 3));
+
+-- A set with a single column (#9384).
+SELECT * FROM foo UNPIVOT((a) FOR y IN ((b) AS 'x'));
+
+SELECT * FROM foo UNPIVOT((a) FOR y IN ((b), (c)));
+
+SELECT * FROM foo UNPIVOT((a) FOR y IN (b, c));
+
+SELECT * FROM foo UNPIVOT(a FOR y IN ((b) AS 'x', (c) AS 'z'));
