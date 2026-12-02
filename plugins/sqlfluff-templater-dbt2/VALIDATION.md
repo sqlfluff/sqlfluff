@@ -2,11 +2,11 @@
 
 ## Published nightly
 
-CI pins the standalone dbt nightly `2.1.0.dev20261202` on Windows x86-64 and
-runs the plugin suite with `SQLFLUFF_DBT2_INTEGRATION=1`. With Python 3.13, all
-142 plugin tests passed locally, including the six live tests. The live LT02
-test saves the expected nested-loop indentation fix, recompiles, and verifies a
-second fix makes no edits.
+CI runs the full plugin suite on Linux and Windows x86-64 with Python 3.13 and
+the standalone dbt nightly `2.1.0.dev20261202`. Both jobs set
+`SQLFLUFF_DBT2_INTEGRATION=1` to include the live DuckDB tests. The live LT02
+test saves the expected nested-loop indentation fix, recompiles, and verifies
+that a second fix makes no edits.
 
 ## Public Parquet integration
 

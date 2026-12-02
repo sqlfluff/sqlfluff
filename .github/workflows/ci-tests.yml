@@ -564,9 +564,13 @@ jobs:
       gh_token: ${{ secrets.github_token }}
 
   dbt2-tests:
-    name: dbt2 Plugin Tests
-    runs-on: windows-latest
+    name: dbt2 Plugin Tests (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
     permissions:
       contents: read
     env:
@@ -576,6 +580,7 @@ jobs:
     steps:
 
     - name: Set git to use LF
+      if: runner.os == 'Windows'
       run: git config --global core.autocrlf false
 
     - uses: actions/checkout@v7
@@ -585,7 +590,26 @@ jobs:
       with:
         python-version: '3.13'
 
-    - name: Install the pinned dbt nightly
+    - name: Install the pinned dbt nightly on Linux
+      if: runner.os == 'Linux'
+      shell: bash
+      run: |
+        name="fs-v${DBT_NIGHTLY_VERSION}-x86_64-unknown-linux-gnu.tar.gz"
+        archive="$RUNNER_TEMP/$name"
+        runtime="$RUNNER_TEMP/dbt2"
+        mkdir -p "$runtime"
+        curl --fail --silent --show-error --location "https://public.cdn.getdbt.com/fs/cli/$name" --output "$archive"
+        tar -xzf "$archive" -C "$runtime"
+        version="$("$runtime/dbt" --version)"
+        if [[ "$version" != "dbt $DBT_NIGHTLY_VERSION" ]]; then
+            echo "Expected dbt $DBT_NIGHTLY_VERSION, got '$version'" >&2
+            exit 1
+        fi
+        echo "$version"
+        echo "$runtime" >> "$GITHUB_PATH"
+
+    - name: Install the pinned dbt nightly on Windows
+      if: runner.os == 'Windows'
       run: |
         $name = "fs-v${env:DBT_NIGHTLY_VERSION}-x86_64-pc-windows-msvc.zip"
         $archive = Join-Path $env:RUNNER_TEMP $name

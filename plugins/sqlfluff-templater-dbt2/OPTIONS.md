@@ -20,7 +20,7 @@ an upstream design question.
 Validation: recorded real traces cover ambiguous branches, repeated and skipped
 loops, captures, macros, Unicode and newline handling. The opt-in live project
 test exercises source fixes, idempotent recompilation and the CLI. Broad
-warehouse/adapter, snapshot-rewrite and cross-platform testing remains necessary.
+warehouse/adapter and snapshot-rewrite testing remains necessary.
 
 ## Independently patched runtime: earlier proof of concept
 

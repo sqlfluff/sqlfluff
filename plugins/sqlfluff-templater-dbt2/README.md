@@ -166,6 +166,9 @@ panics in lint workers.
 
 ## Tests
 
+CI runs the full suite, including the live DuckDB tests, on Linux and Windows
+with the same pinned standalone dbt nightly.
+
 Ordinary tests use 21 artifacts captured from the actual upstream PR runtime.
 They require no dbt installation or Rust compiler:
 
