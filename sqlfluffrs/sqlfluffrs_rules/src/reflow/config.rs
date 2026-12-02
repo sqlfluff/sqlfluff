@@ -142,9 +142,6 @@ mod tests {
             ..Default::default()
         });
 
-        assert_eq!(
-            block.keyword_line_position_exclusions,
-            vec!["from_clause"]
-        );
+        assert_eq!(block.keyword_line_position_exclusions, vec!["from_clause"]);
     }
 }
