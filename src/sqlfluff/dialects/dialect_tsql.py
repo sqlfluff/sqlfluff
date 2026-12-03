@@ -1044,6 +1044,8 @@ class StatementSegment(ansi.StatementSegment):
             Ref("OpenSymmetricKeySegment"),
             Ref("DbccStatementSegment"),
             Ref("CreateLoginStatementSegment"),
+            Ref("AlterLoginStatementSegment"),
+            Ref("DropLoginStatementSegment"),
             Ref("SetContextInfoSegment"),
             Ref("CreateFullTextCatalogStatementSegment"),
             Ref("CreateFullTextStoplistStatementSegment"),
@@ -9688,6 +9690,73 @@ class CreateLoginStatementSegment(BaseSegment):
             Sequence("FROM", _sources),
             Sequence("WITH", _option_list_1),
         ),
+    )
+
+
+class AlterLoginStatementSegment(BaseSegment):
+    """An `ALTER LOGIN` statement.
+
+    https://learn.microsoft.com/en-us/sql/t-sql/statements/alter-login-transact-sql
+    """
+
+    type = "alter_login_statement"
+
+    _set_option = OneOf(
+        Sequence(
+            "PASSWORD",
+            Ref("EqualsSegment"),
+            OneOf(
+                Ref("QuotedLiteralSegmentOptWithN"),
+                Sequence(Ref("HexadecimalLiteralSegment"), "HASHED"),
+            ),
+            OneOf(
+                Sequence(
+                    "OLD_PASSWORD",
+                    Ref("EqualsSegment"),
+                    Ref("QuotedLiteralSegmentOptWithN"),
+                ),
+                AnySetOf("MUST_CHANGE", "UNLOCK", min_times=1),
+                optional=True,
+            ),
+        ),
+        CreateLoginStatementSegment._default_database,
+        CreateLoginStatementSegment._default_language,
+        Sequence("NAME", Ref("EqualsSegment"), Ref("ObjectReferenceSegment")),
+        Sequence("CHECK_POLICY", Ref("EqualsSegment"), OneOf("ON", "OFF")),
+        Sequence("CHECK_EXPIRATION", Ref("EqualsSegment"), OneOf("ON", "OFF")),
+        Sequence("CREDENTIAL", Ref("EqualsSegment"), Ref("ObjectReferenceSegment")),
+        Sequence("NO", "CREDENTIAL"),
+    )
+
+    match_grammar: Matchable = Sequence(
+        "ALTER",
+        "LOGIN",
+        Ref("ObjectReferenceSegment"),
+        OneOf(
+            "ENABLE",
+            "DISABLE",
+            Sequence("WITH", Delimited(_set_option)),
+            Sequence(
+                OneOf("ADD", "DROP"),
+                "CREDENTIAL",
+                Ref("ObjectReferenceSegment"),
+            ),
+        ),
+    )
+
+
+class DropLoginStatementSegment(BaseSegment):
+    """A `DROP LOGIN` statement.
+
+    https://learn.microsoft.com/en-us/sql/t-sql/statements/drop-login-transact-sql
+    """
+
+    type = "drop_login_statement"
+
+    match_grammar: Matchable = Sequence(
+        "DROP",
+        "LOGIN",
+        Ref("ObjectReferenceSegment"),
     )
 
 
