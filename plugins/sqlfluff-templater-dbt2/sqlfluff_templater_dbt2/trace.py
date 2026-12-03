@@ -210,11 +210,6 @@ def _convert_trace(trace: dict[str, Any], source: str, fname: str) -> TemplatedF
         dst = slice(
             rendered_positions[rendered_start], rendered_positions[rendered_end]
         )
-        if kind == "templated" and src.start == src.stop and dst.start < dst.stop:
-            # An empty producer anchor means no editable source origin. Core
-            # treats empty source ranges as safe insertions, so use the whole
-            # input as a conservative nonliteral diagnostic/fix boundary.
-            src = slice(0, len(source))
         if kind == "macro":
             macros.append((src, dst))
         elif kind != "variable":
@@ -275,9 +270,16 @@ def _convert_trace(trace: dict[str, Any], source: str, fname: str) -> TemplatedF
         if kind == "literal":
             if source[src] != rendered[dst]:
                 raise ValueError("literal source and rendered text differ")
-        sliced.append(TemplatedFileSlice(kind, src, dst))
+        if kind == "templated" and src.start == src.stop and dst.start < dst.stop:
+            # Core treats empty source ranges as safe insertions. Use the whole
+            # input as a nonliteral fix boundary and keep tracking the actual
+            # source position so we still emit skipped source and layout tags.
+            mapped_src = slice(0, len(source))
+        else:
+            mapped_src = src
+            source_cursor = src.stop
+        sliced.append(TemplatedFileSlice(kind, mapped_src, dst))
         cursor = dst.stop
-        source_cursor = src.stop
     fill_gap(len(rendered))
     if source_cursor < len(source):
         # dbt strips the final newline. It remains source text, but must not be

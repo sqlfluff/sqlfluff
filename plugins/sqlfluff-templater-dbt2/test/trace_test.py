@@ -69,6 +69,25 @@ def test_identical_branch_provenance(traces):
     assert positions == [source.index("select"), source.rindex("select")]
 
 
+def test_unanchored_block_return_preserves_source_only_slices(traces):
+    """A generated return value must not consume the skipped block's source."""
+    trace = traces["block_returned"]
+    source = trace["source"]
+    tf = trace_to_templated_file(trace, source, "model.sql")
+    generated = next(
+        item
+        for item in tf.sliced_file
+        if item.slice_type == "templated" and item.templated_slice == slice(7, 8)
+    )
+    assert generated.source_slice == slice(0, len(source))
+    skipped = "".join(
+        source[item.source_slice]
+        for item in tf.sliced_file
+        if item.templated_slice.start == item.templated_slice.stop
+    )
+    assert skipped == "{% block columns %}0{{ return('1') }}{% endblock %}\n"
+
+
 def test_repeated_source(traces):
     """Multiple rendered loop iterations share a single source range."""
     trace = traces["loop"]
