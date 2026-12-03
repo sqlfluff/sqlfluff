@@ -569,3 +569,107 @@ test_pass_self_referencing_cte_wildcard_no_recursion:
     select * from cte
     union
     select 1
+
+test_pass_positional_union_mismatch_when_opted_out:
+  pass_str: |
+    SELECT 'A' AS a, 'B' AS b
+    UNION ALL
+    SELECT 'B' AS b, 'A' AS a;
+
+test_fail_positional_union_mismatched_aliases:
+  fail_str: |
+    SELECT 'A' AS a, 'B' AS b
+    UNION ALL
+    SELECT 'B' AS b, 'A' AS a;
+  configs:
+    core:
+      dialect: bigquery
+    rules:
+      ambiguous.set_columns:
+        check_union_all_aliases: true
+
+test_pass_positional_union_same_aliases:
+  pass_str: |
+    SELECT COUNT(*) AS a, 'B' AS b FROM t
+    UNION ALL
+    SELECT 1 AS A, 'other' AS B;
+  configs:
+    rules:
+      ambiguous.set_columns:
+        check_union_all_aliases: true
+
+test_fail_positional_union_mismatch_in_third_branch:
+  fail_str: |
+    SELECT 1 AS a, 2 AS b
+    UNION ALL
+    SELECT 3 AS a, 4 AS b
+    UNION ALL
+    SELECT 5 AS a, 6 AS renamed_b;
+  configs:
+    rules:
+      ambiguous.set_columns:
+        check_union_all_aliases: true
+
+test_pass_name_based_union_different_order:
+  pass_str: |
+    SELECT 1 AS a, 2 AS b
+    UNION ALL BY NAME
+    SELECT 3 AS b, 4 AS a;
+  configs:
+    core:
+      dialect: bigquery
+    rules:
+      ambiguous.set_columns:
+        check_union_all_aliases: true
+
+test_pass_positional_union_without_explicit_aliases:
+  pass_str: |
+    SELECT a, b
+    FROM t
+    UNION ALL
+    SELECT 3 AS b, 4 AS a;
+  configs:
+    rules:
+      ambiguous.set_columns:
+        check_union_all_aliases: true
+
+test_pass_positional_union_with_wildcard:
+  pass_str: |
+    SELECT *
+    FROM t
+    UNION ALL
+    SELECT 3 AS b, 4 AS a;
+  configs:
+    rules:
+      ambiguous.set_columns:
+        check_union_all_aliases: true
+
+test_pass_positional_union_ambiguous_aliases:
+  pass_str: |
+    SELECT 1 AS a, 2 AS a
+    UNION ALL
+    SELECT 3 AS b, 4 AS c;
+  configs:
+    rules:
+      ambiguous.set_columns:
+        check_union_all_aliases: true
+
+test_pass_distinct_union_outside_alias_check_scope:
+  pass_str: |
+    SELECT 1 AS a, 2 AS b
+    UNION
+    SELECT 3 AS b, 4 AS a;
+  configs:
+    rules:
+      ambiguous.set_columns:
+        check_union_all_aliases: true
+
+test_fail_unequal_counts_still_reported_with_alias_check_enabled:
+  fail_str: |
+    SELECT 1 AS a, 2 AS b
+    UNION ALL
+    SELECT 3 AS b;
+  configs:
+    rules:
+      ambiguous.set_columns:
+        check_union_all_aliases: true
