@@ -4,13 +4,13 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "sqlfluff-templater-dbt2"
-version = "4.5.0"
+version = "4.6.0"
 description = "Experimental dbt v2 render-trace templater for SQLFluff"
 readme = "README.md"
 requires-python = ">=3.10"
 license = "MIT"
 dependencies = [
-    "sqlfluff==4.5.0",
+    "sqlfluff==4.6.0",
     "packaging",
     "pyarrow>=14",
 ]
