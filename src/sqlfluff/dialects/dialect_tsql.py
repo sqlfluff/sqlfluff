@@ -224,12 +224,16 @@ tsql_dialect.insert_lexer_matchers(
         ),
         # Note: $ can only appear in subsequent positions of identifiers, not as prefix
         # $ACTION is handled separately by ActionParameterSegment parser
+        # A bracketed identifier can hold any character, and a right bracket in it
+        # is written twice: QUOTENAME('abc[]def') returns [abc[]]def].
+        # https://learn.microsoft.com/en-us/sql/t-sql/functions/quotename-transact-sql
         RegexLexer(
             "square_quote",
-            r"\[([^\[\]]*)*\]",
+            r"\[[^\]]*(?:\]\][^\]]*)*\]",
             CodeSegment,
             segment_kwargs={
-                "quoted_value": (r"\[([^\[\]]*)\]", 1),
+                "quoted_value": (r"\[([^\]]*(?:\]\][^\]]*)*)\]", 1),
+                "escape_replacements": [(r"\]\]", "]")],
             },
         ),
         # T-SQL unicode strings
