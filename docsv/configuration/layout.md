@@ -1066,6 +1066,24 @@ available:
     keyword_line_position = trailing
     ```
 
+    To put `ON` on a line by itself, with the join target above it and the
+    condition below it, use `alone:strict` instead:
+
+    ```ini
+    [sqlfluff:layout:type:join_on_condition]
+    keyword_line_position = alone:strict
+    ```
+
+    With LT14 enabled, SQLFluff formats a join like this:
+
+    ```sql
+    SELECT a.fld
+    FROM source_data AS a
+    LEFT JOIN source_data AS b
+        ON
+            a.fld = b.fld
+    ```
+
   * The keyword positioning is valid across a number of different clauses. For example,
     to apply the `leading` directive to the `PARTITION BY` clause you
     would add the following configuration:
