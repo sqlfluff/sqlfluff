@@ -610,6 +610,42 @@ test_fail_positional_union_mismatch_in_third_branch:
       ambiguous.set_columns:
         check_union_all_aliases: true
 
+test_pass_mysql_union_column_aliases_ignore_case:
+  pass_str: |
+    SELECT 1 AS `OrderID`, 2 AS customer
+    UNION ALL
+    SELECT 3 AS `orderid`, 4 AS CUSTOMER;
+  configs:
+    core:
+      dialect: mysql
+    rules:
+      ambiguous.set_columns:
+        check_union_all_aliases: true
+
+test_pass_mariadb_union_ambiguous_column_aliases_ignore_case:
+  pass_str: |
+    SELECT 1 AS qty, 2 AS `Qty`
+    UNION ALL
+    SELECT 3 AS price, 4 AS tax;
+  configs:
+    core:
+      dialect: mariadb
+    rules:
+      ambiguous.set_columns:
+        check_union_all_aliases: true
+
+test_fail_postgres_union_quoted_column_aliases_preserve_case:
+  fail_str: |
+    SELECT 1 AS "OrderID"
+    UNION ALL
+    SELECT 2 AS "orderid";
+  configs:
+    core:
+      dialect: postgres
+    rules:
+      ambiguous.set_columns:
+        check_union_all_aliases: true
+
 test_pass_name_based_union_different_order:
   pass_str: |
     SELECT 1 AS a, 2 AS b

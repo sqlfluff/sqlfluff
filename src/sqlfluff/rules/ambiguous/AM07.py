@@ -50,6 +50,7 @@ class Rule_AM07(BaseRule):
             c,
             d
         FROM t
+
     Set ``check_union_all_aliases = true`` to also report branches of
     positional ``UNION ALL`` with different aliases in the same column
     positions. This opt-in check only compares directly written SELECT
@@ -228,10 +229,10 @@ class Rule_AM07(BaseRule):
         return select_target_counts, resolved_wildcard
 
     @staticmethod
-    def _check_positional_union_aliases(segment: BaseSegment) -> Optional[LintResult]:
+    def _check_positional_union_aliases(context: RuleContext) -> Optional[LintResult]:
         """Compare explicit column aliases in positional UNION ALL queries."""
-        operators = segment.get_children("set_operator")
-        branches = segment.get_children("select_statement")
+        operators = context.segment.get_children("set_operator")
+        branches = context.segment.get_children("select_statement")
         if not operators or len(branches) != len(operators) + 1:
             return None
         if any(
@@ -240,6 +241,13 @@ class Rule_AM07(BaseRule):
             for operator in operators
         ):
             return None
+
+        def alias_key(identifier: BaseSegment) -> str:
+            name = identifier.raw_normalized()
+            # MySQL preserves identifier case, but column aliases ignore it.
+            if context.dialect.name in ("mysql", "mariadb"):
+                return name.upper()
+            return name
 
         aliases_by_branch = []
         for branch in branches:
@@ -257,9 +265,7 @@ class Rule_AM07(BaseRule):
                 if identifier is None:
                     return None
                 aliases.append(identifier)
-            if not aliases or len({a.raw_normalized() for a in aliases}) != len(
-                aliases
-            ):
+            if not aliases or len({alias_key(a) for a in aliases}) != len(aliases):
                 return None
             aliases_by_branch.append(aliases)
 
@@ -269,7 +275,7 @@ class Rule_AM07(BaseRule):
                 return None
         for branch_number, aliases in enumerate(aliases_by_branch[1:], start=2):
             for position, (left, right) in enumerate(zip(expected, aliases), start=1):
-                if left.raw_normalized() != right.raw_normalized():
+                if alias_key(left) != alias_key(right):
                     return LintResult(
                         anchor=right,
                         description=(
@@ -307,5 +313,5 @@ class Rule_AM07(BaseRule):
             return LintResult(anchor=context.segment)
 
         if self.check_union_all_aliases:
-            return self._check_positional_union_aliases(context.segment)
+            return self._check_positional_union_aliases(context)
         return LintResult()
