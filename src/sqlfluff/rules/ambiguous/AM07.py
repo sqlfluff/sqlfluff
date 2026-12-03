@@ -229,7 +229,7 @@ class Rule_AM07(BaseRule):
 
     @staticmethod
     def _check_positional_union_aliases(segment: BaseSegment) -> Optional[LintResult]:
-        """Compare explicitly aliased columns in simple positional UNION ALLs."""
+        """Compare explicit column aliases in positional UNION ALL queries."""
         operators = segment.get_children("set_operator")
         branches = segment.get_children("select_statement")
         if not operators or len(branches) != len(operators) + 1:
