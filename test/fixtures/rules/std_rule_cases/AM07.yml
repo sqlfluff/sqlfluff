@@ -709,3 +709,65 @@ test_fail_unequal_counts_still_reported_with_alias_check_enabled:
     rules:
       ambiguous.set_columns:
         check_union_all_aliases: true
+
+test_pass_positional_union_values_branch:
+  pass_str: |
+    SELECT 1 AS quantity
+    UNION ALL
+    VALUES (2);
+  configs:
+    rules:
+      ambiguous.set_columns:
+        check_union_all_aliases: true
+
+test_pass_duckdb_positional_union_implicit_select:
+  pass_str: |
+    SELECT 1 AS quantity
+    UNION ALL
+    FROM stock;
+  configs:
+    core:
+      dialect: duckdb
+    rules:
+      ambiguous.set_columns:
+        check_union_all_aliases: true
+
+test_pass_sparksql_positional_union_multiple_output_aliases:
+  pass_str: |
+    SELECT posexplode(array(1, 2)) AS (pos, value)
+    UNION ALL
+    SELECT posexplode(array(3, 4)) AS (idx, item);
+  configs:
+    core:
+      dialect: sparksql
+    rules:
+      ambiguous.set_columns:
+        check_union_all_aliases: true
+
+test_pass_duckdb_positional_union_expanded_columns:
+  pass_str: |
+    WITH records AS (
+        SELECT COLUMNS(['a', 'b']) AS "selected_\0"
+        FROM (VALUES (1, 2)) AS source(a, b)
+        UNION ALL
+        SELECT 3 AS selected_a, 4 AS selected_b
+    )
+    SELECT * FROM records;
+  configs:
+    core:
+      dialect: duckdb
+    rules:
+      ambiguous.set_columns:
+        check_union_all_aliases: true
+
+test_pass_bigquery_positional_union_discarded_value_table_aliases:
+  pass_str: |
+    SELECT DISTINCT AS VALUE 1 AS ignored_a
+    UNION ALL
+    SELECT AS VALUE 2 AS ignored_b;
+  configs:
+    core:
+      dialect: bigquery
+    rules:
+      ambiguous.set_columns:
+        check_union_all_aliases: true

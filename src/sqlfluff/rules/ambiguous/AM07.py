@@ -254,6 +254,16 @@ class Rule_AM07(BaseRule):
             clause = branch.get_child("select_clause")
             if clause is None:
                 return None
+            # BigQuery's SELECT AS VALUE discards the column alias.
+            modifier = clause.get_child("select_clause_modifier")
+            if (
+                context.dialect.name == "bigquery"
+                and modifier
+                and any(
+                    kw.raw_upper == "VALUE" for kw in modifier.get_children("keyword")
+                )
+            ):
+                return None
             aliases = []
             for target in clause.get_children("select_clause_element"):
                 if target.get_child("wildcard_expression"):
