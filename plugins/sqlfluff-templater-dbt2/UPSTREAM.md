@@ -25,7 +25,8 @@ dbt system update --version 2.1.0.dev20261202
 
 Set `runtime_path` to the installed executable or put `dbt` on `PATH`.
 CI downloads the Linux and Windows x86-64 archives for this exact version from
-the dbt CDN.
+the dbt CDN and checks them against the pinned publisher SHA-256 values before
+extraction.
 The plugin uses the executable in a subprocess.
 
 ## Legacy JSON producer
