@@ -2175,6 +2175,88 @@ def _source_char_len(elements: ReflowSequenceType) -> int:
     return char_len
 
 
+def _inline_template_alternative_length(
+    elements: ReflowSequenceType, anchor: RawSegment, line_length_limit: int
+) -> int:
+    """Report a complete inline template alternative missed by both variants.
+
+    Leave multiline and nested template blocks to the ordinary reflow logic.
+    A normal LT05 edit may already split the line if either variant is over
+    the limit; do not also emit a competing unfixable violation in that case.
+    """
+    placeholders = [
+        segment
+        for element in elements
+        if "placeholder" in element.class_types
+        for segment in element.segments
+        if isinstance(segment, TemplateSegment)
+        and segment.block_type
+        in ("block_start", "block_mid", "block_end", "skipped_source")
+    ]
+    if len(placeholders) != 4:
+        return 0
+    block = [
+        segment for segment in placeholders if segment.block_type != "skipped_source"
+    ]
+    if [segment.block_type for segment in block] != [
+        "block_start",
+        "block_mid",
+        "block_end",
+    ]:
+        return 0
+    start, middle, end = block
+    if (
+        not start.block_uuid
+        or not start.block_uuid == middle.block_uuid == end.block_uuid
+    ):
+        return 0
+    skipped = next(
+        segment for segment in placeholders if segment.block_type == "skipped_source"
+    )
+    start_marker, middle_marker, end_marker, skipped_marker = (
+        start.pos_marker,
+        middle.pos_marker,
+        end.pos_marker,
+        skipped.pos_marker,
+    )
+    if not (start_marker and middle_marker and end_marker and skipped_marker):
+        return 0
+    start_slice = start_marker.source_slice
+    middle_slice = middle_marker.source_slice
+    end_slice = end_marker.source_slice
+    if (
+        not start_slice.stop
+        <= middle_slice.start
+        < middle_slice.stop
+        <= end_slice.start
+    ):
+        return 0
+    branches = (
+        slice(start_slice.stop, middle_slice.start),
+        slice(middle_slice.stop, end_slice.start),
+    )
+    if skipped_marker.source_slice not in branches:
+        return 0
+    source = start_marker.templated_file.source_str
+    if "\n" in source[start_slice.start : end_slice.stop]:
+        return 0
+
+    line_start = source.rfind("\n", 0, start_slice.start) + 1
+    next_newline = source.find("\n", end_slice.stop)
+    line_end = len(source) if next_newline == -1 else next_newline
+    # A stripped source newline can join separate lines in the rendered
+    # buffer. In that case, the rendered anchor may point at the wrong line.
+    if not anchor.pos_marker or not (
+        line_start <= anchor.pos_marker.source_slice.start < line_end
+    ):
+        return 0
+    line_length = len(source[line_start:line_end].removesuffix("\r"))
+    shorter_branch = min(slice_length(branch) for branch in branches)
+    if line_length - shorter_branch <= line_length_limit < line_length:
+        return line_length
+    return 0
+
+
 def _rebreak_priorities(spans: list[_RebreakSpan]) -> dict[int, int]:
     """Process rebreak spans into opportunities to split lines.
 
@@ -2757,6 +2839,19 @@ def lint_line_length(
         first_seg = line_buffer[0].segments[0]
         line_no = first_seg.pos_marker.working_line_no
         if line_len <= line_length_limit:
+            inline_length = _inline_template_alternative_length(
+                line_buffer, first_seg, line_length_limit
+            )
+            if inline_length:
+                results.append(
+                    LintResult(
+                        first_seg,
+                        description=(
+                            f"Line is too long ({inline_length} > {line_length_limit})."
+                        ),
+                        source="reflow.long_line",
+                    )
+                )
             reflow_logger.info(
                 "    Line #%s. Length %s <= %s. OK.",
                 line_no,

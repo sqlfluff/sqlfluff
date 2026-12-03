@@ -1206,3 +1206,44 @@ test_fail_no_fix_list_wrapping_fill_jinja:
       max_line_length: 45
     indentation:
       list_wrapping: fill
+
+test_fail_unrendered_jinja_branch_contributes_to_source_line_length:
+  # Both variants render a short WHERE clause, but the shared physical
+  # source line contains both branches and is 104 characters long.
+  fail_str: |
+    SELECT a FROM t
+    {% if flag %}WHERE b_column_with_a_long_name = 1{% else %}WHERE c_column_with_a_long_name = 2{% endif %}
+  configs:
+    core:
+      max_line_length: 80
+
+test_pass_unrendered_jinja_branch_with_noqa:
+  pass_str: |
+    SELECT a FROM t
+    {% if flag %}WHERE b_column_with_a_long_name = 1{% else %}WHERE c_column_with_a_long_name = 2{% endif %} -- noqa: LT05
+  configs:
+    core:
+      max_line_length: 90
+
+test_pass_unrendered_jinja_branch_with_ignored_comment:
+  pass_str: |
+    SELECT a FROM t
+    {% if flag %}WHERE b_column_with_a_long_name = 1{% else %}WHERE c_column_with_a_long_name = 2{% endif %} -- note
+  configs:
+    core:
+      max_line_length: 80
+    rules:
+      layout.long_lines:
+        ignore_comment_lines: true
+
+test_fail_cross_line_comment_fix_with_skipped_template:
+  # Do not report a competing unfixable violation if the ordinary fix
+  # moves a comment to a different source line and solves the violation.
+  fail_str: |
+    select
+        a, b, c from tbl  -- trailing comment here{% if false %} xxxxxxxxxxx{% endif %}
+  fix_str: |
+    select
+        a, b, c
+        from tbl
+        -- trailing comment here{% if false %} xxxxxxxxxxx{% endif %}
