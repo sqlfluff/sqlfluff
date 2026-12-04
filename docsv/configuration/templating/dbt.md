@@ -156,8 +156,10 @@ dbt run --vars '{"my_variable": 1}'
 ## Known Caveats
 
 - To use the dbt templater, you must set `templater = dbt` in the `.sqlfluff`
-  config file in the directory where sqlfluff is run. The templater cannot
-  be changed in `.sqlfluff` files in subdirectories.
+  config file in the directory where sqlfluff is run. The dbt templater
+  cannot be selected in `.sqlfluff` files in subdirectories, and when it is
+  the root templater, a `templater` set in subdirectories (e.g. `jinja`) is
+  ignored too.
 - In SQLFluff 0.4.0 using the dbt templater requires that all files
   within the root and child directories of the dbt project must be part
   of the project. If there are deployment scripts which refer to SQL files
