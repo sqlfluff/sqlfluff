@@ -1,6 +1,7 @@
 """Implementation of Rule CV06."""
 
 from collections.abc import Sequence
+from itertools import pairwise
 from typing import NamedTuple, Optional, cast
 
 from sqlfluff.core.parser import BaseSegment, NewlineSegment, RawSegment, SymbolSegment
@@ -526,6 +527,50 @@ class Rule_CV06(BaseRule):
         assert context.segment.is_type("file")
         results = []
 
+        check_final = self.require_final_semicolon
+        if context.dialect.name == "oracle":
+            segments = context.segment.segments
+            code_indices = [
+                idx for idx, segment in enumerate(segments) if segment.is_code
+            ]
+            # A previous fix can place the final semicolon beside its Oracle batch.
+            if code_indices and self._is_segment_semicolon(segments[code_indices[-1]]):
+                check_final = False
+            for before, after in pairwise(code_indices):
+                batch, following = segments[before], segments[after]
+                # A missing delimiter between statements ends an Oracle parser batch.
+                # Check the trailing DML only, never statements nested in PL/SQL.
+                if not (
+                    batch.is_type("batch")
+                    and following.is_type("batch")
+                    and following.segments[0].is_type("statement")
+                    and batch.segments[-1].get_child(
+                        "select_statement",
+                        "set_expression",
+                        "with_compound_statement",
+                        "insert_statement",
+                        "update_statement",
+                        "delete_statement",
+                        "merge_statement",
+                    )
+                ):
+                    continue
+
+                statement = batch.segments[-1]
+                anchor = next(
+                    seg for seg in reversed(statement.raw_segments) if seg.is_code
+                )
+                fix_anchor = batch
+                edit: list[RawSegment] = []
+                if self.multiline_newline and any(statement.recursive_crawl("newline")):
+                    _, fix_anchor = self._handle_preceding_inline_comments(
+                        segments[before + 1 : after], batch
+                    )
+                    edit.append(NewlineSegment())
+                edit.append(SymbolSegment(raw=";", type="statement_terminator"))
+                fix = LintFix.create_after(fix_anchor, edit)
+                results.append(LintResult(anchor=anchor, fixes=[fix]))
+
         # Process file segments and any batch segments (for T-SQL)
         # Collect all containers that should be processed
         containers_to_process = []
@@ -552,7 +597,7 @@ class Rule_CV06(BaseRule):
                 # Otherwise handle the end of the container separately.
                 # Only check for final semicolon at the file level, not batch level
                 elif (
-                    self.require_final_semicolon
+                    check_final
                     and container is context.segment  # Only for file, not batch
                     and idx == len(container.segments) - 1
                 ):
