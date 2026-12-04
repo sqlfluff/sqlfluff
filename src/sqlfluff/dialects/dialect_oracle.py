@@ -1959,6 +1959,7 @@ class CreateViewStatementSegment(ansi.CreateViewStatementSegment):
         Ref("TableReferenceSegment"),
         # Optional list of column names
         Ref("BracketedColumnReferenceListGrammar", optional=True),
+        Sequence("BEQUEATH", OneOf("CURRENT_USER", "DEFINER"), optional=True),
         "AS",
         OptionallyBracketed(
             Ref("SelectableGrammar"),

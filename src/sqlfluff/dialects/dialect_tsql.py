@@ -224,12 +224,16 @@ tsql_dialect.insert_lexer_matchers(
         ),
         # Note: $ can only appear in subsequent positions of identifiers, not as prefix
         # $ACTION is handled separately by ActionParameterSegment parser
+        # A bracketed identifier can hold any character, and a right bracket in it
+        # is written twice: QUOTENAME('abc[]def') returns [abc[]]def].
+        # https://learn.microsoft.com/en-us/sql/t-sql/functions/quotename-transact-sql
         RegexLexer(
             "square_quote",
-            r"\[([^\[\]]*)*\]",
+            r"\[[^\]]*(?:\]\][^\]]*)*\]",
             CodeSegment,
             segment_kwargs={
-                "quoted_value": (r"\[([^\[\]]*)\]", 1),
+                "quoted_value": (r"\[([^\]]*(?:\]\][^\]]*)*)\]", 1),
+                "escape_replacements": [(r"\]\]", "]")],
             },
         ),
         # T-SQL unicode strings
@@ -820,6 +824,7 @@ tsql_dialect.replace(
         OneOf(
             Ref("BareFunctionSegment"),
             Ref("FunctionSegment"),
+            Ref("FullTextPredicateSegment"),
             Bracketed(
                 OneOf(
                     # We're using the expression segment here rather than the grammar so
@@ -1044,6 +1049,8 @@ class StatementSegment(ansi.StatementSegment):
             Ref("OpenSymmetricKeySegment"),
             Ref("DbccStatementSegment"),
             Ref("CreateLoginStatementSegment"),
+            Ref("AlterLoginStatementSegment"),
+            Ref("DropLoginStatementSegment"),
             Ref("SetContextInfoSegment"),
             Ref("CreateFullTextCatalogStatementSegment"),
             Ref("CreateFullTextStoplistStatementSegment"),
@@ -6945,6 +6952,7 @@ class TableExpressionSegment(BaseSegment):
         Ref("BareFunctionSegment"),
         Ref("FunctionSegment"),
         Ref("ContainstableSegment"),
+        Ref("FreetexttableSegment"),
         Ref("OpenRowSetSegment"),
         Ref("OpenJsonSegment"),
         Ref("OpenXmlSegment"),
@@ -7889,7 +7897,9 @@ class CreateSchemaStatementSegment(BaseSegment):
     Overriding ANSI to allow for AUTHORIZATION clause
     https://docs.microsoft.com/en-us/sql/t-sql/statements/create-schema-transact-sql
 
-    Schema elements are part of this atomic statement, not separate statements.
+    Not yet implemented: proper schema_element parsing.
+    Once we have an AccessStatementSegment that works for TSQL, this definition should
+    be tweaked to include schema elements.
     """
 
     type = "create_schema_statement"
@@ -7901,14 +7911,6 @@ class CreateSchemaStatementSegment(BaseSegment):
             "AUTHORIZATION",
             Ref("RoleReferenceSegment"),
             optional=True,
-        ),
-        AnyNumberOf(
-            Ref("CreateTableGraphStatementSegment"),
-            Ref("CreateTableStatementSegment"),
-            Ref("CreateViewStatementSegment"),
-            Ref("GrantStatementSegment"),
-            Ref("RevokeStatementSegment"),
-            Ref("DenyStatementSegment"),
         ),
     )
 
@@ -9357,6 +9359,85 @@ class ContainstableSegment(BaseSegment):
     )
 
 
+class FreetexttableSegment(BaseSegment):
+    """A `FREETEXTTABLE()` table-valued function.
+
+    https://learn.microsoft.com/en-us/sql/relational-databases/system-functions/freetexttable-transact-sql
+    """
+
+    type = "freetexttable_segment"
+
+    match_grammar = Sequence(
+        "FREETEXTTABLE",
+        Bracketed(
+            Ref("TableReferenceSegment"),
+            Ref("CommaSegment"),
+            ContainstableSegment._column_specification,
+            Ref("CommaSegment"),
+            ContainstableSegment._search_condition,
+            Sequence(
+                Ref("CommaSegment"),
+                "LANGUAGE",
+                ContainstableSegment._language_term,
+                optional=True,
+            ),
+            Sequence(
+                Ref("CommaSegment"),
+                ContainstableSegment._top_n_by_rank_term,
+                optional=True,
+            ),
+        ),
+    )
+
+
+class FullTextPredicateSegment(BaseSegment):
+    """A `CONTAINS()` or `FREETEXT()` full-text predicate.
+
+    https://learn.microsoft.com/en-us/sql/t-sql/queries/contains-transact-sql
+    https://learn.microsoft.com/en-us/sql/t-sql/queries/freetext-transact-sql
+    """
+
+    type = "fulltext_predicate"
+
+    _language = Sequence(
+        Ref("CommaSegment"),
+        "LANGUAGE",
+        ContainstableSegment._language_term,
+        optional=True,
+    )
+
+    match_grammar = OneOf(
+        Sequence(
+            "CONTAINS",
+            Bracketed(
+                OneOf(
+                    ContainstableSegment._column_specification,
+                    Sequence(
+                        "PROPERTY",
+                        Bracketed(
+                            Ref("ColumnReferenceSegment"),
+                            Ref("CommaSegment"),
+                            Ref("QuotedLiteralSegmentOptWithN"),
+                        ),
+                    ),
+                ),
+                Ref("CommaSegment"),
+                ContainstableSegment._search_condition,
+                _language,
+            ),
+        ),
+        Sequence(
+            "FREETEXT",
+            Bracketed(
+                ContainstableSegment._column_specification,
+                Ref("CommaSegment"),
+                ContainstableSegment._search_condition,
+                _language,
+            ),
+        ),
+    )
+
+
 class OpenQuerySegment(BaseSegment):
     """An `OPENQUERY()` table-valued function.
 
@@ -9694,6 +9775,73 @@ class CreateLoginStatementSegment(BaseSegment):
             Sequence("FROM", _sources),
             Sequence("WITH", _option_list_1),
         ),
+    )
+
+
+class AlterLoginStatementSegment(BaseSegment):
+    """An `ALTER LOGIN` statement.
+
+    https://learn.microsoft.com/en-us/sql/t-sql/statements/alter-login-transact-sql
+    """
+
+    type = "alter_login_statement"
+
+    _set_option = OneOf(
+        Sequence(
+            "PASSWORD",
+            Ref("EqualsSegment"),
+            OneOf(
+                Ref("QuotedLiteralSegmentOptWithN"),
+                Sequence(Ref("HexadecimalLiteralSegment"), "HASHED"),
+            ),
+            OneOf(
+                Sequence(
+                    "OLD_PASSWORD",
+                    Ref("EqualsSegment"),
+                    Ref("QuotedLiteralSegmentOptWithN"),
+                ),
+                AnySetOf("MUST_CHANGE", "UNLOCK", min_times=1),
+                optional=True,
+            ),
+        ),
+        CreateLoginStatementSegment._default_database,
+        CreateLoginStatementSegment._default_language,
+        Sequence("NAME", Ref("EqualsSegment"), Ref("ObjectReferenceSegment")),
+        Sequence("CHECK_POLICY", Ref("EqualsSegment"), OneOf("ON", "OFF")),
+        Sequence("CHECK_EXPIRATION", Ref("EqualsSegment"), OneOf("ON", "OFF")),
+        Sequence("CREDENTIAL", Ref("EqualsSegment"), Ref("ObjectReferenceSegment")),
+        Sequence("NO", "CREDENTIAL"),
+    )
+
+    match_grammar: Matchable = Sequence(
+        "ALTER",
+        "LOGIN",
+        Ref("ObjectReferenceSegment"),
+        OneOf(
+            "ENABLE",
+            "DISABLE",
+            Sequence("WITH", Delimited(_set_option)),
+            Sequence(
+                OneOf("ADD", "DROP"),
+                "CREDENTIAL",
+                Ref("ObjectReferenceSegment"),
+            ),
+        ),
+    )
+
+
+class DropLoginStatementSegment(BaseSegment):
+    """A `DROP LOGIN` statement.
+
+    https://learn.microsoft.com/en-us/sql/t-sql/statements/drop-login-transact-sql
+    """
+
+    type = "drop_login_statement"
+
+    match_grammar: Matchable = Sequence(
+        "DROP",
+        "LOGIN",
+        Ref("ObjectReferenceSegment"),
     )
 
 

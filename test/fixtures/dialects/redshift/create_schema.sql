@@ -25,13 +25,3 @@ CREATE SCHEMA AUTHORIZATION dwuser QUOTA 5 GB;
 CREATE SCHEMA AUTHORIZATION dwuser QUOTA 0.1 TB;
 
 CREATE SCHEMA AUTHORIZATION dwuser QUOTA UNLIMITED;
-
--- The schema elements share the final semicolon of the CREATE SCHEMA statement.
-CREATE SCHEMA IF NOT EXISTS staging AUTHORIZATION dwuser QUOTA 10 GB
-    CREATE TABLE test (id INT)
-    CREATE VIEW test_view AS SELECT id FROM test
-    GRANT SELECT ON TABLE test TO reader;
-
-CREATE SCHEMA analytics
-    CREATE TABLE totals AS SELECT t.create AS id FROM staging.source_table AS t
-    GRANT SELECT ON totals TO reader;

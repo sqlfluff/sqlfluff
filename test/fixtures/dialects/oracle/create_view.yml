@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: 28971711d022ddcaae6aa1b280d3964e8ce2c76935c794582d073a45f9516eb1
+_hash: a140e62fce3a0204be9dda261bf9c203541be033e67058a7897a1a9e28a9747d
 file:
 - batch:
   - statement:
@@ -525,7 +525,7 @@ file:
   - slash_buffer_executor:
       slash: /
 - batch:
-    statement:
+  - statement:
       create_view_statement:
       - keyword: CREATE
       - keyword: VIEW
@@ -548,4 +548,147 @@ file:
                 table_expression:
                   table_reference:
                     naked_identifier: DUAL
-    statement_terminator: ;
+  - statement_terminator: ;
+  - statement:
+      create_view_statement:
+      - keyword: CREATE
+      - keyword: VIEW
+      - table_reference:
+          naked_identifier: NEW_VIEW
+      - keyword: BEQUEATH
+      - keyword: DEFINER
+      - keyword: AS
+      - select_statement:
+          select_clause:
+            keyword: SELECT
+            select_clause_element:
+              column_reference:
+                naked_identifier: PERSON_ID
+          from_clause:
+            keyword: FROM
+            from_expression:
+              from_expression_element:
+                table_expression:
+                  table_reference:
+                    naked_identifier: PERSONS
+                alias_expression:
+                  naked_identifier: p
+  - statement_terminator: ;
+  - statement:
+      create_view_statement:
+      - keyword: CREATE
+      - keyword: VIEW
+      - table_reference:
+          naked_identifier: NEW_VIEW
+      - keyword: BEQUEATH
+      - keyword: CURRENT_USER
+      - keyword: AS
+      - select_statement:
+          select_clause:
+            keyword: SELECT
+            select_clause_element:
+              column_reference:
+                naked_identifier: PERSON_ID
+          from_clause:
+            keyword: FROM
+            from_expression:
+              from_expression_element:
+                table_expression:
+                  table_reference:
+                    naked_identifier: PERSONS
+                alias_expression:
+                  naked_identifier: p
+  - statement_terminator: ;
+  - statement:
+      create_view_statement:
+      - keyword: CREATE
+      - keyword: OR
+      - keyword: REPLACE
+      - keyword: FORCE
+      - keyword: EDITIONABLE
+      - keyword: VIEW
+      - table_reference:
+        - naked_identifier: my_schema
+        - dot: .
+        - naked_identifier: NEW_VIEW
+      - bracketed:
+        - start_bracket: (
+        - column_reference:
+            naked_identifier: person_id
+        - comma: ','
+        - column_reference:
+            naked_identifier: full_name
+        - end_bracket: )
+      - keyword: BEQUEATH
+      - keyword: CURRENT_USER
+      - keyword: AS
+      - select_statement:
+          select_clause:
+          - keyword: SELECT
+          - select_clause_element:
+              column_reference:
+              - naked_identifier: p
+              - dot: .
+              - naked_identifier: id
+          - comma: ','
+          - select_clause_element:
+              column_reference:
+              - naked_identifier: p
+              - dot: .
+              - naked_identifier: name
+          from_clause:
+            keyword: FROM
+            from_expression:
+              from_expression_element:
+                table_expression:
+                  table_reference:
+                    naked_identifier: PERSONS
+                alias_expression:
+                  naked_identifier: p
+  - statement_terminator: ;
+  - statement:
+      create_view_statement:
+      - keyword: create
+      - keyword: or
+      - keyword: replace
+      - keyword: view
+      - table_reference:
+          naked_identifier: new_view
+      - keyword: bequeath
+      - keyword: definer
+      - keyword: as
+      - select_statement:
+          select_clause:
+            keyword: select
+            select_clause_element:
+              column_reference:
+                naked_identifier: person_id
+          from_clause:
+            keyword: from
+            from_expression:
+              from_expression_element:
+                table_expression:
+                  table_reference:
+                    naked_identifier: persons
+  - statement_terminator: ;
+  - statement:
+      create_view_statement:
+      - keyword: CREATE
+      - keyword: VIEW
+      - table_reference:
+          naked_identifier: BEQUEATH_AS_IDENTIFIER_VIEW
+      - keyword: AS
+      - select_statement:
+          select_clause:
+            keyword: SELECT
+            select_clause_element:
+              column_reference:
+                naked_identifier: bequeath
+          from_clause:
+            keyword: FROM
+            from_expression:
+              from_expression_element:
+                table_expression:
+                  table_reference:
+                    quoted_identifier: '"Bequeath"'
+  - statement_terminator: ;

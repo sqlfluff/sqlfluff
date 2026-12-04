@@ -248,7 +248,6 @@ duckdb_dialect.add(
 )
 
 duckdb_dialect.replace(
-    SchemaElementGrammar=Nothing(),
     FunctionNameIdentifierSegment=OneOf(
         RegexParser(
             r"[A-Za-z_][A-Za-z0-9_$]*",

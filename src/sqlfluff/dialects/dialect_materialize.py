@@ -13,7 +13,6 @@ from sqlfluff.core.parser import (
     KeywordSegment,
     Matchable,
     MultiStringParser,
-    Nothing,
     OneOf,
     Ref,
     Sequence,
@@ -32,7 +31,6 @@ materialize_dialect = postgres_dialect.copy_as(
     formatted_name="Materialize",
     docstring="The dialect for `Materialize <https://materialize.com/>`_.",
 )
-materialize_dialect.replace(SchemaElementGrammar=Nothing())
 materialize_dialect.update_keywords_set_from_multiline_string(
     "unreserved_keywords", materialize_unreserved_keywords
 )
