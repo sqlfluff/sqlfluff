@@ -92,20 +92,17 @@ def test__parity__codegen_lexer_patterns_hash_seed_stable():
 
 @pytest.mark.parametrize("dialect_name", ["ansi", "postgres", "tsql"])
 def test__parity__codegen_hint_table_matches_python(dialect_name):
-    """Every hint codegen computes says exactly what the grammar's simple() says.
+    """Every instruction's hint says exactly what its grammar's simple() says.
 
-    This covers each grammar codegen asks for a hint, through
-    _add_simple_hint(): the position it stores in the instruction, and the
-    table entry at that position. Grammars codegen gives no hint without
-    asking, such as a segment class that forwards to its match_grammar, are
-    not covered.
+    This checks the hint stored in every generated instruction, whichever
+    handler built it, not only the ones Rust happens to read today.
 
     simple() has three answers, and the Rust tables must keep them apart:
     None (no hint, try a full match) is NO_SIMPLE_HINT; an empty hint (can
     never match, e.g. Nothing) is an entry with no words and no types; any
-    other hint is an entry that decodes back to its words and types.
-    Rust prunes options and scans for terminators with these, so a hint that
-    decodes differently makes Rust try or skip different grammars from Python.
+    other hint is an entry that decodes back to its words and types. A hint
+    that decodes differently makes Rust try or skip different grammars from
+    Python.
     """
     if str(_REPO_ROOT) not in sys.path:
         sys.path.insert(0, str(_REPO_ROOT))
@@ -115,15 +112,6 @@ def test__parity__codegen_hint_table_matches_python(dialect_name):
     dialect = dialect_selector(dialect_name)
     ctx = DummyParseContext(dialect=dialect, uuid=0)
     builder = TableBuilder()
-    recorded = []
-    add_simple_hint = builder._add_simple_hint
-
-    def recording_add_simple_hint(grammar, parse_context):
-        hint_id = add_simple_hint(grammar, parse_context)
-        recorded.append((grammar, hint_id))
-        return hint_id
-
-    builder._add_simple_hint = recording_add_simple_hint
     for _, element in sorted(dialect._library.items()):
         builder.flatten_grammar(element, ctx)
 
@@ -134,7 +122,9 @@ def test__parity__codegen_hint_table_matches_python(dialect_name):
         )
 
     states = {"none": 0, "empty": 0, "words or types": 0}
-    for grammar, hint_id in recorded:
+    for grammar in builder._cached_grammars:
+        grammar_id = builder.grammar_to_id[id(grammar)]
+        hint_id = builder.instructions[grammar_id].simple_hint_index
         try:
             expected = grammar.simple(ctx)
         except (RuntimeError, AttributeError):

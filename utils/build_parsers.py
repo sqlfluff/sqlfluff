@@ -526,7 +526,7 @@ class TableBuilder:
                 first_terminator_idx=len(self.terminators),
                 terminator_count=0,
                 aux_data_offset=name_id,
-                simple_hint_index=None,
+                simple_hint_index=self._add_simple_hint(grammar, parse_context),
                 comment=comment,
             )
 
@@ -1202,7 +1202,7 @@ class TableBuilder:
             first_terminator_idx=len(self.terminators),
             terminator_count=0,
             aux_data_offset=aux_offset,
-            simple_hint_index=None,
+            simple_hint_index=self._add_simple_hint(grammar, parse_context),
             comment=comment,
         )
 
@@ -1242,7 +1242,7 @@ class TableBuilder:
             first_terminator_idx=terminators_start,
             terminator_count=terminators_count,
             aux_data_offset=0,
-            simple_hint_index=None,
+            simple_hint_index=self._add_simple_hint(grammar, parse_context),
             comment="Anything",
         )
 
@@ -1293,7 +1293,7 @@ class TableBuilder:
             first_terminator_idx=len(self.terminators),
             terminator_count=0,
             aux_data_offset=aux_offset,
-            simple_hint_index=None,
+            simple_hint_index=self._add_simple_hint(grammar, parse_context),
             comment=f"Meta(conditional: {config_key}={expected_value} -> {meta_type})",
         )
 
@@ -1318,7 +1318,7 @@ class TableBuilder:
             first_terminator_idx=len(self.terminators),
             terminator_count=0,
             aux_data_offset=type_id,
-            simple_hint_index=None,
+            simple_hint_index=self._add_simple_hint(grammar, parse_context),
             comment=f'Meta("{type_name}")',
         )
 
@@ -1349,7 +1349,7 @@ class TableBuilder:
             first_terminator_idx=len(self.terminators),
             terminator_count=0,
             aux_data_offset=aux_offset,
-            simple_hint_index=None,
+            simple_hint_index=self._add_simple_hint(grammar, parse_context),
             comment=(f"PrecededBy(preceding_sequences={grammar.preceding_sequences})"),
         )
 
@@ -1434,7 +1434,7 @@ class TableBuilder:
             first_terminator_idx=len(self.terminators),
             terminator_count=0,
             aux_data_offset=aux_offset,
-            simple_hint_index=None,
+            simple_hint_index=self._add_simple_hint(grammar, parse_context),
             comment=f'Token("{grammar.type}")',
         )
 
@@ -1450,7 +1450,7 @@ class TableBuilder:
             first_terminator_idx=len(self.terminators),
             terminator_count=0,
             aux_data_offset=0,
-            simple_hint_index=None,
+            simple_hint_index=self._add_simple_hint(grammar, parse_context),
             comment=f"Missing({grammar.__class__.__name__})",
         )
 
