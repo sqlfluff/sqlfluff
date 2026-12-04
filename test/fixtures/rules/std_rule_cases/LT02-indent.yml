@@ -3795,3 +3795,57 @@ test_pass_snowflake_create_file_format_single_line:
   configs:
     core:
       dialect: snowflake
+
+test_fail_unrendered_block_after_clause:
+  fail_str: |
+    with legacy as (
+        select a
+        from t
+        where
+            b = 1
+        {% if x %}
+                and c = 2
+            {% endif %}
+    ),
+
+    new_events as (
+        select a
+        from u
+        {% if x %}
+            where
+                b = 1
+                and c = 2
+        {% else %}
+            where b = 1
+        {% endif %}
+    )
+
+    select * from legacy
+    union all
+    select * from new_events
+  fix_str: |
+    with legacy as (
+        select a
+        from t
+        where
+            b = 1
+            {% if x %}
+                and c = 2
+            {% endif %}
+    ),
+
+    new_events as (
+        select a
+        from u
+        {% if x %}
+            where
+                b = 1
+                and c = 2
+        {% else %}
+            where b = 1
+        {% endif %}
+    )
+
+    select * from legacy
+    union all
+    select * from new_events
