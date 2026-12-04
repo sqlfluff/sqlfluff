@@ -5,7 +5,7 @@ any children, and the output of the lexer.
 """
 
 import functools
-from typing import TYPE_CHECKING, Any, Callable, Optional, Union, cast
+from typing import TYPE_CHECKING, Any, Callable, ClassVar, Optional, Union, cast
 
 import regex as re
 
@@ -26,19 +26,7 @@ def _merge_class_types(
     return base_types.union(instance_types)
 
 
-_RAW_INIT_KWARGS = frozenset(
-    {
-        "type",
-        "instance_types",
-        "trim_start",
-        "trim_chars",
-        "source_fixes",
-        "uuid",
-        "quoted_value",
-        "escape_replacements",
-        "casefold",
-    }
-)
+_FAST_RESULT_KWARGS = frozenset(("instance_types", "trim_chars", "casefold"))
 
 
 class RawSegment(BaseSegment):
@@ -67,6 +55,29 @@ class RawSegment(BaseSegment):
     quoted_value: Optional[tuple[str, Union[int, str]]]
     escape_replacements: Optional[list[tuple[str, str]]]
     casefold: Optional[Callable[[str], str]]
+
+    _uses_base_normalize: ClassVar[bool] = True
+    _fast_raw_source: ClassVar[bool] = True
+    _fast_from_result: ClassVar[bool] = True
+
+    def __init_subclass__(cls, **kwargs: Any) -> None:
+        """Precompute fast-path eligibility flags once per subclass."""
+        super().__init_subclass__(**kwargs)
+        cls._uses_base_normalize = (
+            cls.normalize is RawSegment.normalize and cls.raw is RawSegment.raw
+        )
+        cls._fast_raw_source = (
+            cls._uses_base_normalize
+            and cls._get_raw_segment_kwargs is RawSegment._get_raw_segment_kwargs
+        )
+        cls._fast_from_result = (
+            cls._uses_base_normalize
+            and cls.__new__ is object.__new__
+            and (
+                cls.__init__ is RawSegment.__init__
+                or cls.__init__ is getattr(cls, "_base_raw_init_fn", None)
+            )
+        )
 
     def __init__(
         self,
@@ -111,6 +122,8 @@ class RawSegment(BaseSegment):
         # for a RawSegment specifically, pos_marker is non-Optional.
         # The actual assignment goes through __dict__ (not __setattr__)
         # to avoid a wasted _recalculate_caches() call on construction.
+        # NOTE: Keep these __dict__ keys in sync with from_result_segments's
+        # fast path below.
         self.pos_marker: PositionMarker
         d = self.__dict__
         d["pos_marker"] = pos_marker
@@ -131,12 +144,7 @@ class RawSegment(BaseSegment):
         d["casefold"] = casefold
         d["_raw_value"] = (
             self.normalize()
-            if (
-                quoted_value
-                or escape_replacements
-                or self.__class__.normalize is not RawSegment.normalize
-                or self.__class__.raw is not RawSegment.raw
-            )
+            if (quoted_value or escape_replacements or not self._uses_base_normalize)
             else _raw
         )
 
@@ -365,69 +373,34 @@ class RawSegment(BaseSegment):
         """Create a RawSegment from result segments."""
         assert len(result_segments) == 1
         raw_seg = cast("RawSegment", result_segments[0])
-        allowed_kwargs: Optional[frozenset[str]]
-        if cls.__init__ is RawSegment.__init__:
-            allowed_kwargs = _RAW_INIT_KWARGS
-        elif cls.__init__ is getattr(cls, "_base_raw_init_fn", None):
-            allowed_kwargs = getattr(cls, "_base_raw_init_kwargs", _RAW_INIT_KWARGS)
-        else:
-            allowed_kwargs = None
-
-        raw_cls = type(raw_seg)
         if (
-            allowed_kwargs is not None
-            and cls.__new__ is object.__new__
-            and cls.normalize is RawSegment.normalize
-            and cls.raw is RawSegment.raw
-            and raw_cls.normalize is RawSegment.normalize
-            and raw_cls.raw is RawSegment.raw
-            and raw_cls._get_raw_segment_kwargs is RawSegment._get_raw_segment_kwargs
-            and (not segment_kwargs or segment_kwargs.keys() <= allowed_kwargs)
+            cls._fast_from_result
+            and raw_seg._fast_raw_source
+            and (not segment_kwargs or segment_kwargs.keys() <= _FAST_RESULT_KWARGS)
         ):
             # Populate __dict__ directly to avoid copying kwargs, unpacking
-            # **kwargs, and recomputing _raw_upper / normalize().
-            seg_type = segment_kwargs.get("type")
-            instance_types = segment_kwargs.get("instance_types", ())
-            if seg_type:
-                assert not instance_types, "Cannot set `type` and `instance_types`."
-                instance_types = (seg_type,)
+            # **kwargs, and recomputing _raw_upper / normalize(). Keep in sync
+            # with RawSegment.__init__.
             rd = raw_seg.__dict__
-            raw = rd["_raw"]
-            has_qv_override = "quoted_value" in segment_kwargs
-            has_er_override = "escape_replacements" in segment_kwargs
-            qv = (
-                segment_kwargs["quoted_value"]
-                if has_qv_override
-                else rd["quoted_value"]
-            )
-            er = (
-                segment_kwargs["escape_replacements"]
-                if has_er_override
-                else rd["escape_replacements"]
-            )
-            cf = (
+            seg = object.__new__(cls)
+            d = seg.__dict__
+            d["pos_marker"] = rd["pos_marker"]
+            d["_raw"] = rd["_raw"]
+            d["_raw_upper"] = rd["_raw_upper"]
+            d["segments"] = ()
+            d["instance_types"] = segment_kwargs.get("instance_types", ())
+            d["trim_start"] = None
+            d["trim_chars"] = segment_kwargs.get("trim_chars")
+            d["_source_fixes"] = None
+            d["uuid"] = get_next_id()
+            d["quoted_value"] = rd["quoted_value"]
+            d["escape_replacements"] = rd["escape_replacements"]
+            d["casefold"] = (
                 segment_kwargs["casefold"]
                 if "casefold" in segment_kwargs
                 else rd["casefold"]
             )
-            seg = object.__new__(cls)
-            d = seg.__dict__
-            d["pos_marker"] = rd["pos_marker"]
-            d["_raw"] = raw
-            d["_raw_upper"] = rd["_raw_upper"]
-            d["segments"] = ()
-            d["instance_types"] = instance_types
-            d["trim_start"] = segment_kwargs.get("trim_start")
-            d["trim_chars"] = segment_kwargs.get("trim_chars")
-            d["_source_fixes"] = segment_kwargs.get("source_fixes")
-            d["uuid"] = segment_kwargs.get("uuid") or get_next_id()
-            d["quoted_value"] = qv
-            d["escape_replacements"] = er
-            d["casefold"] = cf
-            if has_qv_override or has_er_override:
-                d["_raw_value"] = seg.normalize() if (qv or er) else raw
-            else:
-                d["_raw_value"] = rd["_raw_value"]
+            d["_raw_value"] = rd["_raw_value"]
             return seg
         new_segment_kwargs = raw_seg._get_raw_segment_kwargs()
         new_segment_kwargs.update(segment_kwargs)
