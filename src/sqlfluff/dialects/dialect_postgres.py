@@ -17,9 +17,11 @@ from sqlfluff.core.parser import (
     IdentifierSegment,
     ImplicitIndent,
     Indent,
+    KeywordSegment,
     LiteralKeywordSegment,
     LiteralSegment,
     Matchable,
+    MultiStringParser,
     NewlineSegment,
     Nothing,
     OneOf,
@@ -406,6 +408,41 @@ postgres_dialect.sets("unreserved_keywords").difference_update(
 # their own `cannot-be-function-or-type` keywords. See issue #6430.
 postgres_dialect.sets("cannot_be_type_keywords").update(
     get_keywords(postgres_keywords, "non-reserved-(cannot-be-function-or-type)")
+)
+
+# Native types handled by the generic datatype branch still follow CP05.
+# https://www.postgresql.org/docs/current/datatype.html
+postgres_dialect.sets("builtin_types").update(
+    """
+    ACLITEM ANYARRAY ANYCOMPATIBLE ANYCOMPATIBLEARRAY ANYCOMPATIBLEMULTIRANGE
+    ANYCOMPATIBLENONARRAY ANYCOMPATIBLERANGE ANYELEMENT ANYENUM ANYMULTIRANGE
+    ANYNONARRAY ANYRANGE CID CSTRING DATEMULTIRANGE EVENT_TRIGGER FDW_HANDLER
+    GTSVECTOR INDEX_AM_HANDLER INT2VECTOR INT4MULTIRANGE INT8MULTIRANGE INTERNAL
+    JSONPATH LANGUAGE_HANDLER NAME NUMMULTIRANGE OID OID8 OIDVECTOR
+    PG_BRIN_BLOOM_SUMMARY PG_BRIN_MINMAX_MULTI_SUMMARY PG_DDL_COMMAND
+    PG_DEPENDENCIES PG_MCV_LIST PG_NDISTINCT PG_NODE_TREE PG_SNAPSHOT RECORD
+    REFCURSOR REGCLASS REGCOLLATION REGCONFIG REGDATABASE REGDICTIONARY
+    REGNAMESPACE REGOPER REGOPERATOR REGPROC REGPROCEDURE REGROLE REGTYPE
+    TABLE_AM_HANDLER TID TRIGGER TSM_HANDLER TSMULTIRANGE TSTZMULTIRANGE
+    TXID_SNAPSHOT UNKNOWN VARBIT VOID XID XID8
+    """.split()
+)
+
+# Built-in array names from pg_catalog.pg_type also follow CP05. Match the
+# catalog names explicitly so custom types such as _mood still follow CP02.
+postgres_dialect.sets("builtin_types").update(
+    """
+    _ACLITEM _BIT _BOOL _BOX _BPCHAR _BYTEA _CHAR _CID _CIDR _CIRCLE _CSTRING
+    _DATE _DATEMULTIRANGE _DATERANGE _FLOAT4 _FLOAT8 _GTSVECTOR _INET _INT2
+    _INT2VECTOR _INT4 _INT4MULTIRANGE _INT4RANGE _INT8 _INT8MULTIRANGE _INT8RANGE
+    _INTERVAL _JSON _JSONB _JSONPATH _LINE _LSEG _MACADDR _MACADDR8 _MONEY _NAME
+    _NUMERIC _NUMMULTIRANGE _NUMRANGE _OID _OID8 _OIDVECTOR _PATH _PG_LSN
+    _PG_SNAPSHOT _POINT _POLYGON _RECORD _REFCURSOR _REGCLASS _REGCOLLATION
+    _REGCONFIG _REGDATABASE _REGDICTIONARY _REGNAMESPACE _REGOPER _REGOPERATOR
+    _REGPROC _REGPROCEDURE _REGROLE _REGTYPE _TEXT _TID _TIME _TIMESTAMP
+    _TIMESTAMPTZ _TIMETZ _TSMULTIRANGE _TSQUERY _TSRANGE _TSTZMULTIRANGE
+    _TSTZRANGE _TSVECTOR _TXID_SNAPSHOT _UUID _VARBIT _VARCHAR _XID _XID8 _XML
+    """.split()
 )
 
 # `SOURCE` and `TARGET` are not PostgreSQL keywords in general, but the
@@ -941,13 +978,30 @@ postgres_dialect.replace(
         # e.g. BETWEEN). Built-in types such as INT/VARCHAR are matched by
         # explicit branches in DatatypeSegment before this fallback is reached,
         # so excluding those keywords here does not affect them. Reserved
-        # keywords are intentionally NOT excluded, because some grammar (e.g. the
-        # `substring(... SIMILAR ... ESCAPE ...)` special form) relies on
-        # matching such words as data-type identifiers. The excluded class is
+        # keywords remain accepted by a permissive fallback for compatibility.
+        # The excluded class is
         # read from the `cannot_be_type_keywords` dialect set so child dialects
         # (e.g. Greenplum) that add their own such keywords are handled too.
         # See issue #6430.
         lambda dialect: OneOf(
+            # User-defined type names follow the identifier casing policy.
+            # Keep the reserved-word fallback below for special function syntax.
+            RegexParser(
+                r"[A-Z_][A-Z0-9_]*",
+                IdentifierSegment,
+                type="naked_identifier",
+                anti_template=r"^("
+                + r"|".join(
+                    sorted(
+                        {"NOT"}
+                        | dialect.sets("builtin_types")
+                        | dialect.sets("cannot_be_type_keywords")
+                        | dialect.sets("reserved_keywords")
+                    )
+                )
+                + r")$",
+                casefold=str.lower,
+            ),
             RegexParser(
                 r"[A-Z_][A-Z0-9_]*",
                 CodeSegment,
@@ -1002,6 +1056,14 @@ postgres_dialect.replace(
         ),
     ),
     FunctionContentsGrammar=AnyNumberOf(
+        # SQL-standard regular-expression SUBSTRING syntax.
+        Sequence(
+            Ref("ExpressionSegment"),
+            "SIMILAR",
+            Ref("ExpressionSegment"),
+            "ESCAPE",
+            Ref("ExpressionSegment"),
+        ),
         Ref("ExpressionSegment"),
         OptionallyBracketed(Ref("SetExpressionSegment")),
         # A Cast-like function
@@ -1750,7 +1812,82 @@ class CreateAggregateStatementSegment(BaseSegment):
             # TODO: Is this too permissive?
             Anything(),
         ),
-        Ref("FunctionParameterListGrammar"),
+        Bracketed(
+            Delimited(
+                Sequence(
+                    MultiStringParser(["STYPE", "MSTYPE"], KeywordSegment),
+                    Ref("EqualsSegment"),
+                    Ref("DatatypeSegment"),
+                ),
+                Sequence(
+                    MultiStringParser(
+                        [
+                            "SFUNC",
+                            "FINALFUNC",
+                            "COMBINEFUNC",
+                            "SERIALFUNC",
+                            "DESERIALFUNC",
+                            "MSFUNC",
+                            "MINVFUNC",
+                            "MFINALFUNC",
+                            "SUPPORT",
+                        ],
+                        KeywordSegment,
+                    ),
+                    Ref("EqualsSegment"),
+                    OneOf(Ref("FunctionNameSegment"), Ref("QuotedLiteralSegment")),
+                ),
+                Sequence(
+                    MultiStringParser(
+                        ["INITCOND", "MINITCOND", "SSPACE", "MSSPACE"],
+                        KeywordSegment,
+                    ),
+                    Ref("EqualsSegment"),
+                    Ref("ExpressionSegment"),
+                ),
+                Sequence(
+                    MultiStringParser(
+                        ["FINALFUNC_MODIFY", "MFINALFUNC_MODIFY", "PARALLEL"],
+                        KeywordSegment,
+                    ),
+                    Ref("EqualsSegment"),
+                    MultiStringParser(
+                        [
+                            "READ_ONLY",
+                            "SHAREABLE",
+                            "READ_WRITE",
+                            "SAFE",
+                            "RESTRICTED",
+                            "UNSAFE",
+                        ],
+                        KeywordSegment,
+                    ),
+                ),
+                Sequence(
+                    StringParser("SORTOP", KeywordSegment),
+                    Ref("EqualsSegment"),
+                    OneOf(Ref("QualifiedOperatorSegment"), Ref("OperatorNameSegment")),
+                ),
+                Sequence(
+                    MultiStringParser(
+                        ["FINALFUNC_EXTRA", "MFINALFUNC_EXTRA", "HYPOTHETICAL"],
+                        KeywordSegment,
+                    ),
+                    Sequence(
+                        Ref("EqualsSegment"),
+                        OneOf(
+                            Ref("BooleanLiteralGrammar"),
+                            MultiStringParser(["ON", "OFF"], KeywordSegment),
+                            Ref("ExpressionSegment"),
+                        ),
+                        optional=True,
+                    ),
+                ),
+                # Retain the existing permissive path for extension options.
+                Ref("FunctionParameterGrammar"),
+                optional=True,
+            ),
+        ),
     )
 
 
