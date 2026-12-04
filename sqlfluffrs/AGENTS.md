@@ -20,9 +20,9 @@ from 5.0.
   id-addressable Rust arena (`_rs_tree`, `RsTree`/`RsHandle`) is built and cached
   only when `core.use_rust_rules` is enabled, as the substrate for Rust-side
   rules (read-only to Python today).
-- **Linting rules** — mostly Python; **three experimental rules are wired end
-  to end**. CP01, CP03 and CP04 detection lives in the `sqlfluffrs_rules` crate
-  (CP02 and CP05 remain Python-only), runs over the arena's public read API
+- **Linting rules** — mostly Python; **four experimental rules are wired end
+  to end**. CP01, CP03, CP04 and CP05 detection lives in the `sqlfluffrs_rules`
+  crate (CP02 remains Python-only), runs over the arena's public read API
   (`sqlfluffrs_parser::Arena`), and is dispatched by the linter via
   `BaseRule._eval_rust` when **`core.use_rust_rules`** is enabled (default
   `False`; also requires the Rust parser's arena, else it falls back per-rule to

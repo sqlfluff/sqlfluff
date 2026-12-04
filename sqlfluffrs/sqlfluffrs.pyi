@@ -308,6 +308,19 @@ def cp04_violations(
     """
     ...
 
+def cp05_violations(
+    tree: RsTree,
+    policy: str,
+    ignore_words: List[str] = ...,
+    ignore_templated: bool = ...,
+) -> List[Tuple[int, str, str]]:
+    """Detect CP05 (datatype capitalisation) violations natively over the arena.
+
+    Same contract as ``cp01_violations``; ``policy`` additionally accepts
+    ``pascal``/``camel``/``snake``.
+    """
+    ...
+
 def reflow_sequence(
     tree: RsTree,
     layout: Dict[str, Dict[str, str]],
