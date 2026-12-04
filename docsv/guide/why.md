@@ -37,7 +37,7 @@ some flexibility and reusability it is often [templated](https://en.wikipedia.or
 this is done in the wild in one of the following ways:
 
 1. Using the limited inbuilt templating abilities of a programming
-   language directly. For example in python this would be using the
+   language directly. For example in Python this would be using the
    [format string syntax](https://docs.python.org/3/library/string.html#formatstrings):
 
     ```python
