@@ -434,7 +434,8 @@ impl PyMatchResult {
     /// round-trips through Python's segment tree. Optionally prepend `leading`
     /// and append `trailing` non-code tokens to the root.
     ///
-    /// This is the single PyO3 entry-point for tree construction.
+    /// PyO3 entry-point for Rust-backed `PyTree` construction (see also
+    /// `apply_to_python` for direct Python `BaseSegment` materialization).
     #[pyo3(signature = (tokens, leading=vec![], trailing=vec![]))]
     fn apply_as_tree(
         &self,

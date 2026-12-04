@@ -7,7 +7,7 @@
 
 use pyo3::ffi;
 use pyo3::prelude::*;
-use pyo3::types::{PyFrozenSet, PyList, PyTuple};
+use pyo3::types::{PyFrozenSet, PyList, PySlice, PyTuple};
 use sqlfluffrs_types::regex::RegexModeGroup;
 
 /// Build a `PyList` of Python strings from a slice of owned `String`s.
@@ -51,18 +51,27 @@ pub fn pylist_of_str_pairs<'py>(
 }
 
 /// Build a 2-arg Python `slice(start, stop)` (with `step = None`) using `abi3`-safe FFI.
+///
+/// Uses `ffi::PySlice_New` directly instead of `PySlice::call1` because this runs twice
+/// per token and multi-child `PositionMarker`, avoiding intermediate tuple allocation
+/// and Python `tp_call` dispatch.
 #[inline]
 pub fn make_py_slice<'py>(
     py: Python<'py>,
     start: usize,
     stop: usize,
-) -> PyResult<Bound<'py, PyAny>> {
+) -> PyResult<Bound<'py, PySlice>> {
     let py_start = start.into_pyobject(py)?;
     let py_stop = stop.into_pyobject(py)?;
-    unsafe {
+    // SAFETY: `py` witnesses the GIL is held; `py_start` and `py_stop` are valid
+    // borrowed `PyLong` pointers for the duration of the call; `null_mut()` sets
+    // `step = None`; `PySlice_New` returns a new owned `PySlice` reference or
+    // `NULL` with a Python exception set, which `from_owned_ptr_or_err` handles.
+    let obj = unsafe {
         let ptr = ffi::PySlice_New(py_start.as_ptr(), py_stop.as_ptr(), std::ptr::null_mut());
-        Bound::from_owned_ptr_or_err(py, ptr)
-    }
+        Bound::from_owned_ptr_or_err(py, ptr)?
+    };
+    obj.cast_into::<PySlice>().map_err(PyErr::from)
 }
 
 /// Convert a `(pattern, RegexModeGroup)` pair into a Python `(str, int | str)` tuple.

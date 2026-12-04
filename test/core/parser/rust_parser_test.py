@@ -1653,20 +1653,31 @@ def test__rust_parser__extract_tokens_template_segment_without_rstoken():
     assert extracted[0].source_str == "{{ x }}"
 
 
+@pytest.fixture
+def _enable_native_ast():
+    from sqlfluff.core.parser.rust_parser import get_native_ast, set_native_ast
+
+    prev = get_native_ast()
+    set_native_ast(True)
+    try:
+        yield
+    finally:
+        set_native_ast(prev)
+
+
 @pytest.mark.skipif(not _HAS_RUST_PARSER, reason="Rust parser not available")
-def test__rust_parser__apply_to_python_edge_cases():
-    """apply_to_python enforces max_parse_nodes and handles custom subclasses."""
+def test__rust_parser__native_ast_enabled_by_default():
+    """Native apply_to_python AST construction is enabled by default."""
     import os
 
-    from sqlfluff.core import FluffConfig
-    from sqlfluff.core.errors import SQLParseError
-    from sqlfluff.core.parser import Lexer
-    from sqlfluff.core.parser.rust_parser import (
-        _KIND_CUSTOM,
-        _classify_segment_class,
-        get_native_ast,
-        set_native_ast,
-    )
+    from sqlfluff.core.parser.rust_parser import get_native_ast
+
+    if "SQLFLUFF_RS_NATIVE_AST" in os.environ:
+        pytest.skip("SQLFLUFF_RS_NATIVE_AST explicitly overridden in environment")
+    assert get_native_ast() is True
+
+
+def _make_custom_segment_subclasses():
     from sqlfluff.core.parser.segments import (
         BaseSegment,
         BracketedSegment,
@@ -1674,10 +1685,6 @@ def test__rust_parser__apply_to_python_edge_cases():
         RawSegment,
     )
 
-    if "SQLFLUFF_RS_NATIVE_AST" not in os.environ:
-        assert get_native_ast() is True
-
-    # Custom subclass overriding __init__ is classified as _KIND_CUSTOM.
     class CustomContainer(BaseSegment):
         type = "custom_container"
 
@@ -1685,10 +1692,6 @@ def test__rust_parser__apply_to_python_edge_cases():
             self.custom = True
             super().__init__(segments=segments, pos_marker=pos_marker)
 
-    assert _classify_segment_class(CustomContainer) == _KIND_CUSTOM
-
-    # KeywordSegment subclass overriding __init__, restricted kwargs, and
-    # subclasses overriding hooks are classified as _KIND_CUSTOM.
     class CustomKeyword(KeywordSegment):
         def __init__(self, *args, **kwargs):
             self.custom = True
@@ -1727,117 +1730,193 @@ def test__rust_parser__apply_to_python_edge_cases():
         def validate_non_code_ends(self):
             super().validate_non_code_ends()
 
-    assert _classify_segment_class(CustomKeyword) == _KIND_CUSTOM
-    assert _classify_segment_class(RestrictedRaw) == _KIND_CUSTOM
-    assert _classify_segment_class(NonCodeRawByProp) == _KIND_CUSTOM
-    assert _classify_segment_class(CustomIsCodeOrMeta) == _KIND_CUSTOM
-    assert _classify_segment_class(DeprecatedBracketed) == _KIND_CUSTOM
-    assert _classify_segment_class(CustomNew) == _KIND_CUSTOM
-    assert _classify_segment_class(CustomValidate) == _KIND_CUSTOM
+    class CustomRawProp(RawSegment):
+        @property
+        def raw(self) -> str:
+            return self._raw.upper()
 
-    prev_native = get_native_ast()
-    set_native_ast(True)
-    try:
-        # max_parse_nodes is enforced during apply_to_python materialization.
-        config = FluffConfig(overrides={"dialect": "ansi", "max_parse_nodes": 15})
-        segments, _ = Lexer(config=config).lex("SELECT a, b, c, d FROM my_table")
-        with pytest.raises(SQLParseError, match="Maximum parse node count exceeded"):
-            RustParser(config=config).parse(segments, fname="t.sql")
+    return {
+        "custom_container": CustomContainer,
+        "custom_keyword": CustomKeyword,
+        "restricted_raw": RestrictedRaw,
+        "non_code_raw_by_prop": NonCodeRawByProp,
+        "custom_is_code_or_meta": CustomIsCodeOrMeta,
+        "deprecated_bracketed": DeprecatedBracketed,
+        "custom_new": CustomNew,
+        "custom_validate": CustomValidate,
+        "custom_raw_prop": CustomRawProp,
+    }
 
-        # Deep nesting on a small thread stack (512 KiB) must not overflow the
-        # native Rust stack because apply_to_python runs iteratively.
-        import threading
 
-        deep_sql = "SELECT " + "(" * 200 + "1" + ")" * 200
-        deep_cfg = FluffConfig(
-            overrides={"dialect": "ansi", "max_parse_depth": 0, "max_parse_nodes": 0}
-        )
-        deep_segs, _ = Lexer(config=deep_cfg).lex(deep_sql)
-        thread_result: list[object] = []
+@pytest.mark.skipif(not _HAS_RUST_PARSER, reason="Rust parser not available")
+@pytest.mark.parametrize(
+    "case_name",
+    [
+        "custom_container",
+        "custom_keyword",
+        "restricted_raw",
+        "non_code_raw_by_prop",
+        "custom_is_code_or_meta",
+        "deprecated_bracketed",
+        "custom_new",
+        "custom_validate",
+        "custom_raw_prop",
+    ],
+)
+def test__rust_parser__classify_segment_class_custom_subclasses(case_name):
+    """Segment subclasses overriding hooks classify as _KIND_CUSTOM."""
+    from sqlfluff.core.parser.rust_parser import (
+        _KIND_CUSTOM,
+        _classify_segment_class,
+    )
 
-        def _run_deep():
-            try:
-                tree = RustParser(config=deep_cfg).parse(deep_segs, fname="deep.sql")
-                if tree is None:
-                    thread_result.append(None)
-                    return
-                # Avoid BaseSegment.raw here: it recurses once per wrapper
-                # segment (~400 frames for 200 parentheses) and can overflow
-                # a 512 KiB Python 3.10 thread stack independently of the
-                # iterative Rust materializer being tested.
-                bracketed = 0
-                seen_one = False
-                pending = [tree]
-                while pending:
-                    seg = pending.pop()
-                    if seg.type == "bracketed":
-                        bracketed += 1
-                    if not seg.segments and seg.raw == "1":
-                        seen_one = True
-                    pending.extend(seg.segments)
-                thread_result.append(
-                    deep_sql if bracketed == 200 and seen_one else "bad tree"
-                )
-            except BaseException as exc:  # pragma: no cover
-                thread_result.append(exc)
+    cls = _make_custom_segment_subclasses()[case_name]
+    assert _classify_segment_class(cls) == _KIND_CUSTOM
 
-        prev_stack = threading.stack_size(512 * 1024)
+
+@pytest.mark.skipif(not _HAS_RUST_PARSER, reason="Rust parser not available")
+def test__rust_parser__apply_to_python_enforces_max_parse_nodes(_enable_native_ast):
+    """apply_to_python enforces max_parse_nodes during materialization."""
+    from sqlfluff.core import FluffConfig
+    from sqlfluff.core.parser import Lexer
+
+    config = FluffConfig(overrides={"dialect": "ansi", "max_parse_nodes": 15})
+    segments, _ = Lexer(config=config).lex("SELECT a, b, c, d FROM my_table")
+    with pytest.raises(SQLParseError, match="Maximum parse node count exceeded"):
+        RustParser(config=config).parse(segments, fname="t.sql")
+
+
+@pytest.mark.skipif(not _HAS_RUST_PARSER, reason="Rust parser not available")
+def test__rust_parser__apply_to_python_iterative_on_small_stack(_enable_native_ast):
+    """apply_to_python materializes a deep MatchResult on a 512 KiB thread stack.
+
+    Parsing runs on the main thread with a finite max_parse_depth guard so
+    recursive bracket matching in the Rust parser never runs on the small
+    worker stack; only apply_to_python runs on the 512 KiB stack.
+    """
+    import threading
+
+    from sqlfluff.core import FluffConfig
+    from sqlfluff.core.parser import Lexer
+    from sqlfluff.core.parser.markers import PositionMarker
+    from sqlfluff.core.parser.match_result import _get_point_pos_at_idx
+    from sqlfluff.core.parser.segments import Dedent, ImplicitIndent, Indent
+
+    deep_sql = "SELECT " + "(" * 70 + "1" + ")" * 70
+    deep_cfg = FluffConfig(
+        overrides={"dialect": "ansi", "max_parse_depth": 2000, "max_parse_nodes": 0}
+    )
+    deep_segs, _ = Lexer(config=deep_cfg).lex(deep_sql)
+    parser = RustParser(config=deep_cfg)
+    tokens = parser._extract_tokens_from_segments(deep_segs)
+    rs_match, _ = parser._rs_parser.parse_match_result_with_stats(tokens)
+    py_template = deep_segs[0].pos_marker.templated_file
+    thread_result: list[object] = []
+
+    def _run_apply():
         try:
-            t = threading.Thread(target=_run_deep)
-            t.start()
-            t.join()
-        finally:
-            threading.stack_size(prev_stack)
-        assert thread_result == [deep_sql]
+            matched, _ = rs_match.apply_to_python(
+                deep_segs,
+                tokens,
+                py_template,
+                PositionMarker,
+                object.__new__,
+                parser._segment_class_cache,
+                parser._resolve_segment_class,
+                Indent,
+                ImplicitIndent,
+                Dedent,
+                _get_point_pos_at_idx,
+                SQLParseError,
+                str.upper,
+                str.lower,
+                0,
+                0,
+            )
+            thread_result.append("".join(seg.raw for seg in matched))
+        except BaseException as exc:  # pragma: no cover
+            thread_result.append(exc)
 
-        # Re-typing a code token into a non-code RawSegment subclass at the start
-        # of a container must still trigger validate_non_code_ends().
-        from sqlfluff.core.parser.segments import CommentSegment
-
-        retype_cfg = FluffConfig(overrides={"dialect": "ansi"})
-        retype_segs, _ = Lexer(config=retype_cfg).lex("SELECT 1;")
-        retype_parser = RustParser(config=retype_cfg)
-        retype_parser._segment_class_cache["KeywordSegment"] = (
-            CommentSegment,
-            1,  # _KIND_RAW
-            False,
-            False,  # _is_code
-            False,  # is_meta
-        )
-        with pytest.raises(AssertionError, match="starts with"):
-            retype_parser.parse(retype_segs, fname="retype.sql")
-
-        # Subclass overriding raw property classifies as _KIND_CUSTOM, and remapping
-        # a source token with overridden normalize() falls back to from_result_segments.
-        class CustomRawProp(RawSegment):
-            @property
-            def raw(self) -> str:
-                return self._raw.upper()
-
-        assert _classify_segment_class(CustomRawProp) == _KIND_CUSTOM
-
-        class CustomNormWord(RawSegment):
-            type = "word"
-
-            def normalize(self, value=None) -> str:
-                return "CUSTOM"
-
-        src_cfg = FluffConfig(overrides={"dialect": "ansi"})
-        src_segs, _ = Lexer(config=src_cfg).lex("SELECT 1;")
-        custom_first = CustomNormWord(
-            raw=src_segs[0].raw,
-            pos_marker=src_segs[0].pos_marker,
-        )
-        custom_first.__dict__["_rstoken"] = src_segs[0].__dict__["_rstoken"]
-        assert custom_first.raw_normalized() == "CUSTOM"
-        remapped_tree = RustParser(config=src_cfg).parse(
-            (custom_first, *src_segs[1:]), fname="custom_src.sql"
-        )
-        assert remapped_tree is not None
-        first_kw = next(remapped_tree.recursive_crawl("keyword"))
-        assert first_kw.raw_normalized() == "SELECT"
+    prev_stack = threading.stack_size(512 * 1024)
+    try:
+        t = threading.Thread(target=_run_apply)
+        t.start()
+        t.join()
     finally:
-        set_native_ast(prev_native)
+        threading.stack_size(prev_stack)
+    assert thread_result == [deep_sql]
+
+
+@pytest.mark.skipif(not _HAS_RUST_PARSER, reason="Rust parser not available")
+def test__rust_parser__apply_to_python_retype_non_code_validates_ends(
+    _enable_native_ast, monkeypatch
+):
+    """Re-typing a code token to a non-code RawSegment triggers end validation."""
+    from sqlfluff.core import FluffConfig
+    from sqlfluff.core.parser import Lexer
+    from sqlfluff.core.parser.segments import CommentSegment
+
+    retype_cfg = FluffConfig(overrides={"dialect": "ansi"})
+    retype_segs, _ = Lexer(config=retype_cfg).lex("SELECT 1;")
+    retype_parser = RustParser(config=retype_cfg)
+    orig_get_cls = retype_parser._get_segment_class_by_name
+
+    def _get_cls_retyped(segment_name: str):
+        if segment_name == "KeywordSegment":
+            return CommentSegment
+        return orig_get_cls(segment_name)
+
+    monkeypatch.setattr(retype_parser, "_get_segment_class_by_name", _get_cls_retyped)
+    with pytest.raises(AssertionError, match="starts with"):
+        retype_parser.parse(retype_segs, fname="retype.sql")
+
+
+@pytest.mark.skipif(not _HAS_RUST_PARSER, reason="Rust parser not available")
+def test__rust_parser__apply_to_python_custom_source_token_falls_back(
+    _enable_native_ast, monkeypatch
+):
+    """Re-typing a source token with overridden normalize() falls back to Python.
+
+    Without the is_std_raw_source guard in build_raw_segment, re-typing
+    CustomNormWord into KeywordSegment would copy CustomNormWord._raw_value
+    ("CUSTOM") instead of calling KeywordSegment.from_result_segments().
+    """
+    from sqlfluff.core import FluffConfig
+    from sqlfluff.core.parser import Lexer
+    from sqlfluff.core.parser.segments import RawSegment
+
+    class CustomNormWord(RawSegment):
+        type = "word"
+
+        def normalize(self, value=None) -> str:
+            return "CUSTOM"
+
+    src_cfg = FluffConfig(overrides={"dialect": "ansi"})
+    src_segs, _ = Lexer(config=src_cfg).lex("SELECT 1;")
+    custom_first = CustomNormWord.from_rstoken(
+        src_segs[0].__dict__["_rstoken"],
+        src_segs[0].pos_marker.templated_file,
+    )
+    assert custom_first.raw_normalized() == "CUSTOM"
+
+    # Spy on RawSegment._get_raw_segment_kwargs without changing class identity
+    # (subclasses inherit it from RawSegment, so KeywordSegment still classifies
+    # as _KIND_RAW and the fallback triggers solely on CustomNormWord.normalize).
+    fallback_sources: list[RawSegment] = []
+    orig_get_kwargs = RawSegment._get_raw_segment_kwargs
+
+    def _spy_get_kwargs(self):
+        fallback_sources.append(self)
+        return orig_get_kwargs(self)
+
+    monkeypatch.setattr(RawSegment, "_get_raw_segment_kwargs", _spy_get_kwargs)
+    remapped_tree = RustParser(config=src_cfg).parse(
+        (custom_first, *src_segs[1:]), fname="custom_src.sql"
+    )
+    assert remapped_tree is not None
+    assert fallback_sources == [custom_first]
+    first_kw = next(remapped_tree.recursive_crawl("keyword"))
+    assert first_kw.raw_normalized() == "SELECT"
 
 
 @pytest.mark.skipif(not _HAS_RUST_PARSER, reason="Rust parser not available")
