@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: fb7e7b5ffc233fb6fb4275a3a828a7ec400f50bc68a49014a36be30461ccd0c7
+_hash: c1161792651cf1eca9dd6adb95465d65b98d774fd505a4af9597d98f2fc39ecd
 file:
 - statement:
     create_schema_statement:
@@ -63,4 +63,106 @@ file:
     - keyword: AUTHORIZATION
     - role_reference:
         naked_identifier: bob
+- statement_terminator: ;
+- statement:
+    create_schema_statement:
+    - keyword: CREATE
+    - keyword: SCHEMA
+    - schema_reference:
+        naked_identifier: staging
+    - keyword: AUTHORIZATION
+    - role_reference:
+        naked_identifier: bob
+    - create_table_statement:
+      - keyword: CREATE
+      - keyword: TABLE
+      - table_reference:
+          naked_identifier: test
+      - bracketed:
+        - start_bracket: (
+        - column_definition:
+            naked_identifier: id
+            data_type:
+              keyword: INT
+        - comma: ','
+        - column_definition:
+            quoted_identifier: '"grant"'
+            data_type:
+              keyword: INT
+        - end_bracket: )
+    - create_sequence_statement:
+      - keyword: CREATE
+      - keyword: SEQUENCE
+      - sequence_reference:
+          naked_identifier: test_seq
+    - create_index_statement:
+      - keyword: CREATE
+      - keyword: INDEX
+      - index_reference:
+          naked_identifier: test_idx
+      - keyword: 'ON'
+      - table_reference:
+          naked_identifier: test
+      - bracketed:
+          start_bracket: (
+          index_element:
+            column_reference:
+              naked_identifier: id
+          end_bracket: )
+    - create_trigger:
+      - keyword: CREATE
+      - keyword: TRIGGER
+      - trigger_reference:
+          naked_identifier: test_trg
+      - keyword: AFTER
+      - keyword: INSERT
+      - keyword: 'ON'
+      - table_reference:
+          naked_identifier: test
+      - keyword: FOR
+      - keyword: EACH
+      - keyword: ROW
+      - keyword: EXECUTE
+      - keyword: FUNCTION
+      - function:
+          function_name:
+            function_name_identifier: log_insert
+          function_contents:
+            bracketed:
+              start_bracket: (
+              end_bracket: )
+    - create_view_statement:
+      - keyword: CREATE
+      - keyword: VIEW
+      - table_reference:
+          naked_identifier: test_view
+      - keyword: AS
+      - select_statement:
+          select_clause:
+            keyword: SELECT
+            select_clause_element:
+              column_reference:
+                naked_identifier: test
+                dot: .
+                naked_identifier_all: grant
+          from_clause:
+            keyword: FROM
+            from_expression:
+              from_expression_element:
+                table_expression:
+                  table_reference:
+                    naked_identifier: test
+    - grant_statement:
+      - keyword: GRANT
+      - access_permissions:
+          access_permission:
+            keyword: SELECT
+      - keyword: 'ON'
+      - access_object:
+          object_reference:
+            naked_identifier: test
+      - keyword: TO
+      - access_target:
+          role_reference:
+            naked_identifier: reader
 - statement_terminator: ;
