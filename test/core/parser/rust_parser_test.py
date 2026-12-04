@@ -1624,3 +1624,24 @@ def test__rust_parser__greedy_sequence_trailing_non_code(dialect, tail, expected
             )
         )
     assert observations[0] == observations[1]
+
+
+@pytest.mark.skipif(not _HAS_RUST_PARSER, reason="Rust parser not available")
+def test__rust_parser__extract_tokens_template_segment_without_rstoken():
+    """Python-constructed TemplateSegment without cached _rstoken still converts."""
+    from sqlfluff.core import FluffConfig
+    from sqlfluff.core.parser.markers import PositionMarker
+    from sqlfluff.core.parser.segments import TemplateSegment
+    from sqlfluff.core.templaters import TemplatedFile
+
+    config = FluffConfig(overrides={"dialect": "ansi"})
+    tf = TemplatedFile.from_string("{{ x }}")
+    placeholder = TemplateSegment(
+        pos_marker=PositionMarker(slice(0, 7), slice(0, 0), tf),
+        source_str="{{ x }}",
+        block_type="templated",
+    )
+    extracted = RustParser(config=config)._extract_tokens_from_segments((placeholder,))
+    assert len(extracted) == 1
+    assert extracted[0].block_type == "templated"
+    assert extracted[0].source_str == "{{ x }}"

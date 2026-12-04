@@ -96,7 +96,7 @@ class MetaSegment(RawSegment):
             block_uuid=token.block_uuid,
         )
         # Cache the original RsToken for efficient round-trip to Rust parser
-        segment._rstoken = token
+        segment.__dict__["_rstoken"] = token
         return segment
 
 
@@ -313,4 +313,5 @@ class TemplateSegment(MetaSegment):
             block_type=token.block_type,
             block_uuid=token.block_uuid,
         )
+        segment.__dict__["_rstoken"] = token
         return segment
