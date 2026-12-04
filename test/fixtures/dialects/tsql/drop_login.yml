@@ -1,0 +1,22 @@
+# YML test files are auto-generated from SQL files and should not be edited by
+# hand. To help enforce this, the "hash" field in the file must match a hash
+# computed by SQLFluff when running the tests. Please run
+# `python test/generate_parse_fixture_yml.py`  to generate them after adding or
+# altering SQL files.
+_hash: 2acf92c7024edccca30ad7784421d1e3b7acf7c759bee35b5c43f7591e4348e4
+file:
+  batch:
+  - statement:
+      drop_login_statement:
+      - keyword: DROP
+      - keyword: LOGIN
+      - object_reference:
+          naked_identifier: WilliJo
+  - statement_terminator: ;
+  - statement:
+      drop_login_statement:
+      - keyword: DROP
+      - keyword: LOGIN
+      - object_reference:
+          quoted_identifier: '[CONTOSO\WilliJo]'
+  - statement_terminator: ;
