@@ -20,6 +20,7 @@ jobs:
       github.event.workflow_run.event == 'pull_request'
     steps:
       - name: 'Download txt artifact'
+        id: download-report
         uses: actions/github-script@v9
         with:
           script: |
@@ -28,9 +29,13 @@ jobs:
                repo: context.repo.repo,
                run_id: ${{github.event.workflow_run.id }},
             });
-            const matchArtifact = artifacts.data.artifacts.filter((artifact) => {
-              return artifact.name == "txt-report"
-            })[0];
+            const matchArtifact = artifacts.data.artifacts.find(
+              (artifact) => artifact.name === "txt-report" && !artifact.expired
+            );
+            if (!matchArtifact) {
+              core.notice("No coverage report artifact was uploaded.");
+              return;
+            }
             const download = await github.rest.actions.downloadArtifact({
                owner: context.repo.owner,
                repo: context.repo.repo,
@@ -39,11 +44,14 @@ jobs:
             });
             var fs = require('fs');
             fs.writeFileSync('${{github.workspace}}/cov-report.zip', Buffer.from(download.data));
+            core.setOutput("downloaded", "true");
 
       - name: Unzip Downloaded Artifact
+        if: steps.download-report.outputs.downloaded == 'true'
         run: unzip cov-report.zip
 
       - name: Update PR comment with coverage report.
+        if: steps.download-report.outputs.downloaded == 'true'
         uses: actions/github-script@v9
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
