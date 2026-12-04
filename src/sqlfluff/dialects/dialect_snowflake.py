@@ -4936,7 +4936,9 @@ class CreateProcedureStatementSegment(BaseSegment):
                 Ref("DoubleQuotedUDFBody"),
                 Ref("SingleQuotedUDFBody"),
                 Ref("DollarQuotedUDFBody"),
-                # ...or a SQL UDF
+                # ...or a SQL scripting body, which may start with a DECLARE
+                # section (the segment ends with the optional BEGIN...END block)
+                Ref("ScriptingDeclareStatementSegment"),
                 Ref("ScriptingBlockStatementSegment"),
             ),
             optional=True,
@@ -12810,18 +12812,6 @@ class ScriptingDeclareStatementSegment(BaseSegment):
             # Avoid BEGIN as a variable from the subsequent scripting block
             Ref("LocalVariableNameSegment", exclude=Ref.keyword("BEGIN")),
             OneOf(
-                # Variable assignment
-                OneOf(
-                    Sequence(
-                        Ref("DatatypeSegment"),
-                        OneOf("DEFAULT", Ref("WalrusOperatorSegment")),
-                        Ref("ExpressionSegment"),
-                    ),
-                    Sequence(
-                        OneOf("DEFAULT", Ref("WalrusOperatorSegment")),
-                        Ref("ExpressionSegment"),
-                    ),
-                ),
                 # Cursor assignment
                 Sequence(
                     "CURSOR",
@@ -12850,6 +12840,24 @@ class ScriptingDeclareStatementSegment(BaseSegment):
                         )
                     ),
                 ),
+                # Typed variable declaration. The keyword-led branches above
+                # must stay ahead of this one: CURSOR, RESULTSET and EXCEPTION
+                # would otherwise match as a datatype and swallow the rest of
+                # the declaration. The initializer is optional, so a typed
+                # variable may be declared without a DEFAULT or assignment.
+                Sequence(
+                    Ref("DatatypeSegment"),
+                    Sequence(
+                        OneOf("DEFAULT", Ref("WalrusOperatorSegment")),
+                        Ref("ExpressionSegment"),
+                        optional=True,
+                    ),
+                ),
+                # Untyped variable assignment
+                Sequence(
+                    OneOf("DEFAULT", Ref("WalrusOperatorSegment")),
+                    Ref("ExpressionSegment"),
+                ),
             ),
         ),
         AnyNumberOf(
@@ -12858,18 +12866,6 @@ class ScriptingDeclareStatementSegment(BaseSegment):
                 # Avoid BEGIN as a variable from the subsequent scripting block
                 Ref("LocalVariableNameSegment", exclude=Ref.keyword("BEGIN")),
                 OneOf(
-                    # Variable assignment
-                    OneOf(
-                        Sequence(
-                            Ref("DatatypeSegment"),
-                            OneOf("DEFAULT", Ref("WalrusOperatorSegment")),
-                            Ref("ExpressionSegment"),
-                        ),
-                        Sequence(
-                            OneOf("DEFAULT", Ref("WalrusOperatorSegment")),
-                            Ref("ExpressionSegment"),
-                        ),
-                    ),
                     # Cursor assignment
                     Sequence(
                         "CURSOR",
@@ -12899,6 +12895,22 @@ class ScriptingDeclareStatementSegment(BaseSegment):
                                 Ref("ExceptionCodeSegment"), Ref("QuotedLiteralSegment")
                             )
                         ),
+                    ),
+                    # Typed variable declaration. As in the first declaration
+                    # above, the keyword-led branches must stay ahead of the
+                    # datatype branch, and the initializer is optional.
+                    Sequence(
+                        Ref("DatatypeSegment"),
+                        Sequence(
+                            OneOf("DEFAULT", Ref("WalrusOperatorSegment")),
+                            Ref("ExpressionSegment"),
+                            optional=True,
+                        ),
+                    ),
+                    # Untyped variable assignment
+                    Sequence(
+                        OneOf("DEFAULT", Ref("WalrusOperatorSegment")),
+                        Ref("ExpressionSegment"),
                     ),
                 ),
             ),
