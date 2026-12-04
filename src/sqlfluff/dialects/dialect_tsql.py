@@ -824,6 +824,7 @@ tsql_dialect.replace(
         OneOf(
             Ref("BareFunctionSegment"),
             Ref("FunctionSegment"),
+            Ref("FullTextPredicateSegment"),
             Bracketed(
                 OneOf(
                     # We're using the expression segment here rather than the grammar so
@@ -6949,6 +6950,7 @@ class TableExpressionSegment(BaseSegment):
         Ref("BareFunctionSegment"),
         Ref("FunctionSegment"),
         Ref("ContainstableSegment"),
+        Ref("FreetexttableSegment"),
         Ref("OpenRowSetSegment"),
         Ref("OpenJsonSegment"),
         Ref("OpenXmlSegment"),
@@ -9350,6 +9352,85 @@ class ContainstableSegment(BaseSegment):
                 Ref("CommaSegment"),
                 _top_n_by_rank_term,
                 optional=True,
+            ),
+        ),
+    )
+
+
+class FreetexttableSegment(BaseSegment):
+    """A `FREETEXTTABLE()` table-valued function.
+
+    https://learn.microsoft.com/en-us/sql/relational-databases/system-functions/freetexttable-transact-sql
+    """
+
+    type = "freetexttable_segment"
+
+    match_grammar = Sequence(
+        "FREETEXTTABLE",
+        Bracketed(
+            Ref("TableReferenceSegment"),
+            Ref("CommaSegment"),
+            ContainstableSegment._column_specification,
+            Ref("CommaSegment"),
+            ContainstableSegment._search_condition,
+            Sequence(
+                Ref("CommaSegment"),
+                "LANGUAGE",
+                ContainstableSegment._language_term,
+                optional=True,
+            ),
+            Sequence(
+                Ref("CommaSegment"),
+                ContainstableSegment._top_n_by_rank_term,
+                optional=True,
+            ),
+        ),
+    )
+
+
+class FullTextPredicateSegment(BaseSegment):
+    """A `CONTAINS()` or `FREETEXT()` full-text predicate.
+
+    https://learn.microsoft.com/en-us/sql/t-sql/queries/contains-transact-sql
+    https://learn.microsoft.com/en-us/sql/t-sql/queries/freetext-transact-sql
+    """
+
+    type = "fulltext_predicate"
+
+    _language = Sequence(
+        Ref("CommaSegment"),
+        "LANGUAGE",
+        ContainstableSegment._language_term,
+        optional=True,
+    )
+
+    match_grammar = OneOf(
+        Sequence(
+            "CONTAINS",
+            Bracketed(
+                OneOf(
+                    ContainstableSegment._column_specification,
+                    Sequence(
+                        "PROPERTY",
+                        Bracketed(
+                            Ref("ColumnReferenceSegment"),
+                            Ref("CommaSegment"),
+                            Ref("QuotedLiteralSegmentOptWithN"),
+                        ),
+                    ),
+                ),
+                Ref("CommaSegment"),
+                ContainstableSegment._search_condition,
+                _language,
+            ),
+        ),
+        Sequence(
+            "FREETEXT",
+            Bracketed(
+                ContainstableSegment._column_specification,
+                Ref("CommaSegment"),
+                ContainstableSegment._search_condition,
+                _language,
             ),
         ),
     )
