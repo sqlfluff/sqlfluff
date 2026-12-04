@@ -202,6 +202,44 @@ def test__parity__codegen_reserved_ids_match_rust():
         assert python_value == value, rust_declaration
 
 
+@pytest.mark.parametrize(
+    "grammar_class, field",
+    [
+        ("AnyNumberOf", "max_times"),
+        ("AnyNumberOf", "max_times_per_element"),
+        ("AnySetOf", "max_times"),
+    ],
+)
+def test__parity__codegen_repeat_limit_below_reserved_value(grammar_class, field):
+    """A finite repeat limit must be below NO_REPEAT_LIMIT.
+
+    Rust reads NO_REPEAT_LIMIT as no limit, so codegen refuses to write a real
+    limit at or above it. One below it is an ordinary limit.
+    """
+    if str(_REPO_ROOT) not in sys.path:
+        sys.path.insert(0, str(_REPO_ROOT))
+    from sqlfluff.core.dialects import dialect_selector
+    from sqlfluff.core.parser import grammar as grammar_module
+    from utils.build_parsers import NO_REPEAT_LIMIT, DummyParseContext, TableBuilder
+
+    ctx = DummyParseContext(dialect=dialect_selector("ansi"), uuid=0)
+    make_grammar = getattr(grammar_module, grammar_class)
+
+    builder = TableBuilder()
+    largest = make_grammar("A", **{field: NO_REPEAT_LIMIT - 1})
+    inst = builder.instructions[builder.flatten_grammar(largest, ctx)]
+    limits = builder.aux_data[inst.aux_data_offset + 1 : inst.aux_data_offset + 3]
+    assert NO_REPEAT_LIMIT - 1 in limits
+
+    for too_large in (NO_REPEAT_LIMIT, NO_REPEAT_LIMIT + 1):
+        builder = TableBuilder()
+        grammar = make_grammar("A", **{field: too_large})
+        with pytest.raises(
+            ValueError, match=f"Repeat limit {too_large} .*NO_REPEAT_LIMIT"
+        ):
+            builder.flatten_grammar(grammar, ctx)
+
+
 @pytest.mark.parametrize("optional", [False, True])
 @pytest.mark.parametrize("reset_terminators", [False, True])
 def test__parity__codegen_anything_flags(optional, reset_terminators):
