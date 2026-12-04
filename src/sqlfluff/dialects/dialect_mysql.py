@@ -2198,6 +2198,7 @@ class StatementSegment(ansi.StatementSegment):
             Ref("CreateViewStatementSegment"),
             Ref("RenameTableStatementSegment"),
             Ref("RenameUserStatementSegment"),
+            Ref("ResetBinaryLogsAndGtidsStatementSegment"),
             Ref("ResetMasterStatementSegment"),
             Ref("ResetPersistStatementSegment"),
             Ref("ResetReplicaStatementSegment"),
@@ -3913,6 +3914,23 @@ class RenameUserStatementSegment(BaseSegment):
                 Ref("RoleReferenceSegment"),
             ),
         ),
+    )
+
+
+class ResetBinaryLogsAndGtidsStatementSegment(BaseSegment):
+    """A `RESET BINARY LOGS AND GTIDS` statement.
+
+    https://dev.mysql.com/doc/refman/8.4/en/reset-binary-logs-and-gtids.html
+    """
+
+    type = "reset_binary_logs_and_gtids_statement"
+    match_grammar = Sequence(
+        "RESET",
+        "BINARY",
+        "LOGS",
+        "AND",
+        "GTIDS",
+        Sequence("TO", Ref("NumericLiteralSegment"), optional=True),
     )
 
 
