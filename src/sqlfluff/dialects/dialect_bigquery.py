@@ -3067,24 +3067,14 @@ class FromUnpivotExpressionSegment(BaseSegment):
             ),
             # multi column unpivot
             Bracketed(
-                Bracketed(
-                    Delimited(
-                        Ref("SingleIdentifierGrammar"),
-                        min_delimiters=1,
-                    ),
-                ),
+                Bracketed(Delimited(Ref("SingleIdentifierGrammar"))),
                 "FOR",
                 Ref("SingleIdentifierGrammar"),
                 "IN",
                 Bracketed(
                     Delimited(
                         Sequence(
-                            Bracketed(
-                                Delimited(
-                                    Ref("SingleIdentifierGrammar"),
-                                    min_delimiters=1,
-                                ),
-                            ),
+                            Bracketed(Delimited(Ref("SingleIdentifierGrammar"))),
                             Ref("UnpivotAliasExpressionSegment", optional=True),
                         ),
                     ),
