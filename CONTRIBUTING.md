@@ -71,8 +71,8 @@ reviewing pull requests, and keeping development moving.
 | Project role | GitHub access | Responsibilities |
 | --- | --- | --- |
 | Contributors | Public repository access | Report issues, propose changes, and take part in reviews and project discussions. |
-| Maintainers | **Maintain** through [`sqlfluff-maintainers`](https://github.com/orgs/sqlfluff/teams/sqlfluff-maintainers) | Triage issues, approve pull requests, and queue eligible changes for merge once the required reviews and checks pass. |
-| Project admins | **Admin** through [`sqlfluff-admins`](https://github.com/orgs/sqlfluff/teams/sqlfluff-admins) | Manage repository access and rules, review changes to files listed in [CODEOWNERS](.github/CODEOWNERS), and stage and publish official releases. |
+| Maintainers | **Maintain** through `sqlfluff-maintainers` | Triage issues, approve pull requests, and queue eligible changes for merge once the required reviews and checks pass. |
+| Project admins | **Admin** through `sqlfluff-admins` | Manage repository access and rules, review changes to files listed in [CODEOWNERS](.github/CODEOWNERS), and stage and publish official releases. |
 
 Sharing routine review and merge work keeps contributions moving. Giving
 admins responsibility for CI, release tooling, and publishing provides
