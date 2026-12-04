@@ -60,8 +60,10 @@ def _rust_configs(test_case: RuleTestCase, use_rust_rules: bool):
     return configs
 
 
-def _lint(test_case: RuleTestCase, sql: str, use_rust_rules: bool):
-    cfg = _setup_config(test_case.rule, _rust_configs(test_case, use_rust_rules))
+def _lint(test_case: RuleTestCase, sql: str, use_rust_rules: bool, rules=None):
+    cfg = _setup_config(
+        rules or test_case.rule, _rust_configs(test_case, use_rust_rules)
+    )
     linted = Linter(config=cfg).lint_string(sql, fix=True)
     return [v.to_dict() for v in linted.get_violations()], linted.fix_string()[0]
 
@@ -83,6 +85,27 @@ def test__rule_test_case_rust(test_case: RuleTestCase):
     for sql in (test_case.pass_str, test_case.fail_str):
         if sql:
             assert _lint(test_case, sql, True) == _lint(test_case, sql, False), sql
+
+
+@pytest.mark.integration
+@pytest.mark.rules_suite
+def test__rule_test_case_rust_with_reflow(test_case: RuleTestCase):
+    """Compare each case with the four reflow rules enabled together."""
+    if not _HAS_RUST_PARSER:
+        if os.environ.get("TOX_ENV_NAME", "").endswith("-rust"):
+            pytest.fail("sqlfluffrs is not installed in a -rust env")
+        pytest.skip("sqlfluffrs not installed")
+    rules = ",".join(
+        dict.fromkeys(
+            [rule.strip() for rule in test_case.rule.split(",")]
+            + ["LT01", "LT02", "LT05", "LT14"]
+        )
+    )
+    for sql in (test_case.pass_str, test_case.fail_str):
+        if sql:
+            assert _lint(test_case, sql, True, rules) == _lint(
+                test_case, sql, False, rules
+            ), sql
 
 
 def test__rule_test_global_config():
