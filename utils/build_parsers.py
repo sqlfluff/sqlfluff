@@ -190,6 +190,23 @@ class TableBuilder:
         self.regex_to_id[pattern] = regex_id
         return regex_id
 
+    @staticmethod
+    def _encode_repeat_limit(limit: Optional[int]) -> int:
+        """Encode a repeat limit for aux_data: None (no limit) as NO_REPEAT_LIMIT.
+
+        NO_REPEAT_LIMIT is the top of u32, so a finite limit must be below it.
+        At NO_REPEAT_LIMIT Rust would read it as no limit at all, and above it
+        it doesn't fit; either way the build fails here instead.
+        """
+        if limit is None:
+            return NO_REPEAT_LIMIT
+        if limit >= NO_REPEAT_LIMIT:
+            raise ValueError(
+                f"Repeat limit {limit} is not below NO_REPEAT_LIMIT (0xFFFFFFFF), "
+                "which Rust reads as no limit."
+            )
+        return limit
+
     def _add_simple_hint(self, grammar, parse_context) -> Optional[int]:
         """Precompute and add a simple hint, returning its position in simple_hints.
 
@@ -509,7 +526,7 @@ class TableBuilder:
                 first_terminator_idx=len(self.terminators),
                 terminator_count=0,
                 aux_data_offset=name_id,
-                simple_hint_index=None,
+                simple_hint_index=self._add_simple_hint(grammar, parse_context),
                 comment=comment,
             )
 
@@ -707,14 +724,8 @@ class TableBuilder:
         # Store min/max/max_per_element in aux_data
         aux_offset = len(self.aux_data)
         self.aux_data.append(grammar.min_times)
-        self.aux_data.append(
-            grammar.max_times if grammar.max_times is not None else NO_REPEAT_LIMIT
-        )
-        self.aux_data.append(
-            grammar.max_times_per_element
-            if grammar.max_times_per_element is not None
-            else NO_REPEAT_LIMIT
-        )
+        self.aux_data.append(self._encode_repeat_limit(grammar.max_times))
+        self.aux_data.append(self._encode_repeat_limit(grammar.max_times_per_element))
         self.aux_data.append(1 if exclude_id is not None else 0)
 
         # Flatten terminators
@@ -771,9 +782,7 @@ class TableBuilder:
         # [min_times, max_times, max_times_per_element, has_exclude]
         aux_offset = len(self.aux_data)
         self.aux_data.append(grammar.min_times)
-        self.aux_data.append(
-            grammar.max_times if grammar.max_times is not None else NO_REPEAT_LIMIT
-        )
+        self.aux_data.append(self._encode_repeat_limit(grammar.max_times))
         self.aux_data.append(1)  # max_times_per_element=1 for AnySetOf
         self.aux_data.append(1 if exclude_id is not None else 0)  # has_exclude
 
@@ -1193,7 +1202,7 @@ class TableBuilder:
             first_terminator_idx=len(self.terminators),
             terminator_count=0,
             aux_data_offset=aux_offset,
-            simple_hint_index=None,
+            simple_hint_index=self._add_simple_hint(grammar, parse_context),
             comment=comment,
         )
 
@@ -1233,7 +1242,7 @@ class TableBuilder:
             first_terminator_idx=terminators_start,
             terminator_count=terminators_count,
             aux_data_offset=0,
-            simple_hint_index=None,
+            simple_hint_index=self._add_simple_hint(grammar, parse_context),
             comment="Anything",
         )
 
@@ -1284,7 +1293,7 @@ class TableBuilder:
             first_terminator_idx=len(self.terminators),
             terminator_count=0,
             aux_data_offset=aux_offset,
-            simple_hint_index=None,
+            simple_hint_index=self._add_simple_hint(grammar, parse_context),
             comment=f"Meta(conditional: {config_key}={expected_value} -> {meta_type})",
         )
 
@@ -1309,7 +1318,7 @@ class TableBuilder:
             first_terminator_idx=len(self.terminators),
             terminator_count=0,
             aux_data_offset=type_id,
-            simple_hint_index=None,
+            simple_hint_index=self._add_simple_hint(grammar, parse_context),
             comment=f'Meta("{type_name}")',
         )
 
@@ -1340,7 +1349,7 @@ class TableBuilder:
             first_terminator_idx=len(self.terminators),
             terminator_count=0,
             aux_data_offset=aux_offset,
-            simple_hint_index=None,
+            simple_hint_index=self._add_simple_hint(grammar, parse_context),
             comment=(f"PrecededBy(preceding_sequences={grammar.preceding_sequences})"),
         )
 
@@ -1425,7 +1434,7 @@ class TableBuilder:
             first_terminator_idx=len(self.terminators),
             terminator_count=0,
             aux_data_offset=aux_offset,
-            simple_hint_index=None,
+            simple_hint_index=self._add_simple_hint(grammar, parse_context),
             comment=f'Token("{grammar.type}")',
         )
 
@@ -1441,7 +1450,7 @@ class TableBuilder:
             first_terminator_idx=len(self.terminators),
             terminator_count=0,
             aux_data_offset=0,
-            simple_hint_index=None,
+            simple_hint_index=self._add_simple_hint(grammar, parse_context),
             comment=f"Missing({grammar.__class__.__name__})",
         )
 

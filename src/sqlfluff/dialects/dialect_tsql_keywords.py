@@ -766,6 +766,7 @@ UNRESERVED_KEYWORDS = [
     "GLOBAL",  # From FUTURE_RESERVED_KEYWORDS, used by grammar.
     "GROUPING",  # From FUTURE_RESERVED_KEYWORDS, used by grammar.
     "HASH",
+    "HASHED",
     "HEAP",
     "HEADER_ROW",
     "HELP",
@@ -1170,6 +1171,7 @@ UNRESERVED_KEYWORDS = [
     "UNDEFINED",
     "UNKNOWN",  # From FUTURE_RESERVED_KEYWORDS, used by grammar.
     "UNLIMITED",
+    "UNLOCK",
     "UNMASK",
     "UNLOAD",
     "UNSAFE",
