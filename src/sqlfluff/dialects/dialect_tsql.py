@@ -2473,6 +2473,7 @@ class UnorderedSelectStatementSegment(BaseSegment):
         Ref("WhereClauseSegment", optional=True),
         Ref("GroupByClauseSegment", optional=True),
         Ref("HavingClauseSegment", optional=True),
+        Ref("QualifyClauseSegment", optional=True),
         Ref("NamedWindowSegment", optional=True),
         Ref("OrderByClauseSegment", optional=True),
     )
@@ -7055,6 +7056,24 @@ class HavingClauseSegment(BaseSegment):
     type = "having_clause"
     match_grammar = Sequence(
         "HAVING",
+        Indent,
+        OptionallyBracketed(Ref("ExpressionSegment")),
+        Dedent,
+    )
+
+
+class QualifyClauseSegment(BaseSegment):
+    """A `QUALIFY` clause like in `SELECT`.
+
+    Microsoft Fabric Data Warehouse supports this clause between `HAVING`
+    and `ORDER BY`.
+
+    https://learn.microsoft.com/en-us/sql/t-sql/queries/select-qualify-clause-transact-sql
+    """
+
+    type = "qualify_clause"
+    match_grammar = Sequence(
+        "QUALIFY",
         Indent,
         OptionallyBracketed(Ref("ExpressionSegment")),
         Dedent,
