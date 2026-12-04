@@ -78,6 +78,28 @@ def test__parser__raw_from_result_segments():
     # KeywordSegment uses the fast path for valid kwargs, rejects unsupported
     # kwargs, and subclasses overriding __init__ fall back to their own __init__.
     from sqlfluff.core.parser.segments import KeywordSegment
+    from sqlfluff.core.parser.segments.keyword import LiteralKeywordSegment
+
+    assert RawSegment._fast_from_result is True
+    assert KeywordSegment._fast_from_result is True
+    assert LiteralKeywordSegment._fast_from_result is True
+    assert CustomRawSegment._fast_from_result is False
+
+    kw_trimmed = KeywordSegment.from_result_segments(
+        (
+            RawSegment(
+                raw='"foo""bar"',
+                quoted_value=(r'^"(.*)"$', 1),
+                escape_replacements=[(r'""', '"')],
+                casefold=str.lower,
+            ),
+        ),
+        {"instance_types": ("keyword",), "trim_chars": ('"',)},
+    )
+    assert isinstance(kw_trimmed, KeywordSegment)
+    assert kw_trimmed.instance_types == ("keyword",)
+    assert kw_trimmed.trim_chars == ('"',)
+    assert kw_trimmed.raw_normalized() == 'foo"bar'
 
     kw = KeywordSegment.from_result_segments((base,), {"casefold": str.upper})
     assert isinstance(kw, KeywordSegment)
@@ -90,8 +112,32 @@ def test__parser__raw_from_result_segments():
             self.custom_attr = "was_set"
             super().__init__(*args, **kwargs)
 
+    assert CustomKeywordSegment._fast_from_result is False
     ck = CustomKeywordSegment.from_result_segments((base,), {})
     assert ck.custom_attr == "was_set"
+
+    # Subclass overriding __new__ or _get_raw_segment_kwargs disables the fast path.
+    class CustomNewRaw(RawSegment):
+        def __new__(cls, *args, **kwargs):
+            inst = super().__new__(cls)
+            inst.from_custom_new = True
+            return inst
+
+    assert CustomNewRaw._fast_from_result is False
+    new_seg = CustomNewRaw.from_result_segments((base,), {})
+    assert new_seg.from_custom_new is True
+
+    class CustomKwargsRaw(RawSegment):
+        def _get_raw_segment_kwargs(self):
+            kwargs = super()._get_raw_segment_kwargs()
+            kwargs["casefold"] = str.upper
+            return kwargs
+
+    assert CustomKwargsRaw._fast_raw_source is False
+    from_custom_kwargs = RawSegment.from_result_segments(
+        (CustomKwargsRaw(raw="abc"),), {}
+    )
+    assert from_custom_kwargs.raw_normalized() == "ABC"
 
     # Subclass overriding normalize() is invoked in both __init__ and from_result_segments,
     # and remapping it to a base class recomputes _raw_value with the target normalizer.
@@ -99,6 +145,8 @@ def test__parser__raw_from_result_segments():
         def normalize(self, value=None):
             return (value or self.raw).strip("!")
 
+    assert CustomNormRaw._fast_from_result is False
+    assert CustomNormRaw._fast_raw_source is False
     norm_seg = CustomNormRaw(raw="!hello!")
     assert norm_seg.raw_normalized() == "hello"
     norm_retyped = CustomNormRaw.from_result_segments((RawSegment(raw="!world!"),), {})
@@ -113,6 +161,8 @@ def test__parser__raw_from_result_segments():
         def raw(self) -> str:
             return self._raw.upper()
 
+    assert CustomRawProp._fast_from_result is False
+    assert CustomRawProp._fast_raw_source is False
     raw_prop_seg = CustomRawProp(raw="abc")
     assert raw_prop_seg.raw_normalized() == "ABC"
     remapped_to_prop = CustomRawProp.from_result_segments((RawSegment(raw="def"),), {})

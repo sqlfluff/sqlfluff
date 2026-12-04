@@ -43,16 +43,6 @@ class KeywordSegment(WordSegment):
     # Comparing the exact __init__ function object prevents subclasses that
     # override __init__ from inheriting the fast-path opt-in.
     _base_raw_init_fn = __init__
-    _base_raw_init_kwargs = frozenset(
-        (
-            "instance_types",
-            "source_fixes",
-            "trim_chars",
-            "quoted_value",
-            "escape_replacements",
-            "casefold",
-        )
-    )
 
     def edit(
         self, raw: Optional[str] = None, source_fixes: Optional[list[SourceFix]] = None
