@@ -1,0 +1,724 @@
+# YML test files are auto-generated from SQL files and should not be edited by
+# hand. To help enforce this, the "hash" field in the file must match a hash
+# computed by SQLFluff when running the tests. Please run
+# `python test/generate_parse_fixture_yml.py`  to generate them after adding or
+# altering SQL files.
+_hash: 522d10ba5cd217cc9d33d30f86ea16b79ba73a00994103be34a9fb6fefdd1594
+file:
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - alter_table_add_partition_clause:
+      - keyword: ADD
+      - keyword: PARTITION
+      - naked_identifier: p1
+      - table_partition_starting_clause:
+          keyword: STARTING
+          expression:
+            numeric_literal: '100'
+      - table_partition_ending_clause:
+          keyword: ENDING
+          expression:
+            numeric_literal: '200'
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - alter_table_add_partition_clause:
+      - keyword: ADD
+      - keyword: PARTITION
+      - naked_identifier: p2
+      - table_partition_ending_clause:
+        - keyword: ENDING
+        - keyword: MAXVALUE
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - alter_table_add_partition_clause:
+      - keyword: ADD
+      - keyword: PARTITION
+      - naked_identifier: p3
+      - table_partition_starting_clause:
+          keyword: STARTING
+          expression:
+            quoted_literal: "'2024-01-01'"
+      - table_partition_ending_clause:
+          keyword: ENDING
+          expression:
+            quoted_literal: "'2024-12-31'"
+      - tablespace_clause:
+        - keyword: IN
+        - tablespace_reference:
+            naked_identifier: ts1
+        - keyword: INDEX
+        - keyword: IN
+        - tablespace_reference:
+            naked_identifier: ts2
+        - keyword: LONG
+        - keyword: IN
+        - tablespace_reference:
+            naked_identifier: ts3
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - alter_table_add_partition_clause:
+      - keyword: ADD
+      - keyword: PARTITION
+      - naked_identifier: p4
+      - table_partition_starting_clause:
+        - keyword: STARTING
+        - keyword: MINVALUE
+      - table_partition_ending_clause:
+          keyword: ENDING
+          expression:
+            numeric_literal: '10'
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - alter_table_attach_partition_clause:
+      - keyword: ATTACH
+      - keyword: PARTITION
+      - naked_identifier: p5
+      - table_partition_starting_clause:
+          keyword: STARTING
+          expression:
+            numeric_literal: '300'
+      - table_partition_ending_clause:
+          keyword: ENDING
+          expression:
+            numeric_literal: '400'
+      - keyword: FROM
+      - table_reference:
+          naked_identifier: src
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - alter_table_attach_partition_clause:
+      - keyword: ATTACH
+      - keyword: PARTITION
+      - naked_identifier: p6
+      - keyword: FROM
+      - table_reference:
+          naked_identifier: src
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - alter_table_attach_partition_clause:
+      - keyword: ATTACH
+      - keyword: PARTITION
+      - naked_identifier: p7
+      - table_partition_starting_clause:
+          keyword: STARTING
+          expression:
+            numeric_literal: '500'
+      - table_partition_ending_clause:
+          keyword: ENDING
+          expression:
+            numeric_literal: '600'
+      - keyword: FROM
+      - table_reference:
+          naked_identifier: src
+      - keyword: BUILD
+      - keyword: MISSING
+      - keyword: INDEXES
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - alter_table_attach_partition_clause:
+      - keyword: ATTACH
+      - keyword: PARTITION
+      - naked_identifier: p8
+      - table_partition_starting_clause:
+          keyword: STARTING
+          expression:
+            numeric_literal: '700'
+      - table_partition_ending_clause:
+          keyword: ENDING
+          expression:
+            numeric_literal: '800'
+      - keyword: FROM
+      - table_reference:
+          naked_identifier: src
+      - keyword: REQUIRE
+      - keyword: MATCHING
+      - keyword: INDEXES
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - alter_table_detach_partition_clause:
+      - keyword: DETACH
+      - keyword: PARTITION
+      - naked_identifier: p1
+      - keyword: INTO
+      - table_reference:
+          naked_identifier: detached
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - alter_table_period_clause:
+      - keyword: ADD
+      - keyword: PERIOD
+      - period_definition:
+          keyword: SYSTEM_TIME
+          bracketed:
+          - start_bracket: (
+          - column_reference:
+              naked_identifier: sys_start
+          - comma: ','
+          - column_reference:
+              naked_identifier: sys_end
+          - end_bracket: )
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - alter_table_period_clause:
+      - keyword: ADD
+      - keyword: PERIOD
+      - period_definition:
+          keyword: BUSINESS_TIME
+          bracketed:
+          - start_bracket: (
+          - column_reference:
+              naked_identifier: bus_start
+          - comma: ','
+          - column_reference:
+              naked_identifier: bus_end
+          - end_bracket: )
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - alter_table_period_clause:
+      - keyword: DROP
+      - keyword: PERIOD
+      - keyword: SYSTEM_TIME
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - alter_table_period_clause:
+      - keyword: DROP
+      - keyword: PERIOD
+      - keyword: BUSINESS_TIME
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - alter_table_versioning_clause:
+      - keyword: ADD
+      - keyword: VERSIONING
+      - keyword: USE
+      - keyword: HISTORY
+      - keyword: TABLE
+      - table_reference:
+          naked_identifier: t_history
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - alter_table_versioning_clause:
+      - keyword: DROP
+      - keyword: VERSIONING
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - alter_table_option:
+      - keyword: DATA
+      - keyword: CAPTURE
+      - keyword: CHANGES
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - alter_table_option:
+      - keyword: DATA
+      - keyword: CAPTURE
+      - keyword: NONE
+      - keyword: INCLUDE
+      - keyword: LONGVAR
+      - keyword: COLUMNS
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - alter_table_option:
+      - keyword: APPEND
+      - keyword: 'ON'
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - alter_table_option:
+      - keyword: APPEND
+      - keyword: 'OFF'
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - alter_table_option:
+      - keyword: VOLATILE
+      - keyword: CARDINALITY
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - alter_table_option:
+      - keyword: NOT
+      - keyword: VOLATILE
+      - keyword: CARDINALITY
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - alter_table_option:
+      - keyword: COMPRESS
+      - keyword: 'YES'
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - alter_table_option:
+      - keyword: COMPRESS
+      - keyword: 'YES'
+      - keyword: ADAPTIVE
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - alter_table_option:
+      - keyword: COMPRESS
+      - keyword: 'NO'
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - alter_table_option:
+      - keyword: ACTIVATE
+      - keyword: VALUE
+      - keyword: COMPRESSION
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - alter_table_option:
+      - keyword: DEACTIVATE
+      - keyword: VALUE
+      - keyword: COMPRESSION
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - alter_table_option:
+        keyword: PCTFREE
+        numeric_literal: '10'
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - alter_table_option:
+      - keyword: LOCKSIZE
+      - keyword: ROW
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - alter_table_option:
+      - keyword: LOCKSIZE
+      - keyword: BLOCKINSERT
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - alter_table_option:
+      - keyword: LOCKSIZE
+      - keyword: TABLE
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - alter_table_option:
+      - keyword: LOG
+      - keyword: INDEX
+      - keyword: BUILD
+      - keyword: 'NULL'
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - alter_table_option:
+      - keyword: ACTIVATE
+      - keyword: NOT
+      - keyword: LOGGED
+      - keyword: INITIALLY
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - alter_table_option:
+      - keyword: ACTIVATE
+      - keyword: NOT
+      - keyword: LOGGED
+      - keyword: INITIALLY
+      - keyword: WITH
+      - keyword: EMPTY
+      - keyword: TABLE
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - alter_table_security_policy_clause:
+      - keyword: ADD
+      - keyword: SECURITY
+      - keyword: POLICY
+      - object_reference:
+          naked_identifier: p
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - alter_table_security_policy_clause:
+      - keyword: DROP
+      - keyword: SECURITY
+      - keyword: POLICY
+      - object_reference:
+          naked_identifier: p
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - alter_table_distribution_clause:
+        keyword: ADD
+        distribution_clause:
+        - keyword: DISTRIBUTE
+        - keyword: BY
+        - keyword: HASH
+        - bracketed:
+            start_bracket: (
+            column_reference:
+              naked_identifier: a
+            end_bracket: )
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - alter_table_distribution_clause:
+      - keyword: DROP
+      - keyword: DISTRIBUTION
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - alter_table_restrict_on_drop_clause:
+      - keyword: ADD
+      - keyword: RESTRICT
+      - keyword: 'ON'
+      - keyword: DROP
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - alter_table_restrict_on_drop_clause:
+      - keyword: DROP
+      - keyword: RESTRICT
+      - keyword: 'ON'
+      - keyword: DROP
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - alter_table_constraint_action:
+      - keyword: DROP
+      - keyword: PRIMARY
+      - keyword: KEY
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - alter_table_constraint_action:
+      - keyword: DROP
+      - keyword: FOREIGN
+      - keyword: KEY
+      - object_reference:
+          naked_identifier: fk
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - alter_table_constraint_action:
+      - keyword: DROP
+      - keyword: UNIQUE
+      - object_reference:
+          naked_identifier: uq
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - alter_table_constraint_action:
+      - keyword: DROP
+      - keyword: CHECK
+      - object_reference:
+          naked_identifier: ck
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - alter_table_constraint_action:
+      - keyword: ALTER
+      - keyword: FOREIGN
+      - keyword: KEY
+      - object_reference:
+          naked_identifier: fk
+      - keyword: ENFORCED
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - alter_table_constraint_action:
+      - keyword: ALTER
+      - keyword: CHECK
+      - object_reference:
+          naked_identifier: ck
+      - keyword: NOT
+      - keyword: ENFORCED
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - alter_table_constraint_action:
+      - keyword: ALTER
+      - keyword: CHECK
+      - object_reference:
+          naked_identifier: ck
+      - keyword: ENABLE
+      - keyword: QUERY
+      - keyword: OPTIMIZATION
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - alter_table_materialized_query_clause:
+      - keyword: ADD
+      - keyword: MATERIALIZED
+      - keyword: QUERY
+      - bracketed:
+          start_bracket: (
+          select_statement:
+            select_clause:
+            - keyword: SELECT
+            - select_clause_element:
+                column_reference:
+                  naked_identifier: a
+            - comma: ','
+            - select_clause_element:
+                function:
+                  function_name:
+                    function_name_identifier: COUNT
+                  function_contents:
+                    bracketed:
+                      start_bracket: (
+                      star: '*'
+                      end_bracket: )
+            from_clause:
+              keyword: FROM
+              from_expression:
+                from_expression_element:
+                  table_expression:
+                    table_reference:
+                      naked_identifier: u
+            groupby_clause:
+            - keyword: GROUP
+            - keyword: BY
+            - column_reference:
+                naked_identifier: a
+          end_bracket: )
+      - keyword: REFRESH
+      - keyword: DEFERRED
+      - keyword: ENABLE
+      - keyword: QUERY
+      - keyword: OPTIMIZATION
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - alter_table_materialized_query_clause:
+      - keyword: DROP
+      - keyword: MATERIALIZED
+      - keyword: QUERY
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - alter_table_add_partition_clause:
+      - keyword: ADD
+      - keyword: PARTITION
+      - naked_identifier: p9
+      - table_partition_starting_clause:
+          keyword: STARTING
+          expression:
+            numeric_literal: '900'
+      - table_partition_ending_clause:
+          keyword: ENDING
+          expression:
+            numeric_literal: '1000'
+    - alter_table_option:
+      - keyword: DATA
+      - keyword: CAPTURE
+      - keyword: CHANGES
+- statement_terminator: ;
