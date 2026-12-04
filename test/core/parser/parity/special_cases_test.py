@@ -192,19 +192,23 @@ def test__parity__codegen_reserved_ids_match_rust():
         assert python_value == value, rust_declaration
 
 
+# Both grammars are written as AnyNumberOf, whose aux_data block Rust's
+# anynumberof_config() reads as [min_times, max_times, max_times_per_element,
+# has_exclude]; the slot is the field's position in that block.
 @pytest.mark.parametrize(
-    "grammar_class, field",
+    "grammar_class, field, slot",
     [
-        ("AnyNumberOf", "max_times"),
-        ("AnyNumberOf", "max_times_per_element"),
-        ("AnySetOf", "max_times"),
+        ("AnyNumberOf", "max_times", 1),
+        ("AnyNumberOf", "max_times_per_element", 2),
+        ("AnySetOf", "max_times", 1),
     ],
 )
-def test__parity__codegen_repeat_limit_below_reserved_value(grammar_class, field):
+def test__parity__codegen_repeat_limit_below_reserved_value(grammar_class, field, slot):
     """A finite repeat limit must be below NO_REPEAT_LIMIT.
 
     Rust reads NO_REPEAT_LIMIT as no limit, so codegen refuses to write a real
-    limit at or above it. One below it is an ordinary limit.
+    limit at or above it. One below it is an ordinary limit, written to its
+    own field's slot.
     """
     if str(_REPO_ROOT) not in sys.path:
         sys.path.insert(0, str(_REPO_ROOT))
@@ -218,8 +222,7 @@ def test__parity__codegen_repeat_limit_below_reserved_value(grammar_class, field
     builder = TableBuilder()
     largest = make_grammar("A", **{field: NO_REPEAT_LIMIT - 1})
     inst = builder.instructions[builder.flatten_grammar(largest, ctx)]
-    limits = builder.aux_data[inst.aux_data_offset + 1 : inst.aux_data_offset + 3]
-    assert NO_REPEAT_LIMIT - 1 in limits
+    assert builder.aux_data[inst.aux_data_offset + slot] == NO_REPEAT_LIMIT - 1
 
     for too_large in (NO_REPEAT_LIMIT, NO_REPEAT_LIMIT + 1):
         builder = TableBuilder()
