@@ -1,7 +1,7 @@
 """Implementation of Rule RF03."""
 
 from collections.abc import Iterator
-from typing import Optional
+from typing import Optional, cast
 
 from sqlfluff.core.dialects.common import (
     AliasInfo,
@@ -13,7 +13,7 @@ from sqlfluff.core.dialects.common import (
     iter_raw_references,
     qualification,
 )
-from sqlfluff.core.parser import IdentifierSegment
+from sqlfluff.core.parser import IdentifierSegment, RawSegment
 from sqlfluff.core.parser.segments import BaseSegment, SymbolSegment
 from sqlfluff.core.rules import (
     BaseRule,
@@ -598,6 +598,41 @@ def _check_references(
         yield lint_res
 
 
+def _table_component_raw(source: RawSegment) -> str:
+    """Return the last component of a multipart identifier's raw spelling.
+
+    BigQuery keeps a quoted path such as ``project.dataset.table`` in one
+    identifier segment. Only the last component belongs in a qualifier. Keep
+    the source's quote characters and spelling.
+    """
+    raw = source.raw
+    quote = next(
+        (
+            pair
+            for pair in (("`", "`"), ('"', '"'), ("[", "]"), ("'", "'"))
+            if raw.startswith(pair[0]) and raw.endswith(pair[1])
+        ),
+        ("", ""),
+    )
+    inner = raw[len(quote[0]) : len(raw) - len(quote[1])]
+    return f"{quote[0]}{inner.split('.')[-1]}{quote[1]}"
+
+
+def _mysql_string_alias_qualifier(table_ref_str: str) -> IdentifierSegment:
+    """Build a valid MySQL identifier from a string-quoted alias.
+
+    MySQL accepts single-quoted and double-quoted aliases, but those quotes
+    are string delimiters in a column qualifier. Use backticks instead.
+    """
+    escaped = table_ref_str.replace("`", "``")
+    return IdentifierSegment(
+        raw=f"`{escaped}`",
+        instance_types=("quoted_identifier", "identifier", "back_quote"),
+        trim_chars=("`",),
+        quoted_value=(r"`((?:[^`\\]|\\.)*)`", 1),
+    )
+
+
 def _validate_one_reference(
     single_table_references: str,
     ref: ObjectReferenceSegment,
@@ -641,7 +676,7 @@ def _validate_one_reference(
 
     # Oddball case: tsql table variables can't be used to qualify references.
     # This appears here as an empty string for table_ref_str.
-    if not table_ref_str:
+    if not table_ref_str or table_ref_str_source is None:
         return None
 
     # Certain dialects allow use of SELECT alias in WHERE clauses
@@ -696,15 +731,32 @@ def _validate_one_reference(
 
     fixes = None
     if fixable and not ref_is_templated:
+        # AliasInfo.segment is always a RawSegment (an identifier) in
+        # practice; mypy only sees the wider Optional[BaseSegment] type.
+        table_source = cast(RawSegment, table_ref_str_source)
+        table_identifier: BaseSegment
+        if dialect_name == "mysql" and table_source.raw.startswith(("'", '"')):
+            # A string-quoted alias parses in FROM but not as a qualifier.
+            table_identifier = _mysql_string_alias_qualifier(table_ref_str)
+        else:
+            # Reuse the source segment when its spelling can stay unchanged.
+            # edit() keeps its class, types, escaping and normalization data.
+            # For BigQuery paths, extract the table component first and let
+            # edit() keep that component's original quote style.
+            if (
+                table_source.raw_trimmed() == table_ref_str
+                or table_source.raw_normalized(casefold=False) == table_ref_str
+            ):
+                qualifier_raw = table_source.raw
+            else:
+                qualifier_raw = _table_component_raw(table_source)
+            table_identifier = table_source.edit(raw=qualifier_raw)
         fixes = [
             LintFix.create_before(
                 ref.segments[0] if len(ref.segments) else ref,
                 source=[table_ref_str_source] if table_ref_str_source else None,
                 edit_segments=[
-                    IdentifierSegment(
-                        raw=table_ref_str,
-                        type="naked_identifier",
-                    ),
+                    table_identifier,
                     SymbolSegment(raw=".", type="symbol"),
                 ],
             )
