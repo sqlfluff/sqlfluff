@@ -1775,15 +1775,36 @@ def test__rust_parser__classify_segment_class_custom_subclasses(case_name):
 
 
 @pytest.mark.skipif(not _HAS_RUST_PARSER, reason="Rust parser not available")
-def test__rust_parser__apply_to_python_enforces_max_parse_nodes(_enable_native_ast):
+def test__rust_parser__apply_to_python_enforces_max_parse_nodes(
+    _enable_native_ast, monkeypatch
+):
     """apply_to_python enforces max_parse_nodes during materialization."""
     from sqlfluff.core import FluffConfig
     from sqlfluff.core.parser import Lexer
 
-    config = FluffConfig(overrides={"dialect": "ansi", "max_parse_nodes": 15})
-    segments, _ = Lexer(config=config).lex("SELECT a, b, c, d FROM my_table")
-    with pytest.raises(SQLParseError, match="Maximum parse node count exceeded"):
-        RustParser(config=config).parse(segments, fname="t.sql")
+    # Leading comments are trimmed before RsParser runs, so RsParser sees only
+    # "SELECT 1" while parse_context.seed_parse_nodes() seeds len(segments).
+    # Setting limit slightly above len(segments) ensures both seed_parse_nodes()
+    # and RsParser succeed and the error is raised inside apply_to_python().
+    sql = ("-- comment\n" * 60) + "SELECT 1"
+    lex_config = FluffConfig(overrides={"dialect": "ansi"})
+    segments, _ = Lexer(config=lex_config).lex(sql)
+    limit = len(segments) + 3
+    parse_config = FluffConfig(overrides={"dialect": "ansi", "max_parse_nodes": limit})
+    parser = RustParser(config=parse_config)
+    orig_resolve = parser._resolve_segment_class
+    resolved_names: list[str] = []
+
+    def _spy_resolve(segment_name: str):
+        resolved_names.append(segment_name)
+        return orig_resolve(segment_name)
+
+    monkeypatch.setattr(parser, "_resolve_segment_class", _spy_resolve)
+    with pytest.raises(
+        SQLParseError, match=rf"Maximum parse node count exceeded \(limit {limit}\)"
+    ):
+        parser.parse(segments, fname="t.sql")
+    assert resolved_names
 
 
 @pytest.mark.skipif(not _HAS_RUST_PARSER, reason="Rust parser not available")
