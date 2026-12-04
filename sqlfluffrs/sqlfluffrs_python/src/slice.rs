@@ -34,11 +34,7 @@ impl<'py> IntoPyObject<'py> for PySlice {
     type Error = PyErr;
 
     fn into_pyobject(self, py: Python<'py>) -> Result<Self::Output, Self::Error> {
-        // slice(start, stop) with step None, to compare equal to Python's slices.
-        let obj = py
-            .get_type::<PySliceType>()
-            .call1((self.0.start, self.0.stop))?;
-        obj.cast_into::<PySliceType>().map_err(PyErr::from)
+        crate::pyo3_helpers::make_py_slice(py, self.0.start, self.0.stop)
     }
 }
 
