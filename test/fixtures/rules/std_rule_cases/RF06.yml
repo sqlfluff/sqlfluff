@@ -210,6 +210,23 @@ test_fail_reference_tsql:
     core:
       dialect: tsql
 
+test_fail_reference_tsql_escaped_brackets:
+  # A right bracket in a bracketed identifier is written twice, so the
+  # identifiers that hold one keep their brackets.
+  fail_str: |
+    SELECT
+        [a]]b],
+        [abc[]]def] AS [FOO]
+    FROM [SCH].[t]]1];
+  fix_str: |
+    SELECT
+        [a]]b],
+        [abc[]]def] AS FOO
+    FROM SCH.[t]]1];
+  configs:
+    core:
+      dialect: tsql
+
 
 test_pass_column_reference_prefer_quoted_ansi:
   pass_str: |

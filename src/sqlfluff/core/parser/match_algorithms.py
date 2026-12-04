@@ -313,7 +313,11 @@ def next_match(
     type_simple_map: DefaultDict[str, list[int]] = defaultdict(list)
     for _idx, matcher in enumerate(matchers):
         simple = matcher.simple(parse_context=parse_context)
-        if not simple:  # pragma: no cover
+        # Only None means "no hint". An empty hint, from Nothing(), is a real
+        # hint that matches no token: it adds nothing to the maps below, so
+        # the matcher is never tried, which is right for grammar that can
+        # never match.
+        if simple is None:  # pragma: no cover
             # NOTE: For all bundled dialects, this clause is true, but until
             # the RegexMatcher is completely deprecated (and therefore that
             # `.simple()` must provide a result), it is still _possible_
