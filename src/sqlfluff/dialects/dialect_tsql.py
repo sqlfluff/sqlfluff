@@ -224,12 +224,16 @@ tsql_dialect.insert_lexer_matchers(
         ),
         # Note: $ can only appear in subsequent positions of identifiers, not as prefix
         # $ACTION is handled separately by ActionParameterSegment parser
+        # A bracketed identifier can hold any character, and a right bracket in it
+        # is written twice: QUOTENAME('abc[]def') returns [abc[]]def].
+        # https://learn.microsoft.com/en-us/sql/t-sql/functions/quotename-transact-sql
         RegexLexer(
             "square_quote",
-            r"\[([^\[\]]*)*\]",
+            r"\[[^\]]*(?:\]\][^\]]*)*\]",
             CodeSegment,
             segment_kwargs={
-                "quoted_value": (r"\[([^\[\]]*)\]", 1),
+                "quoted_value": (r"\[([^\]]*(?:\]\][^\]]*)*)\]", 1),
+                "escape_replacements": [(r"\]\]", "]")],
             },
         ),
         # T-SQL unicode strings
@@ -424,6 +428,29 @@ tsql_dialect.add(
             Ref("EqualsSegment"),
             Ref("QuotedLiteralSegmentOptWithN"),
             optional=True,
+        ),
+    ),
+    # Options of CREATE EXTERNAL MODEL and ALTER EXTERNAL MODEL
+    # https://learn.microsoft.com/en-us/sql/t-sql/statements/create-external-model-transact-sql
+    ExternalModelOptionsGrammar=Bracketed(
+        Delimited(
+            Sequence(
+                OneOf(
+                    "LOCATION",
+                    "API_FORMAT",
+                    "MODEL",
+                    "PARAMETERS",
+                    "LOCAL_RUNTIME_PATH",
+                ),
+                Ref("EqualsSegment"),
+                Ref("QuotedLiteralSegmentOptWithN"),
+            ),
+            Sequence("MODEL_TYPE", Ref("EqualsSegment"), "EMBEDDINGS"),
+            Sequence(
+                "CREDENTIAL",
+                Ref("EqualsSegment"),
+                Ref("ObjectReferenceSegment"),
+            ),
         ),
     ),
     AzureBlobStoragePath=RegexParser(
@@ -797,6 +824,7 @@ tsql_dialect.replace(
         OneOf(
             Ref("BareFunctionSegment"),
             Ref("FunctionSegment"),
+            Ref("FullTextPredicateSegment"),
             Bracketed(
                 OneOf(
                     # We're using the expression segment here rather than the grammar so
@@ -1006,6 +1034,9 @@ class StatementSegment(ansi.StatementSegment):
             Ref("CreateExternalTableStatementSegment"),
             Ref("CreateExternalTableAsSelectStatementSegment"),
             Ref("DropExternalTableStatementSegment"),
+            Ref("CreateExternalModelStatementSegment"),
+            Ref("AlterExternalModelStatementSegment"),
+            Ref("DropExternalModelStatementSegment"),
             Ref("CopyIntoTableStatementSegment"),
             Ref("CreateFullTextIndexStatementSegment"),
             Ref("AlterFullTextIndexStatementSegment"),
@@ -1018,6 +1049,8 @@ class StatementSegment(ansi.StatementSegment):
             Ref("OpenSymmetricKeySegment"),
             Ref("DbccStatementSegment"),
             Ref("CreateLoginStatementSegment"),
+            Ref("AlterLoginStatementSegment"),
+            Ref("DropLoginStatementSegment"),
             Ref("SetContextInfoSegment"),
             Ref("CreateFullTextCatalogStatementSegment"),
             Ref("CreateFullTextStoplistStatementSegment"),
@@ -4840,6 +4873,7 @@ class SetStatementSegment(BaseSegment):
                         Ref("ParameterNameSegment"),
                     ),
                 ),
+                Sequence("FIPS_FLAGGER", Ref("QuotedLiteralSegment")),
                 Sequence(
                     Delimited(
                         "DATEFIRST",
@@ -5199,6 +5233,19 @@ class JsonAggFunctionNameSegment(BaseSegment):
     match_grammar = OneOf("JSON_ARRAYAGG", "JSON_OBJECTAGG")
 
 
+class AiGenerateEmbeddingsFunctionNameSegment(BaseSegment):
+    """AI_GENERATE_EMBEDDINGS function name segment.
+
+    https://learn.microsoft.com/en-us/sql/t-sql/functions/ai-generate-embeddings-transact-sql
+
+    Need to be able to specify this as type function_name
+    so that linting rules identify it properly
+    """
+
+    type = "function_name"
+    match_grammar = Sequence("AI_GENERATE_EMBEDDINGS")
+
+
 class RankFunctionNameSegment(BaseSegment):
     """Rank function name segment.
 
@@ -5378,6 +5425,29 @@ class ReplicateFunctionContentsSegment(BaseSegment):
             ),
             Ref("CommaSegment"),
             Ref("ExpressionSegment"),
+        ),
+    )
+
+
+class AiGenerateEmbeddingsFunctionContentsSegment(BaseSegment):
+    """AI_GENERATE_EMBEDDINGS function contents.
+
+    https://learn.microsoft.com/en-us/sql/t-sql/functions/ai-generate-embeddings-transact-sql
+    """
+
+    type = "function_contents"
+
+    match_grammar = Bracketed(
+        Ref("ExpressionSegment"),  # source
+        "USE",
+        "MODEL",
+        # The model name is a single identifier, kept out of object_reference
+        # so that references rules don't treat it as a column.
+        Ref("SingleIdentifierGrammar"),
+        Sequence(
+            "PARAMETERS",
+            Ref("ExpressionSegment"),
+            optional=True,
         ),
     )
 
@@ -5635,6 +5705,10 @@ class FunctionSegment(BaseSegment):
         Sequence(
             Ref("ReplicateFunctionNameSegment"),
             Ref("ReplicateFunctionContentsSegment"),
+        ),
+        Sequence(
+            Ref("AiGenerateEmbeddingsFunctionNameSegment"),
+            Ref("AiGenerateEmbeddingsFunctionContentsSegment"),
         ),
         Sequence(
             Ref("WithinGroupFunctionNameSegment"),
@@ -6878,6 +6952,7 @@ class TableExpressionSegment(BaseSegment):
         Ref("BareFunctionSegment"),
         Ref("FunctionSegment"),
         Ref("ContainstableSegment"),
+        Ref("FreetexttableSegment"),
         Ref("OpenRowSetSegment"),
         Ref("OpenJsonSegment"),
         Ref("OpenXmlSegment"),
@@ -9284,6 +9359,85 @@ class ContainstableSegment(BaseSegment):
     )
 
 
+class FreetexttableSegment(BaseSegment):
+    """A `FREETEXTTABLE()` table-valued function.
+
+    https://learn.microsoft.com/en-us/sql/relational-databases/system-functions/freetexttable-transact-sql
+    """
+
+    type = "freetexttable_segment"
+
+    match_grammar = Sequence(
+        "FREETEXTTABLE",
+        Bracketed(
+            Ref("TableReferenceSegment"),
+            Ref("CommaSegment"),
+            ContainstableSegment._column_specification,
+            Ref("CommaSegment"),
+            ContainstableSegment._search_condition,
+            Sequence(
+                Ref("CommaSegment"),
+                "LANGUAGE",
+                ContainstableSegment._language_term,
+                optional=True,
+            ),
+            Sequence(
+                Ref("CommaSegment"),
+                ContainstableSegment._top_n_by_rank_term,
+                optional=True,
+            ),
+        ),
+    )
+
+
+class FullTextPredicateSegment(BaseSegment):
+    """A `CONTAINS()` or `FREETEXT()` full-text predicate.
+
+    https://learn.microsoft.com/en-us/sql/t-sql/queries/contains-transact-sql
+    https://learn.microsoft.com/en-us/sql/t-sql/queries/freetext-transact-sql
+    """
+
+    type = "fulltext_predicate"
+
+    _language = Sequence(
+        Ref("CommaSegment"),
+        "LANGUAGE",
+        ContainstableSegment._language_term,
+        optional=True,
+    )
+
+    match_grammar = OneOf(
+        Sequence(
+            "CONTAINS",
+            Bracketed(
+                OneOf(
+                    ContainstableSegment._column_specification,
+                    Sequence(
+                        "PROPERTY",
+                        Bracketed(
+                            Ref("ColumnReferenceSegment"),
+                            Ref("CommaSegment"),
+                            Ref("QuotedLiteralSegmentOptWithN"),
+                        ),
+                    ),
+                ),
+                Ref("CommaSegment"),
+                ContainstableSegment._search_condition,
+                _language,
+            ),
+        ),
+        Sequence(
+            "FREETEXT",
+            Bracketed(
+                ContainstableSegment._column_specification,
+                Ref("CommaSegment"),
+                ContainstableSegment._search_condition,
+                _language,
+            ),
+        ),
+    )
+
+
 class OpenQuerySegment(BaseSegment):
     """An `OPENQUERY()` table-valued function.
 
@@ -9624,6 +9778,73 @@ class CreateLoginStatementSegment(BaseSegment):
     )
 
 
+class AlterLoginStatementSegment(BaseSegment):
+    """An `ALTER LOGIN` statement.
+
+    https://learn.microsoft.com/en-us/sql/t-sql/statements/alter-login-transact-sql
+    """
+
+    type = "alter_login_statement"
+
+    _set_option = OneOf(
+        Sequence(
+            "PASSWORD",
+            Ref("EqualsSegment"),
+            OneOf(
+                Ref("QuotedLiteralSegmentOptWithN"),
+                Sequence(Ref("HexadecimalLiteralSegment"), "HASHED"),
+            ),
+            OneOf(
+                Sequence(
+                    "OLD_PASSWORD",
+                    Ref("EqualsSegment"),
+                    Ref("QuotedLiteralSegmentOptWithN"),
+                ),
+                AnySetOf("MUST_CHANGE", "UNLOCK", min_times=1),
+                optional=True,
+            ),
+        ),
+        CreateLoginStatementSegment._default_database,
+        CreateLoginStatementSegment._default_language,
+        Sequence("NAME", Ref("EqualsSegment"), Ref("ObjectReferenceSegment")),
+        Sequence("CHECK_POLICY", Ref("EqualsSegment"), OneOf("ON", "OFF")),
+        Sequence("CHECK_EXPIRATION", Ref("EqualsSegment"), OneOf("ON", "OFF")),
+        Sequence("CREDENTIAL", Ref("EqualsSegment"), Ref("ObjectReferenceSegment")),
+        Sequence("NO", "CREDENTIAL"),
+    )
+
+    match_grammar: Matchable = Sequence(
+        "ALTER",
+        "LOGIN",
+        Ref("ObjectReferenceSegment"),
+        OneOf(
+            "ENABLE",
+            "DISABLE",
+            Sequence("WITH", Delimited(_set_option)),
+            Sequence(
+                OneOf("ADD", "DROP"),
+                "CREDENTIAL",
+                Ref("ObjectReferenceSegment"),
+            ),
+        ),
+    )
+
+
+class DropLoginStatementSegment(BaseSegment):
+    """A `DROP LOGIN` statement.
+
+    https://learn.microsoft.com/en-us/sql/t-sql/statements/drop-login-transact-sql
+    """
+
+    type = "drop_login_statement"
+
+    match_grammar: Matchable = Sequence(
+        "DROP",
+        "LOGIN",
+        Ref("ObjectReferenceSegment"),
+    )
+
+
 class DropExternalTableStatementSegment(BaseSegment):
     """A `DROP EXTERNAL TABLE ...` statement.
 
@@ -9636,6 +9857,60 @@ class DropExternalTableStatementSegment(BaseSegment):
         "EXTERNAL",
         "TABLE",
         Ref("TableReferenceSegment"),
+    )
+
+
+class CreateExternalModelStatementSegment(BaseSegment):
+    """A `CREATE EXTERNAL MODEL` statement.
+
+    https://learn.microsoft.com/en-us/sql/t-sql/statements/create-external-model-transact-sql
+    """
+
+    type = "create_external_model_statement"
+    match_grammar = Sequence(
+        "CREATE",
+        "EXTERNAL",
+        "MODEL",
+        Ref("ObjectReferenceSegment"),
+        Sequence(
+            "AUTHORIZATION",
+            Ref("RoleReferenceSegment"),
+            optional=True,
+        ),
+        "WITH",
+        Ref("ExternalModelOptionsGrammar"),
+    )
+
+
+class AlterExternalModelStatementSegment(BaseSegment):
+    """An `ALTER EXTERNAL MODEL` statement.
+
+    https://learn.microsoft.com/en-us/sql/t-sql/statements/alter-external-model-transact-sql
+    """
+
+    type = "alter_external_model_statement"
+    match_grammar = Sequence(
+        "ALTER",
+        "EXTERNAL",
+        "MODEL",
+        Ref("ObjectReferenceSegment"),
+        "SET",
+        Ref("ExternalModelOptionsGrammar"),
+    )
+
+
+class DropExternalModelStatementSegment(BaseSegment):
+    """A `DROP EXTERNAL MODEL` statement.
+
+    https://learn.microsoft.com/en-us/sql/t-sql/statements/drop-external-model-transact-sql
+    """
+
+    type = "drop_external_model_statement"
+    match_grammar = Sequence(
+        "DROP",
+        "EXTERNAL",
+        "MODEL",
+        Ref("ObjectReferenceSegment"),
     )
 
 

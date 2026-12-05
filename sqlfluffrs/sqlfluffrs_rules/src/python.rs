@@ -4,9 +4,10 @@
 //! calls [`register`]. Bindings are read-only over the arena and return compact
 //! results the Python side anchors fixes from.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use pyo3::prelude::*;
+use pyo3::types::PyDict;
 use sqlfluffrs_parser::PyTree;
 
 /// Experimental: detect CP01 (keyword capitalisation) violations natively.
@@ -59,10 +60,114 @@ fn cp04_violations(
     tree.with_arena(|arena| crate::cp04::cp04_violations(arena, policy, &ignore, ignore_templated))
 }
 
+/// Experimental: detect CP05 (datatype capitalisation) violations natively.
+/// Same contract as [`cp01_violations`]; `policy` additionally accepts
+/// `pascal`/`camel`/`snake` (CP05 reads `extended_capitalisation_policy`).
+#[pyfunction]
+#[pyo3(signature = (tree, policy, ignore_words=vec![], ignore_templated=false))]
+fn cp05_violations(
+    tree: &PyTree,
+    policy: &str,
+    ignore_words: Vec<String>,
+    ignore_templated: bool,
+) -> Vec<(usize, String, String)> {
+    let ignore: HashSet<String> = ignore_words.into_iter().collect();
+    tree.with_arena(|arena| crate::cp05::cp05_violations(arena, policy, &ignore, ignore_templated))
+}
+
+/// Build the reflow sequence natively and describe each element as a dict,
+/// so tests can compare it with Python's `ReflowSequence.from_root`.
+///
+/// `layout` maps each layout type to string values. Align keys must already be
+/// expanded. `None` values must be dropped and other values stringified before
+/// calling because Python's `ReflowConfig._config_dict` can contain `None`.
+/// Segments are leaf indices into `raw_segments`; ancestors are stack indices.
+#[pyfunction]
+fn reflow_sequence<'py>(
+    py: Python<'py>,
+    tree: &PyTree,
+    layout: HashMap<String, HashMap<String, String>>,
+) -> PyResult<Vec<Bound<'py, PyDict>>> {
+    use crate::reflow::{build, PositionType, ReflowConfig, ReflowElement};
+
+    let config = ReflowConfig::from_layout(layout);
+    tree.with_arena(|arena| {
+        let seq = build(arena, &config);
+        let leaf_idx: HashMap<_, _> = seq
+            .depth_map
+            .iter()
+            .map(|(id, _)| *id)
+            .enumerate()
+            .map(|(i, id)| (id, i))
+            .collect();
+        seq.elements
+            .iter()
+            .map(|e| {
+                let d = PyDict::new(py);
+                match e {
+                    ReflowElement::Block(b) => {
+                        let c = &b.config;
+                        let di = &b.depth_info;
+                        let positions: Vec<_> = di
+                            .positions
+                            .iter()
+                            .map(|p| {
+                                let ty = match p.ty {
+                                    PositionType::None => "",
+                                    PositionType::Solo => "solo",
+                                    PositionType::Start => "start",
+                                    PositionType::End => "end",
+                                };
+                                (p.idx, p.len, ty)
+                            })
+                            .collect();
+                        let class_types: Vec<_> =
+                            di.stack_class_types.iter().map(|t| t.to_vec()).collect();
+                        d.set_item("block", true)?;
+                        d.set_item("segment", leaf_idx[&b.segment])?;
+                        d.set_item("spacing_before", &c.spacing_before)?;
+                        d.set_item("spacing_after", &c.spacing_after)?;
+                        d.set_item("line_position", &c.line_position)?;
+                        d.set_item("keyword_line_position", &c.keyword_line_position)?;
+                        d.set_item(
+                            "keyword_line_position_exclusions",
+                            &c.keyword_line_position_exclusions,
+                        )?;
+                        d.set_item("stack_depth", di.stack.len())?;
+                        d.set_item("stack_positions", positions)?;
+                        d.set_item("stack_class_types", class_types)?;
+                        d.set_item("stack_spacing_configs", &b.stack_spacing_configs)?;
+                        d.set_item("line_position_configs", &b.line_position_configs)?;
+                        d.set_item(
+                            "keyword_line_position_configs",
+                            &b.keyword_line_position_configs,
+                        )?;
+                        d.set_item(
+                            "keyword_line_position_exclusions_configs",
+                            &b.keyword_line_position_exclusions_configs,
+                        )?;
+                    }
+                    ReflowElement::Point(p) => {
+                        let segs: Vec<_> = p.segments.iter().map(|s| leaf_idx[s]).collect();
+                        d.set_item("block", false)?;
+                        d.set_item("segments", segs)?;
+                        d.set_item("impulse", p.impulse)?;
+                        d.set_item("trough", p.trough)?;
+                        d.set_item("implicit_indents", &p.implicit_indents)?;
+                    }
+                }
+                Ok(d)
+            })
+            .collect()
+    })
+}
+
 /// Register this crate's rule bindings on the extension module.
 pub fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
+    m.add_function(wrap_pyfunction!(reflow_sequence, m)?)?;
     m.add_function(wrap_pyfunction!(cp01_violations, m)?)?;
     m.add_function(wrap_pyfunction!(cp03_violations, m)?)?;
     m.add_function(wrap_pyfunction!(cp04_violations, m)?)?;
+    m.add_function(wrap_pyfunction!(cp05_violations, m)?)?;
     Ok(())
 }

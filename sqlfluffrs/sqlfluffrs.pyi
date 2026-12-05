@@ -1,4 +1,4 @@
-from typing import TYPE_CHECKING, Any, List, Optional, Tuple, Union
+from typing import TYPE_CHECKING, Any, Dict, List, Optional, Tuple, Union
 from uuid import UUID
 
 if TYPE_CHECKING:
@@ -155,6 +155,15 @@ class RsLexer:
     def _lex(
         self, lex_input: Union[str, "TemplatedFile"]
     ) -> Tuple[List[RsToken], List[Any]]: ...
+    @staticmethod
+    def tokens_to_segments(
+        tokens: Any,
+        py_template: "TemplatedFile",
+        segment_type_entries: dict[str, tuple[Any, int]],
+        default_raw_cls: Any,
+        pos_marker_cls: Any,
+        obj_new: Any,
+    ) -> tuple[Any, ...]: ...
 
 class RsMatchResult:
     """Result of a Rust parser match operation."""
@@ -177,6 +186,25 @@ class RsMatchResult:
         leading: List[RsToken],
         trailing: List[RsToken],
     ) -> "RsTree": ...
+    def apply_to_python(
+        self,
+        segments: Tuple[Any, ...],
+        tokens: List[RsToken],
+        py_template: Optional[Any],
+        pos_marker_cls: Any,
+        obj_new: Any,
+        class_cache: dict[str, Any],
+        resolve_class: Any,
+        indent_cls: Any,
+        implicit_indent_cls: Any,
+        dedent_cls: Any,
+        point_pos_fn: Any,
+        sql_parse_error_cls: Any,
+        str_upper: Any,
+        str_lower: Any,
+        max_parse_nodes: int = 0,
+        current_parse_nodes: int = 0,
+    ) -> Tuple[Tuple[Any, ...], int]: ...
 
 class RsHandle:
     """A lightweight cursor into an :class:`RsTree` arena node.
@@ -305,6 +333,32 @@ def cp04_violations(
     """Detect CP04 (boolean/null literal capitalisation) violations natively over the arena.
 
     Same contract as ``cp01_violations``.
+    """
+    ...
+
+def cp05_violations(
+    tree: RsTree,
+    policy: str,
+    ignore_words: List[str] = ...,
+    ignore_templated: bool = ...,
+) -> List[Tuple[int, str, str]]:
+    """Detect CP05 (datatype capitalisation) violations natively over the arena.
+
+    Same contract as ``cp01_violations``; ``policy`` additionally accepts
+    ``pascal``/``camel``/``snake``.
+    """
+    ...
+
+def reflow_sequence(
+    tree: RsTree,
+    layout: Dict[str, Dict[str, str]],
+) -> List[Dict[str, Any]]:
+    """Build the reflow sequence natively; one dict per block or point.
+
+    ``layout`` is derived from ``ReflowConfig._config_dict`` by removing
+    ``None`` values and converting all remaining values to strings. Segments
+    are indices into ``raw_segments``; ancestor configs are lists of
+    ``(stack_index, value)`` pairs.
     """
     ...
 
