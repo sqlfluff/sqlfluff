@@ -892,6 +892,19 @@ available:
     `my_schema.my_table` which uses `touch:inline` or other clauses
     where we want to force some elements to be on the same line.
 
+  * `spacing_within` also accepts `any`, which preserves the existing
+    horizontal spacing inside the selected segment.
+
+  * `spacing_before` and `spacing_after` accept `align` and its optional
+    scope modifiers to align nearby elements. See the alignment examples
+    above for the full syntax.
+
+  Spacing constraints are symbolic values rather than a number of spaces.
+  For example, `spacing_after = 4` does not request four spaces. To change
+  indentation width, use `indent_unit` and `tab_space_size`; to align
+  nearby elements such as aliases, use `align` with `align_within` and
+  `align_scope`.
+
 * **Line Position**: set using the `line_position` option. By default
   this is unset, which implies no particular line position requirements. The
   available options are:
