@@ -98,6 +98,10 @@ WHERE
 WITH
 """
 
+# TRUE and FALSE are here, not reserved: the page above lists them as limited
+# ("Cannot be used as column reference in a scalar expression"), not as
+# reserved, so SELECT 1 AS true is valid. CAST, TRY_CAST and WHEN have the same
+# limit but are reserved above, as they were before declare_keyword_sets().
 snowflake_unreserved_keywords = """
 ABORT
 ABORT_STATEMENT
@@ -176,7 +180,6 @@ AWS_PRIVATE_API_GATEWAY
 AWS_GOV_API_GATEWAY
 AWS_GOV_PRIVATE_API_GATEWAY
 AWS_KEY_ID
-AWS_PRIVATE_API_GATEWAY
 AWS_ROLE
 AWS_SECRET_KEY
 AWS_SNS
@@ -384,6 +387,7 @@ EXTERNAL_ACCESS_INTEGRATIONS
 EXTERNAL_STAGE
 EXTERNAL_VOLUME
 FACTS
+FALSE
 FATAL
 FETCH
 FIELD_DELIMITER
@@ -901,6 +905,7 @@ TRANSACTIONS
 TRANSIENT
 TRIGGERS
 TRIM_SPACE
+TRUE
 TRUNCATE
 TRUNCATECOLUMNS
 TYPE
