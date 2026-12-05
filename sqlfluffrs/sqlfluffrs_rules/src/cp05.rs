@@ -180,8 +180,8 @@ mod tests {
         // Leaves:
         // 0: "int" (data_type_identifier inside data_type) -> evaluated
         // 1: "(" (symbol inside data_type) -> skipped
-        // 2: "my_id" (identifier inside data_type) -> skipped
-        // 3: "'str'" (quoted_literal inside data_type) -> skipped
+        // 2: "MY_ID" (identifier inside data_type) -> skipped
+        // 3: "'STR'" (quoted_literal inside data_type) -> skipped
         // 4: "VARCHAR" (data_type_identifier inside primitive_type) -> fixed to "varchar"
         // 5: "TIME" (keyword inside datetime_type_identifier) -> fixed to "time"
         let dt = container(
@@ -189,8 +189,8 @@ mod tests {
             vec![
                 raw("data_type_identifier", "int", &["word"]),
                 raw("symbol", "(", &[]),
-                raw("naked_identifier", "my_id", &["identifier"]),
-                raw("quoted_literal", "'str'", &[]),
+                raw("naked_identifier", "MY_ID", &["identifier"]),
+                raw("quoted_literal", "'STR'", &[]),
             ],
         );
         let prim = container(
@@ -276,7 +276,7 @@ mod tests {
             expected: "statement".to_string(),
             pos_marker: None,
             children: vec![
-                raw("data_type_identifier", "BAD", &["word"]),
+                raw("data_type_identifier", "bad", &["word"]),
                 raw("whitespace", " ", &[]),
             ],
         };

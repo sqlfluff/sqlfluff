@@ -488,9 +488,9 @@ tox -e py312
 
 ## Current Limitations
 
-- **Linting is mostly Python** — only the CP01/CP03/CP04 detection loops run
-  in Rust, behind `core.use_rust_rules` (default off). Every other rule, and the
-  whole fix/format pipeline, is still Python; the arena (`_rs_tree`) is
+- **Linting is mostly Python** — only the CP01/CP03/CP04/CP05 detection loops
+  run in Rust, behind `core.use_rust_rules` (default off). Every other rule, and
+  the whole fix/format pipeline, is still Python; the arena (`_rs_tree`) is
   read-only, so Rust-side fixing waits on the arena mutation milestone.
 - **Hybrid parse** — Rust returns a `MatchResult`; Python still builds the AST.
 - **Performance gains scale with file size** — small files see little benefit
