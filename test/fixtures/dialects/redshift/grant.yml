@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: a82d8716b523bb76cd4e22776525ce9a9ea0426a0e0c2144ded66ceaac198445
+_hash: 75a9bcceae3501bfeabb368f8155796fb5fc0f544b25b2519894db1c76af36c2
 file:
 - statement:
     access_statement:
@@ -1108,4 +1108,65 @@ file:
           keyword: ROLE
           role_reference:
             naked_identifier: role2
+- statement_terminator: ;
+- statement:
+    access_statement:
+      grant_statement:
+      - keyword: GRANT
+      - access_permissions:
+          access_permission:
+          - keyword: CREATE
+          - keyword: MODEL
+      - keyword: TO
+      - access_target:
+          role_reference:
+            naked_identifier: bob
+- statement_terminator: ;
+- statement:
+    access_statement:
+      grant_statement:
+      - keyword: GRANT
+      - access_permissions:
+          access_permission:
+          - keyword: CREATE
+          - keyword: MODEL
+      - keyword: TO
+      - access_target:
+          role_reference:
+            naked_identifier: bob
+      - keyword: WITH
+      - keyword: GRANT
+      - keyword: OPTION
+- statement_terminator: ;
+- statement:
+    access_statement:
+      grant_statement:
+      - keyword: GRANT
+      - access_permissions:
+          access_permission:
+          - keyword: CREATE
+          - keyword: MODEL
+      - keyword: TO
+      - access_target:
+          keyword: GROUP
+          object_reference:
+            naked_identifier: analysts
+      - comma: ','
+      - access_target:
+          keyword: GROUP
+          object_reference:
+            naked_identifier: developers
+- statement_terminator: ;
+- statement:
+    access_statement:
+      grant_statement:
+      - keyword: GRANT
+      - access_permissions:
+          access_permission:
+          - keyword: CREATE
+          - keyword: MODEL
+      - keyword: TO
+      - access_target:
+          role_reference:
+            naked_identifier: PUBLIC
 - statement_terminator: ;

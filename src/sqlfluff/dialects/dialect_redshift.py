@@ -3403,22 +3403,6 @@ class DeallocateStatementSegment(postgres.DeallocateStatementSegment):
     )
 
 
-class RedshiftRoleAccessTargetSegment(BaseSegment):
-    """A role access target for Redshift."""
-
-    type = "access_target"
-
-    match_grammar = Sequence("ROLE", Ref("RoleReferenceSegment"))
-
-
-class RedshiftBareRoleAccessTargetSegment(BaseSegment):
-    """A bare role name target following an initial `ROLE` keyword in Redshift."""
-
-    type = "access_target"
-
-    match_grammar = Ref("RoleReferenceSegment")
-
-
 class RedshiftGrantTargetSegment(BaseSegment):
     """A non-group grant target for Redshift.
 
@@ -3541,24 +3525,6 @@ class SystemAccessPermissionsSegment(BaseSegment):
     )
 
 
-def _redshift_role_targets(clause_keyword: str) -> Sequence:
-    """Build role targets for Redshift system-permission GRANT/REVOKE."""
-    return Sequence(
-        clause_keyword,
-        Ref("RedshiftRoleAccessTargetSegment"),
-        AnyNumberOf(
-            Sequence(
-                Ref("CommaSegment"),
-                Ref.keyword(clause_keyword, optional=True),
-                OneOf(
-                    Ref("RedshiftRoleAccessTargetSegment"),
-                    Ref("RedshiftBareRoleAccessTargetSegment"),
-                ),
-            ),
-        ),
-    )
-
-
 def _redshift_access_targets(clause_keyword: str) -> OneOf:
     """Build GROUP or non-GROUP targets for Redshift GRANT/REVOKE."""
     return OneOf(
@@ -3599,9 +3565,8 @@ class ScopedAccessObjectSegment(BaseSegment):
 class GrantStatementSegment(ansi.GrantStatementSegment):
     """A `GRANT` statement.
 
-    Redshift allows multiple GROUP targets after a single `TO GROUP`,
-    repeated `TO` clauses for other grant target types, and role-only
-    targets for system permissions.
+    Redshift allows multiple GROUP targets after a single `TO GROUP`, and
+    repeated `TO` clauses for other grant target types.
     https://docs.aws.amazon.com/redshift/latest/dg/r_GRANT.html
     """
 
@@ -3609,50 +3574,43 @@ class GrantStatementSegment(ansi.GrantStatementSegment):
         "GRANT",
         OneOf(
             Sequence(
-                Ref("SystemAccessPermissionsSegment"),
-                _redshift_role_targets("TO"),
+                Ref("AccessPermissionsSegment"),
+                "ON",
+                Ref("AccessObjectSegment"),
             ),
+            Ref("SystemAccessPermissionsSegment"),
+            Sequence("ROLE", Ref("RoleReferenceSegment")),
+            Sequence("OWNERSHIP", "ON", "USER", Ref("UserReferenceSegment")),
             Sequence(
                 OneOf(
-                    Sequence(
-                        Ref("AccessPermissionsSegment"),
-                        "ON",
-                        Ref("AccessObjectSegment"),
-                    ),
-                    Sequence("ROLE", Ref("RoleReferenceSegment")),
-                    Sequence("OWNERSHIP", "ON", "USER", Ref("UserReferenceSegment")),
-                    Sequence(
-                        OneOf(
-                            Ref("AccessPermissionsSegment"),
-                            "ALL",
-                            Sequence("ALL", "PRIVILEGES"),
-                        ),
-                        "FOR",
-                        Ref("ScopedAccessObjectSegment"),
-                        "IN",
-                        OneOf("DATABASE", "SCHEMA"),
-                        Ref("ObjectReferenceSegment"),
-                    ),
-                    Ref("ObjectReferenceSegment"),
+                    Ref("AccessPermissionsSegment"),
+                    "ALL",
+                    Sequence("ALL", "PRIVILEGES"),
                 ),
-                _redshift_access_targets("TO"),
-                OneOf(
-                    Sequence("WITH", "GRANT", "OPTION"),
-                    Sequence("WITH", "ADMIN", "OPTION"),
-                    Sequence("COPY", "CURRENT", "GRANTS"),
-                    optional=True,
-                ),
-                Sequence(
-                    "GRANTED",
-                    "BY",
-                    OneOf(
-                        "CURRENT_USER",
-                        "SESSION_USER",
-                        Ref("UserReferenceSegment"),
-                    ),
-                    optional=True,
-                ),
+                "FOR",
+                Ref("ScopedAccessObjectSegment"),
+                "IN",
+                OneOf("DATABASE", "SCHEMA"),
+                Ref("ObjectReferenceSegment"),
             ),
+            Ref("ObjectReferenceSegment"),
+        ),
+        _redshift_access_targets("TO"),
+        OneOf(
+            Sequence("WITH", "GRANT", "OPTION"),
+            Sequence("WITH", "ADMIN", "OPTION"),
+            Sequence("COPY", "CURRENT", "GRANTS"),
+            optional=True,
+        ),
+        Sequence(
+            "GRANTED",
+            "BY",
+            OneOf(
+                "CURRENT_USER",
+                "SESSION_USER",
+                Ref("UserReferenceSegment"),
+            ),
+            optional=True,
         ),
     )
 
@@ -3665,30 +3623,23 @@ class RevokeStatementSegment(ansi.RevokeStatementSegment):
 
     match_grammar: Matchable = Sequence(
         "REVOKE",
+        Sequence(
+            OneOf("GRANT", "ADMIN"),
+            "OPTION",
+            "FOR",
+            optional=True,
+        ),
         OneOf(
             Sequence(
-                Ref("SystemAccessPermissionsSegment"),
-                _redshift_role_targets("FROM"),
+                Ref("AccessPermissionsSegment"),
+                "ON",
+                Ref("AccessObjectSegment"),
             ),
-            Sequence(
-                Sequence(
-                    OneOf("GRANT", "ADMIN"),
-                    "OPTION",
-                    "FOR",
-                    optional=True,
-                ),
-                OneOf(
-                    Sequence(
-                        Ref("AccessPermissionsSegment"),
-                        "ON",
-                        Ref("AccessObjectSegment"),
-                    ),
-                    Sequence("ROLE", Ref("RoleReferenceSegment")),
-                    Sequence("OWNERSHIP", "ON", "USER", Ref("UserReferenceSegment")),
-                    Ref("UserReferenceSegment"),
-                ),
-                _redshift_access_targets("FROM"),
-                Ref("DropBehaviorGrammar", optional=True),
-            ),
+            Ref("SystemAccessPermissionsSegment"),
+            Sequence("ROLE", Ref("RoleReferenceSegment")),
+            Sequence("OWNERSHIP", "ON", "USER", Ref("UserReferenceSegment")),
+            Ref("UserReferenceSegment"),
         ),
+        _redshift_access_targets("FROM"),
+        Ref("DropBehaviorGrammar", optional=True),
     )

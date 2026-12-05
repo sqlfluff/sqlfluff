@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: 5f88bd41e15bb10f80651aced67066c30247006ce71a3c9d5854d927649131ac
+_hash: 5637e6273131bdc00ca1fdefd6aed79d955bfa3010aaceeb4b6e6dbfa3cfe266
 file:
 - statement:
     access_statement:
@@ -629,4 +629,61 @@ file:
       - access_target:
           role_reference:
             naked_identifier: user1
+- statement_terminator: ;
+- statement:
+    access_statement:
+      revoke_statement:
+      - keyword: REVOKE
+      - access_permissions:
+          access_permission:
+          - keyword: CREATE
+          - keyword: MODEL
+      - keyword: FROM
+      - access_target:
+          role_reference:
+            naked_identifier: bob
+- statement_terminator: ;
+- statement:
+    access_statement:
+      revoke_statement:
+      - keyword: REVOKE
+      - keyword: GRANT
+      - keyword: OPTION
+      - keyword: FOR
+      - access_permissions:
+          access_permission:
+          - keyword: CREATE
+          - keyword: MODEL
+      - keyword: FROM
+      - access_target:
+          role_reference:
+            naked_identifier: bob
+      - keyword: RESTRICT
+- statement_terminator: ;
+- statement:
+    access_statement:
+      revoke_statement:
+      - keyword: REVOKE
+      - access_permissions:
+          access_permission:
+          - keyword: CREATE
+          - keyword: MODEL
+      - keyword: FROM
+      - access_target:
+          keyword: GROUP
+          object_reference:
+            naked_identifier: analysts
+- statement_terminator: ;
+- statement:
+    access_statement:
+      revoke_statement:
+      - keyword: REVOKE
+      - access_permissions:
+          access_permission:
+          - keyword: CREATE
+          - keyword: MODEL
+      - keyword: FROM
+      - access_target:
+          role_reference:
+            naked_identifier: PUBLIC
 - statement_terminator: ;
