@@ -118,9 +118,30 @@ class LintedFile(NamedTuple):
                 dedupe_buffer.add(signature)
             else:
                 linter_logger.debug("Removing duplicate source violation: %r", v)
+
+        # Two renders of one template can describe the same source line with
+        # different fixes. That is still one problem. Keep the report that
+        # proposes more fixes.
+        collapsed: list[SQLBaseError] = []
+        problem_index: dict[tuple[CheckTuple, str], int] = {}
+        for violation in new_violations:
+            if isinstance(violation, SQLLintError):
+                problem = (violation.check_tuple(), violation.desc())
+                previous = problem_index.get(problem)
+                if previous is not None:
+                    kept = collapsed[previous]
+                    if isinstance(kept, SQLLintError) and len(violation.fixes) > len(
+                        kept.fixes
+                    ):
+                        collapsed[previous] = violation
+                    linter_logger.debug("Collapsing variant violation: %r", violation)
+                    continue
+                problem_index[problem] = len(collapsed)
+            collapsed.append(violation)
+
         # Sort on return so that if any are out of order, they're now ordered
         # appropriately. This happens most often when linting multiple variants.
-        return sorted(new_violations, key=lambda v: (v.line_no, v.line_pos))
+        return sorted(collapsed, key=lambda v: (v.line_no, v.line_pos))
 
     def get_violations(
         self,
