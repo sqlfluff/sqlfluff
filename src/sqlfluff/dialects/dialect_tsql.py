@@ -731,6 +731,7 @@ tsql_dialect.replace(
         Sequence("GROUP", "BY"),
         Sequence("ORDER", "BY"),
         "HAVING",
+        "QUALIFY",
         Ref("SetOperatorSegment"),
         Ref("WithNoSchemaBindingClauseSegment"),
         Ref("DelimiterGrammar"),
@@ -739,6 +740,7 @@ tsql_dialect.replace(
     GroupByClauseTerminatorGrammar=OneOf(
         Sequence("ORDER", "BY"),
         "HAVING",
+        "QUALIFY",
         "WINDOW",
         "OPTION",
         "FOR",
@@ -7008,6 +7010,7 @@ class GroupByClauseSegment(BaseSegment):
             terminators=[
                 # Clauses that can follow GROUP BY
                 "HAVING",
+                "QUALIFY",
                 "WINDOW",
                 Sequence("ORDER", "BY"),
                 "OPTION",
