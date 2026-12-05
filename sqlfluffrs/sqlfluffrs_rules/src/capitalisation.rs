@@ -1,13 +1,12 @@
-//! Shared detection logic for the capitalisation rule bundle (CP01/CP03/CP04/
-//! CP05 today; CP02 has extra ancestor-based policy applicability logic and is
-//! not yet ported).
+//! Shared detection logic for the capitalisation rule bundle (CP01–CP05).
 //!
-//! All four rules subclass `Rule_CP01` in Python and share its `_handle_segment`
+//! All five rules subclass `Rule_CP01` in Python and share its `_handle_segment`
 //! state machine: refute capitalisation cases inconsistent with what's been
 //! seen so far, resolve a concrete policy under `consistent`, apply it, and
 //! compare. This module holds that state machine once; CP01/CP03/CP04 share
-//! [`detect`], while CP05 uses `evaluate_node` with its container-scanning
-//! crawl shape.
+//! [`detect`], while CP02 (ancestor-based policy applicability and templated
+//! fallback) and CP05 (container-scanning crawl shape) use `evaluate_node`
+//! directly.
 
 use std::collections::HashSet;
 
@@ -223,7 +222,7 @@ pub(crate) fn evaluate_node(
 /// function-name check (used by CP03: multi-part function names are likely
 /// case-sensitive UDFs) — the latter is hardcoded in the Python `_eval`, not
 /// gated by `_exclude_parent_types`, so it applies unconditionally here too.
-fn is_excluded_parent(
+pub(crate) fn is_excluded_parent(
     arena: &Arena,
     parent: Option<NodeId>,
     exclude_parent_types: &[&str],
