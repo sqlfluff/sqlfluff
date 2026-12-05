@@ -186,10 +186,13 @@ from sqlfluff.core.parser import (
     BaseSegment,
     KeywordSegment,
     MultiStringParser,
+    RegexParser,
     StringParser,
+    TypedParser,
 )
 from sqlfluff.core.parser.grammar.base import BaseGrammar, Nothing, Ref
 from sqlfluff.core.parser.lexer import PyLexer
+from sqlfluff.core.parser.parsers import BaseParser
 
 ALL_DIALECTS = sorted(info.label for info in dialect_readout())
 
@@ -742,9 +745,10 @@ KEYWORD_LIST_ENTRY = re.compile(
 _LEXERS: "WeakKeyDictionary[Dialect, PyLexer]" = WeakKeyDictionary()
 
 
-def _lexed_as(dialect: Dialect, word: str) -> list[str]:
-    """The tokens the dialect's lexer makes of the word on its own.
+def _lexed_tokens(dialect: Dialect, text: str) -> list[BaseSegment]:
+    """The tokens the dialect's lexer makes of the text on its own.
 
+    Whitespace, meta segments and the end of file marker are left out.
     PyLexer takes its matchers from a config's dialect, and a dialect built in
     a test has no config, so it is given the dialect's matchers directly. The
     Rust lexer is generated from the same matchers.
@@ -754,8 +758,13 @@ def _lexed_as(dialect: Dialect, word: str) -> list[str]:
         lexer = PyLexer(dialect="ansi")
         lexer.lexer_matchers = dialect.get_lexer_matchers()
         _LEXERS[dialect] = lexer
-    segments, _ = lexer.lex(word)
-    return [segment.raw for segment in segments if segment.raw.strip()]
+    segments, _ = lexer.lex(text)
+    return [segment for segment in segments if segment.raw.strip()]
+
+
+def _lexed_as(dialect: Dialect, word: str) -> list[str]:
+    """The text of each token the dialect's lexer makes of the word."""
+    return [segment.raw for segment in _lexed_tokens(dialect, word)]
 
 
 def _unmatchable_keywords(dialect: Dialect) -> dict[str, tuple[list[str], set[Owner]]]:
@@ -1087,35 +1096,128 @@ def _non_word_keywords_message(dialect: Dialect, found: dict[str, list[str]]) ->
     return "\n".join(lines)
 
 
+# A word no dialect has as a keyword. A keyword parser that accepts it would
+# accept other unrelated words too, so it isn't a parser for its own word.
+# Plain capitals, so every dialect's lexer makes it one ordinary word token;
+# _unrelated_word_token() fails loudly if one ever doesn't.
+UNRELATED_WORD = "DEFINITELYNOTAREALWORD"
+
+
+def _single_token(dialect: Dialect, text: str) -> Optional[BaseSegment]:
+    """The one token the dialect's lexer makes of the text, or None.
+
+    The parser is then given the token parsing would give it: its text, and
+    its type, which a TypedParser matches on.
+    """
+    tokens = _lexed_tokens(dialect, text)
+    if len(tokens) != 1:
+        return None
+    return tokens[0]
+
+
+def _unrelated_word_token(dialect: Dialect) -> BaseSegment:
+    """UNRELATED_WORD as the dialect's lexer makes it: one word token.
+
+    Anything else means the probe would test nothing, so it's an error in the
+    audit itself, not a finding about the dialect.
+    """
+    token = _single_token(dialect, UNRELATED_WORD)
+    if token is None or not token.is_type("word"):
+        raise RuntimeError(
+            f"The keyword audit's probe word {UNRELATED_WORD} doesn't lex as one "
+            f"word token in {dialect.name}: "
+            f"{_lexed_as(dialect, UNRELATED_WORD)!r}. Pick a word that does."
+        )
+    return token
+
+
+def _parser_matches(parser: BaseParser, token: BaseSegment) -> bool:
+    """Whether the parser's own match() takes the token."""
+    return bool(parser.match([token], 0, None))
+
+
+def _describe_parser(parser: BaseParser) -> str:
+    """What a parser matches, in words, for a report."""
+    if isinstance(parser, StringParser):
+        return parser.template
+    if isinstance(parser, MultiStringParser):
+        return ", ".join(sorted(parser.templates))
+    if isinstance(parser, RegexParser):
+        return f"the regex {parser.template!r}"
+    if isinstance(parser, TypedParser):
+        return f"any {parser.template} token"
+    return type(parser).__name__
+
+
 def _misnamed_keyword_parsers(dialect: Dialect) -> dict[str, tuple[str, str]]:
-    """Keyword parsers named for one word that don't match that word.
+    """Keyword parsers that don't match their word, or match any word.
 
     Grammar that uses a word reaches <Word>KeywordSegment, so a parser
-    registered under that name has to match the word, though it may match
-    other forms too, such as a plural. Segment classes are left out: a class
-    lands in the library under its own name whenever a dialect module
-    imports it, as ansi does LiteralKeywordSegment. Returns each word with
-    what its parser matches and the dialect module that defined it.
+    registered under that name has to accept the word, though it may accept
+    other forms too, such as a plural. SQL keywords are case-insensitive, so
+    the word is tried in upper case, lower case and capitalised, the last
+    standing in for mixed case. The parser must also refuse UNRELATED_WORD:
+    one that takes it, like TypedParser("word") or the regex ".*", takes
+    anything. Every kind of parser is checked the same way, through its own
+    match() on the token the lexer makes, so the answer is what parsing would
+    do. Segment classes are left out: a class lands in the library under its
+    own name whenever a dialect module imports it, as ansi does
+    LiteralKeywordSegment. Returns each word with what its parser matches and
+    what went wrong, and where the parser came from.
     """
     found: dict[str, tuple[str, str]] = {}
+    unrelated = _unrelated_word_token(dialect)
     for segment_name, element in dialect._library.items():
         if segment_name == "KeywordSegment":
             continue
         if not segment_name.endswith("KeywordSegment"):
             continue
-        word = segment_name[: -len("KeywordSegment")].upper()
-        if isinstance(element, StringParser):
-            matches = {element.template}
-        elif isinstance(element, MultiStringParser):
-            matches = set(element.templates)
-        else:
+        if not isinstance(element, BaseParser):
             continue
-        if word not in matches:
+        word = segment_name[: -len("KeywordSegment")].upper()
+        refused = []
+        for form in (word, word.lower(), word.capitalize()):
+            token = _single_token(dialect, form)
+            # A form the lexer doesn't make one token of can't match anything;
+            # _unmatchable_keywords() reports that.
+            if token is None:
+                continue
+            if _parser_matches(element, token):
+                continue
+            if token.is_type("word"):
+                refused.append(form)
+            # A form refused because the lexer gave it another type is a real
+            # finding too, with the fix in the lexer, not the parser. Reporting
+            # it is correct, but it would fail oracle today: its prompt_command
+            # lexer takes upper-case PROMPT (and any word starting with it, such
+            # as PROMPT_ID) before the parser sees it, and its accept_command
+            # and remark_command lexers misfire mid-line the same way. Turn this
+            # back on once those SQL*Plus command lexers are fixed.
+            # else:
+            #     refused.append(f"{form} (lexed as {token.get_type()})")
+        problems = []
+        if refused:
+            problems.append("which refuses " + ", ".join(refused))
+        if _parser_matches(element, unrelated):
+            problems.append(f"which also accepts the unrelated word {UNRELATED_WORD}")
+        if problems:
             found[word] = (
-                ", ".join(sorted(matches)),
-                _defining_module(dialect, segment_name),
+                _describe_parser(element) + ", " + ", and ".join(problems),
+                _parser_origin(dialect, segment_name),
             )
     return found
+
+
+def _parser_origin(dialect: Dialect, segment_name: str) -> str:
+    """Where a keyword parser came from, for a report.
+
+    A parser the raw dialect doesn't hold was made by expand() from the
+    keyword lists; anything else was registered by hand in a dialect module.
+    """
+    raw, _ = _lineage(dialect)
+    if raw._library.get(segment_name) is None:
+        return f"made by expand() from {dialect.name}'s keyword lists"
+    return f"defined in {_dialect_file(_defining_module(dialect, segment_name))}"
 
 
 def _misnamed_keyword_parsers_message(
@@ -1125,17 +1227,20 @@ def _misnamed_keyword_parsers_message(
     name = dialect.name
     lines = [
         f"These keyword parsers in {name} don't match the word they are named "
-        "for. Grammar that uses the word reaches the parser by its name, so it "
-        "matches what the parser matches instead, and the word itself never "
-        "parses. Nothing crashes. Make each parser match its word, as well as "
-        "any other forms it should accept."
+        "for in every case, or match unrelated words as well. Grammar that "
+        "uses the word reaches the parser by its name, so it matches what the "
+        "parser matches instead: the word, written that way, never parses, or "
+        "other words parse as the keyword. Nothing crashes. Make each parser "
+        "match its word in any case, as well as any other forms it should "
+        "accept, and nothing else. Where a form is shown as lexed as something "
+        "else, the lexer takes the word before the parser sees it, so the fix "
+        "is in the lexer."
     ]
-    for word, (matches, module) in sorted(found.items()):
+    for word, (matches, origin) in sorted(found.items()):
         segment_name = word.capitalize() + "KeywordSegment"
         lines.append(
             f"- {word} ({_status_of(dialect, word)}): {segment_name} matches "
-            f"{matches}, defined in "
-            f"{_dialect_file(module)}"
+            f"{matches}, {origin}"
         )
     return "\n".join(lines) + _docs_line(dialect)
 

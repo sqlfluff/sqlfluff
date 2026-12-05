@@ -19,13 +19,16 @@ from sqlfluff.core.parser import (
     CodeSegment,
     KeywordSegment,
     MultiStringParser,
+    RegexParser,
     StringParser,
+    TypedParser,
 )
 from sqlfluff.core.parser.grammar.anyof import OneOf
 from sqlfluff.core.parser.grammar.base import Nothing, Ref
 from sqlfluff.core.parser.grammar.sequence import Sequence
 from utils.keyword_audit import (
     ALL_DIALECTS,
+    UNRELATED_WORD,
     Owner,
     _audit_findings,
     _audit_report,
@@ -65,6 +68,7 @@ from utils.keyword_audit import (
     _unimplemented_with_own_segment_message,
     _unmatchable_keywords,
     _unmatchable_keywords_message,
+    _unrelated_word_token,
     _unresolved_references,
     _unused_finding,
     _unused_unimplemented,
@@ -122,10 +126,77 @@ def test_misnamed_keyword_parsers_are_found() -> None:
     found = _misnamed_keyword_parsers(expanded)
     message = _flat(_misnamed_keyword_parsers_message(expanded, found))
 
-    assert found == {"ZZORC": ("ZZORCFILE", "dialect_zzmisnamed")}
+    assert found == {
+        "ZZORC": (
+            "ZZORCFILE, which refuses ZZORC, zzorc, Zzorc",
+            "defined in src/sqlfluff/dialects/dialect_zzmisnamed.py",
+        )
+    }
     assert (
-        "- ZZORC (no status): ZzorcKeywordSegment matches ZZORCFILE, defined in"
-        in message
+        "- ZZORC (no status): ZzorcKeywordSegment matches ZZORCFILE, which "
+        "refuses ZZORC, zzorc, Zzorc, defined in" in message
+    )
+
+
+@pytest.mark.parametrize("dialect_name", ALL_DIALECTS)
+def test_unrelated_word_lexes_as_one_word_token(dialect_name: str) -> None:
+    """Test the probe word is one plain word token in every dialect.
+
+    If a dialect's lexer made something else of it, the check for keyword
+    parsers that take any word would test nothing.
+    """
+    token = _unrelated_word_token(dialect_selector(dialect_name))
+
+    assert token.raw == UNRELATED_WORD
+
+
+def test_every_kind_of_keyword_parser_is_checked_the_same_way() -> None:
+    """Test each parser kind must take its word in any case, and nothing else.
+
+    ZZOK ignores case and ZZINLINE does so with an inline flag, so both pass.
+    ZZLVL takes the word in upper and lower case but not capitalised. ZZANY
+    and ZZTYPED take any word, so they also take the unrelated word.
+    ZZQUOTED matches quoted literals, so it never takes its word at all.
+    """
+    dialect = load_raw_dialect("ansi").copy_as("zzkinds")
+    dialect.add(
+        ZzokKeywordSegment=RegexParser("ZZOK", KeywordSegment),
+        ZzinlineKeywordSegment=RegexParser(
+            "(?i)zzinline", KeywordSegment, ignore_case=False
+        ),
+        ZzlvlKeywordSegment=RegexParser(
+            "ZZLVL|zzlvl", KeywordSegment, ignore_case=False
+        ),
+        ZzanyKeywordSegment=RegexParser("[A-Z]+", KeywordSegment),
+        ZztypedKeywordSegment=TypedParser("word", KeywordSegment),
+        ZzquotedKeywordSegment=TypedParser("single_quote", KeywordSegment),
+    )
+    expanded = dialect.expand()
+    found = _misnamed_keyword_parsers(expanded)
+    message = _flat(_misnamed_keyword_parsers_message(expanded, found))
+
+    unrelated = f"which also accepts the unrelated word {UNRELATED_WORD}"
+    assert found == {
+        "ZZLVL": (
+            "the regex 'ZZLVL|zzlvl', which refuses Zzlvl",
+            "defined in src/sqlfluff/dialects/dialect_zzkinds.py",
+        ),
+        "ZZANY": (
+            f"the regex '[A-Z]+', {unrelated}",
+            "defined in src/sqlfluff/dialects/dialect_zzkinds.py",
+        ),
+        "ZZTYPED": (
+            f"any word token, {unrelated}",
+            "defined in src/sqlfluff/dialects/dialect_zzkinds.py",
+        ),
+        "ZZQUOTED": (
+            "any single_quote token, which refuses ZZQUOTED, zzquoted, Zzquoted",
+            "defined in src/sqlfluff/dialects/dialect_zzkinds.py",
+        ),
+    }
+    assert (
+        "- ZZLVL (no status): ZzlvlKeywordSegment matches the regex "
+        "'ZZLVL|zzlvl', which refuses Zzlvl, defined in" in message
     )
 
 
