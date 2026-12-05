@@ -305,6 +305,17 @@ class Rule_CV11(BaseRule):
             ]
         )
 
+        # A following subscript applies to the cast result. Without
+        # parentheses, ``y::TEXT[1]`` is a cast to an array type where
+        # ``type[n]`` is legal, and a slice such as ``[1:2]`` does not parse.
+        next_code = next((seg for seg in context.siblings_post if seg.is_code), None)
+        if next_code is not None and next_code.is_type("array_accessor"):
+            edits = [
+                SymbolSegment("(", type="start_bracket"),
+                *edits,
+                SymbolSegment(")", type="end_bracket"),
+            ]
+
         fixes = [
             LintFix.replace(
                 context.segment,
