@@ -74,7 +74,8 @@ class Linter:
         user_rules: Optional[list[type[BaseRule]]] = None,
         exclude_rules: Optional[list[str]] = None,
     ) -> None:
-        if config and (dialect or rules or exclude_rules):
+        has_convenience_kwargs = bool(dialect or rules or exclude_rules)
+        if config and has_convenience_kwargs:
             raise ValueError(  # pragma: no cover
                 "Linter does not support setting both `config` and any of "
                 "`dialect`, `rules` or `exclude_rules`. The latter are "

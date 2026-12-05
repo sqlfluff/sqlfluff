@@ -87,7 +87,7 @@ class Rule_CP01(BaseRule):
         if not _HAS_SQLFLUFFRS:
             return None  # pragma: no cover
         # Only CP01 itself: this detection targets keyword/operator segments, so
-        # subclasses without their own _eval_rust (currently CP02/CP05) must not
+        # subclasses without their own _eval_rust (currently CP02) must not
         # use it — they fall back to Python until they get their own Rust path.
         # CP04 in particular shares `capitalisation_policy`, so a policy check
         # alone wouldn't exclude it (it has its own override, see CP04.py).
@@ -111,7 +111,7 @@ class Rule_CP01(BaseRule):
     ) -> Optional[list[LintResult]]:
         """Shared Rust-dispatch plumbing for the capitalisation bundle.
 
-        Each rule with a Rust path (CP01/CP03/CP04) does its own guard checks
+        Each rule with a Rust path (CP01/CP03/CP04/CP05) does its own guard checks
         in its own ``_eval_rust`` (rule identity, arena presence via `None`
         propagation, `ignore_words_regex`), then delegates here for the FFI
         call and leaf-index -> segment mapping shared by all of them, keyed on
@@ -125,13 +125,7 @@ class Rule_CP01(BaseRule):
             # has an arena), but guard in case _eval_rust is called directly.
             return None  # pragma: no cover
 
-        ignore_words_config = str(getattr(self, "ignore_words", None))
-        if ignore_words_config and ignore_words_config != "None":
-            ignore_words = self.split_comma_separated_string(
-                ignore_words_config.lower()
-            )
-        else:
-            ignore_words = []
+        ignore_words = self.ignore_words_list
         ignore_templated = bool(context.config.get("ignore_templated_areas"))
 
         violations = violations_fn(rs_tree, policy, ignore_words, ignore_templated)
@@ -385,14 +379,6 @@ class Rule_CP01(BaseRule):
         self.cap_policy = getattr(self, cap_policy_name)
         valid_options = get_config_info()[cap_policy_name]["validation"] or []
         self.cap_policy_opts = [opt for opt in valid_options if opt != "consistent"]
-        # Use str() as CP04 uses bools which might otherwise be read as bool
-        ignore_words_config = str(getattr(self, "ignore_words"))
-        if ignore_words_config and ignore_words_config != "None":
-            self.ignore_words_list = self.split_comma_separated_string(
-                ignore_words_config.lower()
-            )
-        else:
-            self.ignore_words_list = []
         self.logger.debug(
             f"Selected '{cap_policy_name}': '{self.cap_policy}' from options "
             f"{self.cap_policy_opts}"

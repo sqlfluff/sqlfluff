@@ -420,10 +420,21 @@ class JinjaTemplater(PythonTemplater):
         Returns:
             dict: A dictionary containing the extracted libraries.
         """
-        # If a more global library_path is set, let that take precedence.
-        library_path = config.get("library_path") or config.get_section(
-            (self.templater_selector, self.name, "library_path")
-        )
+        # A global library_path (e.g. from the `--library-path` CLI option) takes
+        # precedence over the project-configured value. Crucially, we must
+        # distinguish an *explicit* global override from an absent one: passing
+        # `--library-path none` stores an explicit ``None`` to disable loading
+        # entirely, and that must win over any project `library_path`. Using a
+        # sentinel (rather than truthiness) keeps the explicit ``None`` from
+        # silently falling back to the project value.
+        _unset = object()
+        global_library_path = config.get("library_path", default=_unset)
+        if global_library_path is _unset:
+            library_path = config.get_section(
+                (self.templater_selector, self.name, "library_path")
+            )
+        else:
+            library_path = global_library_path
         if not library_path:
             return {}
 

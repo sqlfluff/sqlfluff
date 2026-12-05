@@ -1,0 +1,34 @@
+# Release-sensitive changes require approval from one of the owners below
+# once code owner reviews are required on the default branch.
+
+# GitHub Actions and release drafting
+/.github/CODEOWNERS                              @sqlfluff/sqlfluff-admins
+/.github/workflows/                              @sqlfluff/sqlfluff-admins
+/.github/actions/                                @sqlfluff/sqlfluff-admins
+/.github/release-drafter.yml                     @sqlfluff/sqlfluff-admins
+
+# Test and pre-commit configuration
+/tox.ini                                         @sqlfluff/sqlfluff-admins
+/.pre-commit-config.yaml                         @sqlfluff/sqlfluff-admins
+/.pre-commit-hooks.yaml                          @sqlfluff/sqlfluff-admins
+
+# Release preparation and version metadata
+/Makefile                                        @sqlfluff/sqlfluff-admins
+/util.py                                         @sqlfluff/sqlfluff-admins
+/CHANGELOG.md                                    @sqlfluff/sqlfluff-admins
+/pyproject.toml                                  @sqlfluff/sqlfluff-admins
+/MANIFEST.in                                     @sqlfluff/sqlfluff-admins
+/plugins/sqlfluff-templater-dbt/pyproject.toml   @sqlfluff/sqlfluff-admins
+/plugins/sqlfluff-templater-sqlmesh/pyproject.toml @sqlfluff/sqlfluff-admins
+/sqlfluffrs/pyproject.toml                       @sqlfluff/sqlfluff-admins
+/sqlfluffrs/Cargo.toml                           @sqlfluff/sqlfluff-admins
+/sqlfluffrs/**/Cargo.toml                        @sqlfluff/sqlfluff-admins
+/sqlfluffrs/rust-toolchain.toml                  @sqlfluff/sqlfluff-admins
+/sqlfluffrs/**/build.rs                          @sqlfluff/sqlfluff-admins
+/sqlfluffrs/**/Cargo.lock                        @sqlfluff/sqlfluff-admins
+
+# Rust release build tooling and Docker image inputs
+/utils/rustify.py                                @sqlfluff/sqlfluff-admins
+/utils/build_*.py                                @sqlfluff/sqlfluff-admins
+/Dockerfile                                      @sqlfluff/sqlfluff-admins
+/.dockerignore                                   @sqlfluff/sqlfluff-admins

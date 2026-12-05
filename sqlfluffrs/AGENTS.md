@@ -20,9 +20,9 @@ from 5.0.
   id-addressable Rust arena (`_rs_tree`, `RsTree`/`RsHandle`) is built and cached
   only when `core.use_rust_rules` is enabled, as the substrate for Rust-side
   rules (read-only to Python today).
-- **Linting rules** — mostly Python; **three experimental rules are wired end
-  to end**. CP01, CP03 and CP04 detection lives in the `sqlfluffrs_rules` crate
-  (CP02 and CP05 remain Python-only), runs over the arena's public read API
+- **Linting rules** — mostly Python; **four experimental rules are wired end
+  to end**. CP01, CP03, CP04 and CP05 detection lives in the `sqlfluffrs_rules`
+  crate (CP02 remains Python-only), runs over the arena's public read API
   (`sqlfluffrs_parser::Arena`), and is dispatched by the linter via
   `BaseRule._eval_rust` when **`core.use_rust_rules`** is enabled (default
   `False`; also requires the Rust parser's arena, else it falls back per-rule to
@@ -286,9 +286,9 @@ A **table-driven** engine walks those tables. The hot path is the iterative,
 frame-based executor in `src/parser/table_driven/` (one module per grammar
 variant: `sequence.rs`, `oneof.rs`, `bracketed.rs`, `delimited.rs`,
 `anynumberof.rs`, `ref_grammar.rs`, plus `iterative.rs` driving the frame stack).
-`oneof.rs` uses pre-computed `SimpleHint`s to prune alternatives cheaply. The
-parser produces a `MatchResult`, not a finished AST (Python builds the AST — see
-Project Status).
+`oneof.rs` uses the pre-computed simple hints in the tables (`SimpleHintData`) to
+prune alternatives cheaply. The parser produces a `MatchResult`, not a finished
+AST (Python builds the AST — see Project Status).
 
 ### Dialect support (`sqlfluffrs_dialects`)
 
@@ -488,9 +488,9 @@ tox -e py312
 
 ## Current Limitations
 
-- **Linting is mostly Python** — only the CP01/CP03/CP04 detection loops run
-  in Rust, behind `core.use_rust_rules` (default off). Every other rule, and the
-  whole fix/format pipeline, is still Python; the arena (`_rs_tree`) is
+- **Linting is mostly Python** — only the CP01/CP03/CP04/CP05 detection loops
+  run in Rust, behind `core.use_rust_rules` (default off). Every other rule, and
+  the whole fix/format pipeline, is still Python; the arena (`_rs_tree`) is
   read-only, so Rust-side fixing waits on the arena mutation milestone.
 - **Hybrid parse** — Rust returns a `MatchResult`; Python still builds the AST.
 - **Performance gains scale with file size** — small files see little benefit

@@ -34,20 +34,31 @@ class PositionMarker:
     source_slice: slice
     templated_slice: slice
     templated_file: "TemplatedFile"
-    # If not set, these will be initialised in the post init.
+    # If not set, these will be initialised in __init__.
     working_line_no: int = -1
     working_line_pos: int = -1
 
-    def __post_init__(self) -> None:
-        # If the working position has not been explicitly set
-        # then infer it from the position in the templated file.
-        # This is accurate up until the point that any fixes have
-        # been applied.
-        if self.working_line_no == -1 or self.working_line_pos == -1:
-            line_no, line_pos = self.templated_position()
-            # Use the base method because we're working with a frozen class
-            object.__setattr__(self, "working_line_no", line_no)
-            object.__setattr__(self, "working_line_pos", line_pos)
+    def __init__(
+        self,
+        source_slice: slice,
+        templated_slice: slice,
+        templated_file: "TemplatedFile",
+        working_line_no: int = -1,
+        working_line_pos: int = -1,
+    ) -> None:
+        if working_line_no == -1 or working_line_pos == -1:
+            working_line_no, working_line_pos = templated_file.get_line_pos_of_char_pos(
+                templated_slice.start, source=False
+            )
+        # Write straight into __dict__ to avoid five object.__setattr__ calls
+        # per instance on the frozen dataclass while keeping it immutable after
+        # construction.
+        d = self.__dict__
+        d["source_slice"] = source_slice
+        d["templated_slice"] = templated_slice
+        d["templated_file"] = templated_file
+        d["working_line_no"] = working_line_no
+        d["working_line_pos"] = working_line_pos
 
     def __str__(self) -> str:
         return self.to_source_string()
@@ -129,19 +140,46 @@ class PositionMarker:
         cls, markers: Sequence[Optional["PositionMarker"]]
     ) -> "PositionMarker":
         """Create a parent marker from it's children."""
-        source_slice = slice(
-            min(m.source_slice.start for m in markers if m),
-            max(m.source_slice.stop for m in markers if m),
+        it = iter(markers)
+        first = None
+        for m in it:
+            if m is not None:
+                first = m
+                break
+        if first is None:
+            raise ValueError("Attempted to make a parent marker from empty markers.")
+
+        src_slice = first.source_slice
+        tpl_slice = first.templated_slice
+        src_start = src_slice.start
+        src_stop = src_slice.stop
+        tpl_start = tpl_slice.start
+        tpl_stop = tpl_slice.stop
+        templated_file = first.templated_file
+
+        for m in it:
+            if m is None:
+                continue
+            if m.templated_file != templated_file:  # pragma: no cover
+                raise ValueError(
+                    "Attempted to make a parent marker from multiple files."
+                )
+            ss = m.source_slice
+            if ss.start < src_start:
+                src_start = ss.start
+            if ss.stop > src_stop:
+                src_stop = ss.stop
+            ts = m.templated_slice
+            if ts.start < tpl_start:
+                tpl_start = ts.start
+            if ts.stop > tpl_stop:
+                tpl_stop = ts.stop
+
+        return cls(
+            slice(src_start, src_stop),
+            slice(tpl_start, tpl_stop),
+            templated_file,
         )
-        templated_slice = slice(
-            min(m.templated_slice.start for m in markers if m),
-            max(m.templated_slice.stop for m in markers if m),
-        )
-        templated_files = {m.templated_file for m in markers if m}
-        if len(templated_files) != 1:  # pragma: no cover
-            raise ValueError("Attempted to make a parent marker from multiple files.")
-        templated_file = templated_files.pop()
-        return cls(source_slice, templated_slice, templated_file)
 
     def source_position(self) -> tuple[int, int]:
         """Return the line and position of this marker in the source."""
@@ -178,27 +216,28 @@ class PositionMarker:
         Returns:
             Visual column position (0-indexed).
         """
-        # Get the line content up to this position
-        line_start_idx = 0
-        for newline_idx in self.templated_file._templated_newlines:
-            if newline_idx >= self.templated_slice.start:
-                break
-            line_start_idx = newline_idx + 1
+        return self._visual_column(
+            self.templated_file.templated_str,
+            self.templated_slice.start,
+            tab_space_size,
+        )
 
-        # Extract content from line start to this position
-        line_content = self.templated_file.templated_str[
-            line_start_idx : self.templated_slice.start
-        ]
+    def source_visual_column(self, tab_space_size: int = 4) -> int:
+        """Return the 0-indexed source column with tabs expanded."""
+        return self._visual_column(
+            self.templated_file.source_str, self.source_slice.start, tab_space_size
+        )
 
-        # Calculate visual column by expanding tabs
+    @staticmethod
+    def _visual_column(content: str, position: int, tab_space_size: int) -> int:
+        """Calculate a visual column in the given text."""
+        line_start_idx = content.rfind("\n", 0, position) + 1
+        line_content = content[line_start_idx:position]
         visual_col = 0
         for char in line_content:
             if char == "\t":
-                # Move to next tab stop
                 visual_col = ((visual_col // tab_space_size) + 1) * tab_space_size
             else:
-                # Regular character (excluding newlines which shouldn't be
-                # in line_content)
                 visual_col += 1
 
         return visual_col
@@ -297,8 +336,13 @@ class PositionMarker:
         templated_file: "TemplatedFile",
     ) -> "PositionMarker":
         """Create a PositionMarker from an RsPositionMarker."""
+        line_no = rs_position_marker.working_line_no
+        line_pos = rs_position_marker.working_line_pos
+        # Exact int check excludes bool, 0/unset sentinels, and unit-test Mocks.
         return cls(
-            source_slice=rs_position_marker.source_slice,
-            templated_slice=rs_position_marker.templated_slice,
-            templated_file=templated_file,
+            rs_position_marker.source_slice,
+            rs_position_marker.templated_slice,
+            templated_file,
+            line_no if type(line_no) is int and line_no > 0 else -1,
+            line_pos if type(line_pos) is int and line_pos > 0 else -1,
         )
