@@ -399,6 +399,59 @@ def test__templater_python_split_uniques_coalesce_rest(
     assert resp == result
 
 
+def test__templater_python_split_uniques_coalesce_rest_skipped_owu():
+    """A skipped one-way unique must not move the start of the final subsplit.
+
+    Raw slices (source index):
+        {x}[0:3] AA[3:5] {y}[5:8] BB[8:10] {z}[10:13]
+
+    Both one-way uniques sort by templated position, so "AA" is handled
+    first and then "x}". "x}" is unique in the raw string, but it spans
+    the `{x}` slice rather than matching a whole slice in the buffer, so
+    it is skipped (a false positive from the templater). It is also
+    *earlier* in the source than the literal we already yielded.
+
+    The remainder after the loop must therefore start where "AA" ended
+    in the source (5). Starting from the skipped unit (`raw_idx + raw_len`
+    = 3) would overlap the "AA" literal we already yielded.
+    """
+    buffer = [
+        RawFileSlice("{x}", "templated", 0),
+        RawFileSlice("AA", "literal", 3),
+        RawFileSlice("{y}", "templated", 5),
+        RawFileSlice("BB", "literal", 8),
+        RawFileSlice("{z}", "templated", 10),
+    ]
+    templated_str = "1AA2AAx}x}3"
+    split_file = [
+        IntermediateFileSlice(
+            "compound", slice(0, 13), slice(0, len(templated_str)), buffer
+        )
+    ]
+
+    resp = list(
+        PythonTemplater._split_uniques_coalesce_rest(
+            split_file,
+            raw_occurrences={"AA": [3], "x}": [1]},
+            templ_occurrences={"AA": [1, 4], "x}": [6, 8]},
+            templated_str=templated_str,
+        )
+    )
+
+    assert resp == [
+        # Everything before the first "AA".
+        TemplatedFileSlice("templated", slice(0, 3), slice(0, 1)),
+        # The first "AA".
+        TemplatedFileSlice("literal", slice(3, 5), slice(1, 3)),
+        # The second "AA" is out of order in the source (a loop), so we
+        # over-estimate and refer to the whole of the loop.
+        TemplatedFileSlice("templated", slice(0, 13), slice(3, 4)),
+        TemplatedFileSlice("literal", slice(3, 5), slice(4, 6)),
+        # The remainder (post-loop subsplit). This is the case under test.
+        TemplatedFileSlice("templated", slice(5, 13), slice(6, 11)),
+    ]
+
+
 @pytest.mark.parametrize(
     "raw_file,templated_file,unwrap_wrapped,result",
     [

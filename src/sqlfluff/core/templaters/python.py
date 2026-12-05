@@ -1162,7 +1162,7 @@ class PythonTemplater(RawTemplater):
                     template_idx + raw_len,
                 )
 
-            if starts[1] < stops[1] and last_owu_idx is not None:  # pragma: no cover
+            if starts[1] < stops[1] and last_owu_idx is not None:
                 # Yield the end bit
                 templater_logger.debug("        Attempting Subsplit [post].")
                 yield from cls._split_uniques_coalesce_rest(
