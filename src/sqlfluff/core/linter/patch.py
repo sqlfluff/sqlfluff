@@ -31,6 +31,9 @@ class FixPatch:
 
     def dedupe_tuple(self) -> tuple[tuple[int, int], str]:
         """Generate a tuple of this fix for deduping."""
+        assert isinstance(self.source_slice.start, int) and isinstance(
+            self.source_slice.stop, int
+        )
         return (
             (self.source_slice.start, self.source_slice.stop),
             self.fixed_raw,

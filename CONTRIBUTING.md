@@ -208,13 +208,13 @@ Python version, so you can always specify a particular environment. For example,
 if you are developing in Python 3.10 you might call...
 
 ```shell
-tox -e generate-fixture-yml,py310,linting,mypy
+tox -e generate-fixture-yml,py310,linting,ty
 ```
 
 ...or if you also want to see the coverage reporting...
 
 ```shell
-tox -e generate-fixture-yml,cov-init,py310,cov-report,linting,mypy
+tox -e generate-fixture-yml,cov-init,py310,cov-report,linting,ty
 ```
 
 > NB: The `cov-init` task clears the previous test results, the `py310` environment

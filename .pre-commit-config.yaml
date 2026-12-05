@@ -32,37 +32,34 @@ repos:
             plugins/sqlfluff-templater-dbt/test/fixtures/dbt.*/templated_output/dbt_utils_0.8.0/last_day.sql|
             test/fixtures/linter/sqlfluffignore/
           )$
-  - repo: https://github.com/pre-commit/mirrors-mypy
-    rev: v1.19.1
+  - repo: local
     hooks:
-      - id: mypy
+      - id: ty
+        name: ty
+        entry: ty check
+        language: python
         additional_dependencies:
-          # NOTE: These dependencies should be the same as the `types-*` dependencies in
+          # NOTE: These `types-*` dependencies should be the same as in
           # `requirements_dev.txt`. If you update these, make sure to update those too.
           [
-            types-toml,
+            ty==1.1.0,
             types-chardet,
             types-colorama,
             types-pyyaml,
             types-regex,
             types-tqdm,
-            # Type stubs are obvious to import, but some dependencies also define their own
-            # types directly (e.g. jinja). pre-commit doesn't actually install the python
-            # package, and so doesn't automatically install the dependencies from
-            # `pyproject.toml` either. We include them here to make sure mypy can function
-            # properly.
+            # pre-commit doesn't install sqlfluff itself, so include runtime
+            # dependencies whose types ty resolves from package metadata/source.
+            click,
+            diff-cover,
             jinja2,
             pathspec,
-            pytest,  # and by extension... pluggy
-            click,
             platformdirs,
+            pytest,  # and by extension... pluggy
+            tblib,
           ]
-        files: ^src/sqlfluff/.*
-        # The mypy pre-commit hook by default sets a few arguments that we don't normally
-        # use. To undo that we reset the `args` to be empty here. This is important to
-        # ensure we don't get conflicting  results from the pre-commit hook and from the
-        # CI job.
-        args: []
+        files: ^(src/sqlfluff/.*|sqlfluffrs/sqlfluffrs\.pyi)$
+        pass_filenames: false
   - repo: https://github.com/adrienverge/yamllint.git
     rev: v1.38.0
     hooks:

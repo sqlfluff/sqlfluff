@@ -213,6 +213,7 @@ ignore_imports = [
 ]
 
 
+# Kept for `tox -e mypyc`, which reads mypy settings via `--config-file`.
 [tool.mypy]
 warn_unused_configs = true
 warn_redundant_casts = true
@@ -231,6 +232,38 @@ ignore_missing_imports = true
 module = "tblib.*"
 ignore_missing_imports = true
 
+[tool.ty.src]
+include = ["src/sqlfluff", "sqlfluffrs/sqlfluffrs.pyi"]
+
+[tool.ty.environment]
+extra-paths = ["sqlfluffrs"]
+
+[tool.ty.analysis]
+# `tomli` is only installed on Python <3.11 via the PEP 508 environment marker,
+# while ty checks against requires-python (>=3.10).
+allowed-unresolved-imports = ["tomli"]
+
+[tool.ty.rules]
+blanket-ignore-comment = "error"
+division-by-zero = "error"
+invalid-legacy-positional-parameter = "error"
+mismatched-enum-name = "error"
+mismatched-namedtuple-name = "error"
+mismatched-sentinel-name = "error"
+possibly-missing-attribute = "error"
+possibly-missing-import = "error"
+unsupported-dynamic-base = "error"
+
+[[tool.ty.overrides]]
+include = ["src/sqlfluff/core/**"]
+
+[tool.ty.overrides.rules]
+dynamic-function-decorator-return = "error"
+missing-type-argument = "error"
+possibly-unresolved-reference = "error"
+unsound-return = "error"
+unsound-yield = "error"
+
 [tool.ruff]
 line-length = 88
 
@@ -239,12 +272,31 @@ quote-style = "double"
 exclude = ["*.md"]
 
 [tool.ruff.lint]
-select = ["E4", "E7", "E9", "F", "I", "D"]
+select = [
+    "E4",
+    "E7",
+    "E9",
+    "F",
+    "I",
+    "D",
+    # Enforce parameter and return annotations in `src/sqlfluff/core/**`
+    # (replaces mypy's `disallow_untyped_defs` / `disallow_incomplete_defs`).
+    "ANN001",
+    "ANN002",
+    "ANN003",
+    "ANN201",
+    "ANN202",
+    "ANN205",
+    "ANN206",
+]
 
 # D105: Missing docstring in magic method
 # D107: Missing docstring in __init__
 # D418: Function/ Method decorated with @overload shouldn’t contain a docstring
 ignore = ["D107", "D105", "D418"]
+
+[tool.ruff.lint.per-file-ignores]
+"!src/sqlfluff/core/**" = ["ANN"]
 
 [tool.ruff.lint.isort]
 # Mark sqlfluff, test and it's plugins as known first party

@@ -986,13 +986,15 @@ try:
                 [SQLLexError.from_rs_error(error) for error in errors],
             )
 
+    _PyRsLexerClass = PyRsLexer
     _HAS_RUST_LEXER = True
 except ImportError:
     PyRsLexer = None  # type: ignore[assignment, misc]
+    _PyRsLexerClass = PyLexer  # type: ignore[assignment, misc]
     _HAS_RUST_LEXER = False
 
 
-def get_lexer_class() -> type[Union[PyLexer, "PyRsLexer"]]:
+def get_lexer_class() -> type[Union[PyLexer, "_PyRsLexerClass"]]:
     """Get the appropriate lexer class based on availability.
 
     Returns PyRsLexer if the Rust extension is available,
@@ -1007,7 +1009,7 @@ def get_lexer_class() -> type[Union[PyLexer, "PyRsLexer"]]:
     Returns:
         The lexer class to use (PyRsLexer or PyLexer).
     """
-    if _HAS_RUST_LEXER:
+    if _HAS_RUST_LEXER and PyRsLexer is not None:
         lexer_logger.info("Rust extensions are available. Using PyRsLexer.")
         return PyRsLexer
     lexer_logger.info("Rust extensions are not available. Using PyLexer.")

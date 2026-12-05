@@ -137,6 +137,7 @@ def assert_rule_fail_in_sql(
                 linting.
     """
     _ensure_pytest()
+    assert pytest is not None
     print("# Asserting Rule Fail in SQL")
     # Set up the config to only use the rule we are testing.
     cfg = _setup_config(code, configs)
@@ -195,6 +196,7 @@ def assert_rule_pass_in_sql(
 ) -> None:
     """Assert that a given rule doesn't fail on the given sql."""
     _ensure_pytest()
+    assert pytest is not None
     # Configs allows overrides if we want to use them.
     print("# Asserting Rule Pass in SQL")
     cfg = _setup_config(code, configs)
@@ -313,6 +315,7 @@ def rules__test_helper(test_case: RuleTestCase) -> None:
     Optionally, also test the fixed string if provided in the test case.
     """
     _ensure_pytest()
+    assert pytest is not None
     if test_case.skip:
         pytest.skip(test_case.skip)
 

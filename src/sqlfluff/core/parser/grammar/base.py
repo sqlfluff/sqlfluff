@@ -35,7 +35,7 @@ def cached_method_for_parse_context(
     in the __dict__ attribute of the class against a
     key unique to that function.
     """
-    cache_key = "__cache_" + func.__name__
+    cache_key = "__cache_" + getattr(func, "__name__")
 
     def wrapped_method(
         self: Any, parse_context: ParseContext, crumbs: Optional[tuple[str]] = None

@@ -444,7 +444,7 @@ def get_join_clause_aliases(
     segment: BaseSegment, dialect_name: Optional[str]
 ) -> list[tuple[BaseSegment, AliasInfo]]:
     """Return the eventual table name referred to by a join clause."""
-    buff = []
+    buff: list[tuple[BaseSegment, AliasInfo]] = []
 
     from_expression = segment.get_child("from_expression_element")
     # As per grammar, there will always be a FromExpressionElementSegment

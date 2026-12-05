@@ -3,7 +3,7 @@
 import os
 import sys
 from io import StringIO
-from typing import Callable, Optional, Union
+from typing import Any, Callable, Optional, Union, cast
 
 import click
 from colorama import Style
@@ -490,10 +490,11 @@ class OutputStreamFormatter(FormatterInterface):
         dict representation. If the former is passed, then the conversion is
         done within the method so we can work with a common representation.
         """
+        v_dict: dict[str, Any]
         if isinstance(violation, dict):
-            v_dict: dict = violation
+            v_dict = violation
         elif isinstance(violation, SQLBaseError):
-            v_dict = violation.to_dict()
+            v_dict = cast(dict[str, Any], violation.to_dict())
         elif not isinstance(violation, dict):  # pragma: no cover
             raise ValueError(f"Unexpected violation format: {violation}")
 

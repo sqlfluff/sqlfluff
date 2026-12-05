@@ -40,7 +40,7 @@ SQLFluff is a dialect-flexible SQL linter and auto-fixer supporting 25+ SQL dial
 ### Code Quality Standards
 - **Formatting**: Black (Python), rustfmt (Rust)
 - **Linting**: Ruff + Flake8 (Python), clippy (Rust)
-- **Type Checking**: Mypy strict mode (Python)
+- **Type Checking**: ty (Python, with stricter rules on `sqlfluff.core`)
 - **Pre-commit hooks**: Run before all commits via `.venv/bin/pre-commit run --all-files`
 
 ### Testing Philosophy
@@ -75,7 +75,7 @@ tox
 tox -e py312
 
 # Run with coverage
-tox -e cov-init,py312,cov-report,linting,mypy
+tox -e cov-init,py312,cov-report,linting,ty
 
 # Quick dialect test (after adding SQL fixtures)
 python test/generate_parse_fixture_yml.py -d tsql
@@ -89,7 +89,7 @@ python test/generate_parse_fixture_yml.py -d tsql
 # Individual checks
 ruff format src/ test/          # Format
 ruff check src/ test/           # Lint
-mypy src/sqlfluff/              # Type check
+ty check                        # Type check
 ```
 
 ### Building

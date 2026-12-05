@@ -164,7 +164,7 @@ class JinjaTracer:
                 however for branches in the program there may be more than
                 one.
         """
-        step_candidates = {}
+        step_candidates: dict[int, list[int]] = {}
         while self.program_counter < len(self.raw_sliced):
             self.record_trace(
                 target_slice_length if self.program_counter == target_slice_idx else 0

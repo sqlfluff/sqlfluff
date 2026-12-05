@@ -566,20 +566,21 @@ class JinjaTemplater(PythonTemplater):
 
             class SafeFileSystemLoader(FileSystemLoader):
                 def get_source(
-                    self, environment: Environment, name: str
+                    self, environment: Environment, template: str
                 ) -> tuple[str, str, Callable[..., Any]]:
                     try:
-                        if not isinstance(name, DummyUndefined):
-                            return super().get_source(environment, name)
-                        raise TemplateNotFound(str(name))
+                        if not isinstance(template, DummyUndefined):
+                            return super().get_source(environment, template)
+                        raise TemplateNotFound(str(template))
                     except TemplateNotFound:
                         # When ignore=templating is set, treat missing files
                         # or attempts to load an "Undefined" file as the first
                         # 'base' part of the name / filename rather than failing.
                         templater_logger.debug(
-                            "Providing dummy contents for Jinja macro file: %s", name
+                            "Providing dummy contents for Jinja macro file: %s",
+                            template,
                         )
-                        value = os.path.splitext(os.path.basename(str(name)))[0]
+                        value = os.path.splitext(os.path.basename(str(template)))[0]
                         return value, f"{value}.sql", lambda: False
 
             loader = SafeFileSystemLoader(final_search_path or [])
@@ -626,7 +627,9 @@ class JinjaTemplater(PythonTemplater):
         if config:
             macros_path = config.get_section((self.templater_selector, self.name, key))
             if macros_path:
-                result = [s.strip() for s in macros_path.split(",") if s.strip()]
+                result: list[str] = [
+                    s.strip() for s in macros_path.split(",") if s.strip()
+                ]
                 if result:
                     return result
         return None
@@ -656,7 +659,9 @@ class JinjaTemplater(PythonTemplater):
                 (self.templater_selector, self.name, "loader_search_path")
             )
             if loader_search_path:
-                result = [s.strip() for s in loader_search_path.split(",") if s.strip()]
+                result: list[str] = [
+                    s.strip() for s in loader_search_path.split(",") if s.strip()
+                ]
                 if result:
                     return result
         return None
@@ -1374,16 +1379,16 @@ class DummyUndefined(jinja2.Undefined):
         result = DummyUndefined(name)
         return result
 
-    def __getattr__(self, item: str) -> "DummyUndefined":
+    def __getattr__(self, name: str) -> "DummyUndefined":
         """Intercept any calls to undefined attributes.
 
         Args:
-            item (str): The name of the attribute.
+            name (str): The name of the attribute.
 
         Returns:
             object: A dynamically created instance of this class.
         """
-        return self.create(f"{self.name}.{item}")
+        return self.create(f"{self.name}.{name}")
 
     # Implement the most common magic methods. This helps avoid
     # templating errors for undefined variables.
@@ -1413,19 +1418,18 @@ class DummyUndefined(jinja2.Undefined):
         return True
 
     # We're intentionally changing the behaviour here compared to the base
-    # class of Undefined. That means we're going to silence the `assignment`
-    # mypy warnings. Operations on an undefined result in another undefined.
-    __add__ = __sub__ = __mul__ = _self_impl  # type: ignore[assignment]
-    __floordiv__ = __truediv__ = _self_impl  # type: ignore[assignment]
-    __mod__ = __pow__ = _self_impl  # type: ignore[assignment]
-    __pos__ = __neg__ = _self_impl  # type: ignore[assignment]
+    # class of Undefined. Operations on an undefined result in another undefined.
+    __add__ = __sub__ = __mul__ = _self_impl  # type: ignore[assignment]  # ty: ignore[incompatible-method-override]
+    __floordiv__ = __truediv__ = _self_impl  # type: ignore[assignment]  # ty: ignore[incompatible-method-override]
+    __mod__ = __pow__ = _self_impl  # type: ignore[assignment]  # ty: ignore[incompatible-method-override]
+    __pos__ = __neg__ = _self_impl  # type: ignore[assignment]  # ty: ignore[incompatible-method-override]
     __lshift__ = __rshift__ = _self_impl
-    __getitem__ = _self_impl  # type: ignore[assignment]
+    __getitem__ = _self_impl  # type: ignore[assignment]  # ty: ignore[incompatible-method-override]
     __invert__ = _self_impl
-    __call__ = _self_impl  # type: ignore[assignment]
+    __call__ = _self_impl  # type: ignore[assignment]  # ty: ignore[incompatible-method-override]
     # Boolean operations on an undefined are handled separately.
     __and__ = __or__ = __xor__ = __bool__ = _bool_impl
-    __lt__ = __le__ = __ge__ = __gt__ = _bool_impl  # type: ignore[assignment]
+    __lt__ = __le__ = __ge__ = __gt__ = _bool_impl  # type: ignore[assignment]  # ty: ignore[incompatible-method-override]
     __eq__ = __ne__ = _bool_impl
 
     def __hash__(self) -> int:  # pragma: no cover

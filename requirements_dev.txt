@@ -15,13 +15,12 @@ pytest-cov
 pytest-xdist
 tox
 
-# MyPy
-# ----
+# Type checking
+# -------------
 # `types-*` dependencies here should be the same as in `.pre-commit-config.yaml`.
 # If you update these dependencies, make sure to update those too.
-mypy[mypyc]
+ty
 types-chardet
-types-appdirs
 types-colorama
 types-pyyaml
 types-regex

@@ -1,6 +1,7 @@
 """Helper classes & methods for applying fixes to segments."""
 
 import logging
+import sys
 from collections import defaultdict
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Optional
@@ -95,7 +96,7 @@ class AnchorEditInfo:
 
 def compute_anchor_edit_info(fixes: list["LintFix"]) -> dict[int, AnchorEditInfo]:
     """Group and count fixes by anchor, return dictionary."""
-    anchor_info = defaultdict(AnchorEditInfo)  # type: ignore
+    anchor_info: defaultdict[int, AnchorEditInfo] = defaultdict(AnchorEditInfo)
     for fix in fixes:
         # :TRICKY: Use segment uuid as the dictionary key since
         # different segments may compare as equal.
@@ -148,9 +149,9 @@ def apply_fixes(
     if not fixes or segment.is_raw():
         return segment, [], [], True
 
-    seg_buffer = []
-    before = []
-    after = []
+    seg_buffer: list[BaseSegment] = []
+    before: list[BaseSegment] = []
+    after: list[BaseSegment] = []
     fixes_applied: list[LintFix] = []
     requires_validate = False
 
@@ -309,11 +310,12 @@ def apply_fixes(
         # check fail. If possible add information about the fixes we tried to
         # apply, before re-raising.
         # NOTE: only available in python 3.11+.
-        if hasattr(err, "add_note"):
+        if sys.version_info >= (3, 11):
             err.add_note(f" After applying fixes: {fixes_applied}.")
         raise err
 
     # Handle any necessary validation.
+    validated = not requires_validate
     if requires_validate:
         # Was it already unparsable?
         if "unparsable" in segment.descendant_type_set | segment.class_types:
@@ -336,8 +338,6 @@ def apply_fixes(
                 max_parse_depth=max_parse_depth,
                 max_parse_nodes=max_parse_nodes,
             )
-    else:
-        validated = not requires_validate
     # Return the new segment and any non-code that needs to bubble up
     # the tree.
     # NOTE: We pass on whether this segment has been validated. It's

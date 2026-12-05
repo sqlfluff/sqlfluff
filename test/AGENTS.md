@@ -363,7 +363,7 @@ tox -e py312
 tox -e cov-init,py312,cov-report
 
 # Run linting and type checking
-tox -e linting,mypy
+tox -e linting,ty
 
 # Full suite (all Python versions, linting, type checking)
 tox

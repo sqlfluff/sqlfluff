@@ -365,6 +365,7 @@ def _create_table_grammar_with_system_time() -> Sequence:
     Inserting it as the first alternative lets the longest-match pick it up.
     """
     grammar = mysql.CreateTableStatementSegment.match_grammar.copy()
+    assert isinstance(grammar, Sequence)
     table_options = grammar._elements[-1].copy(
         insert=[Ref("SystemTimePartitionSegment", optional=True)], at=0
     )

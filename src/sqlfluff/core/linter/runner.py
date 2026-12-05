@@ -157,8 +157,9 @@ def _warm_worker_apply(
             root_config: FluffConfig = _worker_init_data["root_config"]
             linter = Linter(config=root_config)
             templater = root_config.get_templater()
-            if hasattr(templater, "init_from_worker_data"):
-                templater.init_from_worker_data(  # pragma: no cover
+            init_fn = getattr(templater, "init_from_worker_data", None)
+            if callable(init_fn):
+                init_fn(  # pragma: no cover
                     _worker_init_data, root_config
                 )
             linter.templater = templater
@@ -921,7 +922,7 @@ def _use_warm_workers(templater: Any) -> bool:
     Any templater can opt in regardless of ``templates_in_worker`` —
     WarmWorkerRunner bypasses iter_partials entirely.
     """
-    return (
+    return bool(
         getattr(templater, "supports_warm_workers", False)
         and hasattr(templater, "get_worker_init_data")
         and hasattr(templater, "get_worker_config_bytes")

@@ -204,7 +204,7 @@ class Rule_AL07(BaseRule):
         # interested in the NUMBER of different aliases used.)
         table_aliases = defaultdict(set)
         for ai in to_check:
-            if ai and ai.table_ref and ai.alias_identifier_ref:
+            if ai.table_ref and ai.alias_identifier_ref:
                 table_aliases[ai.table_ref.raw].add(ai.alias_identifier_ref.raw)
 
         # For each aliased table, check whether to keep or remove it.

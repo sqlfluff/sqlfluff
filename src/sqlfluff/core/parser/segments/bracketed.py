@@ -31,7 +31,9 @@ class BracketedSegment(BaseSegment):
         uuid: Optional[int] = None,
     ):
         """Stash the bracket segments for later."""
-        if not start_bracket or not end_bracket:  # pragma: no cover
+        if (  # pragma: no cover
+            not start_bracket or not end_bracket  # ty: ignore[redundant-condition]
+        ):
             raise ValueError(
                 "Attempted to construct Bracketed segment without specifying brackets."
             )

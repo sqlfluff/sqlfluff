@@ -212,9 +212,18 @@ def _get_object_references(
 # by id() as segments compare by content; the weakref guards against a reused
 # id and evicts the entry. The entry leaves out the select itself, so it
 # doesn't keep it alive.
+_SelectInfoFields = tuple[
+    list[AliasInfo],
+    list[BaseSegment],
+    list[ObjectReferenceSegment],
+    list[SelectClauseElementSegment],
+    list[ColumnAliasInfo],
+    list[BaseSegment],
+    list[ObjectReferenceSegment],
+]
 _INFO_CACHE: dict[
     tuple[int, Optional[str]],
-    tuple["weakref.ref[BaseSegment]", Optional[tuple[list, ...]]],
+    tuple["weakref.ref[BaseSegment]", Optional[_SelectInfoFields]],
 ] = {}
 
 
@@ -226,9 +235,22 @@ def get_select_statement_info(
     entry = _INFO_CACHE.get(key)
     if entry is None or entry[0]() is not segment:
         info = _get_select_statement_info(segment, dialect)
+        cached_fields: Optional[_SelectInfoFields] = (
+            (
+                info.table_aliases,
+                info.standalone_aliases,
+                info.reference_buffer,
+                info.select_targets,
+                info.col_aliases,
+                info.using_cols,
+                info.table_reference_buffer,
+            )
+            if info
+            else None
+        )
         entry = (
             weakref.ref(segment, lambda _, key=key: _INFO_CACHE.pop(key, None)),  # type: ignore[misc]
-            tuple(info[1:]) if info else None,
+            cached_fields,
         )
         _INFO_CACHE[key] = entry
     fields = entry[1]
@@ -239,7 +261,16 @@ def get_select_statement_info(
     if early_exit and not fields[0] and not fields[1]:
         return None
     # Fresh lists each time, as callers may extend what they get back.
-    return SelectStatementColumnsAndTables(segment, *(list(f) for f in fields))
+    return SelectStatementColumnsAndTables(
+        segment,
+        list(fields[0]),
+        list(fields[1]),
+        list(fields[2]),
+        list(fields[3]),
+        list(fields[4]),
+        list(fields[5]),
+        list(fields[6]),
+    )
 
 
 def _get_select_statement_info(

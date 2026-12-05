@@ -11,7 +11,7 @@ and match depth of the current operation.
 import logging
 import uuid
 from collections import defaultdict
-from collections.abc import Iterator, Sequence
+from collections.abc import Generator, Sequence
 from contextlib import contextmanager
 from typing import TYPE_CHECKING, Any, NoReturn, Optional
 
@@ -242,7 +242,7 @@ class ParseContext:
         clear_terminators: bool = False,
         push_terminators: Optional[Sequence["Matchable"]] = None,
         track_progress: Optional[bool] = None,
-    ) -> Iterator["ParseContext"]:
+    ) -> Generator["ParseContext", None, None]:
         """Increment match depth.
 
         Args:
@@ -289,7 +289,7 @@ class ParseContext:
             self.track_progress = _track_progress
 
     @contextmanager
-    def progress_bar(self, last_char: int) -> Iterator["ParseContext"]:
+    def progress_bar(self, last_char: int) -> Generator["ParseContext", None, None]:
         """Set up the progress bar (if it's not already set up).
 
         Args:

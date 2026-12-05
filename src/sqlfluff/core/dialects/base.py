@@ -356,7 +356,7 @@ class Dialect:
 
         Used to edit the lexer of a sub-dialect.
         """
-        buff = []
+        buff: list[LexerType] = []
         if not self.lexer_matchers:  # pragma: no cover
             raise ValueError("Lexer struct must be defined before it can be patched!")
 
@@ -377,7 +377,7 @@ class Dialect:
         Used to edit the lexer of a sub-dialect. The patch is
         inserted *before* whichever element is named in `before`.
         """
-        buff = []
+        buff: list[LexerType] = []
         found = False
         if not self.lexer_matchers:  # pragma: no cover
             raise ValueError("Lexer struct must be defined before it can be patched!")

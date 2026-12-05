@@ -84,7 +84,7 @@ class LazySequence(abc.Sequence):
     contents until first called.
     """
 
-    def __init__(self, getter=Callable[[], abc.Sequence]):
+    def __init__(self, getter: Callable[[], abc.Sequence]):
         self._getter = getter
 
     @cached_property

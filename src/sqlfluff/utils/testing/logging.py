@@ -15,7 +15,7 @@ https://github.com/pytest-dev/pytest/issues/3697#issuecomment-792129636
 """
 
 import logging
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import contextmanager
 
 try:
@@ -51,13 +51,14 @@ if LogCaptureHandler is not None:
         @property
         def text(self) -> str:
             """The formatted log text."""
+            assert _remove_ansi_escape_sequences is not None
             result = self.stream.getvalue()
             return _remove_ansi_escape_sequences(result)
 
 else:  # pragma: no cover
     # Create a placeholder class that will never be instantiated
     # (since _ensure_pytest_logging will fail)
-    class FluffLogHandler:  # type: ignore[no-redef]
+    class FluffLogHandler(logging.Handler):  # type: ignore[no-redef]
         """Placeholder class when pytest is not available."""
 
         def __init__(self, *args, **kwargs):
@@ -65,7 +66,9 @@ else:  # pragma: no cover
 
 
 @contextmanager
-def fluff_log_catcher(level: int, logger_name: str) -> Iterator[FluffLogHandler]:
+def fluff_log_catcher(
+    level: int, logger_name: str
+) -> Generator[FluffLogHandler, None, None]:
     """Context manager that sets the level for capturing of logs.
 
     After the end of the 'with' statement the level is restored to its

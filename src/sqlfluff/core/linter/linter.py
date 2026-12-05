@@ -534,7 +534,7 @@ class Linter:
         # list of issues output by "lint" and "fix" only includes issues present
         # in the initial SQL code, EXCLUDING any issues that may be created by
         # the fixes themselves.
-        initial_linting_errors = []
+        initial_linting_errors: list[SQLBaseError] = []
         # A placeholder for the fixes we had on the previous loop
         last_fixes: Optional[list[LintFix]] = None
         # Keep a set of previous versions to catch infinite loops.

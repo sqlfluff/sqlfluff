@@ -110,9 +110,10 @@ class AnyNumberOf(BaseGrammar):
         # Combine the lists
         simple_raws = [simple[0] for simple in simple_buff if simple[0]]
         simple_types = [simple[1] for simple in simple_buff if simple[1]]
+        empty: frozenset[str] = frozenset()
         return (
-            frozenset.union(*simple_raws) if simple_raws else frozenset(),
-            frozenset.union(*simple_types) if simple_types else frozenset(),
+            empty.union(*simple_raws) if simple_raws else empty,
+            empty.union(*simple_types) if simple_types else empty,
         )
 
     def is_optional(self) -> bool:

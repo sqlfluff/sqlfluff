@@ -3,7 +3,7 @@
 
 def to_tuple(s: slice) -> tuple[int, int]:
     """Convert a slice into a tuple of (start, stop)."""
-    assert s.start is not None and s.stop is not None
+    assert isinstance(s.start, int) and isinstance(s.stop, int)
     return (s.start, s.stop)
 
 

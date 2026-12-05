@@ -270,8 +270,8 @@ class Rule_ST06(BaseRule):
         # non-matching elements. If we find a matching target element, we append the
         # element to the corresponding index.
         seen_band_elements: list[list[BaseSegment]] = [
-            [] for _ in select_element_order_preference
-        ] + [[]]  # type: ignore
+            [] for _ in range(len(select_element_order_preference) + 1)
+        ]
 
         assert context.segment.is_type("select_clause")
 

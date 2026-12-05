@@ -572,7 +572,7 @@ class BaseSegment(metaclass=SegmentMetaclass):
         # * It's not a literal slice. If it's a literal and has size then it's
         #   not templated.
         assert self.pos_marker
-        return (
+        return bool(
             self.pos_marker.source_slice.start != self.pos_marker.source_slice.stop
             and not self.pos_marker.is_literal()
         )
@@ -1213,7 +1213,7 @@ class BaseSegment(metaclass=SegmentMetaclass):
 
     def type_set(self) -> set[str]:
         """Return a set of the types contained, mostly for testing."""
-        typs = {self.type}
+        typs: set[str] = {self.type}
         for s in self.segments:
             typs |= s.type_set()
         return typs

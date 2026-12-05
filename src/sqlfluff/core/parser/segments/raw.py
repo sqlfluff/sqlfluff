@@ -54,9 +54,11 @@ class RawSegment(BaseSegment):
 
     # NOTE: These are declared here (rather than solely via `self.x = value`
     # in __init__) because __init__ writes most fields straight into
-    # self.__dict__ for performance (see the NOTE in __init__), which mypy
-    # can't use to infer instance attribute types the way it can a plain
-    # assignment.
+    # self.__dict__ for performance (see the NOTE in __init__), so static type
+    # checkers can't infer instance attribute types from plain assignments.
+    # RawSegment treats pos_marker as non-Optional once positioned, even though
+    # BaseSegment allows None before positioning.
+    pos_marker: PositionMarker  # ty: ignore[incompatible-mutable-override]
     _raw: str
     _raw_upper: str
     _raw_value: str
@@ -105,13 +107,9 @@ class RawSegment(BaseSegment):
 
         _raw = raw if raw is not None else self._default_raw
 
-        # pos marker is required here. We ignore the typing initially
-        # because it might *initially* be unset, but it will be reset
-        # later. NOTE: The annotated declaration below tells mypy that,
-        # for a RawSegment specifically, pos_marker is non-Optional.
-        # The actual assignment goes through __dict__ (not __setattr__)
-        # to avoid a wasted _recalculate_caches() call on construction.
-        self.pos_marker: PositionMarker
+        # pos_marker may initially be unset until the reposition phase.
+        # The assignment goes through __dict__ (not __setattr__) to avoid
+        # a wasted _recalculate_caches() call on construction.
         d = self.__dict__
         d["pos_marker"] = pos_marker
         d["_raw"] = _raw
@@ -160,34 +158,36 @@ class RawSegment(BaseSegment):
         super(BaseSegment, self).__setattr__(key, value)
 
     # ################ PUBLIC PROPERTIES
+    # BaseSegment exposes these as @cached_property (writable in typeshed),
+    # whereas RawSegment computes them directly to avoid per-token cache slots.
 
     @property
-    def is_code(self) -> bool:
+    def is_code(self) -> bool:  # ty: ignore[incompatible-property-override]
         """Return True if this segment is code."""
         return self._is_code
 
     @property
-    def is_comment(self) -> bool:
+    def is_comment(self) -> bool:  # ty: ignore[incompatible-property-override]
         """Return True if this segment is a comment."""
         return self._is_comment
 
     @property
-    def is_whitespace(self) -> bool:
+    def is_whitespace(self) -> bool:  # ty: ignore[incompatible-property-override]
         """Return True if this segment is whitespace."""
         return self._is_whitespace
 
     @property
-    def raw(self) -> str:
+    def raw(self) -> str:  # ty: ignore[incompatible-property-override]
         """Returns the raw segment."""
         return self._raw
 
     @property
-    def raw_upper(self) -> str:
+    def raw_upper(self) -> str:  # ty: ignore[incompatible-property-override]
         """Returns the raw segment in uppercase."""
         return self._raw_upper
 
     @property
-    def raw_segments(self) -> list["RawSegment"]:
+    def raw_segments(self) -> list["RawSegment"]:  # ty: ignore[incompatible-property-override]
         """Returns self to be compatible with calls to its superclass."""
         return [self]
 
@@ -202,7 +202,7 @@ class RawSegment(BaseSegment):
         return _merge_class_types(self._class_types, self.instance_types)
 
     @property
-    def source_fixes(self) -> list[SourceFix]:
+    def source_fixes(self) -> list[SourceFix]:  # ty: ignore[incompatible-property-override]
         """Return any source fixes as list."""
         return self._source_fixes or []
 

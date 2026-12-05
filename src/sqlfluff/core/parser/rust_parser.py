@@ -29,6 +29,7 @@ from sqlfluff.core.parser.segments import (
     Dedent,
     ImplicitIndent,
     Indent,
+    MetaSegment,
     RawSegment,
     TemplateSegment,
     UnparsableSegment,
@@ -354,6 +355,7 @@ try:
                 # missing closing brackets in terminators). We catch these and convert to
                 # SQLParseError. Regular parse errors are embedded in the MatchResult.
                 panic: Optional[str] = None
+                rs_match: Optional[RsMatchResult] = None
                 try:
                     if _prof is not None:
                         _ts = time.perf_counter()
@@ -394,6 +396,7 @@ try:
                     panic = str(e)
                 if panic is not None:
                     raise SQLParseError(panic)
+                assert rs_match is not None
 
                 # Build the BaseSegment tree from the Rust match result.
                 # PYTHON PARITY: only the code portion (segments[_start_idx:_end_idx])
@@ -625,7 +628,7 @@ try:
         ) -> tuple[
             Optional[type["BaseSegment"]],
             dict[str, Any],
-            tuple[tuple[int, type], ...],
+            tuple[tuple[int, type[MetaSegment]], ...],
         ]:
             """Extract (matched_class, segment_kwargs, insert_segments) from a match.
 
@@ -669,7 +672,7 @@ try:
             # Extract insert_segments (Indent/Dedent meta segments).
             # rs_match.insert_segments contains (idx, seg_type, is_implicit) tuples;
             # these are pre-flattened on the Rust side.
-            insert_segments: tuple[tuple[int, type], ...] = ()
+            insert_segments: tuple[tuple[int, type[MetaSegment]], ...] = ()
             if rs_match.insert_segments:
                 insert_segments = tuple(
                     (
@@ -775,11 +778,12 @@ try:
             Returns:
                 List of RsToken objects (or compatible token objects)
             """
-            tokens = []
+            tokens: list[RsToken] = []
             for segment in segments:
                 # Check if segment has _rstoken attribute (cached original token)
-                if hasattr(segment, "_rstoken"):
-                    tokens.append(segment._rstoken)
+                rstoken = getattr(segment, "_rstoken", None)
+                if rstoken is not None:
+                    tokens.append(rstoken)
                 elif isinstance(segment, TemplateSegment):
                     # Template segment - create template placeholder token
                     tokens.append(self._template_segment_to_rstoken(segment))

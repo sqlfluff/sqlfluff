@@ -177,7 +177,10 @@ def iter_records_from_nested_dict(
     """
     for key, val in nested_dict.items():
         if isinstance(val, dict):
-            for partial_key, sub_val in iter_records_from_nested_dict(val):
+            sub_records: Iterator[NestedDictRecord[T]] = iter_records_from_nested_dict(
+                cast(NestedStringDict[T], val)
+            )
+            for partial_key, sub_val in sub_records:
                 yield (key,) + partial_key, sub_val
         else:
             yield (key,), val
@@ -237,7 +240,10 @@ def nested_dict_get(
             f"iterate: {keys[key_index + 1 :]}"
         )
 
-    return nested_dict_get(next_value, keys, key_index=key_index + 1)
+    return cast(
+        Union[T, NestedStringDict[T]],
+        nested_dict_get(next_value, keys, key_index=key_index + 1),
+    )
 
 
 def nested_dict_set(

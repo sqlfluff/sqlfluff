@@ -258,7 +258,7 @@ def _validate_encoding_config(
     try:
         # Unlike codecs.lookup, this also rejects non-text codecs like rot13,
         # which open() refuses too.
-        "".encode(value)  # type: ignore[arg-type]
+        "".encode(value)  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
     except (LookupError, TypeError, UnicodeError):
         raise SQLFluffUserError(
             f"Config file {logging_reference!r} set an invalid value for "

@@ -41,7 +41,7 @@ jobs:
           [
             "linting",
             "yamllint",
-            "mypy",
+            "ty",
             "mypyc",
             "doctests",
           ]

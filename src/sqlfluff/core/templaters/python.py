@@ -1170,7 +1170,7 @@ class PythonTemplater(RawTemplater):
                         IntermediateFileSlice(
                             "compound",
                             # Slicing is easy here, we have no choice
-                            slice(raw_idx + raw_len, stops[0]),
+                            slice(starts[0], stops[0]),
                             slice(starts[1], stops[1]),
                             int_file_slice.slice_buffer[last_owu_idx + 1 :],
                         )

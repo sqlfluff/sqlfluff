@@ -19,7 +19,7 @@ def get_rules_from_path(
     """Reads all of the Rule classes from a path into a list."""
     # Create a rules dictionary for importing in
     # sqlfluff/src/sqlfluff/core/rules/__init__.py
-    rules = []
+    rules: list[type[BaseRule]] = []
 
     for module in sorted(glob(rules_path)):
         # Manipulate the module path to extract the filename without the .py

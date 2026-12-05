@@ -38,10 +38,10 @@ def parse_sql(sql: str, dialect: str = "ansi") -> Optional[BaseSegment]:
     pass
 ```
 
-**Key Mypy settings** (strict mode enabled):
-- `warn_unused_configs = true`
-- `strict_equality = true`
-- `no_implicit_reexport = true`
+**Type checking (`ty` + Ruff `ANN`):**
+- `ty check` checks `src/sqlfluff` and `sqlfluffrs/sqlfluffrs.pyi` (with stricter rules enabled on `src/sqlfluff/core/**` in `pyproject.toml`)
+- Ruff `ANN` rules (`ANN001`–`ANN003`, `ANN201`–`ANN202`, `ANN205`–`ANN206`) require parameter and return annotations across `src/sqlfluff/core/**`
+- `[tool.mypy]` is kept in `pyproject.toml` for `tox -e mypyc`
 
 **Avoiding circular imports:**
 ```python
@@ -279,7 +279,7 @@ pytest test/core/ --cov=src/sqlfluff/core --cov-report=term-missing
 pytest test/core/parser/grammar_test.py::test_sequence_matching -v
 
 # Run type checking
-mypy src/sqlfluff/
+ty check
 
 # Format and lint
 ruff format src/ test/
