@@ -2,10 +2,9 @@ use std::sync::Arc;
 
 use hashbrown::HashMap;
 use pyo3::exceptions::{PyAssertionError, PyRuntimeError, PyValueError};
-use pyo3::ffi;
 use pyo3::intern;
 use pyo3::prelude::*;
-use pyo3::types::{PyDict, PyList, PyString, PyTuple};
+use pyo3::types::{PyDict, PyList, PyString, PyTuple, PyWeakrefReference};
 
 use super::match_result::{MatchResult, MetaSegment, SegmentKwargs};
 use sqlfluffrs_python::pyo3_helpers::{
@@ -107,14 +106,6 @@ fn dict_get_req<'py>(
     dict.get_item(key)?.ok_or_else(|| {
         PyValueError::new_err(format!("Missing expected attribute '{}' in __dict__", key))
     })
-}
-
-#[inline]
-fn new_weakref<'py>(py: Python<'py>, obj: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyAny>> {
-    unsafe {
-        let ptr = ffi::PyWeakref_NewRef(obj.as_ptr(), std::ptr::null_mut());
-        Bound::from_owned_ptr_or_err(py, ptr)
-    }
 }
 
 #[inline]
@@ -644,7 +635,7 @@ impl<'a, 'py> PyApplyCtx<'a, 'py> {
         };
 
         let (seg, d) = self.alloc_instance(cls)?;
-        let parent_ref = new_weakref(py, &seg)?;
+        let parent_ref = PyWeakrefReference::new(&seg)?.into_any();
 
         if is_bracketed {
             let sb = PyTuple::new(py, [&children[0].obj])?;
