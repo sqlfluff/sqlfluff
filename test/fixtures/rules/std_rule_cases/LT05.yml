@@ -826,11 +826,10 @@ test_fail_no_fix_long_templated:
         '{{ "', '".join(["foo", "bar", "whatever", "whatever", "whatever", "whatever"]) }}'
 
 test_fail_no_fix_jinja_macro_with_brackets:
-  # Test that LT05 doesn't attempt to fix within template-expanded content
-  # that contains brackets (creating indent/dedent pairs). Without the guard,
-  # the fixer inserts line breaks within the rendered template content, which
-  # can't be mapped back to source and leads to content duplication.
-  # https://github.com/sqlfluff/sqlfluff/issues/7639
+  # The calls expand to long lines. LT05 must not break inside that expanded
+  # text: the breaks cannot be mapped back to source and the content is
+  # duplicated. https://github.com/sqlfluff/sqlfluff/issues/7639
+  # The macro definition is source, and it is over the limit, so it is split.
   fail_str: |
     {% macro cast_tz(expr) %}({{ expr }})::TIMESTAMP AT TIME ZONE 'UTC'{% endmacro %}
     SELECT
@@ -840,6 +839,38 @@ test_fail_no_fix_jinja_macro_with_brackets:
             {{ cast_tz("cast(source.order_arrived_date || ' ' || source.order_arrived_time as timestamp)") }}
         )
     FROM source
+  fix_str: |
+    {% macro cast_tz(expr) %}
+        ({{ expr }})::TIMESTAMP AT TIME ZONE 'UTC'
+    {% endmacro %}
+    SELECT
+        datediff(
+            'minute',
+            {{ cast_tz("cast(source.order_entered_date || ' ' || source.order_entered_time as timestamp)") }},
+            {{ cast_tz("cast(source.order_arrived_date || ' ' || source.order_arrived_time as timestamp)") }}
+        )
+    FROM source
+  violations_after_fix:
+    - description: Line is too long (106 > 80).
+      name: layout.long_lines
+      warning: false
+      fixes: []
+      start_line_no: 7
+      start_line_pos: 9
+      start_file_pos: 135
+      end_line_no: 7
+      end_line_pos: 106
+      end_file_pos: 232
+    - description: Line is too long (105 > 80).
+      name: layout.long_lines
+      warning: false
+      fixes: []
+      start_line_no: 8
+      start_line_pos: 9
+      start_file_pos: 242
+      end_line_no: 8
+      end_line_pos: 106
+      end_file_pos: 339
 
 test_fail_no_fix_trailing_comment_with_jinja_block:
   # Moving the comment would drop the tags from the moved copy and only
@@ -1206,3 +1237,140 @@ test_fail_no_fix_list_wrapping_fill_jinja:
       max_line_length: 45
     indentation:
       list_wrapping: fill
+
+test_fail_unrendered_jinja_if_else:
+  # Both branches are in the source. Each render skips one of them, and the
+  # skipped text still counts. https://github.com/sqlfluff/sqlfluff/issues/8603
+  fail_str: |
+    SELECT a FROM t
+    {% if flag %}WHERE b_column_with_a_long_name = 1{% else %}WHERE c_column_with_a_long_name = 2{% endif %}
+  fix_str: |
+    SELECT a FROM t
+    {% if flag %}WHERE b_column_with_a_long_name = 1{% else %}
+        WHERE c_column_with_a_long_name = 2
+    {% endif %}
+  line_numbers: [2]
+
+test_fail_unrendered_jinja_macro:
+  # A macro body is not rendered. The line is its length in the file.
+  fail_str: "{% macro foo() %}SELECT a_really_long_column_name_that_goes_past_eighty_characters_total_xx{% endmacro %}\n"
+  fix_str: |
+    {% macro foo() %}
+        SELECT a_really_long_column_name_that_goes_past_eighty_characters_total_xx
+    {% endmacro %}
+
+test_fail_unrendered_jinja_macro_body:
+  # Lines inside the macro are not rendered, so they are not reflow lines.
+  # They are still lines in the file.
+  fail_str: |
+    {% macro foo() %}
+    SELECT a_really_long_column_name_that_exceeds_the_limit_of_eighty_characters_here
+    {% endmacro %} SELECT 1
+  violations:
+    - description: Line is too long (81 > 80).
+      name: layout.long_lines
+      warning: false
+      fixes: []
+      start_line_no: 2
+      start_line_pos: 1
+      start_file_pos: 18
+      end_line_no: 2
+      end_line_pos: 82
+      end_file_pos: 99
+
+test_fail_unrendered_jinja_for_empty:
+  # A loop that runs zero times does not render its body.
+  fail_str: "{% for x in [] %}SELECT a_really_long_column_name_that_goes_past_eighty_characters{% endfor %}\n"
+  fix_str: |
+    {% for x in [] %}
+        SELECT a_really_long_column_name_that_goes_past_eighty_characters
+    {% endfor %}
+
+test_fail_unrendered_jinja_for_body:
+  fail_str: |
+    {% for x in [] %}
+    SELECT a_really_long_column_name_that_exceeds_the_limit_of_eighty_characters_here
+    {% endfor %}
+    SELECT 1
+  line_numbers: [2]
+
+test_fail_unrendered_jinja_trimmed_whitespace:
+  # The four spaces are removed by `{%-` and are still part of the line.
+  # At 85, the line is over the limit only when those spaces are counted.
+  fail_str: "    {%- if true %}SELECT a_column_with_a_long_name_exceeding_eighty_chars_xxxx{% endif %}\n"
+  fix_str: "    {%- if true %}SELECT a_column_with_a_long_name_exceeding_eighty_chars_xxxx\n{% endif %}\n"
+  configs:
+    core:
+      max_line_length: 85
+
+test_fail_unrendered_jinja_trimmed_spaces_between_tags:
+  # One space before `{%- if %}` and one before `{%- endif %}`.
+  fail_str: " {%- if true %}SELECT aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa {%- endif %}\n"
+  fix_str: " {%- if true %}SELECT aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa \n{%- endif %}\n"
+  configs:
+    core:
+      max_line_length: 93
+
+test_fail_unrendered_jinja_if_without_else:
+  # The skipped branch is rendered as its own variant. One report, not two.
+  fail_str: "{% if false %}SELECT a_column_with_a_long_name_that_exceeds_the_eighty_character_limit_xxxxx{% endif %}\n"
+  fix_str: |
+    {% if false %}
+        SELECT
+            a_column_with_a_long_name_that_exceeds_the_eighty_character_limit_xxxxx
+    {% endif %}
+  line_numbers: [1]
+
+test_fail_unrendered_jinja_group_by:
+  # The fixed `if` line stays under the limit. Previously it was left at 49
+  # characters and then not reported. https://github.com/sqlfluff/sqlfluff/issues/8603
+  fail_str: |
+    select a
+    from tbl
+    group by col_a, {% if flag %}col_b{% else %}col_c{% endif %}, col_d, long_column_name1, long_column_name2
+  fix_str: |
+    select a
+    from tbl
+    group by
+        col_a,
+        {% if flag %}col_b{% else %}
+            col_c
+        {% endif %},
+        col_d,
+        long_column_name1,
+        long_column_name2
+  configs:
+    core:
+      max_line_length: 46
+    templater:
+      jinja:
+        context:
+          flag: true
+
+test_pass_unrendered_jinja_short:
+  pass_str: |
+    SELECT a
+    {% if flag %}x{% else %}y{% endif %}
+
+test_fail_unrendered_jinja_macro_body_ignore_comment_lines:
+  # The anchor for the unrendered line is not a segment of the tree.
+  fail_str: |
+    {% macro foo() %}
+    SELECT a_really_long_column_name_that_exceeds_the_limit_of_eighty_characters_here
+    {% endmacro %}
+    SELECT 1
+  configs:
+    rules:
+      layout.long_lines:
+        ignore_comment_lines: true
+
+test_fail_unrendered_jinja_macro_body_ignore_comment_clauses:
+  fail_str: |
+    {% macro foo() %}
+    SELECT a_really_long_column_name_that_exceeds_the_limit_of_eighty_characters_here
+    {% endmacro %}
+    SELECT 1
+  configs:
+    rules:
+      layout.long_lines:
+        ignore_comment_clauses: true
