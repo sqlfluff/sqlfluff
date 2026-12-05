@@ -569,3 +569,205 @@ test_pass_self_referencing_cte_wildcard_no_recursion:
     select * from cte
     union
     select 1
+
+test_pass_positional_union_mismatch_when_opted_out:
+  pass_str: |
+    SELECT 'A' AS a, 'B' AS b
+    UNION ALL
+    SELECT 'B' AS b, 'A' AS a;
+
+test_fail_positional_union_mismatched_aliases:
+  fail_str: |
+    SELECT 'A' AS a, 'B' AS b
+    UNION ALL
+    SELECT 'B' AS b, 'A' AS a;
+  configs:
+    core:
+      dialect: bigquery
+    rules:
+      ambiguous.set_columns:
+        check_union_all_aliases: true
+
+test_pass_positional_union_same_aliases:
+  pass_str: |
+    SELECT COUNT(*) AS a, 'B' AS b FROM t
+    UNION ALL
+    SELECT 1 AS A, 'other' AS B;
+  configs:
+    rules:
+      ambiguous.set_columns:
+        check_union_all_aliases: true
+
+test_fail_positional_union_mismatch_in_third_branch:
+  fail_str: |
+    SELECT 1 AS a, 2 AS b
+    UNION ALL
+    SELECT 3 AS a, 4 AS b
+    UNION ALL
+    SELECT 5 AS a, 6 AS renamed_b;
+  configs:
+    rules:
+      ambiguous.set_columns:
+        check_union_all_aliases: true
+
+test_pass_mysql_union_column_aliases_ignore_case:
+  pass_str: |
+    SELECT 1 AS `OrderID`, 2 AS customer
+    UNION ALL
+    SELECT 3 AS `orderid`, 4 AS CUSTOMER;
+  configs:
+    core:
+      dialect: mysql
+    rules:
+      ambiguous.set_columns:
+        check_union_all_aliases: true
+
+test_pass_mariadb_union_ambiguous_column_aliases_ignore_case:
+  pass_str: |
+    SELECT 1 AS qty, 2 AS `Qty`
+    UNION ALL
+    SELECT 3 AS price, 4 AS tax;
+  configs:
+    core:
+      dialect: mariadb
+    rules:
+      ambiguous.set_columns:
+        check_union_all_aliases: true
+
+test_fail_postgres_union_quoted_column_aliases_preserve_case:
+  fail_str: |
+    SELECT 1 AS "OrderID"
+    UNION ALL
+    SELECT 2 AS "orderid";
+  configs:
+    core:
+      dialect: postgres
+    rules:
+      ambiguous.set_columns:
+        check_union_all_aliases: true
+
+test_pass_name_based_union_different_order:
+  pass_str: |
+    SELECT 1 AS a, 2 AS b
+    UNION ALL BY NAME
+    SELECT 3 AS b, 4 AS a;
+  configs:
+    core:
+      dialect: bigquery
+    rules:
+      ambiguous.set_columns:
+        check_union_all_aliases: true
+
+test_pass_positional_union_without_explicit_aliases:
+  pass_str: |
+    SELECT a, b
+    FROM t
+    UNION ALL
+    SELECT 3 AS b, 4 AS a;
+  configs:
+    rules:
+      ambiguous.set_columns:
+        check_union_all_aliases: true
+
+test_pass_positional_union_with_wildcard:
+  pass_str: |
+    SELECT *
+    FROM t
+    UNION ALL
+    SELECT 3 AS b, 4 AS a;
+  configs:
+    rules:
+      ambiguous.set_columns:
+        check_union_all_aliases: true
+
+test_pass_positional_union_ambiguous_aliases:
+  pass_str: |
+    SELECT 1 AS a, 2 AS a
+    UNION ALL
+    SELECT 3 AS b, 4 AS c;
+  configs:
+    rules:
+      ambiguous.set_columns:
+        check_union_all_aliases: true
+
+test_pass_distinct_union_outside_alias_check_scope:
+  pass_str: |
+    SELECT 1 AS a, 2 AS b
+    UNION
+    SELECT 3 AS b, 4 AS a;
+  configs:
+    rules:
+      ambiguous.set_columns:
+        check_union_all_aliases: true
+
+test_fail_unequal_counts_still_reported_with_alias_check_enabled:
+  fail_str: |
+    SELECT 1 AS a, 2 AS b
+    UNION ALL
+    SELECT 3 AS b;
+  configs:
+    rules:
+      ambiguous.set_columns:
+        check_union_all_aliases: true
+
+test_pass_positional_union_values_branch:
+  pass_str: |
+    SELECT 1 AS quantity
+    UNION ALL
+    VALUES (2);
+  configs:
+    rules:
+      ambiguous.set_columns:
+        check_union_all_aliases: true
+
+test_pass_duckdb_positional_union_implicit_select:
+  pass_str: |
+    SELECT 1 AS quantity
+    UNION ALL
+    FROM stock;
+  configs:
+    core:
+      dialect: duckdb
+    rules:
+      ambiguous.set_columns:
+        check_union_all_aliases: true
+
+test_pass_sparksql_positional_union_multiple_output_aliases:
+  pass_str: |
+    SELECT posexplode(array(1, 2)) AS (pos, value)
+    UNION ALL
+    SELECT posexplode(array(3, 4)) AS (idx, item);
+  configs:
+    core:
+      dialect: sparksql
+    rules:
+      ambiguous.set_columns:
+        check_union_all_aliases: true
+
+test_pass_duckdb_positional_union_expanded_columns:
+  pass_str: |
+    WITH records AS (
+        SELECT COLUMNS(['a', 'b']) AS "selected_\0"
+        FROM (VALUES (1, 2)) AS source(a, b)
+        UNION ALL
+        SELECT 3 AS selected_a, 4 AS selected_b
+    )
+    SELECT * FROM records;
+  configs:
+    core:
+      dialect: duckdb
+    rules:
+      ambiguous.set_columns:
+        check_union_all_aliases: true
+
+test_pass_bigquery_positional_union_discarded_value_table_aliases:
+  pass_str: |
+    SELECT DISTINCT AS VALUE 1 AS ignored_a
+    UNION ALL
+    SELECT AS VALUE 2 AS ignored_b;
+  configs:
+    core:
+      dialect: bigquery
+    rules:
+      ambiguous.set_columns:
+        check_union_all_aliases: true
