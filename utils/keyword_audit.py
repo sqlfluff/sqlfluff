@@ -1176,6 +1176,13 @@ def _misnamed_keyword_parsers(dialect: Dialect) -> dict[str, tuple[str, str]]:
             continue
         word = segment_name[: -len("KeywordSegment")].upper()
         refused = []
+        # Every dialect's keyword parsers are case-insensitive, ClickHouse's
+        # included, but ClickHouse's server isn't: keywords outside standard
+        # SQL and MySQL/Postgres usage are case-sensitive there. Modelling that
+        # would take other changes in sqlfluff too: keyword lists that keep
+        # each word's case, parsers that compare it, capitalisation rules
+        # that leave it alone, and possibly others too. This check would then
+        # need each keyword's case rule, not try all three forms.
         for form in (word, word.lower(), word.capitalize()):
             token = _single_token(dialect, form)
             # A form the lexer doesn't make one token of can't match anything;
@@ -1186,15 +1193,13 @@ def _misnamed_keyword_parsers(dialect: Dialect) -> dict[str, tuple[str, str]]:
                 continue
             if token.is_type("word"):
                 refused.append(form)
-            # A form refused because the lexer gave it another type is a real
-            # finding too, with the fix in the lexer, not the parser. Reporting
-            # it is correct, but it would fail oracle today: its prompt_command
-            # lexer takes upper-case PROMPT (and any word starting with it, such
-            # as PROMPT_ID) before the parser sees it, and its accept_command
-            # and remark_command lexers misfire mid-line the same way. Turn this
-            # back on once those SQL*Plus command lexers are fixed.
-            # else:
-            #     refused.append(f"{form} (lexed as {token.get_type()})")
+            else:
+                # The lexer made the form into something else, so no grammar
+                # ever sees it as this keyword: either the word isn't a keyword
+                # at all (as oracle's PROMPT, a SQL*Plus command its lexer takes
+                # as a comment, wasn't), or the lexer is wrong. The type shows
+                # which matcher took it.
+                refused.append(f"{form} (lexed as {token.get_type()})")
         problems = []
         if refused:
             problems.append("which refuses " + ", ".join(refused))
