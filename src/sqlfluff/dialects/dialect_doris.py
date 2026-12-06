@@ -35,12 +35,6 @@ doris_dialect = mysql_dialect.copy_as(
     Identifiers: |back_quotes|.
 
     The dialect for `Apache Doris <https://doris.apache.org/>`_.""",
-    keyword_reference_error_docs=(
-        "A Doris keyword is reserved if it is a token in DorisLexer.g4 and not "
-        "listed in the nonReserved rule of DorisParser.g4. Both are in "
-        "https://github.com/apache/doris/tree/master/fe/fe-sql-parser/src/main/"
-        "antlr4/org/apache/doris/nereids"
-    ),
 )
 # Reserved is Doris's complete reserved list, so replace_reserved=True:
 # a reserved word doris inherits from mysql and doesn't list becomes unreserved.

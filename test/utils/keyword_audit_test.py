@@ -1050,9 +1050,7 @@ def test_checker_counts_wrapped_parent_grammar_as_inherited() -> None:
 
 def test_checker_says_a_symbol_or_number_is_not_a_keyword() -> None:
     """Test the hint for a bare string in grammar that isn't a word."""
-    dialect = load_raw_dialect("ansi").copy_as(
-        "zzsymbol", keyword_reference_error_docs="See the zz manual."
-    )
+    dialect = load_raw_dialect("ansi").copy_as("zzsymbol")
     owners = {("SomeSegment", "dialect_zzsymbol")}
     keywords = {"=": owners, "1": owners, "->": owners}
 
@@ -1062,7 +1060,6 @@ def test_checker_says_a_symbol_or_number_is_not_a_keyword() -> None:
     assert 'probably means Ref("EqualsSegment")' in message
     assert "'1' isn't a word" in message and "numeric literal segment" in message
     assert "'->' isn't a word" in message and "a symbol or literal segment" in message
-    assert "How to look up a zzsymbol keyword: See the zz manual." in message
 
 
 def test_checker_finds_keyword_list_entries_that_are_not_words() -> None:

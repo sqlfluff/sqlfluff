@@ -767,14 +767,6 @@ def _dialect_knows(dialect_name: str, word: str) -> bool:
     )
 
 
-def _docs_line(dialect: Dialect) -> str:
-    """The dialect's own advice on looking keywords up, if it gives any."""
-    docs = dialect.keyword_reference_error_docs
-    if not docs:
-        return ""
-    return f"\nHow to look up a {dialect.name} keyword: {docs}"
-
-
 def _where_keywords_are_set(dialect_name: str) -> str:
     """Where a dialect sets its keywords, as a sentence.
 
@@ -992,7 +984,7 @@ def _missing_keywords_message(dialect: Dialect, keywords: dict[str, set[Owner]])
         for word, where in words:
             lines.append(f"    {word.ljust(width)}  in {where}")
         lines.append(f"  {_status_needed(dialect)}")
-    return "\n".join(lines) + _docs_line(dialect)
+    return "\n".join(lines)
 
 
 def _missing_segments_message(dialect: Dialect, segments: dict[str, set[Owner]]) -> str:
@@ -1101,7 +1093,7 @@ def _overlaps_message(dialect: Dialect, overlaps: dict[str, list[str]]) -> str:
     ]
     for word, labels in sorted(overlaps.items()):
         lines.append(f"- {word}: {' and '.join(labels)}. {_overlap_advice(labels)}")
-    return "\n".join(lines) + _docs_line(dialect)
+    return "\n".join(lines)
 
 
 def _status_of(dialect: Dialect, word: str) -> str:
@@ -1341,7 +1333,7 @@ def _misnamed_keyword_parsers_message(
             f"- {word} ({_status_of(dialect, word)}): {segment_name} matches "
             f"{matches}, {origin}"
         )
-    return "\n".join(lines) + _docs_line(dialect)
+    return "\n".join(lines)
 
 
 def _keywords_without_a_parser(dialect: Dialect) -> dict[str, tuple[str, str]]:
@@ -1407,7 +1399,7 @@ def _keywords_without_a_parser_message(
             f"- {word} ({_status_of(dialect, word)}): {segment_name} is a {kind}, "
             f"defined in {_dialect_file(module)}"
         )
-    return "\n".join(lines) + _docs_line(dialect)
+    return "\n".join(lines)
 
 
 def _keyword_parsers_accepting_excluded(
@@ -1511,7 +1503,7 @@ def _keyword_parsers_accepting_excluded_message(
             f"alone, override the parser or the grammar using it in {name}. "
             "Changing the original changes every dialect that uses it."
         )
-    return "\n".join(lines) + _docs_line(dialect)
+    return "\n".join(lines)
 
 
 def _excluded_with_own_segment(dialect: Dialect) -> dict[str, str]:
@@ -1591,7 +1583,7 @@ def _keyword_names_taken_by_classes_message(
             f"- {word} ({_status_of(dialect, word)}, {usage}): {segment_name} is "
             f"a class, defined in {_dialect_file(module)}"
         )
-    return "\n".join(lines) + _docs_line(dialect)
+    return "\n".join(lines)
 
 
 def _excluded_with_own_segment_message(dialect: Dialect, found: dict[str, str]) -> str:
@@ -1617,7 +1609,7 @@ def _excluded_with_own_segment_message(dialect: Dialect, found: dict[str, str]) 
             f"To drop one for {name} alone, replace it with Nothing() in {name}. "
             "Changing the original changes every dialect that uses it."
         )
-    return "\n".join(lines) + _docs_line(dialect)
+    return "\n".join(lines)
 
 
 def _excluded_in_own_grammar_message(

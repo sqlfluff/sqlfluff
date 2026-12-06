@@ -39,12 +39,6 @@ starrocks_dialect = mysql_dialect.copy_as(
     Identifiers: |back_quotes|.
 
     The dialect for `StarRocks <https://www.starrocks.io/>`_.""",
-    keyword_reference_error_docs=(
-        "A StarRocks keyword is reserved if it is a token in StarRocksLex.g4 and "
-        "not listed in the nonReserved rule of StarRocks.g4. Both are in "
-        "https://github.com/StarRocks/starrocks/tree/main/fe/fe-grammar/src/main/"
-        "antlr/com/starrocks/grammar"
-    ),
 )
 # Reserved is StarRocks's complete reserved list, so replace_reserved=True:
 # a reserved word starrocks inherits from mysql and doesn't list becomes

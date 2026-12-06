@@ -247,16 +247,6 @@ def test_set_keywords_takes_the_lists_as_complete() -> None:
     assert _status(child, "ZZRES1") == ["excluded_keywords"]
 
 
-def test_error_docs_survive_expand_but_not_inheritance() -> None:
-    """Test that keyword_reference_error_docs belongs to one dialect."""
-    child = load_raw_dialect("ansi").copy_as(
-        "dialect_keywords_test", keyword_reference_error_docs="See zz."
-    )
-
-    assert child.expand().keyword_reference_error_docs == "See zz."
-    assert child.copy_as("zz_grandchild").keyword_reference_error_docs is None
-
-
 def test_a_declaration_records_its_own_lists() -> None:
     """Test that a dialect's spec holds what it declared and nothing inherited."""
     child = _child()

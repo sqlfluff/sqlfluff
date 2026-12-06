@@ -46,7 +46,6 @@ class Dialect:
         formatted_name: Optional[str] = None,
         docstring: Optional[str] = None,
         client_commands: Optional[ClientCommandRules] = None,
-        keyword_reference_error_docs: Optional[str] = None,
     ) -> None:
         self._library = library or {}
         self.name = name
@@ -59,12 +58,6 @@ class Dialect:
         # Attributes for documentation
         self.formatted_name: str = formatted_name or name
         self.docstring = docstring or f"The dialect for {self.formatted_name}."
-        # A message from this dialect's maintainers to a contributor who is
-        # probably working on another dialect, usually a parent, and has hit a
-        # keyword reference error here: how to look up a keyword in this
-        # dialect. Printed as is in the keyword audit's report on this
-        # dialect (utils/keyword_audit.py). Not inherited.
-        self.keyword_reference_error_docs = keyword_reference_error_docs
         # This dialect's own keyword declaration, from set_keywords() or
         # extend_keywords(): what its author decided. None until it declares.
         # Not inherited.
@@ -111,7 +104,6 @@ class Dialect:
             name=self.name,
             formatted_name=self.formatted_name,
             docstring=self.docstring,
-            keyword_reference_error_docs=self.keyword_reference_error_docs,
         )
         expanded_copy.inherits_from = self.inherits_from
         expanded_copy._keyword_spec = self._keyword_spec
@@ -391,20 +383,11 @@ class Dialect:
         name: str,
         formatted_name: Optional[str] = None,
         docstring: Optional[str] = None,
-        keyword_reference_error_docs: Optional[str] = None,
     ) -> "Dialect":
         """Copy this dialect and create a new one with a different name.
 
         This is the primary method for inheritance, after which, the
         `replace` method can be used to override particular rules.
-
-        keyword_reference_error_docs is a message from the new dialect's
-        maintainers to a contributor who is probably working on another
-        dialect, usually a parent, and has hit a keyword reference error in
-        this one: how to look up a keyword here. It is printed as is in the
-        keyword audit's report on this dialect. Write whatever helps for this
-        dialect: a link to the vendor's keyword list, or which source file and
-        grammar rule to read. It is optional and not inherited.
         """
         # Are we already expanded?
         if self.expanded:  # pragma: no cover
@@ -430,7 +413,6 @@ class Dialect:
             # NOTE: We don't inherit the documentation fields.
             formatted_name=formatted_name,
             docstring=docstring,
-            keyword_reference_error_docs=keyword_reference_error_docs,
         )
         # The child starts from what this dialect's keywords resolve to.
         child._keywords = self._keywords
