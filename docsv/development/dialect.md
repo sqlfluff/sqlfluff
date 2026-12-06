@@ -292,8 +292,6 @@ mariadb_dialect.declare_keyword_sets(
         mariadb_unreserved_keywords
     ),
     unimplemented=[],
-    future_reserved=[],
-    future_reserved_mode="replace",
     unspecified_parent_keywords="unreserved",
 )
 ```
@@ -326,8 +324,7 @@ database, is in the docstring at the top of `utils/keyword_audit.py`.
 `test/dialects/keyword_reference_test.py` runs its checks in CI. It fails if:
 
 - a word has two statuses that can't go together;
-- grammar refers to a keyword or segment the dialect doesn't have (a word that
-  is only future reserved counts: it has no present status);
+- grammar refers to a keyword or segment the dialect doesn't have;
 - a keyword list holds something that isn't a word;
 - the dialect's own grammar uses one of its unimplemented words;
 - grammar uses a keyword the lexer can never make into one token;
@@ -356,7 +353,7 @@ It shows what the checks find in each named dialect and in every dialect that
 inherits from it, and ends in PASS or FAIL. `--level notice` adds inherited
 grammar each dialect's unimplemented words switch off; `--level info` adds the
 keywords no grammar uses, inherited keywords grammar uses that the dialect
-didn't declare, and words that are only future reserved. `--no-children` leaves out the sections for the dialects
+didn't declare, and unimplemented words no ancestor has. `--no-children` leaves out the sections for the dialects
 that inherit from the named ones; they are still audited, and still count
 toward PASS or FAIL. Passing means nothing crashes and no check fails, not
 that a dialect's keyword lists match its database.

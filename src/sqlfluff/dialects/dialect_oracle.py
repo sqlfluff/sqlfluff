@@ -73,8 +73,6 @@ oracle_dialect.declare_keyword_sets(
     - oracle_reserved
     - set(ansi_dialect.sets("reserved_keywords")),
     unimplemented=[],
-    future_reserved=[],
-    future_reserved_mode="replace",
     unspecified_parent_keywords="unreserved",
 )
 

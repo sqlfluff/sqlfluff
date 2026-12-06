@@ -276,8 +276,6 @@ sparksql_dialect.declare_keyword_sets(
     reserved_mode="add",
     unreserved=UNRESERVED_KEYWORDS,
     unimplemented=[],
-    future_reserved=[],
-    future_reserved_mode="replace",
     unspecified_parent_keywords="unreserved",
 )
 

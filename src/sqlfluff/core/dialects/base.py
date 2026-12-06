@@ -23,7 +23,6 @@ KEYWORD_STATUS_SETS = (
     "reserved_keywords",
     "unreserved_keywords",
     "unimplemented_keywords",
-    "future_reserved_keywords",
 )
 
 
@@ -77,13 +76,6 @@ class Dialect:
         # with no parent never makes one, and all its words are its own. Not
         # inherited.
         self._declared_present_keywords: Optional[frozenset[str]] = None
-        # The words the call lists as future reserved, also read only by the
-        # audit. A future listing can change a present status: in add mode,
-        # an inherited reserved word listed here becomes unreserved, and the
-        # audit uses this to say why. The dialect's future reserved set can't
-        # tell it, because it also holds inherited words. None until the call.
-        # Not inherited.
-        self._declared_future_keywords: Optional[frozenset[str]] = None
 
     def __repr__(self) -> str:  # pragma: no cover
         return f"<Dialect: {self.name}>"
@@ -102,11 +94,10 @@ class Dialect:
         Each reserved or unreserved word gets a keyword parser, unless a
         segment or grammar already has its <Word>KeywordSegment name, and each
         unimplemented word gets Nothing(), so grammar that uses it never
-        matches. A word that is only future reserved gets neither, because a
-        future status isn't a present one: grammar that refers to it fails to
-        resolve. Before declare_keyword_sets(), future reserved words got a
-        parser too, so a dialect that relied on that needs to give those words
-        a present status.
+        matches. A word that is only future reserved gets neither: it isn't a
+        keyword now, so grammar that refers to it fails to resolve. Before
+        declare_keyword_sets(), future reserved words got a parser too, so a
+        dialect that relied on that needs to give those words a present status.
 
         Returns:
             :obj:`Dialect`: a copy of the given dialect but
@@ -126,7 +117,6 @@ class Dialect:
         )
         expanded_copy.inherits_from = self.inherits_from
         expanded_copy._declared_present_keywords = self._declared_present_keywords
-        expanded_copy._declared_future_keywords = self._declared_future_keywords
         # Expand any callable elements of the dialect.
         for key in expanded_copy._library:
             seg_gen = expanded_copy._library[key]
@@ -137,9 +127,8 @@ class Dialect:
                 expanded_copy.replace(**{key: seg_gen.expand(expanded_copy)})
         # Expand any keyword sets. A word with a present status that makes it
         # a keyword gets a parser. Unimplemented words resolve to Nothing()
-        # below. Future reserved is a future status, not a present one, so a
-        # word that only has it gets nothing: grammar that uses it fails to
-        # resolve.
+        # below. A word that is only future reserved isn't a keyword now, so it
+        # gets nothing: grammar that uses it fails to resolve.
         unimplemented = expanded_copy.sets("unimplemented_keywords")
         for keyword_set in ("reserved_keywords", "unreserved_keywords"):
             for kw in expanded_copy.sets(keyword_set):
@@ -240,15 +229,11 @@ class Dialect:
         """
         # Pairs of lists that can't share a word. A keyword is reserved or
         # unreserved, not both; an unimplemented word is one the server
-        # doesn't have, so it is neither; a reserved word is already reserved,
-        # so also listing it as future reserved is redundant. Future reserved
-        # may go with unreserved or unimplemented, if the word has a present
-        # status at all.
+        # doesn't have, so it is neither.
         exclusive_lists = (
             ("reserved", "unreserved"),
             ("reserved", "unimplemented"),
             ("unreserved", "unimplemented"),
-            ("reserved", "future_reserved"),
         )
         clashes = []
         for first, second in exclusive_lists:
@@ -259,9 +244,8 @@ class Dialect:
                 "declare_keyword_sets() was given words in two lists that exclude "
                 "each other: " + ", ".join(clashes) + ". A keyword is reserved or "
                 "unreserved, not both. Unimplemented means the server doesn't have "
-                "the word, so it can't also be a keyword. A word listed as reserved "
-                "is already reserved, so listing it as future reserved too is "
-                "redundant. Keep each word in one of its two lists. If the "
+                "the word, so it can't also be a keyword. Keep each word in one of "
+                "its two lists. If the "
                 "server has a word but not a parent's syntax that uses it, keep the "
                 "word a keyword and override that syntax in the dialect."
             )
@@ -273,8 +257,6 @@ class Dialect:
         reserved_mode: str,
         unreserved: Collection[str],
         unimplemented: Collection[str],
-        future_reserved: Collection[str],
-        future_reserved_mode: str,
         unspecified_parent_keywords: str,
     ) -> None:
         """Safely assign and inherit keywords by changing, not dropping, present status.
@@ -299,12 +281,6 @@ class Dialect:
                 python utils/keyword_audit.py <dialect> --level notice
                 A word no ancestor has gets no status: the promise is already
                 true, and takes effect if a parent ever adds the word.
-            future_reserved: Words the vendor says will become reserved. A
-                future status, which may go with unreserved, unimplemented, or
-                no present status.
-            future_reserved_mode:
-                "add": parent future_reserved are kept, unless reserved above.
-                "replace": parent future_reserved are dropped.
             unspecified_parent_keywords: Decides the default for inherited
                 reserved and unreserved words this call doesn't list as
                 reserved, unreserved or unimplemented.
@@ -323,8 +299,10 @@ class Dialect:
         protects a parent from the maintenance burden of a poorly maintained
         child.
 
-        A future_reserved word may be nothing, unreserved, or unimplemented, but
-        not reserved.
+        Future reserved words aren't necessarily keywords now; the vendor says
+        they might be later. future_reserved_keywords is an ordinary word set
+        some lint rules read. It has nothing to do with what parses now, so
+        this doesn't touch it, and neither does expand().
 
         Exclusively using this function in child dialects to assign present
         keyword status is strongly recommended. This does not and should not
@@ -341,15 +319,11 @@ class Dialect:
                 f"declare_keyword_sets() was already called for {self.name}. "
                 "Give a dialect all its keyword statuses in one call."
             )
-        for argument, mode in (
-            ("reserved_mode", reserved_mode),
-            ("future_reserved_mode", future_reserved_mode),
-        ):
-            if mode not in ("add", "replace"):
-                raise ValueError(
-                    f'declare_keyword_sets() takes {argument}="add" or '
-                    f'"replace", not {mode!r}.'
-                )
+        if reserved_mode not in ("add", "replace"):
+            raise ValueError(
+                'declare_keyword_sets() takes reserved_mode="add" or '
+                f'"replace", not {reserved_mode!r}.'
+            )
         if unspecified_parent_keywords not in ("unreserved", "unimplemented"):
             raise ValueError(
                 'declare_keyword_sets() takes unspecified_parent_keywords="unreserved" '
@@ -374,22 +348,17 @@ class Dialect:
         listed_unimplemented = self._keyword_words(
             unimplemented, "declare_keyword_sets", "unimplemented"
         )
-        listed_future = self._keyword_words(
-            future_reserved, "declare_keyword_sets", "future_reserved"
-        )
         self._refuse_overlapping_keyword_lists(
             {
                 "reserved": listed_reserved,
                 "unreserved": listed_unreserved,
                 "unimplemented": listed_unimplemented,
-                "future_reserved": listed_future,
             }
         )
 
         inherited_reserved = set(self.sets("reserved_keywords"))
         inherited_unreserved = set(self.sets("unreserved_keywords"))
         inherited_unimplemented = set(self.sets("unimplemented_keywords"))
-        inherited_future = set(self.sets("future_reserved_keywords"))
 
         if reserved_mode == "replace":
             new_reserved = listed_reserved
@@ -404,15 +373,12 @@ class Dialect:
                 - listed_unimplemented
             )
         else:
+            # The call's lists win; every other inherited reserved word stays
+            # reserved.
             new_reserved = (
-                inherited_reserved
-                - listed_unreserved
-                - listed_future
-                - listed_unimplemented
+                inherited_reserved - listed_unreserved - listed_unimplemented
             ) | listed_reserved
-            # The call's lists win. An inherited reserved word listed as future
-            # reserved becomes unreserved, as the two together are redundant.
-            demoted = inherited_reserved & listed_future
+            demoted = set()
         new_unreserved = (
             inherited_unreserved | listed_unreserved | demoted
         ) - new_reserved
@@ -440,16 +406,11 @@ class Dialect:
         # expand(), so the sets never overlap.
         new_reserved -= new_unimplemented
         new_unreserved -= new_unimplemented
-        if future_reserved_mode == "replace":
-            new_future = listed_future - new_reserved
-        else:
-            new_future = (inherited_future | listed_future) - new_reserved
 
         new_sets = {
             "reserved_keywords": new_reserved,
             "unreserved_keywords": new_unreserved,
             "unimplemented_keywords": new_unimplemented,
-            "future_reserved_keywords": new_future,
         }
         for label in KEYWORD_STATUS_SETS:
             keyword_set = self.sets(label)
@@ -458,7 +419,6 @@ class Dialect:
         self._declared_present_keywords = frozenset(
             listed_reserved | listed_unreserved | listed_unimplemented
         )
-        self._declared_future_keywords = frozenset(listed_future)
 
     def copy_as(
         self,

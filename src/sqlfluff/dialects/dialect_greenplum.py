@@ -39,8 +39,6 @@ greenplum_dialect.declare_keyword_sets(
     reserved_mode="add",
     unreserved=get_keywords(greenplum_keywords, "non-reserved"),
     unimplemented=[],
-    future_reserved=[],
-    future_reserved_mode="replace",
     unspecified_parent_keywords="unreserved",
 )
 

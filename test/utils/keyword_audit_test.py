@@ -231,8 +231,6 @@ def test_keyword_names_taken_by_classes_are_found() -> None:
             reserved_mode="add",
             unreserved=lists["unreserved"],
             unimplemented=lists["unimplemented"],
-            future_reserved=[],
-            future_reserved_mode="replace",
             unspecified_parent_keywords="unreserved",
         )
         listed_expanded = listed.expand()
@@ -563,8 +561,6 @@ def _declare(dialect: Dialect, mode: str = "add", **lists: list[str]) -> None:
         reserved_mode=mode,
         unreserved=lists.get("unreserved", []),
         unimplemented=lists.get("unimplemented", []),
-        future_reserved=lists.get("future_reserved", []),
-        future_reserved_mode="replace",
         unspecified_parent_keywords="unreserved",
     )
 
@@ -728,11 +724,8 @@ def test_checker_suggests_a_close_segment_name() -> None:
 def test_checker_finds_and_explains_an_overlap() -> None:
     """Test that a word given a second status after declaring is found."""
     dialect = load_raw_dialect("ansi").copy_as("zzoverlap")
-    _declare(dialect, reserved=["ZZSELECT"], future_reserved=["ZZLATER"])
+    _declare(dialect, reserved=["ZZSELECT"])
     dialect.sets("unreserved_keywords").add("ZZSELECT")
-    dialect.sets("future_reserved_keywords").add("ZZSELECT")
-    # A future reserved word may also be unreserved.
-    dialect.sets("unreserved_keywords").add("ZZLATER")
     # Unimplemented is a present status too, so it can't join another.
     dialect.sets("unreserved_keywords").add("ZZBOTH")
     dialect.sets("unimplemented_keywords").update(["ZZBOTH", "ZZRES"])
@@ -743,20 +736,14 @@ def test_checker_finds_and_explains_an_overlap() -> None:
     expanded = dialect.expand()
 
     assert overlaps == {
-        "ZZSELECT": [
-            "reserved_keywords",
-            "unreserved_keywords",
-            "future_reserved_keywords",
-        ],
+        "ZZSELECT": ["reserved_keywords", "unreserved_keywords"],
         "ZZBOTH": ["unreserved_keywords", "unimplemented_keywords"],
         "ZZRES": ["reserved_keywords", "unimplemented_keywords"],
     }
     assert (
-        "- ZZSELECT: reserved_keywords and unreserved_keywords and "
-        "future_reserved_keywords. If the server never lets it be a name, take "
-        "it out of unreserved_keywords; if it does, out of reserved_keywords. "
-        "If the server reserves it now, take it out of future_reserved_keywords; "
-        "if the vendor only plans to, out of reserved_keywords." in message
+        "- ZZSELECT: reserved_keywords and unreserved_keywords. If the server "
+        "never lets it be a name, take it out of unreserved_keywords; if it "
+        "does, out of reserved_keywords." in message
     )
     assert (
         "- ZZBOTH: unreserved_keywords and unimplemented_keywords. "
@@ -1102,48 +1089,6 @@ def test_checker_finds_keyword_list_entries_that_are_not_words() -> None:
     assert "delete it from zzlistsparent's unreserved list" in flat
 
 
-class _FutureSegment(BaseSegment):
-    """A segment whose grammar uses the future reserved word ZZFUTURE."""
-
-    type = "zz_hook"
-    match_grammar = Sequence(Ref.keyword("ZZFUTURE"))
-
-
-def _future_dialect(name: str, also_unreserved: bool) -> Dialect:
-    """An ansi copy whose grammar uses ZZFUTURE, which is future reserved."""
-    dialect = load_raw_dialect("ansi").copy_as(name)
-    _hooked(dialect, _FutureSegment)
-    if also_unreserved:
-        _declare(dialect, unreserved=["ZZFUTURE"], future_reserved=["ZZFUTURE"])
-    else:
-        _declare(dialect, future_reserved=["ZZFUTURE"])
-    return dialect.expand()
-
-
-def test_a_grammar_keyword_that_is_only_future_reserved_is_missing() -> None:
-    """Test that future reserved alone doesn't make a grammar keyword resolve.
-
-    The audit reports it as a missing keyword, says why, and lists every
-    future-only word as info, so nobody is puzzled by one.
-    """
-    only_future = _future_dialect("zzfuture", also_unreserved=False)
-    with_status = _future_dialect("zzfuture", also_unreserved=True)
-
-    unresolved = _unresolved_references(only_future)
-    message = _flat(
-        _missing_keywords_message(
-            only_future, {"ZZFUTURE": unresolved["ZzfutureKeywordSegment"]}
-        )
-    )
-    findings = {f.title: f for f in _audit_findings("zzfuture", only_future)}
-
-    assert "ZzfutureKeywordSegment" in unresolved
-    assert "ZZFUTURE is only future reserved, a future status" in message
-    assert "ZzfutureKeywordSegment" not in _unresolved_references(with_status)
-    assert findings["Keywords only future reserved"].level == "info"
-    assert "ZZFUTURE" in findings["Keywords only future reserved"].message
-
-
 class _SharedUnmatchableSegment(BaseSegment):
     """A segment from another module whose grammar uses ZZWITHIN ZZGROUP."""
 
@@ -1377,17 +1322,12 @@ def test_status_origins_say_where_each_status_came_from() -> None:
     parent = _inherited(load_raw_dialect("ansi").copy_as("zzoriginsparent"), "ZZPOFF")
     _declare(
         parent,
-        reserved=["ZZPRES", "ZZPFUT"],
+        reserved=["ZZPRES"],
         unreserved=["ZZPUNRES"],
         unimplemented=["ZZPOFF"],
     )
     child = parent.copy_as("zzorigins")
-    _declare(
-        child,
-        mode="replace",
-        unreserved=["ZZOWN"],
-        future_reserved=["ZZPFUT"],
-    )
+    _declare(child, mode="replace", unreserved=["ZZOWN"])
     child.sets("unreserved_keywords").add("ZZBYHAND")
     off = _inherited(parent.copy_as("zzoriginsoff"), "ZZOWNOFF")
     off.declare_keyword_sets(
@@ -1395,15 +1335,13 @@ def test_status_origins_say_where_each_status_came_from() -> None:
         reserved_mode="replace",
         unreserved=[],
         unimplemented=["ZZOWNOFF"],
-        future_reserved=[],
-        future_reserved_mode="replace",
         unspecified_parent_keywords="unimplemented",
     )
 
     with _registered(parent):
         unreserved = _status_origins(
             child,
-            ["ZZOWN", "ZZPUNRES", "ZZPRES", "ZZPFUT", "ZZBYHAND"],
+            ["ZZOWN", "ZZPUNRES", "ZZPRES", "ZZBYHAND"],
             "unreserved_keywords",
         )
         unimplemented = _status_origins(
@@ -1424,11 +1362,6 @@ def test_status_origins_say_where_each_status_came_from() -> None:
             _Origin.RESERVED_MODE_REPLACE,
             "reserved in zzoriginsparent, and unreserved here because of "
             'reserved_mode="replace"',
-        ),
-        "ZZPFUT": (
-            _Origin.LISTED_ONLY_FUTURE,
-            "reserved in zzoriginsparent, and listed here only as future "
-            "reserved, so unreserved now",
         ),
         "ZZBYHAND": (
             _Origin.SET_DIRECTLY,
@@ -1539,8 +1472,6 @@ def test_tally_counts_what_unspecified_parent_keywords_made_unimplemented() -> N
         reserved_mode="replace",
         unreserved=[],
         unimplemented=[],
-        future_reserved=[],
-        future_reserved_mode="replace",
         unspecified_parent_keywords="unimplemented",
     )
     unflagged = parent.copy_as("zzunflagged")

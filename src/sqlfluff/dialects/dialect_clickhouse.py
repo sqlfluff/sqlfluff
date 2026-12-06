@@ -78,8 +78,6 @@ clickhouse_dialect.declare_keyword_sets(
     reserved_mode="replace",
     unreserved=clickhouse_unreserved_keywords - ansi_reserved_keywords,
     unimplemented=[],
-    future_reserved=[],
-    future_reserved_mode="replace",
     unspecified_parent_keywords="unreserved",
 )
 

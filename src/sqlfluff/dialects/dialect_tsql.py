@@ -66,11 +66,11 @@ tsql_dialect.declare_keyword_sets(
     reserved_mode="replace",
     unreserved=UNRESERVED_KEYWORDS,
     unimplemented=[],
-    future_reserved=FUTURE_RESERVED_KEYWORDS,
-    future_reserved_mode="replace",
     unspecified_parent_keywords="unimplemented",
 )
+tsql_dialect.sets("future_reserved_keywords").clear()
 tsql_dialect.sets("datatype_methods").clear()
+tsql_dialect.sets("future_reserved_keywords").update(FUTURE_RESERVED_KEYWORDS)
 tsql_dialect.sets("datatype_methods").update(DATATYPE_METHODS)
 
 # Set the datetime units

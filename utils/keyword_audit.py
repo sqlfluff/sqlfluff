@@ -5,10 +5,8 @@ How to set up a dialect's keywords
 
 Every keyword has a present status: reserved (never a name), unreserved (a
 keyword that can also be a name), or unimplemented (the dialect's server
-doesn't have it). These don't overlap. Future reserved is a future status that
-can go with unreserved or unimplemented, or stand alone. Alone it says nothing
-about what parses today: the word has no present status. A dialect sets its
-statuses with one call to declare_keyword_sets() (see its docstring in
+doesn't have it). These don't overlap. A dialect sets its statuses with one
+call to declare_keyword_sets() (see its docstring in
 src/sqlfluff/core/dialects/base.py). A word the grammar uses with no present
 status crashes the parser.
 
@@ -120,12 +118,11 @@ Every dialect is held to these rules, checked on its final keyword sets however
 it built them:
 
 - No word has two statuses that exclude each other: reserved and unreserved,
-  unimplemented and either of those, or reserved and future reserved.
+  or unimplemented and either of those.
 - Every keyword and reference its grammar can reach resolves: keywords,
   segments, bracket pairs, and those inside a Ref's exclude= and terminators=.
   One that doesn't crashes the parser on any statement that reaches the rule
-  using it, even when the statement doesn't contain the word. A word that is
-  only future reserved doesn't resolve: it has no present status.
+  using it, even when the statement doesn't contain the word.
 - Its keyword lists hold only words, or words joined by - or a space.
 - Its own grammar doesn't use its unimplemented words.
 - Every keyword its grammar uses is one token to its lexer, so it can match.
@@ -154,7 +151,7 @@ stops matching is reported once, in the dialect where it first stops: as a
 notice, unless that dialect named the word in its own unimplemented= list,
 which shows it meant it, and makes it info. Also as info: the keywords no
 grammar uses, inherited keywords grammar uses that the dialect didn't declare,
-unimplemented words no ancestor has, and words that are only future reserved. --level error, warning, notice or info
+and unimplemented words no ancestor has. --level error, warning, notice or info
 sets how much is shown. Name dialects as arguments to
 report on just those and the dialects that inherit from them, as the parser's
 "not found in the ... dialect" errors suggest. The verdict then counts those
@@ -925,7 +922,6 @@ def _missing_keywords_message(dialect: Dialect, keywords: dict[str, set[Owner]])
     # Unimplemented words aren't keywords of this dialect, so they are never
     # suggested as what was meant.
     known = dialect.sets("reserved_keywords") | dialect.sets("unreserved_keywords")
-    future = dialect.sets("future_reserved_keywords")
     lines = [
         f"{name}'s grammar uses keywords that have no present status in {name}. "
         f"{CRASH_EFFECT}"
@@ -952,12 +948,6 @@ def _missing_keywords_message(dialect: Dialect, keywords: dict[str, set[Owner]])
             dropped.setdefault(" and ".join(listers), []).append((word, where))
             continue
         hint = _not_a_word(word)
-        if not hint and word in future:
-            hint = (
-                f" {word} is only future reserved, a future status, so it "
-                "doesn't resolve on its own. To resolve, it needs a present "
-                "status too, usually unreserved."
-            )
         if not hint:
             match = get_close_matches(word, known, n=1, cutoff=0.8)
             if match:
@@ -1018,11 +1008,7 @@ def _keyword_meant(dialect: Dialect, missing: str) -> str:
     name = dialect.name
     known = any(
         missing in dialect.sets(label)
-        for label in (
-            "reserved_keywords",
-            "unreserved_keywords",
-            "future_reserved_keywords",
-        )
+        for label in ("reserved_keywords", "unreserved_keywords")
     )
     if known:
         return (
@@ -1040,15 +1026,13 @@ def _overlaps(dialect: Dialect) -> dict[str, list[str]]:
     """Each word in two statuses that can't go together, and those statuses.
 
     A word has at most one present status (reserved, unreserved or
-    unimplemented), and a future reserved word is never reserved. These are
-    the pairs declare_keyword_sets() refuses, so an overlap means something
-    set the lists directly.
+    unimplemented). These are the pairs declare_keyword_sets() refuses, so
+    an overlap means something set the lists directly.
     """
     pairs = [
         ("reserved_keywords", "unreserved_keywords"),
         ("reserved_keywords", "unimplemented_keywords"),
         ("unreserved_keywords", "unimplemented_keywords"),
-        ("reserved_keywords", "future_reserved_keywords"),
     ]
     overlaps: dict[str, list[str]] = {}
     for first, second in pairs:
@@ -1063,34 +1047,22 @@ def _overlaps(dialect: Dialect) -> dict[str, list[str]]:
 def _overlap_advice(labels: list[str]) -> str:
     """Which of a word's clashing statuses to take out.
 
-    Which one to keep depends on what the server does with the word. Each
-    clashing pair gets one sentence saying how to tell.
+    Which one to keep depends on what the server does with the word.
     """
-    reserved = "reserved_keywords" in labels
-    unreserved = "unreserved_keywords" in labels
-    advice: list[str] = []
     if "unimplemented_keywords" in labels:
         keyword_lists = " and ".join(
             label
             for label in labels
             if label in ("reserved_keywords", "unreserved_keywords")
         )
-        advice.append(
+        return (
             "If the database has the word, take it out of unimplemented_keywords; "
             f"if it doesn't, out of {keyword_lists}."
         )
-    elif reserved and unreserved:
-        advice.append(
-            "If the server never lets it be a name, take it out of "
-            "unreserved_keywords; if it does, out of reserved_keywords."
-        )
-    if reserved and "future_reserved_keywords" in labels:
-        advice.append(
-            "If the server reserves it now, take it out of "
-            "future_reserved_keywords; if the vendor only plans to, out of "
-            "reserved_keywords."
-        )
-    return " ".join(advice)
+    return (
+        "If the server never lets it be a name, take it out of "
+        "unreserved_keywords; if it does, out of reserved_keywords."
+    )
 
 
 def _overlaps_message(dialect: Dialect, overlaps: dict[str, list[str]]) -> str:
@@ -1691,9 +1663,8 @@ class _Origin(IntEnum):
     DECLARED = 0
     SAME_IN_PARENT = 1
     UNSPECIFIED_UNIMPLEMENTED = 2
-    LISTED_ONLY_FUTURE = 3
-    RESERVED_MODE_REPLACE = 4
-    SET_DIRECTLY = 5
+    RESERVED_MODE_REPLACE = 3
+    SET_DIRECTLY = 4
 
 
 def _status_origins(
@@ -1703,10 +1674,10 @@ def _status_origins(
 
     A word the dialect's own declare_keyword_sets() call lists was declared
     here. Any other came from the parent: with the same status, or changed by
-    the call (unspecified_parent_keywords="unimplemented", listing it only as
-    future reserved, or reserved_mode="replace"). Failing all of those,
-    something set it directly. Each word gets its _Origin, which orders the
-    origins the same way in every finding, and a sentence fragment saying it.
+    the call (unspecified_parent_keywords="unimplemented", or
+    reserved_mode="replace"). Failing all of those, something set it
+    directly. Each word gets its _Origin, which orders the origins the same
+    way in every finding, and a sentence fragment saying it.
     """
     status = label.removesuffix("_keywords")
     parent_name = dialect.inherits_from
@@ -1725,7 +1696,6 @@ def _status_origins(
     parent_reserved = set(parent.sets("reserved_keywords"))
     parent_keywords = parent_reserved | set(parent.sets("unreserved_keywords"))
     made_a_call = dialect._declared_present_keywords is not None
-    declared_future = dialect._declared_future_keywords or frozenset()
     for word in inherited:
         if word in parent_status:
             origins[word] = (
@@ -1741,18 +1711,6 @@ def _status_origins(
             origins[word] = (
                 _Origin.UNSPECIFIED_UNIMPLEMENTED,
                 f'{status} because of unspecified_parent_keywords="unimplemented"',
-            )
-        elif (
-            label == "unreserved_keywords"
-            and word in parent_reserved
-            and word in declared_future
-        ):
-            # Future reserved means not reserved yet, so the call keeps the
-            # word a keyword, as unreserved.
-            origins[word] = (
-                _Origin.LISTED_ONLY_FUTURE,
-                f"reserved in {parent_name}, and listed here only as future "
-                "reserved, so unreserved now",
             )
         elif made_a_call and label == "unreserved_keywords" and word in parent_reserved:
             # In add mode an unlisted inherited reserved word stays reserved,
@@ -1886,10 +1844,6 @@ def _undeclared_tally(dialect: Dialect, info_shown: bool) -> list[str]:
         _Origin.UNSPECIFIED_UNIMPLEMENTED: (
             "inherited keyword(s) made unimplemented by "
             'unspecified_parent_keywords="unimplemented"'
-        ),
-        _Origin.LISTED_ONLY_FUTURE: (
-            f"inherited keyword(s) reserved in {parent_name}, and unreserved here "
-            "because they're listed only as future reserved"
         ),
         _Origin.RESERVED_MODE_REPLACE: (
             f"inherited keyword(s) reserved in {parent_name}, and unreserved here "
@@ -2090,35 +2044,6 @@ def _unused_unimplemented_message(dialect: Dialect, words: list[str]) -> str:
         [
             f"Unimplemented in {name}, and no grammar {name} reaches uses them.",
             *_words_by_origin(dialect, words, "unimplemented_keywords"),
-        ]
-    )
-
-
-def _future_only_words(dialect: Dialect) -> list[str]:
-    """Words whose only status in the dialect is future reserved."""
-    present = set().union(
-        *(
-            dialect.sets(label)
-            for label in (
-                "reserved_keywords",
-                "unreserved_keywords",
-                "unimplemented_keywords",
-            )
-        )
-    )
-    return sorted(dialect.sets("future_reserved_keywords") - present)
-
-
-def _future_only_message(name: str, words: list[str]) -> str:
-    """Explain words that are only future reserved, so they don't puzzle anyone."""
-    return "\n".join(
-        [
-            f"These words are only future reserved in {name}. The vendor "
-            "plans to reserve them, but they have no present status, so they "
-            "aren't keywords now: grammar can't use them (a reference to one "
-            "doesn't resolve), and lint rules see them only as future reserved.",
-            "- the words:",
-            *_word_rows(words),
         ]
     )
 
@@ -2457,16 +2382,6 @@ def _audit_findings(name: str, dialect: Dialect) -> list[Finding]:
                 "warning",
                 len(overlaps),
                 _overlaps_message(dialect, overlaps),
-            )
-        )
-    future_only = _future_only_words(dialect)
-    if future_only:
-        findings.append(
-            Finding(
-                "Keywords only future reserved",
-                "info",
-                len(future_only),
-                _future_only_message(name, future_only),
             )
         )
     if switched_off:

@@ -111,8 +111,6 @@ teradata_dialect.declare_keyword_sets(
         "THRESHOLD",
     ],
     unimplemented=[],
-    future_reserved=[],
-    future_reserved_mode="replace",
     unspecified_parent_keywords="unreserved",
 )
 

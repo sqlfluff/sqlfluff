@@ -273,8 +273,6 @@ def _declare_keywords(
         reserved_mode="replace" if complete else "add",
         unreserved=list(unreserved),
         unimplemented=list(exclude),
-        future_reserved=[],
-        future_reserved_mode="replace",
         unspecified_parent_keywords="unimplemented" if complete else "unreserved",
     )
 

@@ -27,8 +27,6 @@ def _parent() -> Dialect:
         reserved_mode="add",
         unreserved=["ZZUNRES1", "ZZUNRES2", "ZZGONE", "ZZOFF"],
         unimplemented=[],
-        future_reserved=[],
-        future_reserved_mode="replace",
         unspecified_parent_keywords="unreserved",
     )
     return parent
@@ -45,8 +43,6 @@ def _declare(
     reserved: tuple[str, ...] = (),
     unreserved: tuple[str, ...] = (),
     unimplemented: tuple[str, ...] = (),
-    future_reserved: tuple[str, ...] = (),
-    future_reserved_mode: str = "replace",
     unspecified_parent_keywords: str = "unreserved",
 ) -> None:
     """Call declare_keyword_sets() with empty lists for those not given."""
@@ -55,8 +51,6 @@ def _declare(
         reserved_mode=reserved_mode,
         unreserved=list(unreserved),
         unimplemented=list(unimplemented),
-        future_reserved=list(future_reserved),
-        future_reserved_mode=future_reserved_mode,
         unspecified_parent_keywords=unspecified_parent_keywords,
     )
 
@@ -103,7 +97,6 @@ def test_what_you_list_is_what_you_get() -> None:
         ("reserved", "unreserved"),
         ("reserved", "unimplemented"),
         ("unreserved", "unimplemented"),
-        ("reserved", "future_reserved"),
     ],
 )
 def test_a_call_cant_list_a_word_twice(first: str, second: str) -> None:
@@ -112,28 +105,6 @@ def test_a_call_cant_list_a_word_twice(first: str, second: str) -> None:
     with pytest.raises(ValueError, match=rf"ZZBOTH \({first} and {second}\)"):
         lists: dict[str, Any] = {first: ("ZZBOTH",), second: ("ZZBOTH",)}
         _declare(child, **lists)
-
-
-def test_future_reserved_goes_with_unreserved_or_unimplemented() -> None:
-    """Test the two overlaps a call may make: future reserved with a present status."""
-    child = _child()
-    _declare(
-        child,
-        unreserved=("ZZSOON",),
-        unimplemented=("ZZGONE",),
-        future_reserved=("ZZSOON", "ZZGONE"),
-        future_reserved_mode="replace",
-        unspecified_parent_keywords="unreserved",
-    )
-
-    assert _status(child, "ZZSOON") == [
-        "unreserved_keywords",
-        "future_reserved_keywords",
-    ]
-    assert _status(child, "ZZGONE") == [
-        "unimplemented_keywords",
-        "future_reserved_keywords",
-    ]
 
 
 @pytest.mark.parametrize("mode", ["add", "replace"])
@@ -179,22 +150,6 @@ def test_an_inherited_overlap_resolves_to_unimplemented() -> None:
     assert _status(child, "ZZBOTH") == ["unimplemented_keywords"]
 
 
-def test_future_reserved_is_never_reserved() -> None:
-    """Test that a future reserved word leaves reserved, and may be unreserved."""
-    child = _child()
-    _declare(child, unreserved=("ZZLATER",), future_reserved=("ZZLATER", "ZZRES1"))
-
-    assert _status(child, "ZZLATER") == [
-        "unreserved_keywords",
-        "future_reserved_keywords",
-    ]
-    # ZZRES1 leaves reserved but keeps a present status.
-    assert _status(child, "ZZRES1") == [
-        "unreserved_keywords",
-        "future_reserved_keywords",
-    ]
-
-
 @pytest.mark.parametrize("mode", ["add", "replace"])
 def test_no_inherited_word_is_dropped(mode: str) -> None:
     """Test that every word the parent knows still has a status afterwards."""
@@ -207,69 +162,11 @@ def test_no_inherited_word_is_dropped(mode: str) -> None:
         reserved=("ZZUNRES1",),
         unreserved=("ZZRES1",),
         unimplemented=("ZZRES2",),
-        future_reserved=("ZZUNRES2",),
-        future_reserved_mode="replace",
         unspecified_parent_keywords="unreserved",
     )
     after = set().union(*(child.sets(label) for label in KEYWORD_STATUS_SETS))
 
     assert known <= after
-
-
-def _with_future_parent() -> Dialect:
-    """A _child() whose own keywords include ZZSOON, only future reserved."""
-    parent = _child()
-    _declare(parent, unreserved=("ZZLATER",), future_reserved=("ZZSOON", "ZZLATER"))
-    return parent
-
-
-def test_future_reserved_replace_mode_drops_the_parents_future_words() -> None:
-    """Test that replace keeps only this call's future list.
-
-    Future reserved is a future status, not a present one, so dropping it
-    leaves a word's present status alone: ZZLATER stays unreserved, and ZZSOON,
-    which was only future reserved, ends up with nothing.
-    """
-    child = _with_future_parent().copy_as("declare_keyword_sets_grandchild")
-    _declare(child, future_reserved=("ZZNEW",), future_reserved_mode="replace")
-
-    assert child.sets("future_reserved_keywords") == {"ZZNEW"}
-    assert _status(child, "ZZLATER") == ["unreserved_keywords"]
-    assert _status(child, "ZZSOON") == []
-
-
-def test_future_reserved_add_mode_keeps_the_parents_future_words() -> None:
-    """Test that add keeps the parent's future list and adds to it."""
-    child = _with_future_parent().copy_as("declare_keyword_sets_grandchild")
-    _declare(child, future_reserved=("ZZNEW",), future_reserved_mode="add")
-
-    assert child.sets("future_reserved_keywords") == {"ZZNEW", "ZZSOON", "ZZLATER"}
-
-
-@pytest.mark.parametrize("future_mode", ["add", "replace"])
-def test_a_future_word_listed_as_reserved_is_no_longer_future(future_mode: str) -> None:
-    """Test that reserving an inherited future reserved word drops future reserved."""
-    child = _with_future_parent().copy_as("declare_keyword_sets_grandchild")
-    _declare(child, reserved=("ZZSOON",), future_reserved_mode=future_mode)
-
-    assert _status(child, "ZZSOON") == ["reserved_keywords"]
-
-
-def test_a_reserved_word_listed_as_future_is_unreserved_in_add_mode() -> None:
-    """Test that listing an inherited reserved word as future keeps a status.
-
-    The call's list takes priority, and reserved with future reserved would be
-    redundant, so the word leaves reserved. With reserved_mode="add" it lands
-    on unreserved; only reserved_mode="replace" can send it to unimplemented,
-    through unspecified_parent_keywords="unimplemented".
-    """
-    child = _child()
-    _declare(child, "add", future_reserved=("ZZRES1",))
-
-    assert _status(child, "ZZRES1") == [
-        "unreserved_keywords",
-        "future_reserved_keywords",
-    ]
 
 
 def test_keywords_set_from_multiline_string_reads_one_word_per_line() -> None:
@@ -297,18 +194,12 @@ def test_declare_keyword_sets_refuses_a_bad_mode_and_strings() -> None:
     child = _child()
     with pytest.raises(ValueError, match='reserved_mode="add" or "replace"'):
         _declare(child, "merge")
-    with pytest.raises(
-        ValueError, match='future_reserved_mode="add" or "replace", not .merge.'
-    ):
-        _declare(child, future_reserved_mode="merge")
     with pytest.raises(TypeError, match="list of words, not a string"):
         child.declare_keyword_sets(
             reserved="SELECT",
             reserved_mode="add",
             unreserved=[],
             unimplemented=[],
-            future_reserved=[],
-            future_reserved_mode="replace",
             unspecified_parent_keywords="unreserved",
         )
     with pytest.raises(
@@ -337,8 +228,7 @@ def test_unspecified_parent_keywords_unimplemented_takes_the_lists_as_complete()
 ):
     """Test that inherited keywords the call doesn't list become unimplemented.
 
-    The parent's ZZRES and ZZUN aren't listed, so they become unimplemented, as
-    does ZZSOON, listed only as future reserved, which is no present status.
+    The parent's ZZRES and ZZUN aren't listed, so they become unimplemented.
     Listed words get what they're listed as, and the parent's unimplemented
     ZZOFF stays so.
     """
@@ -346,7 +236,7 @@ def test_unspecified_parent_keywords_unimplemented_takes_the_lists_as_complete()
     _declare(
         parent,
         reserved=("ZZRES", "ZZRESKEEP"),
-        unreserved=("ZZUN", "ZZUNKEEP", "ZZSOON"),
+        unreserved=("ZZUN", "ZZUNKEEP"),
         unimplemented=("ZZOFF",),
     )
     child = parent.copy_as("declare_keyword_sets_grandchild")
@@ -355,16 +245,11 @@ def test_unspecified_parent_keywords_unimplemented_takes_the_lists_as_complete()
         "replace",
         reserved=("ZZRESKEEP",),
         unreserved=("ZZUNKEEP",),
-        future_reserved=("ZZSOON",),
         unspecified_parent_keywords="unimplemented",
     )
 
     assert _status(child, "ZZRES") == ["unimplemented_keywords"]
     assert _status(child, "ZZUN") == ["unimplemented_keywords"]
-    assert _status(child, "ZZSOON") == [
-        "unimplemented_keywords",
-        "future_reserved_keywords",
-    ]
     assert _status(child, "ZZRESKEEP") == ["reserved_keywords"]
     assert _status(child, "ZZUNKEEP") == ["unreserved_keywords"]
     assert _status(child, "ZZOFF") == ["unimplemented_keywords"]
@@ -384,8 +269,7 @@ def test_error_docs_survive_expand_but_not_inheritance() -> None:
 def test_declared_present_keywords_are_the_calls_present_lists() -> None:
     """Test that the call records the words it gives a present status.
 
-    Future reserved isn't a present status, so a word only listed there is
-    recorded apart. Inherited words the call doesn't list aren't recorded.
+    Inherited words the call doesn't list aren't recorded.
     """
     child = _child()
     _declare(
@@ -393,11 +277,9 @@ def test_declared_present_keywords_are_the_calls_present_lists() -> None:
         reserved=("ZZNEWRES",),
         unreserved=("ZZNEWUNRES",),
         unimplemented=("ZZOFF",),
-        future_reserved=("ZZLATER",),
     )
 
     assert child._declared_present_keywords == {"ZZNEWRES", "ZZNEWUNRES", "ZZOFF"}
-    assert child._declared_future_keywords == {"ZZLATER"}
 
 
 def test_declared_present_keywords_survive_expand_but_not_inheritance() -> None:
@@ -407,19 +289,16 @@ def test_declared_present_keywords_survive_expand_but_not_inheritance() -> None:
     would make the child look as if it had declared them.
     """
     child = _child()
-    _declare(child, unreserved=("ZZNEW",), future_reserved=("ZZLATER",))
+    _declare(child, unreserved=("ZZNEW",))
     grandchild = child.copy_as("zz_grandchild")
 
     assert child.expand()._declared_present_keywords == {"ZZNEW"}
-    assert child.expand()._declared_future_keywords == {"ZZLATER"}
     assert grandchild._declared_present_keywords is None
-    assert grandchild._declared_future_keywords is None
 
 
 def test_a_dialect_without_a_call_has_no_declared_keywords() -> None:
     """Test that a dialect with no parent, which never calls, records nothing."""
     assert load_raw_dialect("ansi")._declared_present_keywords is None
-    assert load_raw_dialect("ansi")._declared_future_keywords is None
 
 
 def test_a_dialect_declares_its_keywords_once() -> None:
@@ -498,13 +377,12 @@ def test_unimplemented_wins_over_every_other_status() -> None:
     for label, word in (
         ("reserved_keywords", "ZZRES"),
         ("unreserved_keywords", "ZZUNRES"),
-        ("future_reserved_keywords", "ZZNOTYET"),
     ):
         child.sets(label).add(word)
         child.sets("unimplemented_keywords").add(word)
     expanded = child.expand()
 
-    for word in ("Zzres", "Zzunres", "Zznotyet"):
+    for word in ("Zzres", "Zzunres"):
         assert isinstance(expanded.ref(f"{word}KeywordSegment"), Nothing), word
 
 
@@ -528,21 +406,18 @@ _PRESENT_SETS = ("reserved_keywords", "unreserved_keywords", "unimplemented_keyw
 def _random_call(rng: random.Random) -> dict[str, Any]:
     """Arguments for one valid declare_keyword_sets() call, chosen at random.
 
-    Each word gets at most one present status, and future reserved never goes
-    with reserved, so the call is one the function must accept.
+    Each word gets at most one present status, so the call is one the
+    function must accept.
     """
     lists: dict[str, list[str]] = {
         "reserved": [],
         "unreserved": [],
         "unimplemented": [],
-        "future_reserved": [],
     }
     for word in _VOCABULARY:
         present = rng.choice(["reserved", "unreserved", "unimplemented", None])
         if present:
             lists[present].append(word)
-        if present != "reserved" and rng.random() < 0.3:
-            lists["future_reserved"].append(word)
     reserved_mode = rng.choice(["add", "replace"])
     # "unimplemented" needs complete lists, so it only goes with "replace".
     unspecified = ["unreserved"]
@@ -551,7 +426,6 @@ def _random_call(rng: random.Random) -> dict[str, Any]:
     return {
         **lists,
         "reserved_mode": reserved_mode,
-        "future_reserved_mode": rng.choice(["add", "replace"]),
         "unspecified_parent_keywords": rng.choice(unspecified),
     }
 
@@ -566,7 +440,7 @@ def test_a_parent_change_never_takes_a_word_from_a_child() -> None:
 
     However a parent sets its keywords, a child calling declare_keyword_sets()
     keeps every word the parent has with some present status, and its sets
-    stay valid: one present status per word, future reserved never reserved.
+    stay valid: one present status per word.
     Seeded, so a failure repeats; the message has the trial's calls.
     """
     rng = random.Random(8906)
@@ -584,23 +458,23 @@ def test_a_parent_change_never_takes_a_word_from_a_child() -> None:
             ("reserved_keywords", "unreserved_keywords"),
             ("reserved_keywords", "unimplemented_keywords"),
             ("unreserved_keywords", "unimplemented_keywords"),
-            ("reserved_keywords", "future_reserved_keywords"),
         ):
             assert not child.sets(first) & child.sets(second), context
 
 
 def test_a_word_that_is_only_future_reserved_does_not_resolve() -> None:
-    """Test that future reserved alone gives a word no keyword parser.
+    """Test that expand() gives a future reserved word no keyword parser.
 
-    Future reserved is a future status, not a present one: grammar that uses
-    such a word fails to resolve, so the audit reports it, and lint rules
-    still see the word in the future reserved set.
+    Future reserved words aren't necessarily keywords now; the vendor says
+    they might be later. future_reserved_keywords is an ordinary word set some
+    lint rules read. It has nothing to do with what parses now, so expand()
+    doesn't touch it: grammar that uses a word only listed there fails to
+    resolve.
     """
     child = _child()
-    _declare(child, unreserved=("ZZSOON",), future_reserved=("ZZSOON", "ZZLATER"))
+    child.sets("future_reserved_keywords").add("ZZLATER")
     expanded = child.expand()
 
-    assert isinstance(expanded.ref("ZzsoonKeywordSegment"), StringParser)
     with pytest.raises(RuntimeError, match="ZZLATER"):
         expanded.ref("ZzlaterKeywordSegment")
     assert "ZZLATER" in expanded.sets("future_reserved_keywords")

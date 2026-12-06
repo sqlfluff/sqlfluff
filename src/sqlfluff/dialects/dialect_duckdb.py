@@ -126,8 +126,6 @@ duckdb_dialect.declare_keyword_sets(
         "WRITE_TIMESTAMP_AS_INT96",
     ],
     unimplemented=[],
-    future_reserved=[],
-    future_reserved_mode="replace",
     unspecified_parent_keywords="unreserved",
 )
 

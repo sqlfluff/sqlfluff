@@ -54,8 +54,6 @@ db2_dialect.declare_keyword_sets(
     # Db2 has no NATURAL JOIN (NaturalJoinKeywordsGrammar is Nothing() below),
     # so NATURAL is just a name here.
     unimplemented=["NATURAL"],
-    future_reserved=[],
-    future_reserved_mode="replace",
     unspecified_parent_keywords="unreserved",
 )
 
