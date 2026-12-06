@@ -221,6 +221,7 @@ def test_keyword_names_taken_by_classes_are_found() -> None:
             "unimplemented": [],
         }
         lists[status] = ["ZZCLS"]
+        _inherited(listed, "ZZCLS")
         listed.declare_keyword_sets(
             reserved=lists["reserved"],
             reserved_mode="add",
@@ -364,7 +365,7 @@ def test_keyword_parsers_accepting_unimplemented_are_found() -> None:
     parent.add(
         ZzfmtKeywordSegment=MultiStringParser(["ZZFMT", "ZZFMTFILE"], KeywordSegment)
     )
-    _declare(parent, unreserved=["ZZFMT"])
+    _declare(parent, unreserved=["ZZFMT", "ZZFMTFILE"])
     child = parent.copy_as("zzfmtchild")
     _declare(child, unimplemented=["ZZFMTFILE"])
     own = parent.copy_as("zzfmtown")
@@ -383,7 +384,7 @@ def test_keyword_parsers_accepting_unimplemented_are_found() -> None:
         own_segments = _unimplemented_with_own_segment(own_expanded)
     inline = load_raw_dialect("ansi").copy_as("zzinline")
     _hooked(inline, _InlineFormsSegment)
-    _declare(inline, unimplemented=["ZZB", "ZZC"])
+    _declare(_inherited(inline, "ZZB", "ZZC"), unimplemented=["ZZB", "ZZC"])
     inline_expanded = inline.expand()
     inline_found = _keyword_parsers_accepting_unimplemented(inline_expanded)
     message = _flat(
@@ -416,7 +417,7 @@ def test_unimplemented_with_own_segment_is_found() -> None:
     """
     own = load_raw_dialect("ansi").copy_as("zzownsegment")
     own.add(ZzownKeywordSegment=StringParser("zzown", KeywordSegment))
-    _declare(own, unimplemented=["ZZOWN"])
+    _declare(_inherited(own, "ZZOWN"), unimplemented=["ZZOWN"])
     own_found = _unimplemented_with_own_segment(own.expand())
     parent = load_raw_dialect("ansi").copy_as("zzfmtparent")
     parent.add(ZzfmtKeywordSegment=StringParser("ZZFMT", KeywordSegment))
@@ -461,7 +462,7 @@ def test_unused_unimplemented_words_are_info() -> None:
     that off and stays a notice; ZZSETTLED is used by nothing.
     """
     parent = _parent_dialect()
-    dialect = parent.copy_as("zzsettled")
+    dialect = _inherited(parent.copy_as("zzsettled"), "ZZSETTLED")
     _declare(dialect, unimplemented=["ZZPARENTWORD", "ZZSETTLED"])
     with _registered(parent):
         findings = _audit_findings("zzsettled", dialect.expand())
@@ -474,6 +475,25 @@ def test_unused_unimplemented_words_are_info() -> None:
     assert "ZZPARENTWORD" not in settled[0].message
 
 
+def test_unimplemented_words_no_ancestor_has_are_info() -> None:
+    """Test that excluding a word no ancestor has is listed at info, and no more.
+
+    The exclusion switches nothing off, so it's no problem, and the dialect
+    declared it, so it's no lead to follow either. ZZPARENTWORD, which the
+    parent has, takes effect and isn't listed.
+    """
+    parent = _parent_dialect()
+    dialect = parent.copy_as("zzpromise")
+    _declare(dialect, unimplemented=["ZZPARENTWORD", "ZZNEVER"])
+    with _registered(parent):
+        findings = _audit_findings("zzpromise", dialect.expand())
+    listed = [f for f in findings if f.title == "Unimplemented words no ancestor has"]
+
+    assert [f.level for f in listed] == ["info"]
+    assert "- ZZNEVER" in listed[0].message
+    assert "ZZPARENTWORD" not in listed[0].message
+
+
 def test_unimplemented_words_a_keyword_parser_matches_are_used() -> None:
     """Test that an unimplemented word a keyword parser matches isn't unused.
 
@@ -481,6 +501,7 @@ def test_unimplemented_words_a_keyword_parser_matches_are_used() -> None:
     """
     dialect = load_raw_dialect("ansi").copy_as("zzaccepts")
     _hooked(dialect, _AcceptsUnimplementedSegment)
+    _inherited(dialect, "ZZACCEPTED", "ZZSETTLED")
     _declare(dialect, unimplemented=["ZZACCEPTED", "ZZSETTLED"])
 
     assert _unused_unimplemented(dialect.expand()) == ["ZZSETTLED"]
@@ -544,6 +565,17 @@ def _declare(dialect: Dialect, mode: str = "add", **lists: list[str]) -> None:
     )
 
 
+def _inherited(dialect: Dialect, *words: str) -> Dialect:
+    """Give the dialect these words, unreserved, as if its parent listed them.
+
+    A dialect can only exclude a word an ancestor has, so a test excluding a
+    word of its own invention gives it to the dialect this way first. Call it
+    before _declare(), which takes the dialect's sets as what it inherited.
+    """
+    dialect.sets("unreserved_keywords").update(words)
+    return dialect
+
+
 def test_undeclared_keywords_are_the_inherited_ones_not_listed() -> None:
     """Test the undeclared set through a parent, a child and a grandchild.
 
@@ -551,8 +583,14 @@ def test_undeclared_keywords_are_the_inherited_ones_not_listed() -> None:
     inherited from the parent is undeclared, whoever decided it upstream. The
     grandchild lists nothing, so all its words are undeclared.
     """
-    parent = load_raw_dialect("ansi").copy_as("zzundeclaredparent")
-    _declare(parent, unreserved=["ZZPARENTWORD"], unimplemented=["ZZPARENTOFF"])
+    parent = _inherited(
+        load_raw_dialect("ansi").copy_as("zzundeclaredparent"), "ZZPARENTOFF"
+    )
+    _declare(
+        parent,
+        unreserved=["ZZPARENTWORD", "ZZCHILDOFF"],
+        unimplemented=["ZZPARENTOFF"],
+    )
     child = parent.copy_as("zzundeclaredchild")
     _declare(child, reserved=["ZZCHILDRES"], unimplemented=["ZZCHILDOFF"])
     grandchild = child.copy_as("zzundeclaredgrandchild")
@@ -606,6 +644,7 @@ def _faulty_dialect(name: str) -> Dialect:
     dialect = load_raw_dialect("ansi").copy_as(name)
     _hooked(dialect, _FaultySegment)
     dialect.add(ZzNamedSegment=_ZzNamedSegment)
+    _inherited(dialect, "OPTIMIZER_COSTS")
     _declare(dialect, reserved=["ZZSELECT"], unimplemented=["OPTIMIZER_COSTS"])
     dialect.bracket_sets("bracket_pairs").add(
         ("zz", "ZzStartSegment", "ZzEndSegment", True)
@@ -807,7 +846,7 @@ def test_checker_finds_an_unimplemented_word_in_own_grammar() -> None:
     """
     dialect = load_raw_dialect("ansi").copy_as("zzown")
     _hooked(dialect, _OwnGrammarSegment)
-    _declare(dialect, unimplemented=["ZZOWNWORD"])
+    _declare(_inherited(dialect, "ZZOWNWORD"), unimplemented=["ZZOWNWORD"])
     expanded = dialect.expand()
 
     found = _unimplemented_in_own_grammar(expanded)
@@ -871,7 +910,9 @@ def test_checker_counts_copied_parent_grammar_as_inherited() -> None:
     parent = _parent_dialect()
     dialect = parent.copy_as("zzcopy")
     dialect.replace(ZzHookSegment=_CopyingSegment)
-    _declare(dialect, unimplemented=["ZZPARENTWORD", "ZZOWNWORD"])
+    _declare(
+        _inherited(dialect, "ZZOWNWORD"), unimplemented=["ZZPARENTWORD", "ZZOWNWORD"]
+    )
 
     with _registered(parent):
         found = _unimplemented_in_own_grammar(dialect.expand())
@@ -1007,7 +1048,9 @@ def test_checker_counts_wrapped_parent_grammar_as_inherited() -> None:
     parent = _parent_dialect()
     dialect = parent.copy_as("zzwrap")
     dialect.replace(ZzHookSegment=_WrappingSegment)
-    _declare(dialect, unimplemented=["ZZPARENTWORD", "ZZOWNWORD"])
+    _declare(
+        _inherited(dialect, "ZZOWNWORD"), unimplemented=["ZZPARENTWORD", "ZZOWNWORD"]
+    )
 
     with _registered(parent):
         found = _unimplemented_in_own_grammar(dialect.expand())
@@ -1204,7 +1247,7 @@ def test_audit_report_shows_a_dialect_its_pytest_failures() -> None:
     broken.sets("unreserved_keywords").add("ZZSELECT")
     own = load_raw_dialect("ansi").copy_as("zzown")
     _hooked(own, _OwnGrammarSegment)
-    _declare(own, unimplemented=["ZZOWNWORD"])
+    _declare(_inherited(own, "ZZOWNWORD"), unimplemented=["ZZOWNWORD"])
 
     result = _audit_report_of({"zzbroken": broken, "zzown": own.expand()})
     report = result.text
@@ -1327,7 +1370,7 @@ def test_status_origins_say_where_each_status_came_from() -> None:
     zzorigins keeps the parent's unlisted words unreserved; zzoriginsoff
     makes them unimplemented. Both replace the parent's reserved words.
     """
-    parent = load_raw_dialect("ansi").copy_as("zzoriginsparent")
+    parent = _inherited(load_raw_dialect("ansi").copy_as("zzoriginsparent"), "ZZPOFF")
     _declare(
         parent,
         reserved=["ZZPRES", "ZZPFUT"],
@@ -1342,7 +1385,7 @@ def test_status_origins_say_where_each_status_came_from() -> None:
         future_reserved=["ZZPFUT"],
     )
     child.sets("unreserved_keywords").add("ZZBYHAND")
-    off = parent.copy_as("zzoriginsoff")
+    off = _inherited(parent.copy_as("zzoriginsoff"), "ZZOWNOFF")
     off.declare_keyword_sets(
         reserved=[],
         reserved_mode="replace",

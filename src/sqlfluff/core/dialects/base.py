@@ -297,6 +297,8 @@ class Dialect:
                 implement. In inherited grammar, they evaluate to Nothing()
                 and stop matching. You can see which ones block grammar with
                 python utils/keyword_audit.py <dialect> --level notice
+                A word no ancestor has gets no status: the promise is already
+                true, and takes effect if a parent ever adds the word.
             future_reserved: Words the vendor says will become reserved. A
                 future status, which may go with unreserved, unimplemented, or
                 no present status.
@@ -414,11 +416,21 @@ class Dialect:
         new_unreserved = (
             inherited_unreserved | listed_unreserved | demoted
         ) - new_reserved
+        # An unimplemented word is one inherited grammar may need, so it
+        # resolves to Nothing() instead of crashing. Only a word some ancestor
+        # has can be needed that way. Any other unknown keyword name must stay
+        # unresolved, so the grammar that names it fails: giving an excluded
+        # word no ancestor has a Nothing() too would let a misspelt keyword in
+        # the dialect's own grammar quietly never match. Such a word is still
+        # declared, and the audit lists it.
+        inherited_words = (
+            inherited_reserved | inherited_unreserved | inherited_unimplemented
+        )
         # Listing a word as a keyword here switches inherited grammar that
         # needs it back on.
         new_unimplemented = (
             inherited_unimplemented - listed_reserved - listed_unreserved
-        ) | listed_unimplemented
+        ) | (listed_unimplemented & inherited_words)
         if unspecified_parent_keywords == "unimplemented":
             # Inherited keywords the call doesn't list become unimplemented.
             new_unimplemented |= (inherited_reserved | inherited_unreserved) - (

@@ -445,6 +445,15 @@ def test_a_parent_dropping_a_word_its_child_excluded() -> None:
     )
 
     _assert_descendants_unharmed(before, after)
+    # The child said so on purpose, so it's listed at info: no ancestor has
+    # the word now, and the exclusion takes effect again if one adds it.
+    reported = [
+        level
+        for level, _, message in _findings(after, "child")
+        if "ZZNEWWORD" in message
+    ]
+    assert reported == ["info"]
+    assert "ZznewwordKeywordSegment" not in after.child.expand()._library
 
 
 def test_a_grandchild_can_take_back_a_word_its_parent_excluded() -> None:

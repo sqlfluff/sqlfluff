@@ -345,8 +345,9 @@ def _present_keywords(dialect: Dialect) -> set[str]:
 def _undeclared_present_keywords(dialect: Dialect) -> set[str]:
     """The dialect's present-status words its own declare_keyword_sets() didn't list.
 
-    These are the statuses it inherited without deciding them. This is the one
-    place the audit reads _declared_present_keywords. A dialect with no parent
+    These are the statuses it inherited without deciding them. The audit reads
+    _declared_present_keywords only here, in _excluded_without_an_ancestor()
+    and in _status_origins(). A dialect with no parent
     inherits nothing, so it has none; one with a parent that never made the
     call declared nothing, so all of its words are undeclared.
     """
@@ -1932,6 +1933,35 @@ def _switched_off(dialect: Dialect) -> dict[str, set[Owner]]:
     return found
 
 
+def _excluded_without_an_ancestor(dialect: Dialect) -> list[str]:
+    """Words the dialect declared unimplemented that no ancestor has.
+
+    Every word a declaration lists gets the status it's listed with, except
+    these: no inherited grammar can need them, so they get no status, and
+    grammar that names one fails to resolve like any other unknown keyword.
+    So they're the declared words in none of the keyword sets.
+    """
+    declared = dialect._declared_present_keywords
+    if declared is None:
+        return []
+    return sorted(declared - _present_keywords(dialect))
+
+
+def _excluded_without_an_ancestor_message(dialect: Dialect, words: list[str]) -> str:
+    """Explain excluded words no ancestor has, so nobody thinks they're broken."""
+    name = dialect.name
+    return "\n".join(
+        [
+            f"{name} declares these words unimplemented, but no dialect it "
+            "inherits from has them, so there's nothing for the exclusion to "
+            "switch off yet. That's fine, and may well be right: it can be made "
+            "ahead of a parent adding the word, or kept after a parent dropped "
+            "it.",
+            *(f"- {word}" for word in words),
+        ]
+    )
+
+
 def _unused_unimplemented(dialect: Dialect) -> list[str]:
     """Unimplemented words that no grammar the dialect can reach uses.
 
@@ -2322,6 +2352,17 @@ def _audit_findings(name: str, dialect: Dialect) -> list[Finding]:
                 "info",
                 sum(len(words) for words in undeclared_used.values()),
                 _undeclared_used_message(dialect, undeclared_used),
+            )
+        )
+    # Info, not a notice: the dialect declared these on purpose.
+    without_an_ancestor = _excluded_without_an_ancestor(dialect)
+    if without_an_ancestor:
+        findings.append(
+            Finding(
+                "Unimplemented words no ancestor has",
+                "info",
+                len(without_an_ancestor),
+                _excluded_without_an_ancestor_message(dialect, without_an_ancestor),
             )
         )
     unused_unimplemented = _unused_unimplemented(dialect)

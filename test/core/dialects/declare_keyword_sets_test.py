@@ -16,13 +16,16 @@ def _parent() -> Dialect:
 
     ZZRES1 and ZZRES2 are reserved, ZZUNRES1 and ZZUNRES2 unreserved. The tests
     rely on these, not on the status of any word ansi lists, so changing ansi's
-    keywords can't break them.
+    keywords can't break them. ZZRESOFF (reserved) and ZZGONE and ZZOFF
+    (unreserved) are there for descendants to exclude: excluding a word only
+    makes its <Word>KeywordSegment a Nothing() when an ancestor has it, and
+    the audit proves the other case can't throw at runtime.
     """
     parent = load_raw_dialect("ansi").copy_as("declare_keyword_sets_parent")
     parent.declare_keyword_sets(
-        reserved=["ZZRES1", "ZZRES2"],
+        reserved=["ZZRES1", "ZZRES2", "ZZRESOFF"],
         reserved_mode="add",
-        unreserved=["ZZUNRES1", "ZZUNRES2"],
+        unreserved=["ZZUNRES1", "ZZUNRES2", "ZZGONE", "ZZOFF"],
         unimplemented=[],
         future_reserved=[],
         future_reserved_mode="replace",
@@ -117,8 +120,8 @@ def test_future_reserved_goes_with_unreserved_or_unimplemented() -> None:
     _declare(
         child,
         unreserved=("ZZSOON",),
-        unimplemented=("ZZLATER",),
-        future_reserved=("ZZSOON", "ZZLATER"),
+        unimplemented=("ZZGONE",),
+        future_reserved=("ZZSOON", "ZZGONE"),
         future_reserved_mode="replace",
         unspecified_parent_keywords="unreserved",
     )
@@ -127,7 +130,7 @@ def test_future_reserved_goes_with_unreserved_or_unimplemented() -> None:
         "unreserved_keywords",
         "future_reserved_keywords",
     ]
-    assert _status(child, "ZZLATER") == [
+    assert _status(child, "ZZGONE") == [
         "unimplemented_keywords",
         "future_reserved_keywords",
     ]
@@ -445,6 +448,23 @@ def test_expand_keeps_the_dialects_identity(name: str) -> None:
     assert expanded.inherits_from == raw.inherits_from
     assert expanded.formatted_name == raw.formatted_name
     assert expanded.docstring == raw.docstring
+
+
+def test_excluding_a_word_no_ancestor_has_gives_it_no_status() -> None:
+    """Test that excluding a word no ancestor has leaves it unknown.
+
+    Only inherited grammar can need an excluded word, and none can need a word
+    no ancestor has. So it gets no status and no Nothing(): grammar that names
+    it fails to resolve, as for any misspelt keyword, instead of quietly never
+    matching.
+    """
+    child = _child()
+    _declare(child, unimplemented=("ZZNEVER",))
+    expanded = child.expand()
+
+    assert _status(child, "ZZNEVER") == []
+    with pytest.raises(RuntimeError, match="ZZNEVER"):
+        expanded.ref("ZzneverKeywordSegment")
 
 
 def test_unimplemented_keyword_resolves_to_nothing() -> None:
