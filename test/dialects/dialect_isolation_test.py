@@ -64,7 +64,12 @@ from sqlfluff.core.parser.grammar.anyof import OneOf
 from sqlfluff.core.parser.grammar.base import BaseGrammar, Nothing, Ref
 from sqlfluff.core.parser.grammar.sequence import Sequence
 from test.dialects.dialect_fingerprint import fingerprint
-from utils.keyword_audit import FAILING_LEVELS, _audit_findings, _registered
+from utils.keyword_audit import (
+    FAILING_LEVELS,
+    _audit_findings,
+    _parent_source,
+    _registered,
+)
 
 REPO_ROOT = Path(__file__).parents[2]
 
@@ -505,6 +510,73 @@ def test_a_parent_changing_grammar_its_child_copied() -> None:
         "ZzreswordKeywordSegment",
         "ZzchildwordKeywordSegment",
     ]
+
+
+def _keyword_authors(family: _Family) -> dict[str, str]:
+    """Who the keyword audit says wrote each keyword Ref in the child's hook.
+
+    "parent" when the Ref is the parent's own object, or a copy of one;
+    "child" when the child wrote it.
+    """
+    child = family.child.expand()
+    authors: dict[str, str] = {}
+    pending: list[BaseGrammar] = [_hook_grammar(child)]
+    # The audit finds the child's parent by name.
+    with _registered(*family):
+        while pending:
+            grammar = pending.pop()
+            for element in grammar._elements:
+                if isinstance(element, Ref):
+                    if _parent_source(child, element) is None:
+                        authors[element._ref] = "child"
+                    else:
+                        authors[element._ref] = "parent"
+                elif isinstance(element, BaseGrammar):
+                    pending.append(element)
+    return authors
+
+
+def test_a_parent_removing_a_branch_beside_one_its_child_edited() -> None:
+    """Test that a child's edit inside a copy keeps who wrote what apart.
+
+    The parent's hook has two branches. The child copies the hook, and copies
+    its second branch to add ZZCHILDWORD. The parent then drops ZZGONE and
+    the alternative in the first branch that needs it. The child's copy
+    loses that alternative too, nothing below the parent fails, and the
+    audit still says the parent wrote every keyword use except the child's
+    own word, including the ones inside the branch the child edited.
+    """
+
+    def family(first_branch: OneOf, parent_keywords: dict) -> _Family:
+        second_branch = Sequence(Ref.keyword("ZZRESWORD"))
+        parent_hook = Sequence(first_branch, second_branch)
+        edited_branch = second_branch.copy(insert=[Ref.keyword("ZZCHILDWORD")])
+        child_hook = parent_hook.copy(remove=[second_branch], insert=[edited_branch])
+        return _test_family(
+            parent_keywords=parent_keywords,
+            parent_hook=parent_hook,
+            child_hook=child_hook,
+            child_keywords={"unreserved": ["ZZCHILDWORD"]},
+        )
+
+    before = family(
+        OneOf(Ref.keyword("ZZWORD"), Ref.keyword("ZZGONE")),
+        {"unreserved": ["ZZGONE"]},
+    )
+    after = family(OneOf(Ref.keyword("ZZWORD")), {})
+
+    _assert_descendants_unharmed(before, after)
+    assert _keyword_authors(before) == {
+        "ZzwordKeywordSegment": "parent",
+        "ZzgoneKeywordSegment": "parent",
+        "ZzreswordKeywordSegment": "parent",
+        "ZzchildwordKeywordSegment": "child",
+    }
+    assert _keyword_authors(after) == {
+        "ZzwordKeywordSegment": "parent",
+        "ZzreswordKeywordSegment": "parent",
+        "ZzchildwordKeywordSegment": "child",
+    }
 
 
 # Part 3: a child's own mistakes still fail the child.
