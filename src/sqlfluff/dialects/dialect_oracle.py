@@ -128,27 +128,46 @@ oracle_dialect.insert_lexer_matchers(
             CodeSegment,
             segment_kwargs={"quoted_value": (r"(?s)[nN]?[qQ]'.(.*).'", 1)},
         ),
+        # `PROMPT`, `ACC[EPT]` and `REM[ARK]` are SQL*Plus commands handled by
+        # the client. They take the rest of the line as free text, which may
+        # not be valid SQL (e.g. `PROMPT it's done` has an unbalanced quote),
+        # so a `RegexLexer` eats the whole line. The command name is only a
+        # command when it starts a line: `SELECT x FROM PROMPT_LOG;` and
+        # `SELECT acc FROM t` are not commands. `line_anchor=True` ties the
+        # match to the start of a line (inline indent is already taken by
+        # the `whitespace` matcher before we get here), so the mid-line use
+        # is left alone. `\b` keeps `PROMPT_LOG` / `PROMPTED` as ordinary
+        # identifiers, and `[pP][rR][oO]` matches `PROMPT` in any case to
+        # cover a lowercase `prompt` line, as the other two commands already
+        # did.
         RegexLexer(
             "prompt_command",
-            r"PROMPT([^(\r\n)])*((?=\n)|(?=\r\n))?",
+            (
+                r"[pP][rR][oO](?:[mM][pP][tT])?\b"
+                r"[^\r\n]*"
+                r"((?=\n)|(?=\r\n)|$)"
+            ),
             CommentSegment,
+            line_anchor=True,
         ),
         RegexLexer(
             "accept_command",
             (
-                r"[aA][cC][cC](?:[eE][pP][tT])?"
+                r"[aA][cC][cC](?:[eE][pP][tT])?\b"
                 r"[^\S\r\n]+(?:'(?:[^']|'')*'|[^;(\r\n)])*((?=\n)|(?=\r\n)|$)"
             ),
             CommentSegment,
+            line_anchor=True,
         ),
         RegexLexer(
             "remark_command",
             (
-                r"[rR][eE][mM](?:[aA][rR][kK])?"
+                r"[rR][eE][mM](?:[aA][rR][kK])?\b"
                 r"(?:[^\S\r\n]+"
                 r"(?:'(?:[^']|'')*'|[^;(\r\n)])*)?((?=\n)|(?=\r\n)|$)"
             ),
             CommentSegment,
+            line_anchor=True,
         ),
         StringLexer("at_sign", "@", CodeSegment),
     ],

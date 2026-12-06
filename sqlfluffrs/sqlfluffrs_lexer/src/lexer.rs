@@ -317,12 +317,29 @@ impl Lexer {
         }
 
         let mut element_buffer = Vec::with_capacity(input.len());
+        // `at_line_start` mirrors `PyLexer.lex_match`: True at the start of the
+        // buffer and after any element whose raw text is only newlines or
+        // inline whitespace, so matchers with `line_anchor=true` only fire
+        // when the next token would be the first non-whitespace content on a
+        // line. Anything else flips it off until the next newline.
+        let mut at_line_start = true;
 
         while !input.is_empty() {
             if let Some((elements, match_length)) = self
-                .lex_match(input)
+                .lex_match(input, at_line_start)
                 .or_else(|| self.last_resort_lexer.scan_match(input))
             {
+                if let Some(last) = elements.last() {
+                    let raw = last.raw;
+                    if raw.ends_with('\n') || raw.ends_with('\r') {
+                        at_line_start = true;
+                    } else if !raw.is_empty()
+                        && !raw.chars().all(|c| matches!(c, ' ' | '\t' | '\x0c' | '\x0b'))
+                    {
+                        at_line_start = false;
+                    }
+                    // else: whitespace-only element, leave at_line_start alone.
+                }
                 element_buffer.extend(elements);
                 input = &input[match_length..];
             } else {
@@ -336,10 +353,18 @@ impl Lexer {
         element_buffer
     }
 
-    pub fn lex_match<'a>(&'a self, input: &'a str) -> Option<(Vec<LexedElement<'a>>, usize)> {
-        self.matchers
-            .iter()
-            .find_map(|matcher| matcher.scan_match(input))
+    pub fn lex_match<'a>(
+        &'a self,
+        input: &'a str,
+        at_line_start: bool,
+    ) -> Option<(Vec<LexedElement<'a>>, usize)> {
+        self.matchers.iter().find_map(|matcher| {
+            if matcher.line_anchor && !at_line_start {
+                None
+            } else {
+                matcher.scan_match(input)
+            }
+        })
     }
 
     fn map_template_slices(

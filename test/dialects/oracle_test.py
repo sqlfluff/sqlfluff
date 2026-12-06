@@ -161,3 +161,115 @@ def test_inmemory_subclauses_rejected(sql: str) -> None:
 def test_index_physical_attrs_rejected(sql: str) -> None:
     """Duplicate or mutually-exclusive index physical attributes must produce a parse violation."""
     assert _violations(sql) != [], f"Expected violations but got none for:\n{sql}"
+
+
+# SQL*Plus PROMPT, ACCEPT and REMARK lexer anchoring (#9424).
+@pytest.mark.parametrize(
+    "sql, forbidden_type",
+    [
+        # Word boundary: PROMPT with any word char after it is an identifier,
+        # not a prompt command.
+        pytest.param(
+            "SELECT x FROM PROMPT_LOG;",
+            "prompt_command",
+            id="prompt_log_identifier",
+        ),
+        pytest.param(
+            "SELECT PROMPTED FROM t;",
+            "prompt_command",
+            id="prompted_identifier",
+        ),
+        # Start of line: ACC and REM in the middle of a statement are ordinary
+        # words, even when followed by whitespace. Cross a newline so the old
+        # greedy match would have consumed through it as a client command.
+        pytest.param(
+            "SELECT acc FROM t\nWHERE x = 1;",
+            "accept_command",
+            id="acc_identifier_crossing_newline",
+        ),
+        pytest.param(
+            "SELECT a, rem FROM t\nWHERE x = 1;",
+            "remark_command",
+            id="rem_identifier_crossing_newline",
+        ),
+    ],
+)
+def test_sqlplus_command_not_matched_mid_line(sql: str, forbidden_type: str) -> None:
+    """PROMPT/ACC/REM must not be lexed as client commands in the middle of a line."""
+    parsed = Linter(dialect="oracle").parse_string(sql)
+    assert parsed.tree is not None
+    found = list(parsed.tree.recursive_crawl(forbidden_type))
+    assert not found, (
+        f"Unexpected {forbidden_type} in:\n{sql}\n→ {[s.raw for s in found]}"
+    )
+    unparsable = list(parsed.tree.recursive_crawl("unparsable"))
+    assert not unparsable, (
+        f"Unexpected unparsable in:\n{sql}\n→ {[s.raw for s in unparsable]}"
+    )
+
+
+@pytest.mark.parametrize(
+    "sql, expected_type, expected_raw",
+    [
+        # Control: PROMPT at start of line still works, in any case, with or
+        # without an argument.
+        pytest.param(
+            "PROMPT hello",
+            "prompt_command",
+            "PROMPT hello",
+            id="prompt_uppercase_at_start",
+        ),
+        pytest.param(
+            "prompt hello there\n",
+            "prompt_command",
+            "prompt hello there",
+            id="prompt_lowercase_at_start",
+        ),
+        pytest.param(
+            "PRO hello",
+            "prompt_command",
+            "PRO hello",
+            id="prompt_abbreviation",
+        ),
+        # Control: PROMPT on its own line after a SQL statement.
+        pytest.param(
+            "SELECT 1 FROM t;\nPROMPT hello",
+            "prompt_command",
+            "PROMPT hello",
+            id="prompt_after_newline",
+        ),
+        # Control: ACCEPT / REMARK at start of line still work.
+        pytest.param(
+            "ACCEPT myvar",
+            "accept_command",
+            "ACCEPT myvar",
+            id="accept_at_start",
+        ),
+        pytest.param(
+            "REMARK a note here",
+            "remark_command",
+            "REMARK a note here",
+            id="remark_at_start",
+        ),
+        # Control: indented PROMPT (leading inline whitespace) still works.
+        # The whitespace lexer takes the indent as its own token, so the
+        # client-command raw is just the command itself.
+        pytest.param(
+            "SELECT 1 FROM t;\n    PROMPT hello",
+            "prompt_command",
+            "PROMPT hello",
+            id="prompt_indented_after_newline",
+        ),
+    ],
+)
+def test_sqlplus_command_matched_at_line_start(
+    sql: str, expected_type: str, expected_raw: str
+) -> None:
+    """PROMPT/ACC/REM are still client commands when they start a line."""
+    parsed = Linter(dialect="oracle").parse_string(sql)
+    assert parsed.tree is not None
+    found = [s for s in parsed.tree.recursive_crawl(expected_type)]
+    assert found, f"Expected {expected_type} in:\n{sql}"
+    assert found[0].raw == expected_raw, (
+        f"{expected_type} raw mismatch:\n{sql}\n→ {found[0].raw!r} != {expected_raw!r}"
+    )
