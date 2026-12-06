@@ -843,3 +843,152 @@ test_pass_derived_table_column_list_set_expression_postgres:
         UNION ALL
         SELECT a + 2, b FROM t
     ) AS s (x, y)
+
+# Row-value comparisons bind the subquery output by position. Reordering the
+# select targets changes which column is compared with which operand.
+test_pass_row_value_in_subquery:
+  pass_str: |
+    SELECT id FROM a WHERE (id, x) IN (SELECT max(w), x FROM b GROUP BY x);
+
+test_pass_row_value_in_subquery_postgres:
+  configs:
+    core:
+      dialect: postgres
+  pass_str: |
+    SELECT id FROM a WHERE (id, x) IN (SELECT max(w), x FROM b GROUP BY x);
+
+test_pass_row_value_not_in_subquery:
+  configs:
+    core:
+      dialect: postgres
+  pass_str: |
+    SELECT id FROM a WHERE (id, x) NOT IN (SELECT max(w), x FROM b GROUP BY x);
+
+test_pass_row_value_in_subquery_leading_not:
+  configs:
+    core:
+      dialect: postgres
+  pass_str: |
+    SELECT id FROM a WHERE NOT (id, x) IN (SELECT max(w), x FROM b GROUP BY x);
+
+test_pass_row_value_comparison_subquery:
+  configs:
+    core:
+      dialect: postgres
+  pass_str: |
+    SELECT id FROM a
+    WHERE (id, x) = (SELECT max(w), x FROM b WHERE x = 1 GROUP BY x)
+        OR (id, x) <> (SELECT max(w), x FROM b WHERE x = 2 GROUP BY x)
+        OR (id, x) != (SELECT max(w), x FROM b WHERE x = 3 GROUP BY x)
+        OR (id, x) < (SELECT max(w), x FROM b WHERE x = 4 GROUP BY x)
+        OR (id, x) <= (SELECT max(w), x FROM b WHERE x = 5 GROUP BY x)
+        OR (id, x) > (SELECT max(w), x FROM b WHERE x = 6 GROUP BY x)
+        OR (id, x) >= (SELECT max(w), x FROM b WHERE x = 7 GROUP BY x);
+
+test_pass_row_value_quantified_comparison_subquery:
+  configs:
+    core:
+      dialect: postgres
+  pass_str: |
+    SELECT id FROM a
+    WHERE (id, x) = ANY (SELECT max(w), x FROM b GROUP BY x)
+        OR (id, x) <> ALL (SELECT max(w), x FROM b GROUP BY x)
+        OR (id, x) >= SOME (SELECT max(w), x FROM b GROUP BY x);
+
+test_pass_row_value_distinct_from_subquery:
+  configs:
+    core:
+      dialect: postgres
+  pass_str: |
+    SELECT id FROM a
+    WHERE (id, x) IS DISTINCT FROM (SELECT max(w), x FROM b GROUP BY x)
+        OR (id, x) IS NOT DISTINCT FROM (SELECT max(w), x FROM b GROUP BY x);
+
+test_pass_row_value_row_constructor_subquery:
+  configs:
+    core:
+      dialect: postgres
+  pass_str: |
+    SELECT id FROM a
+    WHERE ROW(id, x) IN (SELECT max(w), x FROM b GROUP BY x)
+        OR ROW(id, x) = (SELECT max(w), x FROM b GROUP BY x);
+
+test_pass_row_value_in_extra_parentheses:
+  configs:
+    core:
+      dialect: postgres
+  pass_str: |
+    SELECT id FROM a WHERE ((id, x)) IN ((SELECT max(w), x FROM b GROUP BY x));
+
+test_pass_row_value_reversed_comparison_subquery:
+  configs:
+    core:
+      dialect: postgres
+  pass_str: |
+    SELECT id FROM a
+    WHERE (SELECT max(w), x FROM b GROUP BY x) = (id, x)
+        OR (SELECT max(w), x FROM b GROUP BY x) IS DISTINCT FROM (id, x)
+        OR (SELECT max(w), x FROM b GROUP BY x) IS NOT DISTINCT FROM (id, x);
+
+test_fail_row_value_in_nested_projection_still_reordered:
+  configs:
+    core:
+      dialect: postgres
+  fail_str: |
+    SELECT id FROM a WHERE (id, x) IN (
+        SELECT max(s.m), s.x
+        FROM (SELECT max(w) AS m, x FROM b GROUP BY x) AS s
+        GROUP BY s.x
+    );
+  fix_str: |
+    SELECT id FROM a WHERE (id, x) IN (
+        SELECT max(s.m), s.x
+        FROM (SELECT x, max(w) AS m FROM b GROUP BY x) AS s
+        GROUP BY s.x
+    );
+
+test_fail_row_value_in_with_inner_still_reordered:
+  configs:
+    core:
+      dialect: postgres
+  fail_str: |
+    SELECT id FROM a WHERE (id, x) IN (
+        WITH c AS (SELECT max(w) AS m, x FROM b GROUP BY x)
+        SELECT max(m), x FROM c GROUP BY x
+    );
+  fix_str: |
+    SELECT id FROM a WHERE (id, x) IN (
+        WITH c AS (SELECT x, max(w) AS m FROM b GROUP BY x)
+        SELECT max(m), x FROM c GROUP BY x
+    );
+
+test_fail_scalar_in_subquery_still_reordered:
+  fail_str: |
+    SELECT id FROM a WHERE id IN (SELECT max(w), x FROM b GROUP BY x);
+  fix_str: |
+    SELECT id FROM a WHERE id IN (SELECT x, max(w) FROM b GROUP BY x);
+
+test_fail_exists_subquery_still_reordered:
+  fail_str: |
+    SELECT id FROM a WHERE EXISTS (SELECT max(w), x FROM b);
+  fix_str: |
+    SELECT id FROM a WHERE EXISTS (SELECT x, max(w) FROM b);
+
+test_fail_scalar_subquery_is_null_still_reordered:
+  fail_str: |
+    SELECT id FROM a WHERE (SELECT max(w), x FROM b) IS NULL;
+  fix_str: |
+    SELECT id FROM a WHERE (SELECT x, max(w) FROM b) IS NULL;
+
+test_fail_row_value_in_or_scalar_in:
+  configs:
+    core:
+      dialect: postgres
+  fail_str: |
+    SELECT id FROM a
+    WHERE (id, x) IN (SELECT max(w), x FROM b GROUP BY x)
+        OR id IN (SELECT max(w) AS m, x FROM c GROUP BY x);
+  fix_str: |
+    SELECT id FROM a
+    WHERE (id, x) IN (SELECT max(w), x FROM b GROUP BY x)
+        OR id IN (SELECT x, max(w) AS m FROM c GROUP BY x);
