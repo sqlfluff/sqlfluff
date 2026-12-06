@@ -48,8 +48,8 @@ databricks_dialect = sparksql_dialect.copy_as(
 
 databricks_dialect.extend_keywords(
     reserved=RESERVED_KEYWORDS,
-    unreserved=UNRESERVED_KEYWORDS,
     replace_reserved=True,
+    unreserved=UNRESERVED_KEYWORDS,
 )
 
 databricks_dialect.sets("date_part_function_name").update(["TIMEDIFF"])

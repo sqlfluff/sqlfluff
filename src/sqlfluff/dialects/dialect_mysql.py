@@ -216,13 +216,13 @@ mysql_dialect.insert_lexer_matchers(
 # replace_reserved=True.
 mysql_dialect.extend_keywords(
     reserved=mysql_dialect.keywords_set_from_multiline_string(mysql_reserved_keywords),
+    replace_reserved=True,
     unreserved=mysql_dialect.keywords_set_from_multiline_string(
         mysql_unreserved_keywords
     ),
     exclude=mysql_dialect.keywords_set_from_multiline_string(
         mysql_unimplemented_keywords
     ),
-    replace_reserved=True,
 )
 
 # Set the datetime units

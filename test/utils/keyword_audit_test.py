@@ -562,9 +562,9 @@ def _declare(dialect: Dialect, mode: str = "add", **lists: list[str]) -> None:
     """
     dialect.extend_keywords(
         reserved=lists.get("reserved", []),
+        replace_reserved=mode == "replace",
         unreserved=lists.get("unreserved", []),
         exclude=lists.get("unimplemented", []),
-        replace_reserved=mode == "replace",
     )
 
 

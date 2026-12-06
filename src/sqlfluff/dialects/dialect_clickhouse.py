@@ -75,8 +75,8 @@ ansi_reserved_keywords = set(ansi_dialect.sets("reserved_keywords"))
 clickhouse_unreserved_keywords = {word.upper() for word in UNRESERVED_KEYWORDS}
 clickhouse_dialect.extend_keywords(
     reserved=ansi_reserved_keywords,
-    unreserved=clickhouse_unreserved_keywords - ansi_reserved_keywords,
     replace_reserved=True,
+    unreserved=clickhouse_unreserved_keywords - ansi_reserved_keywords,
 )
 
 clickhouse_dialect.insert_lexer_matchers(

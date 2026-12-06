@@ -53,10 +53,10 @@ starrocks_dialect.extend_keywords(
     reserved=starrocks_dialect.keywords_set_from_multiline_string(
         starrocks_reserved_keywords
     ),
+    replace_reserved=True,
     unreserved=starrocks_dialect.keywords_set_from_multiline_string(
         starrocks_unreserved_keywords
     ),
-    replace_reserved=True,
 )
 
 

@@ -49,10 +49,10 @@ mariadb_dialect.extend_keywords(
     reserved=mariadb_dialect.keywords_set_from_multiline_string(
         mariadb_reserved_keywords
     ),
+    replace_reserved=True,
     unreserved=mariadb_dialect.keywords_set_from_multiline_string(
         mariadb_unreserved_keywords
     ),
-    replace_reserved=True,
 )
 
 # MariaDB has no gb18030 character set, so `_gb18030'x'` is the column

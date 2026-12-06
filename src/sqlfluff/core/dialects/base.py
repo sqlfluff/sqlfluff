@@ -268,9 +268,9 @@ class Dialect:
         self,
         *,
         reserved: Collection[str],
+        replace_reserved: bool = False,
         unreserved: Collection[str],
         exclude: Collection[str] = (),
-        replace_reserved: bool = False,
     ) -> None:
         """Keep the parent's keywords, and add to or change them.
 
@@ -281,6 +281,8 @@ class Dialect:
 
         Args:
             reserved: Words that are keywords everywhere and never names.
+            replace_reserved: The reserved list is complete for the server.
+                An inherited reserved word it doesn't list becomes unreserved.
             unreserved: Words that are keywords in some places and names in
                 others.
             exclude: Words the dialect's server (not sqlfluff) doesn't have.
@@ -289,8 +291,6 @@ class Dialect:
                 python utils/keyword_audit.py <dialect> --level notice
                 A word no ancestor has gets no status: the promise is already
                 true, and takes effect if a parent ever adds the word.
-            replace_reserved: The reserved list is complete for the server.
-                An inherited reserved word it doesn't list becomes unreserved.
 
         A word may not lose all present status, as inherited grammar may use it
         either now or after future parent edits. This allows effortless feature

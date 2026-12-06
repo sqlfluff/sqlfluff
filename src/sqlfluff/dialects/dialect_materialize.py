@@ -38,11 +38,11 @@ materialize_reserved = materialize_dialect.keywords_set_from_multiline_string(
 )
 materialize_dialect.extend_keywords(
     reserved=materialize_reserved,
+    replace_reserved=True,
     unreserved=materialize_dialect.keywords_set_from_multiline_string(
         materialize_unreserved_keywords
     )
     - materialize_reserved,
-    replace_reserved=True,
 )
 
 

@@ -279,9 +279,9 @@ def _declare_keywords(
     else:
         dialect.extend_keywords(
             reserved=list(reserved),
+            replace_reserved=complete == "reserved",
             unreserved=list(unreserved),
             exclude=list(exclude),
-            replace_reserved=complete == "reserved",
         )
 
 

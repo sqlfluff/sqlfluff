@@ -389,9 +389,9 @@ postgres_dialect.patch_lexer_matchers(
 # doesn't match.
 postgres_dialect.extend_keywords(
     reserved=get_keywords(postgres_keywords, "reserved"),
+    replace_reserved=True,
     unreserved=get_keywords(postgres_keywords, "non-reserved"),
     exclude=get_keywords(postgres_keywords, "not-keyword"),
-    replace_reserved=True,
 )
 
 # Track the `col_name_keyword` class (PostgreSQL's

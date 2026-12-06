@@ -323,8 +323,8 @@ from sqlfluff.dialects.dialect_tsql_keywords import (
 
 tsql_dialect.extend_keywords(
     reserved=RESERVED_KEYWORDS,
-    unreserved=UNRESERVED_KEYWORDS,
     replace_reserved=True,
+    unreserved=UNRESERVED_KEYWORDS,
 )
 ```
 

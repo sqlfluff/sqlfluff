@@ -46,10 +46,10 @@ doris_dialect = mysql_dialect.copy_as(
 # a reserved word doris inherits from mysql and doesn't list becomes unreserved.
 doris_dialect.extend_keywords(
     reserved=doris_dialect.keywords_set_from_multiline_string(doris_reserved_keywords),
+    replace_reserved=True,
     unreserved=doris_dialect.keywords_set_from_multiline_string(
         doris_unreserved_keywords
     ),
-    replace_reserved=True,
 )
 
 
