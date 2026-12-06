@@ -130,6 +130,9 @@ it built them:
   parser that makes a KeywordSegment accepts it.
 - No keyword's <Word>KeywordSegment name is taken by a segment class. This one
   is an error: grammar using such a keyword crashes the parser.
+- Every word's status comes from a declaration, its own or an ancestor's.
+  A dialect can't cause this one: it catches a bug in the keyword code, or
+  code editing a dialect's private keyword state.
 
 The failure messages are written for someone who has never touched the
 dialect, usually because they changed its parent: each says what is wrong,
@@ -1669,11 +1672,57 @@ def _status_origins(
                 "replace_reserved=True",
             )
         else:
+            # Declaring is the only way a dialect gets keywords, and the sets
+            # it publishes can't be edited, so this is an integrity failure:
+            # _unexplained_keywords() fails the audit on it.
             origins[word] = (
                 _Origin.SET_DIRECTLY,
-                f"{status} here, set directly rather than declared",
+                f"{status} here, from no declaration",
             )
     return origins
+
+
+def _unexplained_keywords(dialect: Dialect) -> dict[str, list[str]]:
+    """Words whose status in the dialect no declaration explains, by status.
+
+    Every word a dialect has came from its own declaration or from its
+    parent's, changed only in the ways a declaration changes it. A word
+    with any other origin can't come from set_keywords() or extend_keywords():
+    it means a bug in the keyword code, or that something edited the
+    dialect's private keyword state.
+    """
+    undeclared = _undeclared_present_keywords(dialect)
+    found: dict[str, list[str]] = {}
+    for label in KEYWORD_STATUS_SETS:
+        words = sorted(undeclared & _keyword_set(dialect, label))
+        origins = _status_origins(dialect, words, label)
+        unexplained = [
+            word
+            for word, (origin, _) in origins.items()
+            if origin is _Origin.SET_DIRECTLY
+        ]
+        if unexplained:
+            found[label] = unexplained
+    return found
+
+
+def _unexplained_keywords_message(
+    dialect: Dialect, unexplained: dict[str, list[str]]
+) -> str:
+    """Say which statuses no declaration explains, and what that means."""
+    name = dialect.name
+    lines = [
+        f"These keyword statuses in {name} come from no declaration. Declaring "
+        "with set_keywords() or extend_keywords() is the only way a dialect "
+        "gets keywords, and the sets it publishes can't be edited, so this "
+        "isn't a mistake in a keyword list. It means a bug in the keyword code "
+        f"(resolve_step() or publishing in core/dialects), or that something "
+        f"edited {name}'s private keyword state (_keywords or _sets) directly."
+    ]
+    for label, words in unexplained.items():
+        status = label.removesuffix("_keywords")
+        lines.append(f"- {status}: {', '.join(words)}")
+    return "\n".join(lines)
 
 
 def _origin_groups(
@@ -1796,7 +1845,7 @@ def _undeclared_tally(dialect: Dialect, info_shown: bool) -> list[str]:
             f"inherited keyword(s) reserved in {parent_name}, and unreserved here "
             "because of replace_reserved=True"
         ),
-        _Origin.SET_DIRECTLY: "keyword(s) set directly here rather than declared",
+        _Origin.SET_DIRECTLY: "keyword(s) here from no declaration",
     }
     used = _keywords_used(dialect)
     sentences = [
@@ -2309,6 +2358,16 @@ def _audit_findings(name: str, dialect: Dialect) -> list[Finding]:
                 "warning",
                 len(own_segment),
                 _excluded_with_own_segment_message(dialect, own_segment),
+            )
+        )
+    unexplained = _unexplained_keywords(dialect)
+    if unexplained:
+        findings.append(
+            Finding(
+                "Keyword statuses no declaration explains",
+                "warning",
+                sum(len(words) for words in unexplained.values()),
+                _unexplained_keywords_message(dialect, unexplained),
             )
         )
     non_words = _non_word_keywords(dialect)

@@ -330,7 +330,9 @@ database, is in the docstring at the top of `utils/keyword_audit.py`.
 - an excluded word has a hand-made matcher under its name, or a parser
   that makes a `KeywordSegment` accepts it;
 - a keyword's `<Word>KeywordSegment` name is taken by a segment class, which
-  is an error, since grammar using that keyword crashes the parser.
+  is an error, since grammar using that keyword crashes the parser;
+- a word's status comes from no declaration, which only a bug in the keyword
+  code or an edit to a dialect's private keyword state can cause.
 
 Each failure says what is wrong, where, and what has to become true, and is
 written for someone who changed a parent dialect and doesn't know this one. If

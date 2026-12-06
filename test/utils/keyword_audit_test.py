@@ -31,6 +31,7 @@ from sqlfluff.core.parser.grammar.base import Nothing, Ref
 from sqlfluff.core.parser.grammar.sequence import Sequence
 from utils.keyword_audit import (
     ALL_DIALECTS,
+    FAILING_LEVELS,
     KEYWORD_STATUS_SETS,
     UNRELATED_WORD,
     Owner,
@@ -1152,10 +1153,35 @@ def test_audit_report_covers_segments_and_keyword_lists() -> None:
     assert "refers to segments or grammars that don't exist" in flat
     assert "-- Inherited grammar that stops matching (1) [notice] --" in report
     assert (
-        "* 1 excluded here, set directly rather than declared:\n"
+        "* 1 excluded here, from no declaration:\n"
         "      ZZTERMINATOR: in keyword_audit_test _FaultySegment" in report
     )
     assert "-- Keyword list entries that aren't words (1) [warning] --" in report
+
+
+def test_keyword_statuses_no_declaration_explains_fail_the_audit() -> None:
+    """Test that a status only private edits could make is an integrity failure.
+
+    Declaring is the only way to get keywords, and the published sets can't be
+    edited, so a word whose status no declaration explains means a bug in the
+    keyword code or a private edit. It fails CI, and says so.
+    """
+    dialect = load_raw_dialect("ansi").copy_as("zzunexplained")
+    _set_by_hand(
+        dialect, reserved=dialect.keyword_resolution.reserved | {"ZZFROMNOWHERE"}
+    )
+    findings = {
+        finding.title: finding
+        for finding in _audit_findings("zzunexplained", dialect.expand())
+    }
+    finding = findings["Keyword statuses no declaration explains"]
+
+    assert finding.level in FAILING_LEVELS
+    assert finding.number == 1
+    flat = _flat(finding.message)
+    assert "- reserved: ZZFROMNOWHERE" in flat
+    assert "a bug in the keyword code" in flat
+    assert "edited zzunexplained's private keyword state" in flat
 
 
 def test_audit_report_shows_a_dialect_its_pytest_failures() -> None:
@@ -1223,10 +1249,7 @@ def test_audit_report_lists_unused_keywords_as_info() -> None:
         r"\* \d+ unreserved in ansi, and not declared with a present status here:",
         shown,
     )
-    assert (
-        "* 1 unreserved here, set directly rather than declared:\n      ZZNOGRAMMAR"
-        in shown
-    )
+    assert "* 1 unreserved here, from no declaration:\n      ZZNOGRAMMAR" in shown
     assert re.search(
         r"== Reserved or unreserved keywords no grammar in these 2 dialects uses "
         r"\(\d+\) \[info\]",
@@ -1328,7 +1351,7 @@ def test_status_origins_say_where_each_status_came_from() -> None:
         ),
         "ZZBYHAND": (
             _Origin.SET_DIRECTLY,
-            "unreserved here, set directly rather than declared",
+            "unreserved here, from no declaration",
         ),
     }
     assert excluded == {
