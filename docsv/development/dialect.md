@@ -262,10 +262,6 @@ Each keyword has a status:
 - **Unimplemented**: the dialect's database doesn't have it, so it is just a
   name. The parts of inherited grammar that need it don't match in this
   dialect; the rest of each rule still does.
-- **Future reserved**: the vendor says it will become reserved. This is a
-  future status, not a present one: it never goes with reserved, but it can go
-  with unreserved or unimplemented, or stand alone. Alone it says nothing about
-  what parses today: the word has no present status.
 
 Reserved, unreserved and unimplemented don't overlap.
 
