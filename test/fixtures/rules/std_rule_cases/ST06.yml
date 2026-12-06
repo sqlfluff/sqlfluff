@@ -843,3 +843,155 @@ test_pass_derived_table_column_list_set_expression_postgres:
         UNION ALL
         SELECT a + 2, b FROM t
     ) AS s (x, y)
+
+test_pass_row_value_in_subquery_postgres:
+  configs:
+    core:
+      dialect: postgres
+  pass_str: |
+    SELECT id FROM a WHERE (id, x) IN (SELECT max(w), x FROM b GROUP BY x)
+
+test_pass_row_value_not_in_subquery_postgres:
+  configs:
+    core:
+      dialect: postgres
+  pass_str: |
+    SELECT id FROM a WHERE (id, x) NOT IN (SELECT max(w), x FROM b GROUP BY x)
+
+test_pass_row_value_eq_subquery_postgres:
+  configs:
+    core:
+      dialect: postgres
+  pass_str: |
+    SELECT id FROM a WHERE (id, x) = (SELECT max(w), x FROM b LIMIT 1)
+
+test_pass_row_value_any_subquery_postgres:
+  configs:
+    core:
+      dialect: postgres
+  pass_str: |
+    SELECT id FROM a WHERE (id, x) = ANY (SELECT max(w), x FROM b GROUP BY x)
+
+test_pass_row_value_is_distinct_from_subquery_postgres:
+  configs:
+    core:
+      dialect: postgres
+  pass_str: |
+    SELECT id FROM a WHERE (id, x) IS DISTINCT FROM (SELECT max(w), x FROM b LIMIT 1)
+
+test_pass_row_value_is_subquery_sqlite:
+  configs:
+    core:
+      dialect: sqlite
+  pass_str: |
+    SELECT id FROM a WHERE (id, x) IS (SELECT max(w), x FROM b LIMIT 1)
+
+test_pass_row_value_is_not_subquery_sqlite:
+  configs:
+    core:
+      dialect: sqlite
+  pass_str: |
+    SELECT id FROM a WHERE (id, x) IS NOT (SELECT max(w), x FROM b LIMIT 1)
+
+test_pass_row_value_between_subquery_postgres:
+  configs:
+    core:
+      dialect: postgres
+  pass_str: |
+    SELECT id FROM a WHERE (id, x) BETWEEN (SELECT min(w), x FROM b LIMIT 1) AND (SELECT max(w), x FROM b LIMIT 1)
+
+test_pass_row_value_function_in_subquery_postgres:
+  configs:
+    core:
+      dialect: postgres
+  pass_str: |
+    SELECT id FROM a WHERE ROW(id, x) IN (SELECT max(w), x FROM b GROUP BY x)
+
+test_pass_row_value_reversed_subquery_eq_postgres:
+  configs:
+    core:
+      dialect: postgres
+  pass_str: |
+    SELECT id FROM a WHERE (SELECT max(w), x FROM b LIMIT 1) = (id, x)
+
+test_pass_row_value_reversed_subquery_in_postgres:
+  configs:
+    core:
+      dialect: postgres
+  pass_str: |
+    SELECT id FROM a WHERE (SELECT max(w), x FROM b LIMIT 1) IN ((1, 2), (3, 4))
+
+test_pass_row_value_reversed_subquery_is_distinct_from_postgres:
+  configs:
+    core:
+      dialect: postgres
+  pass_str: |
+    SELECT id FROM a WHERE (SELECT max(w), x FROM b LIMIT 1) IS DISTINCT FROM (id, x)
+
+test_pass_row_value_double_paren_eq_postgres:
+  configs:
+    core:
+      dialect: postgres
+  pass_str: |
+    SELECT id FROM a WHERE (id, x) = ((SELECT max(w), x FROM b LIMIT 1))
+
+test_pass_update_set_row_value_subquery_postgres:
+  configs:
+    core:
+      dialect: postgres
+  pass_str: |
+    UPDATE t SET (a, b) = (SELECT max(w), x FROM b LIMIT 1)
+
+test_pass_update_set_row_value_subquery_sqlite:
+  configs:
+    core:
+      dialect: sqlite
+  pass_str: |
+    UPDATE t SET (a, b) = (SELECT max(w), x FROM b LIMIT 1)
+
+test_fail_exists_subquery_and_comparison_postgres:
+  configs:
+    core:
+      dialect: postgres
+  fail_str: |
+    SELECT id FROM a WHERE y = 1 AND EXISTS (SELECT max(w), x FROM b GROUP BY x)
+  fix_str: |
+    SELECT id FROM a WHERE y = 1 AND EXISTS (SELECT x, max(w) FROM b GROUP BY x)
+
+test_fail_row_value_in_subquery_nested_derived_table_postgres:
+  configs:
+    core:
+      dialect: postgres
+  fail_str: |
+    SELECT id
+    FROM a
+    WHERE (id, x) IN (
+        SELECT s.p + 1, s.q
+        FROM (SELECT max(w) AS p, x AS q FROM b GROUP BY x) AS s
+    )
+  fix_str: |
+    SELECT id
+    FROM a
+    WHERE (id, x) IN (
+        SELECT s.p + 1, s.q
+        FROM (SELECT x AS q, max(w) AS p FROM b GROUP BY x) AS s
+    )
+
+test_fail_row_value_in_subquery_with_cte_postgres:
+  configs:
+    core:
+      dialect: postgres
+  fail_str: |
+    SELECT id
+    FROM a
+    WHERE (id, x) IN (
+        WITH c AS (SELECT max(w) AS p, x AS q FROM b GROUP BY x)
+        SELECT p + 1, q FROM c
+    )
+  fix_str: |
+    SELECT id
+    FROM a
+    WHERE (id, x) IN (
+        WITH c AS (SELECT x AS q, max(w) AS p FROM b GROUP BY x)
+        SELECT p + 1, q FROM c
+    )

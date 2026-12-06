@@ -129,6 +129,86 @@ class Rule_ST06(BaseRule):
                 return False
         return False  # pragma: no cover
 
+    @staticmethod
+    def _matches_keywords(segments: list[BaseSegment], *words: str) -> bool:
+        """Return whether ``segments`` matches the given keyword sequence."""
+        return len(segments) == len(words) and all(
+            seg.is_type("keyword") and seg.raw_upper == word
+            for seg, word in zip(segments, words)
+        )
+
+    @staticmethod
+    def _is_positional_subquery(select: BaseSegment) -> bool:
+        """Return whether a SELECT's outputs are bound positionally by an operator."""
+        while parent_info := select.get_parent():
+            parent, _ = parent_info
+            if parent.is_type("bracketed", "with_compound_statement"):
+                select = parent
+                continue
+            if (
+                parent.is_type("expression")
+                and sum(1 for seg in parent.segments if seg.is_code) == 1
+            ):
+                select = parent
+                continue
+            if not parent.is_type("expression", "set_clause"):
+                return False
+            code_children = [seg for seg in parent.segments if seg.is_code]
+            idx = next(
+                (i for i, seg in enumerate(code_children) if seg is select),
+                None,
+            )
+            if idx is None:  # pragma: no cover
+                return False
+            before = code_children[:idx]
+            after = code_children[idx + 1 :]
+            if before:
+                if before[-1].is_type("comparison_operator") or (
+                    before[-1].is_type("keyword")
+                    and before[-1].raw_upper in ("IN", "BETWEEN")
+                ):
+                    return True
+                if (
+                    len(before) >= 2
+                    and before[-2].is_type("comparison_operator")
+                    and before[-1].is_type("keyword")
+                    and before[-1].raw_upper in ("ANY", "ALL", "SOME")
+                ):
+                    return True
+                if (
+                    len(before) >= 3
+                    and before[-3].is_type("keyword")
+                    and before[-3].raw_upper == "BETWEEN"
+                    and before[-1].is_type("keyword")
+                    and before[-1].raw_upper == "AND"
+                ):
+                    return True
+                if Rule_ST06._matches_keywords(
+                    before[-3:], "IS", "DISTINCT", "FROM"
+                ) or Rule_ST06._matches_keywords(
+                    before[-4:], "IS", "NOT", "DISTINCT", "FROM"
+                ):
+                    return True
+                if Rule_ST06._matches_keywords(
+                    before[-1:], "IS"
+                ) or Rule_ST06._matches_keywords(before[-2:], "IS", "NOT"):
+                    return True
+            if after:
+                if after[0].is_type("comparison_operator"):
+                    return True
+                if Rule_ST06._matches_keywords(
+                    after[:1], "IN"
+                ) or Rule_ST06._matches_keywords(after[:2], "NOT", "IN"):
+                    return True
+                if Rule_ST06._matches_keywords(
+                    after[:3], "IS", "DISTINCT", "FROM"
+                ) or Rule_ST06._matches_keywords(
+                    after[:4], "IS", "NOT", "DISTINCT", "FROM"
+                ):
+                    return True
+            return False
+        return False  # pragma: no cover
+
     def _has_comments(
         self, context: RuleContext, moved_targets: set[BaseSegment]
     ) -> bool:
@@ -321,8 +401,10 @@ class Rule_ST06(BaseRule):
         if self._is_view_with_explicit_columns(context):
             return None
 
-        # Explicit output names bind directly to this query's target positions.
-        if self._has_direct_column_list(context.parent_stack[-1]):
+        # Explicit output names or positional subquery operators bind target positions.
+        if self._has_direct_column_list(
+            context.parent_stack[-1]
+        ) or self._is_positional_subquery(context.parent_stack[-1]):
             return None
 
         select_clause_segment = context.segment
