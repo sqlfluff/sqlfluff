@@ -155,19 +155,36 @@ def test_listing_a_keyword_switches_inherited_grammar_back_on() -> None:
     assert _status(child, "ZZRESOFF") == ["reserved_keywords"]
 
 
-def test_declaring_on_hand_edited_sets_is_refused() -> None:
-    """Test that a word put in a keyword set by hand isn't silently lost.
+@pytest.mark.parametrize(
+    "edit",
+    [
+        lambda words: words.add("ZZNEW"),
+        lambda words: words.discard("ZZRES1"),
+        lambda words: words.update({"ZZNEW"}),
+        lambda words: words.clear(),
+    ],
+)
+def test_editing_a_published_keyword_set_crashes(edit: Any) -> None:
+    """Test that a keyword set can't be edited by hand, loudly.
 
-    Declaring starts from what the parent's keywords resolve to, not from the
-    sets, so a word a parent that never declared added by hand would vanish.
-    The declaration refuses instead, and says where to declare it.
+    Parsing reads the dialect's declaration, not the published sets, so an
+    edit would make parsing and linting disagree. It raises instead, naming
+    the dialect and what to call.
     """
-    parent = _child()
-    parent.sets("reserved_keywords").add("ZZBYHAND")
-    child = parent.copy_as("dialect_keywords_grandchild")
+    child = _child()
 
-    with pytest.raises(ValueError, match="ZZBYHAND added to reserved_keywords"):
-        _declare(child)
+    with pytest.raises(TypeError, match=r"dialect_keywords_test's reserved_keywords"):
+        edit(child.sets("reserved_keywords"))
+    with pytest.raises(TypeError, match=r"set_keywords\(\) or\s+extend_keywords\(\)"):
+        edit(child.sets("reserved_keywords"))
+
+
+def test_an_in_place_operator_on_a_published_keyword_set_crashes() -> None:
+    """Test that |= is refused too, not quietly applied to the published set."""
+    words = _child().sets("unreserved_keywords")
+
+    with pytest.raises(TypeError, match="can't be edited"):
+        words |= {"ZZNEW"}
 
 
 @pytest.mark.parametrize("mode", ["none", "reserved"])
@@ -354,24 +371,6 @@ def test_excluded_keyword_resolves_to_nothing() -> None:
     assert select.raw_class is KeywordSegment
     with pytest.raises(RuntimeError, match="ZZTYPO"):
         expanded.ref("ZztypoKeywordSegment")
-
-
-def test_excluded_wins_over_every_other_status() -> None:
-    """Test that an excluded word never matches, whatever else it is.
-
-    expand() builds keyword parsers for reserved and unreserved words, so
-    without the excluded check first the grammar that needs the word
-    would silently stay on. Declaring never leaves such an overlap, so this
-    puts excluded words back in the published sets by hand.
-    """
-    child = _child()
-    _declare(child, exclude=("ZZRES1", "ZZUNRES1"))
-    child.sets("reserved_keywords").add("ZZRES1")
-    child.sets("unreserved_keywords").add("ZZUNRES1")
-    expanded = child.expand()
-
-    for word in ("Zzres1", "Zzunres1"):
-        assert isinstance(expanded.ref(f"{word}KeywordSegment"), Nothing), word
 
 
 # A small vocabulary, so that random calls collide often: made-up words, and

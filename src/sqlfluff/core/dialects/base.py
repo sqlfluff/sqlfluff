@@ -10,6 +10,7 @@ from sqlfluff.core.dialects.keyword_spec import (
     CompleteLists,
     KeywordResolution,
     KeywordSpec,
+    PublishedKeywords,
     resolve_step,
 )
 from sqlfluff.core.parser import (
@@ -66,6 +67,7 @@ class Dialect:
         # parent's resolved to. A dialect with no parent starts with no
         # keywords; copy_as() hands a child its parent's.
         self._keywords: KeywordResolution = EMPTY_RESOLUTION
+        self._publish_keywords()
 
     def __repr__(self) -> str:  # pragma: no cover
         return f"<Dialect: {self.name}>"
@@ -107,6 +109,22 @@ class Dialect:
         )
         expanded_copy.inherits_from = self.inherits_from
         expanded_copy._keyword_spec = self._keyword_spec
+        # Keyword slots first, so that every keyword name grammar can refer to
+        # exists before anything else is built. A reserved or unreserved word
+        # gets a parser. An excluded word resolves, so that inherited grammar
+        # which uses it doesn't crash, but to something that never matches.
+        # The two never overlap, by construction. A word that is only future
+        # reserved isn't a keyword now, so it gets nothing: grammar that uses
+        # it fails to resolve.
+        resolution = expanded_copy._keywords
+        for kw in resolution.reserved | resolution.unreserved:
+            n = kw.capitalize() + "KeywordSegment"
+            if n not in expanded_copy._library:
+                expanded_copy._library[n] = StringParser(kw.lower(), KeywordSegment)
+        for kw in resolution.excluded:
+            n = kw.capitalize() + "KeywordSegment"
+            if n not in expanded_copy._library:
+                expanded_copy._library[n] = Nothing()
         # Expand any callable elements of the dialect.
         for key in expanded_copy._library:
             seg_gen = expanded_copy._library[key]
@@ -115,26 +133,6 @@ class Dialect:
                 # dialect and store the result in its place.
                 # Use the .replace() method for its error handling.
                 expanded_copy.replace(**{key: seg_gen.expand(expanded_copy)})
-        # Expand any keyword sets. A word with a present status that makes it
-        # a keyword gets a parser. Excluded words resolve to Nothing() below.
-        # A word that is only future reserved isn't a keyword now, so it gets
-        # nothing: grammar that uses it fails to resolve.
-        excluded = expanded_copy.keyword_resolution.excluded
-        for keyword_set in ("reserved_keywords", "unreserved_keywords"):
-            for kw in expanded_copy.sets(keyword_set):
-                # A set edited by hand after declaring can overlap the
-                # exclusions; excluded decides the grammar.
-                if kw in excluded:
-                    continue
-                n = kw.capitalize() + "KeywordSegment"
-                if n not in expanded_copy._library:
-                    expanded_copy._library[n] = StringParser(kw.lower(), KeywordSegment)
-        # An excluded keyword resolves, so that inherited grammar which uses
-        # it doesn't crash, but to something that never matches.
-        for kw in excluded:
-            n = kw.capitalize() + "KeywordSegment"
-            if n not in expanded_copy._library:
-                expanded_copy._library[n] = Nothing()
         expanded_copy.expanded = True
         return expanded_copy
 
@@ -145,6 +143,9 @@ class Dialect:
         dialects. These are used in combination with late-bound
         dialect objects to create some of the bulk-produced rules.
 
+        The reserved and unreserved keyword sets are read-only: they're
+        published from the dialect's keyword declaration, and editing one
+        raises. Declare keywords with set_keywords() or extend_keywords().
         """
         assert label not in (
             "bracket_pairs",
@@ -331,52 +332,24 @@ class Dialect:
             ),
             complete=complete,
         )
-        inherited = self._keywords
-        self._refuse_hand_edited_keywords(inherited, function)
-        resolution = resolve_step(inherited, spec)
         self._keyword_spec = spec
-        self._keywords = resolution
-        # The sets other code reads by name: dialect modules while they load,
-        # segment generators in expand(), and lint rules. They are a copy of
-        # the resolution, written here and nowhere else.
-        published = {
-            "reserved_keywords": resolution.reserved,
-            "unreserved_keywords": resolution.unreserved,
-        }
-        for label, words in published.items():
-            keyword_set = self.sets(label)
-            keyword_set.clear()
-            keyword_set.update(words)
+        self._keywords = resolve_step(self._keywords, spec)
+        self._publish_keywords()
 
-    def _refuse_hand_edited_keywords(
-        self, inherited: KeywordResolution, function: str
-    ) -> None:
-        """Refuse to declare on top of keyword sets edited by hand.
+    def _publish_keywords(self) -> None:
+        """Write the keyword sets other code reads by name, from the resolution.
 
-        Declaring starts from what the parent's keywords resolve to, not from
-        the sets, so a word added to or taken from a set by hand before
-        declaring, here or in an ancestor that never declared, would be
-        silently lost.
+        Dialect modules read them while they load, segment generators in
+        expand(), and lint rules. They are read-only copies of the resolution,
+        written here and nowhere else, so they can't disagree with it.
         """
-        changes = []
+        resolution = self._keywords
         for label, words in (
-            ("reserved_keywords", inherited.reserved),
-            ("unreserved_keywords", inherited.unreserved),
+            ("reserved_keywords", resolution.reserved),
+            ("unreserved_keywords", resolution.unreserved),
         ):
-            now = self.sets(label)
-            for word in sorted(now - words):
-                changes.append(f"{word} added to {label}")
-            for word in sorted(words - now):
-                changes.append(f"{word} taken out of {label}")
-        if changes:
-            raise ValueError(
-                f"{self.name}'s keyword sets don't match what it inherited, "
-                f"so they were edited by hand before {function}(), here or in an "
-                "ancestor that never declared its keywords: "
-                + ", ".join(changes)
-                + ". Declare these words in a set_keywords() or extend_keywords() "
-                "call instead."
-            )
+            published = PublishedKeywords(words, self.name, label)
+            self._sets[label] = cast(set[Union[str, BracketPairTuple]], published)
 
     def copy_as(
         self,
@@ -414,8 +387,10 @@ class Dialect:
             formatted_name=formatted_name,
             docstring=docstring,
         )
-        # The child starts from what this dialect's keywords resolve to.
+        # The child starts from what this dialect's keywords resolve to, and
+        # publishes them under its own name.
         child._keywords = self._keywords
+        child._publish_keywords()
         return child
 
     def add(self, **kwargs: DialectElementType) -> None:

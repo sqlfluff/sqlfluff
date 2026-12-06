@@ -307,10 +307,10 @@ that only borrows its parent's syntax and has lists complete for the server
 `python utils/keyword_audit.py <dialect> --level info`: it lists each inherited
 keyword your grammar needs that your lists don't cover, with where grammar uses
 it. Step 3 of the guide in `utils/keyword_audit.py` says what to do with each.
-Nothing is ever dropped from having a present status. Avoid clearing
-`sets("reserved_keywords")` or `sets("unreserved_keywords")`: it drops the
-parent's words, and any of the parent's grammar that uses one then fails the
-audit, because it would crash the parser in your dialect.
+Nothing is ever dropped from having a present status. `sets("reserved_keywords")`
+and `sets("unreserved_keywords")` are read-only: they're published from the
+declaration, and editing one raises an error saying to declare the word
+instead.
 
 The full guide, from the essentials to reconciling every keyword with your
 database, is in the docstring at the top of `utils/keyword_audit.py`.
@@ -320,7 +320,6 @@ database, is in the docstring at the top of `utils/keyword_audit.py`.
 `utils/keyword_audit.py` audits every dialect, and
 `test/dialects/keyword_reference_test.py` runs its checks in CI. It fails if:
 
-- a word has two statuses that can't go together;
 - grammar refers to a keyword or segment the dialect doesn't have;
 - a keyword list holds something that isn't a word;
 - the dialect's own grammar uses one of its excluded words;

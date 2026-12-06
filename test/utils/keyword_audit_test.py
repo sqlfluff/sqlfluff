@@ -62,8 +62,6 @@ from utils.keyword_audit import (
     _non_word_keywords_message,
     _not_a_word,
     _Origin,
-    _overlaps,
-    _overlaps_message,
     _parse_args,
     _present_keywords,
     _registered,
@@ -568,13 +566,13 @@ def _inherited(dialect: Dialect, *words: str) -> Dialect:
     word of its own invention gives it to the dialect this way first. Call it
     before _declare(). Declaring starts from the resolution copy_as() handed
     the dialect, so the words go there, as if the parent had resolved them,
-    and into the published set, as declaring would have put them.
+    and are published from it, as declaring would have done.
     """
     inherited = dialect.keyword_resolution
     dialect._keywords = replace(
         inherited, unreserved=inherited.unreserved | frozenset(words)
     )
-    dialect.sets("unreserved_keywords").update(words)
+    dialect._publish_keywords()
     return dialect
 
 
@@ -641,13 +639,18 @@ class _ClassWordModifierSegment(BaseSegment):
 _ClassWordModifierSegment.__module__ = "sqlfluff.dialects.dialect_zzclsused"
 
 
-def _faulty_dialect(name: str) -> Dialect:
+def _faulty_dialect(name: str, unreserved: tuple[str, ...] = ()) -> Dialect:
     """An expanded ansi copy whose grammar reaches _FaultySegment."""
     dialect = load_raw_dialect("ansi").copy_as(name)
     _hooked(dialect, _FaultySegment)
     dialect.add(ZzNamedSegment=_ZzNamedSegment)
     _inherited(dialect, "OPTIMIZER_COSTS")
-    _declare(dialect, reserved=["ZZSELECT"], excluded=["OPTIMIZER_COSTS"])
+    _declare(
+        dialect,
+        reserved=["ZZSELECT"],
+        unreserved=list(unreserved),
+        excluded=["OPTIMIZER_COSTS"],
+    )
     dialect.bracket_sets("bracket_pairs").add(
         ("zz", "ZzStartSegment", "ZzEndSegment", True)
     )
@@ -660,10 +663,20 @@ def _ready_dialect(name: str) -> Dialect:
 
 
 def _failing_dialect(name: str) -> Dialect:
-    """A _faulty_dialect that also has a warning: ZZSELECT in two statuses."""
-    dialect = _faulty_dialect(name)
-    dialect.sets("unreserved_keywords").add("ZZSELECT")
-    return dialect
+    """A _faulty_dialect that also has a warning: a keyword that isn't a word."""
+    return _faulty_dialect(name, unreserved=("ZZ,",))
+
+
+def _set_by_hand(dialect: Dialect, **changes: frozenset[str]) -> None:
+    """Change the dialect's resolution the way no declaration would.
+
+    Declaring is the only way a dialect gets its keywords, and the published
+    sets can't be edited, so this reaches into the resolution to make a state
+    some audit check exists to explain. changes are new reserved, unreserved
+    or excluded sets.
+    """
+    dialect._keywords = replace(dialect.keyword_resolution, **changes)
+    dialect._publish_keywords()
 
 
 def test_checker_finds_every_kind_of_unresolved_reference() -> None:
@@ -721,45 +734,6 @@ def test_checker_suggests_a_close_segment_name() -> None:
 
     assert "Did you mean ZzNamedSegment?" in message
     assert "src/sqlfluff/dialects/dialect_zzfaulty.py" in message
-
-
-def test_checker_finds_and_explains_an_overlap() -> None:
-    """Test that a word given a second status after declaring is found."""
-    dialect = _inherited(
-        load_raw_dialect("ansi").copy_as("zzoverlap"), "ZZBOTH", "ZZRES"
-    )
-    _declare(dialect, reserved=["ZZSELECT"], excluded=["ZZBOTH", "ZZRES"])
-    dialect.sets("unreserved_keywords").add("ZZSELECT")
-    # Excluded is a present status too, so it can't join another.
-    dialect.sets("unreserved_keywords").add("ZZBOTH")
-    dialect.sets("reserved_keywords").add("ZZRES")
-
-    overlaps = _overlaps(dialect)
-    message = _flat(_overlaps_message(dialect, overlaps))
-    expanded = dialect.expand()
-
-    assert overlaps == {
-        "ZZSELECT": ["reserved_keywords", "unreserved_keywords"],
-        "ZZBOTH": ["unreserved_keywords", "excluded_keywords"],
-        "ZZRES": ["reserved_keywords", "excluded_keywords"],
-    }
-    assert (
-        "- ZZSELECT: reserved_keywords and unreserved_keywords. If the server "
-        "never lets it be a name, take it out of unreserved_keywords; if it "
-        "does, out of reserved_keywords." in message
-    )
-    assert (
-        "- ZZBOTH: unreserved_keywords and excluded_keywords. "
-        "If the database has the word, take it "
-        "out of exclude=; if it doesn't, out of "
-        "unreserved_keywords." in message
-    )
-    assert "if it doesn't, out of reserved_keywords." in message
-    assert "behaves" not in message
-    assert "never parses" not in message
-    # The overlap is reported once, here, not again as a missing parser.
-    assert not _keywords_without_a_parser(expanded)
-    assert "src/sqlfluff/dialects/dialect_zzoverlap.py" in message
 
 
 def test_checker_explains_a_keyword_in_the_dialects_own_grammar() -> None:
@@ -997,7 +971,7 @@ def test_findings_name_the_parent_behind_copied_grammar() -> None:
     child = parent.copy_as("zzcopydst")
     child.replace(ZzHookSegment=_CopiedSourceSegment)
     _declare(child, excluded=["ZZPARSEDWORD"])
-    child.sets("unreserved_keywords").discard("ZZLOSTWORD")
+    _set_by_hand(child, unreserved=child.keyword_resolution.unreserved - {"ZZLOSTWORD"})
 
     with _registered(parent):
         expanded = child.expand()
@@ -1165,23 +1139,17 @@ def test_audit_report_covers_passing_and_failing_dialects() -> None:
     assert re.search(r"zzfailing  FAIL  \d+ errors?, \d+ warnings?", report)
 
 
-def test_audit_report_covers_segments_and_overlaps() -> None:
+def test_audit_report_covers_segments_and_keyword_lists() -> None:
     """Test the report's other parts on a broken dialect."""
-    broken = _faulty_dialect("zzbroken")
-    broken.sets("unreserved_keywords").add("ZZSELECT")
+    broken = _faulty_dialect("zzbroken", unreserved=("ZZ,",))
     # _FaultySegment isn't zzbroken's own grammar, so this is inherited use.
     # Something other than a declaration makes ZZTERMINATOR excluded.
-    resolution = broken.keyword_resolution
-    broken._keywords = replace(
-        resolution, excluded=resolution.excluded | {"ZZTERMINATOR"}
-    )
-    broken.sets("unreserved_keywords").add("ZZ,")
+    _set_by_hand(broken, excluded=broken.keyword_resolution.excluded | {"ZZTERMINATOR"})
     report = _audit_report_of({"zzbroken": broken}, level="notice").text
 
     flat = _flat(report)
 
     assert "refers to segments or grammars that don't exist" in flat
-    assert "two statuses that can't go together" in flat
     assert "-- Inherited grammar that stops matching (1) [notice] --" in report
     assert (
         "* 1 excluded here, set directly rather than declared:\n"
@@ -1192,8 +1160,7 @@ def test_audit_report_covers_segments_and_overlaps() -> None:
 
 def test_audit_report_shows_a_dialect_its_pytest_failures() -> None:
     """Test that a broken dialect gets the messages pytest gives it."""
-    broken = _faulty_dialect("zzbroken")
-    broken.sets("unreserved_keywords").add("ZZSELECT")
+    broken = _faulty_dialect("zzbroken", unreserved=("ZZ,",))
     own = load_raw_dialect("ansi").copy_as("zzown")
     _hooked(own, _OwnGrammarSegment)
     _declare(_inherited(own, "ZZOWNWORD"), excluded=["ZZOWNWORD"])
@@ -1206,7 +1173,7 @@ def test_audit_report_shows_a_dialect_its_pytest_failures() -> None:
     assert report.startswith("*** FAIL *** 2 of 2 dialects have errors")
 
     assert "== zzbroken ==" in report
-    assert "These words have two statuses that can't go together in" in flat
+    assert "Keyword list entries that aren't words" in flat
     assert "== zzown ==" in report
     assert (
         "* 1 declared excluded here:\n      ZZOWNWORD: in zzown _OwnGrammarSegment"
@@ -1221,7 +1188,7 @@ def test_checker_says_when_a_lower_dialect_dropped_a_keyword() -> None:
     so the fix belongs in the failing dialect, not in the parent.
     """
     child = load_raw_dialect("ansi").copy_as("zzdropped")
-    child.sets("unreserved_keywords").clear()
+    _set_by_hand(child, unreserved=frozenset())
     expanded = child.expand()
     unresolved = _unresolved_references(expanded)
     keywords = {
@@ -1241,7 +1208,9 @@ def test_checker_says_when_a_lower_dialect_dropped_a_keyword() -> None:
 def test_audit_report_lists_unused_keywords_as_info() -> None:
     """Test that unused keywords are an inventory, shown only at info level."""
     dialect = load_raw_dialect("ansi").copy_as("zzunused")
-    dialect.sets("unreserved_keywords").add("ZZNOGRAMMAR")
+    _set_by_hand(
+        dialect, unreserved=dialect.keyword_resolution.unreserved | {"ZZNOGRAMMAR"}
+    )
     sibling = load_raw_dialect("ansi").copy_as("zzsibling")
     dialects = {"zzunused": dialect.expand(), "zzsibling": sibling.expand()}
     shown = _audit_report_of(dialects, level="info").text
@@ -1328,7 +1297,7 @@ def test_status_origins_say_where_each_status_came_from() -> None:
     )
     child = parent.copy_as("zzorigins")
     _declare(child, mode="replace", unreserved=["ZZOWN"])
-    child.sets("unreserved_keywords").add("ZZBYHAND")
+    _set_by_hand(child, unreserved=child.keyword_resolution.unreserved | {"ZZBYHAND"})
     off = _inherited(parent.copy_as("zzoriginsoff"), "ZZOWNOFF")
     off.set_keywords(reserved=[], unreserved=[], exclude=["ZZOWNOFF"])
 
@@ -1487,7 +1456,7 @@ def test_unused_findings_are_absent_when_everything_is_used() -> None:
     """Test that a dialect whose keywords are all used has no unused notice."""
     dialect = load_raw_dialect("ansi").copy_as("zzallused").expand()
     used = _keywords_used(dialect)
-    dialect.sets("unreserved_keywords").intersection_update(used)
+    _set_by_hand(dialect, unreserved=dialect.keyword_resolution.unreserved & used)
 
     assert _unused_finding("zzallused", dialect) is None
     assert _never_used_finding({}) is None

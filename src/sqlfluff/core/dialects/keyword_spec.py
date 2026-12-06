@@ -10,9 +10,10 @@ A resolution is a consequence of the specs: it is computed by resolve_step(),
 once per dialect when it declares, and never edited by hand.
 """
 
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from enum import Enum
+from typing import Any, NoReturn
 
 
 def _overlaps(named_sets: Mapping[str, frozenset[str]]) -> list[str]:
@@ -188,3 +189,53 @@ def resolve_step(parent: KeywordResolution, spec: KeywordSpec) -> KeywordResolut
         unreserved=unreserved,
         excluded=excluded,
     )
+
+
+class PublishedKeywords(set[str]):
+    """A dialect's reserved or unreserved keywords, for other code to read.
+
+    Dialect modules, segment generators and lint rules read these by name
+    through Dialect.sets(). They are a copy of the dialect's resolution,
+    written when it declares its keywords, so editing one by hand would make
+    parsing and linting disagree. Every method that would edit the set raises
+    instead, naming the dialect and how to declare the word.
+
+    It's a set, not a frozenset, so that Dialect.sets() can keep returning
+    set[str] for every label; reading works exactly as for any set.
+    """
+
+    def __init__(self, words: Iterable[str], dialect_name: str, label: str) -> None:
+        """Publish words as one of a dialect's keyword sets."""
+        # set.__init__ fills the set without calling the update() refused
+        # below.
+        super().__init__(words)
+        self.dialect_name = dialect_name
+        self.label = label
+
+    def __reduce__(self) -> tuple[Any, ...]:
+        """Rebuild with the dialect and label, for pickling and copying."""
+        return (PublishedKeywords, (sorted(self), self.dialect_name, self.label))
+
+    def _refuse_edit(self, *args: object, **kwargs: object) -> NoReturn:
+        """Refuse any edit, saying how to change the dialect's keywords."""
+        raise TypeError(
+            f"{self.dialect_name}'s {self.label} can't be edited: it's published "
+            f"from {self.dialect_name}'s keyword declaration, and parsing reads "
+            "the declaration, not this set. Declare words with set_keywords() or "
+            f"extend_keywords() in dialect_{self.dialect_name}.py instead."
+        )
+
+    add = _refuse_edit
+    clear = _refuse_edit
+    difference_update = _refuse_edit
+    discard = _refuse_edit
+    intersection_update = _refuse_edit
+    pop = _refuse_edit
+    remove = _refuse_edit
+    symmetric_difference_update = _refuse_edit
+    update = _refuse_edit
+    # The in-place operators |=, &=, -= and ^= edit the set too.
+    __iand__ = _refuse_edit
+    __ior__ = _refuse_edit
+    __isub__ = _refuse_edit
+    __ixor__ = _refuse_edit

@@ -115,8 +115,6 @@ What the audit checks
 Every dialect is held to these rules, checked on its final keyword sets however
 it built them:
 
-- No word has two statuses that exclude each other: reserved and unreserved,
-  or excluded and either of those.
 - Every keyword and reference its grammar can reach resolves: keywords,
   segments, bracket pairs, and those inside a Ref's exclude= and terminators=.
   One that doesn't crashes the parser on any statement that reaches the rule
@@ -1039,63 +1037,6 @@ def _keyword_meant(dialect: Dialect, missing: str) -> str:
     )
 
 
-def _overlaps(dialect: Dialect) -> dict[str, list[str]]:
-    """Each word in two statuses that can't go together, and those statuses.
-
-    A word has at most one present status (reserved, unreserved or
-    excluded). These are the pairs a declaration refuses, so an
-    overlap means something set the lists directly.
-    """
-    pairs = [
-        ("reserved_keywords", "unreserved_keywords"),
-        ("reserved_keywords", "excluded_keywords"),
-        ("unreserved_keywords", "excluded_keywords"),
-    ]
-    overlaps: dict[str, list[str]] = {}
-    for first, second in pairs:
-        for word in _keyword_set(dialect, first) & _keyword_set(dialect, second):
-            overlaps.setdefault(word, [])
-            for label in (first, second):
-                if label not in overlaps[word]:
-                    overlaps[word].append(label)
-    return overlaps
-
-
-def _overlap_advice(labels: list[str]) -> str:
-    """Which of a word's clashing statuses to take out.
-
-    Which one to keep depends on what the server does with the word.
-    """
-    if "excluded_keywords" in labels:
-        keyword_lists = " and ".join(
-            label
-            for label in labels
-            if label in ("reserved_keywords", "unreserved_keywords")
-        )
-        return (
-            "If the database has the word, take it out of exclude=; "
-            f"if it doesn't, out of {keyword_lists}."
-        )
-    return (
-        "If the server never lets it be a name, take it out of "
-        "unreserved_keywords; if it does, out of reserved_keywords."
-    )
-
-
-def _overlaps_message(dialect: Dialect, overlaps: dict[str, list[str]]) -> str:
-    """Say which words have two statuses, how they behave, and what's needed."""
-    name = dialect.name
-    lines = [
-        f"These words have two statuses that can't go together in {name}. "
-        "Nothing crashes. Each needs one status; a declaration never leaves a "
-        "word in two, so something set these directly. "
-        f"{_where_keywords_are_set(name)}"
-    ]
-    for word, labels in sorted(overlaps.items()):
-        lines.append(f"- {word}: {' and '.join(labels)}. {_overlap_advice(labels)}")
-    return "\n".join(lines)
-
-
 def _status_of(dialect: Dialect, word: str) -> str:
     """The word's statuses in the dialect, for a finding's per-word details.
 
@@ -1349,9 +1290,6 @@ def _keywords_without_a_parser(dialect: Dialect) -> dict[str, tuple[str, str]]:
     """
     found: dict[str, tuple[str, str]] = {}
     keywords = dialect.sets("reserved_keywords") | dialect.sets("unreserved_keywords")
-    # A word that is also excluded gets Nothing() from expand() itself;
-    # _overlaps() reports that contradiction.
-    keywords -= _keyword_set(dialect, "excluded_keywords")
     for word in keywords:
         segment_name = word.capitalize() + "KeywordSegment"
         element = dialect._library.get(segment_name)
@@ -2269,7 +2207,6 @@ def _audit_findings(name: str, dialect: Dialect) -> list[Finding]:
         for reference, owners in unresolved.items()
         if not reference.endswith("KeywordSegment")
     }
-    overlaps = _overlaps(dialect)
     own_excluded = _excluded_in_own_grammar(dialect)
     # Inherited grammar that first stops matching here is a notice, unless
     # the dialect named the word in its own declaration, which shows it meant
@@ -2382,15 +2319,6 @@ def _audit_findings(name: str, dialect: Dialect) -> list[Finding]:
                 "warning",
                 len(non_words),
                 _non_word_keywords_message(dialect, non_words),
-            )
-        )
-    if overlaps:
-        findings.append(
-            Finding(
-                "Two statuses",
-                "warning",
-                len(overlaps),
-                _overlaps_message(dialect, overlaps),
             )
         )
     if switched_off:
