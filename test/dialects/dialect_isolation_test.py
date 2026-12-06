@@ -55,7 +55,7 @@ import subprocess
 import sys
 from collections.abc import Collection
 from pathlib import Path
-from typing import NamedTuple, Optional
+from typing import Literal, NamedTuple, Optional
 
 from sqlfluff.core.dialects import _dialect_lookup, load_raw_dialect
 from sqlfluff.core.dialects.base import Dialect
@@ -259,21 +259,25 @@ def _declare_keywords(
     reserved: Collection[str] = (),
     unreserved: Collection[str] = (),
     exclude: Collection[str] = (),
-    complete: bool = False,
+    complete: Literal["none", "reserved", "all"] = "none",
 ) -> None:
     """Declare a family member's keywords.
 
     The only place these tests call the keyword declaration API, so that a
-    change to the API changes this function and no assertion. complete=True
-    is the promise "these words and no more": inherited words not listed are
-    excluded, and inherited reserved words not listed as reserved aren't.
+    change to the API changes this function and no assertion. complete says
+    which of the member's lists promise "these words and no more". "none":
+    the member keeps every inherited word, with its inherited status unless
+    listed. "reserved": inherited reserved words not listed as reserved
+    become unreserved. "all": inherited words not listed are excluded.
     """
     dialect.declare_keyword_sets(
         reserved=list(reserved),
-        reserved_mode="replace" if complete else "add",
+        reserved_mode="add" if complete == "none" else "replace",
         unreserved=list(unreserved),
         unimplemented=list(exclude),
-        unspecified_parent_keywords="unimplemented" if complete else "unreserved",
+        unspecified_parent_keywords=(
+            "unimplemented" if complete == "all" else "unreserved"
+        ),
     )
 
 
@@ -419,7 +423,7 @@ def test_a_parent_adding_a_word_and_grammar_for_it() -> None:
     extending_after = _test_family(
         parent_keywords={"unreserved": ["ZZNEWWORD"]}, parent_hook=new_hook
     )
-    complete = {"reserved": ["ZZRESWORD"], "unreserved": ["ZZWORD"], "complete": True}
+    complete = {"reserved": ["ZZRESWORD"], "unreserved": ["ZZWORD"], "complete": "all"}
     complete_before = _test_family(child_keywords=complete)
     complete_after = _test_family(
         parent_keywords={"unreserved": ["ZZNEWWORD"]},
@@ -436,6 +440,69 @@ def test_a_parent_adding_a_word_and_grammar_for_it() -> None:
     # have looked at the word. Its grandchild isn't told again.
     assert _levels_mentioning(complete_after, "child", "ZZNEWWORD") == ["notice"]
     assert _levels_mentioning(complete_after, "grandchild", "ZZNEWWORD") == []
+
+
+def test_a_complete_child_excluding_a_word_its_parent_adds() -> None:
+    """Test that an exclude in a complete list records intent.
+
+    A child whose lists are complete already switches off a word its parent
+    adds, so excluding it there changes no grammar. It says the child meant
+    it: the grammar that stops matching is listed at info, not as a notice.
+    The exclude can be written before the parent has the word.
+    """
+    complete = {
+        "reserved": ["ZZRESWORD"],
+        "unreserved": ["ZZWORD"],
+        "exclude": ["ZZNEWWORD"],
+        "complete": "all",
+    }
+    new_hook = Sequence(
+        Ref.keyword("ZZWORD"), Ref.keyword("ZZRESWORD"), Ref.keyword("ZZNEWWORD")
+    )
+    before = _test_family(child_keywords=complete)
+    after = _test_family(
+        parent_keywords={"unreserved": ["ZZNEWWORD"]},
+        parent_hook=new_hook,
+        child_keywords=complete,
+    )
+
+    _assert_descendants_unharmed(before, after)
+    assert isinstance(_slot(after, "child", "ZZNEWWORD"), Nothing)
+    assert _levels_mentioning(before, "child", "ZZNEWWORD") == ["info"]
+    assert _levels_mentioning(after, "child", "ZZNEWWORD") == ["info"]
+    assert _levels_mentioning(after, "grandchild", "ZZNEWWORD") == []
+
+
+def test_a_parent_adding_a_reserved_word_under_a_complete_reserved_list() -> None:
+    """Test that a parent can reserve a new word above a child that doesn't.
+
+    The child's reserved list is complete, so the parent's new reserved word
+    is unreserved there. Nothing stops matching: the grammar that needs the
+    word still works, and the word can also be a name. That is what the
+    child's list says, so it's info, not a notice.
+    """
+    reserved_complete = {
+        "reserved": ["ZZRESWORD"],
+        "unreserved": ["ZZWORD"],
+        "complete": "reserved",
+    }
+    new_hook = Sequence(
+        Ref.keyword("ZZWORD"), Ref.keyword("ZZRESWORD"), Ref.keyword("ZZNEWRES")
+    )
+    before = _test_family(child_keywords=reserved_complete)
+    after = _test_family(
+        parent_keywords={"reserved": ["ZZNEWRES"]},
+        parent_hook=new_hook,
+        child_keywords=reserved_complete,
+    )
+
+    _assert_descendants_unharmed(before, after)
+    child = after.child.expand()
+    assert "ZZNEWRES" in after.parent.sets("reserved_keywords")
+    assert "ZZNEWRES" not in child.sets("reserved_keywords")
+    assert "ZZNEWRES" in child.sets("unreserved_keywords")
+    assert isinstance(_slot(after, "grandchild", "ZZNEWRES"), StringParser)
+    assert _levels_mentioning(after, "child", "ZZNEWRES") == ["info"]
 
 
 def test_a_parent_dropping_a_word_its_child_excluded() -> None:
