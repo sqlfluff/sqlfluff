@@ -125,17 +125,14 @@ vertica_dialect.patch_lexer_matchers(
 vertica_reserved = vertica_dialect.keywords_set_from_multiline_string(
     vertica_reserved_keywords
 )
-vertica_dialect.declare_keyword_sets(
+vertica_dialect.extend_keywords(
     reserved=vertica_reserved - {"ROWS"},
-    reserved_mode="add",
     unreserved=(
         vertica_dialect.keywords_set_from_multiline_string(vertica_unreserved_keywords)
         - vertica_reserved
         - set(ansi_dialect.sets("reserved_keywords"))
     )
     | {"ROWS"},
-    unimplemented=[],
-    unspecified_parent_keywords="unreserved",
 )
 
 vertica_dialect.sets("bare_functions").clear()

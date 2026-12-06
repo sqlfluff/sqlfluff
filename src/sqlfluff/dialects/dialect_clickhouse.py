@@ -73,12 +73,10 @@ The dialect for `ClickHouse <https://clickhouse.com/>`_.""",
 # so they are taken out of the unreserved list here and stay reserved.
 ansi_reserved_keywords = set(ansi_dialect.sets("reserved_keywords"))
 clickhouse_unreserved_keywords = {word.upper() for word in UNRESERVED_KEYWORDS}
-clickhouse_dialect.declare_keyword_sets(
+clickhouse_dialect.extend_keywords(
     reserved=ansi_reserved_keywords,
-    reserved_mode="replace",
     unreserved=clickhouse_unreserved_keywords - ansi_reserved_keywords,
-    unimplemented=[],
-    unspecified_parent_keywords="unreserved",
+    replace_reserved=True,
 )
 
 clickhouse_dialect.insert_lexer_matchers(

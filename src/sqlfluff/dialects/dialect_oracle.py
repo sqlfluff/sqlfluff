@@ -64,16 +64,13 @@ oracle_dialect = ansi_dialect.copy_as(
 oracle_reserved = oracle_dialect.keywords_set_from_multiline_string(
     oracle_reserved_keywords
 )
-oracle_dialect.declare_keyword_sets(
+oracle_dialect.extend_keywords(
     reserved=oracle_reserved,
-    reserved_mode="add",
     unreserved=oracle_dialect.keywords_set_from_multiline_string(
         oracle_unreserved_keywords
     )
     - oracle_reserved
     - set(ansi_dialect.sets("reserved_keywords")),
-    unimplemented=[],
-    unspecified_parent_keywords="unreserved",
 )
 
 oracle_dialect.sets("bare_functions").clear()

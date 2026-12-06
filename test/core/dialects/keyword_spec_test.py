@@ -1,11 +1,7 @@
 """Tests for KeywordSpec and how a chain of keyword declarations resolves."""
 
-import random
-from typing import Any
-
 import pytest
 
-from sqlfluff.core.dialects.base import Dialect
 from sqlfluff.core.dialects.keyword_spec import (
     CompleteLists,
     KeywordResolution,
@@ -13,7 +9,6 @@ from sqlfluff.core.dialects.keyword_spec import (
     resolve,
     resolve_step,
 )
-from test.core.dialects.declare_keyword_sets_test import _child, _random_call
 
 
 def _spec(
@@ -118,53 +113,3 @@ def test_an_exclusion_carries_down_the_chain() -> None:
 
     assert resolve(chain).excluded == {"ZZUN"}
     assert resolve([*chain, _spec(unreserved=("ZZUN",))]).excluded == set()
-
-
-def _spec_for(call: dict[str, Any]) -> KeywordSpec:
-    """The spec a declare_keyword_sets() call's arguments describe."""
-    if call["unspecified_parent_keywords"] == "unimplemented":
-        complete = CompleteLists.ALL
-    elif call["reserved_mode"] == "replace":
-        complete = CompleteLists.RESERVED
-    else:
-        complete = CompleteLists.NONE
-    return KeywordSpec(
-        reserved=frozenset(call["reserved"]),
-        unreserved=frozenset(call["unreserved"]),
-        exclude_parent_keywords=frozenset(call["unimplemented"]),
-        complete=complete,
-    )
-
-
-def _resolution_of(dialect: Dialect) -> KeywordResolution:
-    """A dialect's keyword sets, as a resolution."""
-    return KeywordResolution(
-        reserved=frozenset(dialect.sets("reserved_keywords")),
-        unreserved=frozenset(dialect.sets("unreserved_keywords")),
-        excluded=frozenset(dialect.sets("unimplemented_keywords")),
-    )
-
-
-def test_resolve_step_matches_declare_keyword_sets() -> None:
-    """Test, over random calls, that resolve_step() does what the old call did.
-
-    The bridge between the two: each trial makes a random call on a parent
-    and another on its child, and resolve_step() must reach the sets the
-    calls left behind, from the same starting sets. Seeded, so a failure
-    repeats; the message has the trial's calls.
-    """
-    rng = random.Random(8906)
-    start = _resolution_of(_child())
-    for trial in range(2000):
-        parent = _child()
-        parent_call = _random_call(rng)
-        parent.declare_keyword_sets(**parent_call)
-        child = parent.copy_as("keyword_spec_grandchild")
-        child_call = _random_call(rng)
-        child.declare_keyword_sets(**child_call)
-        context = f"trial {trial}: parent {parent_call}, child {child_call}"
-
-        resolved_parent = resolve_step(start, _spec_for(parent_call))
-        assert resolved_parent == _resolution_of(parent), context
-        resolved_child = resolve_step(resolved_parent, _spec_for(child_call))
-        assert resolved_child == _resolution_of(child), context

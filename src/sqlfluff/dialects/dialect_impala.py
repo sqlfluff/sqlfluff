@@ -29,12 +29,9 @@ impala_dialect = hive_dialect.copy_as(
     docstring="The dialect for Apache `Impala <https://impala.apache.org/>`_.",
 )
 
-impala_dialect.declare_keyword_sets(
+impala_dialect.extend_keywords(
     reserved=RESERVED_KEYWORDS,
-    reserved_mode="add",
     unreserved=UNRESERVED_KEYWORDS,
-    unimplemented=[],
-    unspecified_parent_keywords="unreserved",
 )
 
 impala_dialect.replace(

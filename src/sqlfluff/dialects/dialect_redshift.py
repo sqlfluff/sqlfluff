@@ -57,20 +57,17 @@ The dialect for `Redshift`_ on Amazon Web Services (AWS).
 )
 
 # Set Keywords
-# Reserved is Redshift's complete list, so reserved_mode is replace. A word in
+# Redshift's lists are complete, so it uses set_keywords(). A word in
 # both of redshift's lists stays reserved, as it always behaved.
 redshift_reserved = redshift_dialect.keywords_set_from_multiline_string(
     redshift_reserved_keywords
 )
-redshift_dialect.declare_keyword_sets(
+redshift_dialect.set_keywords(
     reserved=redshift_reserved,
-    reserved_mode="replace",
     unreserved=redshift_dialect.keywords_set_from_multiline_string(
         redshift_unreserved_keywords
     )
     - redshift_reserved,
-    unimplemented=[],
-    unspecified_parent_keywords="unimplemented",
 )
 
 redshift_dialect.sets("bare_functions").clear()

@@ -34,12 +34,9 @@ greenplum_dialect = postgres_dialect.copy_as(
     docstring="The dialect for `Greenplum <https://www.greenplum.org/>`_.",
 )
 
-greenplum_dialect.declare_keyword_sets(
+greenplum_dialect.extend_keywords(
     reserved=get_keywords(greenplum_keywords, "reserved"),
-    reserved_mode="add",
     unreserved=get_keywords(greenplum_keywords, "non-reserved"),
-    unimplemented=[],
-    unspecified_parent_keywords="unreserved",
 )
 
 # Greenplum adds its own `col_name_keyword`s (e.g. CUBE, ROLLUP, MEDIAN);

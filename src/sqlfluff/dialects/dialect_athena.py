@@ -53,14 +53,11 @@ on Amazon Web Services (AWS).""",
 # A word athena lists as unreserved that is reserved, in its own list or in the
 # ANSI keywords it adds to, stays reserved, as it always behaved.
 athena_reserved = set(athena_reserved_keywords)
-athena_dialect.declare_keyword_sets(
+athena_dialect.extend_keywords(
     reserved=athena_reserved,
-    reserved_mode="add",
     unreserved=set(athena_unreserved_keywords)
     - athena_reserved
     - set(ansi_dialect.sets("reserved_keywords")),
-    unimplemented=[],
-    unspecified_parent_keywords="unreserved",
 )
 
 athena_dialect.insert_lexer_matchers(

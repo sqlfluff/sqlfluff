@@ -61,12 +61,9 @@ variables, ordinary string literals, or Unicode (``N'...'``) string literals.
 .. _`T-SQL`: https://docs.microsoft.com/en-us/sql/t-sql/language-reference""",
 )
 
-tsql_dialect.declare_keyword_sets(
+tsql_dialect.set_keywords(
     reserved=RESERVED_KEYWORDS,
-    reserved_mode="replace",
     unreserved=UNRESERVED_KEYWORDS,
-    unimplemented=[],
-    unspecified_parent_keywords="unimplemented",
 )
 tsql_dialect.sets("future_reserved_keywords").clear()
 tsql_dialect.sets("datatype_methods").clear()

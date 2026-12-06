@@ -1433,20 +1433,17 @@ snowflake_dialect.replace(
 )
 
 # Add all Snowflake keywords
-# Reserved is snowflake's complete list, so reserved_mode is replace. A word in both
+# snowflake's lists are complete, so it uses set_keywords(). A word in both
 # of snowflake's lists stays reserved, as it always behaved.
 snowflake_reserved = snowflake_dialect.keywords_set_from_multiline_string(
     snowflake_reserved_keywords
 )
-snowflake_dialect.declare_keyword_sets(
+snowflake_dialect.set_keywords(
     reserved=snowflake_reserved,
-    reserved_mode="replace",
     unreserved=snowflake_dialect.keywords_set_from_multiline_string(
         snowflake_unreserved_keywords
     )
     - snowflake_reserved,
-    unimplemented=[],
-    unspecified_parent_keywords="unimplemented",
 )
 
 # Add datetime units and their aliases from

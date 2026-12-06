@@ -42,19 +42,17 @@ Identifiers: |back_quotes|.
 
 The dialect for `MariaDB <https://www.mariadb.org/>`_.""",
 )
-# Reserved is MariaDB's complete reserved list, so reserved_mode is replace:
+# Reserved is MariaDB's complete reserved list, so replace_reserved=True:
 # a reserved word mariadb inherits from mysql and doesn't list becomes
 # unreserved.
-mariadb_dialect.declare_keyword_sets(
+mariadb_dialect.extend_keywords(
     reserved=mariadb_dialect.keywords_set_from_multiline_string(
         mariadb_reserved_keywords
     ),
-    reserved_mode="replace",
     unreserved=mariadb_dialect.keywords_set_from_multiline_string(
         mariadb_unreserved_keywords
     ),
-    unimplemented=[],
-    unspecified_parent_keywords="unreserved",
+    replace_reserved=True,
 )
 
 # MariaDB has no gb18030 character set, so `_gb18030'x'` is the column

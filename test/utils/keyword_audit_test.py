@@ -5,6 +5,7 @@ import re
 import subprocess
 import sys
 import weakref
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -226,12 +227,10 @@ def test_keyword_names_taken_by_classes_are_found() -> None:
         }
         lists[status] = ["ZZCLS"]
         _inherited(listed, "ZZCLS")
-        listed.declare_keyword_sets(
+        listed.extend_keywords(
             reserved=lists["reserved"],
-            reserved_mode="add",
             unreserved=lists["unreserved"],
-            unimplemented=lists["unimplemented"],
-            unspecified_parent_keywords="unreserved",
+            exclude=lists["unimplemented"],
         )
         listed_expanded = listed.expand()
         statuses[status] = _keyword_names_taken_by_classes(listed_expanded)
@@ -555,13 +554,15 @@ def _hooked(dialect: Dialect, hook: type[BaseSegment]) -> Dialect:
 
 
 def _declare(dialect: Dialect, mode: str = "add", **lists: list[str]) -> None:
-    """Call declare_keyword_sets() with empty lists for those not given."""
-    dialect.declare_keyword_sets(
+    """Call extend_keywords() with empty lists for those not given.
+
+    mode "replace" says the reserved list is complete.
+    """
+    dialect.extend_keywords(
         reserved=lists.get("reserved", []),
-        reserved_mode=mode,
         unreserved=lists.get("unreserved", []),
-        unimplemented=lists.get("unimplemented", []),
-        unspecified_parent_keywords="unreserved",
+        exclude=lists.get("unimplemented", []),
+        replace_reserved=mode == "replace",
     )
 
 
@@ -570,8 +571,14 @@ def _inherited(dialect: Dialect, *words: str) -> Dialect:
 
     A dialect can only exclude a word an ancestor has, so a test excluding a
     word of its own invention gives it to the dialect this way first. Call it
-    before _declare(), which takes the dialect's sets as what it inherited.
+    before _declare(). Declaring starts from the resolution copy_as() handed
+    the dialect, so the words go there, as if the parent had resolved them,
+    and into the published set, as declaring would have put them.
     """
+    inherited = dialect.keyword_resolution()
+    dialect._keywords = replace(
+        inherited, unreserved=inherited.unreserved | frozenset(words)
+    )
     dialect.sets("unreserved_keywords").update(words)
     return dialect
 
@@ -1069,8 +1076,8 @@ def test_checker_says_a_symbol_or_number_is_not_a_keyword() -> None:
 def test_checker_finds_keyword_list_entries_that_are_not_words() -> None:
     """Test that punctuation in keyword lists is reported, and phrases aren't."""
     parent = load_raw_dialect("ansi").copy_as("zzlistsparent")
-    # A non-word in the parent's own set, so the message has to trace it there.
-    parent.sets("unreserved_keywords").add("ZZ,")
+    # A non-word in the parent's own list, so the message has to trace it there.
+    _declare(parent, unreserved=["ZZ,"])
     dialect = parent.copy_as("zzlists")
     _declare(
         dialect,
@@ -1330,13 +1337,7 @@ def test_status_origins_say_where_each_status_came_from() -> None:
     _declare(child, mode="replace", unreserved=["ZZOWN"])
     child.sets("unreserved_keywords").add("ZZBYHAND")
     off = _inherited(parent.copy_as("zzoriginsoff"), "ZZOWNOFF")
-    off.declare_keyword_sets(
-        reserved=[],
-        reserved_mode="replace",
-        unreserved=[],
-        unimplemented=["ZZOWNOFF"],
-        unspecified_parent_keywords="unimplemented",
-    )
+    off.set_keywords(reserved=[], unreserved=[], exclude=["ZZOWNOFF"])
 
     with _registered(parent):
         unreserved = _status_origins(
@@ -1467,13 +1468,7 @@ def test_tally_counts_what_unspecified_parent_keywords_made_unimplemented() -> N
     parent = load_raw_dialect("ansi").copy_as("zzflagparent")
     _declare(parent, unreserved=["ZZPARENTWORD"])
     flagged = parent.copy_as("zzflagged")
-    flagged.declare_keyword_sets(
-        reserved=[],
-        reserved_mode="replace",
-        unreserved=[],
-        unimplemented=[],
-        unspecified_parent_keywords="unimplemented",
-    )
+    flagged.set_keywords(reserved=[], unreserved=[])
     unflagged = parent.copy_as("zzunflagged")
     _declare(unflagged)
 

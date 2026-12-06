@@ -5,6 +5,12 @@ from collections import Counter
 from collections.abc import Collection
 from typing import Any, Optional, Union, cast
 
+from sqlfluff.core.dialects.keyword_spec import (
+    CompleteLists,
+    KeywordResolution,
+    KeywordSpec,
+    resolve_step,
+)
 from sqlfluff.core.parser import (
     BaseSegment,
     KeywordSegment,
@@ -66,15 +72,20 @@ class Dialect:
         # dialect. Printed as is in the keyword audit's report on this
         # dialect (utils/keyword_audit.py). Not inherited.
         self.keyword_reference_error_docs = keyword_reference_error_docs
-        # The words this dialect's declare_keyword_sets() call gives a present
-        # status: its reserved, unreserved and unimplemented lists. Parsing
-        # never reads it. The keyword audit (utils/keyword_audit.py) does, to
-        # tell the statuses this dialect decided from the ones it inherited,
-        # which can't be worked out afterwards: once the call has run, an
-        # inherited status and a declared one look the same. It's one frozenset
-        # of the call's own words, per dialect. None until the call; a dialect
-        # with no parent never makes one, and all its words are its own. Not
-        # inherited.
+        # This dialect's own keyword declaration, from set_keywords() or
+        # extend_keywords(): what its author decided. None until it declares;
+        # a dialect with no parent never does, and all its words are its own.
+        # Not inherited.
+        self._keyword_spec: Optional[KeywordSpec] = None
+        # What this dialect's keywords resolve to: its spec applied to what its
+        # parent's resolved to. copy_as() hands it to a child as the child's
+        # starting point. None only for a dialect with no parent: see
+        # keyword_resolution().
+        self._keywords: Optional[KeywordResolution] = None
+        # The words this dialect's declaration lists: its reserved, unreserved
+        # and exclude lists. The keyword audit reads it, to tell the statuses
+        # this dialect decided from the ones it inherited. None until it
+        # declares. Not inherited.
         self._declared_present_keywords: Optional[frozenset[str]] = None
 
     def __repr__(self) -> str:  # pragma: no cover
@@ -116,6 +127,7 @@ class Dialect:
             keyword_reference_error_docs=self.keyword_reference_error_docs,
         )
         expanded_copy.inherits_from = self.inherits_from
+        expanded_copy._keyword_spec = self._keyword_spec
         expanded_copy._declared_present_keywords = self._declared_present_keywords
         # Expand any callable elements of the dialect.
         for key in expanded_copy._library:
@@ -220,78 +232,79 @@ class Dialect:
             )
         return {word.upper() for word in words}
 
-    @staticmethod
-    def _refuse_overlapping_keyword_lists(listed: dict[str, set[str]]) -> None:
-        """Refuse a call that lists a word under two lists that exclude each other.
+    def keyword_resolution(self) -> KeywordResolution:
+        """What this dialect's keywords resolve to.
 
-        Only the call's own lists are checked. Inherited sets are resolved, not
-        refused, because a child can't fix its parent's lists.
+        A dialect with a parent has its parent's resolution from copy_as(), and
+        its own spec applied to it once it declares. A dialect with no parent
+        has nothing to resolve against: its keyword sets are its whole
+        declaration, and it excludes nothing.
         """
-        # Pairs of lists that can't share a word. A keyword is reserved or
-        # unreserved, not both; an unimplemented word is one the server
-        # doesn't have, so it is neither.
-        exclusive_lists = (
-            ("reserved", "unreserved"),
-            ("reserved", "unimplemented"),
-            ("unreserved", "unimplemented"),
+        if self._keywords is not None:
+            return self._keywords
+        return KeywordResolution(
+            reserved=frozenset(self.sets("reserved_keywords")),
+            unreserved=frozenset(self.sets("unreserved_keywords")),
+            excluded=frozenset(),
         )
-        clashes = []
-        for first, second in exclusive_lists:
-            for word in sorted(listed[first] & listed[second]):
-                clashes.append(f"{word} ({first} and {second})")
-        if clashes:
-            raise ValueError(
-                "declare_keyword_sets() was given words in two lists that exclude "
-                "each other: " + ", ".join(clashes) + ". A keyword is reserved or "
-                "unreserved, not both. Unimplemented means the server doesn't have "
-                "the word, so it can't also be a keyword. Keep each word in one of "
-                "its two lists. If the "
-                "server has a word but not a parent's syntax that uses it, keep the "
-                "word a keyword and override that syntax in the dialect."
-            )
 
-    def declare_keyword_sets(
+    def set_keywords(
         self,
         *,
         reserved: Collection[str],
-        reserved_mode: str,
         unreserved: Collection[str],
-        unimplemented: Collection[str],
-        unspecified_parent_keywords: str,
+        exclude: Collection[str] = (),
     ) -> None:
-        """Safely assign and inherit keywords by changing, not dropping, present status.
+        """Give the dialect these keywords and no more.
 
-        The dialect starts with every keyword's status from its parent. Each
-        word may be in no more than one of reserved, unreserved and
-        unimplemented, and always gets the present status it's listed under,
-        losing any contradictory inherited present status.
+        For a dialect whose lists are complete for its server: an inherited
+        word these lists don't have is excluded, so inherited grammar that
+        needs it resolves to Nothing() and stops matching. Run
+        python utils/keyword_audit.py <dialect> --level notice to see the
+        inherited grammar this switches off.
 
         Args:
             reserved: Words that are keywords everywhere and never names.
-            reserved_mode: What happens to inherited reserved words that aren't
-                explicitly given another status by the caller.
-                "add": they are kept reserved
-                "replace": they become unreserved, or unimplemented with
-                unspecified_parent_keywords="unimplemented"
             unreserved: Words that are keywords in some places and names in
                 others.
-            unimplemented: Words the dialect's server (not sqlfluff) doesn't
-                implement. In inherited grammar, they evaluate to Nothing()
-                and stop matching. You can see which ones block grammar with
+            exclude: Inherited words the dialect's server (not sqlfluff)
+                doesn't have. Unlisted words are excluded anyway; listing one
+                says the author meant it, so the audit lists the grammar it
+                switches off as info rather than as a notice.
+
+        See extend_keywords() for what both functions promise.
+        """
+        self._declare_keywords(
+            "set_keywords", reserved, unreserved, exclude, CompleteLists.ALL
+        )
+
+    def extend_keywords(
+        self,
+        *,
+        reserved: Collection[str],
+        unreserved: Collection[str],
+        exclude: Collection[str] = (),
+        replace_reserved: bool = False,
+    ) -> None:
+        """Keep the parent's keywords, and add to or change them.
+
+        The dialect starts with every keyword's status from its parent. Each
+        word may be in no more than one of reserved, unreserved and exclude,
+        and always gets what it's listed as, losing any contradictory
+        inherited status.
+
+        Args:
+            reserved: Words that are keywords everywhere and never names.
+            unreserved: Words that are keywords in some places and names in
+                others.
+            exclude: Words the dialect's server (not sqlfluff) doesn't have.
+                In inherited grammar, they evaluate to Nothing() and stop
+                matching. You can see which ones block grammar with
                 python utils/keyword_audit.py <dialect> --level notice
                 A word no ancestor has gets no status: the promise is already
                 true, and takes effect if a parent ever adds the word.
-            unspecified_parent_keywords: Decides the default for inherited
-                reserved and unreserved words this call doesn't list as
-                reserved, unreserved or unimplemented.
-                "unreserved": they stay keywords, with the status reserved_mode
-                gives them. The usual choice for a child that follows its
-                parent closely.
-                "unimplemented": they become unimplemented. The usual choice
-                when this dialect's lists are complete for its server. Needs
-                reserved_mode "replace". Run
-                python utils/keyword_audit.py <dialect> --level notice to see
-                the inherited grammar this switches off.
+            replace_reserved: The reserved list is complete for the server.
+                An inherited reserved word it doesn't list becomes unreserved.
 
         A word may not lose all present status, as inherited grammar may use it
         either now or after future parent edits. This allows effortless feature
@@ -304,121 +317,97 @@ class Dialect:
         some lint rules read. It has nothing to do with what parses now, so
         this doesn't touch it, and neither does expand().
 
-        Exclusively using this function in child dialects to assign present
-        keyword status is strongly recommended. This does not and should not
+        Exclusively using these functions in child dialects to assign present
+        keyword status is strongly recommended. They do not and should not
         address other sets, as they don't tend to cause bad refs on inheritance
         as grammar does not look for a single member and fail as they would
         with one of the above addressed keyword sets.
 
-        A dialect makes one call. A second one is refused: it would take the
-        first call's results as inherited, and the record of what this dialect
-        declared would lose the first call's words.
+        A dialect declares once. A second declaration is refused: it would take
+        the first one's results as inherited, and the record of what this
+        dialect declared would lose the first one's words.
         """
-        if self._declared_present_keywords is not None:
-            raise ValueError(
-                f"declare_keyword_sets() was already called for {self.name}. "
-                "Give a dialect all its keyword statuses in one call."
-            )
-        if reserved_mode not in ("add", "replace"):
-            raise ValueError(
-                'declare_keyword_sets() takes reserved_mode="add" or '
-                f'"replace", not {reserved_mode!r}.'
-            )
-        if unspecified_parent_keywords not in ("unreserved", "unimplemented"):
-            raise ValueError(
-                'declare_keyword_sets() takes unspecified_parent_keywords="unreserved" '
-                f'or "unimplemented", not {unspecified_parent_keywords!r}.'
-            )
-        if unspecified_parent_keywords == "unimplemented" and reserved_mode == "add":
-            raise ValueError(
-                "declare_keyword_sets() was given "
-                'unspecified_parent_keywords="unimplemented", which makes '
-                "inherited keywords these lists leave out unimplemented, and "
-                'reserved_mode="add", which keeps inherited reserved words they '
-                "don't list. Use "
-                'reserved_mode="replace", or keep the inherited words with '
-                'unspecified_parent_keywords="unreserved".'
-            )
-        listed_reserved = self._keyword_words(
-            reserved, "declare_keyword_sets", "reserved"
-        )
-        listed_unreserved = self._keyword_words(
-            unreserved, "declare_keyword_sets", "unreserved"
-        )
-        listed_unimplemented = self._keyword_words(
-            unimplemented, "declare_keyword_sets", "unimplemented"
-        )
-        self._refuse_overlapping_keyword_lists(
-            {
-                "reserved": listed_reserved,
-                "unreserved": listed_unreserved,
-                "unimplemented": listed_unimplemented,
-            }
-        )
-
-        inherited_reserved = set(self.sets("reserved_keywords"))
-        inherited_unreserved = set(self.sets("unreserved_keywords"))
-        inherited_unimplemented = set(self.sets("unimplemented_keywords"))
-
-        if reserved_mode == "replace":
-            new_reserved = listed_reserved
-            # Unlisted inherited reserved words become unreserved, unless
-            # unspecified_parent_keywords="unimplemented" makes them
-            # unimplemented below. A word the call lists anywhere gets exactly
-            # what it says instead.
-            demoted = (
-                inherited_reserved
-                - listed_reserved
-                - listed_unreserved
-                - listed_unimplemented
-            )
+        if replace_reserved:
+            complete = CompleteLists.RESERVED
         else:
-            # The call's lists win; every other inherited reserved word stays
-            # reserved.
-            new_reserved = (
-                inherited_reserved - listed_unreserved - listed_unimplemented
-            ) | listed_reserved
-            demoted = set()
-        new_unreserved = (
-            inherited_unreserved | listed_unreserved | demoted
-        ) - new_reserved
-        # An unimplemented word is one inherited grammar may need, so it
-        # resolves to Nothing() instead of crashing. Only a word some ancestor
-        # has can be needed that way. Any other unknown keyword name must stay
-        # unresolved, so the grammar that names it fails: giving an excluded
-        # word no ancestor has a Nothing() too would let a misspelt keyword in
-        # the dialect's own grammar quietly never match. Such a word is still
-        # declared, and the audit lists it.
-        inherited_words = (
-            inherited_reserved | inherited_unreserved | inherited_unimplemented
+            complete = CompleteLists.NONE
+        self._declare_keywords(
+            "extend_keywords", reserved, unreserved, exclude, complete
         )
-        # Listing a word as a keyword here switches inherited grammar that
-        # needs it back on.
-        new_unimplemented = (
-            inherited_unimplemented - listed_reserved - listed_unreserved
-        ) | (listed_unimplemented & inherited_words)
-        if unspecified_parent_keywords == "unimplemented":
-            # Inherited keywords the call doesn't list become unimplemented.
-            new_unimplemented |= (inherited_reserved | inherited_unreserved) - (
-                listed_reserved | listed_unreserved | listed_unimplemented
-            )
-        # Unimplemented wins over an inherited keyword status, as it does in
-        # expand(), so the sets never overlap.
-        new_reserved -= new_unimplemented
-        new_unreserved -= new_unimplemented
 
-        new_sets = {
-            "reserved_keywords": new_reserved,
-            "unreserved_keywords": new_unreserved,
-            "unimplemented_keywords": new_unimplemented,
+    def _declare_keywords(
+        self,
+        function: str,
+        reserved: Collection[str],
+        unreserved: Collection[str],
+        exclude: Collection[str],
+        complete: CompleteLists,
+    ) -> None:
+        """Apply one declaration: build its spec, resolve it, publish the sets."""
+        if self._keyword_spec is not None:
+            raise ValueError(
+                f"{function}() was called for {self.name}, which has already "
+                "declared its keywords. Give a dialect all its keywords in one "
+                "call."
+            )
+        spec = KeywordSpec(
+            reserved=frozenset(self._keyword_words(reserved, function, "reserved")),
+            unreserved=frozenset(
+                self._keyword_words(unreserved, function, "unreserved")
+            ),
+            exclude_parent_keywords=frozenset(
+                self._keyword_words(exclude, function, "exclude")
+            ),
+            complete=complete,
+        )
+        inherited = self.keyword_resolution()
+        self._refuse_hand_edited_keywords(inherited, function)
+        resolution = resolve_step(inherited, spec)
+        self._keyword_spec = spec
+        self._keywords = resolution
+        self._declared_present_keywords = spec.listed | spec.exclude_parent_keywords
+        # The sets other code reads by name: dialect modules while they load,
+        # segment generators in expand(), and lint rules. They are a copy of
+        # the resolution, written here and nowhere else.
+        published = {
+            "reserved_keywords": resolution.reserved,
+            "unreserved_keywords": resolution.unreserved,
+            "unimplemented_keywords": resolution.excluded,
         }
-        for label in KEYWORD_STATUS_SETS:
+        for label, words in published.items():
             keyword_set = self.sets(label)
             keyword_set.clear()
-            keyword_set.update(new_sets[label])
-        self._declared_present_keywords = frozenset(
-            listed_reserved | listed_unreserved | listed_unimplemented
-        )
+            keyword_set.update(words)
+
+    def _refuse_hand_edited_keywords(
+        self, inherited: KeywordResolution, function: str
+    ) -> None:
+        """Refuse to declare on top of keyword sets edited by hand.
+
+        Declaring starts from what the parent's keywords resolve to, not from
+        the sets, so a word added to or taken from a set by hand before
+        declaring, here or in an ancestor that never declared, would be
+        silently lost.
+        """
+        changes = []
+        for label, words in (
+            ("reserved_keywords", inherited.reserved),
+            ("unreserved_keywords", inherited.unreserved),
+        ):
+            now = self.sets(label)
+            for word in sorted(now - words):
+                changes.append(f"{word} added to {label}")
+            for word in sorted(words - now):
+                changes.append(f"{word} taken out of {label}")
+        if changes:
+            raise ValueError(
+                f"{self.name}'s keyword sets don't match what it inherited, "
+                f"so they were edited by hand before {function}(), here or in an "
+                "ancestor that never declared its keywords: "
+                + ", ".join(changes)
+                + ". Declare these words in a set_keywords() or extend_keywords() "
+                "call instead."
+            )
 
     def copy_as(
         self,
@@ -453,7 +442,7 @@ class Dialect:
 
         assert self.lexer_matchers
 
-        return self.__class__(
+        child = self.__class__(
             name=name,
             library=self._library.copy(),
             lexer_matchers=self.lexer_matchers.copy(),
@@ -466,6 +455,9 @@ class Dialect:
             docstring=docstring,
             keyword_reference_error_docs=keyword_reference_error_docs,
         )
+        # The child starts from what this dialect's keywords resolve to.
+        child._keywords = self.keyword_resolution()
+        return child
 
     def add(self, **kwargs: DialectElementType) -> None:
         """Add a segment to the dialect directly.

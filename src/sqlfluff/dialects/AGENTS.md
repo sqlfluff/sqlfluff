@@ -69,12 +69,9 @@ ansi_dialect = load_raw_dialect("ansi")
 tsql_dialect = ansi_dialect.copy_as("tsql")
 
 # Set keywords (usually from a separate keywords file)
-tsql_dialect.declare_keyword_sets(
+tsql_dialect.extend_keywords(
     reserved=["CLUSTERED", "NONCLUSTERED", "ROWGUIDCOL", "TOP"],
-    reserved_mode="add",
     unreserved=[],
-    unimplemented=[],
-    unspecified_parent_keywords="unreserved",
 )
 
 # Define new segments specific to T-SQL
@@ -324,12 +321,10 @@ from sqlfluff.dialects.dialect_tsql_keywords import (
     RESERVED_KEYWORDS, UNRESERVED_KEYWORDS
 )
 
-tsql_dialect.declare_keyword_sets(
+tsql_dialect.extend_keywords(
     reserved=RESERVED_KEYWORDS,
-    reserved_mode="replace",
     unreserved=UNRESERVED_KEYWORDS,
-    unimplemented=[],
-    unspecified_parent_keywords="unreserved",
+    replace_reserved=True,
 )
 ```
 

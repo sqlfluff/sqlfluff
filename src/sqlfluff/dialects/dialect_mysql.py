@@ -213,17 +213,16 @@ mysql_dialect.insert_lexer_matchers(
 # the inherited unreserved ansi keywords: too many are needed to parse well.
 # Reserved is the complete list (MySQL 8.4.11 and 9.7.2,
 # INFORMATION_SCHEMA.KEYWORDS: the words with RESERVED = 1 on both), so
-# reserved_mode is replace.
-mysql_dialect.declare_keyword_sets(
+# replace_reserved=True.
+mysql_dialect.extend_keywords(
     reserved=mysql_dialect.keywords_set_from_multiline_string(mysql_reserved_keywords),
-    reserved_mode="replace",
     unreserved=mysql_dialect.keywords_set_from_multiline_string(
         mysql_unreserved_keywords
     ),
-    unimplemented=mysql_dialect.keywords_set_from_multiline_string(
+    exclude=mysql_dialect.keywords_set_from_multiline_string(
         mysql_unimplemented_keywords
     ),
-    unspecified_parent_keywords="unreserved",
+    replace_reserved=True,
 )
 
 # Set the datetime units

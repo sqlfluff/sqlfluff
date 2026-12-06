@@ -383,16 +383,15 @@ postgres_dialect.patch_lexer_matchers(
     ]
 )
 
-# Reserved is PostgreSQL's complete list, so reserved_mode is replace. Its
+# Reserved is PostgreSQL's complete list, so replace_reserved=True. Its
 # "not-keyword" words, the ANSI keywords PostgreSQL doesn't have, are
-# unimplemented: just names, and grammar inherited from ANSI that needs one
+# excluded: just names, and grammar inherited from ANSI that needs one
 # doesn't match.
-postgres_dialect.declare_keyword_sets(
+postgres_dialect.extend_keywords(
     reserved=get_keywords(postgres_keywords, "reserved"),
-    reserved_mode="replace",
     unreserved=get_keywords(postgres_keywords, "non-reserved"),
-    unimplemented=get_keywords(postgres_keywords, "not-keyword"),
-    unspecified_parent_keywords="unreserved",
+    exclude=get_keywords(postgres_keywords, "not-keyword"),
+    replace_reserved=True,
 )
 
 # Track the `col_name_keyword` class (PostgreSQL's

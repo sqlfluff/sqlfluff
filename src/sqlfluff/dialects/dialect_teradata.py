@@ -54,7 +54,7 @@ teradata_dialect.patch_lexer_matchers(
     ]
 )
 
-teradata_dialect.declare_keyword_sets(
+teradata_dialect.extend_keywords(
     reserved=[
         "LOCKING",
         "UNION",
@@ -70,7 +70,6 @@ teradata_dialect.declare_keyword_sets(
         "UC",
         "UPPERCASE",
     ],
-    reserved_mode="add",
     unreserved=[
         "AUTOINCREMENT",
         "ACTIVITYCOUNT",
@@ -110,8 +109,6 @@ teradata_dialect.declare_keyword_sets(
         "SUMMARY",
         "THRESHOLD",
     ],
-    unimplemented=[],
-    unspecified_parent_keywords="unreserved",
 )
 
 teradata_dialect.sets("bare_functions").update(["DATE"])

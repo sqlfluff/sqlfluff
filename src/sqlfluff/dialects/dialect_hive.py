@@ -44,14 +44,11 @@ hive_dialect = ansi_dialect.copy_as(
 # A word hive lists as unreserved that is reserved, in its own list or in the
 # ANSI keywords it adds to, stays reserved, as it always behaved.
 hive_reserved = set(RESERVED_KEYWORDS)
-hive_dialect.declare_keyword_sets(
+hive_dialect.extend_keywords(
     reserved=hive_reserved,
-    reserved_mode="add",
     unreserved=set(UNRESERVED_KEYWORDS)
     - hive_reserved
     - set(ansi_dialect.sets("reserved_keywords")),
-    unimplemented=[],
-    unspecified_parent_keywords="unreserved",
 )
 
 hive_dialect.insert_lexer_matchers(

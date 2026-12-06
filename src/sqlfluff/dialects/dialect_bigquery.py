@@ -516,20 +516,17 @@ bigquery_dialect.replace(
 
 
 # Set Keywords
-# Reserved is bigquery's complete list, so reserved_mode is replace. A word in both
+# bigquery's lists are complete, so it uses set_keywords(). A word in both
 # of bigquery's lists stays reserved, as it always behaved.
 bigquery_reserved = bigquery_dialect.keywords_set_from_multiline_string(
     bigquery_reserved_keywords
 )
-bigquery_dialect.declare_keyword_sets(
+bigquery_dialect.set_keywords(
     reserved=bigquery_reserved,
-    reserved_mode="replace",
     unreserved=bigquery_dialect.keywords_set_from_multiline_string(
         bigquery_unreserved_keywords
     )
     - bigquery_reserved,
-    unimplemented=[],
-    unspecified_parent_keywords="unimplemented",
 )
 
 # Add additional datetime units

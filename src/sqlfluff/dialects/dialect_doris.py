@@ -42,16 +42,14 @@ doris_dialect = mysql_dialect.copy_as(
         "antlr4/org/apache/doris/nereids"
     ),
 )
-# Reserved is Doris's complete reserved list, so reserved_mode is replace:
+# Reserved is Doris's complete reserved list, so replace_reserved=True:
 # a reserved word doris inherits from mysql and doesn't list becomes unreserved.
-doris_dialect.declare_keyword_sets(
+doris_dialect.extend_keywords(
     reserved=doris_dialect.keywords_set_from_multiline_string(doris_reserved_keywords),
-    reserved_mode="replace",
     unreserved=doris_dialect.keywords_set_from_multiline_string(
         doris_unreserved_keywords
     ),
-    unimplemented=[],
-    unspecified_parent_keywords="unreserved",
+    replace_reserved=True,
 )
 
 

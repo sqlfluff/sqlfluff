@@ -52,13 +52,10 @@ exasol_dialect = ansi_dialect.copy_as(
     docstring="The dialect for `Exasol <https://www.exasol.com/>`_.",
 )
 
-# EXASOL's keywords. Reserved is the complete list, so reserved_mode is replace.
-exasol_dialect.declare_keyword_sets(
+# EXASOL's keywords. Its lists are complete, so it uses set_keywords().
+exasol_dialect.set_keywords(
     reserved=RESERVED_KEYWORDS,
-    reserved_mode="replace",
     unreserved=UNRESERVED_KEYWORDS,
-    unimplemented=[],
-    unspecified_parent_keywords="unimplemented",
 )
 exasol_dialect.sets("bare_functions").clear()
 exasol_dialect.sets("bare_functions").update(BARE_FUNCTIONS)

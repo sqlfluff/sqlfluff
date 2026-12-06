@@ -85,7 +85,7 @@ mysql_grant_all_masking_policies_unimplemented:
   sql: GRANT SELECT ON ALL MASKING POLICIES IN SCHEMA s TO r
   dialect: mysql
   expect: tree
-  pins: POLICIES is an unimplemented keyword in mysql (declare_keyword_sets), so the GRANT
+  pins: POLICIES is an excluded keyword in mysql (extend_keywords exclude=), so the GRANT
     grammar mysql inherits from ansi never matches it. Both engines give the same
     unparsable tree instead of a RuntimeError; MySQL itself rejects the statement.
 postgres_alter_foreign_table_column_keyword:

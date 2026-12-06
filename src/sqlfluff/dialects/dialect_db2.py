@@ -47,14 +47,12 @@ db2_dialect = ansi_dialect.copy_as(
 # `python utils/keyword_audit.py db2 --level notice`
 # after any change.
 ansi_reserved_keywords = set(ansi_dialect.sets("reserved_keywords"))
-db2_dialect.declare_keyword_sets(
+db2_dialect.extend_keywords(
     reserved=[],
-    reserved_mode="add",
     unreserved=set(UNRESERVED_KEYWORDS) - ansi_reserved_keywords,
     # Db2 has no NATURAL JOIN (NaturalJoinKeywordsGrammar is Nothing() below),
     # so NATURAL is just a name here.
-    unimplemented=["NATURAL"],
-    unspecified_parent_keywords="unreserved",
+    exclude=["NATURAL"],
 )
 
 

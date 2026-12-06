@@ -56,14 +56,11 @@ trino_dialect.sets("bare_functions").update(
 )
 
 # Set keywords
-trino_dialect.declare_keyword_sets(
+trino_dialect.set_keywords(
     reserved=trino_dialect.keywords_set_from_multiline_string(trino_reserved_keywords),
-    reserved_mode="replace",
     unreserved=trino_dialect.keywords_set_from_multiline_string(
         trino_unreserved_keywords
     ),
-    unimplemented=[],
-    unspecified_parent_keywords="unimplemented",
 )
 
 trino_dialect.insert_lexer_matchers(

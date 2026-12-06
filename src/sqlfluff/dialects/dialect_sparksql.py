@@ -271,12 +271,9 @@ sparksql_dialect.sets("datetime_units").update(
 # matched as keywords in `JoinTypeKeywordsGrammar`, so `LEFT`/`RIGHT [OUTER] JOIN`
 # continue to parse.
 # https://spark.apache.org/docs/latest/sql-ref-ansi-compliance.html#sql-keywords
-sparksql_dialect.declare_keyword_sets(
+sparksql_dialect.extend_keywords(
     reserved=RESERVED_KEYWORDS,
-    reserved_mode="add",
     unreserved=UNRESERVED_KEYWORDS,
-    unimplemented=[],
-    unspecified_parent_keywords="unreserved",
 )
 
 # Set Angle Bracket Pairs

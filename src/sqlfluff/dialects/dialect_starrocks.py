@@ -46,19 +46,17 @@ starrocks_dialect = mysql_dialect.copy_as(
         "antlr/com/starrocks/grammar"
     ),
 )
-# Reserved is StarRocks's complete reserved list, so reserved_mode is replace:
+# Reserved is StarRocks's complete reserved list, so replace_reserved=True:
 # a reserved word starrocks inherits from mysql and doesn't list becomes
 # unreserved.
-starrocks_dialect.declare_keyword_sets(
+starrocks_dialect.extend_keywords(
     reserved=starrocks_dialect.keywords_set_from_multiline_string(
         starrocks_reserved_keywords
     ),
-    reserved_mode="replace",
     unreserved=starrocks_dialect.keywords_set_from_multiline_string(
         starrocks_unreserved_keywords
     ),
-    unimplemented=[],
-    unspecified_parent_keywords="unreserved",
+    replace_reserved=True,
 )
 
 

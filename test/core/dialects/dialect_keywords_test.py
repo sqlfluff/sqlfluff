@@ -1,4 +1,4 @@
-"""Tests for declare_keyword_sets(), expand() and unimplemented keywords."""
+"""Tests for set_keywords(), extend_keywords(), expand() and excluded keywords."""
 
 import random
 from typing import Any
@@ -21,38 +21,45 @@ def _parent() -> Dialect:
     makes its <Word>KeywordSegment a Nothing() when an ancestor has it, and
     the audit proves the other case can't throw at runtime.
     """
-    parent = load_raw_dialect("ansi").copy_as("declare_keyword_sets_parent")
-    parent.declare_keyword_sets(
+    parent = load_raw_dialect("ansi").copy_as("dialect_keywords_parent")
+    parent.extend_keywords(
         reserved=["ZZRES1", "ZZRES2", "ZZRESOFF"],
-        reserved_mode="add",
         unreserved=["ZZUNRES1", "ZZUNRES2", "ZZGONE", "ZZOFF"],
-        unimplemented=[],
-        unspecified_parent_keywords="unreserved",
     )
     return parent
 
 
 def _child() -> Dialect:
     """A new dialect copied from _parent(), with its keyword sets."""
-    return _parent().copy_as("declare_keyword_sets_test")
+    return _parent().copy_as("dialect_keywords_test")
 
 
 def _declare(
     dialect: Dialect,
-    reserved_mode: str = "add",
+    complete: str = "none",
     reserved: tuple[str, ...] = (),
     unreserved: tuple[str, ...] = (),
-    unimplemented: tuple[str, ...] = (),
-    unspecified_parent_keywords: str = "unreserved",
+    exclude: tuple[str, ...] = (),
 ) -> None:
-    """Call declare_keyword_sets() with empty lists for those not given."""
-    dialect.declare_keyword_sets(
-        reserved=list(reserved),
-        reserved_mode=reserved_mode,
-        unreserved=list(unreserved),
-        unimplemented=list(unimplemented),
-        unspecified_parent_keywords=unspecified_parent_keywords,
-    )
+    """Declare the dialect's keywords, with empty lists for those not given.
+
+    complete says which lists are complete: "none" and "reserved" are
+    extend_keywords(), the second with replace_reserved=True, and "all" is
+    set_keywords().
+    """
+    if complete == "all":
+        dialect.set_keywords(
+            reserved=list(reserved),
+            unreserved=list(unreserved),
+            exclude=list(exclude),
+        )
+    else:
+        dialect.extend_keywords(
+            reserved=list(reserved),
+            unreserved=list(unreserved),
+            exclude=list(exclude),
+            replace_reserved=complete == "reserved",
+        )
 
 
 def _status(dialect: Dialect, word: str) -> list[str]:
@@ -60,11 +67,11 @@ def _status(dialect: Dialect, word: str) -> list[str]:
     return [label for label in KEYWORD_STATUS_SETS if word in dialect.sets(label)]
 
 
-def test_add_mode_keeps_inherited_reserved_words() -> None:
-    """Test that reserved_mode="add" adds to the parent's reserved list."""
+def test_extending_keeps_inherited_reserved_words() -> None:
+    """Test that extend_keywords() adds to the parent's reserved list."""
     parent = _parent()
-    child = parent.copy_as("declare_keyword_sets_test")
-    _declare(child, "add", reserved=("ZZNEW",))
+    child = parent.copy_as("dialect_keywords_test")
+    _declare(child, "none", reserved=("ZZNEW",))
 
     assert child.sets("reserved_keywords") == parent.sets("reserved_keywords") | {
         "ZZNEW"
@@ -72,18 +79,18 @@ def test_add_mode_keeps_inherited_reserved_words() -> None:
     assert child.sets("unreserved_keywords") == parent.sets("unreserved_keywords")
 
 
-def test_replace_mode_demotes_unlisted_inherited_reserved_words() -> None:
-    """Test that reserved_mode="replace" keeps only the list, demoting the rest."""
+def test_a_complete_reserved_list_demotes_unlisted_inherited_reserved_words() -> None:
+    """Test that replace_reserved=True keeps only the list, demoting the rest."""
     child = _child()
-    _declare(child, "replace", reserved=("ZZRES1", "ZZNEW"))
+    _declare(child, "reserved", reserved=("ZZRES1", "ZZNEW"))
 
     assert child.sets("reserved_keywords") == {"ZZRES1", "ZZNEW"}
     assert _status(child, "ZZRES2") == ["unreserved_keywords"]
 
 
 def test_what_you_list_is_what_you_get() -> None:
-    """Test that a listed word leaves the status it inherited, in either mode."""
-    for mode in ("add", "replace"):
+    """Test that a listed word leaves the status it inherited, in every mode."""
+    for mode in ("none", "reserved", "all"):
         child = _child()
         _declare(child, mode, reserved=("ZZUNRES1",), unreserved=("ZZRES1",))
 
@@ -95,8 +102,8 @@ def test_what_you_list_is_what_you_get() -> None:
     "first, second",
     [
         ("reserved", "unreserved"),
-        ("reserved", "unimplemented"),
-        ("unreserved", "unimplemented"),
+        ("reserved", "exclude"),
+        ("unreserved", "exclude"),
     ],
 )
 def test_a_call_cant_list_a_word_twice(first: str, second: str) -> None:
@@ -107,62 +114,60 @@ def test_a_call_cant_list_a_word_twice(first: str, second: str) -> None:
         _declare(child, **lists)
 
 
-@pytest.mark.parametrize("mode", ["add", "replace"])
-def test_a_word_listed_only_as_unimplemented_is_just_a_name(mode: str) -> None:
-    """Test that unimplemented alone takes away an inherited keyword status.
+@pytest.mark.parametrize("mode", ["none", "reserved"])
+def test_a_word_listed_only_as_excluded_is_just_a_name(mode: str) -> None:
+    """Test that exclude alone takes away an inherited keyword status.
 
     This is postgres's "not-keyword": a word unreserved in its parent but not
     a PostgreSQL keyword, which RF04 must not flag (#4269). ZZUNRES1 is that
     word; ZZRES1 stands in for an inherited reserved word, which
-    reserved_mode="add" would otherwise keep.
+    extend_keywords() would otherwise keep.
     """
     child = _child()
-    _declare(child, mode, unimplemented=("ZZUNRES1", "ZZRES1"))
+    _declare(child, mode, exclude=("ZZUNRES1", "ZZRES1"))
 
     assert _status(child, "ZZUNRES1") == ["unimplemented_keywords"]
     assert _status(child, "ZZRES1") == ["unimplemented_keywords"]
 
 
 def test_listing_a_keyword_switches_inherited_grammar_back_on() -> None:
-    """Test that a child listing a parent's unimplemented word implements it."""
+    """Test that a child listing a parent's excluded word implements it."""
     parent = _child()
-    _declare(parent, unimplemented=("ZZOFF", "ZZRESOFF"))
-    child = parent.copy_as("declare_keyword_sets_grandchild")
+    _declare(parent, exclude=("ZZOFF", "ZZRESOFF"))
+    child = parent.copy_as("dialect_keywords_grandchild")
     _declare(child, reserved=("ZZRESOFF",), unreserved=("ZZOFF",))
 
     assert _status(child, "ZZOFF") == ["unreserved_keywords"]
     assert _status(child, "ZZRESOFF") == ["reserved_keywords"]
 
 
-def test_an_inherited_overlap_resolves_to_unimplemented() -> None:
-    """Test that a parent's hand-built overlap gives way to unimplemented.
+def test_declaring_on_hand_edited_sets_is_refused() -> None:
+    """Test that a word put in a keyword set by hand isn't silently lost.
 
-    A parent that builds its sets without declare_keyword_sets() can leave a
-    word both reserved and unimplemented. The child's call can't refuse what
-    it didn't list, so it resolves it the way expand() would.
+    Declaring starts from what the parent's keywords resolve to, not from the
+    sets, so a word a parent that never declared added by hand would vanish.
+    The declaration refuses instead, and says where to declare it.
     """
     parent = _child()
-    parent.sets("reserved_keywords").add("ZZBOTH")
-    parent.sets("unimplemented_keywords").add("ZZBOTH")
-    child = parent.copy_as("declare_keyword_sets_grandchild")
-    _declare(child)
+    parent.sets("reserved_keywords").add("ZZBYHAND")
+    child = parent.copy_as("dialect_keywords_grandchild")
 
-    assert _status(child, "ZZBOTH") == ["unimplemented_keywords"]
+    with pytest.raises(ValueError, match="ZZBYHAND added to reserved_keywords"):
+        _declare(child)
 
 
-@pytest.mark.parametrize("mode", ["add", "replace"])
+@pytest.mark.parametrize("mode", ["none", "reserved"])
 def test_no_inherited_word_is_dropped(mode: str) -> None:
     """Test that every word the parent knows still has a status afterwards."""
     parent = _parent()
     known = set().union(*(parent.sets(label) for label in KEYWORD_STATUS_SETS))
-    child = parent.copy_as("declare_keyword_sets_test")
+    child = parent.copy_as("dialect_keywords_test")
     _declare(
         child,
         mode,
         reserved=("ZZUNRES1",),
         unreserved=("ZZRES1",),
-        unimplemented=("ZZRES2",),
-        unspecified_parent_keywords="unreserved",
+        exclude=("ZZRES2",),
     )
     after = set().union(*(child.sets(label) for label in KEYWORD_STATUS_SETS))
 
@@ -189,63 +194,35 @@ def test_keywords_set_from_multiline_string_refuses_a_repeated_word() -> None:
         Dialect.keywords_set_from_multiline_string("SELECT\nJOIN\nselect")
 
 
-def test_declare_keyword_sets_refuses_a_bad_mode_and_strings() -> None:
-    """Test the argument checks: a known mode, lists not strings, all named."""
+def test_declaring_refuses_strings_and_needs_both_lists() -> None:
+    """Test the argument checks: lists not strings, reserved and unreserved named."""
     child = _child()
-    with pytest.raises(ValueError, match='reserved_mode="add" or "replace"'):
-        _declare(child, "merge")
     with pytest.raises(TypeError, match="list of words, not a string"):
-        child.declare_keyword_sets(
-            reserved="SELECT",
-            reserved_mode="add",
-            unreserved=[],
-            unimplemented=[],
-            unspecified_parent_keywords="unreserved",
-        )
-    with pytest.raises(
-        ValueError,
-        match='unspecified_parent_keywords="unreserved" or "unimplemented", not .drop.',
-    ):
-        _declare(child, unspecified_parent_keywords="drop")
+        child.extend_keywords(reserved="SELECT", unreserved=[])
     with pytest.raises(TypeError):
-        child.declare_keyword_sets(reserved=[], reserved_mode="add")  # type: ignore[call-arg]
+        child.set_keywords(reserved=[])  # type: ignore[call-arg]
 
 
-def test_unspecified_parent_keywords_unimplemented_needs_replace_mode() -> None:
-    """Test that unimplemented unlisted words with kept reserved ones are refused.
+def test_set_keywords_takes_the_lists_as_complete() -> None:
+    """Test that inherited keywords set_keywords() doesn't list are excluded.
 
-    unspecified_parent_keywords="unimplemented" makes unlisted inherited
-    keywords unimplemented; reserved_mode="add" keeps the reserved ones. Both
-    can't hold.
-    """
-    child = _child()
-    with pytest.raises(ValueError, match='Use reserved_mode="replace"'):
-        _declare(child, "add", unspecified_parent_keywords="unimplemented")
-
-
-def test_unspecified_parent_keywords_unimplemented_takes_the_lists_as_complete() -> (
-    None
-):
-    """Test that inherited keywords the call doesn't list become unimplemented.
-
-    The parent's ZZRES and ZZUN aren't listed, so they become unimplemented.
-    Listed words get what they're listed as, and the parent's unimplemented
-    ZZOFF stays so.
+    The parent's ZZRES and ZZUN aren't listed, so they're excluded. Listed
+    words get what they're listed as, and the parent's excluded ZZOFF stays
+    so.
     """
     parent = _child()
     _declare(
         parent,
         reserved=("ZZRES", "ZZRESKEEP"),
         unreserved=("ZZUN", "ZZUNKEEP"),
-        unimplemented=("ZZOFF",),
+        exclude=("ZZOFF",),
     )
-    child = parent.copy_as("declare_keyword_sets_grandchild")
+    child = parent.copy_as("dialect_keywords_grandchild")
     _declare(
         child,
-        "replace",
+        "all",
         reserved=("ZZRESKEEP",),
         unreserved=("ZZUNKEEP",),
-        unspecified_parent_keywords="unimplemented",
     )
 
     assert _status(child, "ZZRES") == ["unimplemented_keywords"]
@@ -259,7 +236,7 @@ def test_unspecified_parent_keywords_unimplemented_takes_the_lists_as_complete()
 def test_error_docs_survive_expand_but_not_inheritance() -> None:
     """Test that keyword_reference_error_docs belongs to one dialect."""
     child = load_raw_dialect("ansi").copy_as(
-        "declare_keyword_sets_test", keyword_reference_error_docs="See zz."
+        "dialect_keywords_test", keyword_reference_error_docs="See zz."
     )
 
     assert child.expand().keyword_reference_error_docs == "See zz."
@@ -267,7 +244,7 @@ def test_error_docs_survive_expand_but_not_inheritance() -> None:
 
 
 def test_declared_present_keywords_are_the_calls_present_lists() -> None:
-    """Test that the call records the words it gives a present status.
+    """Test that a declaration records the words it lists.
 
     Inherited words the call doesn't list aren't recorded.
     """
@@ -276,7 +253,7 @@ def test_declared_present_keywords_are_the_calls_present_lists() -> None:
         child,
         reserved=("ZZNEWRES",),
         unreserved=("ZZNEWUNRES",),
-        unimplemented=("ZZOFF",),
+        exclude=("ZZOFF",),
     )
 
     assert child._declared_present_keywords == {"ZZNEWRES", "ZZNEWUNRES", "ZZOFF"}
@@ -297,20 +274,20 @@ def test_declared_present_keywords_survive_expand_but_not_inheritance() -> None:
 
 
 def test_a_dialect_without_a_call_has_no_declared_keywords() -> None:
-    """Test that a dialect with no parent, which never calls, records nothing."""
+    """Test that a dialect with no parent, which never declares, records nothing."""
     assert load_raw_dialect("ansi")._declared_present_keywords is None
 
 
 def test_a_dialect_declares_its_keywords_once() -> None:
-    """Test that a second call is refused.
+    """Test that a second declaration is refused.
 
-    It would take the first call's results as inherited, and the record would
-    lose the first call's words.
+    It would take the first one's results as inherited, and the record would
+    lose the first one's words.
     """
     child = _child()
     _declare(child, unreserved=("ZZNEW",))
 
-    with pytest.raises(ValueError, match="already called"):
+    with pytest.raises(ValueError, match="already declared its keywords"):
         _declare(child, unreserved=("ZZOTHER",))
 
 
@@ -338,7 +315,7 @@ def test_excluding_a_word_no_ancestor_has_gives_it_no_status() -> None:
     matching.
     """
     child = _child()
-    _declare(child, unimplemented=("ZZNEVER",))
+    _declare(child, exclude=("ZZNEVER",))
     expanded = child.expand()
 
     assert _status(child, "ZZNEVER") == []
@@ -353,7 +330,7 @@ def test_unimplemented_keyword_resolves_to_nothing() -> None:
     grammar is still caught.
     """
     child = _child()
-    _declare(child, unimplemented=("ZZGONE",))
+    _declare(child, exclude=("ZZGONE",))
     expanded = child.expand()
 
     assert isinstance(expanded.ref("ZzgoneKeywordSegment"), Nothing)
@@ -369,9 +346,8 @@ def test_unimplemented_wins_over_every_other_status() -> None:
 
     expand() builds keyword parsers for reserved and unreserved words, so
     without the unimplemented check first the grammar that needs the word
-    would silently stay on. declare_keyword_sets() never leaves
-    such an overlap, so this builds the sets by hand, as a dialect that doesn't
-    use it might.
+    would silently stay on. Declaring never leaves such an overlap, so this
+    builds the sets by hand, as a dialect that doesn't declare might.
     """
     child = _child()
     for label, word in (
@@ -404,30 +380,21 @@ _PRESENT_SETS = ("reserved_keywords", "unreserved_keywords", "unimplemented_keyw
 
 
 def _random_call(rng: random.Random) -> dict[str, Any]:
-    """Arguments for one valid declare_keyword_sets() call, chosen at random.
+    """Arguments for one valid _declare() call, chosen at random.
 
-    Each word gets at most one present status, so the call is one the
-    function must accept.
+    Each word is in at most one list, so the call is one that must be
+    accepted.
     """
     lists: dict[str, list[str]] = {
         "reserved": [],
         "unreserved": [],
-        "unimplemented": [],
+        "exclude": [],
     }
     for word in _VOCABULARY:
-        present = rng.choice(["reserved", "unreserved", "unimplemented", None])
-        if present:
-            lists[present].append(word)
-    reserved_mode = rng.choice(["add", "replace"])
-    # "unimplemented" needs complete lists, so it only goes with "replace".
-    unspecified = ["unreserved"]
-    if reserved_mode == "replace":
-        unspecified.append("unimplemented")
-    return {
-        **lists,
-        "reserved_mode": reserved_mode,
-        "unspecified_parent_keywords": rng.choice(unspecified),
-    }
+        listed = rng.choice(["reserved", "unreserved", "exclude", None])
+        if listed:
+            lists[listed].append(word)
+    return {**lists, "complete": rng.choice(["none", "reserved", "all"])}
 
 
 def _present_words(dialect: Dialect) -> set[str]:
@@ -438,8 +405,8 @@ def _present_words(dialect: Dialect) -> set[str]:
 def test_a_parent_change_never_takes_a_word_from_a_child() -> None:
     """Test, over random parents and children, the promise the function makes.
 
-    However a parent sets its keywords, a child calling declare_keyword_sets()
-    keeps every word the parent has with some present status, and its sets
+    However a parent sets its keywords, a child declaring its own keeps
+    every word the parent has with some present status, and its sets
     stay valid: one present status per word.
     Seeded, so a failure repeats; the message has the trial's calls.
     """
@@ -447,10 +414,10 @@ def test_a_parent_change_never_takes_a_word_from_a_child() -> None:
     for trial in range(2000):
         parent = _child()
         parent_call = _random_call(rng)
-        parent.declare_keyword_sets(**parent_call)
-        child = parent.copy_as("declare_keyword_sets_grandchild")
+        _declare(parent, **parent_call)
+        child = parent.copy_as("dialect_keywords_grandchild")
         child_call = _random_call(rng)
-        child.declare_keyword_sets(**child_call)
+        _declare(child, **child_call)
         context = f"trial {trial}: parent {parent_call}, child {child_call}"
 
         assert _present_words(parent) <= _present_words(child), context

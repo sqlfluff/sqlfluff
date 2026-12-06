@@ -51,7 +51,7 @@ The dialect for `DuckDB <https://duckdb.org/>`_.
 """,
 )
 
-duckdb_dialect.declare_keyword_sets(
+duckdb_dialect.extend_keywords(
     reserved=[
         "DESCRIBE",
         "LAMBDA",
@@ -63,7 +63,6 @@ duckdb_dialect.declare_keyword_sets(
         "SUMMARIZE",
         "UNPIVOT",
     ],
-    reserved_mode="add",
     unreserved=[
         "ANTI",
         "APPEND",
@@ -125,8 +124,6 @@ duckdb_dialect.declare_keyword_sets(
         "WRITE_PARTITION_COLUMNS",
         "WRITE_TIMESTAMP_AS_INT96",
     ],
-    unimplemented=[],
-    unspecified_parent_keywords="unreserved",
 )
 
 # Add plural datetime units for interval expressions

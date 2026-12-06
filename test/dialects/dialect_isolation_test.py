@@ -270,15 +270,19 @@ def _declare_keywords(
     listed. "reserved": inherited reserved words not listed as reserved
     become unreserved. "all": inherited words not listed are excluded.
     """
-    dialect.declare_keyword_sets(
-        reserved=list(reserved),
-        reserved_mode="add" if complete == "none" else "replace",
-        unreserved=list(unreserved),
-        unimplemented=list(exclude),
-        unspecified_parent_keywords=(
-            "unimplemented" if complete == "all" else "unreserved"
-        ),
-    )
+    if complete == "all":
+        dialect.set_keywords(
+            reserved=list(reserved),
+            unreserved=list(unreserved),
+            exclude=list(exclude),
+        )
+    else:
+        dialect.extend_keywords(
+            reserved=list(reserved),
+            unreserved=list(unreserved),
+            exclude=list(exclude),
+            replace_reserved=complete == "reserved",
+        )
 
 
 def _test_family(

@@ -283,16 +283,14 @@ A dialect inherits every keyword's status from its parent and sets its own with
 one call in its dialect file:
 
 ```python
-mariadb_dialect.declare_keyword_sets(
+mariadb_dialect.extend_keywords(
     reserved=mariadb_dialect.keywords_set_from_multiline_string(
         mariadb_reserved_keywords
     ),
-    reserved_mode="replace",
     unreserved=mariadb_dialect.keywords_set_from_multiline_string(
         mariadb_unreserved_keywords
     ),
-    unimplemented=[],
-    unspecified_parent_keywords="unreserved",
+    replace_reserved=True,
 )
 ```
 

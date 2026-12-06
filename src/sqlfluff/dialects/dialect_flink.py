@@ -63,14 +63,11 @@ FlinkSQL supports advanced features like:
 # A word flink lists as unreserved that is reserved, in its own list or in the
 # ANSI keywords it adds to, stays reserved, as it always behaved.
 flink_reserved = set(RESERVED_KEYWORDS)
-flink_dialect.declare_keyword_sets(
+flink_dialect.extend_keywords(
     reserved=flink_reserved,
-    reserved_mode="add",
     unreserved=set(UNRESERVED_KEYWORDS)
     - flink_reserved
     - set(ansi_dialect.sets("reserved_keywords")),
-    unimplemented=[],
-    unspecified_parent_keywords="unreserved",
 )
 
 # Add FlinkSQL-specific lexer patterns
