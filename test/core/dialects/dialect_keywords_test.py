@@ -6,7 +6,7 @@ from typing import Any
 import pytest
 
 from sqlfluff.core.dialects import dialect_selector, load_raw_dialect
-from sqlfluff.core.dialects.base import KEYWORD_STATUS_SETS, Dialect
+from sqlfluff.core.dialects.base import Dialect
 from sqlfluff.core.parser import KeywordSegment, StringParser
 from sqlfluff.core.parser.grammar.base import Nothing
 
@@ -62,9 +62,23 @@ def _declare(
         )
 
 
+# The keyword statuses, by the labels the tests use for them.
+_STATUSES = ("reserved_keywords", "unreserved_keywords", "unimplemented_keywords")
+
+
+def _words_with(dialect: Dialect, label: str) -> set[str]:
+    """The dialect's words with one status.
+
+    Excluded words aren't a set of the dialect's; they're in its resolution.
+    """
+    if label == "unimplemented_keywords":
+        return set(dialect.keyword_resolution().excluded)
+    return dialect.sets(label)
+
+
 def _status(dialect: Dialect, word: str) -> list[str]:
     """The keyword sets holding word, in a fixed order."""
-    return [label for label in KEYWORD_STATUS_SETS if word in dialect.sets(label)]
+    return [label for label in _STATUSES if word in _words_with(dialect, label)]
 
 
 def test_extending_keeps_inherited_reserved_words() -> None:
@@ -160,7 +174,7 @@ def test_declaring_on_hand_edited_sets_is_refused() -> None:
 def test_no_inherited_word_is_dropped(mode: str) -> None:
     """Test that every word the parent knows still has a status afterwards."""
     parent = _parent()
-    known = set().union(*(parent.sets(label) for label in KEYWORD_STATUS_SETS))
+    known = set().union(*(_words_with(parent, label) for label in _STATUSES))
     child = parent.copy_as("dialect_keywords_test")
     _declare(
         child,
@@ -169,7 +183,7 @@ def test_no_inherited_word_is_dropped(mode: str) -> None:
         unreserved=("ZZRES1",),
         exclude=("ZZRES2",),
     )
-    after = set().union(*(child.sets(label) for label in KEYWORD_STATUS_SETS))
+    after = set().union(*(_words_with(child, label) for label in _STATUSES))
 
     assert known <= after
 
@@ -243,11 +257,8 @@ def test_error_docs_survive_expand_but_not_inheritance() -> None:
     assert child.copy_as("zz_grandchild").keyword_reference_error_docs is None
 
 
-def test_declared_present_keywords_are_the_calls_present_lists() -> None:
-    """Test that a declaration records the words it lists.
-
-    Inherited words the call doesn't list aren't recorded.
-    """
+def test_a_declaration_records_its_own_lists() -> None:
+    """Test that a dialect's spec holds what it declared and nothing inherited."""
     child = _child()
     _declare(
         child,
@@ -256,26 +267,30 @@ def test_declared_present_keywords_are_the_calls_present_lists() -> None:
         exclude=("ZZOFF",),
     )
 
-    assert child._declared_present_keywords == {"ZZNEWRES", "ZZNEWUNRES", "ZZOFF"}
+    spec = child._keyword_spec
+    assert spec is not None
+    assert spec.reserved == {"ZZNEWRES"}
+    assert spec.unreserved == {"ZZNEWUNRES"}
+    assert spec.exclude_parent_keywords == {"ZZOFF"}
 
 
-def test_declared_present_keywords_survive_expand_but_not_inheritance() -> None:
-    """Test that the record belongs to one dialect.
+def test_a_spec_survives_expand_but_not_inheritance() -> None:
+    """Test that a spec belongs to one dialect.
 
-    A child's call records the child's words; copying the parent's record
-    would make the child look as if it had declared them.
+    A child's spec records the child's decisions; copying the parent's would
+    make the child look as if it had declared them.
     """
     child = _child()
     _declare(child, unreserved=("ZZNEW",))
     grandchild = child.copy_as("zz_grandchild")
 
-    assert child.expand()._declared_present_keywords == {"ZZNEW"}
-    assert grandchild._declared_present_keywords is None
+    assert child.expand()._keyword_spec == child._keyword_spec
+    assert grandchild._keyword_spec is None
 
 
 def test_a_dialect_without_a_call_has_no_declared_keywords() -> None:
     """Test that a dialect with no parent, which never declares, records nothing."""
-    assert load_raw_dialect("ansi")._declared_present_keywords is None
+    assert load_raw_dialect("ansi")._keyword_spec is None
 
 
 def test_a_dialect_declares_its_keywords_once() -> None:
@@ -347,18 +362,15 @@ def test_unimplemented_wins_over_every_other_status() -> None:
     expand() builds keyword parsers for reserved and unreserved words, so
     without the unimplemented check first the grammar that needs the word
     would silently stay on. Declaring never leaves such an overlap, so this
-    builds the sets by hand, as a dialect that doesn't declare might.
+    puts excluded words back in the published sets by hand.
     """
     child = _child()
-    for label, word in (
-        ("reserved_keywords", "ZZRES"),
-        ("unreserved_keywords", "ZZUNRES"),
-    ):
-        child.sets(label).add(word)
-        child.sets("unimplemented_keywords").add(word)
+    _declare(child, exclude=("ZZRES1", "ZZUNRES1"))
+    child.sets("reserved_keywords").add("ZZRES1")
+    child.sets("unreserved_keywords").add("ZZUNRES1")
     expanded = child.expand()
 
-    for word in ("Zzres", "Zzunres"):
+    for word in ("Zzres1", "Zzunres1"):
         assert isinstance(expanded.ref(f"{word}KeywordSegment"), Nothing), word
 
 
@@ -376,7 +388,6 @@ _VOCABULARY = (
     "ZZUNRES1",
     "ZZUNRES2",
 )
-_PRESENT_SETS = ("reserved_keywords", "unreserved_keywords", "unimplemented_keywords")
 
 
 def _random_call(rng: random.Random) -> dict[str, Any]:
@@ -399,7 +410,7 @@ def _random_call(rng: random.Random) -> dict[str, Any]:
 
 def _present_words(dialect: Dialect) -> set[str]:
     """Every word with a present status in the dialect."""
-    return set().union(*(dialect.sets(label) for label in _PRESENT_SETS))
+    return set().union(*(_words_with(dialect, label) for label in _STATUSES))
 
 
 def test_a_parent_change_never_takes_a_word_from_a_child() -> None:
@@ -426,7 +437,7 @@ def test_a_parent_change_never_takes_a_word_from_a_child() -> None:
             ("reserved_keywords", "unimplemented_keywords"),
             ("unreserved_keywords", "unimplemented_keywords"),
         ):
-            assert not child.sets(first) & child.sets(second), context
+            assert not _words_with(child, first) & _words_with(child, second), context
 
 
 def test_a_word_that_is_only_future_reserved_does_not_resolve() -> None:

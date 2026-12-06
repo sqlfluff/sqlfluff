@@ -23,14 +23,6 @@ from sqlfluff.core.parser.lexer import LexerType
 from sqlfluff.core.parser.matchable import Matchable
 from sqlfluff.core.parser.types import BracketPairTuple, DialectElementType
 
-# The sets that hold a dialect's keyword statuses. declare_keyword_sets()
-# explains them, and utils/keyword_audit.py checks them.
-KEYWORD_STATUS_SETS = (
-    "reserved_keywords",
-    "unreserved_keywords",
-    "unimplemented_keywords",
-)
-
 
 class Dialect:
     """Serves as the basis for runtime resolution of Grammar.
@@ -82,11 +74,6 @@ class Dialect:
         # starting point. None only for a dialect with no parent: see
         # keyword_resolution().
         self._keywords: Optional[KeywordResolution] = None
-        # The words this dialect's declaration lists: its reserved, unreserved
-        # and exclude lists. The keyword audit reads it, to tell the statuses
-        # this dialect decided from the ones it inherited. None until it
-        # declares. Not inherited.
-        self._declared_present_keywords: Optional[frozenset[str]] = None
 
     def __repr__(self) -> str:  # pragma: no cover
         return f"<Dialect: {self.name}>"
@@ -128,7 +115,6 @@ class Dialect:
         )
         expanded_copy.inherits_from = self.inherits_from
         expanded_copy._keyword_spec = self._keyword_spec
-        expanded_copy._declared_present_keywords = self._declared_present_keywords
         # Expand any callable elements of the dialect.
         for key in expanded_copy._library:
             seg_gen = expanded_copy._library[key]
@@ -138,22 +124,22 @@ class Dialect:
                 # Use the .replace() method for its error handling.
                 expanded_copy.replace(**{key: seg_gen.expand(expanded_copy)})
         # Expand any keyword sets. A word with a present status that makes it
-        # a keyword gets a parser. Unimplemented words resolve to Nothing()
-        # below. A word that is only future reserved isn't a keyword now, so it
-        # gets nothing: grammar that uses it fails to resolve.
-        unimplemented = expanded_copy.sets("unimplemented_keywords")
+        # a keyword gets a parser. Excluded words resolve to Nothing() below.
+        # A word that is only future reserved isn't a keyword now, so it gets
+        # nothing: grammar that uses it fails to resolve.
+        excluded = expanded_copy.keyword_resolution().excluded
         for keyword_set in ("reserved_keywords", "unreserved_keywords"):
             for kw in expanded_copy.sets(keyword_set):
-                # Sets built by hand can overlap; unimplemented decides the
-                # grammar.
-                if kw in unimplemented:
+                # A set edited by hand after declaring can overlap the
+                # exclusions; excluded decides the grammar.
+                if kw in excluded:
                     continue
                 n = kw.capitalize() + "KeywordSegment"
                 if n not in expanded_copy._library:
                     expanded_copy._library[n] = StringParser(kw.lower(), KeywordSegment)
-        # An unimplemented keyword resolves, so that inherited grammar which
-        # uses it doesn't crash, but to something that never matches.
-        for kw in unimplemented:
+        # An excluded keyword resolves, so that inherited grammar which uses
+        # it doesn't crash, but to something that never matches.
+        for kw in excluded:
             n = kw.capitalize() + "KeywordSegment"
             if n not in expanded_copy._library:
                 expanded_copy._library[n] = Nothing()
@@ -365,14 +351,12 @@ class Dialect:
         resolution = resolve_step(inherited, spec)
         self._keyword_spec = spec
         self._keywords = resolution
-        self._declared_present_keywords = spec.listed | spec.exclude_parent_keywords
         # The sets other code reads by name: dialect modules while they load,
         # segment generators in expand(), and lint rules. They are a copy of
         # the resolution, written here and nowhere else.
         published = {
             "reserved_keywords": resolution.reserved,
             "unreserved_keywords": resolution.unreserved,
-            "unimplemented_keywords": resolution.excluded,
         }
         for label, words in published.items():
             keyword_set = self.sets(label)

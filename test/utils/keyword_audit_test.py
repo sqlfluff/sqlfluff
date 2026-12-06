@@ -15,7 +15,6 @@ from sqlfluff.core.dialects import (
     load_raw_dialect,
 )
 from sqlfluff.core.dialects.base import (
-    KEYWORD_STATUS_SETS,
     Dialect,
 )
 from sqlfluff.core.parser import (
@@ -32,6 +31,7 @@ from sqlfluff.core.parser.grammar.base import Nothing, Ref
 from sqlfluff.core.parser.grammar.sequence import Sequence
 from utils.keyword_audit import (
     ALL_DIALECTS,
+    KEYWORD_STATUS_SETS,
     UNRELATED_WORD,
     Owner,
     _audit_findings,
@@ -39,11 +39,13 @@ from utils.keyword_audit import (
     _audit_report_of,
     _coloured,
     _copied_from,
+    _declared_words,
     _defining_module,
     _keyword_names_taken_by_classes,
     _keyword_names_taken_by_classes_message,
     _keyword_parsers_accepting_unimplemented,
     _keyword_parsers_accepting_unimplemented_message,
+    _keyword_set,
     _keywords_used,
     _keywords_without_a_parser,
     _keywords_without_a_parser_message,
@@ -87,7 +89,7 @@ def _known_keywords(dialect: Dialect) -> set[str]:
     """Every word the dialect gives any status."""
     known: set[str] = set()
     for label in KEYWORD_STATUS_SETS:
-        known.update(dialect.sets(label))
+        known.update(_keyword_set(dialect, label))
     return known
 
 
@@ -630,7 +632,7 @@ def test_undeclared_keywords_are_present_and_not_declared(dialect_name: str) -> 
     """Test the undeclared set on every real dialect against its definition."""
     dialect = _report_dialect(dialect_name)
     undeclared = _undeclared_present_keywords(dialect)
-    declared = dialect._declared_present_keywords or frozenset()
+    declared = _declared_words(dialect) or frozenset()
 
     assert undeclared <= _present_keywords(dialect)
     assert not undeclared & declared
@@ -730,12 +732,13 @@ def test_checker_suggests_a_close_segment_name() -> None:
 
 def test_checker_finds_and_explains_an_overlap() -> None:
     """Test that a word given a second status after declaring is found."""
-    dialect = load_raw_dialect("ansi").copy_as("zzoverlap")
-    _declare(dialect, reserved=["ZZSELECT"])
+    dialect = _inherited(
+        load_raw_dialect("ansi").copy_as("zzoverlap"), "ZZBOTH", "ZZRES"
+    )
+    _declare(dialect, reserved=["ZZSELECT"], unimplemented=["ZZBOTH", "ZZRES"])
     dialect.sets("unreserved_keywords").add("ZZSELECT")
     # Unimplemented is a present status too, so it can't join another.
     dialect.sets("unreserved_keywords").add("ZZBOTH")
-    dialect.sets("unimplemented_keywords").update(["ZZBOTH", "ZZRES"])
     dialect.sets("reserved_keywords").add("ZZRES")
 
     overlaps = _overlaps(dialect)
@@ -860,7 +863,7 @@ def test_checker_finds_an_unimplemented_word_in_own_grammar() -> None:
     assert "Inherited grammar that stops matching" not in titles
 
     inherited = _faulty_dialect("zzinherits")
-    assert "OPTIMIZER_COSTS" in inherited.sets("unimplemented_keywords")
+    assert "OPTIMIZER_COSTS" in inherited.keyword_resolution().excluded
     assert not _unimplemented_in_own_grammar(inherited)
 
 
@@ -1181,7 +1184,11 @@ def test_audit_report_covers_segments_and_overlaps() -> None:
     broken = _faulty_dialect("zzbroken")
     broken.sets("unreserved_keywords").add("ZZSELECT")
     # _FaultySegment isn't zzbroken's own grammar, so this is inherited use.
-    broken.sets("unimplemented_keywords").add("ZZTERMINATOR")
+    # Something other than a declaration makes ZZTERMINATOR unimplemented.
+    resolution = broken.keyword_resolution()
+    broken._keywords = replace(
+        resolution, excluded=resolution.excluded | {"ZZTERMINATOR"}
+    )
     broken.sets("unreserved_keywords").add("ZZ,")
     report = _audit_report_of({"zzbroken": broken}, level="notice").text
 

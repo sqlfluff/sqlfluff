@@ -177,10 +177,7 @@ from sqlfluff.core.dialects import (
     dialect_selector,
     load_raw_dialect,
 )
-from sqlfluff.core.dialects.base import (
-    KEYWORD_STATUS_SETS,
-    Dialect,
-)
+from sqlfluff.core.dialects.base import Dialect
 from sqlfluff.core.parser import (
     BaseSegment,
     KeywordSegment,
@@ -427,26 +424,56 @@ def _lineage(dialect: Dialect) -> tuple[Dialect, list[Dialect]]:
     return start, cached.ancestors
 
 
+# The keyword statuses the report talks about, by the labels it uses for them.
+KEYWORD_STATUS_SETS = (
+    "reserved_keywords",
+    "unreserved_keywords",
+    "unimplemented_keywords",
+)
+
+
+def _keyword_set(dialect: Dialect, label: str) -> set[str]:
+    """The dialect's words with one keyword status.
+
+    Reserved and unreserved are the sets the dialect publishes for other code
+    to read. Unimplemented words aren't a set of the dialect's: they're the
+    excluded words in what its keyword declarations resolve to.
+    """
+    if label == "unimplemented_keywords":
+        return set(dialect.keyword_resolution().excluded)
+    return dialect.sets(label)
+
+
+def _declared_words(dialect: Dialect) -> Optional[frozenset[str]]:
+    """The words the dialect's own declaration lists, or None if it never declared.
+
+    Its reserved, unreserved and exclude lists. A dialect with no parent never
+    declares, and all its words are its own.
+    """
+    spec = dialect._keyword_spec
+    if spec is None:
+        return None
+    return spec.listed | spec.exclude_parent_keywords
+
+
 def _present_keywords(dialect: Dialect) -> set[str]:
     """Every word with a present status: reserved, unreserved or unimplemented."""
     words: set[str] = set()
-    for label in ("reserved_keywords", "unreserved_keywords", "unimplemented_keywords"):
-        words |= dialect.sets(label)
+    for label in KEYWORD_STATUS_SETS:
+        words |= _keyword_set(dialect, label)
     return words
 
 
 def _undeclared_present_keywords(dialect: Dialect) -> set[str]:
     """The dialect's present-status words its own declare_keyword_sets() didn't list.
 
-    These are the statuses it inherited without deciding them. The audit reads
-    _declared_present_keywords only here, in _excluded_without_an_ancestor(),
-    _status_origins() and _audit_findings(). A dialect with no parent
-    inherits nothing, so it has none; one with a parent that never made the
-    call declared nothing, so all of its words are undeclared.
+    These are the statuses it inherited without deciding them. A dialect with
+    no parent inherits nothing, so it has none; one with a parent that never
+    declared declared nothing, so all of its words are undeclared.
     """
     if dialect.inherits_from is None:
         return set()
-    declared = dialect._declared_present_keywords or frozenset()
+    declared = _declared_words(dialect) or frozenset()
     return _present_keywords(dialect) - declared
 
 
@@ -681,7 +708,7 @@ def _unimplemented_in_own_grammar(dialect: Dialect) -> dict[str, set[Owner]]:
     own_module = f"dialect_{dialect.name}"
     unimplemented = {
         word.capitalize() + "KeywordSegment": word
-        for word in dialect.sets("unimplemented_keywords")
+        for word in _keyword_set(dialect, "unimplemented_keywords")
     }
     found: dict[str, set[Owner]] = {}
     for owner, ref in _reference_walk(dialect):
@@ -737,7 +764,7 @@ def _dialect_knows(dialect_name: str, word: str) -> bool:
         except KeyError:
             return False
     return any(
-        word in dialect.sets(label)
+        word in _keyword_set(dialect, label)
         for label in ("reserved_keywords", "unreserved_keywords")
     )
 
@@ -1007,7 +1034,7 @@ def _keyword_meant(dialect: Dialect, missing: str) -> str:
         return f" No segment or grammar in {dialect.name} has a similar name."
     name = dialect.name
     known = any(
-        missing in dialect.sets(label)
+        missing in _keyword_set(dialect, label)
         for label in ("reserved_keywords", "unreserved_keywords")
     )
     if known:
@@ -1036,7 +1063,7 @@ def _overlaps(dialect: Dialect) -> dict[str, list[str]]:
     ]
     overlaps: dict[str, list[str]] = {}
     for first, second in pairs:
-        for word in dialect.sets(first) & dialect.sets(second):
+        for word in _keyword_set(dialect, first) & _keyword_set(dialect, second):
             overlaps.setdefault(word, [])
             for label in (first, second):
                 if label not in overlaps[word]:
@@ -1088,7 +1115,7 @@ def _status_of(dialect: Dialect, word: str) -> str:
     statuses = [
         label.removesuffix("_keywords").replace("_", " ")
         for label in KEYWORD_STATUS_SETS
-        if word in dialect.sets(label)
+        if word in _keyword_set(dialect, label)
     ]
     if not statuses:
         return "no status"
@@ -1099,7 +1126,7 @@ def _non_word_keywords(dialect: Dialect) -> dict[str, list[str]]:
     """Entries in the dialect's keyword sets that aren't words or phrases."""
     found: dict[str, list[str]] = {}
     for label in KEYWORD_STATUS_SETS:
-        for entry in dialect.sets(label):
+        for entry in _keyword_set(dialect, label):
             if not KEYWORD_LIST_ENTRY.match(entry):
                 found.setdefault(entry, []).append(label)
     return found
@@ -1115,7 +1142,7 @@ def _introduced_by(dialect: Dialect, entry: str, label: str) -> str:
     parent_name = dialect.inherits_from
     while parent_name:
         parent = _raw_dialect(parent_name)
-        if entry not in parent.sets(label):
+        if entry not in _keyword_set(parent, label):
             break
         origin = parent_name
         parent_name = parent.inherits_from
@@ -1334,7 +1361,7 @@ def _keywords_without_a_parser(dialect: Dialect) -> dict[str, tuple[str, str]]:
     keywords = dialect.sets("reserved_keywords") | dialect.sets("unreserved_keywords")
     # A word that is also unimplemented gets Nothing() from expand() itself;
     # _overlaps() reports that contradiction.
-    keywords -= dialect.sets("unimplemented_keywords")
+    keywords -= _keyword_set(dialect, "unimplemented_keywords")
     for word in keywords:
         segment_name = word.capitalize() + "KeywordSegment"
         element = dialect._library.get(segment_name)
@@ -1437,7 +1464,7 @@ def _unimplemented_words_claimed(dialect: Dialect, parser: TemplateParser) -> li
     <Word>KeywordSegment is this parser is left to
     _unimplemented_with_own_segment().
     """
-    unimplemented = dialect.sets("unimplemented_keywords")
+    unimplemented = _keyword_set(dialect, "unimplemented_keywords")
     claimed = []
     for word in sorted(_keyword_parser_words(parser) & unimplemented):
         own_name = word.capitalize() + "KeywordSegment"
@@ -1498,7 +1525,7 @@ def _unimplemented_with_own_segment(dialect: Dialect) -> dict[str, str]:
     module that defined its segment.
     """
     found: dict[str, str] = {}
-    for word in dialect.sets("unimplemented_keywords"):
+    for word in _keyword_set(dialect, "unimplemented_keywords"):
         segment_name = word.capitalize() + "KeywordSegment"
         element = dialect._library.get(segment_name)
         if element is None or isinstance(element, Nothing):
@@ -1531,7 +1558,7 @@ def _keyword_names_taken_by_classes(
     }
     listed: set[str] = set()
     for label in KEYWORD_STATUS_SETS:
-        listed.update(dialect.sets(label))
+        listed.update(_keyword_set(dialect, label))
     found: dict[str, tuple[set[Owner], str]] = {}
     for word in sorted(used.keys() | listed):
         if not word:
@@ -1692,10 +1719,10 @@ def _status_origins(
     # always have a parent to have come from.
     assert parent_name
     parent = _raw_dialect(parent_name)
-    parent_status = set(parent.sets(label))
+    parent_status = set(_keyword_set(parent, label))
     parent_reserved = set(parent.sets("reserved_keywords"))
     parent_keywords = parent_reserved | set(parent.sets("unreserved_keywords"))
-    made_a_call = dialect._declared_present_keywords is not None
+    made_a_call = dialect._keyword_spec is not None
     for word in inherited:
         if word in parent_status:
             origins[word] = (
@@ -1772,7 +1799,7 @@ def _undeclared_used_keywords(dialect: Dialect) -> dict[str, list[str]]:
     words = _undeclared_present_keywords(dialect) & _keywords_used(dialect)
     found: dict[str, list[str]] = {}
     for label in ("reserved_keywords", "unreserved_keywords"):
-        in_set = sorted(words & dialect.sets(label))
+        in_set = sorted(words & _keyword_set(dialect, label))
         if in_set:
             found[label] = in_set
     return found
@@ -1834,7 +1861,7 @@ def _undeclared_tally(dialect: Dialect, info_shown: bool) -> list[str]:
     parent_name = dialect.inherits_from
     by_origin: dict[_Origin, set[str]] = {}
     for label in ("reserved_keywords", "unreserved_keywords", "unimplemented_keywords"):
-        words = sorted(undeclared & dialect.sets(label))
+        words = sorted(undeclared & _keyword_set(dialect, label))
         for word, (origin, _) in _status_origins(dialect, words, label).items():
             by_origin.setdefault(origin, set()).add(word)
     how = {
@@ -1902,7 +1929,7 @@ def _never_used_finding(dialects: dict[str, Dialect]) -> "Finding | None":
     for dialect in dialects.values():
         used |= _keywords_used(dialect)
         for label in ("reserved_keywords", "unreserved_keywords"):
-            listed |= dialect.sets(label)
+            listed |= _keyword_set(dialect, label)
     never = sorted(listed - used)
     if not never:
         return None
@@ -1980,11 +2007,11 @@ def _first_unimplemented_here(dialect: Dialect) -> set[str]:
     stopped there, or further up, and is reported where that happened, once,
     to whoever decided it, not again in every descendant.
     """
-    unimplemented = set(dialect.sets("unimplemented_keywords"))
+    unimplemented = set(_keyword_set(dialect, "unimplemented_keywords"))
     if dialect.inherits_from is None:
         return unimplemented
     parent = _raw_dialect(dialect.inherits_from)
-    return unimplemented - set(parent.sets("unimplemented_keywords"))
+    return unimplemented - set(_keyword_set(parent, "unimplemented_keywords"))
 
 
 def _switched_off(dialect: Dialect) -> dict[str, set[Owner]]:
@@ -2006,7 +2033,7 @@ def _excluded_without_an_ancestor(dialect: Dialect) -> list[str]:
     grammar that names one fails to resolve like any other unknown keyword.
     So they're the declared words in none of the keyword sets.
     """
-    declared = dialect._declared_present_keywords
+    declared = _declared_words(dialect)
     if declared is None:
         return []
     return sorted(declared - _present_keywords(dialect))
@@ -2033,7 +2060,7 @@ def _unused_unimplemented(dialect: Dialect) -> list[str]:
     Used means the same as for the unreserved words no grammar uses: see
     _keywords_used().
     """
-    unimplemented = dialect.sets("unimplemented_keywords")
+    unimplemented = _keyword_set(dialect, "unimplemented_keywords")
     return sorted(unimplemented - _keywords_used(dialect))
 
 
@@ -2266,7 +2293,7 @@ def _audit_findings(name: str, dialect: Dialect) -> list[Finding]:
     # the dialect named the word in its own declaration, which shows it meant
     # it: then it's info. A use in the dialect's own grammar is the warning
     # above, so it isn't repeated in either.
-    declared = dialect._declared_present_keywords or frozenset()
+    declared = _declared_words(dialect) or frozenset()
     switched_off: dict[str, set[Owner]] = {}
     excluded_off: dict[str, set[Owner]] = {}
     for word, owners in _switched_off(dialect).items():
