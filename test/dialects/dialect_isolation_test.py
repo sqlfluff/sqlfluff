@@ -331,6 +331,11 @@ def _findings(family: _Family, role: str) -> list[tuple[str, str, str]]:
     return sorted((finding.level, finding.title, finding.message) for finding in found)
 
 
+def _levels_mentioning(family: _Family, role: str, word: str) -> list[str]:
+    """The level of each finding in one member that mentions the word."""
+    return [level for level, _, message in _findings(family, role) if word in message]
+
+
 def _failures(family: _Family, role: str) -> list[tuple[str, str, str]]:
     """The findings in one member that fail CI."""
     return [
@@ -371,7 +376,8 @@ def test_a_parent_excluding_a_word_its_children_inherit_grammar_for() -> None:
 
     The ancestor's hook needs ZZWORD; the parent's database doesn't have it.
     The hook stops matching in the parent and everything below it, nothing
-    below the parent fails, and the parent's own report says what stopped.
+    below the parent fails, and only the parent's own report says what
+    stopped.
     """
     before = _test_family()
     after = _test_family(parent_keywords={"exclude": ["ZZWORD"]})
@@ -379,14 +385,12 @@ def test_a_parent_excluding_a_word_its_children_inherit_grammar_for() -> None:
     _assert_descendants_unharmed(before, after)
     assert isinstance(_slot(after, "child", "ZZWORD"), Nothing)
     assert isinstance(_slot(after, "grandchild", "ZZWORD"), Nothing)
-    # Reported in the parent, where it first takes effect, and not failed.
-    # The level is notice or info, depending on how the audit weighs an
-    # explicit exclude, which these tests don't pin down.
-    reported = [
-        level for level, _, message in _findings(after, "parent") if "ZZWORD" in message
-    ]
-    assert reported
-    assert set(reported) <= {"notice", "info"}
+    # Reported once, in the parent, where it first takes effect: at info,
+    # because the parent named the word on purpose. The child and grandchild
+    # aren't told again about a decision their ancestor made.
+    assert _levels_mentioning(after, "parent", "ZZWORD") == ["info"]
+    assert _levels_mentioning(after, "child", "ZZWORD") == []
+    assert _levels_mentioning(after, "grandchild", "ZZWORD") == []
 
 
 def test_a_parent_demoting_a_reserved_word() -> None:
@@ -424,6 +428,11 @@ def test_a_parent_adding_a_word_and_grammar_for_it() -> None:
     _assert_descendants_unharmed(complete_before, complete_after)
     assert isinstance(_slot(extending_after, "grandchild", "ZZNEWWORD"), StringParser)
     assert isinstance(_slot(complete_after, "grandchild", "ZZNEWWORD"), Nothing)
+    # Nobody named ZZNEWWORD in the complete child, so the grammar it switches
+    # off there is a notice: a lead for the child's maintainer, who may never
+    # have looked at the word. Its grandchild isn't told again.
+    assert _levels_mentioning(complete_after, "child", "ZZNEWWORD") == ["notice"]
+    assert _levels_mentioning(complete_after, "grandchild", "ZZNEWWORD") == []
 
 
 def test_a_parent_dropping_a_word_its_child_excluded() -> None:
@@ -447,12 +456,7 @@ def test_a_parent_dropping_a_word_its_child_excluded() -> None:
     _assert_descendants_unharmed(before, after)
     # The child said so on purpose, so it's listed at info: no ancestor has
     # the word now, and the exclusion takes effect again if one adds it.
-    reported = [
-        level
-        for level, _, message in _findings(after, "child")
-        if "ZZNEWWORD" in message
-    ]
-    assert reported == ["info"]
+    assert _levels_mentioning(after, "child", "ZZNEWWORD") == ["info"]
     assert "ZznewwordKeywordSegment" not in after.child.expand()._library
 
 

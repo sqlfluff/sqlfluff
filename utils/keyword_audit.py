@@ -56,10 +56,10 @@ Optional:
      comment saying where it comes from.
    - If it doesn't, list it in unimplemented=. Grammar that uses it then
      stops matching. In your own grammar that's a warning, so fix the
-     grammar. In inherited grammar it's a notice, and you can override that
-     grammar in your own dialect, with Nothing() or with a copy of the
-     parent's grammar minus the parts your server lacks, so anyone reading
-     the code later can see it was on purpose.
+     grammar. In inherited grammar it's info, since you said so on purpose,
+     and you can also override that grammar in your own dialect, with
+     Nothing() or with a copy of the parent's grammar minus the parts your
+     server lacks, so anyone reading the code later can see it.
 
    The report shows what to decide, not the answers: check each word against
    the server's docs or behaviour. If your vendor publishes only its reserved
@@ -149,10 +149,12 @@ The report
 Run ``python utils/keyword_audit.py`` for a report, which ends in PASS or FAIL
 and exits 1 on FAIL. Passing means nothing crashes and no check fails, not that
 the keyword lists are right. It shows what these checks find in each dialect:
-errors and warnings are the failures CI would show. As notices, it also lists
-inherited grammar that unimplemented words switch off; as info, the keywords no
+errors and warnings are the failures CI would show. Inherited grammar that
+stops matching is reported once, in the dialect where it first stops: as a
+notice, unless that dialect named the word in its own unimplemented= list,
+which shows it meant it, and makes it info. Also as info: the keywords no
 grammar uses, inherited keywords grammar uses that the dialect didn't declare,
-and words that are only future reserved. --level error, warning, notice or info
+unimplemented words no ancestor has, and words that are only future reserved. --level error, warning, notice or info
 sets how much is shown. Name dialects as arguments to
 report on just those and the dialects that inherit from them, as the parser's
 "not found in the ... dialect" errors suggest. The verdict then counts those
@@ -346,8 +348,8 @@ def _undeclared_present_keywords(dialect: Dialect) -> set[str]:
     """The dialect's present-status words its own declare_keyword_sets() didn't list.
 
     These are the statuses it inherited without deciding them. The audit reads
-    _declared_present_keywords only here, in _excluded_without_an_ancestor()
-    and in _status_origins(). A dialect with no parent
+    _declared_present_keywords only here, in _excluded_without_an_ancestor(),
+    _status_origins() and _audit_findings(). A dialect with no parent
     inherits nothing, so it has none; one with a parent that never made the
     call declared nothing, so all of its words are undeclared.
     """
@@ -1922,11 +1924,26 @@ def _report_dialect(name: str) -> Dialect:
     return dialect_selector(name)
 
 
+def _first_unimplemented_here(dialect: Dialect) -> set[str]:
+    """Unimplemented words that aren't unimplemented in the dialect's parent.
+
+    Grammar that needs one of these first stops matching here. The one case
+    left out is a word the parent has unimplemented too: that grammar already
+    stopped there, or further up, and is reported where that happened, once,
+    to whoever decided it, not again in every descendant.
+    """
+    unimplemented = set(dialect.sets("unimplemented_keywords"))
+    if dialect.inherits_from is None:
+        return unimplemented
+    parent = _raw_dialect(dialect.inherits_from)
+    return unimplemented - set(parent.sets("unimplemented_keywords"))
+
+
 def _switched_off(dialect: Dialect) -> dict[str, set[Owner]]:
-    """Unimplemented words that grammar the dialect can reach uses."""
+    """Grammar the dialect can reach that first stops matching here, by word."""
     uses = _reference_uses(dialect)
     found: dict[str, set[Owner]] = {}
-    for word in dialect.sets("unimplemented_keywords"):
+    for word in _first_unimplemented_here(dialect):
         owners = uses.get(word.capitalize() + "KeywordSegment")
         if owners:
             found[word] = owners
@@ -2179,13 +2196,29 @@ def _segments_by_dialect(
 
 
 def _switched_off_message(dialect: Dialect, switched_off: dict[str, set[Owner]]) -> str:
-    """List inherited grammar that stops matching because of unimplemented words."""
+    """List inherited grammar that stops matching, unlisted by complete lists."""
     name = dialect.name
     lines = [
-        f"These words are unimplemented in {name}, so inherited grammar that "
-        "needs them stops matching. Check that the server really lacks them. "
-        "Step 3 of the guide at the top of "
+        f"{name}'s keyword lists are complete for its server, and these words "
+        "its parent has aren't on them, so inherited grammar that needs them "
+        f"stops matching in {name}. Nobody listed them one by one, so check "
+        "that the server really lacks them. Step 3 of the guide at the top of "
         "utils/keyword_audit.py says what to do with each."
+    ]
+    details = {
+        word: f"in {_where_used(dialect, word, owners)}"
+        for word, owners in switched_off.items()
+    }
+    lines.extend(_details_by_origin(dialect, details, "unimplemented_keywords"))
+    return "\n".join(lines)
+
+
+def _excluded_off_message(dialect: Dialect, switched_off: dict[str, set[Owner]]) -> str:
+    """List inherited grammar the dialect's own exclusions switch off."""
+    name = dialect.name
+    lines = [
+        f"{name} declares these words unimplemented, so inherited grammar that "
+        f"needs them stops matching in {name}, as it said it should."
     ]
     details = {
         word: f"in {_where_used(dialect, word, owners)}"
@@ -2210,12 +2243,20 @@ def _audit_findings(name: str, dialect: Dialect) -> list[Finding]:
     }
     overlaps = _overlaps(dialect)
     own_unimplemented = _unimplemented_in_own_grammar(dialect)
-    # The notice is about inherited grammar. A use in the dialect's own grammar
-    # is the warning above, so it isn't repeated there.
+    # Inherited grammar that first stops matching here is a notice, unless
+    # the dialect named the word in its own declaration, which shows it meant
+    # it: then it's info. A use in the dialect's own grammar is the warning
+    # above, so it isn't repeated in either.
+    declared = dialect._declared_present_keywords or frozenset()
     switched_off: dict[str, set[Owner]] = {}
+    excluded_off: dict[str, set[Owner]] = {}
     for word, owners in _switched_off(dialect).items():
         inherited = owners - own_unimplemented.get(word, set())
-        if inherited:
+        if not inherited:
+            continue
+        if word in declared:
+            excluded_off[word] = inherited
+        else:
             switched_off[word] = inherited
     findings: list[Finding] = []
     if keywords:
@@ -2341,6 +2382,15 @@ def _audit_findings(name: str, dialect: Dialect) -> list[Finding]:
                 "notice",
                 len(switched_off),
                 _switched_off_message(dialect, switched_off),
+            )
+        )
+    if excluded_off:
+        findings.append(
+            Finding(
+                "Inherited grammar its own exclusions switch off",
+                "info",
+                len(excluded_off),
+                _excluded_off_message(dialect, excluded_off),
             )
         )
     undeclared_used = _undeclared_used_keywords(dialect)
