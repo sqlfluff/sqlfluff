@@ -796,6 +796,6 @@ INSTANT
 # have. GRANT ... ON ALL FILE FORMATS / MASKING POLICIES IN SCHEMA is a syntax
 # error on MySQL 8.4 and 9.7 and MariaDB 11.8, and neither word is in
 # information_schema.KEYWORDS on any of them.
-mysql_unimplemented_keywords = """FORMATS
+mysql_excluded_keywords = """FORMATS
 POLICIES
 """

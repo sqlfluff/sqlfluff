@@ -91,11 +91,12 @@ class Dialect:
 
         Each reserved or unreserved word gets a keyword parser, unless a
         segment or grammar already has its <Word>KeywordSegment name, and each
-        unimplemented word gets Nothing(), so grammar that uses it never
+        excluded word gets Nothing(), so grammar that uses it never
         matches. A word that is only future reserved gets neither: it isn't a
         keyword now, so grammar that refers to it fails to resolve. Before
-        declare_keyword_sets(), future reserved words got a parser too, so a
-        dialect that relied on that needs to give those words a present status.
+        keywords were declared this way, future reserved words got a parser
+        too, so a dialect that relied on that needs to give those words a
+        present status.
 
         Returns:
             :obj:`Dialect`: a copy of the given dialect but

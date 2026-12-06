@@ -63,7 +63,7 @@ def _declare(
 
 
 # The keyword statuses, by the labels the tests use for them.
-_STATUSES = ("reserved_keywords", "unreserved_keywords", "unimplemented_keywords")
+_STATUSES = ("reserved_keywords", "unreserved_keywords", "excluded_keywords")
 
 
 def _words_with(dialect: Dialect, label: str) -> set[str]:
@@ -71,7 +71,7 @@ def _words_with(dialect: Dialect, label: str) -> set[str]:
 
     Excluded words aren't a set of the dialect's; they're in its resolution.
     """
-    if label == "unimplemented_keywords":
+    if label == "excluded_keywords":
         return set(dialect.keyword_resolution().excluded)
     return dialect.sets(label)
 
@@ -140,8 +140,8 @@ def test_a_word_listed_only_as_excluded_is_just_a_name(mode: str) -> None:
     child = _child()
     _declare(child, mode, exclude=("ZZUNRES1", "ZZRES1"))
 
-    assert _status(child, "ZZUNRES1") == ["unimplemented_keywords"]
-    assert _status(child, "ZZRES1") == ["unimplemented_keywords"]
+    assert _status(child, "ZZUNRES1") == ["excluded_keywords"]
+    assert _status(child, "ZZRES1") == ["excluded_keywords"]
 
 
 def test_listing_a_keyword_switches_inherited_grammar_back_on() -> None:
@@ -239,12 +239,12 @@ def test_set_keywords_takes_the_lists_as_complete() -> None:
         unreserved=("ZZUNKEEP",),
     )
 
-    assert _status(child, "ZZRES") == ["unimplemented_keywords"]
-    assert _status(child, "ZZUN") == ["unimplemented_keywords"]
+    assert _status(child, "ZZRES") == ["excluded_keywords"]
+    assert _status(child, "ZZUN") == ["excluded_keywords"]
     assert _status(child, "ZZRESKEEP") == ["reserved_keywords"]
     assert _status(child, "ZZUNKEEP") == ["unreserved_keywords"]
-    assert _status(child, "ZZOFF") == ["unimplemented_keywords"]
-    assert _status(child, "ZZRES1") == ["unimplemented_keywords"]
+    assert _status(child, "ZZOFF") == ["excluded_keywords"]
+    assert _status(child, "ZZRES1") == ["excluded_keywords"]
 
 
 def test_error_docs_survive_expand_but_not_inheritance() -> None:
@@ -338,8 +338,8 @@ def test_excluding_a_word_no_ancestor_has_gives_it_no_status() -> None:
         expanded.ref("ZzneverKeywordSegment")
 
 
-def test_unimplemented_keyword_resolves_to_nothing() -> None:
-    """Test that an unimplemented keyword resolves and never matches.
+def test_excluded_keyword_resolves_to_nothing() -> None:
+    """Test that an excluded keyword resolves and never matches.
 
     A keyword with no status at all still fails to resolve, so a typo in a
     grammar is still caught.
@@ -356,11 +356,11 @@ def test_unimplemented_keyword_resolves_to_nothing() -> None:
         expanded.ref("ZztypoKeywordSegment")
 
 
-def test_unimplemented_wins_over_every_other_status() -> None:
-    """Test that an unimplemented word never matches, whatever else it is.
+def test_excluded_wins_over_every_other_status() -> None:
+    """Test that an excluded word never matches, whatever else it is.
 
     expand() builds keyword parsers for reserved and unreserved words, so
-    without the unimplemented check first the grammar that needs the word
+    without the excluded check first the grammar that needs the word
     would silently stay on. Declaring never leaves such an overlap, so this
     puts excluded words back in the published sets by hand.
     """
@@ -434,8 +434,8 @@ def test_a_parent_change_never_takes_a_word_from_a_child() -> None:
         assert _present_words(parent) <= _present_words(child), context
         for first, second in (
             ("reserved_keywords", "unreserved_keywords"),
-            ("reserved_keywords", "unimplemented_keywords"),
-            ("unreserved_keywords", "unimplemented_keywords"),
+            ("reserved_keywords", "excluded_keywords"),
+            ("unreserved_keywords", "excluded_keywords"),
         ):
             assert not _words_with(child, first) & _words_with(child, second), context
 

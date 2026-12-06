@@ -81,7 +81,7 @@ ansi_grant_all_file_formats:
   expect: clean_tree
   pins: ansi grammar referenced the FORMATS keyword without listing it, the same
     dangling-keyword class as POLICIES; parses now that ansi lists FORMATS.
-mysql_grant_all_masking_policies_unimplemented:
+mysql_grant_all_masking_policies_excluded:
   sql: GRANT SELECT ON ALL MASKING POLICIES IN SCHEMA s TO r
   dialect: mysql
   expect: tree

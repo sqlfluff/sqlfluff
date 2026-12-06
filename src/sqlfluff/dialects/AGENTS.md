@@ -330,9 +330,9 @@ tsql_dialect.extend_keywords(
 
 ### Keyword Statuses and the Audit
 
-Each keyword is reserved, unreserved, or unimplemented (the dialect's server
+Each keyword is reserved, unreserved, or excluded (the dialect's server
 doesn't have it), and a dialect sets them with one call to
-`declare_keyword_sets()`. Don't clear `sets("reserved_keywords")` or
+`set_keywords()` or `extend_keywords()`. Don't clear `sets("reserved_keywords")` or
 `sets("unreserved_keywords")`: it drops the parent's words, and any grammar that
 uses one then fails the audit, because it would crash the parser.
 
@@ -347,7 +347,7 @@ python utils/keyword_audit.py <dialect>
 ```
 
 It reports problems for that dialect and every dialect that inherits from it.
-Add `--level notice` to see inherited grammar the dialect's unimplemented words
+Add `--level notice` to see inherited grammar the dialect's excluded words
 switch off.
 
 ## Common Dialect Patterns

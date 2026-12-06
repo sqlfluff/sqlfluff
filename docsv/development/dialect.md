@@ -259,11 +259,11 @@ Each keyword has a status:
 - **Reserved**: a keyword everywhere. It can't be used as a bare name, such
   as a column called `select`.
 - **Unreserved**: a keyword in some places, and an ordinary name in others.
-- **Unimplemented**: the dialect's database doesn't have it, so it is just a
+- **Excluded**: the dialect's database doesn't have it, so it is just a
   name. The parts of inherited grammar that need it don't match in this
   dialect; the rest of each rule still does.
 
-Reserved, unreserved and unimplemented don't overlap.
+Reserved, unreserved and excluded don't overlap.
 
 If grammar uses a word (e.g. `"SELECT"`), the word needs a status in the
 dialect, or you'll see an error like this (showing `"NAN"` has not been added
@@ -294,17 +294,16 @@ mariadb_dialect.extend_keywords(
 )
 ```
 
-Each listed word gets that status. With `reserved_mode="replace"` the reserved
+Each listed word gets that status. With `replace_reserved=True` the reserved
 list is the complete list, and any reserved word the dialect inherits but
-doesn't list becomes unreserved, or unimplemented with
-`unspecified_parent_keywords="unimplemented"`; with `"add"` the parent's
-reserved words stay. `unspecified_parent_keywords` says what happens to the
-inherited keywords the call doesn't list: `"unreserved"` keeps them as
-keywords, and `"unimplemented"` makes them unimplemented (this needs
-`reserved_mode="replace"`). A dialect that follows its parent closely usually
-wants `"unreserved"`; `"unimplemented"` suits one that only borrows its
-parent's syntax and has lists complete for the server (see
-`declare_keyword_sets()`'s docstring). To see what your lists leave out, run
+doesn't list becomes unreserved; without it the parent's reserved words stay.
+Words the server doesn't have go in `exclude=`. Which function you call says
+what happens to the inherited keywords the call doesn't list:
+`extend_keywords()` keeps them as keywords, and `set_keywords()` takes the
+lists as complete and makes the rest excluded. A dialect that follows its
+parent closely usually wants `extend_keywords()`; `set_keywords()` suits one
+that only borrows its parent's syntax and has lists complete for the server
+(see their docstrings). To see what your lists leave out, run
 `python utils/keyword_audit.py <dialect> --level info`: it lists each inherited
 keyword your grammar needs that your lists don't cover, with where grammar uses
 it. Step 3 of the guide in `utils/keyword_audit.py` says what to do with each.
@@ -324,12 +323,12 @@ database, is in the docstring at the top of `utils/keyword_audit.py`.
 - a word has two statuses that can't go together;
 - grammar refers to a keyword or segment the dialect doesn't have;
 - a keyword list holds something that isn't a word;
-- the dialect's own grammar uses one of its unimplemented words;
+- the dialect's own grammar uses one of its excluded words;
 - grammar uses a keyword the lexer can never make into one token;
 - a parser registered as `<Word>KeywordSegment` doesn't match WORD;
 - a reserved or unreserved word's `<Word>KeywordSegment` isn't a parser (for
   example a hand-made `Nothing()`);
-- an unimplemented word has a hand-made matcher under its name, or a parser
+- an excluded word has a hand-made matcher under its name, or a parser
   that makes a `KeywordSegment` accepts it;
 - a keyword's `<Word>KeywordSegment` name is taken by a segment class, which
   is an error, since grammar using that keyword crashes the parser.
@@ -349,9 +348,9 @@ python utils/keyword_audit.py mysql
 
 It shows what the checks find in each named dialect and in every dialect that
 inherits from it, and ends in PASS or FAIL. `--level notice` adds inherited
-grammar each dialect's unimplemented words switch off; `--level info` adds the
+grammar each dialect's excluded words switch off; `--level info` adds the
 keywords no grammar uses, inherited keywords grammar uses that the dialect
-didn't declare, and unimplemented words no ancestor has. `--no-children` leaves out the sections for the dialects
+didn't declare, and excluded words no ancestor has. `--no-children` leaves out the sections for the dialects
 that inherit from the named ones; they are still audited, and still count
 toward PASS or FAIL. Passing means nothing crashes and no check fails, not
 that a dialect's keyword lists match its database.

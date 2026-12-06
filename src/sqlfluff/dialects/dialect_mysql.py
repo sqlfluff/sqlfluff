@@ -50,8 +50,8 @@ from sqlfluff.core.parser.client_commands import (
 )
 from sqlfluff.dialects import dialect_ansi as ansi
 from sqlfluff.dialects.dialect_mysql_keywords import (
+    mysql_excluded_keywords,
     mysql_reserved_keywords,
-    mysql_unimplemented_keywords,
     mysql_unreserved_keywords,
 )
 
@@ -220,9 +220,7 @@ mysql_dialect.extend_keywords(
     unreserved=mysql_dialect.keywords_set_from_multiline_string(
         mysql_unreserved_keywords
     ),
-    exclude=mysql_dialect.keywords_set_from_multiline_string(
-        mysql_unimplemented_keywords
-    ),
+    exclude=mysql_dialect.keywords_set_from_multiline_string(mysql_excluded_keywords),
 )
 
 # Set the datetime units
