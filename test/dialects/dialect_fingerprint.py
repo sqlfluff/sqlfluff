@@ -25,10 +25,8 @@ from sqlfluff.core.dialects.base import Dialect
 from sqlfluff.core.parser.segments.base import BaseSegment
 
 # Attributes that differ between two equal grammars, or fill in lazily as the
-# dialect is used, so they say nothing about what the dialect is. _copied_from
-# links a copy to its original: following it would fingerprint the parent's
-# grammar into the child's.
-_IGNORED_ATTRIBUTES = ("_cache_key", "_copied_from")
+# dialect is used, so they say nothing about what the dialect is.
+_IGNORED_ATTRIBUTES = ("_cache_key",)
 _IGNORED_PREFIXES = ("_cache", "_compiled")
 
 

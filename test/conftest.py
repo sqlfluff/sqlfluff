@@ -26,6 +26,12 @@ from sqlfluff.core.parser.segments import (
 )
 from sqlfluff.core.rules import BaseRule
 from sqlfluff.core.templaters import TemplatedFile
+from utils.keyword_audit import record_grammar_copies
+
+# Before any test loads a dialect: the keyword audit needs to know which
+# grammar each copy() was made from, and dialects copy grammar as they load.
+# None of the imports above load one; if one ever does, the audit says so.
+record_grammar_copies()
 
 # When writing YAML files, double quotes string values needing escapes.
 yaml.add_representer(str, quoted_presenter)

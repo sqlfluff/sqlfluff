@@ -2,7 +2,10 @@
 
 import gc
 import re
+import subprocess
+import sys
 import weakref
+from pathlib import Path
 
 import pytest
 
@@ -34,6 +37,7 @@ from utils.keyword_audit import (
     _audit_report,
     _audit_report_of,
     _coloured,
+    _copied_from,
     _defining_module,
     _keyword_names_taken_by_classes,
     _keyword_names_taken_by_classes_message,
@@ -1730,3 +1734,47 @@ def test_verdict_colour_only_on_a_terminal() -> None:
     coloured = _coloured("*** FAIL *** x\n*** PASS *** y")
     assert "\033[1;31m*** FAIL ***\033[0m x" in coloured
     assert "\033[1;32m*** PASS ***\033[0m y" in coloured
+
+
+def test_copied_from_follows_each_copy_back() -> None:
+    """Test that a copy, and the grammar copied inside it, link back.
+
+    copy() copies the nested Sequence too, and that inner copy is what the
+    audit usually holds when it asks where some grammar came from, so it must
+    link back as well. Grammar nobody copied links to nothing.
+    """
+    original = Sequence(Ref.keyword("FOO"), Sequence(Ref.keyword("BAR")))
+    copied = original.copy()
+
+    assert _copied_from(copied) is original
+    assert _copied_from(copied._elements[1]) is original._elements[1]
+    assert _copied_from(original) is None
+
+
+def test_copied_from_refuses_when_a_dialect_loaded_first() -> None:
+    """Test that a dialect loaded before recording makes _copied_from() refuse.
+
+    That dialect's copies went unrecorded, so "nothing copied it" could be
+    wrong and the audit would blame a dialect for its parent's grammar. It
+    must refuse, and name the dialect that loaded too early. This needs a
+    fresh process, because the test suite records from the start.
+    """
+    script = (
+        "import sqlfluff.dialects.dialect_ansi\n"
+        "from sqlfluff.core.parser.grammar import Sequence\n"
+        "from utils.keyword_audit import _copied_from, record_grammar_copies\n"
+        "record_grammar_copies()\n"
+        "try:\n"
+        "    _copied_from(Sequence('FOO'))\n"
+        "except RuntimeError as error:\n"
+        "    print(error)\n"
+    )
+    result = subprocess.run(
+        [sys.executable, "-c", script],
+        capture_output=True,
+        text=True,
+        check=True,
+        # The repo root, so the script can import utils.
+        cwd=Path(__file__).parents[2],
+    )
+    assert "sqlfluff.dialects.dialect_ansi" in result.stdout

@@ -13,7 +13,7 @@ from sqlfluff.core.parser import (
     StringParser,
 )
 from sqlfluff.core.parser.context import ParseContext
-from sqlfluff.core.parser.grammar import OneOf, Ref, Sequence
+from sqlfluff.core.parser.grammar import OneOf, Sequence
 from sqlfluff.core.parser.grammar.anyof import AnyNumberOf, AnySetOf
 from sqlfluff.core.parser.match_result import MatchResult
 
@@ -48,31 +48,6 @@ def test__parser__grammar__oneof__copy():
     # Check copy insert (end)
     g5 = g1.copy(insert=[bs], at=-1)
     assert g5 == OneOf(fs, bs, bs)
-
-
-def test__parser__grammar__copy_links_each_element_to_its_original():
-    """Test that a copy, and each grammar inside it, link to what they copy.
-
-    An inserted element was written for the copy, so it links to nothing.
-    Parsers aren't grammars: copy() shares them, so they need no link.
-    """
-    fs = StringParser("foo", KeywordSegment)
-    inner = Sequence(Ref.keyword("BAR"))
-    original = OneOf(fs, inner)
-    added = Ref.keyword("BAZ")
-    copied = original.copy(insert=[added])
-    copied_fs, copied_inner, copied_added = copied._elements
-
-    assert original._copied_from is None
-    assert copied._copied_from is original
-    assert copied_inner is not inner
-    assert copied_inner._copied_from is inner
-    assert copied_inner._elements[0]._copied_from is inner._elements[0]
-    assert copied_fs is fs
-    assert copied_added is added
-    assert added._copied_from is None
-    # The link isn't part of equality.
-    assert copied.copy() == copied
 
 
 @pytest.mark.parametrize("allow_gaps", [True, False])

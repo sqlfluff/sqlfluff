@@ -172,11 +172,11 @@ import textwrap
 from collections.abc import Iterator, Mapping
 from difflib import get_close_matches
 from enum import IntEnum
-from typing import NamedTuple, Optional, Union
+from typing import Any, NamedTuple, Optional, Union
 from weakref import WeakKeyDictionary
 
 from sqlfluff.core.dialects import (
-    dialect_readout,
+    _dialect_lookup,
     dialect_selector,
     load_raw_dialect,
 )
@@ -196,7 +196,105 @@ from sqlfluff.core.parser.grammar.base import BaseGrammar, Nothing, Ref
 from sqlfluff.core.parser.lexer import PyLexer
 from sqlfluff.core.parser.parsers import BaseParser
 
-ALL_DIALECTS = sorted(info.label for info in dialect_readout())
+# Which grammar each copy was made from.
+#
+# A dialect often builds its grammar by copying its parent's:
+# parent.X.match_grammar.copy(insert=[...]). copy() copies every grammar
+# element inside, so the copy shares no objects with the parent's grammar.
+# Nothing on the copy says where it came from, and core shouldn't carry that
+# link just for the audit. But the audit needs it: a keyword problem in
+# grammar the dialect copied belongs to the parent, not the dialect, and
+# blaming the wrong one sends someone to fix the wrong file.
+#
+# So the audit replaces BaseGrammar.copy with _copy_and_record(), which does
+# the real copy and notes which grammar it came from. That has to start
+# before any dialect module is imported, because a dialect copies grammar
+# while it is being imported. The audit's command line starts it first thing,
+# and test/conftest.py starts it before the test suite loads anything.
+
+# BaseGrammar.copy as core defines it, saved before record_grammar_copies()
+# replaces it. _copy_and_record() calls this to do the real copy; calling
+# BaseGrammar.copy there would call _copy_and_record() again, forever.
+_ORIGINAL_COPY = BaseGrammar.copy
+
+# id(copy) -> (copy, original). Python reuses an object's id once the object
+# is gone, so this holds the copy too: while the copy is alive, no other
+# object can have its id. Holding the original also keeps a chain of copies
+# linked when the middle one is thrown away, as in X.copy(...).copy(...).
+# Keyed by id, not by the grammar itself, because grammars with the same
+# contents compare equal, and two equal copies made by different dialects
+# must not share an entry.
+_ORIGINAL_BY_COPY_ID: dict[int, tuple[BaseGrammar, BaseGrammar]] = {}
+
+# Why _ORIGINAL_BY_COPY_ID may be missing copies, or None if it can't be.
+# Set by record_grammar_copies().
+_WHY_COPIES_MAY_BE_MISSING: Optional[str] = (
+    "record_grammar_copies() hasn't been called."
+)
+
+
+def _copy_and_record(self: BaseGrammar, *args: Any, **kwargs: Any) -> BaseGrammar:
+    """BaseGrammar.copy, noting which grammar the copy was made from."""
+    copied = _ORIGINAL_COPY(self, *args, **kwargs)
+    _ORIGINAL_BY_COPY_ID[id(copied)] = (copied, self)
+    return copied
+
+
+def record_grammar_copies() -> None:
+    """Start noting which grammar each copy() was made from.
+
+    Call it before any dialect module is imported. Calling it again does
+    nothing: the first call decides whether the record can be trusted.
+    """
+    global _WHY_COPIES_MAY_BE_MISSING
+    if BaseGrammar.copy is _copy_and_record:
+        return
+    loaded_early = sorted(
+        name for name in sys.modules if name.startswith("sqlfluff.dialects.dialect_")
+    )
+    if not inspect.isfunction(_ORIGINAL_COPY):
+        # mypyc compiles methods into something that isn't a Python function.
+        # Compiled, copy()'s own calls to copy() on the grammar nested inside
+        # go straight to the compiled method and never reach the replacement.
+        _WHY_COPIES_MAY_BE_MISSING = (
+            "BaseGrammar.copy is compiled (mypyc), so the copies it makes of "
+            "nested grammar can't be recorded."
+        )
+    elif loaded_early:
+        _WHY_COPIES_MAY_BE_MISSING = (
+            "These dialect modules were imported before record_grammar_copies() "
+            "ran, so their copies weren't recorded: " + ", ".join(loaded_early) + "."
+        )
+    else:
+        _WHY_COPIES_MAY_BE_MISSING = None
+    BaseGrammar.copy = _copy_and_record  # type: ignore[method-assign, assignment]
+
+
+def _copied_from(grammar: BaseGrammar) -> Optional[BaseGrammar]:
+    """The grammar this one is a copy of, or None if nothing copied it.
+
+    Refuses to answer if a copy may have gone unrecorded: "nothing copied it"
+    could then be wrong, and the audit would blame a dialect for grammar it
+    copied from its parent.
+    """
+    if _WHY_COPIES_MAY_BE_MISSING is not None:
+        raise RuntimeError(
+            "Can't tell which grammar was copied from which. "
+            + _WHY_COPIES_MAY_BE_MISSING
+        )
+    if BaseGrammar.copy is not _copy_and_record:
+        raise RuntimeError(
+            "Something replaced BaseGrammar.copy after record_grammar_copies() "
+            "did, so later copies may be missing."
+        )
+    entry = _ORIGINAL_BY_COPY_ID.get(id(grammar))
+    if entry is None:
+        return None
+    _copy, original = entry
+    return original
+
+
+ALL_DIALECTS = sorted(_dialect_lookup)
 
 # What a missing keyword does, said wherever one is reported.
 CRASH_EFFECT = (
@@ -229,11 +327,7 @@ def _grammar_children(node: object) -> Iterator[object]:
         if match_grammar is not None:
             yield match_grammar
         return
-    for attribute, value in vars(node).items():
-        # The grammar a copy was made from isn't inside it: following it
-        # would reach what the copy's remove= took out.
-        if attribute == "_copied_from":
-            continue
+    for value in vars(node).values():
         if isinstance(value, (list, tuple, set, frozenset)):
             items = value
         else:
@@ -542,7 +636,7 @@ def _parent_source(dialect: Dialect, ref: Ref) -> Optional[tuple[Owner, bool]]:
         owner = owners.get(id(source))
         if owner is not None:
             return owner, copied
-        source = source._copied_from
+        source = _copied_from(source)
         copied = True
     return None
 
@@ -2751,6 +2845,7 @@ def _use_colour(stream: object, environ: Mapping[str, str]) -> bool:
 
 
 if __name__ == "__main__":
+    record_grammar_copies()
     # Piped into head or less, end quietly when the reader stops, like any
     # Unix tool, instead of Python's BrokenPipeError. Windows has no SIGPIPE.
     if hasattr(signal, "SIGPIPE"):
