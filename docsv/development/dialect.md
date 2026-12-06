@@ -346,7 +346,7 @@ your change does to them.
 Run the audit, with dialect names as arguments:
 
 ```bash
-python utils/keyword_audit.py tsql
+python utils/keyword_audit.py mysql
 ```
 
 It shows what the checks find in each named dialect and in every dialect that
