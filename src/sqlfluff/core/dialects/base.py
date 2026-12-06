@@ -6,6 +6,7 @@ from collections.abc import Collection
 from typing import Any, Optional, Union, cast
 
 from sqlfluff.core.dialects.keyword_spec import (
+    EMPTY_RESOLUTION,
     CompleteLists,
     KeywordResolution,
     KeywordSpec,
@@ -65,15 +66,13 @@ class Dialect:
         # dialect (utils/keyword_audit.py). Not inherited.
         self.keyword_reference_error_docs = keyword_reference_error_docs
         # This dialect's own keyword declaration, from set_keywords() or
-        # extend_keywords(): what its author decided. None until it declares;
-        # a dialect with no parent never does, and all its words are its own.
+        # extend_keywords(): what its author decided. None until it declares.
         # Not inherited.
         self._keyword_spec: Optional[KeywordSpec] = None
         # What this dialect's keywords resolve to: its spec applied to what its
-        # parent's resolved to. copy_as() hands it to a child as the child's
-        # starting point. None only for a dialect with no parent: see
-        # keyword_resolution().
-        self._keywords: Optional[KeywordResolution] = None
+        # parent's resolved to. A dialect with no parent starts with no
+        # keywords; copy_as() hands a child its parent's.
+        self._keywords: KeywordResolution = EMPTY_RESOLUTION
 
     def __repr__(self) -> str:  # pragma: no cover
         return f"<Dialect: {self.name}>"
@@ -128,7 +127,7 @@ class Dialect:
         # a keyword gets a parser. Excluded words resolve to Nothing() below.
         # A word that is only future reserved isn't a keyword now, so it gets
         # nothing: grammar that uses it fails to resolve.
-        excluded = expanded_copy.keyword_resolution().excluded
+        excluded = expanded_copy.keyword_resolution.excluded
         for keyword_set in ("reserved_keywords", "unreserved_keywords"):
             for kw in expanded_copy.sets(keyword_set):
                 # A set edited by hand after declaring can overlap the
@@ -219,21 +218,14 @@ class Dialect:
             )
         return {word.upper() for word in words}
 
+    @property
     def keyword_resolution(self) -> KeywordResolution:
         """What this dialect's keywords resolve to.
 
-        A dialect with a parent has its parent's resolution from copy_as(), and
-        its own spec applied to it once it declares. A dialect with no parent
-        has nothing to resolve against: its keyword sets are its whole
-        declaration, and it excludes nothing.
+        Its parent's resolution, from copy_as(), with its own spec applied once
+        it declares. A dialect with no parent starts from nothing.
         """
-        if self._keywords is not None:
-            return self._keywords
-        return KeywordResolution(
-            reserved=frozenset(self.sets("reserved_keywords")),
-            unreserved=frozenset(self.sets("unreserved_keywords")),
-            excluded=frozenset(),
-        )
+        return self._keywords
 
     def set_keywords(
         self,
@@ -347,7 +339,7 @@ class Dialect:
             ),
             complete=complete,
         )
-        inherited = self.keyword_resolution()
+        inherited = self._keywords
         self._refuse_hand_edited_keywords(inherited, function)
         resolution = resolve_step(inherited, spec)
         self._keyword_spec = spec
@@ -441,7 +433,7 @@ class Dialect:
             keyword_reference_error_docs=keyword_reference_error_docs,
         )
         # The child starts from what this dialect's keywords resolve to.
-        child._keywords = self.keyword_resolution()
+        child._keywords = self._keywords
         return child
 
     def add(self, **kwargs: DialectElementType) -> None:

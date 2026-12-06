@@ -570,7 +570,7 @@ def _inherited(dialect: Dialect, *words: str) -> Dialect:
     the dialect, so the words go there, as if the parent had resolved them,
     and into the published set, as declaring would have put them.
     """
-    inherited = dialect.keyword_resolution()
+    inherited = dialect.keyword_resolution
     dialect._keywords = replace(
         inherited, unreserved=inherited.unreserved | frozenset(words)
     )
@@ -856,7 +856,7 @@ def test_checker_finds_an_excluded_word_in_own_grammar() -> None:
     assert "Inherited grammar that stops matching" not in titles
 
     inherited = _faulty_dialect("zzinherits")
-    assert "OPTIMIZER_COSTS" in inherited.keyword_resolution().excluded
+    assert "OPTIMIZER_COSTS" in inherited.keyword_resolution.excluded
     assert not _excluded_in_own_grammar(inherited)
 
 
@@ -1174,7 +1174,7 @@ def test_audit_report_covers_segments_and_overlaps() -> None:
     broken.sets("unreserved_keywords").add("ZZSELECT")
     # _FaultySegment isn't zzbroken's own grammar, so this is inherited use.
     # Something other than a declaration makes ZZTERMINATOR excluded.
-    resolution = broken.keyword_resolution()
+    resolution = broken.keyword_resolution
     broken._keywords = replace(
         resolution, excluded=resolution.excluded | {"ZZTERMINATOR"}
     )

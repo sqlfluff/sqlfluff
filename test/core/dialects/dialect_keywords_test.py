@@ -72,7 +72,7 @@ def _words_with(dialect: Dialect, label: str) -> set[str]:
     Excluded words aren't a set of the dialect's; they're in its resolution.
     """
     if label == "excluded_keywords":
-        return set(dialect.keyword_resolution().excluded)
+        return set(dialect.keyword_resolution.excluded)
     return dialect.sets(label)
 
 
@@ -288,9 +288,19 @@ def test_a_spec_survives_expand_but_not_inheritance() -> None:
     assert grandchild._keyword_spec is None
 
 
-def test_a_dialect_without_a_call_has_no_declared_keywords() -> None:
-    """Test that a dialect with no parent, which never declares, records nothing."""
-    assert load_raw_dialect("ansi")._keyword_spec is None
+def test_ansi_declares_its_keywords_like_any_dialect() -> None:
+    """Test that ansi, which has no parent, declares its lists as complete.
+
+    It starts from nothing, so its lists are all its keywords and it excludes
+    nothing.
+    """
+    ansi = load_raw_dialect("ansi")
+    spec = ansi._keyword_spec
+
+    assert spec is not None
+    assert spec.reserved == ansi.keyword_resolution.reserved
+    assert spec.unreserved == ansi.keyword_resolution.unreserved
+    assert ansi.keyword_resolution.excluded == set()
 
 
 def test_a_dialect_declares_its_keywords_once() -> None:

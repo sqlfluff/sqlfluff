@@ -438,7 +438,7 @@ def _keyword_set(dialect: Dialect, label: str) -> set[str]:
     excluded words in what its keyword declarations resolve to.
     """
     if label == "excluded_keywords":
-        return set(dialect.keyword_resolution().excluded)
+        return set(dialect.keyword_resolution.excluded)
     return dialect.sets(label)
 
 

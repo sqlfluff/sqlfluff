@@ -4,14 +4,13 @@ A dialect's keywords are decided one dialect at a time, down the inheritance
 chain. Each dialect's own decisions are a KeywordSpec. What they add up to is a
 KeywordResolution: the words that are reserved, the words that are
 unreserved, and the parent keywords that are excluded. resolve_step() applies
-one dialect's spec to its parent's resolution, and resolve() applies a whole
-chain of them.
+one dialect's spec to its parent's resolution.
 
-Only decisions are stored. A resolution is a consequence: it is computed from
-the specs, never edited by hand.
+A resolution is a consequence of the specs: it is computed by resolve_step(),
+once per dialect when it declares, and never edited by hand.
 """
 
-from collections.abc import Iterable, Mapping
+from collections.abc import Mapping
 from dataclasses import dataclass
 from enum import Enum
 
@@ -145,7 +144,7 @@ class KeywordResolution:
         return self.reserved | self.unreserved | self.excluded
 
 
-# What resolve() starts from: nothing declared yet.
+# What a dialect with no parent starts from: no keywords at all.
 EMPTY_RESOLUTION = KeywordResolution(frozenset(), frozenset(), frozenset())
 
 
@@ -189,11 +188,3 @@ def resolve_step(parent: KeywordResolution, spec: KeywordSpec) -> KeywordResolut
         unreserved=unreserved,
         excluded=excluded,
     )
-
-
-def resolve(specs: Iterable[KeywordSpec]) -> KeywordResolution:
-    """Apply a chain of specs, oldest ancestor first, to nothing."""
-    resolution = EMPTY_RESOLUTION
-    for spec in specs:
-        resolution = resolve_step(resolution, spec)
-    return resolution
