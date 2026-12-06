@@ -2393,6 +2393,11 @@ def _audit_findings(name: str, dialect: Dialect) -> list[Finding]:
                 _excluded_off_message(dialect, excluded_off),
             )
         )
+    # Info for now, not because these words are intended: nothing yet asks a
+    # dialect to declare the words its own grammar uses, and as notices they
+    # would bury the real ones. Once dialects must declare them, the dialect's
+    # own grammar using an undeclared word becomes a failure, and inherited
+    # grammar using one isn't reported at all.
     undeclared_used = _undeclared_used_keywords(dialect)
     if undeclared_used:
         findings.append(
