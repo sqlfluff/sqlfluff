@@ -158,6 +158,12 @@ dbt run --vars '{"my_variable": 1}'
 - To use the dbt templater, you must set `templater = dbt` in the `.sqlfluff`
   config file in the directory where sqlfluff is run. The templater cannot
   be changed in `.sqlfluff` files in subdirectories.
+- Generic test files (`{% test %}` or `{% data_test %}`, usually under
+  `tests/generic/`) are not dbt compile nodes. SQLFluff renders the SQL
+  inside the block, with the test arguments (`model`, `column_name`, and
+  any others) replaced by placeholders and dbt builtins such as `ref`
+  available. A test attached to a model in YAML is a separate node; lint
+  that node to see the query dbt compiles for that model.
 - In SQLFluff 0.4.0 using the dbt templater requires that all files
   within the root and child directories of the dbt project must be part
   of the project. If there are deployment scripts which refer to SQL files

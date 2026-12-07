@@ -399,6 +399,53 @@ def test__templater_dbt_skips_file(
         )
 
 
+@pytest.mark.parametrize(
+    "path",
+    [
+        # Defined under tests/generic/, so dbt stores it as a macro.
+        "tests/generic/test_not_empty.sql",
+        # Same `{% test %}` block outside tests/generic/. dbt parses that as a
+        # singular test and compiles it to an empty string.
+        "tests/generic_test_definition.sql",
+    ],
+)
+def test__templater_dbt_lints_generic_test(
+    path,
+    dbt_templater,
+    project_dir,
+    dbt_fluff_config,
+):
+    """Generic test definitions should lint, not fail compilation.
+
+    Regression test for https://github.com/sqlfluff/sqlfluff/issues/6939.
+    """
+    fname = os.path.join(project_dir, path)
+    source = Path(fname).read_text()
+    config = FluffConfig(configs=dbt_fluff_config)
+    templated_file, violations = dbt_templater.process(
+        in_str=source,
+        fname=fname,
+        config=config,
+    )
+    assert violations == []
+    assert "from model" in templated_file.templated_str
+    assert "column_name" in templated_file.templated_str
+    assert "orders" in templated_file.templated_str
+    # The rendered identifier maps back to the jinja variable in the source.
+    idx = templated_file.templated_str.index("column_name")
+    mapped = templated_file.templated_slice_to_source_slice(
+        slice(idx, idx + len("column_name"))
+    )
+    assert "column_name" in source[mapped.start : mapped.stop]
+
+    linter = Linter(
+        config=FluffConfig(configs=dbt_fluff_config, overrides={"rules": "LT01"})
+    )
+    linted = linter.lint_path(fname)
+    assert len(linted.files) == 1
+    assert linted.files[0].check_tuples() == [("LT01", 3, 11)]
+
+
 def test_dbt_fails_stdin(dbt_templater, dbt_fluff_config):
     """Reading from stdin is not supported with dbt templater."""
     with pytest.raises(SQLFluffUserError):

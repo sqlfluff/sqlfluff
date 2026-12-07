@@ -12,6 +12,7 @@ DbtTemplater class and so are only imported when necessary.
 import logging
 import os
 import os.path
+import re
 from collections import deque
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -31,11 +32,16 @@ from typing import (
 )
 
 from jinja2 import Environment
+from jinja2 import nodes as jinja_nodes
+from jinja2.ext import Extension
+from jinja2.parser import Parser as JinjaParser
+from jinja2.sandbox import SandboxedEnvironment
 from jinja2_simple_tags import StandaloneTag
 from packaging.version import Version
 
 from sqlfluff.core.errors import SQLFluffSkipFile, SQLFluffUserError, SQLTemplaterError
 from sqlfluff.core.templaters.base import TemplatedFile, large_file_check
+from sqlfluff.core.templaters.builtins.dbt import DBT_BUILTINS, RelationEmulator
 from sqlfluff.core.templaters.jinja import JinjaTemplater
 
 if TYPE_CHECKING:  # pragma: no cover
@@ -46,6 +52,32 @@ if TYPE_CHECKING:  # pragma: no cover
 
 # Instantiate the templater logger
 templater_logger = logging.getLogger("sqlfluff.templater")
+
+# dbt generic tests are `{% test %}` / `{% data_test %}` blocks, not compiled nodes.
+_GENERIC_TEST_OPEN_RE = re.compile(
+    r"\{%-?\s*(?:test|data_test)\b",
+    re.IGNORECASE,
+)
+_GENERIC_TEST_SIGNATURE_RE = re.compile(
+    r"\{%-?\s*(?:test|data_test)\s+[A-Za-z_][\w]*\s*\((?P<args>.*?)\)\s*-?%\}",
+    re.IGNORECASE | re.DOTALL,
+)
+
+
+def _is_generic_test_source(sql: Optional[str]) -> bool:
+    """Return True when SQL is a dbt generic test definition."""
+    return bool(sql and _GENERIC_TEST_OPEN_RE.search(sql))
+
+
+def _generic_test_arg_names(sql: str) -> list[str]:
+    """Return argument names declared on generic test blocks in ``sql``."""
+    names: list[str] = []
+    for match in _GENERIC_TEST_SIGNATURE_RE.finditer(sql):
+        for raw_arg in match.group("args").split(","):
+            name = raw_arg.split("=", 1)[0].strip()
+            if name.isidentifier() and name not in names:
+                names.append(name)
+    return names
 
 
 @dataclass
@@ -201,6 +233,8 @@ class DbtTemplater(JinjaTemplater):
         self.profiles_dir = None
         self.working_dir = os.getcwd()
         self.dbt_skip_compilation_error = True
+        self._rendering_generic_test = False
+        self._generic_test_config = None
         super().__init__(override_context=override_context)
 
     def config_pairs(self):
@@ -621,6 +655,10 @@ class DbtTemplater(JinjaTemplater):
                     break
 
         if not results:
+            # Generic tests are macros (`{% test %}`), so the path selector
+            # never finds a node. Lint the test body instead of skipping.
+            if self._is_generic_test_file(abs_path):
+                return None
             skip_reason = self._find_skip_reason(abs_path)
             if skip_reason:
                 raise SQLFluffSkipFile(
@@ -630,6 +668,20 @@ class DbtTemplater(JinjaTemplater):
                 "File %s was not found in dbt project" % fname
             )  # pragma: no cover
         return results[0]
+
+    def _is_generic_test_file(self, fname) -> bool:
+        """Return True if ``fname`` is a generic test macro in the manifest."""
+        for macro in self.dbt_manifest.macros.values():
+            macro_path = getattr(macro, "original_file_path", None)
+            if not macro_path:
+                continue
+            if (Path(self.project_dir) / macro_path).resolve() != fname:
+                continue
+            macro_sql = getattr(macro, "macro_sql", None) or getattr(
+                macro, "raw_code", None
+            )
+            return _is_generic_test_source(macro_sql)
+        return False
 
     def _find_skip_reason(self, fname) -> Optional[str]:
         """Return string reason if model okay to skip, otherwise None."""
@@ -723,6 +775,13 @@ class DbtTemplater(JinjaTemplater):
         # NOTE: _find_node will raise a compilation exception if the project
         # fails to compile, and we catch that in the outer `.process()` method.
         node = self._find_node(fname, config, dbt_dir)
+        # Generic tests are not compiled nodes. `tests/generic/*.sql` is a
+        # macro (node is None). The same `{% test %}` block placed directly
+        # in `tests/` is parsed as a singular test and compiles to empty SQL,
+        # and compiling it also forces a database connection. Render the body
+        # either way.
+        if node is None or _is_generic_test_source(in_str):
+            return self._process_generic_test(fname, in_str, config)
         # Use the node's original_file_path for the from_string comparison below.
         # This handles symlinked paths (e.g., dbt local packages) where fname
         # may differ from what the manifest records.
@@ -885,6 +944,72 @@ class DbtTemplater(JinjaTemplater):
             [],
         )
 
+    def _get_jinja_env(self, config: Optional["FluffConfig"] = None) -> Environment:
+        """Jinja env for slicing.
+
+        Generic test files need the ``test`` tag to render its body. Other
+        files keep the parent environment.
+        """
+        if self._rendering_generic_test:
+            return self._generic_test_jinja_env(config)
+        return super()._get_jinja_env(config)
+
+    def _generic_test_jinja_env(
+        self, config: Optional["FluffConfig"]
+    ) -> SandboxedEnvironment:
+        """Environment that renders a ``{% test %}`` body in place."""
+        return SandboxedEnvironment(
+            keep_trailing_newline=True,
+            autoescape=False,
+            extensions=["jinja2.ext.do", GenericTestBodyExtension],
+            **self._get_jinja_env_kwargs(config),
+        )
+
+    def _render_generic_test_source(self, in_str: str) -> str:
+        """Render a generic test definition to the SQL inside the block."""
+        env = self._generic_test_jinja_env(self._generic_test_config)
+        context: dict[str, Any] = dict(DBT_BUILTINS)
+        # dbt only renders `{% if execute %}` branches while compiling.
+        context["execute"] = True
+        for name in _generic_test_arg_names(in_str):
+            if name in context:
+                continue
+            # `model` is a Relation in dbt. Other arguments are usually strings
+            # (column_name, thresholds, ...). The placeholder is the argument
+            # name, so the linted SQL still shows where each value is used.
+            context[name] = RelationEmulator(name) if name == "model" else name
+        return env.from_string(in_str).render(context)
+
+    def _process_generic_test(self, fname, in_str, config):
+        """Lint a generic test by rendering the SQL inside ``{% test %}``."""
+        source = in_str if in_str is not None else Path(fname).read_text()
+        self._generic_test_config = config
+        self._rendering_generic_test = True
+        try:
+            raw_sliced, sliced_file, templated_sql = self.slice_file(
+                source,
+                render_func=self._render_generic_test_source,
+                config=config,
+            )
+        except SQLTemplaterError:
+            raise
+        except Exception as err:
+            raise SQLTemplaterError(
+                f"dbt templater could not render generic test '{fname}': {err}"
+            ) from None
+        finally:
+            self._rendering_generic_test = False
+        return (
+            TemplatedFile(
+                source_str=source,
+                templated_str=templated_sql,
+                fname=fname,
+                sliced_file=sliced_file,
+                raw_sliced=raw_sliced,
+            ),
+            [],
+        )
+
     @contextmanager
     def connection(self):
         """Context manager that manages a dbt connection, if needed."""
@@ -913,6 +1038,28 @@ class DbtTemplater(JinjaTemplater):
         # :TRICKY: Once connected, we never disconnect. Making multiple
         # connections during linting has proven to cause major performance
         # issues.
+
+
+class GenericTestBodyExtension(Extension):
+    """Render the body of a dbt ``{% test %}`` / ``{% data_test %}`` block.
+
+    dbt stores these blocks as macros, so compiling the file produces no SQL.
+    Rendering the body lets SQLFluff lint the query the test will run.
+    """
+
+    tags = {"test", "data_test"}
+
+    def parse(self, parser: JinjaParser) -> jinja_nodes.Node:
+        """Drop the test signature and output the SQL inside the block."""
+        lineno = next(parser.stream).lineno
+        parser.parse_assign_target(name_only=True)
+        signature = jinja_nodes.Macro(lineno=lineno)
+        parser.parse_signature(signature)
+        body = parser.parse_statements(
+            ("name:endtest", "name:enddata_test"),
+            drop_needle=True,
+        )
+        return jinja_nodes.Scope(body, lineno=lineno)
 
 
 class SnapshotExtension(StandaloneTag):
