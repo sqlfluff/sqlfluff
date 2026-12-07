@@ -446,6 +446,74 @@ def test__templater_dbt_lints_generic_test(
     assert linted.files[0].check_tuples() == [("LT01", 3, 11)]
 
 
+def test__templater_dbt_generic_test_skips_macros_without_path(
+    dbt_templater, project_dir, dbt_fluff_config
+):
+    """Macros with no file path are ignored while looking for a generic test."""
+    fname = os.path.join(project_dir, "tests/generic/test_not_empty.sql")
+    config = FluffConfig(configs=dbt_fluff_config)
+    dbt_templater.process(
+        in_str=Path(fname).read_text(),
+        fname=fname,
+        config=config,
+    )
+
+    class _MacroWithoutPath:
+        original_file_path = ""
+        macro_sql = "{% test t(model) %}select 1{% endtest %}"
+
+    dbt_templater.dbt_manifest.macros["macro.missing_path"] = _MacroWithoutPath()
+    assert (
+        dbt_templater._is_generic_test_file(Path("/no/such/generic_test.sql")) is False
+    )
+
+
+def test__templater_dbt_generic_test_keeps_builtin_names(
+    dbt_templater, project_dir, dbt_fluff_config
+):
+    """A test argument named like a builtin must not replace that builtin."""
+    fname = os.path.join(project_dir, "tests/generic/test_not_empty.sql")
+    source = (
+        "{% test test_not_empty(model, ref) %}\n"
+        "select 1 from {{ model }} where {{ ref('orders') }} is null\n"
+        "{% endtest %}\n"
+    )
+    templated_file, violations = dbt_templater.process(
+        in_str=source,
+        fname=fname,
+        config=FluffConfig(configs=dbt_fluff_config),
+    )
+    assert violations == []
+    assert "from model" in templated_file.templated_str
+    assert "orders" in templated_file.templated_str
+
+
+def test__templater_dbt_generic_test_reraises_templater_error(
+    dbt_templater, project_dir, dbt_fluff_config
+):
+    """Rendering a builtin as a value is still a templater error."""
+    fname = os.path.join(project_dir, "tests/generic/test_not_empty.sql")
+    with pytest.raises(SQLTemplaterError, match="Unable to render builtin callable"):
+        dbt_templater.process(
+            in_str="{% test t(model) %}\nselect {{ ref }}\n{% endtest %}\n",
+            fname=fname,
+            config=FluffConfig(configs=dbt_fluff_config),
+        )
+
+
+def test__templater_dbt_generic_test_wraps_render_failure(
+    dbt_templater, project_dir, dbt_fluff_config
+):
+    """A broken test template is reported as a templater error."""
+    fname = os.path.join(project_dir, "tests/generic/test_not_empty.sql")
+    with pytest.raises(SQLTemplaterError, match="could not render generic test"):
+        dbt_templater.process(
+            in_str="{% test t(model) %}{% endtest %",
+            fname=fname,
+            config=FluffConfig(configs=dbt_fluff_config),
+        )
+
+
 def test_dbt_fails_stdin(dbt_templater, dbt_fluff_config):
     """Reading from stdin is not supported with dbt templater."""
     with pytest.raises(SQLFluffUserError):
