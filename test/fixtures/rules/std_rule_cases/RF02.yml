@@ -1190,3 +1190,169 @@ test_fail_semi_join_bracketed_join_target_unqualified_sparksql:
   configs:
     core:
       dialect: sparksql
+
+test_pass_right_semi_join_on_clickhouse:
+  # A RIGHT SEMI join returns only its right-hand side, so unqualified
+  # references elsewhere can only resolve to that table.
+  pass_str: |
+    SELECT id, amount
+    FROM tbl_a AS a
+    RIGHT SEMI JOIN tbl_b AS b ON a.id = b.id
+  configs:
+    core:
+      dialect: clickhouse
+
+test_pass_right_anti_join_on_clickhouse:
+  pass_str: |
+    SELECT id
+    FROM tbl_a AS a
+    RIGHT ANTI JOIN tbl_b AS b ON a.id = b.id
+  configs:
+    core:
+      dialect: clickhouse
+
+test_pass_left_semi_join_on_clickhouse:
+  pass_str: |
+    SELECT id
+    FROM tbl_a AS a
+    LEFT SEMI JOIN tbl_b AS b ON a.id = b.id
+  configs:
+    core:
+      dialect: clickhouse
+
+test_pass_semi_join_bare_on_sparksql:
+  # A bare SEMI join behaves like a LEFT SEMI join.
+  pass_str: |
+    SELECT id, amount
+    FROM tbl_a AS a
+    SEMI JOIN tbl_b AS b ON a.id = b.id
+  configs:
+    core:
+      dialect: sparksql
+
+test_pass_anti_join_bare_on_sparksql:
+  pass_str: |
+    SELECT id
+    FROM tbl_a AS a
+    ANTI JOIN tbl_b AS b ON a.id = b.id
+  configs:
+    core:
+      dialect: sparksql
+
+test_fail_right_semi_join_bracketed_join_target_on_clickhouse:
+  # The right-hand side of a RIGHT SEMI join is the returned side, so
+  # both of its tables are in scope outside the join clause.
+  fail_str: |
+    SELECT id
+    FROM tbl_a AS a
+    RIGHT SEMI JOIN (tbl_b AS b JOIN tbl_c AS c ON b.id = c.id) ON a.id = b.id
+  configs:
+    core:
+      dialect: clickhouse
+
+test_fail_right_anti_join_bracketed_join_target_on_clickhouse:
+  fail_str: |
+    SELECT id
+    FROM tbl_a AS a
+    RIGHT ANTI JOIN (tbl_b AS b JOIN tbl_c AS c ON b.id = c.id) ON a.id = b.id
+  configs:
+    core:
+      dialect: clickhouse
+
+test_pass_right_semi_join_with_inner_join_on_clickhouse:
+  # The left-hand side of a RIGHT SEMI join is not returned, so its
+  # tables do not make references elsewhere ambiguous, even when the
+  # left-hand side is itself a join.
+  pass_str: |
+    SELECT id
+    FROM tbl_a AS a
+    JOIN tbl_c AS c ON a.id = c.id
+    RIGHT SEMI JOIN tbl_b AS b ON a.id = b.id
+  configs:
+    core:
+      dialect: clickhouse
+
+test_pass_right_semi_join_bracketed_join_target_on_clickhouse:
+  # Only the right-hand table of a RIGHT SEMI join is in scope outside
+  # the join clause.
+  pass_str: |
+    SELECT id
+    FROM (tbl_a AS a JOIN tbl_c AS c ON a.id = c.id)
+    RIGHT SEMI JOIN tbl_b AS b ON a.id = b.id
+  configs:
+    core:
+      dialect: clickhouse
+
+test_fail_right_semi_join_unqualified_in_on_clause_on_clickhouse:
+  # Inside the ON clause of a RIGHT SEMI join both sides are in scope,
+  # so an unqualified reference there is still ambiguous.
+  fail_str: |
+    SELECT a.id
+    FROM tbl_a AS a
+    RIGHT SEMI JOIN tbl_b AS b ON id = b.id
+  configs:
+    core:
+      dialect: clickhouse
+
+test_fail_right_semi_join_unqualified_in_earlier_on_clause_on_clickhouse:
+  # A RIGHT SEMI join does not hide the tables of an earlier join from
+  # references inside that earlier join's own ON clause.
+  fail_str: |
+    SELECT a.id
+    FROM tbl_a AS a
+    JOIN tbl_c AS c ON id = c.id
+    RIGHT SEMI JOIN tbl_b AS b ON a.id = b.id
+  configs:
+    core:
+      dialect: clickhouse
+
+test_fail_right_semi_join_unqualified_in_later_on_clause_on_clickhouse:
+  # Inside the ON clause of a join after a RIGHT SEMI join, the
+  # right-hand table of the SEMI join and the new join's table are
+  # both in scope.
+  fail_str: |
+    SELECT a.id
+    FROM tbl_a AS a
+    RIGHT SEMI JOIN tbl_b AS b ON a.id = b.id
+    LEFT JOIN tbl_c AS c ON id = c.id
+  configs:
+    core:
+      dialect: clickhouse
+
+test_pass_right_semi_join_then_left_semi_join_on_clickhouse:
+  # Chained SEMI joins filter in turn: after a RIGHT SEMI join only
+  # its right-hand table is visible, and the following LEFT SEMI join
+  # only removes its own right-hand table.
+  pass_str: |
+    SELECT id
+    FROM tbl_a AS a
+    RIGHT SEMI JOIN tbl_b AS b ON a.id = b.id
+    LEFT SEMI JOIN tbl_c AS c ON b.id = c.id
+  configs:
+    core:
+      dialect: clickhouse
+
+test_fail_nested_semi_join_on_sparksql:
+  # A table on the non-returned side of one SEMI join must not be
+  # subtracted twice when it also sits on the non-returned side of a
+  # nested SEMI join; the other tables in the select stay in scope.
+  fail_str: |
+    SELECT id
+    FROM tbl_a AS a
+    LEFT SEMI JOIN (tbl_b AS b LEFT SEMI JOIN tbl_c AS c ON b.id = c.id) ON a.id = b.id
+    INNER JOIN tbl_d AS d ON a.id = d.id
+  configs:
+    core:
+      dialect: sparksql
+
+test_fail_bracketed_join_as_comma_item_on_sparksql:
+  # A bracketed join expression can also sit beside other tables in the
+  # FROM clause; its own join chain is walked the same way, so the
+  # SEMI join inside it is found and the references stay ambiguous
+  # between the other tables.
+  fail_str: |
+    SELECT id
+    FROM tbl_x AS x, (tbl_a AS a LEFT SEMI JOIN tbl_b AS b ON a.id = b.id) JOIN tbl_d AS d ON a.id = d.id
+  configs:
+    core:
+      dialect: sparksql
