@@ -11,11 +11,12 @@
 //!
 //! ## Milestone 1 scope (read-only navigation)
 //!
-//! This module currently implements ingest-from-[`Node`] plus the read-only
-//! navigation/accessor surface that the Python rule API depends on.  uuids are
-//! minted at ingest time (sufficient for read-only linting); threading a stable
-//! uuid through `apply_as_root` is deferred to the fixing milestone where
-//! cross-reingest identity matters for `LintFix` anchoring.
+//! This module currently implements direct ingest from [`MatchResult`] (and
+//! [`Node`] for tests) plus the read-only navigation/accessor surface that the
+//! Python rule API depends on.  uuids are minted lazily on first access
+//! (sufficient for read-only linting); threading a stable uuid through
+//! `apply_as_root` is deferred to the fixing milestone where cross-reingest
+//! identity matters for `LintFix` anchoring.
 
 // Milestone 1 scaffolding: `ArenaKind`, `PathStep`, `Arena::from_node`, `Arena::path_to`,
 // and their construction helpers aren't wired up outside this module's own tests yet
@@ -801,6 +802,9 @@ impl Arena {
         }
         let minted = sqlfluffrs_types::identity::next_id();
         cell.set(minted);
+        // Invariant: once node detachment/tombstoning lands, `uuid()` must
+        // still mint into `cell` but skip inserting into `by_uuid` for
+        // detached nodes so `node_by_uuid()` never resolves a tombstone.
         self.by_uuid.borrow_mut().insert(minted, id);
         minted
     }

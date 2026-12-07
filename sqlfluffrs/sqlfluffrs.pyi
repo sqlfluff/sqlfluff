@@ -183,8 +183,8 @@ class RsMatchResult:
     def apply_as_tree(
         self,
         tokens: List[RsToken],
-        leading: List[RsToken],
-        trailing: List[RsToken],
+        leading: Optional[List[RsToken]] = None,
+        trailing: Optional[List[RsToken]] = None,
     ) -> "RsTree": ...
     def apply_to_python(
         self,
