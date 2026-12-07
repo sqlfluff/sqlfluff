@@ -332,10 +332,9 @@ tsql_dialect.extend_keywords(
 
 Each keyword is reserved, unreserved, or excluded (the dialect's server
 doesn't have it), and a dialect sets them with one call to
-`set_keywords()` or `extend_keywords()`. `sets("reserved_keywords")` and
-`sets("unreserved_keywords")` are copies of that declaration: don't edit them.
-A test fails on dialect code that edits them, and the keyword audit fails a
-dialect whose sets don't match its declaration. Declare the word instead.
+`set_keywords()` or `extend_keywords()`. Keywords aren't sets: read them with
+`dialect.keywords.reserved` or `.unreserved`. `sets("reserved_keywords")`
+and `sets("unreserved_keywords")` raise an error saying so.
 
 How to set up a dialect's keywords, and how far to take reconciling them with
 the server, is in the docstring at the top of `utils/keyword_audit.py`. The

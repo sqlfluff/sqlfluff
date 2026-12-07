@@ -130,7 +130,7 @@ vertica_dialect.extend_keywords(
     unreserved=(
         vertica_dialect.keywords_set_from_multiline_string(vertica_unreserved_keywords)
         - vertica_reserved
-        - set(ansi_dialect.sets("reserved_keywords"))
+        - set(ansi_dialect.keywords.reserved)
     )
     | {"ROWS"},
 )
@@ -516,9 +516,7 @@ vertica_dialect.replace(
             r"[\p{L}_][\p{L}\p{N}$_]*",
             IdentifierSegment,
             type="naked_identifier",
-            anti_template=r"^("
-            + r"|".join(sorted(dialect.sets("reserved_keywords")))
-            + r")$",
+            anti_template=r"^(" + r"|".join(sorted(dialect.keywords.reserved)) + r")$",
             casefold=str.upper,
         )
     ),

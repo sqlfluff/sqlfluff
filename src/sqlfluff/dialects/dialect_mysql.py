@@ -502,9 +502,7 @@ mysql_dialect.replace(
             r"([A-Z0-9_$]*[A-Z$][A-Z0-9_$]*)|_",
             IdentifierSegment,
             type="naked_identifier",
-            anti_template=r"^("
-            + r"|".join(sorted(dialect.sets("reserved_keywords")))
-            + r")$",
+            anti_template=r"^(" + r"|".join(sorted(dialect.keywords.reserved)) + r")$",
         )
     ),
     LikeGrammar=OneOf("LIKE", "RLIKE", "REGEXP"),
@@ -589,9 +587,7 @@ mysql_dialect.add(
             r"[A-Z0-9_]*[A-Z][A-Z0-9_]*",
             CodeSegment,
             type="character_set",
-            anti_template=r"^("
-            + r"|".join(sorted(dialect.sets("reserved_keywords")))
-            + r")$",
+            anti_template=r"^(" + r"|".join(sorted(dialect.keywords.reserved)) + r")$",
         )
     ),
     # A character set introducer: `_` and a character set name. A `_word` that

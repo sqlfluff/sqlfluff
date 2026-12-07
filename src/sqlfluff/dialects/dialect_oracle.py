@@ -70,7 +70,7 @@ oracle_dialect.extend_keywords(
         oracle_unreserved_keywords
     )
     - oracle_reserved
-    - set(ansi_dialect.sets("reserved_keywords")),
+    - set(ansi_dialect.keywords.reserved),
 )
 
 oracle_dialect.sets("bare_functions").clear()
@@ -765,9 +765,7 @@ oracle_dialect.replace(
             r"[\p{L}\p{N}_]*[\p{L}][\p{L}\p{N}_#$]*",
             IdentifierSegment,
             type="naked_identifier",
-            anti_template=r"^("
-            + r"|".join(sorted(dialect.sets("reserved_keywords")))
-            + r")$",
+            anti_template=r"^(" + r"|".join(sorted(dialect.keywords.reserved)) + r")$",
             casefold=str.upper,
         )
     ),

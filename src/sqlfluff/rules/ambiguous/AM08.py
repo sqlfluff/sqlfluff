@@ -108,8 +108,8 @@ class Rule_AM08(BaseRule):
     def _cross_join_supported(context: RuleContext) -> bool:
         return (
             False
-            or "CROSS" in context.dialect.sets("reserved_keywords")
-            or "CROSS" in context.dialect.sets("unreserved_keywords")
+            or "CROSS" in context.dialect.keywords.reserved
+            or "CROSS" in context.dialect.keywords.unreserved
             or "CROSS" in context.dialect.sets("future_reserved_keywords")
         )
 

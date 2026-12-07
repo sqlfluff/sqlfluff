@@ -7,7 +7,6 @@ import sys
 import weakref
 from dataclasses import replace
 from pathlib import Path
-from typing import Any
 
 import pytest
 
@@ -568,13 +567,12 @@ def _inherited(dialect: Dialect, *words: str) -> Dialect:
     word of its own invention gives it to the dialect this way first. Call it
     before _declare(). Declaring starts from the resolution copy_as() handed
     the dialect, so the words go there, as if the parent had resolved them,
-    and are published from it, as declaring would have done.
+    as declaring would have done.
     """
-    inherited = dialect.keyword_resolution
+    inherited = dialect.keywords
     dialect._keywords = replace(
         inherited, unreserved=inherited.unreserved | frozenset(words)
     )
-    dialect._publish_keywords()
     return dialect
 
 
@@ -672,13 +670,11 @@ def _failing_dialect(name: str) -> Dialect:
 def _set_by_hand(dialect: Dialect, **changes: frozenset[str]) -> None:
     """Change the dialect's resolution the way no declaration would.
 
-    Declaring is the only way a dialect gets its keywords, and the published
-    sets can't be edited, so this reaches into the resolution to make a state
-    some audit check exists to explain. changes are new reserved, unreserved
-    or excluded sets.
+    Declaring is the only way a dialect gets its keywords, so this reaches
+    into the resolution to make a state some audit check exists to explain.
+    changes are new reserved, unreserved or excluded sets.
     """
-    dialect._keywords = replace(dialect.keyword_resolution, **changes)
-    dialect._publish_keywords()
+    dialect._keywords = replace(dialect.keywords, **changes)
 
 
 def test_checker_finds_every_kind_of_unresolved_reference() -> None:
@@ -832,7 +828,7 @@ def test_checker_finds_an_excluded_word_in_own_grammar() -> None:
     assert "Inherited grammar that stops matching" not in titles
 
     inherited = _faulty_dialect("zzinherits")
-    assert "OPTIMIZER_COSTS" in inherited.keyword_resolution.excluded
+    assert "OPTIMIZER_COSTS" in inherited.keywords.excluded
     assert not _excluded_in_own_grammar(inherited)
 
 
@@ -973,7 +969,7 @@ def test_findings_name_the_parent_behind_copied_grammar() -> None:
     child = parent.copy_as("zzcopydst")
     child.replace(ZzHookSegment=_CopiedSourceSegment)
     _declare(child, excluded=["ZZPARSEDWORD"])
-    _set_by_hand(child, unreserved=child.keyword_resolution.unreserved - {"ZZLOSTWORD"})
+    _set_by_hand(child, unreserved=child.keywords.unreserved - {"ZZLOSTWORD"})
 
     with _registered(parent):
         expanded = child.expand()
@@ -1146,7 +1142,7 @@ def test_audit_report_covers_segments_and_keyword_lists() -> None:
     broken = _faulty_dialect("zzbroken", unreserved=("ZZ,",))
     # _FaultySegment isn't zzbroken's own grammar, so this is inherited use.
     # Something other than a declaration makes ZZTERMINATOR excluded.
-    _set_by_hand(broken, excluded=broken.keyword_resolution.excluded | {"ZZTERMINATOR"})
+    _set_by_hand(broken, excluded=broken.keywords.excluded | {"ZZTERMINATOR"})
     report = _audit_report_of({"zzbroken": broken}, level="notice").text
 
     flat = _flat(report)
@@ -1160,56 +1156,6 @@ def test_audit_report_covers_segments_and_keyword_lists() -> None:
     assert "-- Keyword list entries that aren't words (1) [warning] --" in report
 
 
-@pytest.mark.parametrize(
-    "edit, change",
-    [
-        (lambda words: words.add("ZZNEW"), "- ZZNEW added to reserved_keywords"),
-        (
-            lambda words: words.discard("SELECT"),
-            "- SELECT taken out of reserved_keywords",
-        ),
-        (lambda words: words.update({"ZZNEW"}), "- ZZNEW added to reserved_keywords"),
-    ],
-)
-def test_keyword_sets_edited_after_declaring_fail_the_audit(
-    edit: Any, change: str
-) -> None:
-    """Test that an edit after declaring fails CI, naming each change.
-
-    Parsing reads the declaration and lint rules read the sets, so an edit
-    makes them disagree. Nothing at run time stops it; the audit does.
-    """
-    dialect = load_raw_dialect("ansi").copy_as("zzedited")
-    _declare(dialect)
-    edit(dialect.sets("reserved_keywords"))
-    findings = {
-        finding.title: finding
-        for finding in _audit_findings("zzedited", dialect.expand())
-    }
-    finding = findings["reserved_keywords or unreserved_keywords edited by hand"]
-
-    assert finding.level in FAILING_LEVELS
-    assert change in finding.message
-    assert "set_keywords() or extend_keywords()" in _flat(finding.message)
-
-
-def test_a_hand_edit_breaks_both_rules_and_both_say_so() -> None:
-    """Test that a word added by hand is reported by both checks it fails.
-
-    It's an edit to a published set, and a status no declaration explains.
-    Neither hides the other, so fixing one doesn't reveal the second later.
-    """
-    dialect = load_raw_dialect("ansi").copy_as("zzeditonce")
-    _declare(dialect)
-    dialect.sets("reserved_keywords").add("ZZNEW")
-    titles = {
-        finding.title for finding in _audit_findings("zzeditonce", dialect.expand())
-    }
-
-    assert "reserved_keywords or unreserved_keywords edited by hand" in titles
-    assert "Keyword statuses no declaration explains" in titles
-
-
 def test_keyword_statuses_no_declaration_explains_fail_the_audit() -> None:
     """Test that a status only private edits could make is an integrity failure.
 
@@ -1218,9 +1164,7 @@ def test_keyword_statuses_no_declaration_explains_fail_the_audit() -> None:
     keyword code or a private edit. It fails CI, and says so.
     """
     dialect = load_raw_dialect("ansi").copy_as("zzunexplained")
-    _set_by_hand(
-        dialect, reserved=dialect.keyword_resolution.reserved | {"ZZFROMNOWHERE"}
-    )
+    _set_by_hand(dialect, reserved=dialect.keywords.reserved | {"ZZFROMNOWHERE"})
     findings = {
         finding.title: finding
         for finding in _audit_findings("zzunexplained", dialect.expand())
@@ -1285,9 +1229,7 @@ def test_checker_says_when_a_lower_dialect_dropped_a_keyword() -> None:
 def test_audit_report_lists_unused_keywords_as_info() -> None:
     """Test that unused keywords are an inventory, shown only at info level."""
     dialect = load_raw_dialect("ansi").copy_as("zzunused")
-    _set_by_hand(
-        dialect, unreserved=dialect.keyword_resolution.unreserved | {"ZZNOGRAMMAR"}
-    )
+    _set_by_hand(dialect, unreserved=dialect.keywords.unreserved | {"ZZNOGRAMMAR"})
     sibling = load_raw_dialect("ansi").copy_as("zzsibling")
     dialects = {"zzunused": dialect.expand(), "zzsibling": sibling.expand()}
     shown = _audit_report_of(dialects, level="info").text
@@ -1371,7 +1313,7 @@ def test_status_origins_say_where_each_status_came_from() -> None:
     )
     child = parent.copy_as("zzorigins")
     _declare(child, mode="replace", unreserved=["ZZOWN"])
-    _set_by_hand(child, unreserved=child.keyword_resolution.unreserved | {"ZZBYHAND"})
+    _set_by_hand(child, unreserved=child.keywords.unreserved | {"ZZBYHAND"})
     off = _inherited(parent.copy_as("zzoriginsoff"), "ZZOWNOFF")
     off.set_keywords(reserved=[], unreserved=[], exclude=["ZZOWNOFF"])
 
@@ -1530,7 +1472,7 @@ def test_unused_findings_are_absent_when_everything_is_used() -> None:
     """Test that a dialect whose keywords are all used has no unused notice."""
     dialect = load_raw_dialect("ansi").copy_as("zzallused").expand()
     used = _keywords_used(dialect)
-    _set_by_hand(dialect, unreserved=dialect.keyword_resolution.unreserved & used)
+    _set_by_hand(dialect, unreserved=dialect.keywords.unreserved & used)
 
     assert _unused_finding("zzallused", dialect) is None
     assert _never_used_finding({}) is None

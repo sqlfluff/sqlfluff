@@ -130,8 +130,6 @@ it built them:
   parser that makes a KeywordSegment accepts it.
 - No keyword's <Word>KeywordSegment name is taken by a segment class. This one
   is an error: grammar using such a keyword crashes the parser.
-- Its reserved_keywords and unreserved_keywords sets match its declaration:
-  nothing edited them by hand.
 - Every word's status comes from a declaration, its own or an ancestor's.
   A dialect can't cause this one: it catches a bug in the keyword code, or
   code editing a dialect's private keyword state.
@@ -434,15 +432,18 @@ KEYWORD_STATUS_SETS = (
 
 
 def _keyword_set(dialect: Dialect, label: str) -> set[str]:
-    """The dialect's words with one keyword status.
+    """The dialect's words with one keyword status, from its resolution.
 
-    Reserved and unreserved are the sets the dialect publishes for other code
-    to read. Excluded words aren't a set of the dialect's: they're the
-    excluded words in what its keyword declarations resolve to.
+    The labels name the statuses in the report; none of them is one of the
+    dialect's sets.
     """
-    if label == "excluded_keywords":
-        return set(dialect.keyword_resolution.excluded)
-    return dialect.sets(label)
+    resolution = dialect.keywords
+    by_label = {
+        "reserved_keywords": resolution.reserved,
+        "unreserved_keywords": resolution.unreserved,
+        "excluded_keywords": resolution.excluded,
+    }
+    return set(by_label[label])
 
 
 def _declared_words(dialect: Dialect) -> Optional[frozenset[str]]:
@@ -941,7 +942,7 @@ def _missing_keywords_message(dialect: Dialect, keywords: dict[str, set[Owner]])
     own_module = f"dialect_{name}"
     # Excluded words aren't keywords of this dialect, so they are never
     # suggested as what was meant.
-    known = dialect.sets("reserved_keywords") | dialect.sets("unreserved_keywords")
+    known = dialect.keywords.reserved | dialect.keywords.unreserved
     lines = [
         f"{name}'s grammar uses keywords that have no present status in {name}. "
         f"{CRASH_EFFECT}"
@@ -1294,7 +1295,7 @@ def _keywords_without_a_parser(dialect: Dialect) -> dict[str, tuple[str, str]]:
     registered and the dialect module that registered it.
     """
     found: dict[str, tuple[str, str]] = {}
-    keywords = dialect.sets("reserved_keywords") | dialect.sets("unreserved_keywords")
+    keywords = dialect.keywords.reserved | dialect.keywords.unreserved
     for word in keywords:
         segment_name = word.capitalize() + "KeywordSegment"
         element = dialect._library.get(segment_name)
@@ -1650,8 +1651,8 @@ def _status_origins(
     assert parent_name
     parent = _raw_dialect(parent_name)
     parent_status = set(_keyword_set(parent, label))
-    parent_reserved = set(parent.sets("reserved_keywords"))
-    parent_keywords = parent_reserved | set(parent.sets("unreserved_keywords"))
+    parent_reserved = set(parent.keywords.reserved)
+    parent_keywords = parent_reserved | set(parent.keywords.unreserved)
     made_a_call = dialect._keyword_spec is not None
     for word in inherited:
         if word in parent_status:
@@ -1674,9 +1675,8 @@ def _status_origins(
                 "replace_reserved=True",
             )
         else:
-            # Declaring is the only way a dialect gets keywords, and the sets
-            # it publishes can't be edited, so this is an integrity failure:
-            # _unexplained_keywords() fails the audit on it.
+            # Declaring is the only way a dialect gets keywords, so this is an
+            # integrity failure: _unexplained_keywords() fails the audit on it.
             origins[word] = (
                 _Origin.SET_DIRECTLY,
                 f"{status} here, from no declaration",
@@ -1708,42 +1708,6 @@ def _unexplained_keywords(dialect: Dialect) -> dict[str, list[str]]:
     return found
 
 
-def _keyword_set_edits(dialect: Dialect) -> list[str]:
-    """How reserved_keywords and unreserved_keywords differ from the resolution.
-
-    One entry per word, like "FOO added to reserved_keywords". Parsing reads
-    the resolution and lint rules read the sets, so any difference means
-    they disagree. Nothing at run time stops the sets being edited (see
-    Dialect._publish_keywords()), so this is the check.
-    """
-    resolution = dialect.keyword_resolution
-    edits = []
-    for label, words in (
-        ("reserved_keywords", resolution.reserved),
-        ("unreserved_keywords", resolution.unreserved),
-    ):
-        published = dialect.sets(label)
-        for word in sorted(published - words):
-            edits.append(f"{word} added to {label}")
-        for word in sorted(words - published):
-            edits.append(f"{word} taken out of {label}")
-    return edits
-
-
-def _keyword_set_edits_message(dialect: Dialect, edits: list[str]) -> str:
-    """Say how reserved_keywords and unreserved_keywords were edited, and the fix."""
-    name = dialect.name
-    lines = [
-        f"{name}'s reserved_keywords or unreserved_keywords sets were edited by "
-        "hand, so they don't match its keyword declaration. Parsing reads the "
-        "declaration and lint rules read the sets, so the two now disagree. "
-        "Declare the words with set_keywords() or extend_keywords() in "
-        f"dialect_{name}.py instead."
-    ]
-    lines.extend(f"- {edit}" for edit in edits)
-    return "\n".join(lines)
-
-
 def _unexplained_keywords_message(
     dialect: Dialect, unexplained: dict[str, list[str]]
 ) -> str:
@@ -1753,9 +1717,9 @@ def _unexplained_keywords_message(
         f"These keyword statuses in {name} come from no declaration. Declaring "
         "with set_keywords() or extend_keywords() is the only way a dialect "
         "gets keywords, so this isn't a mistake in a keyword list. It means a "
-        "bug in the keyword code (resolve_step() or publishing in "
-        f"core/dialects), or that something edited {name}'s private keyword "
-        "state (_keywords or _sets) directly."
+        "bug in the keyword code (resolve_step() in core/dialects), or that "
+        f"something edited {name}'s private keyword "
+        "state (_keywords) directly."
     ]
     for label, words in unexplained.items():
         status = label.removesuffix("_keywords")
@@ -1902,7 +1866,7 @@ def _unused_finding(name: str, dialect: Dialect) -> "Finding | None":
     it may be syntax sqlfluff doesn't parse yet, a word that can go, or a
     function name the function-name parser matches, like ABS.
     """
-    unreserved = dialect.sets("unreserved_keywords")
+    unreserved = dialect.keywords.unreserved
     unused = sorted(unreserved - _keywords_used(dialect))
     if not unused:
         return None
@@ -2396,16 +2360,6 @@ def _audit_findings(name: str, dialect: Dialect) -> list[Finding]:
                 "warning",
                 len(own_segment),
                 _excluded_with_own_segment_message(dialect, own_segment),
-            )
-        )
-    edits = _keyword_set_edits(dialect)
-    if edits:
-        findings.append(
-            Finding(
-                "reserved_keywords or unreserved_keywords edited by hand",
-                "warning",
-                len(edits),
-                _keyword_set_edits_message(dialect, edits),
             )
         )
     unexplained = _unexplained_keywords(dialect)

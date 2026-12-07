@@ -48,7 +48,7 @@ hive_dialect.extend_keywords(
     reserved=hive_reserved,
     unreserved=set(UNRESERVED_KEYWORDS)
     - hive_reserved
-    - set(ansi_dialect.sets("reserved_keywords")),
+    - set(ansi_dialect.keywords.reserved),
 )
 
 hive_dialect.insert_lexer_matchers(
@@ -199,9 +199,7 @@ hive_dialect.replace(
             r"[A-Z0-9_]*[A-Z][A-Z0-9_]*",
             IdentifierSegment,
             type="naked_identifier",
-            anti_template=r"^("
-            + r"|".join(sorted(dialect.sets("reserved_keywords")))
-            + r")$",
+            anti_template=r"^(" + r"|".join(sorted(dialect.keywords.reserved)) + r")$",
             casefold=str.lower,
         )
     ),

@@ -57,7 +57,7 @@ athena_dialect.extend_keywords(
     reserved=athena_reserved,
     unreserved=set(athena_unreserved_keywords)
     - athena_reserved
-    - set(ansi_dialect.sets("reserved_keywords")),
+    - set(ansi_dialect.keywords.reserved),
 )
 
 athena_dialect.insert_lexer_matchers(
@@ -287,9 +287,7 @@ athena_dialect.replace(
             r"[A-Z0-9_]*[A-Z_][A-Z0-9_]*",
             IdentifierSegment,
             type="naked_identifier",
-            anti_template=r"^("
-            + r"|".join(sorted(dialect.sets("reserved_keywords")))
-            + r")$",
+            anti_template=r"^(" + r"|".join(sorted(dialect.keywords.reserved)) + r")$",
             casefold=str.lower,
         )
     ),

@@ -502,9 +502,9 @@ def test_a_parent_adding_a_reserved_word_under_a_complete_reserved_list() -> Non
 
     _assert_descendants_unharmed(before, after)
     child = after.child.expand()
-    assert "ZZNEWRES" in after.parent.sets("reserved_keywords")
-    assert "ZZNEWRES" not in child.sets("reserved_keywords")
-    assert "ZZNEWRES" in child.sets("unreserved_keywords")
+    assert "ZZNEWRES" in after.parent.keywords.reserved
+    assert "ZZNEWRES" not in child.keywords.reserved
+    assert "ZZNEWRES" in child.keywords.unreserved
     assert isinstance(_slot(after, "grandchild", "ZZNEWRES"), StringParser)
     assert _levels_mentioning(after, "child", "ZZNEWRES") == ["info"]
 

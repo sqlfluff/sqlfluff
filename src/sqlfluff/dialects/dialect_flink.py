@@ -67,7 +67,7 @@ flink_dialect.extend_keywords(
     reserved=flink_reserved,
     unreserved=set(UNRESERVED_KEYWORDS)
     - flink_reserved
-    - set(ansi_dialect.sets("reserved_keywords")),
+    - set(ansi_dialect.keywords.reserved),
 )
 
 # Add FlinkSQL-specific lexer patterns

@@ -67,13 +67,14 @@ _STATUSES = ("reserved_keywords", "unreserved_keywords", "excluded_keywords")
 
 
 def _words_with(dialect: Dialect, label: str) -> set[str]:
-    """The dialect's words with one status.
-
-    Excluded words aren't a set of the dialect's; they're in its resolution.
-    """
-    if label == "excluded_keywords":
-        return set(dialect.keyword_resolution.excluded)
-    return dialect.sets(label)
+    """The dialect's words with one status, from its resolution."""
+    resolution = dialect.keywords
+    by_label = {
+        "reserved_keywords": resolution.reserved,
+        "unreserved_keywords": resolution.unreserved,
+        "excluded_keywords": resolution.excluded,
+    }
+    return set(by_label[label])
 
 
 def _status(dialect: Dialect, word: str) -> list[str]:
@@ -87,10 +88,8 @@ def test_extending_keeps_inherited_reserved_words() -> None:
     child = parent.copy_as("dialect_keywords_test")
     _declare(child, "none", reserved=("ZZNEW",))
 
-    assert child.sets("reserved_keywords") == parent.sets("reserved_keywords") | {
-        "ZZNEW"
-    }
-    assert child.sets("unreserved_keywords") == parent.sets("unreserved_keywords")
+    assert child.keywords.reserved == parent.keywords.reserved | {"ZZNEW"}
+    assert child.keywords.unreserved == parent.keywords.unreserved
 
 
 def test_a_complete_reserved_list_demotes_unlisted_inherited_reserved_words() -> None:
@@ -98,7 +97,7 @@ def test_a_complete_reserved_list_demotes_unlisted_inherited_reserved_words() ->
     child = _child()
     _declare(child, "reserved", reserved=("ZZRES1", "ZZNEW"))
 
-    assert child.sets("reserved_keywords") == {"ZZRES1", "ZZNEW"}
+    assert child.keywords.reserved == {"ZZRES1", "ZZNEW"}
     assert _status(child, "ZZRES2") == ["unreserved_keywords"]
 
 
@@ -273,9 +272,23 @@ def test_ansi_declares_its_keywords_like_any_dialect() -> None:
     spec = ansi._keyword_spec
 
     assert spec is not None
-    assert spec.reserved == ansi.keyword_resolution.reserved
-    assert spec.unreserved == ansi.keyword_resolution.unreserved
-    assert ansi.keyword_resolution.excluded == set()
+    assert spec.reserved == ansi.keywords.reserved
+    assert spec.unreserved == ansi.keywords.unreserved
+    assert ansi.keywords.excluded == set()
+
+
+@pytest.mark.parametrize("label", ["reserved_keywords", "unreserved_keywords"])
+def test_keywords_are_not_sets(label: str) -> None:
+    """Test that asking sets() for keywords raises, saying where they are.
+
+    Keywords live in the dialect's KeywordResolution. Without this, sets()
+    would quietly hand back a new empty set, and a reader would see no
+    keywords at all.
+    """
+    with pytest.raises(ValueError, match=r"keywords\.") as raised:
+        _child().sets(label)
+
+    assert "set_keywords() or extend_keywords()" in str(raised.value)
 
 
 def test_a_dialect_declares_its_keywords_once() -> None:

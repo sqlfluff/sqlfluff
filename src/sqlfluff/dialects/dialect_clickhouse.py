@@ -71,7 +71,7 @@ The dialect for `ClickHouse <https://clickhouse.com/>`_.""",
 # clickhouse's keyword list repeats a few of ansi's reserved words (NOT,
 # INTERVAL, and the Null output format, which is NULL). A word can't be both,
 # so they are taken out of the unreserved list here and stay reserved.
-ansi_reserved_keywords = set(ansi_dialect.sets("reserved_keywords"))
+ansi_reserved_keywords = set(ansi_dialect.keywords.reserved)
 clickhouse_unreserved_keywords = {word.upper() for word in UNRESERVED_KEYWORDS}
 clickhouse_dialect.extend_keywords(
     reserved=ansi_reserved_keywords,
@@ -378,9 +378,7 @@ clickhouse_dialect.replace(
             r"[a-zA-Z_][0-9a-zA-Z_]*",
             IdentifierSegment,
             type="naked_identifier",
-            anti_template=r"^("
-            + r"|".join(sorted(dialect.sets("reserved_keywords")))
-            + r")$",
+            anti_template=r"^(" + r"|".join(sorted(dialect.keywords.reserved)) + r")$",
         )
     ),
     SingleIdentifierGrammar=OneOf(

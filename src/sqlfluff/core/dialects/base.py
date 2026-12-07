@@ -140,16 +140,22 @@ class Dialect:
         dialects. These are used in combination with late-bound
         dialect objects to create some of the bulk-produced rules.
 
-        The reserved_keywords and unreserved_keywords sets are published from
-        the dialect's keyword declaration. Don't edit them: declare keywords
-        with set_keywords() or extend_keywords(). A test fails on dialect code
-        that edits them, and the keyword audit fails a dialect whose sets don't
-        match its declaration.
+        Keywords aren't sets: a dialect declares them with set_keywords() or
+        extend_keywords(), and they're read with dialect.keywords. Asking for
+        reserved_keywords or unreserved_keywords here raises, rather than
+        quietly handing back an empty set.
         """
         assert label not in (
             "bracket_pairs",
             "angle_bracket_pairs",
         ), f"Use `bracket_sets` to retrieve {label} set."
+        if label in ("reserved_keywords", "unreserved_keywords"):
+            status = label.removesuffix("_keywords")
+            raise ValueError(
+                f"{label} isn't one of {self.name}'s sets: keywords are declared "
+                "with set_keywords() or extend_keywords() and read with "
+                f"dialect.keywords.{status}."
+            )
 
         if label not in self._sets:
             self._sets[label] = set()
@@ -165,12 +171,6 @@ class Dialect:
         if label not in self._sets:
             self._sets[label] = set()
         return cast(set[BracketPairTuple], self._sets[label])
-
-    def update_keywords_set_from_multiline_string(
-        self, set_label: str, values: str
-    ) -> None:
-        """Special function to update a keywords set from a multi-line string."""
-        self.sets(set_label).update(self.keywords_set_from_multiline_string(values))
 
     @staticmethod
     def keywords_set_from_multiline_string(values: str) -> set[str]:
@@ -211,11 +211,11 @@ class Dialect:
         return {word.upper() for word in words}
 
     @property
-    def keyword_resolution(self) -> KeywordResolution:
-        """What this dialect's keywords resolve to.
+    def keywords(self) -> KeywordResolution:
+        """This dialect's keywords: its reserved, unreserved and excluded words.
 
-        Its parent's resolution, from copy_as(), with its own spec applied once
-        it declares. A dialect with no parent starts from nothing.
+        Its parent's, from copy_as(), with its own KeywordSpec applied once it
+        declares. A dialect with no parent starts from nothing.
         """
         return self._keywords
 
@@ -334,25 +334,6 @@ class Dialect:
         )
         self._keyword_spec = spec
         self._keywords = resolve_step(self._keywords, spec)
-        self._publish_keywords()
-
-    def _publish_keywords(self) -> None:
-        """Write the keyword sets other code reads by name, from the resolution.
-
-        Dialect modules read them while they load, segment generators in
-        expand(), and lint rules. They are copies of the resolution, written
-        here and nowhere else. Nothing here stops code editing them: a
-        read-only type would have to subclass set, which mypyc can't compile,
-        or need a new dependency. test/dialects/keyword_sets_not_edited_test.py
-        fails on dialect code that edits them, and the keyword audit fails a
-        dialect whose sets don't match its resolution.
-        """
-        resolution = self._keywords
-        for label, words in (
-            ("reserved_keywords", resolution.reserved),
-            ("unreserved_keywords", resolution.unreserved),
-        ):
-            self._sets[label] = set(words)
 
     def copy_as(
         self,

@@ -46,7 +46,7 @@ db2_dialect = ansi_dialect.copy_as(
 # need help from someone who knows Db2, checked against the server. Run
 # `python utils/keyword_audit.py db2 --level notice`
 # after any change.
-ansi_reserved_keywords = set(ansi_dialect.sets("reserved_keywords"))
+ansi_reserved_keywords = set(ansi_dialect.keywords.reserved)
 db2_dialect.extend_keywords(
     reserved=[],
     unreserved=set(UNRESERVED_KEYWORDS) - ansi_reserved_keywords,
@@ -64,9 +64,7 @@ db2_dialect.replace(
             r"[A-Z0-9_#]*[A-Z#][A-Z0-9_#]*",
             IdentifierSegment,
             type="naked_identifier",
-            anti_template=r"^("
-            + r"|".join(sorted(dialect.sets("reserved_keywords")))
-            + r")$",
+            anti_template=r"^(" + r"|".join(sorted(dialect.keywords.reserved)) + r")$",
             casefold=str.upper,
         )
     ),
