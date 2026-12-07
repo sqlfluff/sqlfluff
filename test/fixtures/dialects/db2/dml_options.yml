@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: 9aa052eef24c73b61be4ba4dc80ad7a7187d7e25c9960fb095403eb2936a80ae
+_hash: 5b709f684ce99693a13e9f03026ab1ce77b80805016e6d307fbb9ddc9691d12b
 file:
 - statement:
     select_statement:
@@ -294,8 +294,10 @@ file:
         keyword: INCLUDE
         bracketed:
           start_bracket: (
-          column_reference:
+          column_definition:
             naked_identifier: b
+            data_type:
+              data_type_identifier: INTEGER
           end_bracket: )
     - values_clause:
         keyword: VALUES
@@ -314,10 +316,22 @@ file:
     - include_columns_clause:
         keyword: INCLUDE
         bracketed:
-          start_bracket: (
-          column_reference:
+        - start_bracket: (
+        - column_definition:
             naked_identifier: b
-          end_bracket: )
+            data_type:
+              data_type_identifier: INTEGER
+        - comma: ','
+        - column_definition:
+            naked_identifier: c
+            data_type:
+              data_type_identifier: VARCHAR
+              bracketed_arguments:
+                bracketed:
+                  start_bracket: (
+                  numeric_literal: '10'
+                  end_bracket: )
+        - end_bracket: )
     - select_statement:
         select_clause:
         - keyword: SELECT
@@ -327,7 +341,7 @@ file:
         - comma: ','
         - select_clause_element:
             column_reference:
-              naked_identifier: c
+              naked_identifier: d
         from_clause:
           keyword: FROM
           from_expression:
@@ -345,8 +359,10 @@ file:
         keyword: INCLUDE
         bracketed:
           start_bracket: (
-          column_reference:
+          column_definition:
             naked_identifier: b
+            data_type:
+              data_type_identifier: INTEGER
           end_bracket: )
       set_clause_list:
         keyword: SET
@@ -369,10 +385,22 @@ file:
       include_columns_clause:
         keyword: INCLUDE
         bracketed:
-          start_bracket: (
-          column_reference:
+        - start_bracket: (
+        - column_definition:
             naked_identifier: b
-          end_bracket: )
+            data_type:
+              data_type_identifier: INTEGER
+        - comma: ','
+        - column_definition:
+            naked_identifier: c
+            data_type:
+              data_type_identifier: VARCHAR
+              bracketed_arguments:
+                bracketed:
+                  start_bracket: (
+                  numeric_literal: '10'
+                  end_bracket: )
+        - end_bracket: )
       set_clause_list:
         keyword: SET
         set_clause:

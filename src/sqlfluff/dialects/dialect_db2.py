@@ -1447,7 +1447,9 @@ class WhereClauseSegment(ansi.WhereClauseSegment):
 
 
 class IncludeColumnsClauseSegment(BaseSegment):
-    """The Db2 ``INCLUDE`` clause of ``INSERT``, ``UPDATE`` and ``MERGE``.
+    """The Db2 ``INCLUDE`` clause of ``INSERT`` and ``UPDATE``.
+
+    Each include column is a column name and a data type.
 
     https://www.ibm.com/docs/en/db2/11.5?topic=statements-insert
     """
@@ -1456,7 +1458,7 @@ class IncludeColumnsClauseSegment(BaseSegment):
 
     match_grammar = Sequence(
         "INCLUDE",
-        Bracketed(Delimited(Ref("ColumnReferenceSegment"))),
+        Bracketed(Delimited(Ref("ColumnDefinitionSegment"))),
     )
 
 
