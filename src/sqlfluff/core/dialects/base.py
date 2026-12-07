@@ -255,7 +255,7 @@ class Dialect:
         *,
         reserved: Collection[str],
         replace_reserved: bool = False,
-        unreserved: Collection[str],
+        unreserved: Collection[str] = (),
         exclude: Collection[str] = (),
     ) -> None:
         """Keep the parent's keywords, and add to or change them.
@@ -270,7 +270,8 @@ class Dialect:
             replace_reserved: The reserved list is complete for the server.
                 An inherited reserved word it doesn't list becomes unreserved.
             unreserved: Words that are keywords in some places and names in
-                others.
+                others. Leaving it out keeps the parent's unreserved words
+                as they are, so unlike set_keywords() it isn't required.
             exclude: Words the dialect's server (not sqlfluff) doesn't have.
                 In inherited grammar, they evaluate to Nothing() and stop
                 matching. You can see which ones block grammar with
