@@ -144,10 +144,6 @@ class KeywordResolution:
         return self.reserved | self.unreserved | self.excluded
 
 
-# What a dialect with no parent starts from: no keywords at all.
-EMPTY_RESOLUTION = KeywordResolution(frozenset(), frozenset(), frozenset())
-
-
 def resolve_step(parent: KeywordResolution, spec: KeywordSpec) -> KeywordResolution:
     """Apply one dialect's spec to what its parent resolved to.
 

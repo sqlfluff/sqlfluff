@@ -6,7 +6,6 @@ from collections.abc import Collection
 from typing import Any, Optional, Union, cast
 
 from sqlfluff.core.dialects.keyword_spec import (
-    EMPTY_RESOLUTION,
     CompleteLists,
     KeywordResolution,
     KeywordSpec,
@@ -65,7 +64,7 @@ class Dialect:
         # What this dialect's keywords resolve to: its spec applied to what its
         # parent's resolved to. A dialect with no parent starts with no
         # keywords; copy_as() hands a child its parent's.
-        self._keywords: KeywordResolution = EMPTY_RESOLUTION
+        self._keywords = KeywordResolution(frozenset(), frozenset(), frozenset())
 
     def __repr__(self) -> str:  # pragma: no cover
         return f"<Dialect: {self.name}>"

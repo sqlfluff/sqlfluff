@@ -3,7 +3,6 @@
 import pytest
 
 from sqlfluff.core.dialects.keyword_spec import (
-    EMPTY_RESOLUTION,
     CompleteLists,
     KeywordResolution,
     KeywordSpec,
@@ -106,7 +105,8 @@ def test_excluding_a_word_no_ancestor_has_excludes_nothing() -> None:
 def test_an_exclusion_carries_down_the_chain() -> None:
     """Test that a grandparent's exclusion holds until a descendant relists it."""
     grandparent = resolve_step(
-        EMPTY_RESOLUTION, _spec(reserved=("ZZRES",), unreserved=("ZZUN",))
+        KeywordResolution(frozenset(), frozenset(), frozenset()),
+        _spec(reserved=("ZZRES",), unreserved=("ZZUN",)),
     )
     parent = resolve_step(grandparent, _spec(exclude=("ZZUN",)))
     child = resolve_step(parent, _spec(reserved=("ZZNEW",)))
