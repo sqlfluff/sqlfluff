@@ -14,6 +14,7 @@ macro_rules! vdebug {
 }
 
 pub(crate) mod arena;
+pub(crate) mod arena_fix;
 mod cache;
 mod core;
 mod frame;

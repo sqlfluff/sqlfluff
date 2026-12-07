@@ -310,6 +310,18 @@ class RsParser:
         max_parse_nodes: int = ...,
         has_opening_unparsables: bool = ...,
     ) -> Optional[bool]: ...
+    @staticmethod
+    def apply_leaf_fixes(
+        tree: RsTree,
+        dialect_name: str,
+        templated_file: Any,
+        fixes: List[Tuple[int, int, List[Tuple[int, int, str]]]],
+        loose_ends: List[str],
+        whitespace_class: Tuple[str, str, List[str]],
+        newline_class: Tuple[str, str, List[str]],
+        max_parse_depth: int,
+        max_parse_nodes: int,
+    ) -> Optional[Tuple[RsTree, str, List[int], List[str], List[int]]]: ...
 
 def cp01_violations(
     tree: RsTree,

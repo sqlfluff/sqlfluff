@@ -679,16 +679,40 @@ class Linter:
                             # This is the happy path. We have fixes, now we want to
                             # apply them.
                             last_fixes = fixes
-                            new_tree, _, _, _valid = apply_fixes(
-                                tree,
-                                config.get("dialect_obj"),
-                                crawler.code,
-                                anchor_info,
-                                fix_even_unparsable=config.get("fix_even_unparsable"),
-                                max_parse_depth=config.get("max_parse_depth"),
-                                max_parse_nodes=config.get("max_parse_nodes"),
-                                use_rust_parser=config.rust_parser_enabled(),
-                            )
+                            rs_new_tree: Optional[BaseSegment] = None
+                            if (
+                                getattr(tree, "_rs_tree", None) is not None
+                                and not tree.source_fixes
+                            ):
+                                from sqlfluff.core.parser.rust_parser import (
+                                    apply_fixes_rust,
+                                )
+
+                                rs_applied = apply_fixes_rust(
+                                    tree, anchor_info, templated_file, config
+                                )
+                                if (
+                                    rs_applied is not None
+                                    and rs_applied[0] != tree.raw
+                                    and (rs_applied[0], ()) not in previous_versions
+                                ):
+                                    rs_new_tree = rs_applied[1]()
+
+                            if rs_new_tree is not None:
+                                new_tree, _valid = rs_new_tree, True
+                            else:
+                                new_tree, _, _, _valid = apply_fixes(
+                                    tree,
+                                    config.get("dialect_obj"),
+                                    crawler.code,
+                                    anchor_info,
+                                    fix_even_unparsable=config.get(
+                                        "fix_even_unparsable"
+                                    ),
+                                    max_parse_depth=config.get("max_parse_depth"),
+                                    max_parse_nodes=config.get("max_parse_nodes"),
+                                    use_rust_parser=config.rust_parser_enabled(),
+                                )
 
                             # Check for infinite loops. We use a combination of the
                             # fixed templated file and the list of source fixes to

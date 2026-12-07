@@ -843,4 +843,125 @@ impl PyParser {
             .validate_segment(segment_name, has_opening_unparsables)
             .map_err(parse_error_to_pyerr)
     }
+
+    /// Apply leaf-anchored fixes directly on `tree`'s Rust arena and return
+    /// `(new_tree, new_raw, plan_ops, plan_texts, plan_slices)`, or `None` if
+    /// any fix falls outside the supported subset or fails validation.
+    ///
+    /// Wire format for `fixes`: `(anchor_node_idx, edit_type, specs)` where:
+    /// - `edit_type`: `0 = delete`, `1 = replace`, `2 = create_before`, `3 = create_after`
+    /// - each spec `(spec_kind, node_idx, raw)`:
+    ///   `0 = whitespace`, `1 = newline`, `2 = edit_anchor`, `3 = copy_node`
+    #[staticmethod]
+    #[allow(clippy::too_many_arguments, clippy::type_complexity)]
+    fn apply_leaf_fixes(
+        tree: &super::arena_py::PyTree,
+        dialect_name: &str,
+        templated_file: sqlfluffrs_python::templater::templatefile::PySqlFluffTemplatedFile,
+        fixes: Vec<(usize, u8, Vec<(u8, usize, String)>)>,
+        loose_ends: Vec<String>,
+        whitespace_class: (String, String, Vec<String>),
+        newline_class: (String, String, Vec<String>),
+        max_parse_depth: usize,
+        max_parse_nodes: usize,
+    ) -> Option<(
+        super::arena_py::PyTree,
+        String,
+        Vec<i64>,
+        Vec<String>,
+        Vec<usize>,
+    )> {
+        use super::arena::NodeId;
+        use super::arena_fix::{mark_ancestors, EditOp, Fixer, LeafSpec};
+        use std::sync::Arc;
+
+        let dialect = Dialect::from_str(dialect_name).ok()?;
+        let templated_file: Arc<sqlfluffrs_types::TemplatedFile> = templated_file.into();
+        let loose_ends: hashbrown::HashSet<String> = loose_ends.into_iter().collect();
+
+        tree.with_arena(|arena| {
+            let n_nodes = arena.len();
+            let mut fix_map: hashbrown::HashMap<NodeId, Vec<EditOp>> =
+                hashbrown::HashMap::with_capacity(fixes.len());
+            for (anchor_idx, edit_type, raw_specs) in fixes {
+                if anchor_idx >= n_nodes {
+                    return None;
+                }
+                let anchor = NodeId::from_index(anchor_idx);
+                let mut specs = Vec::with_capacity(raw_specs.len());
+                for (spec_kind, node_idx, raw) in raw_specs {
+                    let spec = match spec_kind {
+                        0 => LeafSpec::Whitespace(raw),
+                        1 => LeafSpec::Newline,
+                        2 => {
+                            if node_idx >= n_nodes {
+                                return None;
+                            }
+                            LeafSpec::EditAnchor {
+                                from: NodeId::from_index(node_idx),
+                                raw,
+                            }
+                        }
+                        3 => {
+                            if node_idx >= n_nodes {
+                                return None;
+                            }
+                            LeafSpec::CopyNode(NodeId::from_index(node_idx))
+                        }
+                        _ => return None,
+                    };
+                    specs.push(spec);
+                }
+                let op = match edit_type {
+                    0 => EditOp::Delete,
+                    1 => EditOp::Replace(specs),
+                    2 => EditOp::CreateBefore(specs),
+                    3 => EditOp::CreateAfter(specs),
+                    _ => return None,
+                };
+                fix_map.entry(anchor).or_default().push(op);
+            }
+
+            let marked = mark_ancestors(arena, fix_map.keys().copied());
+            let mut validate = |segment_name: &str,
+                                mut tokens: Vec<Token>,
+                                has_opening_unparsables: bool|
+             -> Option<bool> {
+                dialect
+                    .get_bracket_pairs()
+                    .compute_matching_indices(&mut tokens);
+                let mut parser = Parser::new_with_max_parse_depth(
+                    &tokens,
+                    dialect,
+                    HashMap::new(),
+                    max_parse_depth,
+                )
+                .with_node_limit(max_parse_nodes);
+                parser
+                    .validate_segment(segment_name, has_opening_unparsables)
+                    .ok()
+                    .flatten()
+            };
+
+            let (new_arena, plan) = Fixer {
+                arena,
+                fixes: fix_map,
+                marked,
+                loose_ends: &loose_ends,
+                whitespace: &whitespace_class,
+                newline: &newline_class,
+                templated_file,
+                validate: &mut validate,
+            }
+            .run()?;
+
+            Some((
+                super::arena_py::PyTree::new(new_arena),
+                plan.raw,
+                plan.ops,
+                plan.texts,
+                plan.slices,
+            ))
+        })
+    }
 }
