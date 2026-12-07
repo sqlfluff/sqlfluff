@@ -227,6 +227,7 @@ impl PositionMarker {
     /// Compute the spanning position marker over an iterator of child markers
     /// without allocating an intermediate `Vec`. Returns `None` if the iterator
     /// is empty.
+    #[must_use]
     pub fn from_child_markers_iter<'a>(
         markers: impl IntoIterator<Item = &'a PositionMarker>,
     ) -> Option<Self> {
