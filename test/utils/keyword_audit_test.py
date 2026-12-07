@@ -1193,6 +1193,23 @@ def test_keyword_sets_edited_after_declaring_fail_the_audit(
     assert "set_keywords() or extend_keywords()" in _flat(finding.message)
 
 
+def test_a_hand_edit_breaks_both_rules_and_both_say_so() -> None:
+    """Test that a word added by hand is reported by both checks it fails.
+
+    It's an edit to a published set, and a status no declaration explains.
+    Neither hides the other, so fixing one doesn't reveal the second later.
+    """
+    dialect = load_raw_dialect("ansi").copy_as("zzeditonce")
+    _declare(dialect)
+    dialect.sets("reserved_keywords").add("ZZNEW")
+    titles = {
+        finding.title for finding in _audit_findings("zzeditonce", dialect.expand())
+    }
+
+    assert "reserved_keywords or unreserved_keywords edited by hand" in titles
+    assert "Keyword statuses no declaration explains" in titles
+
+
 def test_keyword_statuses_no_declaration_explains_fail_the_audit() -> None:
     """Test that a status only private edits could make is an integrity failure.
 

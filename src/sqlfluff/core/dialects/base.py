@@ -391,9 +391,9 @@ class Dialect:
             formatted_name=formatted_name,
             docstring=docstring,
         )
-        # The child starts from what this dialect's keywords resolve to. Its
-        # sets are copies of this dialect's, edits included, so an edit made
-        # here is caught when either dialect declares or expands.
+        # NOTE: The child inherits the outcome of its parent's keyword decisions
+        # (its KeywordResolution, frozen, so not copied), not the decisions
+        # themselves (its KeywordSpec).
         child._keywords = self._keywords
         return child
 

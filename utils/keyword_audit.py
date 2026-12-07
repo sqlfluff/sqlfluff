@@ -1735,9 +1735,8 @@ def _keyword_set_edits_message(dialect: Dialect, edits: list[str]) -> str:
     name = dialect.name
     lines = [
         f"{name}'s reserved_keywords or unreserved_keywords sets were edited by "
-        "hand, so they don't match its "
-        "keyword declaration. Parsing reads the declaration and lint rules "
-        "read the sets, so the two now disagree. "
+        "hand, so they don't match its keyword declaration. Parsing reads the "
+        "declaration and lint rules read the sets, so the two now disagree. "
         "Declare the words with set_keywords() or extend_keywords() in "
         f"dialect_{name}.py instead."
     ]
@@ -1753,10 +1752,10 @@ def _unexplained_keywords_message(
     lines = [
         f"These keyword statuses in {name} come from no declaration. Declaring "
         "with set_keywords() or extend_keywords() is the only way a dialect "
-        "gets keywords, and the sets it publishes can't be edited, so this "
-        "isn't a mistake in a keyword list. It means a bug in the keyword code "
-        f"(resolve_step() or publishing in core/dialects), or that something "
-        f"edited {name}'s private keyword state (_keywords or _sets) directly."
+        "gets keywords, so this isn't a mistake in a keyword list. It means a "
+        "bug in the keyword code (resolve_step() or publishing in "
+        f"core/dialects), or that something edited {name}'s private keyword "
+        "state (_keywords or _sets) directly."
     ]
     for label, words in unexplained.items():
         status = label.removesuffix("_keywords")
