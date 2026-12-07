@@ -183,8 +183,8 @@ class RsMatchResult:
     def apply_as_tree(
         self,
         tokens: List[RsToken],
-        leading: List[RsToken],
-        trailing: List[RsToken],
+        leading: Optional[List[RsToken]] = None,
+        trailing: Optional[List[RsToken]] = None,
     ) -> "RsTree": ...
     def apply_to_python(
         self,
@@ -308,6 +308,22 @@ def cp01_violations(
     Returns ``(leaf_index, fixed_raw, concrete_policy)``; ``leaf_index`` is 1:1
     with the parse tree's ``raw_segments`` order, ``concrete_policy`` is what
     ``consistent`` resolved to (else the policy itself).
+    """
+    ...
+
+def cp02_violations(
+    tree: RsTree,
+    policy: str,
+    unquoted_identifiers_policy: str = ...,
+    dialect: str = ...,
+    ignore_words: List[str] = ...,
+) -> Optional[List[Tuple[int, str, str]]]:
+    """Detect CP02 (unquoted identifier capitalisation) violations natively over the arena.
+
+    Same contract as ``cp01_violations``; ``policy`` additionally accepts
+    ``pascal``/``camel``/``snake``. Returns ``None`` when an applicable target
+    identifier is templated so Python's ``_literal_spans`` / ``SourceFix``
+    logic handles it.
     """
     ...
 

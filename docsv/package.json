@@ -12,7 +12,6 @@
     },
     "//": "The VitePress 2.0.0-alpha.21 pin resolves several outstanding security alerts in Vite and esbuild. Upgrade to VitePress 2.0.0 once released.",
     "devDependencies": {
-        "@azure/static-web-apps-cli": "^2.1.0",
         "@sqlfluff/design": "github:sqlfluff/sqlfluff-design#design-v0.1.0",
         "vitepress": "^2.0.0-alpha.21",
         "vue": "^3.5.47"

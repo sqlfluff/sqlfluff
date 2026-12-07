@@ -49,6 +49,17 @@ class Rule_CV06(BaseRule):
         SELECT
             a
         FROM foo;
+
+    **Configuration example**
+
+    To keep the semi-colon on the last line of a multi-line statement and
+    require a semi-colon after the final statement, use:
+
+    .. code-block:: ini
+
+        [sqlfluff:rules:convention.terminator]
+        multiline_newline = False
+        require_final_semicolon = True
     """
 
     name = "convention.terminator"

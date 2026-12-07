@@ -1,0 +1,199 @@
+# YML test files are auto-generated from SQL files and should not be edited by
+# hand. To help enforce this, the "hash" field in the file must match a hash
+# computed by SQLFluff when running the tests. Please run
+# `python test/generate_parse_fixture_yml.py`  to generate them after adding or
+# altering SQL files.
+_hash: c6ee7a02545d30b28fc4f013105533f9753cf0d77a60bf2ccfb248c43f455f5b
+file:
+  batch:
+  - statement:
+      select_statement:
+        select_clause:
+        - keyword: SELECT
+        - select_clause_element:
+            column_reference:
+              naked_identifier: customer_id
+        - comma: ','
+        - select_clause_element:
+            column_reference:
+              naked_identifier: order_date
+        - comma: ','
+        - select_clause_element:
+            column_reference:
+              naked_identifier: amount
+        - comma: ','
+        - select_clause_element:
+            function:
+              function_name:
+                keyword: ROW_NUMBER
+              function_contents:
+                bracketed:
+                  start_bracket: (
+                  end_bracket: )
+              over_clause:
+                keyword: OVER
+                bracketed:
+                  start_bracket: (
+                  window_specification:
+                    partitionby_clause:
+                    - keyword: PARTITION
+                    - keyword: BY
+                    - column_reference:
+                        naked_identifier: customer_id
+                    orderby_clause:
+                    - keyword: ORDER
+                    - keyword: BY
+                    - column_reference:
+                        naked_identifier: amount
+                    - keyword: DESC
+                  end_bracket: )
+            alias_expression:
+              alias_operator:
+                keyword: AS
+              naked_identifier: rn
+        from_clause:
+          keyword: FROM
+          from_expression:
+            from_expression_element:
+              table_expression:
+                table_reference:
+                  naked_identifier: orders
+        where_clause:
+          keyword: WHERE
+          expression:
+            column_reference:
+              naked_identifier: order_date
+            comparison_operator:
+            - raw_comparison_operator: '>'
+            - raw_comparison_operator: '='
+            quoted_literal: "'2024-01-01'"
+        groupby_clause:
+        - keyword: GROUP
+        - keyword: BY
+        - column_reference:
+            naked_identifier: customer_id
+        - comma: ','
+        - column_reference:
+            naked_identifier: order_date
+        - comma: ','
+        - column_reference:
+            naked_identifier: amount
+        having_clause:
+          keyword: HAVING
+          expression:
+            function:
+              function_name:
+                function_name_identifier: SUM
+              function_contents:
+                bracketed:
+                  start_bracket: (
+                  expression:
+                    column_reference:
+                      naked_identifier: amount
+                  end_bracket: )
+            comparison_operator:
+              raw_comparison_operator: '>'
+            integer_literal: '100'
+        qualify_clause:
+          keyword: QUALIFY
+          expression:
+            column_reference:
+              naked_identifier: rn
+            comparison_operator:
+              raw_comparison_operator: '='
+            integer_literal: '1'
+        orderby_clause:
+        - keyword: ORDER
+        - keyword: BY
+        - column_reference:
+            naked_identifier: customer_id
+  - statement_terminator: ;
+  - statement:
+      select_statement:
+        select_clause:
+        - keyword: SELECT
+        - select_clause_element:
+            column_reference:
+              naked_identifier: k
+        - comma: ','
+        - select_clause_element:
+            function:
+              function_name:
+                keyword: ROW_NUMBER
+              function_contents:
+                bracketed:
+                  start_bracket: (
+                  end_bracket: )
+              over_clause:
+                keyword: OVER
+                bracketed:
+                  start_bracket: (
+                  window_specification:
+                    orderby_clause:
+                    - keyword: ORDER
+                    - keyword: BY
+                    - column_reference:
+                        naked_identifier: k
+                  end_bracket: )
+            alias_expression:
+              alias_operator:
+                keyword: AS
+              naked_identifier: rn
+        from_clause:
+          keyword: FROM
+          from_expression:
+            from_expression_element:
+              table_expression:
+                table_reference:
+                  naked_identifier: t
+        qualify_clause:
+          keyword: QUALIFY
+          expression:
+            column_reference:
+              naked_identifier: rn
+            comparison_operator:
+              raw_comparison_operator: '='
+            integer_literal: '1'
+  - statement_terminator: ;
+  - statement:
+      select_statement:
+        select_clause:
+        - keyword: SELECT
+        - select_clause_element:
+            column_reference:
+              naked_identifier: a
+        - comma: ','
+        - select_clause_element:
+            function:
+              function_name:
+                function_name_identifier: COUNT
+              function_contents:
+                bracketed:
+                  start_bracket: (
+                  star: '*'
+                  end_bracket: )
+            alias_expression:
+              alias_operator:
+                keyword: AS
+              naked_identifier: c
+        from_clause:
+          keyword: FROM
+          from_expression:
+            from_expression_element:
+              table_expression:
+                table_reference:
+                  naked_identifier: t
+        groupby_clause:
+        - keyword: GROUP
+        - keyword: BY
+        - column_reference:
+            naked_identifier: a
+        qualify_clause:
+          keyword: QUALIFY
+          expression:
+            column_reference:
+              naked_identifier: c
+            comparison_operator:
+              raw_comparison_operator: '>'
+            integer_literal: '1'
+  - statement_terminator: ;

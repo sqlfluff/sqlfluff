@@ -2,4 +2,3 @@ engineStrict: true
 
 allowBuilds:
   esbuild: true
-  keytar: false
