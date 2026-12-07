@@ -1133,6 +1133,7 @@ version = "4.6.0"
 dependencies = [
  "pyo3",
  "sqlfluffrs_parser",
+ "sqlfluffrs_types",
 ]
 
 [[package]]
