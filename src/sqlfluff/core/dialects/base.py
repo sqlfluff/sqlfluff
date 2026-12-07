@@ -10,7 +10,6 @@ from sqlfluff.core.dialects.keyword_spec import (
     CompleteLists,
     KeywordResolution,
     KeywordSpec,
-    PublishedKeywords,
     resolve_step,
 )
 from sqlfluff.core.parser import (
@@ -67,7 +66,6 @@ class Dialect:
         # parent's resolved to. A dialect with no parent starts with no
         # keywords; copy_as() hands a child its parent's.
         self._keywords: KeywordResolution = EMPTY_RESOLUTION
-        self._publish_keywords()
 
     def __repr__(self) -> str:  # pragma: no cover
         return f"<Dialect: {self.name}>"
@@ -143,9 +141,11 @@ class Dialect:
         dialects. These are used in combination with late-bound
         dialect objects to create some of the bulk-produced rules.
 
-        The reserved and unreserved keyword sets are read-only: they're
-        published from the dialect's keyword declaration, and editing one
-        raises. Declare keywords with set_keywords() or extend_keywords().
+        The reserved_keywords and unreserved_keywords sets are published from
+        the dialect's keyword declaration. Don't edit them: declare keywords
+        with set_keywords() or extend_keywords(). A test fails on dialect code
+        that edits them, and the keyword audit fails a dialect whose sets don't
+        match its declaration.
         """
         assert label not in (
             "bracket_pairs",
@@ -341,16 +341,19 @@ class Dialect:
         """Write the keyword sets other code reads by name, from the resolution.
 
         Dialect modules read them while they load, segment generators in
-        expand(), and lint rules. They are read-only copies of the resolution,
-        written here and nowhere else, so they can't disagree with it.
+        expand(), and lint rules. They are copies of the resolution, written
+        here and nowhere else. Nothing here stops code editing them: a
+        read-only type would have to subclass set, which mypyc can't compile,
+        or need a new dependency. test/dialects/keyword_sets_not_edited_test.py
+        fails on dialect code that edits them, and the keyword audit fails a
+        dialect whose sets don't match its resolution.
         """
         resolution = self._keywords
         for label, words in (
             ("reserved_keywords", resolution.reserved),
             ("unreserved_keywords", resolution.unreserved),
         ):
-            published = PublishedKeywords(words, self.name, label)
-            self._sets[label] = cast(set[Union[str, BracketPairTuple]], published)
+            self._sets[label] = set(words)
 
     def copy_as(
         self,
@@ -388,10 +391,10 @@ class Dialect:
             formatted_name=formatted_name,
             docstring=docstring,
         )
-        # The child starts from what this dialect's keywords resolve to, and
-        # publishes them under its own name.
+        # The child starts from what this dialect's keywords resolve to. Its
+        # sets are copies of this dialect's, edits included, so an edit made
+        # here is caught when either dialect declares or expands.
         child._keywords = self._keywords
-        child._publish_keywords()
         return child
 
     def add(self, **kwargs: DialectElementType) -> None:

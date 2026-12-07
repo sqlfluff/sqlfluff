@@ -130,6 +130,8 @@ it built them:
   parser that makes a KeywordSegment accepts it.
 - No keyword's <Word>KeywordSegment name is taken by a segment class. This one
   is an error: grammar using such a keyword crashes the parser.
+- Its reserved_keywords and unreserved_keywords sets match its declaration:
+  nothing edited them by hand.
 - Every word's status comes from a declaration, its own or an ancestor's.
   A dialect can't cause this one: it catches a bug in the keyword code, or
   code editing a dialect's private keyword state.
@@ -1706,6 +1708,43 @@ def _unexplained_keywords(dialect: Dialect) -> dict[str, list[str]]:
     return found
 
 
+def _keyword_set_edits(dialect: Dialect) -> list[str]:
+    """How reserved_keywords and unreserved_keywords differ from the resolution.
+
+    One entry per word, like "FOO added to reserved_keywords". Parsing reads
+    the resolution and lint rules read the sets, so any difference means
+    they disagree. Nothing at run time stops the sets being edited (see
+    Dialect._publish_keywords()), so this is the check.
+    """
+    resolution = dialect.keyword_resolution
+    edits = []
+    for label, words in (
+        ("reserved_keywords", resolution.reserved),
+        ("unreserved_keywords", resolution.unreserved),
+    ):
+        published = dialect.sets(label)
+        for word in sorted(published - words):
+            edits.append(f"{word} added to {label}")
+        for word in sorted(words - published):
+            edits.append(f"{word} taken out of {label}")
+    return edits
+
+
+def _keyword_set_edits_message(dialect: Dialect, edits: list[str]) -> str:
+    """Say how reserved_keywords and unreserved_keywords were edited, and the fix."""
+    name = dialect.name
+    lines = [
+        f"{name}'s reserved_keywords or unreserved_keywords sets were edited by "
+        "hand, so they don't match its "
+        "keyword declaration. Parsing reads the declaration and lint rules "
+        "read the sets, so the two now disagree. "
+        "Declare the words with set_keywords() or extend_keywords() in "
+        f"dialect_{name}.py instead."
+    ]
+    lines.extend(f"- {edit}" for edit in edits)
+    return "\n".join(lines)
+
+
 def _unexplained_keywords_message(
     dialect: Dialect, unexplained: dict[str, list[str]]
 ) -> str:
@@ -2358,6 +2397,16 @@ def _audit_findings(name: str, dialect: Dialect) -> list[Finding]:
                 "warning",
                 len(own_segment),
                 _excluded_with_own_segment_message(dialect, own_segment),
+            )
+        )
+    edits = _keyword_set_edits(dialect)
+    if edits:
+        findings.append(
+            Finding(
+                "reserved_keywords or unreserved_keywords edited by hand",
+                "warning",
+                len(edits),
+                _keyword_set_edits_message(dialect, edits),
             )
         )
     unexplained = _unexplained_keywords(dialect)

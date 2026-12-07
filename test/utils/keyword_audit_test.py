@@ -7,6 +7,7 @@ import sys
 import weakref
 from dataclasses import replace
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -1157,6 +1158,39 @@ def test_audit_report_covers_segments_and_keyword_lists() -> None:
         "      ZZTERMINATOR: in keyword_audit_test _FaultySegment" in report
     )
     assert "-- Keyword list entries that aren't words (1) [warning] --" in report
+
+
+@pytest.mark.parametrize(
+    "edit, change",
+    [
+        (lambda words: words.add("ZZNEW"), "- ZZNEW added to reserved_keywords"),
+        (
+            lambda words: words.discard("SELECT"),
+            "- SELECT taken out of reserved_keywords",
+        ),
+        (lambda words: words.update({"ZZNEW"}), "- ZZNEW added to reserved_keywords"),
+    ],
+)
+def test_keyword_sets_edited_after_declaring_fail_the_audit(
+    edit: Any, change: str
+) -> None:
+    """Test that an edit after declaring fails CI, naming each change.
+
+    Parsing reads the declaration and lint rules read the sets, so an edit
+    makes them disagree. Nothing at run time stops it; the audit does.
+    """
+    dialect = load_raw_dialect("ansi").copy_as("zzedited")
+    _declare(dialect)
+    edit(dialect.sets("reserved_keywords"))
+    findings = {
+        finding.title: finding
+        for finding in _audit_findings("zzedited", dialect.expand())
+    }
+    finding = findings["reserved_keywords or unreserved_keywords edited by hand"]
+
+    assert finding.level in FAILING_LEVELS
+    assert change in finding.message
+    assert "set_keywords() or extend_keywords()" in _flat(finding.message)
 
 
 def test_keyword_statuses_no_declaration_explains_fail_the_audit() -> None:
