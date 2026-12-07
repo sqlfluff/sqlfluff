@@ -332,12 +332,18 @@ class Rule_RF02(Rule_AL04):
         if inner is not None:
             return Rule_RF02._walk_from_expression(inner, scopes, visible_cache)
         for bracketed in target.get_children("bracketed"):
-            if bracketed.get_child("join_clause"):
+            # A bracketed join target may be wrapped in several layers
+            # of parentheses; unwrap them to reach the join chain.
+            inner = bracketed
+            while inner.get_child("join_clause") is None:
+                nested = inner.get_children("bracketed")
+                if len(nested) != 1:
+                    break
+                inner = nested[0]
+            if inner.get_child("join_clause"):
                 # A bracketed join target holds its join chain
                 # directly, with no from expression wrapping it.
-                return Rule_RF02._walk_join_chain(
-                    bracketed.segments, scopes, visible_cache
-                )
+                return Rule_RF02._walk_join_chain(inner.segments, scopes, visible_cache)
         return {target.uuid}
 
     @staticmethod
