@@ -22,14 +22,15 @@
 // (see module docs above).
 #![allow(dead_code)]
 
-use std::borrow::Cow;
-use std::cell::RefCell;
+use std::borrow::{Borrow, Cow};
+use std::cell::{Cell, RefCell};
 use std::sync::Arc;
 
 use hashbrown::{HashMap, HashSet};
 use sqlfluffrs_types::token::CaseFold;
-use sqlfluffrs_types::PositionMarker;
+use sqlfluffrs_types::{PositionMarker, Token};
 
+use super::match_result::{quoted_value_str, MatchResult, MatchedClass, MetaSegment};
 use super::types::{MetaType, Node, RawSegmentKwargs};
 
 /// Stable, arena-local identity for a node.  A plain index for milestone 1
@@ -82,7 +83,8 @@ enum ArenaKind {
 /// A single node in the arena: payload, structural links, position, and lazily
 /// computed caches.
 struct ArenaNode {
-    uuid: u128,
+    /// Lazily minted process-unique id (`0` until first requested via [`Arena::uuid`]).
+    uuid: Cell<u128>,
     parent: Option<NodeId>,
     parent_idx: usize,
     children: Vec<NodeId>,
@@ -103,7 +105,8 @@ struct ArenaNode {
 pub struct Arena {
     nodes: Vec<ArenaNode>,
     root: NodeId,
-    by_uuid: HashMap<u128, NodeId>,
+    /// Lazily populated whenever [`Arena::uuid`] mints an id for a node.
+    by_uuid: RefCell<HashMap<u128, NodeId>>,
 }
 
 /// A single step on a path between two nodes — mirrors Python's `PathStep`
@@ -124,16 +127,520 @@ impl Arena {
         let mut arena = Arena {
             nodes: Vec::new(),
             root: NodeId(0),
-            by_uuid: HashMap::new(),
+            by_uuid: RefCell::new(HashMap::new()),
         };
         let root = arena.ingest(node, None, 0);
         arena.root = root;
         arena
     }
 
-    fn next_uuid(&self) -> u128 {
-        // Random v4 uuid, mirroring Python's `uuid4().int` identity semantics.
-        uuid::Uuid::new_v4().as_u128()
+    /// Build an arena directly from a [`MatchResult`] and borrowed tokens,
+    /// avoiding `MatchResult::clone()` and the intermediate [`Node`] tree.
+    ///
+    /// Produces the exact same arena structure and node metadata as
+    /// `Arena::from_node(&mr.clone().apply_as_root(tokens, leading, trailing))`.
+    pub fn from_match_result<T: Borrow<Token>>(
+        mr: &MatchResult,
+        tokens: &[T],
+        leading: &[T],
+        trailing: &[T],
+    ) -> Self {
+        let est_nodes = tokens.len().saturating_mul(2) + leading.len() + trailing.len() + 1;
+        let mut arena = Arena {
+            nodes: Vec::with_capacity(est_nodes),
+            root: NodeId(0),
+            by_uuid: RefCell::new(HashMap::new()),
+        };
+
+        let root_class = MatchedClass::root();
+        let root_id = arena.alloc(
+            ArenaKind::Segment {
+                segment_class: root_class.class_name,
+                segment_type: root_class.segment_type,
+                class_types: root_class.segment_kwargs.class_types.unwrap_or_default(),
+            },
+            None,
+            None,
+            0,
+        );
+
+        let mut root_children = Vec::with_capacity(leading.len() + trailing.len() + 4);
+
+        for tok in leading {
+            let cid = arena.alloc_token(tok.borrow(), Some(root_id), 0);
+            root_children.push(cid);
+        }
+
+        // Mirror `file_mr = MatchResult { matched_slice: 0..tokens.len(),
+        // matched_class: Some(MatchedClass::root()), child_matches: [mr] }`.
+        let mr_start = mr.matched_slice.start.min(tokens.len());
+        for tok in &tokens[..mr_start] {
+            let cid = arena.alloc_token(tok.borrow(), Some(root_id), 0);
+            root_children.push(cid);
+        }
+
+        arena.ingest_match_result(mr, tokens, Some(root_id), &mut root_children);
+
+        let mr_end = mr.matched_slice.end.min(tokens.len());
+        for tok in &tokens[mr_end..] {
+            let cid = arena.alloc_token(tok.borrow(), Some(root_id), 0);
+            root_children.push(cid);
+        }
+
+        for tok in trailing {
+            let cid = arena.alloc_token(tok.borrow(), Some(root_id), 0);
+            root_children.push(cid);
+        }
+
+        for (i, &cid) in root_children.iter().enumerate() {
+            arena.nodes[cid.idx()].parent = Some(root_id);
+            arena.nodes[cid.idx()].parent_idx = i;
+        }
+        let root_pm = arena.span_marker(&root_children);
+        arena.nodes[root_id.idx()].pos_marker = root_pm;
+        arena.nodes[root_id.idx()].children = root_children;
+        arena.root = root_id;
+        arena
+    }
+
+    fn span_marker(&self, children: &[NodeId]) -> Option<PositionMarker> {
+        PositionMarker::from_child_markers_iter(
+            children
+                .iter()
+                .filter_map(|&cid| self.nodes[cid.idx()].pos_marker.as_ref()),
+        )
+    }
+
+    fn point_pos_at_token_idx<T: Borrow<Token>>(
+        tokens: &[T],
+        idx: usize,
+    ) -> Option<PositionMarker> {
+        if idx < tokens.len() {
+            tokens[idx]
+                .borrow()
+                .pos_marker
+                .as_ref()
+                .map(|pm| pm.start_point_marker())
+        } else if idx > 0 {
+            tokens[idx - 1]
+                .borrow()
+                .pos_marker
+                .as_ref()
+                .map(|pm| pm.end_point_marker())
+        } else {
+            None
+        }
+    }
+
+    fn alloc_meta(
+        &mut self,
+        meta_type: MetaSegment,
+        pos_marker: Option<PositionMarker>,
+        parent: Option<NodeId>,
+        parent_idx: usize,
+    ) -> NodeId {
+        let mt = match meta_type {
+            MetaSegment::Indent { is_implicit } => MetaType::Indent { is_implicit },
+            MetaSegment::Dedent { is_implicit } => MetaType::Dedent { is_implicit },
+        };
+        self.alloc(
+            ArenaKind::Meta {
+                meta_type: mt,
+                block_uuid: None,
+            },
+            pos_marker,
+            parent,
+            parent_idx,
+        )
+    }
+
+    fn alloc_token(&mut self, tok: &Token, parent: Option<NodeId>, parent_idx: usize) -> NodeId {
+        if tok.is_meta {
+            let meta_type = match tok.token_type.as_ref() {
+                "end_of_file" => MetaType::EndOfFile,
+                "indent" => MetaType::Indent { is_implicit: false },
+                "dedent" => MetaType::Dedent { is_implicit: false },
+                "template_loop" => MetaType::TemplateLoop,
+                _ => MetaType::Template {
+                    source_str: tok
+                        .source_str
+                        .clone()
+                        .unwrap_or_else(|| tok.raw().to_owned()),
+                    block_type: tok.block_type().expect("block_type for template"),
+                },
+            };
+            self.alloc(
+                ArenaKind::Meta {
+                    meta_type,
+                    block_uuid: tok.block_uuid.map(|u| u.as_u128()),
+                },
+                tok.pos_marker.clone(),
+                parent,
+                parent_idx,
+            )
+        } else {
+            let segment_type: Cow<'static, str> = tok
+                .instance_types
+                .first()
+                .map(|s| Cow::Owned(s.clone()))
+                .unwrap_or_else(|| tok.token_type.clone());
+            let mut class_types =
+                Vec::with_capacity(tok.instance_types.len() + tok.class_types.len() + 1);
+            for t in &tok.instance_types {
+                if !class_types.iter().any(|s| s == t) {
+                    class_types.push(t.clone());
+                }
+            }
+            if !class_types.iter().any(|s| s == segment_type.as_ref()) {
+                class_types.push(segment_type.to_string());
+            }
+            for t in tok.class_types.iter() {
+                if !class_types.iter().any(|s| s == t) {
+                    class_types.push(t.clone());
+                }
+            }
+            self.alloc(
+                ArenaKind::Raw {
+                    segment_class: tok.class_name.clone(),
+                    segment_type,
+                    class_type: tok.token_type.clone(),
+                    raw: tok.raw().to_owned(),
+                    instance_types: Arc::new(tok.instance_types.clone()),
+                    class_types,
+                    kwargs: RawSegmentKwargs {
+                        trim_chars: tok.trim_chars.clone().map(Arc::new),
+                        trim_start: tok.trim_start.clone().map(Arc::new),
+                        quoted_value: quoted_value_str(tok.quoted_value().cloned()),
+                        escape_replacements: tok.escape_replacements_arc(),
+                        casefold: tok.casefold(),
+                    },
+                },
+                tok.pos_marker.clone(),
+                parent,
+                parent_idx,
+            )
+        }
+    }
+
+    fn ingest_mr_children<T: Borrow<Token>>(
+        &mut self,
+        mr: &MatchResult,
+        tokens: &[T],
+        parent: Option<NodeId>,
+        out: &mut Vec<NodeId>,
+    ) {
+        let mut current_idx = mr.matched_slice.start;
+
+        if mr.insert_segments.is_empty() {
+            if mr.child_matches.is_empty() {
+                let end = mr.matched_slice.end.min(tokens.len());
+                for tok in &tokens[current_idx.min(end)..end] {
+                    let cid = self.alloc_token(tok.borrow(), parent, 0);
+                    out.push(cid);
+                }
+                return;
+            }
+            let is_sorted = mr
+                .child_matches
+                .windows(2)
+                .all(|w| w[0].matched_slice.start <= w[1].matched_slice.start);
+            if is_sorted {
+                for child_rc in &mr.child_matches {
+                    let pos = child_rc.matched_slice.start;
+                    if pos > current_idx {
+                        let end = pos.min(tokens.len());
+                        for tok in &tokens[current_idx.min(end)..end] {
+                            let cid = self.alloc_token(tok.borrow(), parent, 0);
+                            out.push(cid);
+                        }
+                    } else if pos < current_idx {
+                        panic!(
+                            "Trigger position {} is before current_idx {}",
+                            pos, current_idx
+                        );
+                    }
+                    self.ingest_match_result(child_rc, tokens, parent, out);
+                    current_idx = child_rc.matched_slice.end;
+                }
+            } else {
+                let mut sorted: Vec<&MatchResult> =
+                    mr.child_matches.iter().map(|c| c.as_ref()).collect();
+                sorted.sort_by_key(|c| c.matched_slice.start);
+                for child in sorted {
+                    let pos = child.matched_slice.start;
+                    if pos > current_idx {
+                        let end = pos.min(tokens.len());
+                        for tok in &tokens[current_idx.min(end)..end] {
+                            let cid = self.alloc_token(tok.borrow(), parent, 0);
+                            out.push(cid);
+                        }
+                    } else if pos < current_idx {
+                        panic!(
+                            "Trigger position {} is before current_idx {}",
+                            pos, current_idx
+                        );
+                    }
+                    self.ingest_match_result(child, tokens, parent, out);
+                    current_idx = child.matched_slice.end;
+                }
+            }
+        } else {
+            enum Trigger<'a> {
+                Meta(MetaSegment),
+                Child(&'a MatchResult),
+            }
+            let mut triggers: Vec<(usize, u8, Trigger<'_>)> =
+                Vec::with_capacity(mr.insert_segments.len() + mr.child_matches.len());
+            for &(idx, meta) in &mr.insert_segments {
+                triggers.push((idx, 0, Trigger::Meta(meta)));
+            }
+            for child_rc in &mr.child_matches {
+                triggers.push((child_rc.matched_slice.start, 1, Trigger::Child(child_rc)));
+            }
+            triggers.sort_by_key(|&(pos, rank, _)| (pos, rank));
+
+            for (pos, _, trigger) in triggers {
+                if pos > current_idx {
+                    let end = pos.min(tokens.len());
+                    for tok in &tokens[current_idx.min(end)..end] {
+                        let cid = self.alloc_token(tok.borrow(), parent, 0);
+                        out.push(cid);
+                    }
+                    current_idx = pos;
+                } else if pos < current_idx {
+                    panic!(
+                        "Trigger position {} is before current_idx {}",
+                        pos, current_idx
+                    );
+                }
+                match trigger {
+                    Trigger::Meta(meta_type) => {
+                        let pm = Self::point_pos_at_token_idx(tokens, pos);
+                        let cid = self.alloc_meta(meta_type, pm, parent, 0);
+                        out.push(cid);
+                    }
+                    Trigger::Child(child) => {
+                        self.ingest_match_result(child, tokens, parent, out);
+                        current_idx = child.matched_slice.end;
+                    }
+                }
+            }
+        }
+
+        if current_idx < mr.matched_slice.end {
+            let end = mr.matched_slice.end.min(tokens.len());
+            for tok in &tokens[current_idx.min(end)..end] {
+                let cid = self.alloc_token(tok.borrow(), parent, 0);
+                out.push(cid);
+            }
+        }
+    }
+
+    fn ingest_match_result<T: Borrow<Token>>(
+        &mut self,
+        mr: &MatchResult,
+        tokens: &[T],
+        parent: Option<NodeId>,
+        out: &mut Vec<NodeId>,
+    ) {
+        if mr.matched_slice.is_empty() {
+            if let Some(ref matched_class) = mr.matched_class {
+                panic!(
+                    "Tried to apply zero-length MatchResult with matched_class. This MatchResult is invalid. {:?} @{:?}",
+                    matched_class, mr.matched_slice
+                );
+            }
+            if !mr.child_matches.is_empty() {
+                panic!(
+                    "Tried to apply zero-length MatchResult with child_matches. This MatchResult is invalid. Result: @{:?}",
+                    mr
+                );
+            }
+            for &(idx, meta_type) in &mr.insert_segments {
+                let pm = Self::point_pos_at_token_idx(tokens, idx);
+                let cid = self.alloc_meta(meta_type, pm, parent, 0);
+                out.push(cid);
+            }
+            return;
+        }
+
+        let Some(ref match_class) = mr.matched_class else {
+            self.ingest_mr_children(mr, tokens, parent, out);
+            return;
+        };
+
+        // Fast path: single-token base-parser match (String/Typed/MultiString).
+        // Mirrors `match_result.rs` single-token raw retagging directly without
+        // allocating a child Vec or intermediate token node.
+        if mr.child_matches.is_empty()
+            && mr.insert_segments.is_empty()
+            && mr.matched_slice.end == mr.matched_slice.start + 1
+            && mr.matched_slice.start < tokens.len()
+            && !match_class.is_unparsable()
+            && match_class.segment_type.is_some()
+        {
+            let tok = tokens[mr.matched_slice.start].borrow();
+            if !tok.is_meta {
+                let mut instance_types = match_class
+                    .segment_kwargs
+                    .instance_types
+                    .clone()
+                    .unwrap_or_default();
+                if instance_types.is_empty() {
+                    if let Some(ref seg_type) = match_class.segment_type {
+                        instance_types.push(seg_type.to_string());
+                    }
+                }
+                let effective_segment_type: Cow<'static, str> = match_class
+                    .segment_type
+                    .clone()
+                    .or_else(|| instance_types.first().map(|s| Cow::Owned(s.clone())))
+                    .unwrap_or(Cow::Borrowed("raw"));
+                let class_type = match_class
+                    .class_type
+                    .clone()
+                    .unwrap_or_else(|| effective_segment_type.clone());
+                let raw_class_ct = match_class
+                    .segment_kwargs
+                    .class_types
+                    .as_deref()
+                    .unwrap_or(&[]);
+                let class_types =
+                    Node::build_class_types(&effective_segment_type, &instance_types, raw_class_ct);
+                let id = self.alloc(
+                    ArenaKind::Raw {
+                        segment_class: match_class.class_name.clone(),
+                        segment_type: effective_segment_type,
+                        class_type,
+                        raw: tok.raw().to_owned(),
+                        instance_types: Arc::new(instance_types),
+                        class_types,
+                        kwargs: RawSegmentKwargs {
+                            trim_chars: match_class.segment_kwargs.trim_chars.clone().map(Arc::new),
+                            trim_start: None,
+                            quoted_value: quoted_value_str(
+                                match_class.segment_kwargs.quoted_value.clone(),
+                            ),
+                            escape_replacements: match_class
+                                .segment_kwargs
+                                .escape_replacements
+                                .clone(),
+                            casefold: match_class.segment_kwargs.casefold,
+                        },
+                    },
+                    tok.pos_marker.clone(),
+                    parent,
+                    0,
+                );
+                out.push(id);
+                return;
+            }
+        }
+
+        // Rare path: a raw class with its own grammar (e.g. sparksql `DIV`
+        // binary_operator) retypes its single raw child in place instead of
+        // wrapping it in a container.
+        let may_retype_single_raw = !match_class.is_unparsable()
+            && match_class
+                .segment_kwargs
+                .class_types
+                .as_ref()
+                .is_some_and(|ct| ct.iter().any(|t| t == "raw"));
+
+        if may_retype_single_raw {
+            let mut child_ids = Vec::new();
+            self.ingest_mr_children(mr, tokens, parent, &mut child_ids);
+            if child_ids.len() == 1 {
+                let cid = child_ids[0];
+                if let ArenaKind::Raw {
+                    ref mut segment_class,
+                    ref mut segment_type,
+                    ref mut class_type,
+                    ref mut instance_types,
+                    ref mut class_types,
+                    ref mut kwargs,
+                    ..
+                } = self.nodes[cid.idx()].kind
+                {
+                    let new_seg_type = match_class
+                        .segment_type
+                        .clone()
+                        .unwrap_or(Cow::Borrowed("raw"));
+                    let new_class_type = match_class
+                        .class_type
+                        .clone()
+                        .unwrap_or_else(|| new_seg_type.clone());
+                    let new_inst = match_class
+                        .segment_kwargs
+                        .instance_types
+                        .clone()
+                        .unwrap_or_default();
+                    let raw_class_ct = match_class
+                        .segment_kwargs
+                        .class_types
+                        .as_deref()
+                        .unwrap_or(&[]);
+                    let new_ct = Node::build_class_types(&new_seg_type, &new_inst, raw_class_ct);
+                    *segment_class = match_class.class_name.clone();
+                    *segment_type = new_seg_type;
+                    *class_type = new_class_type;
+                    *instance_types = Arc::new(new_inst);
+                    *class_types = new_ct;
+                    kwargs.trim_chars = None;
+                    kwargs.trim_start = None;
+                    self.nodes[cid.idx()].parent = parent;
+                    out.push(cid);
+                    return;
+                }
+            }
+            let pm = self.span_marker(&child_ids);
+            let container_id = self.alloc(
+                ArenaKind::Segment {
+                    segment_class: match_class.class_name.clone(),
+                    segment_type: match_class.segment_type.clone(),
+                    class_types: match_class
+                        .segment_kwargs
+                        .class_types
+                        .clone()
+                        .unwrap_or_default(),
+                },
+                pm,
+                parent,
+                0,
+            );
+            for (i, &cid) in child_ids.iter().enumerate() {
+                self.nodes[cid.idx()].parent = Some(container_id);
+                self.nodes[cid.idx()].parent_idx = i;
+            }
+            self.nodes[container_id.idx()].children = child_ids;
+            out.push(container_id);
+            return;
+        }
+
+        // Standard container: allocate pre-order so children already know their parent.
+        let container_id = self.alloc(
+            ArenaKind::Segment {
+                segment_class: match_class.class_name.clone(),
+                segment_type: match_class.segment_type.clone(),
+                class_types: match_class
+                    .segment_kwargs
+                    .class_types
+                    .clone()
+                    .unwrap_or_default(),
+            },
+            None,
+            parent,
+            0,
+        );
+        let mut child_ids = Vec::with_capacity(mr.child_matches.len() + mr.insert_segments.len());
+        self.ingest_mr_children(mr, tokens, Some(container_id), &mut child_ids);
+        for (i, &cid) in child_ids.iter().enumerate() {
+            self.nodes[cid.idx()].parent_idx = i;
+        }
+        let pm = self.span_marker(&child_ids);
+        self.nodes[container_id.idx()].pos_marker = pm;
+        self.nodes[container_id.idx()].children = child_ids;
+        out.push(container_id);
     }
 
     fn alloc(
@@ -144,9 +651,8 @@ impl Arena {
         parent_idx: usize,
     ) -> NodeId {
         let id = NodeId(self.nodes.len() as u32);
-        let uuid = self.next_uuid();
         self.nodes.push(ArenaNode {
-            uuid,
+            uuid: Cell::new(0),
             parent,
             parent_idx,
             children: Vec::new(),
@@ -156,7 +662,6 @@ impl Arena {
             descendant_types: RefCell::new(None),
             class_types_cache: RefCell::new(None),
         });
-        self.by_uuid.insert(uuid, id);
         id
     }
 
@@ -274,7 +779,7 @@ impl Arena {
     }
 
     pub fn node_by_uuid(&self, uuid: u128) -> Option<NodeId> {
-        self.by_uuid.get(&uuid).copied()
+        self.by_uuid.borrow().get(&uuid).copied()
     }
 
     #[inline]
@@ -289,7 +794,15 @@ impl Arena {
 
     #[inline]
     pub fn uuid(&self, id: NodeId) -> u128 {
-        self.nodes[id.idx()].uuid
+        let cell = &self.nodes[id.idx()].uuid;
+        let existing = cell.get();
+        if existing != 0 {
+            return existing;
+        }
+        let minted = sqlfluffrs_types::identity::next_id();
+        cell.set(minted);
+        self.by_uuid.borrow_mut().insert(minted, id);
+        minted
     }
 
     #[inline]
@@ -1074,5 +1587,105 @@ mod tests {
         assert_eq!(arena.block_uuid(ids[3]), Some(42));
         assert_eq!(arena.block_uuid(ids[4]), None);
         assert_eq!(arena.block_uuid(ids[0]), None);
+    }
+
+    #[test]
+    fn lazy_uuid_minting_and_lookup() {
+        let (arena, ids) = metadata_arena();
+        // No uuids minted until requested.
+        assert!(arena.by_uuid.borrow().is_empty());
+        assert_eq!(arena.node_by_uuid(0), None);
+        assert_eq!(arena.node_by_uuid(999_999), None);
+
+        let u0 = arena.uuid(ids[0]);
+        let u1 = arena.uuid(ids[1]);
+        assert_ne!(u0, 0);
+        assert_ne!(u1, 0);
+        assert_ne!(u0, u1);
+        // Repeated calls return the exact same uuid.
+        assert_eq!(arena.uuid(ids[0]), u0);
+        assert_eq!(arena.uuid(ids[1]), u1);
+        // Lookup resolves minted uuids only.
+        assert_eq!(arena.node_by_uuid(u0), Some(ids[0]));
+        assert_eq!(arena.node_by_uuid(u1), Some(ids[1]));
+        assert_eq!(arena.by_uuid.borrow().len(), 2);
+    }
+
+    #[test]
+    fn from_match_result_matches_from_node_apply_as_root() {
+        use sqlfluffrs_dialects::Dialect;
+        use sqlfluffrs_lexer::{LexInput, Lexer};
+        use std::str::FromStr;
+
+        fn assert_trees_eq(a: &Arena, a_id: NodeId, b: &Arena, b_id: NodeId) {
+            assert_eq!(a.get_type(a_id), b.get_type(b_id));
+            assert_eq!(a.class_type(a_id), b.class_type(b_id));
+            assert_eq!(a.raw(a_id), b.raw(b_id));
+            assert_eq!(a.class_types(a_id), b.class_types(b_id));
+            assert_eq!(a.instance_types_arc(a_id), b.instance_types_arc(b_id));
+            assert_eq!(a.trim_chars_arc(a_id), b.trim_chars_arc(b_id));
+            assert_eq!(a.trim_start_arc(a_id), b.trim_start_arc(b_id));
+            assert_eq!(a.casefold(a_id), b.casefold(b_id));
+            assert_eq!(a.block_type(a_id), b.block_type(b_id));
+            assert_eq!(a.block_uuid(a_id), b.block_uuid(b_id));
+            assert_eq!(a.is_templated(a_id), b.is_templated(b_id));
+            assert_eq!(a.pos_marker(a_id), b.pos_marker(b_id));
+            assert_eq!(
+                a.nodes[a_id.idx()].parent_idx,
+                b.nodes[b_id.idx()].parent_idx
+            );
+            let a_kids = a.children(a_id);
+            let b_kids = b.children(b_id);
+            assert_eq!(a_kids.len(), b_kids.len());
+            for (&ac, &bc) in a_kids.iter().zip(b_kids.iter()) {
+                assert_eq!(a.parent(ac), Some(a_id));
+                assert_eq!(b.parent(bc), Some(b_id));
+                assert_trees_eq(a, ac, b, bc);
+            }
+        }
+
+        let cases = [
+            (
+                "ansi",
+                "  -- leading\nWITH cte AS (SELECT 1 AS a, 'x' AS b) SELECT a, b FROM cte; -- trailing\n",
+            ),
+            ("sparksql", "SELECT 10 DIV 2 AS q;\n"),
+            ("ansi", "SELECT FROM WHERE ???;\n"),
+        ];
+
+        for (dialect_name, sql) in cases {
+            let dialect = Dialect::from_str(dialect_name).unwrap();
+            let lexer = Lexer::new(None, dialect.get_lexers().to_vec());
+            let (tokens, _) = lexer.lex(LexInput::String(sql.to_string()), false);
+            let first_code = tokens
+                .iter()
+                .position(|t| t.is_code())
+                .unwrap_or(tokens.len());
+            let last_code = tokens
+                .iter()
+                .rposition(|t| t.is_code())
+                .map(|i| i + 1)
+                .unwrap_or(first_code);
+            let mut code_vec = tokens[first_code..last_code].to_vec();
+            dialect
+                .get_bracket_pairs()
+                .compute_matching_indices(&mut code_vec);
+            let leading = &tokens[..first_code];
+            let trailing = &tokens[last_code..];
+
+            let mut parser = crate::parser::Parser::new(&code_vec, dialect, HashMap::new());
+            let mr = parser.call_rule_as_root().unwrap();
+
+            let expected =
+                Arena::from_node(&mr.clone().apply_as_root(&code_vec, leading, trailing));
+            let actual = Arena::from_match_result(&mr, &code_vec, leading, trailing);
+
+            assert_eq!(
+                actual.len(),
+                expected.len(),
+                "node count mismatch for {sql}"
+            );
+            assert_trees_eq(&actual, actual.root(), &expected, expected.root());
+        }
     }
 }
