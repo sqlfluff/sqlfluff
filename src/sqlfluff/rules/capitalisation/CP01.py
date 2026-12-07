@@ -87,10 +87,11 @@ class Rule_CP01(BaseRule):
         if not _HAS_SQLFLUFFRS:
             return None  # pragma: no cover
         # Only CP01 itself: this detection targets keyword/operator segments, so
-        # subclasses without their own _eval_rust (currently CP02/CP05) must not
-        # use it — they fall back to Python until they get their own Rust path.
-        # CP04 in particular shares `capitalisation_policy`, so a policy check
-        # alone wouldn't exclude it (it has its own override, see CP04.py).
+        # subclasses without their own _eval_rust must not use it — all built-in
+        # subclasses (CP02–CP05) now override _eval_rust, so this guards future
+        # or plugin subclasses. CP04 in particular shares `capitalisation_policy`,
+        # so a policy check alone wouldn't exclude it (it has its own override,
+        # see CP04.py).
         if self.name != "capitalisation.keywords":
             return None
         if getattr(self, "ignore_words_regex", None):
@@ -105,18 +106,18 @@ class Rule_CP01(BaseRule):
         self,
         context: RuleContext,
         violations_fn: Callable[
-            [Any, str, list[str], bool], list[tuple[int, str, str]]
+            [Any, str, list[str], bool], Optional[list[tuple[int, str, str]]]
         ],
         policy: str,
     ) -> Optional[list[LintResult]]:
         """Shared Rust-dispatch plumbing for the capitalisation bundle.
 
-        Each rule with a Rust path (CP01/CP03/CP04) does its own guard checks
-        in its own ``_eval_rust`` (rule identity, arena presence via `None`
+        Each rule with a Rust path (CP01–CP05) does its own guard checks in its
+        own ``_eval_rust`` (rule identity, arena presence via `None`
         propagation, `ignore_words_regex`), then delegates here for the FFI
         call and leaf-index -> segment mapping shared by all of them, keyed on
         which native `*_violations` function and policy config key the rule
-        uses.
+        uses. If ``violations_fn`` returns ``None``, falls back to Python.
         """
         root = context.segment
         rs_tree = getattr(root, "_rs_tree", None)
@@ -125,16 +126,12 @@ class Rule_CP01(BaseRule):
             # has an arena), but guard in case _eval_rust is called directly.
             return None  # pragma: no cover
 
-        ignore_words_config = str(getattr(self, "ignore_words", None))
-        if ignore_words_config and ignore_words_config != "None":
-            ignore_words = self.split_comma_separated_string(
-                ignore_words_config.lower()
-            )
-        else:
-            ignore_words = []
+        ignore_words = self.ignore_words_list
         ignore_templated = bool(context.config.get("ignore_templated_areas"))
 
         violations = violations_fn(rs_tree, policy, ignore_words, ignore_templated)
+        if violations is None:
+            return None
         if not violations:
             return []
 
@@ -385,14 +382,6 @@ class Rule_CP01(BaseRule):
         self.cap_policy = getattr(self, cap_policy_name)
         valid_options = get_config_info()[cap_policy_name]["validation"] or []
         self.cap_policy_opts = [opt for opt in valid_options if opt != "consistent"]
-        # Use str() as CP04 uses bools which might otherwise be read as bool
-        ignore_words_config = str(getattr(self, "ignore_words"))
-        if ignore_words_config and ignore_words_config != "None":
-            self.ignore_words_list = self.split_comma_separated_string(
-                ignore_words_config.lower()
-            )
-        else:
-            self.ignore_words_list = []
         self.logger.debug(
             f"Selected '{cap_policy_name}': '{self.cap_policy}' from options "
             f"{self.cap_policy_opts}"

@@ -5,28 +5,31 @@ that uses the Rust implementation under the hood but returns Python BaseSegment
 objects for compatibility with the linter infrastructure.
 
 The Rust parser returns a MatchResult that describes what was matched (slices,
-classes, inserts) without building the AST. Python's MatchResult.apply() then
-constructs the BaseSegment tree, leveraging proven logic and avoiding
-double-counting issues.
+classes, inserts) without building the AST. By default,
+RsMatchResult.apply_to_python() materializes the Python BaseSegment tree in a
+single Rust-driven pass (with SQLFLUFF_RS_NATIVE_AST=0 preserving the legacy
+Python convert + MatchResult.apply() path).
 """
 
 import functools
 import logging
 import os
 import time
-from collections import defaultdict
-from typing import TYPE_CHECKING, Any, Optional, Union
+from typing import TYPE_CHECKING, Any, Optional
 
 from sqlfluff.core.config import FluffConfig
 from sqlfluff.core.errors import SQLParseError
 from sqlfluff.core.parser.context import ParseContext
+from sqlfluff.core.parser.markers import PositionMarker
 from sqlfluff.core.parser.match_result import MatchResult, _get_point_pos_at_idx
 from sqlfluff.core.parser.segments import (
     BaseFileSegment,
     BaseSegment,
+    BracketedSegment,
     Dedent,
     ImplicitIndent,
     Indent,
+    RawSegment,
     TemplateSegment,
     UnparsableSegment,
 )
@@ -79,25 +82,111 @@ def get_parse_profile() -> dict[str, float]:
     profiling is enabled (see set_profiling / the SQLFLUFF_RS_PROFILE env var).
     Keys, in execution order:
         rust_core      - the Rust parse (parse_match_result_from_tokens)
-        convert        - Python rebuild of the tree as a MatchResult
-        apply          - building the BaseSegment tree (MatchResult.apply)
+        convert        - Python rebuild of the tree as a MatchResult (only
+                         present when native AST construction is disabled)
+        apply          - building the BaseSegment tree (apply_to_python or
+                         MatchResult.apply)
         apply_as_tree  - building the Rust arena tree (_rs_tree); only built (and
                          timed) when core.use_rust_rules is enabled
     """
     return dict(_PARSE_PROFILE)
 
 
-# --- Native AST construction (experimental) ------------------------------------
-# Today parse() rebuilds the Rust match tree as Python MatchResult objects
-# (_convert_rs_match_result) and then walks that again to build the BaseSegment
-# tree (MatchResult.apply) - two full traversals plus a throwaway intermediate
-# tree. The "native AST" path fuses these into a single pass that instantiates
-# BaseSegments directly from the RsMatchResult (_apply_rs_match_result),
-# eliminating the intermediate MatchResult tree (the profiler's "convert" stage).
+_KIND_BASE = 0
+_KIND_RAW = 1
+_KIND_BRACKETED = 2
+_KIND_UNPARSABLE = 3
+_KIND_CUSTOM = 4
+
+_BASE_FROM_RESULT_FN: Any = getattr(BaseSegment.from_result_segments, "__func__")
+_RAW_FROM_RESULT_FN: Any = getattr(RawSegment.from_result_segments, "__func__")
+_BRACKETED_FROM_RESULT_FN: Any = getattr(
+    BracketedSegment.from_result_segments, "__func__"
+)
+_BASE_INIT_FN: Any = BaseSegment.__init__
+_RAW_INIT_FN: Any = RawSegment.__init__
+_BRACKETED_INIT_FN: Any = BracketedSegment.__init__
+_OBJ_NEW = object.__new__
+
+
+_RS_RAW_SEGMENT_KWARGS: frozenset[str] = frozenset(
+    (
+        "instance_types",
+        "trim_chars",
+        "casefold",
+        "quoted_value",
+        "escape_replacements",
+    )
+)
+
+
+def _classify_segment_class(cls: type[BaseSegment]) -> int:
+    """Classify a segment class for Rust apply_to_python dispatch."""
+    if cls is UnparsableSegment:
+        return _KIND_UNPARSABLE
+    if cls.__new__ is not _OBJ_NEW:
+        return _KIND_CUSTOM
+    from_res: Any = getattr(cls.from_result_segments, "__func__", None)
+    init_fn: Any = cls.__init__
+    if (
+        from_res is _BRACKETED_FROM_RESULT_FN
+        and init_fn is _BRACKETED_INIT_FN
+        and cls.__setattr__ is BaseSegment.__setattr__
+        and cls.validate_non_code_ends is BaseSegment.validate_non_code_ends
+        and cls.set_as_parent is BaseSegment.set_as_parent
+        and cls.is_code is BaseSegment.is_code
+        and cls._is_code_or_meta is BaseSegment._is_code_or_meta
+        and not hasattr(cls, "parse_grammar")
+    ):
+        return _KIND_BRACKETED
+    if (
+        from_res is _RAW_FROM_RESULT_FN
+        and (
+            init_fn is _RAW_INIT_FN
+            or (
+                init_fn is getattr(cls, "_base_raw_init_fn", None)
+                and _RS_RAW_SEGMENT_KWARGS
+                <= getattr(cls, "_base_raw_init_kwargs", frozenset())
+            )
+        )
+        and cls.__setattr__ is RawSegment.__setattr__
+        and cls.is_code is RawSegment.is_code
+        and getattr(cls, "normalize", None) is RawSegment.normalize
+        and getattr(cls, "raw", None) is RawSegment.raw
+        and getattr(cls, "_get_raw_segment_kwargs", None)
+        is RawSegment._get_raw_segment_kwargs
+    ):
+        return _KIND_RAW
+    if (
+        from_res is _BASE_FROM_RESULT_FN
+        and init_fn is _BASE_INIT_FN
+        and cls.__setattr__ is BaseSegment.__setattr__
+        and cls.validate_non_code_ends is BaseSegment.validate_non_code_ends
+        and cls.set_as_parent is BaseSegment.set_as_parent
+        and cls.is_code is BaseSegment.is_code
+        and cls._is_code_or_meta is BaseSegment._is_code_or_meta
+        and not hasattr(cls, "parse_grammar")
+    ):
+        return _KIND_BASE
+    return _KIND_CUSTOM
+
+
+# --- Native AST construction --------------------------------------------------
+# Materialize BaseSegments directly from RsMatchResult in a single Rust-driven
+# pass (RsMatchResult.apply_to_python), skipping the throwaway Python
+# MatchResult tree and per-node PyO3 getter crossings.
 #
-# OFF by default while we validate parity against the proven convert+apply path.
-# Toggle via the SQLFLUFF_RS_NATIVE_AST env var or set_native_ast(True).
-_NATIVE_AST_ENABLED = bool(os.environ.get("SQLFLUFF_RS_NATIVE_AST"))
+# ON by default. Opt out via SQLFLUFF_RS_NATIVE_AST=0 or set_native_ast(False)
+# to fall back to the legacy Python convert + MatchResult.apply path.
+_NATIVE_AST_ENABLED = os.environ.get(
+    "SQLFLUFF_RS_NATIVE_AST", "1"
+).strip().lower() not in (
+    "0",
+    "false",
+    "no",
+    "off",
+    "",
+)
 
 
 def set_native_ast(enabled: bool) -> None:
@@ -188,6 +277,9 @@ try:
                 max_parse_depth=max_parse_depth,
                 max_parse_nodes=max_parse_nodes,
             )
+            self._segment_class_cache: dict[
+                str, Optional[tuple[type[BaseSegment], int, bool, bool, bool]]
+            ] = {}
 
         def parse(
             self,
@@ -197,8 +289,9 @@ try:
         ) -> Optional["BaseSegment"]:
             """Parse a series of lexed tokens using the Rust parser.
 
-            This method now uses the MatchResult-based approach where Rust returns
-            a MatchResult and Python's apply() builds the AST, avoiding double-counting.
+            Materializes the Rust MatchResult tree directly into Python
+            BaseSegment instances via apply_to_python() by default, with the
+            legacy MatchResult.apply() path available via SQLFLUFF_RS_NATIVE_AST=0.
 
             Args:
                 segments: Tuple of RawSegment objects from the lexer
@@ -307,13 +400,35 @@ try:
                 # is passed, since match-result indices are relative to it.
                 code_segments = segments[_start_idx:_end_idx]
                 if _NATIVE_AST_ENABLED:
-                    # Fused path: instantiate segments directly from rs_match in a
-                    # single pass (no intermediate Python MatchResult tree).
+                    # Fused path: materialize BaseSegments directly from rs_match
+                    # in a single Rust-driven pass (no intermediate Python
+                    # MatchResult tree and no per-node PyO3 getter crossings).
                     if _prof is not None:
                         _ts = time.perf_counter()
-                    _matched = self._apply_rs_match_result(
-                        rs_match, code_segments, parse_context
+                    _first_pm = code_segments[0].pos_marker if code_segments else None
+                    _py_template = (
+                        _first_pm.templated_file if _first_pm is not None else None
                     )
+                    _matched, _nodes_added = rs_match.apply_to_python(
+                        code_segments,
+                        tokens,
+                        _py_template,
+                        PositionMarker,
+                        _OBJ_NEW,
+                        self._segment_class_cache,
+                        self._resolve_segment_class,
+                        Indent,
+                        ImplicitIndent,
+                        Dedent,
+                        _get_point_pos_at_idx,
+                        SQLParseError,
+                        str.upper,
+                        str.lower,
+                        parse_context.max_parse_nodes,
+                        parse_context.current_parse_nodes,
+                    )
+                    if _nodes_added:
+                        parse_context.current_parse_nodes += _nodes_added
                     if _prof is not None:
                         _prof["apply"] = time.perf_counter() - _ts
                 else:
@@ -453,6 +568,25 @@ try:
                         )
                 raise err
 
+        def _resolve_segment_class(
+            self, segment_name: str
+        ) -> Optional[tuple[type[BaseSegment], int, bool, bool, bool]]:
+            """Resolve and classify a segment class by name, caching in dict."""
+            cls = self._get_segment_class_by_name(segment_name)
+            entry = (
+                (
+                    cls,
+                    _classify_segment_class(cls),
+                    bool(cls.can_start_end_non_code),
+                    bool(getattr(cls, "_is_code", True)),
+                    bool(getattr(cls, "is_meta", False)),
+                )
+                if cls is not None
+                else None
+            )
+            self._segment_class_cache[segment_name] = entry
+            return entry
+
         @functools.lru_cache(maxsize=128)
         def _get_segment_class_by_name(
             self, segment_name: str
@@ -495,8 +629,7 @@ try:
         ]:
             """Extract (matched_class, segment_kwargs, insert_segments) from a match.
 
-            Shared by both tree-building paths: _convert_rs_match_result (the
-            MatchResult-based path) and _apply_rs_match_result (the fused path).
+            Used by the legacy _convert_rs_match_result (MatchResult) path.
             """
             # Determine matched_class. The Rust parser includes the actual Python
             # class names (from codegen) in matched_class, so we use them directly.
@@ -581,8 +714,6 @@ try:
             # NOTE: Keep this a plain loop rather than a generator expression:
             # a genexpr would add its own stack frame per nesting level on top
             # of this recursive call, which halves the safe recursion depth.
-            # Matches _apply_rs_match_result's plain for loop below, so both
-            # AST-building paths tolerate the same nesting depth.
             child_matches_list = []
             for child in rs_match.child_matches:
                 child_matches_list.append(
@@ -597,107 +728,6 @@ try:
                 segment_kwargs=segment_kwargs,
                 insert_segments=insert_segments,
             )
-
-        def _apply_rs_match_result(
-            self,
-            rs_match: "RsMatchResult",
-            segments: tuple["BaseSegment", ...],
-            parse_context: ParseContext,
-        ) -> tuple["BaseSegment", ...]:
-            """Build BaseSegments directly from an RsMatchResult in a single pass.
-
-            This fuses _convert_rs_match_result and MatchResult.apply: instead of
-            rebuilding the whole match tree as Python MatchResult objects and then
-            walking it again, it walks the RsMatchResult once and instantiates the
-            BaseSegment tree directly.
-
-            The algorithm mirrors MatchResult.apply() exactly (including the
-            parse-node accounting), so it produces an identical tree.
-            """
-            start, stop = rs_match.matched_slice
-            matched_class, segment_kwargs, insert_segments = self._rs_match_fields(
-                rs_match
-            )
-
-            # NOTE: Accumulate into a list and build the tuple once at the end.
-            # `tuple += ...` looks equivalent but isn't: tuples are immutable,
-            # so each `+=` allocates a new tuple and copies everything
-            # accumulated so far, making a loop of N appends O(N^2). A list
-            # amortises appends/extends to O(N), which matters here since this
-            # runs at every level of a potentially large tree (e.g. long
-            # column/UNION/IN lists produce nodes with many trigger locations).
-            result_segments_list: list[BaseSegment] = []
-
-            # Zero-length match: only meta inserts are valid (mirrors apply()).
-            # NOTE: Unreachable in practice since the Rust parser stopped
-            # emitting zero-length meta child matches (Bracketed now drops
-            # direct-child metas for Python parity). Kept as the defensive
-            # mirror of apply()'s zero-length branch, including its
-            # parse-node accounting.
-            if start == stop:  # pragma: no cover
-                for idx, seg in insert_segments:
-                    assert idx == start, (
-                        f"Tried to insert @{idx} outside of matched "
-                        f"slice {(start, stop)}"
-                    )
-                    _pos = _get_point_pos_at_idx(segments, idx)
-                    parse_context.increment_parse_nodes()
-                    result_segments_list.append(seg(pos_marker=_pos))
-                return tuple(result_segments_list)
-
-            # Merge inserts (added first) and child matches into trigger locations.
-            trigger_locs: defaultdict[int, list[Union["RsMatchResult", type]]] = (
-                defaultdict(list)
-            )
-            for idx, seg in insert_segments:
-                trigger_locs[idx].append(seg)
-            for child in rs_match.child_matches:
-                trigger_locs[child.matched_slice[0]].append(child)
-
-            max_idx = start
-            for idx in sorted(trigger_locs):
-                # Include any untouched segments before this trigger.
-                if idx > max_idx:
-                    result_segments_list.extend(segments[max_idx:idx])
-                    max_idx = idx
-                elif idx < max_idx:  # pragma: no cover
-                    # An outer match contains overlapping child matches: the
-                    # Rust parser emitted inconsistent ranges (mirrors apply()).
-                    raise ValueError(
-                        "Segment skip ahead error. An outer match contains "
-                        "overlapping child matches. This MatchResult was "
-                        "wrongly constructed."
-                    )
-                for trigger in trigger_locs[idx]:
-                    if isinstance(trigger, type):
-                        # A meta segment class (Indent/Dedent/ImplicitIndent).
-                        # NOTE: apply() does not count meta inserts here (only in
-                        # the zero-length branch above), so neither do we.
-                        _pos = _get_point_pos_at_idx(segments, idx)
-                        result_segments_list.append(trigger(pos_marker=_pos))
-                    else:
-                        # A child match - recurse and advance past it.
-                        result_segments_list.extend(
-                            self._apply_rs_match_result(
-                                trigger, segments, parse_context
-                            )
-                        )
-                        max_idx = trigger.matched_slice[1]
-
-            # Anything left after the last trigger.
-            if max_idx < stop:
-                result_segments_list.extend(segments[max_idx:stop])
-
-            result_segments = tuple(result_segments_list)
-
-            if not matched_class:
-                return result_segments
-
-            new_seg = matched_class.from_result_segments(
-                result_segments, segment_kwargs
-            )
-            parse_context.increment_parse_nodes()
-            return (new_seg,)
 
         @staticmethod
         def _template_segment_to_rstoken(segment: TemplateSegment) -> "RsToken":

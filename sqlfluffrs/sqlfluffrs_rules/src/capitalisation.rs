@@ -1,12 +1,12 @@
-//! Shared detection logic for the capitalisation rule bundle (CP01/CP03/CP04
-//! today; CP02/CP05 have extra logic — ancestor-based policy applicability and
-//! a container-scanning crawl shape, respectively — and are not yet ported).
+//! Shared detection logic for the capitalisation rule bundle (CP01–CP05).
 //!
-//! All three rules subclass `Rule_CP01` in Python and share its `_eval`/
-//! `_handle_segment` state machine: refute capitalisation cases inconsistent
-//! with what's been seen so far, resolve a concrete policy under `consistent`,
-//! apply it, and compare. This module holds that state machine once; each
-//! rule's arena walk differs only in which segment types it targets/excludes.
+//! All five rules subclass `Rule_CP01` in Python and share its `_handle_segment`
+//! state machine: refute capitalisation cases inconsistent with what's been
+//! seen so far, resolve a concrete policy under `consistent`, apply it, and
+//! compare. This module holds that state machine once; CP01/CP03/CP04 share
+//! [`detect`], while CP02 (ancestor-based policy applicability and templated
+//! fallback) and CP05 (container-scanning crawl shape) use `evaluate_node`
+//! directly.
 
 use std::collections::HashSet;
 
@@ -190,11 +190,39 @@ fn evaluate(
     }
 }
 
+/// Evaluate a single candidate node against the capitalisation state machine.
+///
+/// Applies the skip checks that must not influence `consistent`-policy
+/// inference (`raw.is_empty()`, `ignore_words`, `ignore_templated`), then
+/// updates `refuted`/`latest_possible` and returns `Some((fixed_raw,
+/// concrete_policy))` when a fix is needed.
+pub(crate) fn evaluate_node(
+    arena: &Arena,
+    id: NodeId,
+    policy: &str,
+    ignore_words: &HashSet<String>,
+    ignore_templated: bool,
+    refuted: &mut HashSet<&'static str>,
+    latest_possible: &mut Option<&'static str>,
+) -> Option<(String, String)> {
+    let raw = arena.raw(id);
+
+    // Skips that must NOT influence the consistent-policy inference.
+    if raw.is_empty()
+        || ignore_words.contains(&raw.to_lowercase())
+        || (ignore_templated && arena.is_templated(id))
+    {
+        return None;
+    }
+
+    evaluate(&raw, policy, refuted, latest_possible)
+}
+
 /// Mirrors `Rule_CP01._eval`'s parent-type exclusion plus the qualified
 /// function-name check (used by CP03: multi-part function names are likely
 /// case-sensitive UDFs) — the latter is hardcoded in the Python `_eval`, not
 /// gated by `_exclude_parent_types`, so it applies unconditionally here too.
-fn is_excluded_parent(
+pub(crate) fn is_excluded_parent(
     arena: &Arena,
     parent: Option<NodeId>,
     exclude_parent_types: &[&str],
@@ -264,17 +292,15 @@ fn walk(
         return;
     }
 
-    let raw = arena.raw(id);
-
-    // Skips that must NOT influence the consistent-policy inference.
-    if raw.is_empty()
-        || ignore_words.contains(&raw.to_lowercase())
-        || (ignore_templated && arena.is_templated(id))
-    {
-        return;
-    }
-
-    if let Some((fixed, concrete)) = evaluate(&raw, policy, refuted, latest_possible) {
+    if let Some((fixed, concrete)) = evaluate_node(
+        arena,
+        id,
+        policy,
+        ignore_words,
+        ignore_templated,
+        refuted,
+        latest_possible,
+    ) {
         out.push((this_leaf, fixed, concrete));
     }
 }

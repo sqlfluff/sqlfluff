@@ -388,8 +388,8 @@ duckdb_dialect.replace(
         OneOf(
             Bracketed(
                 OneOf(
-                    Delimited(Ref("Expression_A_Grammar"), allow_trailing=True),
                     Ref("SelectableGrammar"),
+                    Delimited(Ref("Expression_A_Grammar"), allow_trailing=True),
                 ),
                 parse_mode=ParseMode.GREEDY,
             ),

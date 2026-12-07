@@ -6,6 +6,7 @@ use pyo3::types::{PyDict, PyList, PyTuple};
 use crate::parser::MetaSegment;
 
 use super::match_result::MatchResult;
+use super::python_apply::apply_match_result_to_python;
 use super::types::NodeTupleValue;
 use super::{Node, ParseError, Parser};
 use sqlfluffrs_dialects::Dialect;
@@ -426,29 +427,107 @@ impl PyMatchResult {
 
     /// Build the mutable arena tree (`RsTree`) from this MatchResult and tokens.
     ///
-    /// Applies the match result against the provided tokens to construct the
-    /// immutable [`Node`] tree, then ingests it into the id-addressable arena
-    /// that backs the Rust-side segment façade (`RsTree`/`RsHandle`) used by
-    /// linting and (in later milestones) fixing — so per-node navigation never
-    /// round-trips through Python's segment tree. Optionally prepend `leading`
-    /// and append `trailing` non-code tokens to the root.
+    /// Applies the match result against the provided tokens directly into the
+    /// id-addressable arena that backs the Rust-side segment façade
+    /// (`RsTree`/`RsHandle`) used by linting and (in later milestones) fixing —
+    /// so per-node navigation never round-trips through Python's segment tree.
+    /// Optionally prepend `leading` and append `trailing` non-code tokens to
+    /// the root.
     ///
-    /// This is the single PyO3 entry-point for tree construction.
-    #[pyo3(signature = (tokens, leading=vec![], trailing=vec![]))]
-    fn apply_as_tree(
+    /// PyO3 entry-point for Rust-backed `PyTree` construction (see also
+    /// `apply_to_python` for direct Python `BaseSegment` materialization).
+    #[pyo3(signature = (tokens, leading=None, trailing=None))]
+    fn apply_as_tree<'py>(
         &self,
-        tokens: Vec<PyToken>,
-        leading: Vec<PyToken>,
-        trailing: Vec<PyToken>,
-    ) -> super::arena_py::PyTree {
-        let rust_leading: Vec<Token> = leading.into_iter().map(|t| t.into()).collect();
-        let rust_tokens: Vec<Token> = tokens.into_iter().map(|t| t.into()).collect();
-        let rust_trailing: Vec<Token> = trailing.into_iter().map(|t| t.into()).collect();
-        let node = self
-            .0
-            .clone()
-            .apply_as_root(&rust_tokens, &rust_leading, &rust_trailing);
-        super::arena_py::PyTree::new(super::arena::Arena::from_node(&node))
+        tokens: &Bound<'py, PyList>,
+        leading: Option<&Bound<'py, PyList>>,
+        trailing: Option<&Bound<'py, PyList>>,
+    ) -> PyResult<super::arena_py::PyTree> {
+        fn borrow_list<'py>(list: &Bound<'py, PyList>) -> PyResult<Vec<PyRef<'py, PyToken>>> {
+            let mut out = Vec::with_capacity(list.len());
+            for item in list.iter() {
+                out.push(item.cast_into::<PyToken>()?.try_borrow()?);
+            }
+            Ok(out)
+        }
+        let tok_refs = borrow_list(tokens)?;
+        let lead_refs = match leading {
+            Some(l) if !l.is_empty() => borrow_list(l)?,
+            _ => Vec::new(),
+        };
+        let trail_refs = match trailing {
+            Some(t) if !t.is_empty() => borrow_list(t)?,
+            _ => Vec::new(),
+        };
+        let tok_ptrs: Vec<&Token> = tok_refs.iter().map(|r| &r.0).collect();
+        let lead_ptrs: Vec<&Token> = lead_refs.iter().map(|r| &r.0).collect();
+        let trail_ptrs: Vec<&Token> = trail_refs.iter().map(|r| &r.0).collect();
+        Ok(super::arena_py::PyTree::new(
+            super::arena::Arena::from_match_result(&self.0, &tok_ptrs, &lead_ptrs, &trail_ptrs),
+        ))
+    }
+
+    /// Materialize a Python BaseSegment tuple directly from this MatchResult in
+    /// a single Rust-driven pass.
+    #[pyo3(signature = (
+        segments,
+        tokens,
+        py_template,
+        pos_marker_cls,
+        obj_new,
+        class_cache,
+        resolve_class,
+        indent_cls,
+        implicit_indent_cls,
+        dedent_cls,
+        point_pos_fn,
+        sql_parse_error_cls,
+        str_upper,
+        str_lower,
+        max_parse_nodes = 0,
+        current_parse_nodes = 0,
+    ))]
+    #[allow(clippy::too_many_arguments)]
+    fn apply_to_python<'py>(
+        &self,
+        py: Python<'py>,
+        segments: &Bound<'py, PyTuple>,
+        tokens: &Bound<'py, PyList>,
+        py_template: Option<Bound<'py, PyAny>>,
+        pos_marker_cls: &Bound<'py, PyAny>,
+        obj_new: &Bound<'py, PyAny>,
+        class_cache: &Bound<'py, PyDict>,
+        resolve_class: &Bound<'py, PyAny>,
+        indent_cls: &Bound<'py, PyAny>,
+        implicit_indent_cls: &Bound<'py, PyAny>,
+        dedent_cls: &Bound<'py, PyAny>,
+        point_pos_fn: &Bound<'py, PyAny>,
+        sql_parse_error_cls: &Bound<'py, PyAny>,
+        str_upper: &Bound<'py, PyAny>,
+        str_lower: &Bound<'py, PyAny>,
+        max_parse_nodes: usize,
+        current_parse_nodes: usize,
+    ) -> PyResult<(Py<PyTuple>, usize)> {
+        apply_match_result_to_python(
+            &self.0,
+            py,
+            segments,
+            tokens,
+            py_template,
+            pos_marker_cls,
+            obj_new,
+            class_cache,
+            resolve_class,
+            indent_cls,
+            implicit_indent_cls,
+            dedent_cls,
+            point_pos_fn,
+            sql_parse_error_cls,
+            str_upper,
+            str_lower,
+            max_parse_nodes,
+            current_parse_nodes,
+        )
     }
 }
 

@@ -210,6 +210,23 @@ test_fail_reference_tsql:
     core:
       dialect: tsql
 
+test_fail_reference_tsql_escaped_brackets:
+  # A right bracket in a bracketed identifier is written twice, so the
+  # identifiers that hold one keep their brackets.
+  fail_str: |
+    SELECT
+        [a]]b],
+        [abc[]]def] AS [FOO]
+    FROM [SCH].[t]]1];
+  fix_str: |
+    SELECT
+        [a]]b],
+        [abc[]]def] AS FOO
+    FROM SCH.[t]]1];
+  configs:
+    core:
+      dialect: tsql
+
 
 test_pass_column_reference_prefer_quoted_ansi:
   pass_str: |
@@ -972,3 +989,37 @@ test_pass_sparksql_typed_number_like_names_remain_quoted:
   configs:
     core:
       dialect: sparksql
+
+test_fail_unquoted_identifier_kept_apart_from_words:
+  # The quotes keep a name apart from a word right next to it, so without
+  # them, `"users"ON` would be the one word `usersON`.
+  fail_str: |
+    SELECT"id"AS event_id, "été"AS summer
+    FROM events
+    INNER JOIN "users"ON (events.user_id = "users".id)
+  fix_str: |
+    SELECT id AS event_id, été AS summer
+    FROM events
+    INNER JOIN users ON (events.user_id = users.id)
+  configs:
+    core:
+      dialect: postgres
+
+test_fail_unquoted_identifier_next_to_punctuation:
+  # Next to punctuation, no space is needed.
+  fail_str: SELECT "a"::int,("b"),x."c"||"d" FROM events
+  fix_str: SELECT a::int,(b),x.c||d FROM events
+  configs:
+    core:
+      dialect: postgres
+
+test_fail_unquoted_identifier_kept_apart_from_dialect_name_characters:
+  # In T-SQL, `#` can be part of a name, so `x#t` would be one name.
+  fail_str: SELECT "x"#t FROM events
+  fix_str: 'SELECT x #t FROM events'
+  configs:
+    core:
+      dialect: tsql
+    rules:
+      references.quoting:
+        case_sensitive: false

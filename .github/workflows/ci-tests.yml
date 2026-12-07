@@ -165,6 +165,12 @@ jobs:
         working-directory: sqlfluffrs
         run: cargo clippy --workspace --all-targets --features python,verbose-debug -- -D warnings
 
+      - name: Check documentation
+        working-directory: sqlfluffrs
+        env:
+          RUSTDOCFLAGS: -D warnings
+        run: cargo doc --workspace --no-deps --features python
+
       # --tests: unit and integration tests, but not the criterion benches.
       - name: Run tests
         working-directory: sqlfluffrs
@@ -556,6 +562,81 @@ jobs:
       coverage: true
     secrets:
       gh_token: ${{ secrets.github_token }}
+
+  dbt2-tests:
+    name: dbt2 Plugin Tests (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    permissions:
+      contents: read
+    env:
+      DBT_NIGHTLY_VERSION: '2.1.0.dev20261202'
+      # Publisher digests from the .sha256 sidecars for these pinned archives.
+      DBT_NIGHTLY_LINUX_SHA256: 'f17ddaeeae83ec3aadbc23ab3c4c27807e3d97112b6e3e05b73cab5e9d5ba652'
+      DBT_NIGHTLY_WINDOWS_SHA256: 'aec4dfb510f4de6b3edc3c5564e0f181996cd275e3520f0ce67ba8b8911f7f75'
+      SQLFLUFF_DBT2_INTEGRATION: '1'
+
+    steps:
+
+    - name: Set git to use LF
+      if: runner.os == 'Windows'
+      run: git config --global core.autocrlf false
+
+    - uses: actions/checkout@v7
+
+    - name: Set up Python
+      uses: actions/setup-python@v7
+      with:
+        python-version: '3.13'
+
+    - name: Install the pinned dbt nightly on Linux
+      if: runner.os == 'Linux'
+      shell: bash
+      run: |
+        name="fs-v${DBT_NIGHTLY_VERSION}-x86_64-unknown-linux-gnu.tar.gz"
+        archive="$RUNNER_TEMP/$name"
+        runtime="$RUNNER_TEMP/dbt2"
+        curl --fail --silent --show-error --location "https://public.cdn.getdbt.com/fs/cli/$name" --output "$archive"
+        printf '%s  %s\n' "$DBT_NIGHTLY_LINUX_SHA256" "$archive" | sha256sum --check --strict
+        mkdir -p "$runtime"
+        tar -xzf "$archive" -C "$runtime"
+        version="$("$runtime/dbt" --version)"
+        if [[ "$version" != "dbt $DBT_NIGHTLY_VERSION" ]]; then
+            echo "Expected dbt $DBT_NIGHTLY_VERSION, got '$version'" >&2
+            exit 1
+        fi
+        echo "$version"
+        echo "$runtime" >> "$GITHUB_PATH"
+
+    - name: Install the pinned dbt nightly on Windows
+      if: runner.os == 'Windows'
+      run: |
+        $name = "fs-v${env:DBT_NIGHTLY_VERSION}-x86_64-pc-windows-msvc.zip"
+        $archive = Join-Path $env:RUNNER_TEMP $name
+        $runtime = Join-Path $env:RUNNER_TEMP 'dbt2'
+        Invoke-WebRequest -Uri "https://public.cdn.getdbt.com/fs/cli/$name" -OutFile $archive
+        $hash = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash
+        if ($hash -ne $env:DBT_NIGHTLY_WINDOWS_SHA256) {
+            throw "SHA-256 checksum mismatch for $name. Got $hash."
+        }
+        Expand-Archive -LiteralPath $archive -DestinationPath $runtime
+        $dbt = Join-Path $runtime 'dbt.exe'
+        $version = & $dbt --version
+        if ($LASTEXITCODE -ne 0 -or $version -ne "dbt $env:DBT_NIGHTLY_VERSION") {
+            throw "Expected dbt $env:DBT_NIGHTLY_VERSION, got '$version'"
+        }
+        Write-Host $version
+        Add-Content -LiteralPath $env:GITHUB_PATH -Value $runtime -Encoding utf8
+
+    - name: Install SQLFluff and the dbt2 plugin
+      run: python -m pip install . ./plugins/sqlfluff-templater-dbt2 pytest
+
+    - name: Run the dbt2 plugin tests
+      run: python -m pytest -ra plugins/sqlfluff-templater-dbt2/test
 
   sqlmesh-tests:
     name: SQLMesh Plugin Tests

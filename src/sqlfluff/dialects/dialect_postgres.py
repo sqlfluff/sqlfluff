@@ -3695,6 +3695,8 @@ class AlterTableActionSegment(BaseSegment):
             ),
             # [ ENFORCED | NOT ENFORCED ] (PostgreSQL 18)
             OneOf("ENFORCED", Sequence("NOT", "ENFORCED"), optional=True),
+            # [ INHERIT | NO INHERIT ] (PostgreSQL 18)
+            OneOf("INHERIT", Sequence("NO", "INHERIT"), optional=True),
         ),
         Sequence("VALIDATE", "CONSTRAINT", Ref("ParameterNameSegment")),
         Sequence(
@@ -4902,7 +4904,9 @@ class ColumnConstraintSegment(ansi.ColumnConstraintSegment):
             optional=True,
         ),
         OneOf(
-            Sequence(Ref.keyword("NOT", optional=True), "NULL"),  # NOT NULL or NULL
+            # NOT NULL [ NO INHERIT ] (NO INHERIT added in PostgreSQL 18) | NULL
+            Sequence("NOT", "NULL", Sequence("NO", "INHERIT", optional=True)),
+            "NULL",
             Sequence(
                 "CHECK",
                 Bracketed(Ref("ExpressionSegment")),
@@ -4973,6 +4977,7 @@ class ColumnConstraintSegment(ansi.ColumnConstraintSegment):
         ),
         # [ ENFORCED | NOT ENFORCED ] (PostgreSQL 18)
         OneOf("ENFORCED", Sequence("NOT", "ENFORCED"), optional=True),
+        Sequence("NOT", "VALID", optional=True),
     )
 
 
@@ -5082,6 +5087,12 @@ class TableConstraintSegment(ansi.TableConstraintSegment):
             "CONSTRAINT", Ref("ObjectReferenceSegment"), optional=True
         ),
         OneOf(
+            # NOT NULL column_name [ NO INHERIT ] [ NOT VALID ] (PostgreSQL 18)
+            Sequence(
+                "NOT",
+                "NULL",
+                Ref("ColumnReferenceSegment"),
+            ),
             Sequence(
                 "CHECK",
                 Bracketed(Ref("ExpressionSegment")),

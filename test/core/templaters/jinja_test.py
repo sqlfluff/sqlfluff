@@ -1387,6 +1387,36 @@ def test__templater_full(subpath, code_only, include_meta, yaml_loader, caplog):
     )
 
 
+def test__templater_jinja_library_path_none_overrides_project_config():
+    """A global ``library_path`` override of ``None`` disables project libraries.
+
+    Regression test for GHSA-g4w3-ff5h-3c7q. The documented ``--library-path
+    none`` safety flag is converted into an explicit ``None`` override on the
+    ``core`` section (mirrored here by ``overrides={"library_path": None}``).
+    Previously the templater resolved the effective path with truthiness
+    (``config.get("library_path") or config.get_section(...)``), so the falsy
+    ``None`` silently fell back to the project-controlled
+    ``[sqlfluff:templater:jinja] library_path`` — importing and executing
+    attacker-supplied Python despite the flag. The override must win and
+    disable library loading entirely.
+    """
+    templater = JinjaTemplater()
+    fixture = "test/fixtures/templater/jinja_j_libraries"
+
+    # Positive control: without any override, the project library loads.
+    config = FluffConfig.from_path(fixture, overrides={"dialect": "ansi"})
+    libraries = templater._extract_libraries_from_config(config)
+    assert "foo" in libraries
+    assert "bar" in libraries
+
+    # An explicit ``None`` override (as produced by ``--library-path none``)
+    # must take precedence over the project value and load nothing.
+    disabled_config = FluffConfig.from_path(
+        fixture, overrides={"dialect": "ansi", "library_path": None}
+    )
+    assert templater._extract_libraries_from_config(disabled_config) == {}
+
+
 def test__templater_jinja_block_matching(caplog):
     """Test the block UUID matching works with a complicated case."""
     caplog.set_level(logging.DEBUG, logger="sqlfluff.lexer")

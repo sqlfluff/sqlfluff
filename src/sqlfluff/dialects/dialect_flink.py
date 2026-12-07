@@ -25,9 +25,11 @@ from sqlfluff.core.parser import (
     Ref,
     RegexLexer,
     Sequence,
+    StringLexer,
     StringParser,
     SymbolSegment,
     TypedParser,
+    WordSegment,
 )
 from sqlfluff.dialects import dialect_ansi as ansi
 from sqlfluff.dialects.dialect_flink_keywords import (
@@ -107,6 +109,14 @@ flink_dialect.patch_lexer_matchers(
         # Support for == equality operator
         RegexLexer("equals", r"==|=", CodeSegment),
     ]
+)
+
+flink_dialect.insert_lexer_matchers(
+    [
+        # Named argument arrow for Process Table Functions (param => value)
+        StringLexer("right_arrow", "=>", CodeSegment),
+    ],
+    before="equals",
 )
 
 # Add FlinkSQL-specific datetime units
@@ -198,14 +208,20 @@ flink_dialect.add(
     ),
     # Double equals operator for connector options
     DoubleEqualsSegment=StringParser("==", SymbolSegment, type="double_equals"),
+    # Named argument arrow for Process Table Functions
+    RightArrowSegment=StringParser("=>", SymbolSegment, type="right_arrow"),
     # Row pattern quantifier used by MATCH_RECOGNIZE
     QuestionMarkSegment=StringParser("?", SymbolSegment, type="question_mark"),
-    FlinkPropertyNamePartSegment=Sequence(
+    FlinkPropertyWordSegment=OneOf(
         Ref("SingleIdentifierGrammar"),
+        TypedParser("word", WordSegment, type="naked_identifier"),
+    ),
+    FlinkPropertyNamePartSegment=Sequence(
+        Ref("FlinkPropertyWordSegment"),
         AnyNumberOf(
             Sequence(
                 Ref("MinusSegment"),
-                Ref("SingleIdentifierGrammar"),
+                Ref("FlinkPropertyWordSegment"),
                 allow_gaps=False,
             ),
         ),
@@ -219,6 +235,10 @@ flink_dialect.add(
         Ref("QuotedLiteralSegment"),
     ),
     FlinkPropertyValueSegment=OneOf(
+        Sequence(
+            Ref("NumericLiteralSegment"),
+            Ref("FlinkPropertyWordSegment"),
+        ),
         Ref("LiteralGrammar"),
         Delimited(
             Ref("FlinkPropertyNamePartSegment"),
@@ -245,11 +265,81 @@ flink_dialect.add(
             ),
         ),
     ),
+    # LIKE / NOT LIKE / ILIKE / NOT ILIKE pattern clause for SHOW statements
+    FlinkShowLikeClauseGrammar=Sequence(
+        Ref.keyword("NOT", optional=True),
+        OneOf("LIKE", "ILIKE"),
+        Ref("QuotedLiteralSegment"),
+    ),
+    # (FROM | IN) [catalog.]database clause for SHOW statements
+    FlinkShowFromClauseGrammar=Sequence(
+        OneOf("FROM", "IN"),
+        Ref("ObjectReferenceSegment"),
+    ),
     # Option key list for RESET ('key1', 'key2', ...)
     FlinkOptionKeyListGrammar=Bracketed(
         Delimited(
             Ref("QuotedLiteralSegment"),
         ),
+    ),
+    # Start mode clause for MATERIALIZED TABLE (Flink 2.3 FLIP-557)
+    FlinkStartModeClauseGrammar=Sequence(
+        "START_MODE",
+        Ref("EqualsSegment"),
+        OneOf(
+            "FROM_BEGINNING",
+            Sequence(
+                "FROM_NOW",
+                Bracketed(Ref("IntervalExpressionSegment"), optional=True),
+            ),
+            Sequence(
+                "FROM_TIMESTAMP",
+                Bracketed(Ref("ExpressionSegment")),
+            ),
+            "RESUME_OR_FROM_BEGINNING",
+            Sequence(
+                "RESUME_OR_FROM_NOW",
+                Bracketed(Ref("IntervalExpressionSegment"), optional=True),
+            ),
+            Sequence(
+                "RESUME_OR_FROM_TIMESTAMP",
+                Bracketed(Ref("ExpressionSegment")),
+            ),
+        ),
+    ),
+    FlinkFreshnessClauseGrammar=Sequence(
+        "FRESHNESS",
+        Ref("EqualsSegment"),
+        Ref("IntervalExpressionSegment"),
+    ),
+    FlinkRefreshModeClauseGrammar=Sequence(
+        "REFRESH_MODE",
+        Ref("EqualsSegment"),
+        OneOf("FULL", "CONTINUOUS"),
+    ),
+    FlinkMaterializedAlterColumnPositionGrammar=OneOf(
+        "FIRST",
+        Sequence("AFTER", Ref("ColumnReferenceSegment")),
+    ),
+    FlinkMaterializedAlterSchemaComponentGrammar=OneOf(
+        Sequence(
+            Ref("MetadataColumnDefinitionSegment"),
+            Ref("FlinkMaterializedAlterColumnPositionGrammar", optional=True),
+        ),
+        Sequence(
+            Ref("ComputedColumnDefinitionSegment"),
+            Ref("FlinkMaterializedAlterColumnPositionGrammar", optional=True),
+        ),
+        Sequence(
+            Ref("ColumnDefinitionSegment"),
+            Ref("FlinkMaterializedAlterColumnPositionGrammar", optional=True),
+        ),
+        Ref("WatermarkDefinitionSegment"),
+        Ref("FlinkTableConstraintSegment"),
+    ),
+    FlinkMaterializedAlterDistributionGrammar=Sequence(
+        "DISTRIBUTION",
+        Ref("FlinkDistributionStrategyGrammar"),
     ),
     # Partition spec: PARTITION (col1 = val1, col2 = val2)
     FlinkPartitionSpecGrammar=Sequence(
@@ -407,17 +497,80 @@ flink_dialect.add(
             optional=True,
         ),
     ),
-    # DESCRIPTOR(col) - used in windowing TVFs
+    # DESCRIPTOR(col1, col2, ...) - used in windowing TVFs and PTFs
     DescriptorSegment=Sequence(
         "DESCRIPTOR",
         Bracketed(
-            Ref("ColumnReferenceSegment"),
+            Delimited(
+                Ref("ColumnReferenceSegment"),
+            ),
         ),
     ),
-    # TABLE t - table argument for TVFs like TUMBLE, HOP
+    # TABLE t [PARTITION BY ...] [ORDER BY ...] - table argument for TVFs/PTFs
     TableArgSegment=Sequence(
         "TABLE",
-        Ref("TableReferenceSegment"),
+        OneOf(
+            Bracketed(Ref("SelectableGrammar")),
+            Ref("TableReferenceSegment"),
+        ),
+        Sequence(
+            "PARTITION",
+            "BY",
+            OneOf(
+                Bracketed(
+                    Delimited(
+                        Ref("ColumnReferenceSegment"),
+                    ),
+                ),
+                Ref("ColumnReferenceSegment"),
+            ),
+            optional=True,
+        ),
+        Sequence(
+            "ORDER",
+            "BY",
+            OneOf(
+                Bracketed(
+                    Delimited(
+                        Sequence(
+                            Ref("ColumnReferenceSegment"),
+                            OneOf("ASC", "DESC", optional=True),
+                            Sequence(
+                                "NULLS",
+                                OneOf("FIRST", "LAST"),
+                                optional=True,
+                            ),
+                        ),
+                    ),
+                ),
+                Sequence(
+                    Ref("ColumnReferenceSegment"),
+                    OneOf("ASC", "DESC", optional=True),
+                    Sequence(
+                        "NULLS",
+                        OneOf("FIRST", "LAST"),
+                        optional=True,
+                    ),
+                ),
+            ),
+            optional=True,
+        ),
+    ),
+    # MODEL m - model argument for ML_PREDICT
+    ModelArgSegment=Sequence(
+        "MODEL",
+        Ref("ObjectReferenceSegment"),
+    ),
+    # Named argument for Process Table Functions: param => value
+    FlinkNamedArgumentSegment=Sequence(
+        Ref("SingleIdentifierGrammar"),
+        Ref("RightArrowSegment"),
+        OneOf(
+            Ref("TableArgSegment"),
+            Ref("ModelArgSegment"),
+            Ref("DescriptorSegment"),
+            Ref("ExpressionSegment"),
+        ),
     ),
     # Row pattern quantifiers for MATCH_RECOGNIZE.
     FlinkPatternQuantifierGrammar=Sequence(
@@ -580,9 +733,11 @@ flink_dialect.replace(
             ),
         ],
     ),
-    # Extended to support TABLE and DESCRIPTOR arguments in TVFs
+    # Extended to support named, TABLE, MODEL, and DESCRIPTOR arguments in TVFs/PTFs
     FunctionContentsExpressionGrammar=OneOf(
+        Ref("FlinkNamedArgumentSegment"),
         Ref("TableArgSegment"),
+        Ref("ModelArgSegment"),
         Ref("DescriptorSegment"),
         Ref("ExpressionSegment"),
     ),
@@ -844,14 +999,19 @@ class CreateTableStatementSegment(ansi.CreateTableStatementSegment):
 
 
 class CreateCatalogStatementSegment(BaseSegment):
-    """A `CREATE CATALOG` statement."""
+    """A `CREATE CATALOG` statement.
+
+    https://nightlies.apache.org/flink/flink-docs-stable/docs/dev/table/sql/create/#create-catalog
+    """
 
     type = "create_catalog_statement"
     match_grammar = Sequence(
         "CREATE",
         "CATALOG",
-        Ref("NakedIdentifierSegment"),
-        Ref("CreateTableConnectorOptionsSegment"),
+        Ref("IfNotExistsGrammar", optional=True),
+        Ref("SingleIdentifierGrammar"),
+        Sequence("COMMENT", Ref("QuotedLiteralSegment"), optional=True),
+        Ref("CreateTableConnectorOptionsSegment", optional=True),
     )
 
 
@@ -870,42 +1030,691 @@ class CreateDatabaseStatementSegment(BaseSegment):
 
 
 class DescribeStatementSegment(BaseSegment):
-    """A `DESCRIBE` statement for FlinkSQL."""
+    """A `DESCRIBE` / `DESC` statement for FlinkSQL.
+
+    https://nightlies.apache.org/flink/flink-docs-stable/docs/dev/table/sql/describe/
+    """
 
     type = "describe_statement"
     match_grammar = Sequence(
-        "DESCRIBE",
-        Ref("TableReferenceSegment"),
+        OneOf("DESCRIBE", "DESC"),
+        OneOf(
+            Sequence(
+                "CATALOG",
+                Ref.keyword("EXTENDED", optional=True),
+                Ref("SingleIdentifierGrammar"),
+            ),
+            Sequence(
+                "DATABASE",
+                Ref.keyword("EXTENDED", optional=True),
+                Ref("ObjectReferenceSegment"),
+            ),
+            Sequence(
+                "FUNCTION",
+                Ref.keyword("EXTENDED", optional=True),
+                Ref("FunctionNameSegment"),
+            ),
+            Sequence(
+                "JOB",
+                Ref("QuotedLiteralSegment"),
+            ),
+            Sequence(
+                "MODEL",
+                Ref.keyword("EXTENDED", optional=True),
+                Ref("ObjectReferenceSegment"),
+            ),
+            Sequence(
+                "CONNECTION",
+                Ref.keyword("EXTENDED", optional=True),
+                Ref("ObjectReferenceSegment"),
+            ),
+            Sequence(
+                Ref.keyword("EXTENDED", optional=True),
+                Ref("TableReferenceSegment"),
+            ),
+        ),
     )
 
 
 class ExplainStatementSegment(ansi.ExplainStatementSegment):
-    """An `EXPLAIN` statement for FlinkSQL."""
+    """An `EXPLAIN` statement for FlinkSQL.
+
+    https://nightlies.apache.org/flink/flink-docs-stable/docs/dev/table/sql/explain/
+    """
 
     type = "explain_statement"
     match_grammar = Sequence(
         "EXPLAIN",
+        Delimited(
+            OneOf(
+                "ESTIMATED_COST",
+                "CHANGELOG_MODE",
+                "JSON_EXECUTION_PLAN",
+                "PLAN_ADVICE",
+            ),
+            optional=True,
+        ),
         Sequence("PLAN", "FOR", optional=True),
-        Ref("SelectableGrammar"),
+        OneOf(
+            Ref("SelectableGrammar"),
+            Ref("InsertStatementSegment"),
+            Ref("ExecuteStatementSetSegment"),
+        ),
+    )
+
+
+class CreateModelStatementSegment(ansi.CreateModelStatementSegment):
+    """A `CREATE MODEL` statement for FlinkSQL (Flink 2.0+).
+
+    https://nightlies.apache.org/flink/flink-docs-stable/docs/dev/table/sql/create/#create-model
+    """
+
+    type = "create_model_statement"
+    match_grammar = Sequence(
+        "CREATE",
+        Ref("TemporaryGrammar", optional=True),
+        "MODEL",
+        Ref("IfNotExistsGrammar", optional=True),
+        Ref("ObjectReferenceSegment"),
+        Sequence(
+            "INPUT",
+            Bracketed(
+                Delimited(
+                    Ref("ColumnDefinitionSegment"),
+                ),
+            ),
+            optional=True,
+        ),
+        Sequence(
+            "OUTPUT",
+            Bracketed(
+                Delimited(
+                    Ref("ColumnDefinitionSegment"),
+                ),
+            ),
+            optional=True,
+        ),
+        Sequence("COMMENT", Ref("QuotedLiteralSegment"), optional=True),
+        Ref("CreateTableConnectorOptionsSegment", optional=True),
+        Sequence(
+            "AS",
+            OptionallyBracketed(Ref("SelectableGrammar")),
+            optional=True,
+        ),
+    )
+
+
+class AlterModelStatementSegment(BaseSegment):
+    """An `ALTER MODEL` statement for FlinkSQL (Flink 2.0+).
+
+    https://nightlies.apache.org/flink/flink-docs-stable/docs/dev/table/sql/alter/#alter-model
+    """
+
+    type = "alter_model_statement"
+    match_grammar = Sequence(
+        "ALTER",
+        "MODEL",
+        Ref("IfExistsGrammar", optional=True),
+        Ref("ObjectReferenceSegment"),
+        OneOf(
+            Sequence("RENAME", "TO", Ref("ObjectReferenceSegment")),
+            Sequence("SET", Ref("FlinkOptionsListGrammar")),
+            Sequence("RESET", Ref("FlinkOptionKeyListGrammar")),
+        ),
+    )
+
+
+class DropModelStatementSegment(ansi.DropModelStatementSegment):
+    """A `DROP MODEL` statement for FlinkSQL (Flink 2.0+).
+
+    https://nightlies.apache.org/flink/flink-docs-stable/docs/dev/table/sql/drop/#drop-model
+    """
+
+    type = "drop_model_statement"
+    match_grammar = Sequence(
+        "DROP",
+        Ref("TemporaryGrammar", optional=True),
+        "MODEL",
+        Ref("IfExistsGrammar", optional=True),
+        Ref("ObjectReferenceSegment"),
+    )
+
+
+class CreateConnectionStatementSegment(BaseSegment):
+    """A `CREATE CONNECTION` statement for FlinkSQL (Flink 2.2+ FLIP-529)."""
+
+    type = "create_connection_statement"
+    match_grammar = Sequence(
+        "CREATE",
+        OneOf(
+            Sequence("TEMPORARY", "SYSTEM"),
+            "TEMPORARY",
+            optional=True,
+        ),
+        "CONNECTION",
+        Ref("IfNotExistsGrammar", optional=True),
+        Ref("ObjectReferenceSegment"),
+        Sequence("COMMENT", Ref("QuotedLiteralSegment"), optional=True),
+        Ref("CreateTableConnectorOptionsSegment"),
+    )
+
+
+class AlterConnectionStatementSegment(BaseSegment):
+    """An `ALTER CONNECTION` statement for FlinkSQL (Flink 2.2+ FLIP-529)."""
+
+    type = "alter_connection_statement"
+    match_grammar = Sequence(
+        "ALTER",
+        "CONNECTION",
+        Ref("IfExistsGrammar", optional=True),
+        Ref("ObjectReferenceSegment"),
+        OneOf(
+            Sequence("RENAME", "TO", Ref("ObjectReferenceSegment")),
+            Sequence("SET", Ref("FlinkOptionsListGrammar")),
+            Sequence("RESET", Ref("FlinkOptionKeyListGrammar")),
+        ),
+    )
+
+
+class DropConnectionStatementSegment(BaseSegment):
+    """A `DROP CONNECTION` statement for FlinkSQL (Flink 2.2+ FLIP-529)."""
+
+    type = "drop_connection_statement"
+    match_grammar = Sequence(
+        "DROP",
+        OneOf(
+            Sequence("TEMPORARY", "SYSTEM"),
+            "TEMPORARY",
+            optional=True,
+        ),
+        "CONNECTION",
+        Ref("IfExistsGrammar", optional=True),
+        Ref("ObjectReferenceSegment"),
+    )
+
+
+class CreateMaterializedTableStatementSegment(BaseSegment):
+    """A `CREATE [OR ALTER] MATERIALIZED TABLE` statement for FlinkSQL (Flink 2.0+).
+
+    https://nightlies.apache.org/flink/flink-docs-stable/docs/dev/table/materialized-table/statements/
+    """
+
+    type = "create_materialized_table_statement"
+    match_grammar = Sequence(
+        "CREATE",
+        Sequence("OR", "ALTER", optional=True),
+        "MATERIALIZED",
+        "TABLE",
+        Ref("IfNotExistsGrammar", optional=True),
+        Ref("TableReferenceSegment"),
+        OneOf(
+            Bracketed(
+                Delimited(
+                    OneOf(
+                        Ref("ColumnDefinitionSegment"),
+                        Ref("MetadataColumnDefinitionSegment"),
+                        Ref("ComputedColumnDefinitionSegment"),
+                        Ref("WatermarkDefinitionSegment"),
+                        Ref("FlinkTableConstraintSegment"),
+                    ),
+                ),
+            ),
+            Bracketed(
+                Delimited(
+                    Ref("ColumnReferenceSegment"),
+                ),
+            ),
+            optional=True,
+        ),
+        Sequence("COMMENT", Ref("QuotedLiteralSegment"), optional=True),
+        Ref("DistributionDefinitionSegment", optional=True),
+        Ref("PartitionDefinitionSegment", optional=True),
+        Ref("CreateTableConnectorOptionsSegment", optional=True),
+        Ref("FlinkStartModeClauseGrammar", optional=True),
+        Ref("FlinkFreshnessClauseGrammar", optional=True),
+        Ref("FlinkRefreshModeClauseGrammar", optional=True),
+        "AS",
+        OptionallyBracketed(Ref("SelectableGrammar")),
+    )
+
+
+class AlterMaterializedTableStatementSegment(BaseSegment):
+    """An `ALTER MATERIALIZED TABLE` statement for FlinkSQL (Flink 2.0–2.3).
+
+    https://nightlies.apache.org/flink/flink-docs-stable/docs/dev/table/materialized-table/statements/#alter-materialized-table
+    """
+
+    type = "alter_materialized_table_statement"
+    match_grammar = Sequence(
+        "ALTER",
+        "MATERIALIZED",
+        "TABLE",
+        Ref("TableReferenceSegment"),
+        OneOf(
+            "SUSPEND",
+            Sequence(
+                "RESUME",
+                Ref("CreateTableConnectorOptionsSegment", optional=True),
+            ),
+            Sequence(
+                "REFRESH",
+                Sequence(
+                    "PARTITION",
+                    Bracketed(
+                        Delimited(
+                            Sequence(
+                                Ref("SingleIdentifierGrammar"),
+                                Ref("EqualsSegment"),
+                                Ref("LiteralGrammar"),
+                            ),
+                        ),
+                    ),
+                    optional=True,
+                ),
+            ),
+            Sequence(
+                "SET",
+                OneOf(
+                    Ref("FlinkFreshnessClauseGrammar"),
+                    Ref("FlinkRefreshModeClauseGrammar"),
+                    Ref("FlinkStartModeClauseGrammar"),
+                    Ref("FlinkOptionsListGrammar"),
+                ),
+            ),
+            Sequence("RESET", Ref("FlinkOptionKeyListGrammar")),
+            Sequence("RENAME", "TO", Ref("TableReferenceSegment")),
+            Sequence(
+                Ref("FlinkStartModeClauseGrammar", optional=True),
+                "AS",
+                OptionallyBracketed(Ref("SelectableGrammar")),
+            ),
+            Sequence(
+                "ADD",
+                OneOf(
+                    Ref("FlinkMaterializedAlterDistributionGrammar"),
+                    Bracketed(
+                        Delimited(
+                            Ref("FlinkMaterializedAlterSchemaComponentGrammar"),
+                        ),
+                    ),
+                    Ref("FlinkMaterializedAlterSchemaComponentGrammar"),
+                ),
+            ),
+            Sequence(
+                "MODIFY",
+                OneOf(
+                    Ref("FlinkMaterializedAlterDistributionGrammar"),
+                    Bracketed(
+                        Delimited(
+                            Ref("FlinkMaterializedAlterSchemaComponentGrammar"),
+                        ),
+                    ),
+                    Ref("FlinkMaterializedAlterSchemaComponentGrammar"),
+                ),
+            ),
+            Sequence(
+                "DROP",
+                OneOf(
+                    Sequence("PRIMARY", "KEY"),
+                    Sequence("CONSTRAINT", Ref("SingleIdentifierGrammar")),
+                    "DISTRIBUTION",
+                    "WATERMARK",
+                    Bracketed(
+                        Delimited(
+                            Ref("ColumnReferenceSegment"),
+                        ),
+                    ),
+                    Ref("ColumnReferenceSegment"),
+                ),
+            ),
+        ),
+    )
+
+
+class DropMaterializedTableStatementSegment(BaseSegment):
+    """A `DROP MATERIALIZED TABLE` statement for FlinkSQL (Flink 2.0+).
+
+    https://nightlies.apache.org/flink/flink-docs-stable/docs/dev/table/materialized-table/statements/#drop-materialized-table
+    """
+
+    type = "drop_materialized_table_statement"
+    match_grammar = Sequence(
+        "DROP",
+        "MATERIALIZED",
+        "TABLE",
+        Ref("IfExistsGrammar", optional=True),
+        Ref("TableReferenceSegment"),
     )
 
 
 class ShowStatementsSegment(BaseSegment):
-    """A `SHOW` statement for FlinkSQL."""
+    """A `SHOW` statement for FlinkSQL.
+
+    https://nightlies.apache.org/flink/flink-docs-stable/docs/dev/table/sql/show/
+    """
 
     type = "show_statement"
     match_grammar = Sequence(
         "SHOW",
         OneOf(
-            "CATALOGS",
-            "DATABASES",
-            "TABLES",
-            "VIEWS",
-            "FUNCTIONS",
-            "MODULES",
+            # SHOW CURRENT CATALOG / DATABASE
+            Sequence("CURRENT", OneOf("CATALOG", "DATABASE")),
+            # SHOW CREATE CATALOG / TABLE / VIEW / [OR ALTER] MATERIALIZED TABLE /
+            # MODEL / CONNECTION
+            Sequence(
+                "CREATE",
+                OneOf(
+                    Sequence(
+                        Sequence("OR", "ALTER", optional=True),
+                        "MATERIALIZED",
+                        "TABLE",
+                        Ref("TableReferenceSegment"),
+                    ),
+                    Sequence("CATALOG", Ref("SingleIdentifierGrammar")),
+                    Sequence("TABLE", Ref("TableReferenceSegment")),
+                    Sequence("VIEW", Ref("TableReferenceSegment")),
+                    Sequence("MODEL", Ref("ObjectReferenceSegment")),
+                    Sequence("CONNECTION", Ref("ObjectReferenceSegment")),
+                ),
+            ),
+            # SHOW CATALOGS [[NOT] (LIKE | ILIKE) 'pattern']
+            Sequence(
+                "CATALOGS",
+                Ref("FlinkShowLikeClauseGrammar", optional=True),
+            ),
+            # SHOW DATABASES [(FROM | IN) catalog] [[NOT] (LIKE | ILIKE) 'pattern']
+            Sequence(
+                "DATABASES",
+                Ref("FlinkShowFromClauseGrammar", optional=True),
+                Ref("FlinkShowLikeClauseGrammar", optional=True),
+            ),
+            # SHOW MATERIALIZED TABLES [(FROM | IN) db] [[NOT] (LIKE | ILIKE) 'pattern']
+            Sequence(
+                "MATERIALIZED",
+                "TABLES",
+                Ref("FlinkShowFromClauseGrammar", optional=True),
+                Ref("FlinkShowLikeClauseGrammar", optional=True),
+            ),
+            # SHOW TABLES / VIEWS / PROCEDURES / MODELS / CONNECTIONS
+            Sequence(
+                OneOf("TABLES", "VIEWS", "PROCEDURES", "MODELS", "CONNECTIONS"),
+                Ref("FlinkShowFromClauseGrammar", optional=True),
+                Ref("FlinkShowLikeClauseGrammar", optional=True),
+            ),
+            # SHOW COLUMNS (FROM | IN) table [[NOT] (LIKE | ILIKE) 'pattern']
+            Sequence(
+                "COLUMNS",
+                OneOf("FROM", "IN"),
+                Ref("TableReferenceSegment"),
+                Ref("FlinkShowLikeClauseGrammar", optional=True),
+            ),
+            # SHOW PARTITIONS table [PARTITION (k = v, ...)]
+            Sequence(
+                "PARTITIONS",
+                Ref("TableReferenceSegment"),
+                Sequence(
+                    "PARTITION",
+                    Bracketed(
+                        Delimited(
+                            Sequence(
+                                Ref("SingleIdentifierGrammar"),
+                                Ref("EqualsSegment"),
+                                Ref("LiteralGrammar"),
+                            ),
+                        ),
+                    ),
+                    optional=True,
+                ),
+            ),
+            # SHOW [USER] FUNCTIONS [(FROM | IN) db] [[NOT] (LIKE | ILIKE) 'pattern']
+            Sequence(
+                Ref.keyword("USER", optional=True),
+                "FUNCTIONS",
+                Ref("FlinkShowFromClauseGrammar", optional=True),
+                Ref("FlinkShowLikeClauseGrammar", optional=True),
+            ),
+            # SHOW [FULL] MODULES
+            Sequence(
+                Ref.keyword("FULL", optional=True),
+                "MODULES",
+            ),
             "JARS",
             "JOBS",
         ),
+    )
+
+
+class LoadModuleStatementSegment(BaseSegment):
+    """A `LOAD MODULE` statement for FlinkSQL.
+
+    https://nightlies.apache.org/flink/flink-docs-stable/docs/dev/table/sql/load/
+    """
+
+    type = "load_module_statement"
+    match_grammar = Sequence(
+        "LOAD",
+        "MODULE",
+        Ref("SingleIdentifierGrammar"),
+        Ref("CreateTableConnectorOptionsSegment", optional=True),
+    )
+
+
+class UnloadModuleStatementSegment(BaseSegment):
+    """An `UNLOAD MODULE` statement for FlinkSQL.
+
+    https://nightlies.apache.org/flink/flink-docs-stable/docs/dev/table/sql/unload/
+    """
+
+    type = "unload_module_statement"
+    match_grammar = Sequence(
+        "UNLOAD",
+        "MODULE",
+        Ref("SingleIdentifierGrammar"),
+    )
+
+
+class ResetStatementSegment(BaseSegment):
+    """A `RESET` statement for FlinkSQL.
+
+    https://nightlies.apache.org/flink/flink-docs-stable/docs/dev/table/sql/reset/
+    """
+
+    type = "reset_statement"
+    match_grammar = Sequence(
+        "RESET",
+        Ref("FlinkPropertyNameSegment", optional=True),
+    )
+
+
+class AddJarStatementSegment(BaseSegment):
+    """An `ADD JAR` statement for FlinkSQL.
+
+    https://nightlies.apache.org/flink/flink-docs-stable/docs/dev/table/sql/jar/#add-jar
+    """
+
+    type = "add_jar_statement"
+    match_grammar = Sequence(
+        "ADD",
+        "JAR",
+        Ref("QuotedLiteralSegment"),
+    )
+
+
+class RemoveJarStatementSegment(BaseSegment):
+    """A `REMOVE JAR` statement for FlinkSQL.
+
+    https://nightlies.apache.org/flink/flink-docs-stable/docs/dev/table/sql/jar/#remove-jar
+    """
+
+    type = "remove_jar_statement"
+    match_grammar = Sequence(
+        "REMOVE",
+        "JAR",
+        Ref("QuotedLiteralSegment"),
+    )
+
+
+class ExecutePlanStatementSegment(BaseSegment):
+    """An `EXECUTE PLAN` statement for FlinkSQL."""
+
+    type = "execute_plan_statement"
+    match_grammar = Sequence(
+        "EXECUTE",
+        "PLAN",
+        Ref("QuotedLiteralSegment"),
+    )
+
+
+class CompilePlanStatementSegment(BaseSegment):
+    """A `COMPILE [AND EXECUTE] PLAN` statement for FlinkSQL."""
+
+    type = "compile_plan_statement"
+    match_grammar = Sequence(
+        "COMPILE",
+        Sequence("AND", "EXECUTE", optional=True),
+        "PLAN",
+        Ref("QuotedLiteralSegment"),
+        Ref("IfNotExistsGrammar", optional=True),
+        "FOR",
+        OneOf(
+            Sequence(
+                "STATEMENT",
+                "SET",
+                "BEGIN",
+                Indent,
+                AnyNumberOf(
+                    Sequence(
+                        Ref("InsertStatementSegment"),
+                        Ref("DelimiterGrammar"),
+                    ),
+                    min_times=1,
+                ),
+                Dedent,
+                "END",
+            ),
+            Ref("InsertStatementSegment"),
+        ),
+    )
+
+
+class StopJobStatementSegment(BaseSegment):
+    """A `STOP JOB` statement for FlinkSQL.
+
+    https://nightlies.apache.org/flink/flink-docs-stable/docs/dev/table/sql/job/#stop-job
+    """
+
+    type = "stop_job_statement"
+    match_grammar = Sequence(
+        "STOP",
+        "JOB",
+        Ref("QuotedLiteralSegment"),
+        Sequence("WITH", "SAVEPOINT", optional=True),
+        Sequence("WITH", "DRAIN", optional=True),
+    )
+
+
+class CallStatementSegment(BaseSegment):
+    """A `CALL` procedure statement for FlinkSQL.
+
+    https://nightlies.apache.org/flink/flink-docs-stable/docs/dev/table/sql/call/
+    """
+
+    type = "call_statement"
+    match_grammar = Sequence(
+        "CALL",
+        Ref("FunctionSegment"),
+    )
+
+
+class AnalyzeTableStatementSegment(BaseSegment):
+    """An `ANALYZE TABLE` statement for FlinkSQL.
+
+    https://nightlies.apache.org/flink/flink-docs-stable/docs/dev/table/sql/analyze/
+    """
+
+    type = "analyze_table_statement"
+    match_grammar = Sequence(
+        "ANALYZE",
+        "TABLE",
+        Ref("TableReferenceSegment"),
+        Sequence(
+            "PARTITION",
+            Bracketed(
+                Delimited(
+                    Sequence(
+                        Ref("SingleIdentifierGrammar"),
+                        Sequence(
+                            Ref("EqualsSegment"),
+                            Ref("LiteralGrammar"),
+                            optional=True,
+                        ),
+                    ),
+                ),
+            ),
+            optional=True,
+        ),
+        "COMPUTE",
+        "STATISTICS",
+        Sequence(
+            "FOR",
+            OneOf(
+                Sequence("ALL", "COLUMNS"),
+                Sequence(
+                    "COLUMNS",
+                    Delimited(Ref("ColumnReferenceSegment")),
+                ),
+            ),
+            optional=True,
+        ),
+    )
+
+
+class DropCatalogStatementSegment(BaseSegment):
+    """A `DROP CATALOG` statement for FlinkSQL.
+
+    https://nightlies.apache.org/flink/flink-docs-stable/docs/dev/table/sql/drop/#drop-catalog
+    """
+
+    type = "drop_catalog_statement"
+    match_grammar = Sequence(
+        "DROP",
+        "CATALOG",
+        Ref("IfExistsGrammar", optional=True),
+        Ref("SingleIdentifierGrammar"),
+    )
+
+
+class DropViewStatementSegment(ansi.DropViewStatementSegment):
+    """A `DROP VIEW` statement for FlinkSQL.
+
+    https://nightlies.apache.org/flink/flink-docs-stable/docs/dev/table/sql/drop/#drop-view
+    """
+
+    match_grammar = Sequence(
+        "DROP",
+        Ref("TemporaryGrammar", optional=True),
+        "VIEW",
+        Ref("IfExistsGrammar", optional=True),
+        Ref("TableReferenceSegment"),
+    )
+
+
+class DropFunctionStatementSegment(ansi.DropFunctionStatementSegment):
+    """A `DROP FUNCTION` statement for FlinkSQL.
+
+    https://nightlies.apache.org/flink/flink-docs-stable/docs/dev/table/sql/drop/#drop-function
+    """
+
+    match_grammar = Sequence(
+        "DROP",
+        OneOf(
+            Sequence("TEMPORARY", "SYSTEM"),
+            "TEMPORARY",
+            optional=True,
+        ),
+        "FUNCTION",
+        Ref("IfExistsGrammar", optional=True),
+        Ref("FunctionNameSegment"),
     )
 
 
@@ -1124,23 +1933,44 @@ class StatementSegment(ansi.StatementSegment):
     match_grammar = ansi.StatementSegment.match_grammar.copy(
         insert=[
             # FlinkSQL-specific statements
+            Ref("AddJarStatementSegment"),
             Ref("AlterCatalogStatementSegment"),
+            Ref("AlterConnectionStatementSegment"),
             Ref("AlterDatabaseStatementSegment"),
             Ref("AlterFunctionStatementSegment"),
+            Ref("AlterMaterializedTableStatementSegment"),
+            Ref("AlterModelStatementSegment"),
             Ref("AlterViewStatementSegment"),
+            Ref("AnalyzeTableStatementSegment"),
+            Ref("CallStatementSegment"),
+            Ref("CompilePlanStatementSegment"),
             Ref("CreateCatalogStatementSegment"),
+            Ref("CreateConnectionStatementSegment"),
             Ref("CreateDatabaseStatementSegment"),
             Ref("CreateFunctionStatementSegment"),
+            Ref("CreateMaterializedTableStatementSegment"),
             Ref("DescribeStatementSegment"),
+            Ref("DropCatalogStatementSegment"),
+            Ref("DropConnectionStatementSegment"),
+            Ref("DropMaterializedTableStatementSegment"),
+            Ref("ExecutePlanStatementSegment"),
             Ref("ExecuteStatementSetSegment"),
+            Ref("LoadModuleStatementSegment"),
+            Ref("RemoveJarStatementSegment"),
+            Ref("ResetStatementSegment"),
             Ref("ShowStatementsSegment"),
             Ref("SetStatementSegment"),
+            Ref("StopJobStatementSegment"),
+            Ref("UnloadModuleStatementSegment"),
         ],
     )
 
 
 class UseStatementSegment(ansi.UseStatementSegment):
-    """A FlinkSQL USE statement."""
+    """A FlinkSQL USE statement.
+
+    https://nightlies.apache.org/flink/flink-docs-stable/docs/dev/table/sql/use/
+    """
 
     type = "use_statement"
     match_grammar = OneOf(
@@ -1150,6 +1980,12 @@ class UseStatementSegment(ansi.UseStatementSegment):
             "USE",
             "CATALOG",
             Ref("ObjectReferenceSegment"),
+        ),
+        # USE MODULES module1 [, module2, ...]
+        Sequence(
+            "USE",
+            "MODULES",
+            Delimited(Ref("SingleIdentifierGrammar")),
         ),
         # USE [catalog_name.]database_name
         Sequence(
