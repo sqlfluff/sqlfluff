@@ -417,6 +417,10 @@ impl<'a> Parser<'a> {
         segment_name: &str,
         has_opening_unparsables: bool,
     ) -> Result<Option<bool>, ParseError> {
+        let Some(root_grammar) = self.dialect.get_segment_grammar(segment_name) else {
+            return Ok(None);
+        };
+
         if self.max_parse_nodes > 0 && self.tokens.len() > self.max_parse_nodes {
             return Err(ParseError::with_context(
                 format!(
@@ -427,10 +431,6 @@ impl<'a> Parser<'a> {
                 None,
             ));
         }
-
-        let Some(root_grammar) = self.dialect.get_segment_grammar(segment_name) else {
-            return Ok(None);
-        };
 
         self.grammar_ctx = GrammarContext::new(root_grammar.tables);
         let match_result = self.parse_table_iterative_match_result(root_grammar.grammar_id, &[])?;
