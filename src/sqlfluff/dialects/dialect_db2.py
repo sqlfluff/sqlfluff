@@ -740,9 +740,21 @@ class AlterTableAddPartitionClauseSegment(BaseSegment):
     match_grammar = Sequence(
         "ADD",
         "PARTITION",
-        Ref("SingleIdentifierGrammar"),
-        Ref("TablePartitionStartingClauseSegment", optional=True),
-        Ref("TablePartitionEndingClauseSegment"),
+        OneOf(
+            Sequence(
+                Ref("SingleIdentifierGrammar"),
+                AnySetOf(
+                    Ref("TablePartitionStartingClauseSegment"),
+                    Ref("TablePartitionEndingClauseSegment"),
+                    min_times=1,
+                ),
+            ),
+            AnySetOf(
+                Ref("TablePartitionStartingClauseSegment"),
+                Ref("TablePartitionEndingClauseSegment"),
+                min_times=1,
+            ),
+        ),
         Ref("TablespaceClauseSegment", optional=True),
     )
 
@@ -757,11 +769,20 @@ class AlterTableAttachPartitionClauseSegment(BaseSegment):
     match_grammar = Sequence(
         "ATTACH",
         "PARTITION",
-        Ref("SingleIdentifierGrammar"),
-        Sequence(
-            Ref("TablePartitionStartingClauseSegment", optional=True),
-            Ref("TablePartitionEndingClauseSegment"),
-            optional=True,
+        OneOf(
+            Sequence(
+                Ref("SingleIdentifierGrammar"),
+                AnySetOf(
+                    Ref("TablePartitionStartingClauseSegment"),
+                    Ref("TablePartitionEndingClauseSegment"),
+                    optional=True,
+                ),
+            ),
+            AnySetOf(
+                Ref("TablePartitionStartingClauseSegment"),
+                Ref("TablePartitionEndingClauseSegment"),
+                min_times=1,
+            ),
         ),
         "FROM",
         Ref("TableReferenceSegment"),
@@ -837,11 +858,9 @@ class AlterTableSecurityPolicyClauseSegment(BaseSegment):
     """
 
     type = "alter_table_security_policy_clause"
-    match_grammar = Sequence(
-        OneOf("ADD", "DROP"),
-        "SECURITY",
-        "POLICY",
-        Ref("ObjectReferenceSegment"),
+    match_grammar = OneOf(
+        Sequence("ADD", Ref("SecurityPolicyClauseGrammar")),
+        Sequence("DROP", "SECURITY", "POLICY"),
     )
 
 
@@ -936,9 +955,7 @@ class AlterTableOptionSegment(BaseSegment):
     type = "alter_table_option"
     match_grammar = OneOf(
         Sequence(
-            "DATA",
-            "CAPTURE",
-            OneOf("NONE", "CHANGES"),
+            Ref("DataCaptureClauseGrammar"),
             Sequence("INCLUDE", "LONGVAR", "COLUMNS", optional=True),
         ),
         Sequence("APPEND", OneOf("ON", "OFF")),
@@ -947,15 +964,13 @@ class AlterTableOptionSegment(BaseSegment):
             "CARDINALITY",
         ),
         Ref("CompressClauseGrammar"),
-        Sequence(OneOf("ACTIVATE", "DEACTIVATE"), "VALUE", "COMPRESSION"),
+        Sequence(OneOf("ACTIVATE", "DEACTIVATE"), Ref("ValueCompressionClauseGrammar")),
         Sequence("PCTFREE", Ref("NumericLiteralSegment")),
         Sequence("LOCKSIZE", OneOf("ROW", "BLOCKINSERT", "TABLE")),
         Sequence("LOG", "INDEX", "BUILD", OneOf("NULL", "OFF", "ON")),
         Sequence(
             "ACTIVATE",
-            "NOT",
-            "LOGGED",
-            "INITIALLY",
+            Ref("NotLoggedInitiallyClauseGrammar"),
             Sequence("WITH", "EMPTY", "TABLE", optional=True),
         ),
     )

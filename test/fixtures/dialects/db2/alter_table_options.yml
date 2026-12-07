@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: 522d10ba5cd217cc9d33d30f86ea16b79ba73a00994103be34a9fb6fefdd1594
+_hash: f412d8fa33d8005bbc71b598dd606bacb87d15412d72eec59c59c6d0d59a467b
 file:
 - statement:
     alter_table_statement:
@@ -93,6 +93,39 @@ file:
     - keyword: TABLE
     - table_reference:
         naked_identifier: t
+    - alter_table_add_partition_clause:
+      - keyword: ADD
+      - keyword: PARTITION
+      - naked_identifier: p10
+      - table_partition_starting_clause:
+          keyword: STARTING
+          expression:
+            numeric_literal: '1000'
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - alter_table_add_partition_clause:
+      - keyword: ADD
+      - keyword: PARTITION
+      - table_partition_starting_clause:
+          keyword: STARTING
+          expression:
+            numeric_literal: '1100'
+      - table_partition_ending_clause:
+          keyword: ENDING
+          expression:
+            numeric_literal: '1200'
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
     - alter_table_attach_partition_clause:
       - keyword: ATTACH
       - keyword: PARTITION
@@ -172,6 +205,41 @@ file:
       - keyword: REQUIRE
       - keyword: MATCHING
       - keyword: INDEXES
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - alter_table_attach_partition_clause:
+      - keyword: ATTACH
+      - keyword: PARTITION
+      - table_partition_starting_clause:
+          keyword: STARTING
+          expression:
+            numeric_literal: '900'
+      - keyword: FROM
+      - table_reference:
+          naked_identifier: src
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - alter_table_attach_partition_clause:
+      - keyword: ATTACH
+      - keyword: PARTITION
+      - naked_identifier: p9
+      - table_partition_ending_clause:
+          keyword: ENDING
+          expression:
+            numeric_literal: '1000'
+      - keyword: FROM
+      - table_reference:
+          naked_identifier: src
 - statement_terminator: ;
 - statement:
     alter_table_statement:
@@ -495,8 +563,6 @@ file:
       - keyword: DROP
       - keyword: SECURITY
       - keyword: POLICY
-      - object_reference:
-          naked_identifier: p
 - statement_terminator: ;
 - statement:
     alter_table_statement:
