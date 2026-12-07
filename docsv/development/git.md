@@ -103,8 +103,9 @@ feedback — simply push changes to the branch and the PR updates automatically.
 
 A _fork_ is a complete copy of a repo in your own GitHub account. You create a
 branch in your fork, make changes, and then open a PR from your fork back to the
-original (_upstream_) repo. Most SQLFluff contributors work this way because only
-core maintainers can create branches directly in the main repo.
+original (_upstream_) repo. Most SQLFluff contributors work this way.
+[Maintainers and project admins](https://github.com/sqlfluff/sqlfluff/blob/main/CONTRIBUTING.md#maintainers)
+can create branches directly in the main repo.
 
 ::: info About the term "fork"
 Traditionally, "fork" meant taking a project in a different direction
