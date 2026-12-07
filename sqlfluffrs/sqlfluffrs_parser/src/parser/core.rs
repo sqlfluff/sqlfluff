@@ -402,6 +402,57 @@ impl<'a> Parser<'a> {
         }
     }
 
+    /// Validate that `segment_name`'s grammar matches all tokens (`0..len`)
+    /// without introducing unparsable segments.
+    ///
+    /// Mirrors `BaseSegment.validate_segment_with_reparse`:
+    /// - `Ok(Some(true))`  — full match with no unparsables.
+    /// - `Ok(Some(false))` — incomplete match, or an unparsable was introduced
+    ///   when `has_opening_unparsables` is false.
+    /// - `Ok(None)`        — grammar not found in Rust tables, or both opening
+    ///   and closing trees contain unparsables (caller should fall back to
+    ///   Python's segment-equality comparison).
+    pub fn validate_segment(
+        &mut self,
+        segment_name: &str,
+        has_opening_unparsables: bool,
+    ) -> Result<Option<bool>, ParseError> {
+        if self.max_parse_nodes > 0 && self.tokens.len() > self.max_parse_nodes {
+            return Err(ParseError::with_context(
+                format!(
+                    "Maximum parse node count exceeded (limit {}). This may indicate unusually large SQL or a malicious input.",
+                    self.max_parse_nodes
+                ),
+                Some(0),
+                None,
+            ));
+        }
+
+        let Some(root_grammar) = self.dialect.get_segment_grammar(segment_name) else {
+            return Ok(None);
+        };
+
+        self.grammar_ctx = GrammarContext::new(root_grammar.tables);
+        let match_result = self.parse_table_iterative_match_result(root_grammar.grammar_id, &[])?;
+        self.check_parse_node_limit(&match_result, self.tokens.len())?;
+
+        if match_result.matched_slice != (0..self.tokens.len()) {
+            return Ok(Some(false));
+        }
+
+        if !match_result.contains_unparsable() {
+            return Ok(Some(true));
+        }
+
+        if !has_opening_unparsables {
+            return Ok(Some(false));
+        }
+
+        // Both opening and closing have unparsables: let Python compare the
+        // actual unparsable segment sets (`opening_unparsables >= closing_unparsables`).
+        Ok(None)
+    }
+
     pub fn root_parse(&mut self) -> Result<Node, ParseError> {
         // Obtain the root grammar for this dialect
         let root_grammar = self.dialect.get_root_grammar().clone();

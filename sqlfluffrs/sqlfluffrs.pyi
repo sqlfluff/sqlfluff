@@ -296,6 +296,15 @@ class RsParser:
     def parse_match_result_from_tokens(
         self, tokens: List[RsToken]
     ) -> RsMatchResult: ...
+    @staticmethod
+    def validate_segment_with_reparse(
+        dialect_name: str,
+        segment_name: str,
+        segments: Tuple[Any, ...],
+        max_parse_depth: int = ...,
+        max_parse_nodes: int = ...,
+        has_opening_unparsables: bool = ...,
+    ) -> Optional[bool]: ...
 
 def cp01_violations(
     tree: RsTree,

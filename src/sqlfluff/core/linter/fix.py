@@ -112,6 +112,7 @@ def apply_fixes(
     max_parse_depth: int,
     max_parse_nodes: int = 0,
     fix_even_unparsable: bool = False,
+    use_rust_parser: bool = False,
 ) -> tuple["BaseSegment", list["BaseSegment"], list["BaseSegment"], bool]:
     """Apply a dictionary of fixes to this segment.
 
@@ -257,6 +258,7 @@ def apply_fixes(
             fixes,
             max_parse_depth=max_parse_depth,
             max_parse_nodes=max_parse_nodes,
+            use_rust_parser=use_rust_parser,
         )
         # 'before' and 'after' will usually be empty. Only used when
         # lower-level fixes left 'seg' with non-code (usually
@@ -335,6 +337,7 @@ def apply_fixes(
                 dialect,
                 max_parse_depth=max_parse_depth,
                 max_parse_nodes=max_parse_nodes,
+                use_rust_parser=use_rust_parser,
             )
     else:
         validated = not requires_validate

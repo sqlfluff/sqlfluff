@@ -610,6 +610,18 @@ class FluffConfig:
 
         return section_dict.get(val, default)
 
+    def rust_parser_enabled(self) -> bool:
+        """Check whether the Rust parser is enabled in config."""
+        return self.get_section(["core", "use_rust_parser"]) in (
+            "auto",
+            "Auto",
+            "AUTO",
+            True,
+            "True",
+            "true",
+            1,
+        )
+
     def rust_rules_enabled(self) -> bool:
         """Check whether Rust-native rule detection is enabled.
 
