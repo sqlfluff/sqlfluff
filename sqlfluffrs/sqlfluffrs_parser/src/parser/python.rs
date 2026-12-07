@@ -6,6 +6,7 @@ use pyo3::types::{PyDict, PyList, PyTuple};
 use crate::parser::MetaSegment;
 
 use super::match_result::MatchResult;
+use super::python_apply::apply_match_result_to_python;
 use super::types::NodeTupleValue;
 use super::{Node, ParseError, Parser};
 use sqlfluffrs_dialects::Dialect;
@@ -433,7 +434,8 @@ impl PyMatchResult {
     /// round-trips through Python's segment tree. Optionally prepend `leading`
     /// and append `trailing` non-code tokens to the root.
     ///
-    /// This is the single PyO3 entry-point for tree construction.
+    /// PyO3 entry-point for Rust-backed `PyTree` construction (see also
+    /// `apply_to_python` for direct Python `BaseSegment` materialization).
     #[pyo3(signature = (tokens, leading=vec![], trailing=vec![]))]
     fn apply_as_tree(
         &self,
@@ -449,6 +451,69 @@ impl PyMatchResult {
             .clone()
             .apply_as_root(&rust_tokens, &rust_leading, &rust_trailing);
         super::arena_py::PyTree::new(super::arena::Arena::from_node(&node))
+    }
+
+    /// Materialize a Python BaseSegment tuple directly from this MatchResult in
+    /// a single Rust-driven pass.
+    #[pyo3(signature = (
+        segments,
+        tokens,
+        py_template,
+        pos_marker_cls,
+        obj_new,
+        class_cache,
+        resolve_class,
+        indent_cls,
+        implicit_indent_cls,
+        dedent_cls,
+        point_pos_fn,
+        sql_parse_error_cls,
+        str_upper,
+        str_lower,
+        max_parse_nodes = 0,
+        current_parse_nodes = 0,
+    ))]
+    #[allow(clippy::too_many_arguments)]
+    fn apply_to_python<'py>(
+        &self,
+        py: Python<'py>,
+        segments: &Bound<'py, PyTuple>,
+        tokens: &Bound<'py, PyList>,
+        py_template: Option<Bound<'py, PyAny>>,
+        pos_marker_cls: &Bound<'py, PyAny>,
+        obj_new: &Bound<'py, PyAny>,
+        class_cache: &Bound<'py, PyDict>,
+        resolve_class: &Bound<'py, PyAny>,
+        indent_cls: &Bound<'py, PyAny>,
+        implicit_indent_cls: &Bound<'py, PyAny>,
+        dedent_cls: &Bound<'py, PyAny>,
+        point_pos_fn: &Bound<'py, PyAny>,
+        sql_parse_error_cls: &Bound<'py, PyAny>,
+        str_upper: &Bound<'py, PyAny>,
+        str_lower: &Bound<'py, PyAny>,
+        max_parse_nodes: usize,
+        current_parse_nodes: usize,
+    ) -> PyResult<(Py<PyTuple>, usize)> {
+        apply_match_result_to_python(
+            &self.0,
+            py,
+            segments,
+            tokens,
+            py_template,
+            pos_marker_cls,
+            obj_new,
+            class_cache,
+            resolve_class,
+            indent_cls,
+            implicit_indent_cls,
+            dedent_cls,
+            point_pos_fn,
+            sql_parse_error_cls,
+            str_upper,
+            str_lower,
+            max_parse_nodes,
+            current_parse_nodes,
+        )
     }
 }
 

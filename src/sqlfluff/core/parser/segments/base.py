@@ -226,11 +226,49 @@ class BaseSegment(metaclass=SegmentMetaclass):
             )
 
         if not pos_marker:
-            # If no pos given, work it out from the children.
-            if all(seg.pos_marker for seg in segments):
-                pos_marker = PositionMarker.from_child_markers(
-                    [seg.pos_marker for seg in segments]
-                )
+            # If no pos given, work it out from the children in a single pass.
+            first_pm = segments[0].pos_marker
+            if first_pm is not None:
+                if len(segments) == 1:
+                    pos_marker = PositionMarker(
+                        first_pm.source_slice,
+                        first_pm.templated_slice,
+                        first_pm.templated_file,
+                    )
+                else:
+                    src_slice = first_pm.source_slice
+                    tpl_slice = first_pm.templated_slice
+                    src_start = src_slice.start
+                    src_stop = src_slice.stop
+                    tpl_start = tpl_slice.start
+                    tpl_stop = tpl_slice.stop
+                    tf = first_pm.templated_file
+                    all_have_pm = True
+                    for seg in segments[1:]:
+                        m = seg.pos_marker
+                        if m is None:
+                            all_have_pm = False
+                            break
+                        if m.templated_file != tf:  # pragma: no cover
+                            raise ValueError(
+                                "Attempted to make a parent marker from multiple files."
+                            )
+                        ss = m.source_slice
+                        if ss.start < src_start:
+                            src_start = ss.start
+                        if ss.stop > src_stop:
+                            src_stop = ss.stop
+                        ts = m.templated_slice
+                        if ts.start < tpl_start:
+                            tpl_start = ts.start
+                        if ts.stop > tpl_stop:
+                            tpl_stop = ts.stop
+                    if all_have_pm:
+                        pos_marker = PositionMarker(
+                            slice(src_start, src_stop),
+                            slice(tpl_start, tpl_stop),
+                            tf,
+                        )
 
         assert not hasattr(self, "parse_grammar"), "parse_grammar is deprecated."
 
@@ -239,8 +277,7 @@ class BaseSegment(metaclass=SegmentMetaclass):
         # `.segments` is reassigned on an already-live instance elsewhere in
         # the codebase, but wasted work here: nothing outside this method has
         # a reference to `self` yet, so no cached_property could have been
-        # populated to invalidate. The explicit _recalculate_caches() call
-        # below is unaffected and still runs once, as before.
+        # populated to invalidate.
         d = self.__dict__
         d["pos_marker"] = pos_marker
         d["segments"] = segments
@@ -250,7 +287,6 @@ class BaseSegment(metaclass=SegmentMetaclass):
 
         self.set_as_parent(recurse=False)
         self.validate_non_code_ends()
-        self._recalculate_caches()
 
     def __setattr__(self, key: str, value: Any) -> None:
         try:
@@ -839,8 +875,11 @@ class BaseSegment(metaclass=SegmentMetaclass):
 
     def set_as_parent(self, recurse: bool = True) -> None:
         """Set this segment as parent for child all segments."""
+        parent_ref = weakref.ref(self)
         for idx, seg in enumerate(self.segments):
-            seg.set_parent(self, idx)
+            d = seg.__dict__
+            d["_parent"] = parent_ref
+            d["_parent_idx"] = idx
             # Recurse if not disabled
             if recurse:
                 seg.set_as_parent(recurse=recurse)
@@ -855,8 +894,9 @@ class BaseSegment(metaclass=SegmentMetaclass):
         initialised the parent yet (because we call this method during
         the instantiation of the parent).
         """
-        self._parent = weakref.ref(parent)
-        self._parent_idx = idx
+        d = self.__dict__
+        d["_parent"] = weakref.ref(parent)
+        d["_parent_idx"] = idx
 
     def get_parent(self) -> Optional[tuple[BaseSegment, int]]:
         """Get the parent segment, with some validation.

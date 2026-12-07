@@ -893,19 +893,28 @@ snowflake_dialect.add(
         ),
     ),
     AlterOrReplaceGrammar=OneOf(Sequence("OR", "ALTER"), Ref("OrReplaceGrammar")),
-    SearchMethodGrammar=OneOf("GEO", "SUBSTRING", "EQUALITY"),
+    SearchMethodGrammar=OneOf("GEO", "SUBSTRING", "EQUALITY", "FULL_TEXT"),
     SearchMethodWithTargetGrammar=Sequence(
         Ref("SearchMethodGrammar"),
         Bracketed(
             OneOf(
                 Delimited(
-                    Sequence(
-                        Ref("ColumnReferenceSegment"),
-                        AnyNumberOf(Ref("AccessorGrammar")),
-                    )
+                    OneOf(
+                        # FULL_TEXT accepts an optional analyzer, e.g.
+                        # FULL_TEXT(col1, ANALYZER => 'ENTITY_ANALYZER')
+                        Sequence(
+                            "ANALYZER",
+                            Ref("ParameterAssignerSegment"),
+                            Ref("QuotedLiteralSegment"),
+                        ),
+                        Sequence(
+                            Ref("ColumnReferenceSegment"),
+                            AnyNumberOf(Ref("AccessorGrammar")),
+                        ),
+                    ),
                 ),
                 Ref("StarSegment"),
-            )
+            ),
         ),
     ),
     PurposeGrammar=OneOf("STEWARD", "SUPPORT", "ACCESS_APPROVAL"),
