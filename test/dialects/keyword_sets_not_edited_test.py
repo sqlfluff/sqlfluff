@@ -43,13 +43,19 @@ EDITING_METHODS = frozenset(
 )
 
 
-def _first_argument_label(call: ast.Call) -> str:
-    """The first argument, if it names reserved_keywords or unreserved_keywords."""
-    if not call.args:
-        return ""
-    first = call.args[0]
-    if isinstance(first, ast.Constant) and first.value in KEYWORD_SET_LABELS:
-        return str(first.value)
+def _label_argument(call: ast.Call) -> str:
+    """The label the call is given, if it's reserved_keywords or unreserved_keywords.
+
+    Either as the first positional argument or by keyword: sets(label=...)
+    and update_keywords_set_from_multiline_string(set_label=...).
+    """
+    candidates = call.args[:1] + [keyword.value for keyword in call.keywords]
+    for candidate in candidates:
+        if (
+            isinstance(candidate, ast.Constant)
+            and candidate.value in KEYWORD_SET_LABELS
+        ):
+            return str(candidate.value)
     return ""
 
 
@@ -67,7 +73,7 @@ def keyword_set_edits(source: str) -> list[tuple[int, str]]:
             continue
         method = node.func
         if method.attr == "update_keywords_set_from_multiline_string":
-            label = _first_argument_label(node)
+            label = _label_argument(node)
             if label:
                 edits.append((node.lineno, label))
             continue
@@ -79,7 +85,7 @@ def keyword_set_edits(source: str) -> list[tuple[int, str]]:
             and isinstance(target.func, ast.Attribute)
             and target.func.attr == "sets"
         ):
-            label = _first_argument_label(target)
+            label = _label_argument(target)
             if label:
                 edits.append((node.lineno, label))
     return sorted(edits)
@@ -92,6 +98,8 @@ d.sets("reserved_keywords").add("FOO")
 d.sets("unreserved_keywords").update(["BAR"])
 d.sets("reserved_keywords").clear()
 d.update_keywords_set_from_multiline_string("unreserved_keywords", words)
+d.sets(label="reserved_keywords").discard("FOO")
+d.update_keywords_set_from_multiline_string(set_label="reserved_keywords", values=w)
 words = set(ansi.sets("reserved_keywords")) - {"X"}
 d.sets("datetime_units").update(["DAY"])
 d.update_keywords_set_from_multiline_string("bare_functions", words)
@@ -102,6 +110,8 @@ d.update_keywords_set_from_multiline_string("bare_functions", words)
         (3, "unreserved_keywords"),
         (4, "reserved_keywords"),
         (5, "unreserved_keywords"),
+        (6, "reserved_keywords"),
+        (7, "reserved_keywords"),
     ]
 
 
