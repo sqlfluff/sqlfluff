@@ -31,6 +31,29 @@ fn cp01_violations(
     tree.with_arena(|arena| crate::cp01::cp01_violations(arena, policy, &ignore, ignore_templated))
 }
 
+/// Experimental: detect CP02 (unquoted identifier capitalisation) violations
+/// natively.
+///
+/// Same `(leaf_index, fixed_raw, concrete_policy)` contract as
+/// [`cp01_violations`]; `policy` additionally accepts `pascal`/`camel`/`snake`
+/// (CP02 reads `extended_capitalisation_policy`). Returns `None` if an
+/// applicable target identifier is templated so the Python rule handles
+/// `_literal_spans` / `SourceFix`.
+#[pyfunction]
+#[pyo3(signature = (tree, policy, unquoted_identifiers_policy="all", dialect="ansi", ignore_words=vec![]))]
+fn cp02_violations(
+    tree: &PyTree,
+    policy: &str,
+    unquoted_identifiers_policy: &str,
+    dialect: &str,
+    ignore_words: Vec<String>,
+) -> Option<Vec<(usize, String, String)>> {
+    let ignore: HashSet<String> = ignore_words.into_iter().collect();
+    tree.with_arena(|arena| {
+        crate::cp02::cp02_violations(arena, policy, unquoted_identifiers_policy, dialect, &ignore)
+    })
+}
+
 /// Experimental: detect CP03 (function-name capitalisation) violations
 /// natively. Same contract as [`cp01_violations`]; `policy` additionally
 /// accepts `pascal`/`camel`/`snake` (CP03 reads `extended_capitalisation_policy`).
@@ -166,6 +189,7 @@ fn reflow_sequence<'py>(
 pub fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(reflow_sequence, m)?)?;
     m.add_function(wrap_pyfunction!(cp01_violations, m)?)?;
+    m.add_function(wrap_pyfunction!(cp02_violations, m)?)?;
     m.add_function(wrap_pyfunction!(cp03_violations, m)?)?;
     m.add_function(wrap_pyfunction!(cp04_violations, m)?)?;
     m.add_function(wrap_pyfunction!(cp05_violations, m)?)?;

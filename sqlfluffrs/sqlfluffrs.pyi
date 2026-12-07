@@ -311,6 +311,22 @@ def cp01_violations(
     """
     ...
 
+def cp02_violations(
+    tree: RsTree,
+    policy: str,
+    unquoted_identifiers_policy: str = ...,
+    dialect: str = ...,
+    ignore_words: List[str] = ...,
+) -> Optional[List[Tuple[int, str, str]]]:
+    """Detect CP02 (unquoted identifier capitalisation) violations natively over the arena.
+
+    Same contract as ``cp01_violations``; ``policy`` additionally accepts
+    ``pascal``/``camel``/``snake``. Returns ``None`` when an applicable target
+    identifier is templated so Python's ``_literal_spans`` / ``SourceFix``
+    logic handles it.
+    """
+    ...
+
 def cp03_violations(
     tree: RsTree,
     policy: str,
