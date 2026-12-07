@@ -204,6 +204,233 @@ impl Arena {
         arena
     }
 
+    /// Build an arena directly and iteratively from a pre-order flattened
+    /// Python segment tree (produced by `rust_parser.rebuild_rs_tree`).
+    ///
+    /// Wire kind codes:
+    /// - `0`: container segment
+    /// - `1`: raw segment
+    /// - `2`: indent meta
+    /// - `3`: dedent meta
+    /// - `4`: template placeholder meta
+    /// - `5`: template loop meta
+    /// - `6`: end-of-file meta
+    /// - `7`: unparsable container segment
+    ///
+    /// NOTE: `RawSegmentKwargs` (trim/quote/casefold metadata) and
+    /// `Meta::block_uuid` are defaulted on rebuilt arenas; current Rust-native
+    /// rules do not read them.
+    ///
+    /// Returns `None` if the flattened representation is malformed.
+    #[allow(clippy::too_many_arguments)]
+    pub fn from_flat_segments(
+        templated_file: &Arc<sqlfluffrs_types::TemplatedFile>,
+        kinds: &[u8],
+        class_or_flag: &[u32],
+        count_or_instance_idx: &[u32],
+        classes: &[(String, String, Vec<String>)],
+        instance_types: Vec<Vec<String>>,
+        texts: &[String],
+        positions: &[i64],
+    ) -> Option<Self> {
+        #[repr(u8)]
+        enum FlatKind {
+            Segment = 0,
+            Raw = 1,
+            Indent = 2,
+            Dedent = 3,
+            Template = 4,
+            TemplateLoop = 5,
+            EndOfFile = 6,
+            Unparsable = 7,
+        }
+
+        impl FlatKind {
+            fn from_u8(v: u8) -> Option<Self> {
+                match v {
+                    0 => Some(Self::Segment),
+                    1 => Some(Self::Raw),
+                    2 => Some(Self::Indent),
+                    3 => Some(Self::Dedent),
+                    4 => Some(Self::Template),
+                    5 => Some(Self::TemplateLoop),
+                    6 => Some(Self::EndOfFile),
+                    7 => Some(Self::Unparsable),
+                    _ => None,
+                }
+            }
+        }
+
+        let n = kinds.len();
+        if n == 0
+            || class_or_flag.len() != n
+            || count_or_instance_idx.len() != n
+            || positions.len() != n.checked_mul(6)?
+        {
+            return None;
+        }
+
+        let inst_arcs: Vec<Arc<Vec<String>>> = instance_types.into_iter().map(Arc::new).collect();
+        let mut arena = Arena {
+            nodes: Vec::with_capacity(n),
+            root: NodeId(0),
+            by_uuid: RefCell::new(HashMap::new()),
+        };
+
+        // Stack of open container frames: (container NodeId, remaining expected children).
+        let mut stack: Vec<(NodeId, usize)> = Vec::new();
+        let mut text_cursor = 0usize;
+
+        for i in 0..n {
+            let kind = FlatKind::from_u8(kinds[i])?;
+            let primary = class_or_flag[i];
+            let secondary = count_or_instance_idx[i];
+
+            let (parent, parent_idx) = if i == 0 {
+                (None, 0)
+            } else {
+                let (pid, rem) = stack.last_mut()?;
+                *rem -= 1;
+                let pid = *pid;
+                let idx = arena.nodes[pid.idx()].children.len();
+                (Some(pid), idx)
+            };
+
+            let p = &positions[i * 6..i * 6 + 6];
+            let pos_marker =
+                if p[0] >= 0 && p[1] >= 0 && p[2] >= 0 && p[3] >= 0 && p[4] >= 0 && p[5] >= 0 {
+                    Some(PositionMarker::new(
+                        sqlfluffrs_types::Slice {
+                            start: p[0] as usize,
+                            stop: p[1] as usize,
+                        },
+                        sqlfluffrs_types::Slice {
+                            start: p[2] as usize,
+                            stop: p[3] as usize,
+                        },
+                        templated_file,
+                        Some(p[4] as usize),
+                        Some(p[5] as usize),
+                    ))
+                } else {
+                    None
+                };
+
+            let mut next_text = || {
+                let t = texts.get(text_cursor).cloned();
+                text_cursor += 1;
+                t
+            };
+
+            let (arena_kind, child_count) = match kind {
+                FlatKind::Segment => {
+                    let (name, class_type, class_types) = classes.get(primary as usize)?;
+                    (
+                        ArenaKind::Segment {
+                            segment_class: Cow::Owned(name.clone()),
+                            segment_type: Some(Cow::Owned(class_type.clone())),
+                            class_types: class_types.clone(),
+                        },
+                        secondary as usize,
+                    )
+                }
+                FlatKind::Raw => {
+                    let (name, class_type, class_types) = classes.get(primary as usize)?;
+                    let inst = inst_arcs.get(secondary as usize)?.clone();
+                    let segment_type = inst.first().cloned().unwrap_or_else(|| class_type.clone());
+                    // Mirror `Node::new_raw_with_class_types`: merge instance_types
+                    // into class_types so `is_type` / `class_types()` include both.
+                    let mut merged_class_types = class_types.clone();
+                    for t in inst.iter() {
+                        if !merged_class_types.contains(t) {
+                            merged_class_types.push(t.clone());
+                        }
+                    }
+                    (
+                        ArenaKind::Raw {
+                            segment_class: Cow::Owned(name.clone()),
+                            segment_type: Cow::Owned(segment_type),
+                            class_type: Cow::Owned(class_type.clone()),
+                            raw: next_text()?,
+                            instance_types: inst,
+                            class_types: merged_class_types,
+                            kwargs: RawSegmentKwargs::default(),
+                        },
+                        0,
+                    )
+                }
+                FlatKind::Indent => (
+                    ArenaKind::Meta {
+                        meta_type: MetaType::Indent {
+                            is_implicit: primary != 0,
+                        },
+                        block_uuid: None,
+                    },
+                    0,
+                ),
+                FlatKind::Dedent => (
+                    ArenaKind::Meta {
+                        meta_type: MetaType::Dedent {
+                            is_implicit: primary != 0,
+                        },
+                        block_uuid: None,
+                    },
+                    0,
+                ),
+                FlatKind::Template => (
+                    ArenaKind::Meta {
+                        meta_type: MetaType::Template {
+                            source_str: next_text()?,
+                            block_type: next_text()?,
+                        },
+                        block_uuid: None,
+                    },
+                    0,
+                ),
+                FlatKind::TemplateLoop => (
+                    ArenaKind::Meta {
+                        meta_type: MetaType::TemplateLoop,
+                        block_uuid: None,
+                    },
+                    0,
+                ),
+                FlatKind::EndOfFile => (
+                    ArenaKind::Meta {
+                        meta_type: MetaType::EndOfFile,
+                        block_uuid: None,
+                    },
+                    0,
+                ),
+                FlatKind::Unparsable => (
+                    ArenaKind::Unparsable {
+                        expected: next_text()?,
+                    },
+                    secondary as usize,
+                ),
+            };
+
+            let id = arena.alloc(arena_kind, pos_marker, parent, parent_idx);
+            if let Some(pid) = parent {
+                arena.nodes[pid.idx()].children.push(id);
+            }
+
+            // Pop any completed parent frames before pushing a new container.
+            while stack.last().is_some_and(|(_, rem)| *rem == 0) {
+                stack.pop();
+            }
+            if child_count > 0 {
+                arena.nodes[id.idx()].children.reserve_exact(child_count);
+                stack.push((id, child_count));
+            }
+        }
+
+        if !stack.is_empty() || text_cursor != texts.len() {
+            return None;
+        }
+        arena.root = NodeId(0);
+        Some(arena)
+    }
+
     fn span_marker(&self, children: &[NodeId]) -> Option<PositionMarker> {
         PositionMarker::from_child_markers_iter(
             children

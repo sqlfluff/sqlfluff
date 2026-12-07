@@ -533,6 +533,38 @@ class BaseRule(metaclass=RuleMetaclass):
         """
         return None
 
+    def _get_or_rebuild_rust_tree(
+        self,
+        tree: BaseSegment,
+        templated_file: Optional["TemplatedFile"],
+        config: "FluffConfig",
+    ) -> Any:
+        """Return the Rust arena for ``tree``, lazily rebuilding after a fix.
+
+        Only runs for rules that override ``_eval_rust`` when both
+        ``core.use_rust_rules`` and ``core.use_rust_parser`` are enabled.
+        When a fix replaces the tree with a fresh Python ``BaseSegment``
+        (which has no ``_rs_tree`` attribute), rebuilds the arena once and
+        caches the result on ``tree._rs_tree``.
+        """
+        if (
+            not self._rust_rules_enabled(config)
+            or type(self)._eval_rust is BaseRule._eval_rust
+        ):
+            return None
+        rust_tree = getattr(tree, "_rs_tree", None)
+        if (
+            rust_tree is None
+            and not hasattr(tree, "_rs_tree")
+            and templated_file is not None
+            and config.rust_parser_enabled()
+        ):
+            from sqlfluff.core.parser.rust_parser import rebuild_rs_tree
+
+            rust_tree = rebuild_rs_tree(tree, templated_file)
+            setattr(tree, "_rs_tree", rust_tree)
+        return rust_tree
+
     def crawl(
         self,
         tree: BaseSegment,
@@ -566,13 +598,10 @@ class BaseRule(metaclass=RuleMetaclass):
         fixes: list[LintFix] = []
 
         # Experimental: whole-rule Rust-native dispatch (opt-in via
-        # core.use_rust_rules). When enabled and the parse produced an arena, a
-        # rule may compute all of its results in one pass over root._rs_tree
-        # (see _eval_rust) instead of the per-segment Python crawl. The results
-        # are post-processed identically to _eval results. Rules without a Rust
-        # path — or parses with no arena (Python parser) — fall through to the
-        # Python crawl below.
-        if self._rust_rules_enabled(config) and getattr(tree, "_rs_tree", None):
+        # core.use_rust_rules). When enabled and an arena is available (or
+        # lazily rebuilt after a fix), a rule may compute all of its results in
+        # one pass over root._rs_tree (see _eval_rust).
+        if self._get_or_rebuild_rust_tree(tree, templated_file, config):
             try:
                 rust_results = self._eval_rust(root_context)
             except (bdb.BdbQuit, KeyboardInterrupt):  # pragma: no cover

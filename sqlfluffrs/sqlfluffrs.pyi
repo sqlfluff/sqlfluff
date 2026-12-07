@@ -262,6 +262,17 @@ class RsTree:
 
     root: RsHandle
 
+    @staticmethod
+    def from_segments(
+        templated_file: Any,
+        kinds: List[int],
+        class_or_flag: List[int],
+        count_or_instance_idx: List[int],
+        classes: List[Tuple[str, str, List[str]]],
+        instance_types: List[List[str]],
+        texts: List[str],
+        positions: List[int],
+    ) -> Optional[RsTree]: ...
     def __len__(self) -> int: ...
     def node_by_uuid(self, uuid: int) -> Optional[RsHandle]: ...
 

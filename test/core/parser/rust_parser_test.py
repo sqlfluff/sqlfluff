@@ -2113,3 +2113,125 @@ def test__validate_segment_with_reparse__rust_node_limit_and_invalid():
     assert rs_unparsable == unparsable_parsed.tree.validate_segment_with_reparse(
         dialect_obj, max_parse_depth=max_depth, use_rust_parser=False
     )
+
+
+@pytest.mark.skipif(not _HAS_RUST_PARSER, reason="Rust parser not available")
+@pytest.mark.parametrize(
+    "dialect,sql",
+    [
+        ("ansi", "SELECT a + 1 AS b FROM my_table WHERE x = 'foo';\n"),
+        (
+            "ansi",
+            "SELECT\n    {% if true %}a{% endif %},\n    {{ col }}\nFROM tbl\n",
+        ),
+        (
+            "ansi",
+            "SELECT {% for c in ['a', 'b'] %}{{ c }}{% if not loop.last %}, {% endif %}{% endfor %} FROM t\n",
+        ),
+        ("ansi", "SELECT FROM WHERE\n"),
+        ("snowflake", 'SELECT "MyCol", foo FROM my_table -- inline\n'),
+    ],
+)
+def test__rust_parser__rebuild_rs_tree_matches_parsed_arena(dialect, sql):
+    """rebuild_rs_tree matches the parser-built arena across SQL shapes."""
+    from sqlfluff.core import FluffConfig, Linter
+    from sqlfluff.core.parser.rust_parser import rebuild_rs_tree
+
+    config = FluffConfig(
+        overrides={
+            "dialect": dialect,
+            "use_rust_parser": True,
+            "use_rust_rules": True,
+            "templater": "jinja",
+            "context": {"col": "b"},
+        }
+    )
+    parsed = Linter(config=config).parse_string(sql)
+    tree = parsed.tree
+    assert tree is not None
+    orig_arena = tree._rs_tree
+    assert orig_arena is not None
+
+    templated_file = parsed.parsed_variants[0].templated_file
+    rebuilt = rebuild_rs_tree(tree, templated_file)
+    assert rebuilt is not None
+    assert len(rebuilt) == len(orig_arena)
+
+    orig_leaves = orig_arena.root.raw_segments()
+    rebuilt_leaves = rebuilt.root.raw_segments()
+    assert len(rebuilt_leaves) == len(orig_leaves) == len(tree.raw_segments)
+
+    for orig, new in zip(orig_leaves, rebuilt_leaves):
+        assert new.raw == orig.raw
+        assert new.type == orig.type
+        assert new.class_type() == orig.class_type()
+        assert set(new.class_types()) == set(orig.class_types())
+        assert new.is_code == orig.is_code
+        assert new.is_meta == orig.is_meta
+        assert new.is_templated == orig.is_templated
+        if orig.pos_marker is None:
+            assert new.pos_marker is None
+        else:
+            assert new.pos_marker is not None
+            assert new.pos_marker.source_slice == orig.pos_marker.source_slice
+            assert new.pos_marker.templated_slice == orig.pos_marker.templated_slice
+            assert new.pos_marker.working_loc == orig.pos_marker.working_loc
+
+
+@pytest.mark.skipif(not _HAS_RUST_PARSER, reason="Rust parser not available")
+def test__rust_parser__from_segments_rejects_malformed():
+    """RsTree.from_segments returns None cleanly on malformed inputs."""
+    import sqlfluffrs
+    from sqlfluff.core.templaters import TemplatedFile
+
+    tf = TemplatedFile.from_string("SELECT 1")
+    # Empty kinds.
+    assert sqlfluffrs.RsTree.from_segments(tf, [], [], [], [], [[]], [], []) is None
+    # Mismatched positions length.
+    assert (
+        sqlfluffrs.RsTree.from_segments(tf, [6], [0], [0], [], [[]], [], [0, 0]) is None
+    )
+    # Unknown kind.
+    assert (
+        sqlfluffrs.RsTree.from_segments(
+            tf, [99], [0], [0], [], [[]], [], [-1, -1, -1, -1, -1, -1]
+        )
+        is None
+    )
+
+
+@pytest.mark.skipif(not _HAS_RUST_PARSER, reason="Rust parser not available")
+def test__rust_parser__lazy_rebuild_keeps_rust_rules_active_after_fix(monkeypatch):
+    """After a fix replaces the tree, Rust rules lazily rebuild _rs_tree."""
+    from sqlfluff.core import FluffConfig, Linter
+    from sqlfluff.rules.capitalisation.CP01 import Rule_CP01
+
+    config = FluffConfig(
+        configs={
+            "core": {
+                "dialect": "ansi",
+                "use_rust_parser": True,
+                "use_rust_rules": True,
+                "rules": "AL01,CP01",
+            },
+            "rules": {
+                "capitalisation.keywords": {"capitalisation_policy": "upper"},
+            },
+        }
+    )
+    rust_calls = []
+    orig_eval_rust = Rule_CP01._eval_rust
+
+    def spy_eval_rust(self, context):
+        rust_calls.append(getattr(context.segment, "_rs_tree", None))
+        return orig_eval_rust(self, context)
+
+    monkeypatch.setattr(Rule_CP01, "_eval_rust", spy_eval_rust)
+
+    # AL01 fixes `tbl t` -> `tbl AS t` first, replacing the tree before CP01
+    # runs. CP01 must lazily rebuild `_rs_tree` and still execute in Rust.
+    res = Linter(config=config).lint_string("select 1 from tbl t\n", fix=True)
+    fixed, _ = res.fix_string()
+    assert fixed == "SELECT 1 FROM tbl AS t\n"
+    assert len(rust_calls) >= 2
+    assert all(tree is not None for tree in rust_calls)
