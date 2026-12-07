@@ -18,6 +18,7 @@
         "vue": "^3.5.47"
     },
     "engines": {
+        "node": ">=24",
         "pnpm": ">=9"
     },
     "keywords": [
