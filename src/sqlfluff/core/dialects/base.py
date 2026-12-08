@@ -315,7 +315,7 @@ class Dialect:
         exclude: Collection[str],
         complete: CompleteLists,
     ) -> None:
-        """Apply one declaration: build its spec, resolve it, publish the sets."""
+        """Apply one declaration: build its spec and resolve it."""
         if self._keyword_spec is not None:
             raise ValueError(
                 f"{function}() was called for {self.name}, which has already "

@@ -90,13 +90,13 @@ class KeywordSpec:
         clashes = _overlaps(lists)
         if clashes:
             raise ValueError(
-                "Keywords were given in two lists that exclude each other: "
+                "These words are in more than one list: "
                 + ", ".join(clashes)
-                + ". A keyword is reserved or unreserved, not both. Exclude means "
-                "the server doesn't have the word, so it can't also be a keyword. "
-                "Keep each word in one of its two lists. If the server has a word "
-                "but not a parent's syntax that uses it, keep the word a keyword "
-                "and override that syntax in the dialect."
+                + ". Each word goes in one list. A keyword is reserved or "
+                "unreserved, not both. Exclude means the server doesn't have the "
+                "word, so it can't also be a keyword. If the server has a word but "
+                "not a parent's syntax that uses it, keep the word a keyword and "
+                "override that syntax in the dialect."
             )
 
     @property

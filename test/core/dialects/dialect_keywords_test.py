@@ -30,7 +30,7 @@ def _parent() -> Dialect:
 
 
 def _child() -> Dialect:
-    """A new dialect copied from _parent(), with its keyword sets."""
+    """A new dialect copied from _parent(), with its keywords."""
     return _parent().copy_as("dialect_keywords_test")
 
 
@@ -62,24 +62,18 @@ def _declare(
         )
 
 
-# The keyword statuses, by the labels the tests use for them.
-_STATUSES = ("reserved_keywords", "unreserved_keywords", "excluded_keywords")
+# The keyword statuses, named as KeywordResolution names them.
+_STATUSES = ("reserved", "unreserved", "excluded")
 
 
-def _words_with(dialect: Dialect, label: str) -> set[str]:
+def _words_with(dialect: Dialect, status: str) -> set[str]:
     """The dialect's words with one status, from its resolution."""
-    resolution = dialect.keywords
-    by_label = {
-        "reserved_keywords": resolution.reserved,
-        "unreserved_keywords": resolution.unreserved,
-        "excluded_keywords": resolution.excluded,
-    }
-    return set(by_label[label])
+    return set(getattr(dialect.keywords, status))
 
 
 def _status(dialect: Dialect, word: str) -> list[str]:
-    """The keyword sets holding word, in a fixed order."""
-    return [label for label in _STATUSES if word in _words_with(dialect, label)]
+    """The statuses word has, in a fixed order: one, if any."""
+    return [status for status in _STATUSES if word in _words_with(dialect, status)]
 
 
 def test_extending_keeps_inherited_reserved_words() -> None:
@@ -98,7 +92,7 @@ def test_a_complete_reserved_list_demotes_unlisted_inherited_reserved_words() ->
     _declare(child, "reserved", reserved=("ZZRES1", "ZZNEW"))
 
     assert child.keywords.reserved == {"ZZRES1", "ZZNEW"}
-    assert _status(child, "ZZRES2") == ["unreserved_keywords"]
+    assert _status(child, "ZZRES2") == ["unreserved"]
 
 
 def test_what_you_list_is_what_you_get() -> None:
@@ -107,8 +101,8 @@ def test_what_you_list_is_what_you_get() -> None:
         child = _child()
         _declare(child, mode, reserved=("ZZUNRES1",), unreserved=("ZZRES1",))
 
-        assert _status(child, "ZZRES1") == ["unreserved_keywords"], mode
-        assert _status(child, "ZZUNRES1") == ["reserved_keywords"], mode
+        assert _status(child, "ZZRES1") == ["unreserved"], mode
+        assert _status(child, "ZZUNRES1") == ["reserved"], mode
 
 
 @pytest.mark.parametrize(
@@ -139,8 +133,8 @@ def test_a_word_listed_only_as_excluded_is_just_a_name(mode: str) -> None:
     child = _child()
     _declare(child, mode, exclude=("ZZUNRES1", "ZZRES1"))
 
-    assert _status(child, "ZZUNRES1") == ["excluded_keywords"]
-    assert _status(child, "ZZRES1") == ["excluded_keywords"]
+    assert _status(child, "ZZUNRES1") == ["excluded"]
+    assert _status(child, "ZZRES1") == ["excluded"]
 
 
 def test_listing_a_keyword_switches_inherited_grammar_back_on() -> None:
@@ -150,15 +144,15 @@ def test_listing_a_keyword_switches_inherited_grammar_back_on() -> None:
     child = parent.copy_as("dialect_keywords_grandchild")
     _declare(child, reserved=("ZZRESOFF",), unreserved=("ZZOFF",))
 
-    assert _status(child, "ZZOFF") == ["unreserved_keywords"]
-    assert _status(child, "ZZRESOFF") == ["reserved_keywords"]
+    assert _status(child, "ZZOFF") == ["unreserved"]
+    assert _status(child, "ZZRESOFF") == ["reserved"]
 
 
 @pytest.mark.parametrize("mode", ["none", "reserved"])
 def test_no_inherited_word_is_dropped(mode: str) -> None:
     """Test that every word the parent knows still has a status afterwards."""
     parent = _parent()
-    known = set().union(*(_words_with(parent, label) for label in _STATUSES))
+    known = parent.keywords.words
     child = parent.copy_as("dialect_keywords_test")
     _declare(
         child,
@@ -167,7 +161,7 @@ def test_no_inherited_word_is_dropped(mode: str) -> None:
         unreserved=("ZZRES1",),
         exclude=("ZZRES2",),
     )
-    after = set().union(*(_words_with(child, label) for label in _STATUSES))
+    after = child.keywords.words
 
     assert known <= after
 
@@ -223,12 +217,12 @@ def test_set_keywords_takes_the_lists_as_complete() -> None:
         unreserved=("ZZUNKEEP",),
     )
 
-    assert _status(child, "ZZRES") == ["excluded_keywords"]
-    assert _status(child, "ZZUN") == ["excluded_keywords"]
-    assert _status(child, "ZZRESKEEP") == ["reserved_keywords"]
-    assert _status(child, "ZZUNKEEP") == ["unreserved_keywords"]
-    assert _status(child, "ZZOFF") == ["excluded_keywords"]
-    assert _status(child, "ZZRES1") == ["excluded_keywords"]
+    assert _status(child, "ZZRES") == ["excluded"]
+    assert _status(child, "ZZUN") == ["excluded"]
+    assert _status(child, "ZZRESKEEP") == ["reserved"]
+    assert _status(child, "ZZUNKEEP") == ["unreserved"]
+    assert _status(child, "ZZOFF") == ["excluded"]
+    assert _status(child, "ZZRES1") == ["excluded"]
 
 
 def test_a_declaration_records_its_own_lists() -> None:
@@ -388,17 +382,12 @@ def _random_call(rng: random.Random) -> dict[str, Any]:
     return {**lists, "complete": rng.choice(["none", "reserved", "all"])}
 
 
-def _present_words(dialect: Dialect) -> set[str]:
-    """Every word with a present status in the dialect."""
-    return set().union(*(_words_with(dialect, label) for label in _STATUSES))
-
-
 def test_a_parent_change_never_takes_a_word_from_a_child() -> None:
     """Test, over random parents and children, the promise the function makes.
 
     However a parent sets its keywords, a child declaring its own keeps
-    every word the parent has with some present status, and its sets
-    stay valid: one present status per word.
+    every word the parent has with some status, and its statuses
+    stay valid: one status per word.
     Seeded, so a failure repeats; the message has the trial's calls.
     """
     rng = random.Random(8906)
@@ -411,11 +400,11 @@ def test_a_parent_change_never_takes_a_word_from_a_child() -> None:
         _declare(child, **child_call)
         context = f"trial {trial}: parent {parent_call}, child {child_call}"
 
-        assert _present_words(parent) <= _present_words(child), context
+        assert parent.keywords.words <= child.keywords.words, context
         for first, second in (
-            ("reserved_keywords", "unreserved_keywords"),
-            ("reserved_keywords", "excluded_keywords"),
-            ("unreserved_keywords", "excluded_keywords"),
+            ("reserved", "unreserved"),
+            ("reserved", "excluded"),
+            ("unreserved", "excluded"),
         ):
             assert not _words_with(child, first) & _words_with(child, second), context
 

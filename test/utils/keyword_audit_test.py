@@ -32,7 +32,6 @@ from sqlfluff.core.parser.grammar.sequence import Sequence
 from utils.keyword_audit import (
     ALL_DIALECTS,
     FAILING_LEVELS,
-    KEYWORD_STATUS_SETS,
     UNRELATED_WORD,
     Owner,
     _audit_findings,
@@ -50,7 +49,6 @@ from utils.keyword_audit import (
     _keyword_names_taken_by_classes_message,
     _keyword_parsers_accepting_excluded,
     _keyword_parsers_accepting_excluded_message,
-    _keyword_set,
     _keywords_used,
     _keywords_without_a_parser,
     _keywords_without_a_parser_message,
@@ -64,12 +62,11 @@ from utils.keyword_audit import (
     _not_a_word,
     _Origin,
     _parse_args,
-    _present_keywords,
     _registered,
     _report_dialect,
     _segments_by_dialect,
     _status_origins,
-    _undeclared_present_keywords,
+    _undeclared_keywords,
     _undeclared_tally,
     _undeclared_used_keywords,
     _unmatchable_keywords,
@@ -82,14 +79,6 @@ from utils.keyword_audit import (
     _where_keywords_are_set,
     _with_descendants,
 )
-
-
-def _known_keywords(dialect: Dialect) -> set[str]:
-    """Every word the dialect gives any status."""
-    known: set[str] = set()
-    for label in KEYWORD_STATUS_SETS:
-        known.update(_keyword_set(dialect, label))
-    return known
 
 
 def test_where_keywords_are_set_names_the_keyword_file() -> None:
@@ -595,37 +584,39 @@ def test_undeclared_keywords_are_the_inherited_ones_not_listed() -> None:
     _declare(child, reserved=["ZZCHILDRES"], excluded=["ZZCHILDOFF"])
     grandchild = child.copy_as("zzundeclaredgrandchild")
     _declare(grandchild)
-    child_undeclared = _undeclared_present_keywords(child.expand())
+    child_undeclared = _undeclared_keywords(child.expand())
     grandchild_expanded = grandchild.expand()
 
     assert not {"ZZCHILDRES", "ZZCHILDOFF"} & child_undeclared
     assert {"ZZPARENTWORD", "ZZPARENTOFF", "SELECT"} <= child_undeclared
-    assert child_undeclared == _present_keywords(child) - {"ZZCHILDRES", "ZZCHILDOFF"}
-    assert _undeclared_present_keywords(grandchild_expanded) == _present_keywords(
-        grandchild_expanded
+    assert child_undeclared == child.keywords.words - {"ZZCHILDRES", "ZZCHILDOFF"}
+    assert _undeclared_keywords(grandchild_expanded) == (
+        grandchild_expanded.keywords.words
     )
 
 
 def test_a_dialect_with_no_parent_has_no_undeclared_keywords() -> None:
     """Test that ansi, which never declares its keywords, owns its words."""
-    assert _undeclared_present_keywords(dialect_selector("ansi")) == set()
+    assert _undeclared_keywords(dialect_selector("ansi")) == set()
 
 
 def test_a_dialect_with_a_parent_but_no_call_declared_nothing() -> None:
     """Test that a child that never calls has every word undeclared."""
     child = load_raw_dialect("ansi").copy_as("zznocall").expand()
 
-    assert _undeclared_present_keywords(child) == _present_keywords(child)
+    assert _undeclared_keywords(child) == child.keywords.words
 
 
 @pytest.mark.parametrize("dialect_name", ALL_DIALECTS)
-def test_undeclared_keywords_are_present_and_not_declared(dialect_name: str) -> None:
+def test_undeclared_keywords_have_a_status_and_are_not_declared(
+    dialect_name: str,
+) -> None:
     """Test the undeclared set on every real dialect against its definition."""
     dialect = _report_dialect(dialect_name)
-    undeclared = _undeclared_present_keywords(dialect)
+    undeclared = _undeclared_keywords(dialect)
     declared = _declared_words(dialect) or frozenset()
 
-    assert undeclared <= _present_keywords(dialect)
+    assert undeclared <= dialect.keywords.words
     assert not undeclared & declared
 
 
@@ -1159,7 +1150,7 @@ def test_audit_report_covers_segments_and_keyword_lists() -> None:
 def test_keyword_statuses_no_declaration_explains_fail_the_audit() -> None:
     """Test that a status only private edits could make is an integrity failure.
 
-    Declaring is the only way to get keywords, and the published sets can't be
+    Declaring is the only way to get keywords, and dialect.keywords can't be
     edited, so a word whose status no declaration explains means a bug in the
     keyword code or a private edit. It fails CI, and says so.
     """
@@ -1239,7 +1230,7 @@ def test_audit_report_lists_unused_keywords_as_info() -> None:
     assert "-- Unreserved keywords no grammar uses (" in shown
     assert re.search(r"no grammar uses \(\d+ of \d+\) \[info\] --", shown)
     assert re.search(
-        r"\* \d+ unreserved in ansi, and not declared with a present status here:",
+        r"\* \d+ unreserved in ansi, and not declared here:",
         shown,
     )
     assert "* 1 unreserved here, from no declaration:\n      ZZNOGRAMMAR" in shown
@@ -1321,21 +1312,16 @@ def test_status_origins_say_where_each_status_came_from() -> None:
         unreserved = _status_origins(
             child,
             ["ZZOWN", "ZZPUNRES", "ZZPRES", "ZZBYHAND"],
-            "unreserved_keywords",
+            "unreserved",
         )
-        excluded = _status_origins(
-            off, ["ZZOWNOFF", "ZZPOFF", "ZZPUNRES"], "excluded_keywords"
-        )
-        ansi = _status_origins(
-            load_raw_dialect("ansi"), ["SELECT"], "reserved_keywords"
-        )
+        excluded = _status_origins(off, ["ZZOWNOFF", "ZZPOFF", "ZZPUNRES"], "excluded")
+        ansi = _status_origins(load_raw_dialect("ansi"), ["SELECT"], "reserved")
 
     assert unreserved == {
         "ZZOWN": (_Origin.DECLARED, "declared unreserved here"),
         "ZZPUNRES": (
             _Origin.SAME_IN_PARENT,
-            "unreserved in zzoriginsparent, and not declared with a present "
-            "status here",
+            "unreserved in zzoriginsparent, and not declared here",
         ),
         "ZZPRES": (
             _Origin.REPLACE_RESERVED,
@@ -1351,7 +1337,7 @@ def test_status_origins_say_where_each_status_came_from() -> None:
         "ZZOWNOFF": (_Origin.DECLARED, "declared excluded here"),
         "ZZPOFF": (
             _Origin.SAME_IN_PARENT,
-            "excluded in zzoriginsparent, and not declared with a present status here",
+            "excluded in zzoriginsparent, and not declared here",
         ),
         "ZZPUNRES": (
             _Origin.COMPLETE_LISTS,
@@ -1393,21 +1379,16 @@ def test_inherited_keywords_grammar_uses_are_listed_by_status() -> None:
         report = _audit_report_of({"zzusechild": expanded}, level="info").text
         hidden = _audit_report_of({"zzusechild": expanded}).text
 
-    assert "ZZPARENTUSED" in found["unreserved_keywords"]
-    assert "ZZPARENTUNUSED" not in found["unreserved_keywords"]
-    assert "ZZPARENTRES" in found["reserved_keywords"]
-    assert (
-        "-- Inherited keywords grammar uses, not declared with a present status "
-        "here (" in report
-    )
+    assert "ZZPARENTUSED" in found["unreserved"]
+    assert "ZZPARENTUNUSED" not in found["unreserved"]
+    assert "ZZPARENTRES" in found["reserved"]
+    assert "-- Inherited keywords grammar uses, not declared here (" in report
     assert re.search(
-        r"\* \d+ reserved in zzuseparent, and not declared with a present status "
-        r"here:",
+        r"\* \d+ reserved in zzuseparent, and not declared here:",
         report,
     )
     assert re.search(
-        r"\* \d+ unreserved in zzuseparent, and not declared with a present "
-        r"status here:",
+        r"\* \d+ unreserved in zzuseparent, and not declared here:",
         report,
     )
     # Each word says where grammar uses it, not the word's own parser.
