@@ -113,6 +113,20 @@ def _run_fix(monkeypatch, sql: str, rules: str, use_rust_apply: bool, **extra_co
             {},
             True,
         ),
+        # Root-level non-code edits (FileSegment has arena class "Root"):
+        # LT15 deletes leading blank lines; LT02 removes leading line-1 spaces.
+        (
+            "\n\n\nSELECT 1;\n",
+            "LT15",
+            {},
+            True,
+        ),
+        (
+            "   SELECT 1;\n",
+            "LT02",
+            {},
+            True,
+        ),
     ],
 )
 def test__rust_apply_fixes__matches_python_parity(

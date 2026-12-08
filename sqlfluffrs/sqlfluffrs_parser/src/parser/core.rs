@@ -417,8 +417,13 @@ impl<'a> Parser<'a> {
         segment_name: &str,
         has_opening_unparsables: bool,
     ) -> Result<Option<bool>, ParseError> {
-        let Some(root_grammar) = self.dialect.get_segment_grammar(segment_name) else {
-            return Ok(None);
+        let root_grammar = if segment_name == "Root" {
+            self.dialect.get_root_grammar()
+        } else {
+            let Some(g) = self.dialect.get_segment_grammar(segment_name) else {
+                return Ok(None);
+            };
+            g
         };
 
         if self.max_parse_nodes > 0 && self.tokens.len() > self.max_parse_nodes {

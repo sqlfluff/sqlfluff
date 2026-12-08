@@ -399,16 +399,57 @@ impl Fixer<'_> {
         buf: &mut Vec<WorkNode>,
     ) {
         match spec {
-            LeafSpec::Whitespace(text) => buf.push(WorkNode::New {
-                kind: NewLeafKind::Whitespace,
-                text: text.clone(),
-                pos: None,
-            }),
-            LeafSpec::Newline => buf.push(WorkNode::New {
-                kind: NewLeafKind::Newline,
-                text: "\n".to_string(),
-                pos: None,
-            }),
+            LeafSpec::Whitespace(text) => {
+                // Mirror `fix.py:215-217`: if a replace keeps the anchor's raw
+                // text, the first matching segment inherits the anchor's
+                // original position marker.
+                if is_replace && !*consumed_pos && text == self.arena.leaf_raw(anchor) {
+                    *consumed_pos = true;
+                    if self.arena.is_type(anchor, "whitespace") {
+                        buf.push(WorkNode::Old(anchor));
+                    } else {
+                        let pos = self
+                            .arena
+                            .pos_marker_ref(anchor)
+                            .map(|p| (p.source_slice, p.templated_slice));
+                        buf.push(WorkNode::New {
+                            kind: NewLeafKind::Whitespace,
+                            text: text.clone(),
+                            pos,
+                        });
+                    }
+                } else {
+                    buf.push(WorkNode::New {
+                        kind: NewLeafKind::Whitespace,
+                        text: text.clone(),
+                        pos: None,
+                    });
+                }
+            }
+            LeafSpec::Newline => {
+                if is_replace && !*consumed_pos && self.arena.leaf_raw(anchor) == "\n" {
+                    *consumed_pos = true;
+                    if self.arena.is_type(anchor, "newline") {
+                        buf.push(WorkNode::Old(anchor));
+                    } else {
+                        let pos = self
+                            .arena
+                            .pos_marker_ref(anchor)
+                            .map(|p| (p.source_slice, p.templated_slice));
+                        buf.push(WorkNode::New {
+                            kind: NewLeafKind::Newline,
+                            text: "\n".to_string(),
+                            pos,
+                        });
+                    }
+                } else {
+                    buf.push(WorkNode::New {
+                        kind: NewLeafKind::Newline,
+                        text: "\n".to_string(),
+                        pos: None,
+                    });
+                }
+            }
             LeafSpec::EditAnchor { from, raw } => {
                 // Mirror `fix.py:215-217`: if a replace keeps the anchor's
                 // raw text, it keeps the original position marker.

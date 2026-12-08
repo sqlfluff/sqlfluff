@@ -129,6 +129,9 @@ def apply_fixes_rust(
 
     if len(segs) != len(rs_tree):
         return None
+    # The Rust arena's root node uses `segment_class = "Root"` (MatchedClass::root).
+    if tree.can_start_end_non_code:
+        loose_ends.add("Root")
 
     # Translate standard AnchorEditInfo / LintFix objects into the wire format.
     wire_fixes: list[tuple[int, int, list[tuple[int, int, str]]]] = []
