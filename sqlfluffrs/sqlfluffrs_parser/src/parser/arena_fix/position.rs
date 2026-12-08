@@ -4,21 +4,15 @@
 //! `src/sqlfluff/core/parser/segments/base.py`.
 
 use hashbrown::HashMap;
-use sqlfluffrs_types::Slice;
+use sqlfluffrs_types::{PositionMarker, Slice};
 
 use super::{FallbackReason, Fixer, WorkNode};
 use crate::parser::arena::NodeId;
 
-/// Mirrors `PositionMarker.infer_next_position`: advance `(line_no, line_pos)`
-/// past `raw`.
+/// Advance `(line_no, line_pos)` past `raw` via `PositionMarker::infer_next_loc`.
+#[inline]
 pub(crate) fn advance_working_loc(loc: &mut (usize, usize), raw: &str) {
-    match raw.rfind('\n') {
-        Some(i) => {
-            loc.0 += raw.matches('\n').count();
-            loc.1 = raw[i + 1..].chars().count() + 1;
-        }
-        None => loc.1 += raw.chars().count(),
-    }
+    *loc = PositionMarker::infer_next_loc(raw, loc.0, loc.1);
 }
 
 impl Fixer<'_> {
