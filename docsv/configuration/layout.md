@@ -177,6 +177,46 @@ SELECT
 FROM foo       AS bar;          -- and the FROM alias.
 ```
 
+### Aligning column definitions in CREATE TABLE
+
+The same mechanism can align column definitions in a `CREATE TABLE`
+statement. For example, this SQL:
+
+```sql
+CREATE TABLE foo (
+    id INT NOT NULL,
+    long_column_name VARCHAR(255) NOT NULL,
+    x BOOLEAN
+);
+```
+
+can be fixed to:
+
+```sql
+CREATE TABLE foo (
+    id               INT          NOT NULL,
+    long_column_name VARCHAR(255) NOT NULL,
+    x                BOOLEAN
+);
+```
+
+with this configuration:
+
+```ini
+[sqlfluff:layout:type:data_type]
+spacing_before = align
+align_within = create_table_statement
+
+[sqlfluff:layout:type:column_constraint_segment]
+spacing_before = align
+align_within = create_table_statement
+```
+
+The `data_type` entry aligns the data types. The `column_constraint_segment`
+entry aligns constraints such as `NOT NULL` in a separate column after the
+data type. If only the data types need to be aligned, the
+`column_constraint_segment` entry can be omitted.
+
 ## Templating and alignment coordinate space
 
 When using templating (e.g. Jinja), alignment is for human readability and
