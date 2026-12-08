@@ -137,6 +137,12 @@ impl EditOp {
                 meta.class_types.len() == anchor_types.len()
                     && meta.class_types.iter().all(|t| anchor_types.contains(t))
             }),
+            LeafSpec::Whitespace(_) => {
+                arena.children(anchor).is_empty() && arena.is_type(anchor, "whitespace")
+            }
+            LeafSpec::Newline => {
+                arena.children(anchor).is_empty() && arena.is_type(anchor, "newline")
+            }
             _ => false,
         }
     }
@@ -278,10 +284,22 @@ impl Fixer<'_> {
         }
     }
 
-    fn leaf_to_validation_token(&self, leaf: &LeafRef<'_>) -> Option<Token> {
-        let from_old = |id: NodeId, raw: String| {
-            let ct_set: Arc<HashSet<String>> =
-                Arc::new(self.arena.class_types(id).iter().cloned().collect());
+    fn leaf_to_validation_token(
+        &self,
+        leaf: &LeafRef<'_>,
+        ct_cache: &mut HashMap<*const Vec<String>, Arc<HashSet<String>>>,
+        ws_ct: &mut Option<Arc<HashSet<String>>>,
+        nl_ct: &mut Option<Arc<HashSet<String>>>,
+    ) -> Option<Token> {
+        let from_old = |id: NodeId,
+                        raw: String,
+                        ct_cache: &mut HashMap<*const Vec<String>, Arc<HashSet<String>>>| {
+            let ct_arc = self.arena.class_types(id);
+            let key = Arc::as_ptr(&ct_arc);
+            let ct_set = ct_cache
+                .entry(key)
+                .or_insert_with(|| Arc::new(ct_arc.iter().cloned().collect()))
+                .clone();
             Token::for_validation(
                 raw,
                 self.arena.class_type(id),
@@ -294,19 +312,38 @@ impl Fixer<'_> {
         };
 
         match leaf {
-            LeafRef::Old(id) => Some(from_old(*id, self.arena.raw(*id))),
+            LeafRef::Old(id) => Some(from_old(
+                *id,
+                self.arena.leaf_raw(*id).to_string(),
+                ct_cache,
+            )),
             LeafRef::New(WorkNode::New { kind, text, .. }) => Some(match kind {
-                NewLeafKind::Edit(id) | NewLeafKind::Copy(id) => from_old(*id, text.clone()),
-                NewLeafKind::Whitespace | NewLeafKind::Newline => {
-                    let class = if matches!(kind, NewLeafKind::Newline) {
-                        self.newline
-                    } else {
-                        self.whitespace
-                    };
-                    let ct_set: Arc<HashSet<String>> = Arc::new(class.2.iter().cloned().collect());
+                NewLeafKind::Edit(id) | NewLeafKind::Copy(id) => {
+                    from_old(*id, text.clone(), ct_cache)
+                }
+                NewLeafKind::Whitespace => {
+                    let ct_set = ws_ct
+                        .get_or_insert_with(|| {
+                            Arc::new(self.whitespace.2.iter().cloned().collect())
+                        })
+                        .clone();
                     Token::for_validation(
                         text.clone(),
-                        class.1.clone(),
+                        self.whitespace.1.clone(),
+                        ct_set,
+                        Vec::new(),
+                        false,
+                        true,
+                        false,
+                    )
+                }
+                NewLeafKind::Newline => {
+                    let ct_set = nl_ct
+                        .get_or_insert_with(|| Arc::new(self.newline.2.iter().cloned().collect()))
+                        .clone();
+                    Token::for_validation(
+                        text.clone(),
+                        self.newline.1.clone(),
                         ct_set,
                         Vec::new(),
                         false,
@@ -368,11 +405,16 @@ impl Fixer<'_> {
             .iter()
             .rposition(|l| is_code(l))
             .ok_or(FallbackReason::ValidationDeclined)?;
-        let tokens: Vec<Token> = content[first..=last]
-            .iter()
-            .map(|l| self.leaf_to_validation_token(l))
-            .collect::<Option<Vec<_>>>()
-            .ok_or(FallbackReason::ValidationDeclined)?;
+        let mut ct_cache: HashMap<*const Vec<String>, Arc<HashSet<String>>> = HashMap::new();
+        let mut ws_ct: Option<Arc<HashSet<String>>> = None;
+        let mut nl_ct: Option<Arc<HashSet<String>>> = None;
+        let mut tokens = Vec::with_capacity(last - first + 1);
+        for l in &content[first..=last] {
+            tokens.push(
+                self.leaf_to_validation_token(l, &mut ct_cache, &mut ws_ct, &mut nl_ct)
+                    .ok_or(FallbackReason::ValidationDeclined)?,
+            );
+        }
 
         // `apply()` already bails out with `UnparsableRegion` if the container
         // or its descendants contain any unparsable segment, so

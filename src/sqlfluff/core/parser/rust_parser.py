@@ -299,9 +299,11 @@ def apply_fixes_rust(
         result: Optional[BaseSegment] = None
         text_idx = 0
         slice_idx = 0
+        ops_it = iter(ops)
 
-        for i in range(0, len(ops), 5):
-            op, node_idx, child_count, line_no, line_pos = ops[i : i + 5]
+        for op, node_idx, child_count, line_no, line_pos in zip(
+            ops_it, ops_it, ops_it, ops_it, ops_it
+        ):
             if op == op_reuse_subtree:
                 new: BaseSegment = segs[node_idx]
             elif op == op_rebuild_container:
@@ -318,13 +320,21 @@ def apply_fixes_rust(
                 old = segs[node_idx]
                 assert old.pos_marker
                 new = old.copy()
-                new.pos_marker = old.pos_marker.with_working_position(line_no, line_pos)
-            else:
-                s0, s1, t0, t1 = slices[slice_idx : slice_idx + 4]
-                slice_idx += 4
-                pos = PositionMarker(
-                    slice(s0, s1), slice(t0, t1), marker_file, line_no, line_pos
+                # Only working_line_no/working_line_pos changed (source and
+                # templated slices are unchanged), so bypass RawSegment.__setattr__
+                # cache invalidation.
+                new.__dict__["pos_marker"] = old.pos_marker.with_working_position(
+                    line_no, line_pos
                 )
+            else:
+                pos = PositionMarker(
+                    slice(slices[slice_idx], slices[slice_idx + 1]),
+                    slice(slices[slice_idx + 2], slices[slice_idx + 3]),
+                    marker_file,
+                    line_no,
+                    line_pos,
+                )
+                slice_idx += 4
                 if op == op_new_whitespace:
                     new = WhitespaceSegment(texts[text_idx], pos_marker=pos)
                     text_idx += 1
@@ -352,13 +362,21 @@ def apply_fixes_rust(
                 open_containers.pop()
                 old_cont = top.old_segment
                 assert old_cont.pos_marker
-                new = old_cont.__class__(
-                    segments=tuple(top.children),
-                    pos_marker=old_cont.pos_marker.with_working_position(
-                        top.line_no, top.line_pos
-                    ),
-                    **{k: getattr(old_cont, k) for k in old_cont.additional_kwargs},
+                new_pos = old_cont.pos_marker.with_working_position(
+                    top.line_no, top.line_pos
                 )
+                extra_keys = old_cont.additional_kwargs
+                if extra_keys:
+                    new = old_cont.__class__(
+                        segments=tuple(top.children),
+                        pos_marker=new_pos,
+                        **{k: getattr(old_cont, k) for k in extra_keys},
+                    )
+                else:
+                    new = old_cont.__class__(
+                        segments=tuple(top.children),
+                        pos_marker=new_pos,
+                    )
             else:
                 result = new
 
