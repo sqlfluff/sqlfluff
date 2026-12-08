@@ -3049,34 +3049,24 @@ class FromUnpivotExpressionSegment(BaseSegment):
             "NULLS",
             optional=True,
         ),
-        OneOf(
-            # single column unpivot
-            Bracketed(
-                Ref("SingleIdentifierGrammar"),
-                "FOR",
-                Ref("SingleIdentifierGrammar"),
-                "IN",
-                Bracketed(
-                    Delimited(
-                        Sequence(
-                            Delimited(Ref("SingleIdentifierGrammar")),
-                            Ref("UnpivotAliasExpressionSegment", optional=True),
-                        ),
-                    ),
-                ),
+        Bracketed(
+            # The value column set: a single column, or a parenthesised
+            # list of columns. BigQuery also accepts a one-column list,
+            # and the parenthesised and bare forms may be mixed with
+            # the column sets below.
+            OptionallyBracketed(
+                Delimited(Ref("SingleIdentifierGrammar")),
             ),
-            # multi column unpivot
+            "FOR",
+            Ref("SingleIdentifierGrammar"),
+            "IN",
             Bracketed(
-                Bracketed(Delimited(Ref("SingleIdentifierGrammar"))),
-                "FOR",
-                Ref("SingleIdentifierGrammar"),
-                "IN",
-                Bracketed(
-                    Delimited(
-                        Sequence(
-                            Bracketed(Delimited(Ref("SingleIdentifierGrammar"))),
-                            Ref("UnpivotAliasExpressionSegment", optional=True),
+                Delimited(
+                    Sequence(
+                        OptionallyBracketed(
+                            Delimited(Ref("SingleIdentifierGrammar")),
                         ),
+                        Ref("UnpivotAliasExpressionSegment", optional=True),
                     ),
                 ),
             ),
