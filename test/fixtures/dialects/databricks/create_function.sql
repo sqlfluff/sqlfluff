@@ -112,3 +112,6 @@ CREATE FUNCTION example_function (
 RETURNS TABLE
 RETURN
 SELECT param1 AS col;
+
+-- Dynamic function name using the IDENTIFIER clause
+CREATE FUNCTION IDENTIFIER('f')(x INT) RETURNS INT RETURN x;
