@@ -45,3 +45,26 @@ UNPIVOT(
     IN ((foo1, foo2, foo3) AS 1,
        (foo4, foo5, foo6) AS 2,
        (foo7, foo8, foo9) AS 3));
+
+-- One-column value and column sets may mix parenthesised and bare forms.
+SELECT * FROM Produce
+UNPIVOT((sales) FOR quarter IN (Q1));
+
+SELECT * FROM Produce
+UNPIVOT(sales FOR quarter IN ((Q1)));
+
+SELECT * FROM Produce
+UNPIVOT((sales) FOR quarter IN (Q1, Q2));
+
+SELECT * FROM Produce
+UNPIVOT(sales FOR quarter IN ((Q1, Q2)));
+
+SELECT * FROM Produce
+UNPIVOT((first_half_sales, second_half_sales) FOR semesters IN (Q1, Q2));
+
+SELECT * FROM Produce
+UNPIVOT((sales) FOR quarter IN (Q1 AS 'first_quarter'));
+
+SELECT *
+FROM (SELECT 1 AS foo2020, 2 AS foo2021)
+UNPIVOT((population) FOR year IN ((foo2020) AS 'year_2020', (foo2021) AS 'year_2021'));

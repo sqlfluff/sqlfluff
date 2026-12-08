@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: ec654959f527c9ee2f1db3e5faf08b82428c4e683872c6f102e374f0e089e2bf
+_hash: 331e6d79fa1d289b11c0b1a24521d4523a8bda09c0709c8d78b7ad473b551236
 file:
 - statement:
     with_compound_statement:
@@ -507,6 +507,275 @@ file:
                   alias_operator:
                     keyword: AS
                   numeric_literal: '3'
+              - end_bracket: )
+            - end_bracket: )
+- statement_terminator: ;
+- statement:
+    select_statement:
+      select_clause:
+        keyword: SELECT
+        select_clause_element:
+          wildcard_expression:
+            wildcard_identifier:
+              star: '*'
+      from_clause:
+        keyword: FROM
+        from_expression:
+          from_expression_element:
+            table_expression:
+              table_reference:
+                naked_identifier: Produce
+          from_unpivot_expression:
+            keyword: UNPIVOT
+            bracketed:
+            - start_bracket: (
+            - bracketed:
+                start_bracket: (
+                naked_identifier: sales
+                end_bracket: )
+            - keyword: FOR
+            - naked_identifier: quarter
+            - keyword: IN
+            - bracketed:
+                start_bracket: (
+                naked_identifier: Q1
+                end_bracket: )
+            - end_bracket: )
+- statement_terminator: ;
+- statement:
+    select_statement:
+      select_clause:
+        keyword: SELECT
+        select_clause_element:
+          wildcard_expression:
+            wildcard_identifier:
+              star: '*'
+      from_clause:
+        keyword: FROM
+        from_expression:
+          from_expression_element:
+            table_expression:
+              table_reference:
+                naked_identifier: Produce
+          from_unpivot_expression:
+            keyword: UNPIVOT
+            bracketed:
+            - start_bracket: (
+            - naked_identifier: sales
+            - keyword: FOR
+            - naked_identifier: quarter
+            - keyword: IN
+            - bracketed:
+                start_bracket: (
+                bracketed:
+                  start_bracket: (
+                  naked_identifier: Q1
+                  end_bracket: )
+                end_bracket: )
+            - end_bracket: )
+- statement_terminator: ;
+- statement:
+    select_statement:
+      select_clause:
+        keyword: SELECT
+        select_clause_element:
+          wildcard_expression:
+            wildcard_identifier:
+              star: '*'
+      from_clause:
+        keyword: FROM
+        from_expression:
+          from_expression_element:
+            table_expression:
+              table_reference:
+                naked_identifier: Produce
+          from_unpivot_expression:
+            keyword: UNPIVOT
+            bracketed:
+            - start_bracket: (
+            - bracketed:
+                start_bracket: (
+                naked_identifier: sales
+                end_bracket: )
+            - keyword: FOR
+            - naked_identifier: quarter
+            - keyword: IN
+            - bracketed:
+              - start_bracket: (
+              - naked_identifier: Q1
+              - comma: ','
+              - naked_identifier: Q2
+              - end_bracket: )
+            - end_bracket: )
+- statement_terminator: ;
+- statement:
+    select_statement:
+      select_clause:
+        keyword: SELECT
+        select_clause_element:
+          wildcard_expression:
+            wildcard_identifier:
+              star: '*'
+      from_clause:
+        keyword: FROM
+        from_expression:
+          from_expression_element:
+            table_expression:
+              table_reference:
+                naked_identifier: Produce
+          from_unpivot_expression:
+            keyword: UNPIVOT
+            bracketed:
+            - start_bracket: (
+            - naked_identifier: sales
+            - keyword: FOR
+            - naked_identifier: quarter
+            - keyword: IN
+            - bracketed:
+                start_bracket: (
+                bracketed:
+                - start_bracket: (
+                - naked_identifier: Q1
+                - comma: ','
+                - naked_identifier: Q2
+                - end_bracket: )
+                end_bracket: )
+            - end_bracket: )
+- statement_terminator: ;
+- statement:
+    select_statement:
+      select_clause:
+        keyword: SELECT
+        select_clause_element:
+          wildcard_expression:
+            wildcard_identifier:
+              star: '*'
+      from_clause:
+        keyword: FROM
+        from_expression:
+          from_expression_element:
+            table_expression:
+              table_reference:
+                naked_identifier: Produce
+          from_unpivot_expression:
+            keyword: UNPIVOT
+            bracketed:
+            - start_bracket: (
+            - bracketed:
+              - start_bracket: (
+              - naked_identifier: first_half_sales
+              - comma: ','
+              - naked_identifier: second_half_sales
+              - end_bracket: )
+            - keyword: FOR
+            - naked_identifier: semesters
+            - keyword: IN
+            - bracketed:
+              - start_bracket: (
+              - naked_identifier: Q1
+              - comma: ','
+              - naked_identifier: Q2
+              - end_bracket: )
+            - end_bracket: )
+- statement_terminator: ;
+- statement:
+    select_statement:
+      select_clause:
+        keyword: SELECT
+        select_clause_element:
+          wildcard_expression:
+            wildcard_identifier:
+              star: '*'
+      from_clause:
+        keyword: FROM
+        from_expression:
+          from_expression_element:
+            table_expression:
+              table_reference:
+                naked_identifier: Produce
+          from_unpivot_expression:
+            keyword: UNPIVOT
+            bracketed:
+            - start_bracket: (
+            - bracketed:
+                start_bracket: (
+                naked_identifier: sales
+                end_bracket: )
+            - keyword: FOR
+            - naked_identifier: quarter
+            - keyword: IN
+            - bracketed:
+                start_bracket: (
+                naked_identifier: Q1
+                alias_expression:
+                  alias_operator:
+                    keyword: AS
+                  quoted_literal: "'first_quarter'"
+                end_bracket: )
+            - end_bracket: )
+- statement_terminator: ;
+- statement:
+    select_statement:
+      select_clause:
+        keyword: SELECT
+        select_clause_element:
+          wildcard_expression:
+            wildcard_identifier:
+              star: '*'
+      from_clause:
+        keyword: FROM
+        from_expression:
+          from_expression_element:
+            table_expression:
+              bracketed:
+                start_bracket: (
+                select_statement:
+                  select_clause:
+                  - keyword: SELECT
+                  - select_clause_element:
+                      numeric_literal: '1'
+                      alias_expression:
+                        alias_operator:
+                          keyword: AS
+                        naked_identifier: foo2020
+                  - comma: ','
+                  - select_clause_element:
+                      numeric_literal: '2'
+                      alias_expression:
+                        alias_operator:
+                          keyword: AS
+                        naked_identifier: foo2021
+                end_bracket: )
+          from_unpivot_expression:
+            keyword: UNPIVOT
+            bracketed:
+            - start_bracket: (
+            - bracketed:
+                start_bracket: (
+                naked_identifier: population
+                end_bracket: )
+            - keyword: FOR
+            - naked_identifier: year
+            - keyword: IN
+            - bracketed:
+              - start_bracket: (
+              - bracketed:
+                  start_bracket: (
+                  naked_identifier: foo2020
+                  end_bracket: )
+              - alias_expression:
+                  alias_operator:
+                    keyword: AS
+                  quoted_literal: "'year_2020'"
+              - comma: ','
+              - bracketed:
+                  start_bracket: (
+                  naked_identifier: foo2021
+                  end_bracket: )
+              - alias_expression:
+                  alias_operator:
+                    keyword: AS
+                  quoted_literal: "'year_2021'"
               - end_bracket: )
             - end_bracket: )
 - statement_terminator: ;
