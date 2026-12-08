@@ -222,6 +222,9 @@ class BaseSegment(metaclass=SegmentMetaclass):
     # Optional reference to the parent. Stored as a weakref.
     _parent: Optional[weakref.ReferenceType[BaseSegment]] = None
     _parent_idx: Optional[int] = None
+    # Optional Rust arena handle attached to the root segment when
+    # `core.use_rust_rules` is enabled. Stripped on pickle (see __getstate__).
+    _rs_tree: Optional[Any] = None
 
     def __init__(
         self,

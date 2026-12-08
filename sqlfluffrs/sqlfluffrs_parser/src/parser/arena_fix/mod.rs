@@ -1,0 +1,1097 @@
+//! Apply leaf-anchored [`EditOp`] fixes directly on a parse [`Arena`],
+//! mirroring Python's `sqlfluff.core.linter.fix.apply_fixes`.
+//!
+//! The source arena is never mutated. On success, [`Fixer::run`] produces:
+//! 1. A fresh [`Arena`] built directly from the old arena (reusing unchanged
+//!    subtrees without an intermediate `Node` tree).
+//! 2. A compact pre-order [`Plan`] that lets Python materialize the new
+//!    `BaseSegment` tree while reusing unchanged Python subtrees by index.
+//!
+//! Anything outside the supported leaf-edit subset returns a diagnosable
+//! [`FallbackReason`], allowing the caller to fall back transparently to
+//! Python's `apply_fixes` (or propagate parse-limit errors).
+
+pub(crate) mod plan;
+mod position;
+
+use std::sync::Arc;
+
+use hashbrown::{HashMap, HashSet};
+use sqlfluffrs_types::{Slice, TemplatedFile, Token};
+
+pub(crate) use plan::Plan;
+#[cfg(feature = "python")]
+pub(crate) use plan::{PlanOp, WireEditType, WireLeafSpec};
+use position::advance_working_loc;
+
+use super::arena::{Arena, NodeId};
+use super::types::ParseError;
+
+/// `(class_name, class_type, class_types)` metadata for a freshly inserted
+/// leaf class (e.g. `WhitespaceSegment`, `NewlineSegment`).
+pub(crate) type LeafClass = (String, String, Vec<String>);
+
+/// Why [`Fixer::run`] declined to apply fixes on the Rust arena.
+#[derive(Debug)]
+pub(crate) enum FallbackReason {
+    /// A node lacked a `PositionMarker` needed for slice/working-loc inference.
+    MissingPositionMarker,
+    /// A node lacked a `segment_class` name.
+    MissingSegmentClass,
+    /// Forward sibling during slice inference was an unexpected positioned node.
+    UnpositionedForwardSibling,
+    /// A container had no children left after trimming non-code ends.
+    EmptyContainerAfterTrim,
+    /// A container (or its descendants) is already unparsable; leave
+    /// `fix_even_unparsable` policy to Python.
+    UnparsableRegion,
+    /// Reparse validation declined (e.g. grammar not found in Rust tables).
+    ValidationDeclined,
+    /// Reparse validation rejected the rebuilt tree as invalid.
+    ValidationFailed,
+    /// Root container ejected leading/trailing non-code segments.
+    RootEjectedNonCode,
+    /// One or more requested fixes were never matched during traversal.
+    UnconsumedFixes,
+    /// Reparse validation hit a hard parse error (e.g. `max_parse_nodes`).
+    ParseLimitExceeded(ParseError),
+}
+
+/// A single leaf to insert or substitute as part of an [`EditOp`].
+#[derive(Clone, Debug)]
+pub(crate) enum LeafSpec {
+    /// Insert a new `WhitespaceSegment(raw)`.
+    Whitespace(String),
+    /// Insert a new `NewlineSegment("\n")`.
+    Newline,
+    /// Replace/edit an existing leaf (`anchor.edit(raw)`), keeping its class.
+    EditAnchor { from: NodeId, raw: String },
+    /// Insert a copy of an existing leaf (e.g. relocating a comment).
+    CopyNode(NodeId),
+}
+
+/// General edit operation anchored on a single leaf node, mirroring
+/// `LintFix.edit_type` (`delete`, `replace`, `create_before`, `create_after`).
+#[derive(Clone, Debug)]
+pub(crate) enum EditOp {
+    Delete,
+    Replace(Vec<LeafSpec>),
+    CreateBefore(Vec<LeafSpec>),
+    CreateAfter(Vec<LeafSpec>),
+}
+
+impl EditOp {
+    fn is_create_before(&self) -> bool {
+        matches!(self, Self::CreateBefore(_))
+    }
+
+    fn is_create_after(&self) -> bool {
+        matches!(self, Self::CreateAfter(_))
+    }
+
+    fn specs(&self) -> &[LeafSpec] {
+        match self {
+            Self::Delete => &[],
+            Self::Replace(s) | Self::CreateBefore(s) | Self::CreateAfter(s) => s,
+        }
+    }
+
+    /// True when this is a like-for-like single-leaf text edit on `anchor`,
+    /// which preserves segment class types and does not need reparse validation
+    /// (mirrors `fix.py:223-228`).
+    fn is_like_for_like_replace(&self, anchor: NodeId) -> bool {
+        matches!(
+            self,
+            Self::Replace(specs)
+                if specs.len() == 1
+                    && matches!(specs[0], LeafSpec::EditAnchor { from, .. } if from == anchor)
+        )
+    }
+}
+
+#[derive(Clone, Copy)]
+pub(crate) enum NewLeafKind {
+    Whitespace,
+    Newline,
+    Edit(NodeId),
+    Copy(NodeId),
+}
+
+/// Intermediate tree node produced by [`Fixer::apply`] before final
+/// working-position assignment and arena/plan emission.
+pub(crate) enum WorkNode {
+    /// Unchanged subtree from the source arena.
+    Old(NodeId),
+    /// Newly created or edited leaf. Starts with `pos: None` until
+    /// `position_new` assigns its `(source_slice, templated_slice)`.
+    New {
+        kind: NewLeafKind,
+        text: String,
+        pos: Option<(Slice, Slice)>,
+    },
+    /// Rebuilt container whose children changed.
+    Container {
+        from: NodeId,
+        children: Vec<WorkNode>,
+    },
+}
+
+enum LeafRef<'w> {
+    Old(NodeId),
+    New(&'w WorkNode),
+}
+
+/// Callback that validates a rebuilt container's trimmed non-meta tokens
+/// against `segment_class`'s grammar:
+/// - `Ok(Some(true))` = valid
+/// - `Ok(Some(false))` = invalid
+/// - `Ok(None)` = decline and fall back to Python
+/// - `Err(ParseError)` = hard parse limit exceeded
+pub(crate) type ValidateFn<'a> =
+    &'a mut dyn FnMut(&str, Vec<Token>, bool) -> Result<Option<bool>, ParseError>;
+
+pub(crate) struct Fixer<'a> {
+    pub arena: &'a Arena,
+    pub fixes: HashMap<NodeId, Vec<EditOp>>,
+    /// Containers with at least one fix in their subtree.
+    pub marked: HashSet<NodeId>,
+    /// Segment class names with `can_start_end_non_code = True`.
+    pub loose_ends: &'a HashSet<String>,
+    /// Segment class names without a `match_grammar` attribute (e.g.
+    /// `BracketedSegment`), mirroring `hasattr(new_seg, "match_grammar")` in
+    /// `fix.py`.
+    pub no_match_grammar: &'a HashSet<String>,
+    pub whitespace: &'a LeafClass,
+    pub newline: &'a LeafClass,
+    pub templated_file: Arc<TemplatedFile>,
+    pub validate: ValidateFn<'a>,
+}
+
+/// Build the set of container `NodeId`s that have at least one fix beneath
+/// them, so [`Fixer::apply`] skips untouched subtrees in O(1).
+pub(crate) fn mark_ancestors(
+    arena: &Arena,
+    anchors: impl IntoIterator<Item = NodeId>,
+) -> HashSet<NodeId> {
+    let mut marked = HashSet::new();
+    for id in anchors {
+        let mut cur = arena.parent(id);
+        while let Some(pid) = cur {
+            if !marked.insert(pid) {
+                break;
+            }
+            cur = arena.parent(pid);
+        }
+    }
+    marked
+}
+
+impl Fixer<'_> {
+    fn is_code(&self, node: &WorkNode) -> bool {
+        match node {
+            WorkNode::Old(id) => self.arena.is_code(*id),
+            WorkNode::New {
+                kind: NewLeafKind::Edit(id) | NewLeafKind::Copy(id),
+                ..
+            } => self.arena.is_code(*id),
+            WorkNode::New { .. } => false,
+            WorkNode::Container { children, .. } => children.iter().any(|c| self.is_code(c)),
+        }
+    }
+
+    /// Mirrors `BaseSegment._is_code_or_meta`.
+    fn is_code_or_meta(&self, node: &WorkNode) -> bool {
+        self.is_code(node) || matches!(node, WorkNode::Old(id) if self.arena.is_meta(*id))
+    }
+
+    fn collect_leaves<'w>(&self, root: &'w WorkNode, out: &mut Vec<LeafRef<'w>>) {
+        let mut stack = vec![root];
+        while let Some(node) = stack.pop() {
+            match node {
+                WorkNode::Old(id) => {
+                    out.extend(self.arena.raw_segments(*id).into_iter().map(LeafRef::Old));
+                }
+                WorkNode::Container { children, .. } => {
+                    stack.extend(children.iter().rev());
+                }
+                new_leaf => out.push(LeafRef::New(new_leaf)),
+            }
+        }
+    }
+
+    fn leaf_to_validation_token(&self, leaf: &LeafRef<'_>) -> Option<Token> {
+        let from_old = |id: NodeId, raw: String| {
+            let ct_set: Arc<HashSet<String>> =
+                Arc::new(self.arena.class_types(id).iter().cloned().collect());
+            Token::for_validation(
+                raw,
+                self.arena.class_type(id),
+                ct_set,
+                self.arena.instance_types_arc(id).as_ref().clone(),
+                self.arena.is_code(id),
+                self.arena.is_whitespace(id),
+                self.arena.is_comment(id),
+            )
+        };
+
+        match leaf {
+            LeafRef::Old(id) => Some(from_old(*id, self.arena.raw(*id))),
+            LeafRef::New(WorkNode::New { kind, text, .. }) => Some(match kind {
+                NewLeafKind::Edit(id) | NewLeafKind::Copy(id) => from_old(*id, text.clone()),
+                NewLeafKind::Whitespace | NewLeafKind::Newline => {
+                    let class = if matches!(kind, NewLeafKind::Newline) {
+                        self.newline
+                    } else {
+                        self.whitespace
+                    };
+                    let ct_set: Arc<HashSet<String>> = Arc::new(class.2.iter().cloned().collect());
+                    Token::for_validation(
+                        text.clone(),
+                        class.1.clone(),
+                        ct_set,
+                        Vec::new(),
+                        false,
+                        true,
+                        false,
+                    )
+                }
+            }),
+            LeafRef::New(_) => None,
+        }
+    }
+
+    /// Mirrors `BaseSegment.validate_segment_with_reparse` for a rebuilt
+    /// container. Caller guarantees the container is not already unparsable.
+    fn validate_container(&mut self, node: &WorkNode) -> Result<bool, FallbackReason> {
+        let WorkNode::Container { from, .. } = node else {
+            return Err(FallbackReason::MissingSegmentClass);
+        };
+        let name = self
+            .arena
+            .segment_class(*from)
+            .ok_or(FallbackReason::MissingSegmentClass)?;
+        let mut leaves = Vec::new();
+        self.collect_leaves(node, &mut leaves);
+
+        let is_meta = |l: &LeafRef<'_>| matches!(l, LeafRef::Old(id) if self.arena.is_meta(*id));
+        let is_code = |l: &LeafRef<'_>| match l {
+            LeafRef::Old(id) => self.arena.is_code(*id),
+            LeafRef::New(w) => self.is_code(w),
+        };
+
+        let content: Vec<&LeafRef<'_>> = leaves.iter().filter(|l| !is_meta(l)).collect();
+        let Some(first) = content.iter().position(|l| is_code(l)) else {
+            // Only non-code left: valid only if the class allows empty/non-code ends.
+            return if self.loose_ends.contains(&name) {
+                Ok(true)
+            } else {
+                Err(FallbackReason::ValidationDeclined)
+            };
+        };
+        let last = content
+            .iter()
+            .rposition(|l| is_code(l))
+            .ok_or(FallbackReason::ValidationDeclined)?;
+        let tokens: Vec<Token> = content[first..=last]
+            .iter()
+            .map(|l| self.leaf_to_validation_token(l))
+            .collect::<Option<Vec<_>>>()
+            .ok_or(FallbackReason::ValidationDeclined)?;
+
+        // `apply()` already bails out with `UnparsableRegion` if the container
+        // or its descendants contain any unparsable segment, so
+        // `has_opening_unparsables` is always false here.
+        match (self.validate)(&name, tokens, false) {
+            Ok(Some(valid)) => Ok(valid),
+            Ok(None) => Err(FallbackReason::ValidationDeclined),
+            Err(err) => Err(FallbackReason::ParseLimitExceeded(err)),
+        }
+    }
+
+    fn push_leaf_spec(
+        &self,
+        spec: &LeafSpec,
+        anchor: NodeId,
+        is_replace: bool,
+        consumed_pos: &mut bool,
+        buf: &mut Vec<WorkNode>,
+    ) {
+        match spec {
+            LeafSpec::Whitespace(text) => buf.push(WorkNode::New {
+                kind: NewLeafKind::Whitespace,
+                text: text.clone(),
+                pos: None,
+            }),
+            LeafSpec::Newline => buf.push(WorkNode::New {
+                kind: NewLeafKind::Newline,
+                text: "\n".to_string(),
+                pos: None,
+            }),
+            LeafSpec::EditAnchor { from, raw } => {
+                // Mirror `fix.py:215-217`: if a replace keeps the anchor's
+                // raw text, it keeps the original position marker.
+                if is_replace
+                    && !*consumed_pos
+                    && *from == anchor
+                    && raw == self.arena.leaf_raw(anchor)
+                {
+                    *consumed_pos = true;
+                    buf.push(WorkNode::Old(anchor));
+                } else {
+                    buf.push(WorkNode::New {
+                        kind: NewLeafKind::Edit(*from),
+                        text: raw.clone(),
+                        pos: None,
+                    });
+                }
+            }
+            LeafSpec::CopyNode(src) => {
+                let raw = self.arena.leaf_raw(*src).to_string();
+                if is_replace
+                    && !*consumed_pos
+                    && *src == anchor
+                    && raw == self.arena.leaf_raw(anchor)
+                {
+                    *consumed_pos = true;
+                    buf.push(WorkNode::Old(anchor));
+                } else {
+                    buf.push(WorkNode::New {
+                        kind: NewLeafKind::Copy(*src),
+                        text: raw,
+                        pos: None,
+                    });
+                }
+            }
+        }
+    }
+
+    /// Recursively apply fixes inside container `id`. Returns `(rebuilt,
+    /// ejected_before, ejected_after, validated)`.
+    fn apply(
+        &mut self,
+        id: NodeId,
+        at: (usize, usize),
+    ) -> Result<(WorkNode, Vec<WorkNode>, Vec<WorkNode>, bool), FallbackReason> {
+        let arena = self.arena;
+        let mut buf: Vec<WorkNode> = Vec::with_capacity(arena.children(id).len() + 2);
+        let mut requires_validate = false;
+        let mut applied = false;
+
+        for &child in arena.children(id) {
+            let Some(mut ops) = self.fixes.remove(&child) else {
+                buf.push(WorkNode::Old(child));
+                continue;
+            };
+            applied = true;
+            let single = ops.len() == 1;
+            if ops.len() == 2 && ops[0].is_create_after() {
+                // `create_before` + `create_after` pair: apply `create_before` first.
+                ops.reverse();
+            }
+            for op in &ops {
+                if !op.is_like_for_like_replace(child) {
+                    requires_validate = true;
+                }
+                if op.is_create_after() && single {
+                    buf.push(WorkNode::Old(child));
+                }
+                let is_replace = matches!(op, EditOp::Replace(_));
+                let mut consumed_pos = false;
+                for spec in op.specs() {
+                    self.push_leaf_spec(spec, child, is_replace, &mut consumed_pos, &mut buf);
+                }
+                if op.is_create_before() {
+                    buf.push(WorkNode::Old(child));
+                }
+            }
+        }
+
+        if applied {
+            let mut child_loc = HashMap::new();
+            let mut loc = at;
+            for &child in arena.children(id) {
+                child_loc.insert(child, loc);
+                advance_working_loc(&mut loc, &arena.raw(child));
+            }
+            self.position_new(id, at, &child_loc, &mut buf)?;
+        }
+
+        // Recurse only into children marked as containing fixes.
+        let queue = std::mem::take(&mut buf);
+        let mut loc = at;
+        for w in queue {
+            match w {
+                WorkNode::Old(child) => {
+                    let child_at = loc;
+                    advance_working_loc(&mut loc, &arena.raw(child));
+                    if self.marked.contains(&child) {
+                        let (new_child, before, after, validated) = self.apply(child, child_at)?;
+                        buf.extend(before);
+                        buf.push(new_child);
+                        buf.extend(after);
+                        requires_validate |= !validated;
+                    } else {
+                        buf.push(WorkNode::Old(child));
+                    }
+                }
+                other => {
+                    if let WorkNode::New { text, .. } = &other {
+                        advance_working_loc(&mut loc, text);
+                    }
+                    buf.push(other);
+                }
+            }
+        }
+
+        // Trim non-code ejected to either end if this container disallows it.
+        let (mut before, mut after) = (Vec::new(), Vec::new());
+        let class = arena
+            .segment_class(id)
+            .ok_or(FallbackReason::MissingSegmentClass)?;
+        if !self.loose_ends.contains(&class) {
+            let start = buf
+                .iter()
+                .position(|w| self.is_code_or_meta(w))
+                .unwrap_or(buf.len());
+            before = buf.drain(..start).collect();
+            let end = buf
+                .iter()
+                .rposition(|w| self.is_code_or_meta(w))
+                .map_or(0, |i| i + 1);
+            after = buf.drain(end..).collect();
+        }
+        if buf.is_empty() {
+            return Err(FallbackReason::EmptyContainerAfterTrim);
+        }
+
+        let rebuilt = WorkNode::Container {
+            from: id,
+            children: buf,
+        };
+        let mut validated = true;
+        if requires_validate {
+            if arena.descendant_type_set(id).contains("unparsable")
+                || arena.is_type(id, "unparsable")
+            {
+                // Leave unparsable-section policy (`fix_even_unparsable`) to Python.
+                return Err(FallbackReason::UnparsableRegion);
+            }
+            // Mirror `fix.py:333`: only validate if the segment class defines
+            // `match_grammar` (skip e.g. `BracketedSegment`).
+            if !self.no_match_grammar.contains(&class) {
+                validated = self.validate_container(&rebuilt)?;
+            }
+        }
+        Ok((rebuilt, before, after, validated))
+    }
+
+    /// Run all fixes and emit `(new_arena, plan)`. Returns a [`FallbackReason`]
+    /// if any fix fails validation, falls outside the supported subset, or hits
+    /// a parse limit.
+    pub(crate) fn run(mut self) -> Result<(Arena, Plan), FallbackReason> {
+        let root = self.arena.root();
+        let start_loc = self
+            .arena
+            .pos_marker_ref(root)
+            .ok_or(FallbackReason::MissingPositionMarker)?
+            .working_loc();
+        let (rebuilt, before, after, validated) = self.apply(root, start_loc)?;
+        if !validated {
+            return Err(FallbackReason::ValidationFailed);
+        }
+        if !before.is_empty() || !after.is_empty() {
+            return Err(FallbackReason::RootEjectedNonCode);
+        }
+        if !self.fixes.is_empty() {
+            return Err(FallbackReason::UnconsumedFixes);
+        }
+        let mut loc = start_loc;
+        let mut dst = Arena::with_capacity(self.arena.len());
+        let mut plan = Plan::default();
+        let new_root = self.emit_into(&rebuilt, &mut loc, &mut dst, &mut plan)?;
+        dst.set_root(new_root);
+        Ok((dst, plan))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::parser::types::{MetaType, Node, RawSegmentKwargs};
+    use sqlfluffrs_types::PositionMarker;
+
+    fn ws_cls() -> LeafClass {
+        (
+            "WhitespaceSegment".to_string(),
+            "whitespace".to_string(),
+            vec![
+                "whitespace".to_string(),
+                "raw".to_string(),
+                "base".to_string(),
+            ],
+        )
+    }
+
+    fn nl_cls() -> LeafClass {
+        (
+            "NewlineSegment".to_string(),
+            "newline".to_string(),
+            vec!["newline".to_string(), "raw".to_string(), "base".to_string()],
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn make_raw(
+        class: &str,
+        seg_type: &str,
+        raw: &str,
+        start: usize,
+        stop: usize,
+        line: usize,
+        col: usize,
+        tf: &Arc<TemplatedFile>,
+    ) -> Node {
+        Node::new_raw(
+            class.to_string(),
+            seg_type.to_string(),
+            raw.to_string(),
+            Some(PositionMarker::new(
+                Slice { start, stop },
+                Slice { start, stop },
+                tf,
+                Some(line),
+                Some(col),
+            )),
+            vec![seg_type.to_string()],
+            RawSegmentKwargs::default(),
+        )
+    }
+
+    fn sample_arena() -> (Arena, Arc<TemplatedFile>) {
+        let sql = "select  a";
+        let tf = Arc::new(TemplatedFile::new(
+            sql.to_string(),
+            "<test>".to_string(),
+            None,
+            None,
+            None,
+        ));
+        let sel = make_raw("KeywordSegment", "keyword", "select", 0, 6, 1, 1, &tf);
+        let ws = make_raw("WhitespaceSegment", "whitespace", "  ", 6, 8, 1, 7, &tf);
+        let col = make_raw(
+            "NakedIdentifierSegment",
+            "naked_identifier",
+            "a",
+            8,
+            9,
+            1,
+            9,
+            &tf,
+        );
+        let file = Node::Segment {
+            segment_class: "FileSegment".into(),
+            segment_type: Some("file".into()),
+            pos_marker: Some(PositionMarker::new(
+                Slice { start: 0, stop: 9 },
+                Slice { start: 0, stop: 9 },
+                &tf,
+                Some(1),
+                Some(1),
+            )),
+            class_types: vec!["file".to_string()],
+            children: vec![sel, ws, col],
+        };
+        (Arena::from_node(&file), tf)
+    }
+
+    #[test]
+    fn like_for_like_replace_skips_validation_and_updates_positions() {
+        let (arena, tf) = sample_arena();
+        let leaves = arena.raw_segments(arena.root());
+        let sel_id = leaves[0];
+        let ws_id = leaves[1];
+
+        let mut fixes = HashMap::new();
+        fixes.insert(
+            sel_id,
+            vec![EditOp::Replace(vec![LeafSpec::EditAnchor {
+                from: sel_id,
+                raw: "SELECT".to_string(),
+            }])],
+        );
+        fixes.insert(
+            ws_id,
+            vec![EditOp::Replace(vec![LeafSpec::EditAnchor {
+                from: ws_id,
+                raw: " ".to_string(),
+            }])],
+        );
+        let marked = mark_ancestors(&arena, fixes.keys().copied());
+        let loose_ends = HashSet::from(["FileSegment".to_string()]);
+        let no_match_grammar = HashSet::new();
+        let ws_c = ws_cls();
+        let nl_c = nl_cls();
+        let mut validated_called = false;
+        let mut validate = |_: &str, _: Vec<Token>, _: bool| -> Result<Option<bool>, ParseError> {
+            validated_called = true;
+            Ok(Some(true))
+        };
+        let (new_arena, plan) = Fixer {
+            arena: &arena,
+            fixes,
+            marked,
+            loose_ends: &loose_ends,
+            no_match_grammar: &no_match_grammar,
+            whitespace: &ws_c,
+            newline: &nl_c,
+            templated_file: tf,
+            validate: &mut validate,
+        }
+        .run()
+        .expect("fixes should succeed");
+
+        assert!(!validated_called);
+        assert_eq!(plan.raw, "SELECT a");
+        assert_eq!(new_arena.raw(new_arena.root()), "SELECT a");
+        let new_leaves = new_arena.raw_segments(new_arena.root());
+        assert_eq!(
+            new_arena.pos_marker(new_leaves[2]).unwrap().working_loc(),
+            (1, 8)
+        );
+    }
+
+    #[test]
+    fn delete_triggers_validation_and_rejects_on_false() {
+        let (arena, tf) = sample_arena();
+        let ws_id = arena.raw_segments(arena.root())[1];
+        let mut fixes = HashMap::new();
+        fixes.insert(ws_id, vec![EditOp::Delete]);
+        let marked = mark_ancestors(&arena, fixes.keys().copied());
+        let loose_ends = HashSet::from(["FileSegment".to_string()]);
+        let no_match_grammar = HashSet::new();
+        let ws_c = ws_cls();
+        let nl_c = nl_cls();
+        let mut validate = |_: &str, _: Vec<Token>, _: bool| -> Result<Option<bool>, ParseError> {
+            Ok(Some(false))
+        };
+
+        let result = Fixer {
+            arena: &arena,
+            fixes,
+            marked,
+            loose_ends: &loose_ends,
+            no_match_grammar: &no_match_grammar,
+            whitespace: &ws_c,
+            newline: &nl_c,
+            templated_file: tf,
+            validate: &mut validate,
+        }
+        .run();
+
+        assert!(matches!(result, Err(FallbackReason::ValidationFailed)));
+    }
+
+    #[test]
+    fn create_before_and_after_with_copy_node_emit_expected_raw() {
+        let (arena, tf) = sample_arena();
+        let leaves = arena.raw_segments(arena.root());
+        let sel_id = leaves[0];
+        let col_id = leaves[2];
+
+        let mut fixes = HashMap::new();
+        fixes.insert(
+            col_id,
+            vec![
+                EditOp::CreateAfter(vec![LeafSpec::Newline]),
+                EditOp::CreateBefore(vec![
+                    LeafSpec::CopyNode(sel_id),
+                    LeafSpec::Whitespace(" ".to_string()),
+                ]),
+            ],
+        );
+        let marked = mark_ancestors(&arena, fixes.keys().copied());
+        let loose_ends = HashSet::from(["FileSegment".to_string()]);
+        let no_match_grammar = HashSet::new();
+        let ws_c = ws_cls();
+        let nl_c = nl_cls();
+        let mut validate = |_: &str, _: Vec<Token>, _: bool| -> Result<Option<bool>, ParseError> {
+            Ok(Some(true))
+        };
+
+        let (new_arena, plan) = Fixer {
+            arena: &arena,
+            fixes,
+            marked,
+            loose_ends: &loose_ends,
+            no_match_grammar: &no_match_grammar,
+            whitespace: &ws_c,
+            newline: &nl_c,
+            templated_file: tf,
+            validate: &mut validate,
+        }
+        .run()
+        .expect("create_before/create_after should succeed");
+
+        assert_eq!(plan.raw, "select  select a\n");
+        assert_eq!(new_arena.raw(new_arena.root()), "select  select a\n");
+    }
+
+    #[test]
+    fn nested_container_ejects_leading_and_trailing_whitespace_to_parent() {
+        let sql = "select a";
+        let tf = Arc::new(TemplatedFile::new(
+            sql.to_string(),
+            "<test>".to_string(),
+            None,
+            None,
+            None,
+        ));
+        let sel = make_raw("KeywordSegment", "keyword", "select", 0, 6, 1, 1, &tf);
+        let ws = make_raw("WhitespaceSegment", "whitespace", " ", 6, 7, 1, 7, &tf);
+        let col = make_raw(
+            "NakedIdentifierSegment",
+            "naked_identifier",
+            "a",
+            7,
+            8,
+            1,
+            8,
+            &tf,
+        );
+        let inner = Node::Segment {
+            segment_class: "ColumnReferenceSegment".into(),
+            segment_type: Some("column_reference".into()),
+            pos_marker: Some(PositionMarker::new(
+                Slice { start: 7, stop: 8 },
+                Slice { start: 7, stop: 8 },
+                &tf,
+                Some(1),
+                Some(8),
+            )),
+            class_types: vec!["column_reference".to_string()],
+            children: vec![col],
+        };
+        let file = Node::Segment {
+            segment_class: "FileSegment".into(),
+            segment_type: Some("file".into()),
+            pos_marker: Some(PositionMarker::new(
+                Slice { start: 0, stop: 8 },
+                Slice { start: 0, stop: 8 },
+                &tf,
+                Some(1),
+                Some(1),
+            )),
+            class_types: vec!["file".to_string()],
+            children: vec![sel, ws, inner],
+        };
+        let arena = Arena::from_node(&file);
+        let col_id = arena.raw_segments(arena.root())[2];
+
+        // Insert whitespace before & after `a` inside `ColumnReferenceSegment`
+        // (which is NOT in `loose_ends`), so both should bubble up to `FileSegment`.
+        let mut fixes = HashMap::new();
+        fixes.insert(
+            col_id,
+            vec![
+                EditOp::CreateBefore(vec![LeafSpec::Whitespace(" ".to_string())]),
+                EditOp::CreateAfter(vec![LeafSpec::Newline]),
+            ],
+        );
+        let marked = mark_ancestors(&arena, fixes.keys().copied());
+        let loose_ends = HashSet::from(["FileSegment".to_string()]);
+        let no_match_grammar = HashSet::new();
+        let ws_c = ws_cls();
+        let nl_c = nl_cls();
+        let mut validate = |_: &str, _: Vec<Token>, _: bool| -> Result<Option<bool>, ParseError> {
+            Ok(Some(true))
+        };
+
+        let (new_arena, plan) = Fixer {
+            arena: &arena,
+            fixes,
+            marked,
+            loose_ends: &loose_ends,
+            no_match_grammar: &no_match_grammar,
+            whitespace: &ws_c,
+            newline: &nl_c,
+            templated_file: tf,
+            validate: &mut validate,
+        }
+        .run()
+        .expect("ejected whitespace should bubble to FileSegment");
+
+        assert_eq!(plan.raw, "select  a\n");
+        let root_children = new_arena.children(new_arena.root());
+        // FileSegment should now have: select, " ", ejected " ", ColumnReference(a), ejected "\n"
+        assert_eq!(root_children.len(), 5);
+        assert_eq!(new_arena.children(root_children[3]).len(), 1);
+    }
+
+    #[test]
+    fn no_match_grammar_container_skips_validation() {
+        let sql = "( a)";
+        let tf = Arc::new(TemplatedFile::new(
+            sql.to_string(),
+            "<test>".to_string(),
+            None,
+            None,
+            None,
+        ));
+        let open = make_raw("SymbolSegment", "start_bracket", "(", 0, 1, 1, 1, &tf);
+        let ws = make_raw("WhitespaceSegment", "whitespace", " ", 1, 2, 1, 2, &tf);
+        let col = make_raw(
+            "NakedIdentifierSegment",
+            "naked_identifier",
+            "a",
+            2,
+            3,
+            1,
+            3,
+            &tf,
+        );
+        let close = make_raw("SymbolSegment", "end_bracket", ")", 3, 4, 1, 4, &tf);
+        let bracketed = Node::Segment {
+            segment_class: "BracketedSegment".into(),
+            segment_type: Some("bracketed".into()),
+            pos_marker: Some(PositionMarker::new(
+                Slice { start: 0, stop: 4 },
+                Slice { start: 0, stop: 4 },
+                &tf,
+                Some(1),
+                Some(1),
+            )),
+            class_types: vec!["bracketed".to_string()],
+            children: vec![open, ws, col, close],
+        };
+        let file = Node::Segment {
+            segment_class: "FileSegment".into(),
+            segment_type: Some("file".into()),
+            pos_marker: Some(PositionMarker::new(
+                Slice { start: 0, stop: 4 },
+                Slice { start: 0, stop: 4 },
+                &tf,
+                Some(1),
+                Some(1),
+            )),
+            class_types: vec!["file".to_string()],
+            children: vec![bracketed],
+        };
+        let arena = Arena::from_node(&file);
+        let ws_id = arena.raw_segments(arena.root())[1];
+
+        let mut fixes = HashMap::new();
+        fixes.insert(ws_id, vec![EditOp::Delete]);
+        let marked = mark_ancestors(&arena, fixes.keys().copied());
+        let loose_ends = HashSet::from(["FileSegment".to_string()]);
+        let no_match_grammar = HashSet::from(["BracketedSegment".to_string()]);
+        let ws_c = ws_cls();
+        let nl_c = nl_cls();
+        let mut validated_classes = Vec::new();
+        let mut validate =
+            |cls: &str, _: Vec<Token>, _: bool| -> Result<Option<bool>, ParseError> {
+                validated_classes.push(cls.to_string());
+                Ok(Some(true))
+            };
+
+        let (new_arena, plan) = Fixer {
+            arena: &arena,
+            fixes,
+            marked,
+            loose_ends: &loose_ends,
+            no_match_grammar: &no_match_grammar,
+            whitespace: &ws_c,
+            newline: &nl_c,
+            templated_file: tf,
+            validate: &mut validate,
+        }
+        .run()
+        .expect("BracketedSegment should skip validation");
+
+        assert!(validated_classes.is_empty());
+        assert_eq!(plan.raw, "(a)");
+        assert_eq!(new_arena.raw(new_arena.root()), "(a)");
+    }
+
+    #[test]
+    fn position_new_skips_empty_templated_placeholder() {
+        use sqlfluffrs_types::{RawFileSlice, TemplatedFileSlice};
+
+        // Source: "select {{ x }} a", templated: "select  a"
+        // Placeholder has source_slice 7..14 and templated_slice 7..7.
+        let sliced_file = vec![
+            TemplatedFileSlice::new("literal".to_string(), Slice::from(0..7), Slice::from(0..7)),
+            TemplatedFileSlice::new(
+                "templated".to_string(),
+                Slice::from(7..14),
+                Slice::from(7..7),
+            ),
+            TemplatedFileSlice::new(
+                "literal".to_string(),
+                Slice::from(14..16),
+                Slice::from(7..9),
+            ),
+        ];
+        let raw_sliced = vec![
+            RawFileSlice::new("select ".to_string(), "literal".to_string(), 0, None, None),
+            RawFileSlice::new(
+                "{{ x }}".to_string(),
+                "templated".to_string(),
+                7,
+                None,
+                None,
+            ),
+            RawFileSlice::new(" a".to_string(), "literal".to_string(), 14, None, None),
+        ];
+        let tf = Arc::new(TemplatedFile::new(
+            "select {{ x }} a".to_string(),
+            "<test>".to_string(),
+            Some("select  a".to_string()),
+            Some(sliced_file),
+            Some(raw_sliced),
+        ));
+        let sel = make_raw("KeywordSegment", "keyword", "select", 0, 6, 1, 1, &tf);
+        let ws = make_raw("WhitespaceSegment", "whitespace", " ", 6, 7, 1, 7, &tf);
+        let placeholder = Node::Meta {
+            meta_type: MetaType::Template {
+                source_str: "{{ x }}".to_string(),
+                block_type: "templated".to_string(),
+            },
+            pos_marker: Some(PositionMarker::new(
+                Slice { start: 7, stop: 14 },
+                Slice { start: 7, stop: 7 },
+                &tf,
+                Some(1),
+                Some(8),
+            )),
+            block_uuid: None,
+        };
+        let ws2 = Node::new_raw(
+            "WhitespaceSegment".to_string(),
+            "whitespace".to_string(),
+            " ".to_string(),
+            Some(PositionMarker::new(
+                Slice {
+                    start: 14,
+                    stop: 15,
+                },
+                Slice { start: 7, stop: 8 },
+                &tf,
+                Some(1),
+                Some(8),
+            )),
+            vec!["whitespace".to_string()],
+            RawSegmentKwargs::default(),
+        );
+        let col = Node::new_raw(
+            "NakedIdentifierSegment".to_string(),
+            "naked_identifier".to_string(),
+            "a".to_string(),
+            Some(PositionMarker::new(
+                Slice {
+                    start: 15,
+                    stop: 16,
+                },
+                Slice { start: 8, stop: 9 },
+                &tf,
+                Some(1),
+                Some(9),
+            )),
+            vec!["naked_identifier".to_string()],
+            RawSegmentKwargs::default(),
+        );
+        let file = Node::Segment {
+            segment_class: "FileSegment".into(),
+            segment_type: Some("file".into()),
+            pos_marker: Some(PositionMarker::new(
+                Slice { start: 0, stop: 16 },
+                Slice { start: 0, stop: 9 },
+                &tf,
+                Some(1),
+                Some(1),
+            )),
+            class_types: vec!["file".to_string()],
+            children: vec![sel, ws, placeholder, ws2, col],
+        };
+        let arena = Arena::from_node(&file);
+        let ws_id = arena.children(arena.root())[1];
+
+        let mut fixes = HashMap::new();
+        fixes.insert(
+            ws_id,
+            vec![EditOp::Replace(vec![LeafSpec::Whitespace(
+                "  ".to_string(),
+            )])],
+        );
+        let marked = mark_ancestors(&arena, fixes.keys().copied());
+        let loose_ends = HashSet::from(["FileSegment".to_string()]);
+        let no_match_grammar = HashSet::new();
+        let ws_c = ws_cls();
+        let nl_c = nl_cls();
+        let mut validate = |_: &str, _: Vec<Token>, _: bool| -> Result<Option<bool>, ParseError> {
+            Ok(Some(true))
+        };
+
+        let (new_arena, _plan) = Fixer {
+            arena: &arena,
+            fixes,
+            marked,
+            loose_ends: &loose_ends,
+            no_match_grammar: &no_match_grammar,
+            whitespace: &ws_c,
+            newline: &nl_c,
+            templated_file: tf,
+            validate: &mut validate,
+        }
+        .run()
+        .expect("fix next to empty templated placeholder should succeed");
+
+        let new_ws = new_arena.children(new_arena.root())[1];
+        let pos = new_arena.pos_marker(new_ws).unwrap();
+        // Start is end of `select` (6, 6); forward scan skips the empty
+        // templated placeholder (7..14 / 7..7) and picks `ws2` (14, 7),
+        // matching Python's `_position_segments`.
+        assert_eq!(pos.source_slice, Slice { start: 6, stop: 14 });
+        assert_eq!(pos.templated_slice, Slice { start: 6, stop: 7 });
+    }
+
+    #[test]
+    fn parse_limit_error_propagates_instead_of_swallowing() {
+        let (arena, tf) = sample_arena();
+        let ws_id = arena.raw_segments(arena.root())[1];
+        let mut fixes = HashMap::new();
+        fixes.insert(ws_id, vec![EditOp::Delete]);
+        let marked = mark_ancestors(&arena, fixes.keys().copied());
+        let loose_ends = HashSet::from(["FileSegment".to_string()]);
+        let no_match_grammar = HashSet::new();
+        let ws_c = ws_cls();
+        let nl_c = nl_cls();
+        let mut validate = |_: &str, _: Vec<Token>, _: bool| -> Result<Option<bool>, ParseError> {
+            Err(ParseError::with_context(
+                "Maximum parse node count exceeded".to_string(),
+                Some(0),
+                None,
+            ))
+        };
+
+        let result = Fixer {
+            arena: &arena,
+            fixes,
+            marked,
+            loose_ends: &loose_ends,
+            no_match_grammar: &no_match_grammar,
+            whitespace: &ws_c,
+            newline: &nl_c,
+            templated_file: tf,
+            validate: &mut validate,
+        }
+        .run();
+
+        match result {
+            Err(FallbackReason::ParseLimitExceeded(err)) => {
+                assert!(err.message.contains("Maximum parse node count exceeded"));
+            }
+            Err(other) => panic!("expected ParseLimitExceeded, got {other:?}"),
+            Ok(_) => panic!("expected ParseLimitExceeded, got Ok"),
+        }
+    }
+}

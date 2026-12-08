@@ -679,11 +679,8 @@ class Linter:
                             # This is the happy path. We have fixes, now we want to
                             # apply them.
                             last_fixes = fixes
-                            rs_new_tree: Optional[BaseSegment] = None
-                            if (
-                                getattr(tree, "_rs_tree", None) is not None
-                                and not tree.source_fixes
-                            ):
+                            rs_applied = None
+                            if tree._rs_tree is not None and not tree.source_fixes:
                                 from sqlfluff.core.parser.rust_parser import (
                                     apply_fixes_rust,
                                 )
@@ -691,15 +688,25 @@ class Linter:
                                 rs_applied = apply_fixes_rust(
                                     tree, anchor_info, templated_file, config
                                 )
-                                if (
-                                    rs_applied is not None
-                                    and rs_applied[0] != tree.raw
-                                    and (rs_applied[0], ()) not in previous_versions
-                                ):
-                                    rs_new_tree = rs_applied[1]()
 
-                            if rs_new_tree is not None:
-                                new_tree, _valid = rs_new_tree, True
+                            if rs_applied is not None:
+                                rs_new_raw, materialize = rs_applied
+                                rs_loop_check = (rs_new_raw, ())
+                                if rs_loop_check == (
+                                    tree.raw,
+                                    tuple(tree.source_fixes),
+                                ):
+                                    linter_logger.debug(
+                                        f"Fixes for {crawler.code} could not be safely be "
+                                        "applied. Likely due to initially unparsable file."
+                                    )
+                                elif rs_loop_check not in previous_versions:
+                                    tree = materialize()
+                                    previous_versions.add(rs_loop_check)
+                                    changed = True
+                                    continue
+                                else:
+                                    cls._warn_unfixable(crawler.code)
                             else:
                                 new_tree, _, _, _valid = apply_fixes(
                                     tree,
@@ -714,41 +721,44 @@ class Linter:
                                     use_rust_parser=config.rust_parser_enabled(),
                                 )
 
-                            # Check for infinite loops. We use a combination of the
-                            # fixed templated file and the list of source fixes to
-                            # apply.
-                            loop_check_tuple = (
-                                new_tree.raw,
-                                tuple(new_tree.source_fixes),
-                            )
-                            # Was anything actually applied? If not, then the fixes we
-                            # had cannot be safely applied and we should stop trying.
-                            if loop_check_tuple == (tree.raw, tuple(tree.source_fixes)):
-                                linter_logger.debug(
-                                    f"Fixes for {crawler.code} could not be safely be "
-                                    "applied. Likely due to initially unparsable file."
+                                # Check for infinite loops. We use a combination of the
+                                # fixed templated file and the list of source fixes to
+                                # apply.
+                                loop_check_tuple = (
+                                    new_tree.raw,
+                                    tuple(new_tree.source_fixes),
                                 )
-                            elif not _valid:
-                                # The fixes result in an invalid file. Don't apply
-                                # the fix and skip onward. Show a warning.
-                                linter_logger.warning(
-                                    f"Fixes for {crawler.code} not applied, as it "
-                                    "would result in an unparsable file. Please "
-                                    "report this as a bug with a minimal query "
-                                    "which demonstrates this warning."
-                                )
-                            elif loop_check_tuple not in previous_versions:
-                                # We've not seen this version of the file so
-                                # far. Continue.
-                                tree = new_tree
-                                previous_versions.add(loop_check_tuple)
-                                changed = True
-                                continue
-                            else:
-                                # Applying these fixes took us back to a state
-                                # which we've seen before. We're in a loop, so
-                                # we want to stop.
-                                cls._warn_unfixable(crawler.code)
+                                # Was anything actually applied? If not, then the fixes we
+                                # had cannot be safely applied and we should stop trying.
+                                if loop_check_tuple == (
+                                    tree.raw,
+                                    tuple(tree.source_fixes),
+                                ):
+                                    linter_logger.debug(
+                                        f"Fixes for {crawler.code} could not be safely be "
+                                        "applied. Likely due to initially unparsable file."
+                                    )
+                                elif not _valid:
+                                    # The fixes result in an invalid file. Don't apply
+                                    # the fix and skip onward. Show a warning.
+                                    linter_logger.warning(
+                                        f"Fixes for {crawler.code} not applied, as it "
+                                        "would result in an unparsable file. Please "
+                                        "report this as a bug with a minimal query "
+                                        "which demonstrates this warning."
+                                    )
+                                elif loop_check_tuple not in previous_versions:
+                                    # We've not seen this version of the file so
+                                    # far. Continue.
+                                    tree = new_tree
+                                    previous_versions.add(loop_check_tuple)
+                                    changed = True
+                                    continue
+                                else:
+                                    # Applying these fixes took us back to a state
+                                    # which we've seen before. We're in a loop, so
+                                    # we want to stop.
+                                    cls._warn_unfixable(crawler.code)
 
                     # Record rule timing
                     rule_timings.append(

@@ -14,6 +14,7 @@ macro_rules! vdebug {
 }
 
 pub(crate) mod arena;
+#[cfg(any(feature = "python", test))]
 pub(crate) mod arena_fix;
 mod cache;
 mod core;
@@ -47,4 +48,4 @@ pub(crate) use frame::{
 #[cfg(feature = "python")]
 pub use arena_py::{PyHandle, PyTree};
 #[cfg(feature = "python")]
-pub use python::{PyMatchResult, PyNode, PyParser, RsParseError};
+pub use python::{PyFixPlan, PyMatchResult, PyNode, PyParser, RsParseError};

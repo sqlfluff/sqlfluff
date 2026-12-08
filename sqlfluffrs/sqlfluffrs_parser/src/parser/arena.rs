@@ -53,8 +53,8 @@ impl NodeId {
     }
 
     #[inline]
-    pub(crate) fn from_index(idx: usize) -> Self {
-        Self(idx as u32)
+    pub(crate) fn try_from_index(idx: usize) -> Option<Self> {
+        u32::try_from(idx).ok().map(Self)
     }
 }
 
@@ -1339,7 +1339,7 @@ impl Arena {
         Arena {
             nodes: Vec::with_capacity(cap),
             root: NodeId(0),
-            by_uuid: HashMap::with_capacity(cap),
+            by_uuid: RefCell::new(HashMap::new()),
         }
     }
 

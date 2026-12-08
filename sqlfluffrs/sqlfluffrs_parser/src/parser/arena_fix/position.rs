@@ -1,0 +1,172 @@
+//! Position inference for newly inserted/edited leaves during arena fixing.
+//!
+//! Mirrors `BaseSegment._position_segments` and `inside_next_segment_flags` in
+//! `src/sqlfluff/core/parser/segments/base.py`.
+
+use hashbrown::HashMap;
+use sqlfluffrs_types::Slice;
+
+use super::{FallbackReason, Fixer, WorkNode};
+use crate::parser::arena::NodeId;
+
+/// Mirrors `PositionMarker.infer_next_position`: advance `(line_no, line_pos)`
+/// past `raw`.
+pub(crate) fn advance_working_loc(loc: &mut (usize, usize), raw: &str) {
+    match raw.rfind('\n') {
+        Some(i) => {
+            loc.0 += raw.matches('\n').count();
+            loc.1 = raw[i + 1..].chars().count() + 1;
+        }
+        None => loc.1 += raw.chars().count(),
+    }
+}
+
+impl Fixer<'_> {
+    fn slices(&self, node: &WorkNode) -> Option<(Slice, Slice)> {
+        match node {
+            WorkNode::Old(id) | WorkNode::Container { from: id, .. } => self
+                .arena
+                .pos_marker_ref(*id)
+                .map(|p| (p.source_slice, p.templated_slice)),
+            WorkNode::New { pos, .. } => *pos,
+        }
+    }
+
+    fn first_leaf(&self, mut id: NodeId) -> NodeId {
+        while let Some(&c) = self.arena.children(id).first() {
+            id = c;
+        }
+        id
+    }
+
+    /// Mirrors the empty templated placeholder guard in
+    /// `BaseSegment._position_segments` (issue #6261): a `placeholder` meta
+    /// with empty `raw`, zero-length `templated_slice`, non-zero
+    /// `source_slice`, and `block_type == "templated"` must be skipped when
+    /// scanning forward for an end-point marker.
+    fn is_empty_templated_placeholder(&self, id: NodeId) -> bool {
+        let Some(pos) = self.arena.pos_marker_ref(id) else {
+            return false;
+        };
+        self.arena.is_type(id, "placeholder")
+            && self.arena.leaf_raw(id).is_empty()
+            && pos.templated_slice.start == pos.templated_slice.stop
+            && pos.source_slice.start != pos.source_slice.stop
+            && self.arena.block_type(id).as_deref() == Some("templated")
+    }
+
+    /// Assign `(source_slice, templated_slice)` to any unpositioned
+    /// [`WorkNode::New`] siblings in `buf`, mirroring the slice-inference part
+    /// of `BaseSegment._position_segments`.
+    pub(crate) fn position_new(
+        &self,
+        parent: NodeId,
+        parent_loc: (usize, usize),
+        child_loc: &HashMap<NodeId, (usize, usize)>,
+        buf: &mut [WorkNode],
+    ) -> Result<(), FallbackReason> {
+        if !buf
+            .iter()
+            .any(|w| matches!(w, WorkNode::New { pos: None, .. }))
+        {
+            return Ok(());
+        }
+
+        // Mirrors `inside_next_segment_flags`.
+        let mut flags = vec![false; buf.len()];
+        let mut next_start: Option<usize> = None;
+        for idx in (0..buf.len()).rev() {
+            let Some((_, templated)) = self.slices(&buf[idx]) else {
+                continue;
+            };
+            if templated.start != templated.stop {
+                next_start = Some(templated.start);
+            } else if let Some(next) = next_start {
+                flags[idx] = next < templated.start;
+            }
+        }
+
+        for idx in 0..buf.len() {
+            if !matches!(buf[idx], WorkNode::New { pos: None, .. }) {
+                continue;
+            }
+            // Points are `(source_idx, templated_idx, working_loc)`.
+            let mut start = if idx > 0 {
+                let (source, templated) = self
+                    .slices(&buf[idx - 1])
+                    .ok_or(FallbackReason::MissingPositionMarker)?;
+                (
+                    source.stop,
+                    templated.stop,
+                    self.templated_file
+                        .get_line_pos_of_char_pos(templated.stop, false),
+                )
+            } else {
+                let p = self
+                    .arena
+                    .pos_marker_ref(parent)
+                    .ok_or(FallbackReason::MissingPositionMarker)?;
+                (p.source_slice.start, p.templated_slice.start, parent_loc)
+            };
+
+            let mut end = None;
+            for fwd in idx + 1..buf.len() {
+                if flags[fwd] {
+                    continue;
+                }
+                let (p, loc) = match &buf[fwd] {
+                    WorkNode::Old(id) => {
+                        if self.is_empty_templated_placeholder(*id) {
+                            continue;
+                        }
+                        let leaf_pos = self
+                            .arena
+                            .pos_marker_ref(self.first_leaf(*id))
+                            .ok_or(FallbackReason::MissingPositionMarker)?;
+                        let loc = *child_loc
+                            .get(id)
+                            .ok_or(FallbackReason::MissingPositionMarker)?;
+                        (leaf_pos, loc)
+                    }
+                    WorkNode::New { pos: None, .. } => continue,
+                    _ => return Err(FallbackReason::UnpositionedForwardSibling),
+                };
+                end = Some((p.source_slice.start, p.templated_slice.start, loc));
+                break;
+            }
+
+            if let Some(e) = end {
+                if idx > 0 && flags[idx - 1] {
+                    start = e;
+                }
+            }
+
+            let new_pos = match end {
+                Some(e) if start.2 != e.2 => (
+                    Slice {
+                        start: start.0,
+                        stop: e.0,
+                    },
+                    Slice {
+                        start: start.1,
+                        stop: e.1,
+                    },
+                ),
+                _ => (
+                    Slice {
+                        start: start.0,
+                        stop: start.0,
+                    },
+                    Slice {
+                        start: start.1,
+                        stop: start.1,
+                    },
+                ),
+            };
+            if let WorkNode::New { pos, .. } = &mut buf[idx] {
+                *pos = Some(new_pos);
+            }
+        }
+        Ok(())
+    }
+}

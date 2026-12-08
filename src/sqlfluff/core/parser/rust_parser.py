@@ -15,6 +15,8 @@ import functools
 import logging
 import os
 import time
+from collections.abc import Callable
+from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Optional
 
 from sqlfluff.core.config import FluffConfig
@@ -40,25 +42,34 @@ if TYPE_CHECKING:  # pragma: no cover
 # Instantiate the parser logger
 parser_logger = logging.getLogger("sqlfluff.parser")
 
-# Wire constants mirrored by `PyParser::apply_leaf_fixes` and `arena_fix::PlanOp`.
-_EDIT_TYPE_CODES = {
-    "delete": 0,
-    "replace": 1,
-    "create_before": 2,
-    "create_after": 3,
-}
-_LEAF_SPEC_WHITESPACE = 0
-_LEAF_SPEC_NEWLINE = 1
-_LEAF_SPEC_EDIT_ANCHOR = 2
-_LEAF_SPEC_COPY_NODE = 3
 
-_PLAN_OP_REUSE_SUBTREE = 0
-_PLAN_OP_REPOSITION_LEAF = 1
-_PLAN_OP_EDIT_LEAF = 2
-_PLAN_OP_NEW_WHITESPACE = 3
-_PLAN_OP_NEW_NEWLINE = 4
-_PLAN_OP_REBUILD_CONTAINER = 5
-_PLAN_OP_COPY_LEAF = 6
+@dataclass(slots=True)
+class _OpenContainer:
+    """In-progress container frame used while replaying an ``RsFixPlan``."""
+
+    old_segment: BaseSegment
+    line_no: int
+    line_pos: int
+    remaining: int
+    children: list[BaseSegment] = field(default_factory=list)
+
+
+def _can_edit_anchor(anchor_seg: BaseSegment, edit_seg: BaseSegment) -> bool:
+    """Return True if ``edit_seg`` can be materialized via ``anchor_seg.edit(raw)``."""
+    if type(edit_seg) is not type(anchor_seg):
+        return False
+    if edit_seg.class_types != anchor_seg.class_types:
+        return False
+    if isinstance(anchor_seg, RawSegment) and isinstance(edit_seg, RawSegment):
+        return (
+            edit_seg.instance_types == anchor_seg.instance_types
+            and edit_seg.trim_start == anchor_seg.trim_start
+            and edit_seg.trim_chars == anchor_seg.trim_chars
+            and edit_seg.quoted_value == anchor_seg.quoted_value
+            and edit_seg.escape_replacements == anchor_seg.escape_replacements
+            and edit_seg.casefold == anchor_seg.casefold
+        )
+    return True
 
 
 def apply_fixes_rust(
@@ -66,7 +77,7 @@ def apply_fixes_rust(
     anchor_info: dict[int, Any],
     templated_file: Any,
     config: FluffConfig,
-) -> Optional[tuple[str, Any]]:
+) -> Optional[tuple[str, Callable[[], BaseSegment]]]:
     """Apply leaf-anchored fixes on ``tree._rs_tree`` in Rust.
 
     Returns ``(new_raw, materialize)`` on success, where ``materialize()``
@@ -75,11 +86,11 @@ def apply_fixes_rust(
     outside the supported leaf-edit subset, fails validation, or ``tree`` has
     no Rust arena — callers should fall back to Python ``apply_fixes()``.
     """
-    rs_tree = getattr(tree, "_rs_tree", None)
+    rs_tree = tree._rs_tree
     if rs_tree is None or not config.rust_parser_enabled() or templated_file is None:
         return None
     try:
-        from sqlfluffrs import RsParser
+        from sqlfluffrs import RsFixPlan, RsParseError, RsParser
     except ImportError:  # pragma: no cover
         return None
     if not hasattr(RsParser, "apply_leaf_fixes"):
@@ -87,18 +98,32 @@ def apply_fixes_rust(
 
     from sqlfluff.core.parser.segments import NewlineSegment, WhitespaceSegment
 
+    edit_type_codes = {
+        "delete": RsFixPlan.EDIT_TYPE_DELETE,
+        "replace": RsFixPlan.EDIT_TYPE_REPLACE,
+        "create_before": RsFixPlan.EDIT_TYPE_CREATE_BEFORE,
+        "create_after": RsFixPlan.EDIT_TYPE_CREATE_AFTER,
+    }
+
     # Index the Python tree in pre-order (matching Arena NodeId indices 1:1).
     segs: list[BaseSegment] = []
     uuid_to_idx: dict[int, int] = {}
     loose_ends: set[str] = set()
+    no_match_grammar: set[str] = set()
+    seen_classes: set[type[BaseSegment]] = set()
     stack: list[BaseSegment] = [tree]
     while stack:
         seg = stack.pop()
         idx = len(segs)
         segs.append(seg)
         uuid_to_idx[seg.uuid] = idx
-        if seg.can_start_end_non_code:
-            loose_ends.add(type(seg).__name__)
+        seg_cls = type(seg)
+        if seg_cls not in seen_classes:
+            seen_classes.add(seg_cls)
+            if seg_cls.can_start_end_non_code:
+                loose_ends.add(seg_cls.__name__)
+            if seg.segments and not hasattr(seg_cls, "match_grammar"):
+                no_match_grammar.add(seg_cls.__name__)
         if seg.segments:
             stack.extend(reversed(seg.segments))
 
@@ -118,7 +143,7 @@ def apply_fixes_rust(
         for fix in info.fixes:
             if fix.is_just_source_edit():
                 return None
-            edit_code = _EDIT_TYPE_CODES.get(fix.edit_type)
+            edit_code = edit_type_codes.get(fix.edit_type)
             if edit_code is None:
                 return None
             specs: list[tuple[int, int, str]] = []
@@ -130,18 +155,21 @@ def apply_fixes_rust(
                         return None
                     edit_cls = type(edit_seg)
                     if edit_cls is WhitespaceSegment:
-                        specs.append((_LEAF_SPEC_WHITESPACE, 0, edit_seg.raw))
+                        specs.append((RsFixPlan.LEAF_SPEC_WHITESPACE, 0, edit_seg.raw))
                     elif edit_cls is NewlineSegment and edit_seg.raw == "\n":
-                        specs.append((_LEAF_SPEC_NEWLINE, 0, ""))
+                        specs.append((RsFixPlan.LEAF_SPEC_NEWLINE, 0, ""))
                     elif edit_seg.uuid in uuid_to_idx:
                         specs.append(
-                            (_LEAF_SPEC_COPY_NODE, uuid_to_idx[edit_seg.uuid], "")
+                            (
+                                RsFixPlan.LEAF_SPEC_COPY_NODE,
+                                uuid_to_idx[edit_seg.uuid],
+                                "",
+                            )
                         )
-                    elif (
-                        edit_cls is type(anchor_seg)
-                        and edit_seg.class_types == anchor_seg.class_types
-                    ):
-                        specs.append((_LEAF_SPEC_EDIT_ANCHOR, anchor_idx, edit_seg.raw))
+                    elif _can_edit_anchor(anchor_seg, edit_seg):
+                        specs.append(
+                            (RsFixPlan.LEAF_SPEC_EDIT_ANCHOR, anchor_idx, edit_seg.raw)
+                        )
                     else:
                         return None
             wire_fixes.append((anchor_idx, edit_code, specs))
@@ -160,40 +188,62 @@ def apply_fixes_rust(
         list(NewlineSegment._class_types),
     )
     dialect_name = config.get("dialect_obj").name
-    applied = RsParser.apply_leaf_fixes(
-        rs_tree,
-        dialect_name,
-        templated_file,
-        wire_fixes,
-        list(loose_ends),
-        ws_cls,
-        nl_cls,
-        config.get("max_parse_depth"),
-        config.get("max_parse_nodes"),
-    )
-    if applied is None:
+    try:
+        plan = RsParser.apply_leaf_fixes(
+            rs_tree,
+            dialect_name,
+            templated_file,
+            wire_fixes,
+            list(loose_ends),
+            list(no_match_grammar),
+            ws_cls,
+            nl_cls,
+            config.get("max_parse_depth"),
+            config.get("max_parse_nodes"),
+        )
+    except RsParseError as err:
+        if "Maximum parse node count exceeded" in str(err):
+            raise SQLParseError(str(err), segment=tree) from err
+        return None
+    if plan is None:
         return None
 
-    new_arena, new_raw, ops, texts, slices = applied
+    new_arena = plan.tree
+    new_raw = plan.raw
+    ops = plan.ops
+    texts = plan.texts
+    slices = plan.slices
     marker_file = tree.pos_marker.templated_file if tree.pos_marker else templated_file
 
+    op_reuse_subtree = RsFixPlan.PLAN_OP_REUSE_SUBTREE
+    op_reposition_leaf = RsFixPlan.PLAN_OP_REPOSITION_LEAF
+    op_edit_leaf = RsFixPlan.PLAN_OP_EDIT_LEAF
+    op_new_whitespace = RsFixPlan.PLAN_OP_NEW_WHITESPACE
+    op_new_newline = RsFixPlan.PLAN_OP_NEW_NEWLINE
+    op_rebuild_container = RsFixPlan.PLAN_OP_REBUILD_CONTAINER
+    op_copy_leaf = RsFixPlan.PLAN_OP_COPY_LEAF
+
     def materialize() -> BaseSegment:
-        # Open containers: [old_segment, line_no, line_pos, children_list, remaining].
-        open_containers: list[list[Any]] = []
+        open_containers: list[_OpenContainer] = []
         result: Optional[BaseSegment] = None
         text_idx = 0
         slice_idx = 0
 
         for i in range(0, len(ops), 5):
             op, node_idx, child_count, line_no, line_pos = ops[i : i + 5]
-            if op == _PLAN_OP_REUSE_SUBTREE:
+            if op == op_reuse_subtree:
                 new: BaseSegment = segs[node_idx]
-            elif op == _PLAN_OP_REBUILD_CONTAINER:
+            elif op == op_rebuild_container:
                 open_containers.append(
-                    [segs[node_idx], line_no, line_pos, [], child_count]
+                    _OpenContainer(
+                        old_segment=segs[node_idx],
+                        line_no=line_no,
+                        line_pos=line_pos,
+                        remaining=child_count,
+                    )
                 )
                 continue
-            elif op == _PLAN_OP_REPOSITION_LEAF:
+            elif op == op_reposition_leaf:
                 old = segs[node_idx]
                 assert old.pos_marker
                 new = old.copy()
@@ -204,16 +254,16 @@ def apply_fixes_rust(
                 pos = PositionMarker(
                     slice(s0, s1), slice(t0, t1), marker_file, line_no, line_pos
                 )
-                if op == _PLAN_OP_NEW_WHITESPACE:
+                if op == op_new_whitespace:
                     new = WhitespaceSegment(texts[text_idx], pos_marker=pos)
                     text_idx += 1
-                elif op == _PLAN_OP_NEW_NEWLINE:
+                elif op == op_new_newline:
                     new = NewlineSegment(pos_marker=pos)
-                elif op == _PLAN_OP_EDIT_LEAF:
+                elif op == op_edit_leaf:
                     new = segs[node_idx].edit(texts[text_idx])
                     text_idx += 1
                     new.pos_marker = pos
-                elif op == _PLAN_OP_COPY_LEAF:
+                elif op == op_copy_leaf:
                     new = segs[node_idx].copy()
                     new.pos_marker = pos
                 else:  # pragma: no cover
@@ -221,17 +271,17 @@ def apply_fixes_rust(
 
             while open_containers:
                 top = open_containers[-1]
-                top[3].append(new)
-                top[4] -= 1
-                if top[4]:
+                top.children.append(new)
+                top.remaining -= 1
+                if top.remaining:
                     break
                 open_containers.pop()
-                old_cont = top[0]
+                old_cont = top.old_segment
                 assert old_cont.pos_marker
                 new = old_cont.__class__(
-                    segments=tuple(top[3]),
+                    segments=tuple(top.children),
                     pos_marker=old_cont.pos_marker.with_working_position(
-                        top[1], top[2]
+                        top.line_no, top.line_pos
                     ),
                     **{k: getattr(old_cont, k) for k in old_cont.additional_kwargs},
                 )
@@ -239,7 +289,7 @@ def apply_fixes_rust(
                 result = new
 
         assert result is not None
-        setattr(result, "_rs_tree", new_arena)
+        result._rs_tree = new_arena
         return result
 
     return new_raw, materialize
