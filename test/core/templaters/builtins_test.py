@@ -342,3 +342,27 @@ def test_relation_emulator_magic_methods():
     assert str(f) == "my_udf"
     assert str(f.name) == "my_udf"
     assert str(f.identifier) == "my_udf"
+
+
+@pytest.mark.parametrize(
+    "builtin,args,expected",
+    [
+        ("source", ("my-source", "my_table"), "my_source_my_table"),
+        ("source", ("my_source", "my-table"), "my_source_my_table"),
+        ("source", ("my source", "my.table"), "my_source_my_table"),
+        ("ref", ("my-model",), "my_model"),
+        ("ref", ("my_package", "my-model"), "my_model"),
+        ("function", ("my-function",), "my_function"),
+        # Names which are already valid identifiers are unchanged.
+        ("source", ("my_source", "my_table"), "my_source_my_table"),
+        ("ref", ("my_model",), "my_model"),
+    ],
+)
+def test_relation_emulator_renders_bare_identifier(builtin, args, expected):
+    """Relation names always render as something parsable unquoted.
+
+    dbt quotes the relations it renders, so characters like hyphens are
+    valid in source and model names. The emulators don't quote, so those
+    characters are replaced.
+    """
+    assert str(DBT_BUILTINS[builtin](*args)) == expected
