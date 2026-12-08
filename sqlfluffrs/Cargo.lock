@@ -1036,6 +1036,7 @@ name = "sqlfluffrs_benchmarks"
 version = "4.6.0"
 dependencies = [
  "criterion",
+ "env_logger",
  "hashbrown 0.16.1",
  "sqlfluffrs_dialects",
  "sqlfluffrs_lexer",
@@ -1050,18 +1051,14 @@ version = "4.6.0"
 dependencies = [
  "anyhow",
  "clap",
- "hashbrown 0.16.1",
  "pyo3",
  "serde",
  "serde_json",
  "serde_yaml_ng",
- "sqlfluffrs_dialects",
  "sqlfluffrs_engine",
- "sqlfluffrs_lexer",
  "sqlfluffrs_parser",
  "sqlfluffrs_python",
  "sqlfluffrs_types",
- "toml",
 ]
 
 [[package]]
@@ -1140,7 +1137,6 @@ dependencies = [
 name = "sqlfluffrs_types"
 version = "4.6.0"
 dependencies = [
- "env_logger",
  "fancy-regex",
  "hashbrown 0.16.1",
  "log",

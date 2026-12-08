@@ -24,11 +24,9 @@ pub struct FixtureTest {
 /// Result of parsing and comparing a fixture test
 #[derive(Debug)]
 pub struct TestResult {
-    pub test: FixtureTest,
     pub success: bool,
     pub error: Option<String>,
     pub generated_yaml: Option<String>,
-    pub expected_yaml: Option<String>,
 }
 
 impl FixtureTest {
@@ -67,11 +65,9 @@ impl FixtureTest {
             Ok(content) => content,
             Err(e) => {
                 return TestResult {
-                    test: self.clone(),
                     success: false,
                     error: Some(format!("Failed to read SQL file: {}", e)),
                     generated_yaml: None,
-                    expected_yaml: None,
                 }
             }
         };
@@ -81,14 +77,12 @@ impl FixtureTest {
             Ok(dialect) => dialect,
             Err(()) => {
                 return TestResult {
-                    test: self.clone(),
                     success: false,
                     error: Some(format!(
                         "Invalid dialect '{}': unknown dialect",
                         self.dialect
                     )),
                     generated_yaml: None,
-                    expected_yaml: None,
                 };
             }
         };
@@ -99,11 +93,9 @@ impl FixtureTest {
 
         if !lex_errors.is_empty() {
             return TestResult {
-                test: self.clone(),
                 success: false,
                 error: Some(format!("Lexer errors: {:?}", lex_errors)),
                 generated_yaml: None,
-                expected_yaml: None,
             };
         }
 
@@ -115,11 +107,9 @@ impl FixtureTest {
             Ok(match_result) => match_result,
             Err(e) => {
                 return TestResult {
-                    test: self.clone(),
                     success: false,
                     error: Some(format!("Parse error: {:?}", e)),
                     generated_yaml: None,
-                    expected_yaml: None,
                 }
             }
         };
@@ -137,11 +127,9 @@ impl FixtureTest {
             Ok(yaml) => yaml,
             Err(e) => {
                 return TestResult {
-                    test: self.clone(),
                     success: false,
                     error: Some(format!("YAML conversion error: {}", e)),
                     generated_yaml: None,
-                    expected_yaml: None,
                 }
             }
         };
@@ -157,11 +145,9 @@ impl FixtureTest {
         };
 
         TestResult {
-            test: self.clone(),
             success,
             error: None,
             generated_yaml: Some(generated_yaml),
-            expected_yaml,
         }
     }
 }
