@@ -836,6 +836,10 @@ class IdentifierClauseSegment(BaseSegment):
     match_grammar = Sequence(
         "IDENTIFIER",
         Bracketed(Ref("ExpressionSegment")),
+        # A dynamic call: identifier('name')(args) is a function whose name
+        # is resolved at runtime, so the trailing bracket group is its argument
+        # list, not a column alias.
+        Bracketed(Ref("ExpressionSegment"), optional=True),
     )
 
 
