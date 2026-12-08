@@ -39,6 +39,7 @@ pub enum WireLeafSpec {
     Newline = 1,
     EditAnchor = 2,
     CopyNode = 3,
+    NewLeaf = 4,
 }
 
 impl TryFrom<u8> for WireLeafSpec {
@@ -50,6 +51,7 @@ impl TryFrom<u8> for WireLeafSpec {
             1 => Ok(Self::Newline),
             2 => Ok(Self::EditAnchor),
             3 => Ok(Self::CopyNode),
+            4 => Ok(Self::NewLeaf),
             _ => Err(()),
         }
     }
@@ -74,6 +76,8 @@ pub enum PlanOp {
     RebuildContainer = 5,
     /// Copy old leaf `node_idx` at next 4 `slices`.
     CopyLeaf = 6,
+    /// Copy freshly constructed Python leaf `new_leaves[node_idx]` at next 4 `slices`.
+    NewLeaf = 7,
 }
 
 /// Pre-order materialization plan for Python's `BaseSegment` tree.
@@ -247,6 +251,22 @@ impl<'a> Fixer<'a> {
                             *from,
                             Some(pos_marker),
                             None,
+                            parent,
+                            parent_idx,
+                        )
+                    }
+                    NewLeafKind::Custom(idx) => {
+                        let meta = &self.new_leaves[*idx];
+                        plan.push_op(PlanOp::NewLeaf, *idx, 0, at);
+                        dst.alloc_custom_raw_leaf(
+                            meta.segment_class.clone(),
+                            meta.segment_type.clone(),
+                            meta.class_type.clone(),
+                            meta.raw.clone(),
+                            meta.instance_types.clone(),
+                            meta.class_types.clone(),
+                            meta.kwargs.clone(),
+                            Some(pos_marker),
                             parent,
                             parent_idx,
                         )

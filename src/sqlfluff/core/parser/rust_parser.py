@@ -132,6 +132,10 @@ def apply_fixes_rust(
 
     # Translate standard AnchorEditInfo / LintFix objects into the wire format.
     wire_fixes: list[tuple[int, int, list[tuple[int, int, str]]]] = []
+    new_leaves: list[RawSegment] = []
+    wire_new_leaves: list[
+        tuple[str, str, str, str, list[str], list[str], bool, bool, bool, int]
+    ] = []
     for anchor_uuid, info in anchor_info.items():
         anchor_idx = uuid_to_idx.get(anchor_uuid)
         if anchor_idx is None:
@@ -170,6 +174,42 @@ def apply_fixes_rust(
                         specs.append(
                             (RsFixPlan.LEAF_SPEC_EDIT_ANCHOR, anchor_idx, edit_seg.raw)
                         )
+                    elif isinstance(edit_seg, RawSegment) and not edit_seg.is_meta:
+                        # Any other freshly constructed RawSegment (e.g.
+                        # KeywordSegment, IdentifierSegment, LiteralSegment,
+                        # SymbolSegment).
+                        if (
+                            edit_seg.quoted_value is not None
+                            or edit_seg.escape_replacements is not None
+                            or edit_seg.trim_start is not None
+                            or edit_seg.trim_chars is not None
+                        ):
+                            return None
+                        if edit_seg.casefold is None:
+                            cf_code = 0
+                        elif edit_seg.casefold is str.upper:
+                            cf_code = 1
+                        elif edit_seg.casefold is str.lower:
+                            cf_code = 2
+                        else:
+                            return None
+                        leaf_idx = len(new_leaves)
+                        new_leaves.append(edit_seg)
+                        wire_new_leaves.append(
+                            (
+                                edit_cls.__name__,
+                                edit_seg.get_type(),
+                                edit_seg.type,
+                                edit_seg.raw,
+                                list(edit_seg.instance_types),
+                                list(edit_seg.class_types),
+                                edit_seg.is_code,
+                                edit_seg.is_whitespace,
+                                edit_seg.is_comment,
+                                cf_code,
+                            )
+                        )
+                        specs.append((RsFixPlan.LEAF_SPEC_NEW_LEAF, leaf_idx, ""))
                     else:
                         return None
             wire_fixes.append((anchor_idx, edit_code, specs))
@@ -200,6 +240,7 @@ def apply_fixes_rust(
             dialect_name,
             templated_file,
             wire_fixes,
+            wire_new_leaves,
             list(loose_ends),
             list(no_match_grammar),
             ws_cls,
@@ -229,6 +270,7 @@ def apply_fixes_rust(
     op_new_newline = RsFixPlan.PLAN_OP_NEW_NEWLINE
     op_rebuild_container = RsFixPlan.PLAN_OP_REBUILD_CONTAINER
     op_copy_leaf = RsFixPlan.PLAN_OP_COPY_LEAF
+    op_new_leaf = RsFixPlan.PLAN_OP_NEW_LEAF
 
     def materialize() -> BaseSegment:
         open_containers: list[_OpenContainer] = []
@@ -272,6 +314,9 @@ def apply_fixes_rust(
                     new.pos_marker = pos
                 elif op == op_copy_leaf:
                     new = segs[node_idx].copy()
+                    new.pos_marker = pos
+                elif op == op_new_leaf:
+                    new = new_leaves[node_idx].copy()
                     new.pos_marker = pos
                 else:  # pragma: no cover
                     raise ValueError(f"Unknown arena fix plan opcode: {op}")

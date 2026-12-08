@@ -23,11 +23,28 @@ pub use plan::{Plan, PlanOp, WireEditType, WireLeafSpec};
 use position::advance_working_loc;
 
 use super::arena::{Arena, NodeId};
-use super::types::ParseError;
+use super::types::{ParseError, RawSegmentKwargs};
 
 /// `(class_name, class_type, class_types)` metadata for a freshly inserted
 /// leaf class (e.g. `WhitespaceSegment`, `NewlineSegment`).
 pub type LeafClass = (String, String, Vec<String>);
+
+/// Metadata describing an arbitrary freshly constructed Python `RawSegment`
+/// passed in `fix.edit` (e.g. `KeywordSegment`, `IdentifierSegment`,
+/// `LiteralSegment`, `SymbolSegment`).
+#[derive(Clone, Debug)]
+pub struct NewLeafMeta {
+    pub segment_class: String,
+    pub segment_type: String,
+    pub class_type: String,
+    pub raw: String,
+    pub instance_types: Vec<String>,
+    pub class_types: Vec<String>,
+    pub is_code: bool,
+    pub is_whitespace: bool,
+    pub is_comment: bool,
+    pub kwargs: RawSegmentKwargs,
+}
 
 /// Why [`Fixer::run`] declined to apply fixes on the Rust arena.
 #[derive(Debug)]
@@ -66,6 +83,8 @@ pub enum LeafSpec {
     EditAnchor { from: NodeId, raw: String },
     /// Insert a copy of an existing leaf (e.g. relocating a comment).
     CopyNode(NodeId),
+    /// Insert a freshly constructed Python `RawSegment` at `new_leaves[idx]`.
+    NewLeaf(usize),
 }
 
 /// General edit operation anchored on a single leaf node, mirroring
@@ -113,6 +132,7 @@ pub(crate) enum NewLeafKind {
     Newline,
     Edit(NodeId),
     Copy(NodeId),
+    Custom(usize),
 }
 
 /// Intermediate tree node produced by [`Fixer::apply`] before final
@@ -161,6 +181,8 @@ pub struct Fixer<'a> {
     pub no_match_grammar: &'a HashSet<String>,
     pub whitespace: &'a LeafClass,
     pub newline: &'a LeafClass,
+    /// Freshly constructed `RawSegment` metadata referenced by `LeafSpec::NewLeaf`.
+    pub new_leaves: &'a [NewLeafMeta],
     pub templated_file: Arc<TemplatedFile>,
     pub validate: ValidateFn<'a>,
 }
@@ -189,6 +211,10 @@ impl Fixer<'_> {
                 kind: NewLeafKind::Edit(id) | NewLeafKind::Copy(id),
                 ..
             } => self.arena.is_code(*id),
+            WorkNode::New {
+                kind: NewLeafKind::Custom(idx),
+                ..
+            } => self.new_leaves[*idx].is_code,
             WorkNode::New { .. } => false,
             WorkNode::Container { children, .. } => children.iter().any(|c| self.is_code(c)),
         }
@@ -270,6 +296,20 @@ impl Fixer<'_> {
                         false,
                         true,
                         false,
+                    )
+                }
+                NewLeafKind::Custom(idx) => {
+                    let meta = &self.new_leaves[*idx];
+                    let ct_set: Arc<HashSet<String>> =
+                        Arc::new(meta.class_types.iter().cloned().collect());
+                    Token::for_validation(
+                        meta.raw.clone(),
+                        meta.class_type.clone(),
+                        ct_set,
+                        meta.instance_types.clone(),
+                        meta.is_code,
+                        meta.is_whitespace,
+                        meta.is_comment,
                     )
                 }
             }),
@@ -395,6 +435,28 @@ impl Fixer<'_> {
                         pos: None,
                     });
                 }
+            }
+            LeafSpec::NewLeaf(idx) => {
+                let meta = &self.new_leaves[*idx];
+                // Mirror `fix.py:215-217`: if a replace keeps the anchor's
+                // raw text, the new leaf takes the anchor's original slices
+                // while keeping its own class/metadata.
+                let pos = if is_replace
+                    && !*consumed_pos
+                    && meta.raw == self.arena.leaf_raw(anchor)
+                {
+                    *consumed_pos = true;
+                    self.arena
+                        .pos_marker_ref(anchor)
+                        .map(|p| (p.source_slice, p.templated_slice))
+                } else {
+                    None
+                };
+                buf.push(WorkNode::New {
+                    kind: NewLeafKind::Custom(*idx),
+                    text: meta.raw.clone(),
+                    pos,
+                });
             }
         }
     }
@@ -677,6 +739,7 @@ mod tests {
             no_match_grammar: &no_match_grammar,
             whitespace: &ws_c,
             newline: &nl_c,
+            new_leaves: &[],
             templated_file: tf,
             validate: &mut validate,
         }
@@ -716,6 +779,7 @@ mod tests {
             no_match_grammar: &no_match_grammar,
             whitespace: &ws_c,
             newline: &nl_c,
+            new_leaves: &[],
             templated_file: tf,
             validate: &mut validate,
         }
@@ -759,6 +823,7 @@ mod tests {
             no_match_grammar: &no_match_grammar,
             whitespace: &ws_c,
             newline: &nl_c,
+            new_leaves: &[],
             templated_file: tf,
             validate: &mut validate,
         }
@@ -847,6 +912,7 @@ mod tests {
             no_match_grammar: &no_match_grammar,
             whitespace: &ws_c,
             newline: &nl_c,
+            new_leaves: &[],
             templated_file: tf,
             validate: &mut validate,
         }
@@ -934,6 +1000,7 @@ mod tests {
             no_match_grammar: &no_match_grammar,
             whitespace: &ws_c,
             newline: &nl_c,
+            new_leaves: &[],
             templated_file: tf,
             validate: &mut validate,
         }
@@ -1072,6 +1139,7 @@ mod tests {
             no_match_grammar: &no_match_grammar,
             whitespace: &ws_c,
             newline: &nl_c,
+            new_leaves: &[],
             templated_file: tf,
             validate: &mut validate,
         }
@@ -1114,6 +1182,7 @@ mod tests {
             no_match_grammar: &no_match_grammar,
             whitespace: &ws_c,
             newline: &nl_c,
+            new_leaves: &[],
             templated_file: tf,
             validate: &mut validate,
         }
@@ -1126,5 +1195,86 @@ mod tests {
             Err(other) => panic!("expected ParseLimitExceeded, got {other:?}"),
             Ok(_) => panic!("expected ParseLimitExceeded, got Ok"),
         }
+    }
+
+    #[test]
+    fn custom_new_leaf_inserts_with_metadata_and_validates() {
+        let (arena, tf) = sample_arena();
+        let leaves = arena.raw_segments(arena.root());
+        let col_id = leaves[2];
+
+        let new_leaves = vec![
+            NewLeafMeta {
+                segment_class: "IdentifierSegment".to_string(),
+                segment_type: "naked_identifier".to_string(),
+                class_type: "identifier".to_string(),
+                raw: "tbl".to_string(),
+                instance_types: vec!["naked_identifier".to_string()],
+                class_types: vec![
+                    "base".to_string(),
+                    "raw".to_string(),
+                    "identifier".to_string(),
+                    "naked_identifier".to_string(),
+                ],
+                is_code: true,
+                is_whitespace: false,
+                is_comment: false,
+                kwargs: RawSegmentKwargs::default(),
+            },
+            NewLeafMeta {
+                segment_class: "SymbolSegment".to_string(),
+                segment_type: "symbol".to_string(),
+                class_type: "symbol".to_string(),
+                raw: ".".to_string(),
+                instance_types: vec!["symbol".to_string()],
+                class_types: vec!["base".to_string(), "raw".to_string(), "symbol".to_string()],
+                is_code: true,
+                is_whitespace: false,
+                is_comment: false,
+                kwargs: RawSegmentKwargs::default(),
+            },
+        ];
+
+        let mut fixes = HashMap::new();
+        fixes.insert(
+            col_id,
+            vec![EditOp::CreateBefore(vec![
+                LeafSpec::NewLeaf(0),
+                LeafSpec::NewLeaf(1),
+            ])],
+        );
+        let marked = mark_ancestors(&arena, fixes.keys().copied());
+        let loose_ends = HashSet::from(["FileSegment".to_string()]);
+        let no_match_grammar = HashSet::new();
+        let ws_c = ws_cls();
+        let nl_c = nl_cls();
+        let mut saw_tokens = Vec::new();
+        let mut validate =
+            |_: &str, tokens: Vec<Token>, _: bool| -> Result<Option<bool>, ParseError> {
+                saw_tokens = tokens.iter().map(|t| t.raw().to_string()).collect();
+                Ok(Some(true))
+            };
+
+        let (new_arena, plan) = Fixer {
+            arena: &arena,
+            fixes,
+            marked,
+            loose_ends: &loose_ends,
+            no_match_grammar: &no_match_grammar,
+            whitespace: &ws_c,
+            newline: &nl_c,
+            new_leaves: &new_leaves,
+            templated_file: tf,
+            validate: &mut validate,
+        }
+        .run()
+        .expect("NewLeaf insertion should succeed");
+
+        assert_eq!(plan.raw, "select  tbl.a");
+        assert_eq!(new_arena.raw(new_arena.root()), "select  tbl.a");
+        assert_eq!(saw_tokens, vec!["select", "  ", "tbl", ".", "a"]);
+        let new_root_leaves = new_arena.raw_segments(new_arena.root());
+        assert!(new_arena.is_type(new_root_leaves[2], "naked_identifier"));
+        assert!(new_arena.is_type(new_root_leaves[3], "symbol"));
     }
 }

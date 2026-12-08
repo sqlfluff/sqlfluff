@@ -856,6 +856,7 @@ impl PyParser {
         dialect_name,
         templated_file,
         fixes,
+        new_leaves,
         loose_ends,
         no_match_grammar,
         whitespace_class,
@@ -870,6 +871,18 @@ impl PyParser {
         dialect_name: &str,
         templated_file: sqlfluffrs_python::templater::templatefile::PySqlFluffTemplatedFile,
         fixes: Vec<(usize, u8, Vec<(u8, usize, String)>)>,
+        new_leaves: Vec<(
+            String,
+            String,
+            String,
+            String,
+            Vec<String>,
+            Vec<String>,
+            bool,
+            bool,
+            bool,
+            u8,
+        )>,
         loose_ends: Vec<String>,
         no_match_grammar: Vec<String>,
         whitespace_class: (String, String, Vec<String>),
@@ -880,8 +893,11 @@ impl PyParser {
     ) -> PyResult<Option<PyFixPlan>> {
         use super::arena::NodeId;
         use super::arena_fix::{
-            mark_ancestors, EditOp, FallbackReason, Fixer, LeafSpec, WireEditType, WireLeafSpec,
+            mark_ancestors, EditOp, FallbackReason, Fixer, LeafSpec, NewLeafMeta, WireEditType,
+            WireLeafSpec,
         };
+        use super::types::RawSegmentKwargs;
+        use sqlfluffrs_types::token::CaseFold;
         use std::sync::Arc;
 
         let Ok(dialect) = Dialect::from_str(dialect_name) else {
@@ -891,6 +907,42 @@ impl PyParser {
         let templated_file: Arc<sqlfluffrs_types::TemplatedFile> = templated_file.into();
         let loose_ends: hashbrown::HashSet<String> = loose_ends.into_iter().collect();
         let no_match_grammar: hashbrown::HashSet<String> = no_match_grammar.into_iter().collect();
+        let mut parsed_new_leaves = Vec::with_capacity(new_leaves.len());
+        for (
+            segment_class,
+            segment_type,
+            class_type,
+            raw,
+            instance_types,
+            class_types,
+            is_code,
+            is_whitespace,
+            is_comment,
+            casefold_code,
+        ) in new_leaves
+        {
+            let casefold = match casefold_code {
+                0 => CaseFold::None,
+                1 => CaseFold::Upper,
+                2 => CaseFold::Lower,
+                _ => return Ok(None),
+            };
+            parsed_new_leaves.push(NewLeafMeta {
+                segment_class,
+                segment_type,
+                class_type,
+                raw,
+                instance_types,
+                class_types,
+                is_code,
+                is_whitespace,
+                is_comment,
+                kwargs: RawSegmentKwargs {
+                    casefold,
+                    ..RawSegmentKwargs::default()
+                },
+            });
+        }
 
         tree.with_arena(|arena| {
             let n_nodes = arena.len();
@@ -931,6 +983,12 @@ impl PyParser {
                                 return Ok(None);
                             };
                             LeafSpec::CopyNode(src)
+                        }
+                        WireLeafSpec::NewLeaf => {
+                            if node_idx >= parsed_new_leaves.len() {
+                                return Ok(None);
+                            }
+                            LeafSpec::NewLeaf(node_idx)
                         }
                     };
                     specs.push(spec);
@@ -975,6 +1033,7 @@ impl PyParser {
                 no_match_grammar: &no_match_grammar,
                 whitespace: &whitespace_class,
                 newline: &newline_class,
+                new_leaves: &parsed_new_leaves,
                 templated_file,
                 validate: &mut validate,
             }
@@ -1032,6 +1091,8 @@ impl PyFixPlan {
     const LEAF_SPEC_EDIT_ANCHOR: u8 = super::arena_fix::WireLeafSpec::EditAnchor as u8;
     #[classattr]
     const LEAF_SPEC_COPY_NODE: u8 = super::arena_fix::WireLeafSpec::CopyNode as u8;
+    #[classattr]
+    const LEAF_SPEC_NEW_LEAF: u8 = super::arena_fix::WireLeafSpec::NewLeaf as u8;
 
     #[classattr]
     const PLAN_OP_REUSE_SUBTREE: i64 = super::arena_fix::PlanOp::ReuseSubtree as i64;
@@ -1047,4 +1108,6 @@ impl PyFixPlan {
     const PLAN_OP_REBUILD_CONTAINER: i64 = super::arena_fix::PlanOp::RebuildContainer as i64;
     #[classattr]
     const PLAN_OP_COPY_LEAF: i64 = super::arena_fix::PlanOp::CopyLeaf as i64;
+    #[classattr]
+    const PLAN_OP_NEW_LEAF: i64 = super::arena_fix::PlanOp::NewLeaf as i64;
 }
