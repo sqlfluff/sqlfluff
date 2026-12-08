@@ -4131,12 +4131,16 @@ class FunctionNameSegment(BaseSegment):
             ),
             terminators=[Ref("BracketedSegment")],
         ),
-        # Base function name. `TABLE(...)` is a table argument, not a function
-        # call, and Databricks' function names would otherwise accept it.
-        Ref(
-            "FunctionNameIdentifierSegment",
-            terminators=[Ref("BracketedSegment")],
-            exclude=Ref.keyword("TABLE"),
+        OneOf(
+            # Base function name. `TABLE(...)` is a table argument, not a function
+            # call, and Databricks' function names would otherwise accept it.
+            Ref(
+                "FunctionNameIdentifierSegment",
+                terminators=[Ref("BracketedSegment")],
+                exclude=Ref.keyword("TABLE"),
+            ),
+            # A dynamic function name, e.g. `IDENTIFIER('my_func')(col)`.
+            Ref("IdentifierClauseSegment"),
         ),
         allow_gaps=False,
     )

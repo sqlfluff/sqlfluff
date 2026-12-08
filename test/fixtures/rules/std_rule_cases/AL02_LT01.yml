@@ -57,3 +57,12 @@ test_alias_expression_align_4515_3:
           spacing_before: align
           align_within: select_clause
           align_scope: bracketed
+
+test_pass_databricks_identifier_clause_function_call:
+  # The second set of brackets holds function arguments, not column aliases.
+  # https://github.com/sqlfluff/sqlfluff/issues/9443
+  pass_str: |
+    SELECT IDENTIFIER('my_function')(column_name) FROM my_table;
+  configs:
+    core:
+      dialect: databricks
