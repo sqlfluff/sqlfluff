@@ -68,6 +68,39 @@ impl PyTree {
 
 #[pymethods]
 impl PyTree {
+    /// Build an arena directly from a Python segment tree flattened in
+    /// pre-order by `rust_parser.rebuild_rs_tree`.
+    ///
+    /// Used to give Rust-native rules an up-to-date arena after a fix has
+    /// replaced the tree built by the parser. `RawSegmentKwargs` and
+    /// `Meta::block_uuid` are defaulted since current Rust rules do not read
+    /// them. Returns `None` if the flattened representation is malformed.
+    #[staticmethod]
+    #[allow(clippy::too_many_arguments)]
+    fn from_segments(
+        templated_file: sqlfluffrs_python::templater::templatefile::PySqlFluffTemplatedFile,
+        kinds: Vec<u8>,
+        class_or_flag: Vec<u32>,
+        count_or_instance_idx: Vec<u32>,
+        classes: Vec<(String, String, Vec<String>)>,
+        instance_types: Vec<Vec<String>>,
+        texts: Vec<String>,
+        positions: Vec<i64>,
+    ) -> Option<PyTree> {
+        let templated_file: Arc<sqlfluffrs_types::TemplatedFile> = templated_file.into();
+        Arena::from_flat_segments(
+            &templated_file,
+            &kinds,
+            &class_or_flag,
+            &count_or_instance_idx,
+            &classes,
+            instance_types,
+            &texts,
+            &positions,
+        )
+        .map(PyTree::new)
+    }
+
     /// The root node handle.
     #[getter]
     fn root(&self) -> PyHandle {
