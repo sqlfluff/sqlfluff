@@ -39,7 +39,12 @@ from sqlfluff.core.linter.linted_file import (
     LintedFile,
 )
 from sqlfluff.core.linter.linting_result import LintingResult
-from sqlfluff.core.linter.patch import generate_source_patches, merge_source_patches
+from sqlfluff.core.linter.patch import (
+    FixPatch,
+    filter_safe_alternate_patches,
+    generate_source_patches,
+    merge_source_patches,
+)
 from sqlfluff.core.parser import Lexer, Parser
 from sqlfluff.core.parser.segments.base import BaseSegment, SourceFix
 from sqlfluff.core.rules import BaseRule, RulePack, get_ruleset
@@ -838,10 +843,12 @@ class Linter:
             # Set legacy variables for the return payload.
             templated_file = root_variant.templated_file
             tree = fixed_tree
+            root_source_patches: list[FixPatch] = []
             if fix:
-                variant_source_patches.append(
-                    generate_source_patches(fixed_tree, root_variant.templated_file)
+                root_source_patches = generate_source_patches(
+                    fixed_tree, root_variant.templated_file
                 )
+                variant_source_patches.append(root_source_patches)
 
             # We're only going to return the *initial* errors, rather
             # than any generated during the fixing cycle.
@@ -869,12 +876,17 @@ class Linter:
                 )
                 violations += alt_linting_errors
                 if fix:
-                    variant_source_patches.append(
-                        generate_source_patches(
-                            alt_fixed_tree,
-                            alternate_variant.templated_file,
-                        )
+                    alt_patches = generate_source_patches(
+                        alt_fixed_tree,
+                        alternate_variant.templated_file,
                     )
+                    safe_alt_patches = filter_safe_alternate_patches(
+                        alt_patches,
+                        root_source_patches,
+                        root_variant.templated_file,
+                    )
+                    if safe_alt_patches:
+                        variant_source_patches.append(safe_alt_patches)
 
             if fix:
                 merged_source_patches = merge_source_patches(variant_source_patches)
