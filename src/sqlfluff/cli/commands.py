@@ -144,7 +144,9 @@ def _get_filtered_parse_violations(
     if root_variant:
         assert root_variant.tree
         ignore_mask, ignore_violations = IgnoreMask.from_tree(
-            root_variant.tree, allowed_rules_ref_map
+            root_variant.tree,
+            allowed_rules_ref_map,
+            dialect=parsed_string.config.get("dialect_obj"),
         )
     else:
         ignore_mask, ignore_violations = IgnoreMask.from_source_with_dialect(

@@ -757,3 +757,109 @@ SELECT a+b FROM t
     result_lt01 = lntr_disable_noqa_except_lt01.lint_string(sql)
     violations_lt01 = result_lt01.get_violations()
     assert [v.rule_code() for v in violations_lt01] == ["CP01", "CP01"]
+
+
+def test_linter_noqa_macro_endmacro_placeholder():
+    """LT02 on placeholder lines should report the target line and honor noqa."""
+    lntr = Linter(
+        config=FluffConfig(
+            overrides={
+                "dialect": "bigquery",
+                "templater": "jinja",
+                "rules": "LT02",
+            }
+        )
+    )
+    sql_without_noqa = "{% macro foo() %}\n    {% set x = 1 %}\n    {% endmacro %}\n"
+    violations = lntr.lint_string(sql_without_noqa).get_violations()
+    assert [(v.rule_code(), v.line_no) for v in violations] == [("LT02", 3)]
+
+    sql_with_noqa = (
+        "{% macro foo() %}\n    {% set x = 1 %}\n    {% endmacro %} -- noqa\n"
+    )
+    assert lntr.lint_string(sql_with_noqa).get_violations() == []
+
+
+def test_linter_noqa_skipped_source_if_block():
+    """Inline noqa after skipped block_start works without leaking from skipped body."""
+    lntr = Linter(
+        config=FluffConfig(
+            overrides={
+                "dialect": "bigquery",
+                "templater": "jinja",
+                "rules": "LT02",
+            }
+        )
+    )
+    sql_suppressed = (
+        "SELECT 1;\n"
+        "        {% if False %} -- noqa\n"
+        "    SELECT 2\n"
+        "        {% endif %} -- noqa\n"
+        "SELECT 3\n"
+    )
+    assert lntr.lint_string(sql_suppressed).get_violations() == []
+
+    sql_no_leak = (
+        "SELECT 1;\n"
+        "{% if False %}\n"
+        "    SELECT 2 -- noqa: disable=all\n"
+        "{% endif %}\n"
+        "        SELECT 3\n"
+    )
+    violations = lntr.lint_string(sql_no_leak).get_violations()
+    assert [(v.rule_code(), v.line_no) for v in violations] == [("LT02", 5)]
+
+
+def test_linter_noqa_macro_if_execute_placeholder():
+    """LT02 on {% if execute %} inside macro reports line 4 and honors inline noqa."""
+    lntr = Linter(
+        config=FluffConfig(
+            overrides={
+                "dialect": "bigquery",
+                "templater": "jinja",
+                "rules": "LT02",
+            }
+        )
+    )
+    sql_without_noqa = (
+        "{% macro foo() %}\n"
+        "    {% set x = 1 %}\n"
+        "\n"
+        "        {% if execute %}\n"
+        "    SELECT 1\n"
+        "    {% endif %}\n"
+        "{% endmacro %}\n"
+    )
+    violations = lntr.lint_string(sql_without_noqa).get_violations()
+    assert [(v.rule_code(), v.line_no) for v in violations] == [("LT02", 4)]
+
+    sql_with_noqa = (
+        "{% macro foo() %}\n"
+        "    {% set x = 1 %}\n"
+        "\n"
+        "        {% if execute %} -- noqa\n"
+        "    SELECT 1\n"
+        "    {% endif %}\n"
+        "{% endmacro %}\n"
+    )
+    assert lntr.lint_string(sql_with_noqa).get_violations() == []
+
+    sql_malformed_noqa = (
+        "{% macro foo() %}\n    {% set x = 1 %} -- noqa?\n{% endmacro %}\n"
+    )
+    malformed_violations = lntr.lint_string(sql_malformed_noqa).get_violations()
+    assert any(
+        isinstance(v, SQLParseError) and v.line_no == 2 for v in malformed_violations
+    )
+
+
+def test_ignore_mask_from_tree_without_dialect():
+    """IgnoreMask.from_tree remains backwards-compatible when dialect is omitted."""
+    lntr = Linter(dialect="ansi")
+    parsed = lntr.parse_string("SELECT 1 -- noqa: LT01\n")
+    assert parsed.tree is not None
+    ignore_mask, ignore_violations = IgnoreMask.from_tree(parsed.tree, dummy_rule_map)
+    assert ignore_violations == []
+    assert len(ignore_mask._ignore_list) == 1
+    assert ignore_mask._ignore_list[0].line_no == 1
