@@ -253,7 +253,7 @@ impl<'a> ReflowBuilder<'a> {
 }
 
 /// `ReflowPoint._generate_indent_stats`.
-fn point(arena: &Arena, segments: Vec<NodeId>) -> ReflowPoint {
+pub(super) fn point(arena: &Arena, segments: Vec<NodeId>) -> ReflowPoint {
     let (mut trough, mut sum, mut implicit) = (0, 0, Vec::new());
     for &seg in &segments {
         if let Some(is_implicit) = arena.is_implicit(seg) {
