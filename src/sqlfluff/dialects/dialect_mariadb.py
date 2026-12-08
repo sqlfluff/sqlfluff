@@ -688,6 +688,10 @@ class SelectStatementSegment(mysql.SelectStatementSegment):
             Ref("LimitClauseSegment", optional=True),
             Ref("NamedWindowSegment", optional=True),
             Ref("IntoClauseSegment", optional=True),
+            # The locking clause follows ORDER BY and LIMIT, e.g.
+            # `SELECT ... LIMIT 1 FOR UPDATE`, and INTO may follow it.
+            Ref("ForClauseSegment", optional=True),
+            Ref("IntoClauseSegment", optional=True),
         ],
         terminators=[
             Ref("SetOperatorSegment"),
