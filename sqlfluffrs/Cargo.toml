@@ -65,10 +65,7 @@ python = [
 ]
 
 [dependencies]
-hashbrown.workspace = true
 pyo3 = { workspace = true, optional = true }
-serde_yaml_ng.workspace = true
-blake2 = "0.10.6"
 sqlfluffrs_types = { path = "sqlfluffrs_types" }
 sqlfluffrs_lexer = { path = "sqlfluffrs_lexer" }
 sqlfluffrs_dialects = { path = "sqlfluffrs_dialects" }
@@ -80,6 +77,9 @@ sqlfluffrs_engine = { path = "sqlfluffrs_engine" }
 [dev-dependencies]
 env_logger.workspace = true
 criterion.workspace = true
+blake2 = "0.10.6"
+hashbrown.workspace = true
+serde_yaml_ng.workspace = true
 
 [[bench]]
 name = "parser_bench"
