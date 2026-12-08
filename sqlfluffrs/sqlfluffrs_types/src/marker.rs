@@ -232,8 +232,8 @@ impl PositionMarker {
         }
 
         PositionMarker::new(
-            start_marker.source_slice,
-            start_marker.templated_slice,
+            Slice::from(start_marker.source_slice.start..end_marker.source_slice.stop),
+            Slice::from(start_marker.templated_slice.start..end_marker.templated_slice.stop),
             &start_marker.templated_file,
             Some(start_marker.working_line_no),
             Some(start_marker.working_line_pos),
@@ -403,5 +403,25 @@ mod tests {
         assert_eq!(marker.infer_next_position("'Ωμέγα'", 1, 8), (1, 15));
         assert_eq!(marker.infer_next_position("a\nÜnï", 3, 4), (4, 4));
         assert_eq!(marker.working_loc_after("ünï"), (1, 4));
+    }
+
+    #[test]
+    fn from_points_spans_start_to_end() {
+        let tf = jinja_file();
+        let start = PositionMarker::from_point(7, 7, &tf, Some(1), Some(8));
+        let end = PositionMarker::from_point(17, 12, &tf, Some(2), Some(3));
+        let spanned = PositionMarker::from_points(&start, &end);
+        assert_eq!(spanned.source_slice, Slice::from(7..17));
+        assert_eq!(spanned.templated_slice, Slice::from(7..12));
+        // Working position comes from the start marker, matching Python.
+        assert_eq!(spanned.working_loc(), (1, 8));
+
+        // Non-point markers span from start.start to end.stop.
+        let a = marker(&tf, (0, 6), (0, 6));
+        let b = marker(&tf, (18, 22), (13, 17));
+        let full = PositionMarker::from_points(&a, &b);
+        assert_eq!(full.source_slice, Slice::from(0..22));
+        assert_eq!(full.templated_slice, Slice::from(0..17));
+        assert_eq!(full.working_loc(), a.working_loc());
     }
 }
