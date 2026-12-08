@@ -135,11 +135,16 @@ jobs:
             });
             // This is the coverage_check job display name in ci-tests.yml.
             const coverageJobs = jobs.filter(job => job.name === 'Combine & check 100% coverage.');
-            if (coverageJobs.length !== 1 ||
-                !['success', 'failure'].includes(coverageJobs[0].conclusion)) {
-              return core.notice('Skipping coverage comment: coverage check did not finish.');
-            }
+            const statusByConclusion = {
+              success: '✅ Coverage check **passed**.',
+              failure: '⚠️ Coverage check **failed**.',
+              skipped: '⏭️ Coverage check **skipped**.',
+            };
             const [coverageJob] = coverageJobs;
+            if (coverageJobs.length !== 1 ||
+                !Object.hasOwn(statusByConclusion, coverageJob.conclusion)) {
+              return core.notice('Skipping coverage comment: no unique coverage job with a reportable conclusion.');
+            }
 
             // Re-read the PR so an outdated run cannot report on a newer head.
             const { data: pull } = await github.rest.pulls.get({
@@ -152,11 +157,10 @@ jobs:
             }
 
             const marker = '<!-- sqlfluff-coverage-comment -->';
-            const status = coverageJob.conclusion === 'success'
-              ? '✅ Coverage check **passed**.'
-              : '⚠️ Coverage check **failed**.';
-            const jobUrl = `${process.env.GITHUB_SERVER_URL}/${repository.owner}/${repository.repo}` +
-              `/actions/runs/${run.id}/job/${coverageJob.id}`;
+            const status = statusByConclusion[coverageJob.conclusion];
+            const skipped = coverageJob.conclusion === 'skipped';
+            const runUrl = `${process.env.GITHUB_SERVER_URL}/${repository.owner}/${repository.repo}` +
+              `/actions/runs/${run.id}`;
 
             function renderCoverageTable(encodedReport) {
               const maxBytes = Number(process.env.COVERAGE_REPORT_MAX_BYTES);
@@ -212,8 +216,11 @@ jobs:
               ].join('\n');
             }
 
-            const body = `${marker}\n${status} [View coverage job](${jobUrl}).` +
-              renderCoverageTable(process.env.COVERAGE_REPORT);
+            const link = skipped
+              ? `[View CI run](${runUrl})`
+              : `[View coverage job](${runUrl}/job/${coverageJob.id})`;
+            const table = skipped ? '' : renderCoverageTable(process.env.COVERAGE_REPORT);
+            const body = `${marker}\n${status} ${link}.${table}`;
             const comments = await github.paginate(github.rest.issues.listComments, {
               ...repository,
               issue_number: pull.number,
