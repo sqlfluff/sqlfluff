@@ -144,9 +144,6 @@ def apply_fixes_rust(
         if anchor_idx is None:
             return None
         anchor_seg = segs[anchor_idx]
-        if anchor_seg.segments:
-            # Only leaf-anchored edits are handled here.
-            return None
         for fix in info.fixes:
             if fix.is_just_source_edit():
                 return None
@@ -158,22 +155,44 @@ def apply_fixes_rust(
                 if not fix.edit:
                     return None
                 for edit_seg in fix.edit:
-                    if edit_seg.segments or edit_seg.source_fixes:
+                    if edit_seg.source_fixes:
                         return None
                     edit_cls = type(edit_seg)
-                    if edit_cls is WhitespaceSegment:
-                        specs.append((RsFixPlan.LEAF_SPEC_WHITESPACE, 0, edit_seg.raw))
-                    elif edit_cls is NewlineSegment and edit_seg.raw == "\n":
-                        specs.append((RsFixPlan.LEAF_SPEC_NEWLINE, 0, ""))
-                    elif edit_seg.uuid in uuid_to_idx:
-                        specs.append(
-                            (
-                                RsFixPlan.LEAF_SPEC_COPY_NODE,
-                                uuid_to_idx[edit_seg.uuid],
-                                "",
+                    if not edit_seg.segments:
+                        if edit_cls is WhitespaceSegment:
+                            specs.append(
+                                (RsFixPlan.LEAF_SPEC_WHITESPACE, 0, edit_seg.raw)
                             )
-                        )
-                    elif _can_edit_anchor(anchor_seg, edit_seg):
+                            continue
+                        if edit_cls is NewlineSegment and edit_seg.raw == "\n":
+                            specs.append((RsFixPlan.LEAF_SPEC_NEWLINE, 0, ""))
+                            continue
+                    existing_idx = uuid_to_idx.get(edit_seg.uuid)
+                    if existing_idx is not None:
+                        existing_seg = segs[existing_idx]
+                        # Existing unmodified leaf or container subtree from the source tree.
+                        # `seg.copy()` (ST06/ST09) preserves `uuid` and children;
+                        # `seg.copy(segments=...)` (TQ02/TQ04) preserves `uuid` but
+                        # replaces children, so verify subtree identity/equality.
+                        if edit_seg is existing_seg or (
+                            type(edit_seg) is type(existing_seg)
+                            and edit_seg.raw == existing_seg.raw
+                            and edit_seg.segments == existing_seg.segments
+                        ):
+                            specs.append(
+                                (
+                                    RsFixPlan.LEAF_SPEC_COPY_NODE,
+                                    existing_idx,
+                                    "",
+                                )
+                            )
+                            continue
+                    if edit_seg.segments:
+                        # Brand-new container ASTs fall back to Python.
+                        return None
+                    if not anchor_seg.segments and _can_edit_anchor(
+                        anchor_seg, edit_seg
+                    ):
                         specs.append(
                             (RsFixPlan.LEAF_SPEC_EDIT_ANCHOR, anchor_idx, edit_seg.raw)
                         )

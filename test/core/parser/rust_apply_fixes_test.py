@@ -127,6 +127,39 @@ def _run_fix(monkeypatch, sql: str, rules: str, use_rust_apply: bool, **extra_co
             {},
             True,
         ),
+        # Container-anchored fixes: AL05 (container delete), ST06 & ST09
+        # (container subtree swap via CopyNode), LT08 & LT09 (leaf insert
+        # anchored on containers).
+        (
+            "SELECT a FROM tbl AS t\n",
+            "AL05",
+            {},
+            True,
+        ),
+        (
+            "SELECT a + 1, b FROM tbl\n",
+            "ST06",
+            {},
+            True,
+        ),
+        (
+            "SELECT a FROM t1 JOIN t2 ON t2.id = t1.id\n",
+            "ST09",
+            {},
+            True,
+        ),
+        (
+            "WITH cte AS (SELECT 1) SELECT * FROM cte\n",
+            "LT08",
+            {},
+            True,
+        ),
+        (
+            "SELECT a, b FROM tbl\n",
+            "LT09",
+            {},
+            True,
+        ),
     ],
 )
 def test__rust_apply_fixes__matches_python_parity(
