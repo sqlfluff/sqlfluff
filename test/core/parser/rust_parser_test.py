@@ -1976,3 +1976,140 @@ def test__rust_parser__native_and_legacy_parity(dialect, sql):
     ) == legacy_tree.to_tuple(
         code_only=False, show_raw=True, include_meta=True, include_position=True
     )
+
+
+@pytest.mark.skipif(not _HAS_RUST_PARSER, reason="Rust parser not available")
+@pytest.mark.parametrize(
+    "dialect,sql",
+    [
+        ("ansi", "WITH cte AS (SELECT 1 AS a) SELECT a FROM cte;\n"),
+        ("postgres", 'SELECT "MyCol", foo FROM my_table WHERE x = 1;\n'),
+        ("bigquery", "SELECT `a`, SAFE.myFunc(1) FROM t;\n"),
+        ("snowflake", "SELECT col1::INT FROM my_table;\n"),
+    ],
+)
+def test__validate_segment_with_reparse__rust_matches_python(dialect, sql):
+    """Rust validate_segment_with_reparse matches Python on root and sub-segments."""
+    from unittest import mock
+
+    from sqlfluff.core import FluffConfig, Linter
+    from sqlfluffrs import RsParser
+
+    cfg = FluffConfig(overrides={"dialect": dialect, "use_rust_parser": True})
+    parsed = Linter(config=cfg).parse_string(sql)
+    assert parsed.tree is not None
+    dialect_obj = cfg.get("dialect_obj")
+    max_depth = cfg.get("max_parse_depth")
+
+    orig_validate = RsParser.validate_segment_with_reparse
+    rs_results: list[bool | None] = []
+
+    def recording_validate(*args, **kwargs):
+        result = orig_validate(*args, **kwargs)
+        rs_results.append(result)
+        return result
+
+    with mock.patch.object(
+        RsParser,
+        "validate_segment_with_reparse",
+        side_effect=recording_validate,
+    ):
+        segments_checked = (
+            parsed.tree,
+            *parsed.tree.recursive_crawl(
+                "common_table_expression", "select_statement", "with_compound_statement"
+            ),
+        )
+        for seg in segments_checked:
+            rs_ok = seg.validate_segment_with_reparse(
+                dialect_obj, max_parse_depth=max_depth, use_rust_parser=True
+            )
+            py_ok = seg.validate_segment_with_reparse(
+                dialect_obj, max_parse_depth=max_depth, use_rust_parser=False
+            )
+            assert rs_ok is True
+            assert rs_ok == py_ok
+    assert len(rs_results) == len(segments_checked)
+    assert all(r is True for r in rs_results)
+
+
+@pytest.mark.skipif(not _HAS_RUST_PARSER, reason="Rust parser not available")
+def test__validate_segment_with_reparse__rust_node_limit_and_invalid():
+    """Rust reparse validation enforces max_parse_nodes and rejects broken edits."""
+    from unittest import mock
+
+    from sqlfluff.core import FluffConfig, Linter
+    from sqlfluff.core.errors import SQLParseError
+    from sqlfluff.core.parser import SymbolSegment
+    from sqlfluffrs import RsParser
+
+    cfg = FluffConfig(overrides={"dialect": "ansi", "use_rust_parser": True})
+    parsed = Linter(config=cfg).parse_string("SELECT a, b, c FROM t\n")
+    assert parsed.tree is not None
+    dialect_obj = cfg.get("dialect_obj")
+    max_depth = cfg.get("max_parse_depth")
+
+    # Node limit raises SQLParseError identically to Python.
+    with pytest.raises(SQLParseError) as exc_info:
+        parsed.tree.validate_segment_with_reparse(
+            dialect_obj,
+            max_parse_depth=max_depth,
+            max_parse_nodes=1,
+            use_rust_parser=True,
+        )
+    assert "Maximum parse node count exceeded" in exc_info.value.desc()
+
+    orig_validate = RsParser.validate_segment_with_reparse
+    rs_results: list[bool | None] = []
+
+    def recording_validate(*args, **kwargs):
+        result = orig_validate(*args, **kwargs)
+        rs_results.append(result)
+        return result
+
+    # Corrupted select_statement (stray closing paren) fails validation natively
+    # in Rust (returning False, not None fallback) and matches Python.
+    select_stmt = next(parsed.tree.recursive_crawl("select_statement"))
+    pm = select_stmt.raw_segments[-1].pos_marker
+    broken = select_stmt.__class__(
+        segments=select_stmt.segments + (SymbolSegment(")", pos_marker=pm),),
+        pos_marker=select_stmt.pos_marker,
+    )
+    with mock.patch.object(
+        RsParser,
+        "validate_segment_with_reparse",
+        side_effect=recording_validate,
+    ):
+        assert (
+            broken.validate_segment_with_reparse(
+                dialect_obj, max_parse_depth=max_depth, use_rust_parser=True
+            )
+            is False
+        )
+        assert rs_results == [False]
+
+    assert (
+        broken.validate_segment_with_reparse(
+            dialect_obj, max_parse_depth=max_depth, use_rust_parser=False
+        )
+        is False
+    )
+
+    # Pre-existing unparsable returns None from Rust so Python performs the
+    # segment-level set comparison, and matches Python's result.
+    rs_results.clear()
+    unparsable_parsed = Linter(config=cfg).parse_string("SELECT FROM WHERE ???;\n")
+    assert unparsable_parsed.tree is not None
+    with mock.patch.object(
+        RsParser,
+        "validate_segment_with_reparse",
+        side_effect=recording_validate,
+    ):
+        rs_unparsable = unparsable_parsed.tree.validate_segment_with_reparse(
+            dialect_obj, max_parse_depth=max_depth, use_rust_parser=True
+        )
+        assert rs_results == [None]
+
+    assert rs_unparsable == unparsable_parsed.tree.validate_segment_with_reparse(
+        dialect_obj, max_parse_depth=max_depth, use_rust_parser=False
+    )

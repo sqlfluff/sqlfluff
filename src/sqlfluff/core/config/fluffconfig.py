@@ -218,16 +218,7 @@ class FluffConfig:
         considered enabled for ``auto`` too (matching the linter's own logic).
         """
         core = self._configs["core"]
-        # Mirror the linter's parser-enable test (linter.py).
-        parser_enabled = core.get("use_rust_parser") in (
-            "auto",
-            "Auto",
-            "AUTO",
-            True,
-            "True",
-            "true",
-            1,
-        )
+        parser_enabled = self.rust_parser_enabled()
         rules_forced_on = core.get("use_rust_rules") in (True, "True", "true", 1)
         if rules_forced_on and not parser_enabled:
             raise SQLFluffUserError(
@@ -610,6 +601,22 @@ class FluffConfig:
 
         return section_dict.get(val, default)
 
+    def _rust_flag_enabled(self, key: str) -> bool:
+        """Check whether a ``core.use_rust_*`` config flag is enabled."""
+        return self.get_section(["core", key]) in (
+            "auto",
+            "Auto",
+            "AUTO",
+            True,
+            "True",
+            "true",
+            1,
+        )
+
+    def rust_parser_enabled(self) -> bool:
+        """Check whether the Rust parser is enabled in config."""
+        return self._rust_flag_enabled("use_rust_parser")
+
     def rust_rules_enabled(self) -> bool:
         """Check whether Rust-native rule detection is enabled.
 
@@ -621,15 +628,7 @@ class FluffConfig:
                 ``"Auto"``, ``"AUTO"``, ``True``, ``"True"``, ``"true"`` or
                 ``1``, otherwise False.
         """
-        return self.get_section(["core", "use_rust_rules"]) in (
-            "auto",
-            "Auto",
-            "AUTO",
-            True,
-            "True",
-            "true",
-            1,
-        )
+        return self._rust_flag_enabled("use_rust_rules")
 
     def get_section(self, section: str | Iterable[str]) -> Any:
         """Return a whole section of config as a dict.
