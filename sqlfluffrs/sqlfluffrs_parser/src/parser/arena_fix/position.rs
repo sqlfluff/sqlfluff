@@ -3,7 +3,6 @@
 //! Mirrors `BaseSegment._position_segments` and `inside_next_segment_flags` in
 //! `src/sqlfluff/core/parser/segments/base.py`.
 
-use hashbrown::HashMap;
 use sqlfluffrs_types::{PositionMarker, Slice};
 
 use super::{FallbackReason, Fixer, WorkNode};
@@ -56,7 +55,6 @@ impl Fixer<'_> {
         &self,
         parent: NodeId,
         parent_loc: (usize, usize),
-        child_loc: &HashMap<NodeId, (usize, usize)>,
         buf: &mut [WorkNode],
     ) -> Result<(), FallbackReason> {
         if !buf
@@ -117,10 +115,10 @@ impl Fixer<'_> {
                             .arena
                             .pos_marker_ref(self.first_leaf(*id))
                             .ok_or(FallbackReason::MissingPositionMarker)?;
-                        let loc = *child_loc
-                            .get(id)
-                            .ok_or(FallbackReason::MissingPositionMarker)?;
-                        (leaf_pos, loc)
+                        // Mirrors `BaseSegment._position_segments`:
+                        // `end_point = fwd_seg.raw_segments[0].pos_marker.start_point_marker()`,
+                        // whose `working_loc` is the first leaf's pre-reposition working_loc.
+                        (leaf_pos, leaf_pos.working_loc())
                     }
                     WorkNode::New { pos: None, .. } => continue,
                     _ => return Err(FallbackReason::UnpositionedForwardSibling),

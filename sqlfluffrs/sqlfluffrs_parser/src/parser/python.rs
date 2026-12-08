@@ -851,6 +851,19 @@ impl PyParser {
     /// Wire format for `fixes`: `(anchor_node_idx, edit_type, specs)` using
     /// `RsFixPlan.EDIT_TYPE_*` and `RsFixPlan.LEAF_SPEC_*` constants.
     #[staticmethod]
+    #[pyo3(signature = (
+        tree,
+        dialect_name,
+        templated_file,
+        fixes,
+        loose_ends,
+        no_match_grammar,
+        whitespace_class,
+        newline_class,
+        max_parse_depth,
+        max_parse_nodes,
+        indent_config=None,
+    ))]
     #[allow(clippy::too_many_arguments, clippy::type_complexity)]
     fn apply_leaf_fixes(
         tree: &super::arena_py::PyTree,
@@ -863,6 +876,7 @@ impl PyParser {
         newline_class: (String, String, Vec<String>),
         max_parse_depth: usize,
         max_parse_nodes: usize,
+        indent_config: Option<HashMap<String, bool>>,
     ) -> PyResult<Option<PyFixPlan>> {
         use super::arena::NodeId;
         use super::arena_fix::{
@@ -933,6 +947,8 @@ impl PyParser {
                 fix_map.entry(anchor).or_default().push(op);
             }
 
+            let indent_config =
+                crate::parser::intern_indent_config(indent_config.unwrap_or_default());
             let marked = mark_ancestors(arena, fix_map.keys().copied());
             let mut validate = |segment_name: &str,
                                 mut tokens: Vec<Token>,
@@ -944,7 +960,7 @@ impl PyParser {
                 let mut parser = Parser::new_with_max_parse_depth(
                     &tokens,
                     dialect,
-                    HashMap::new(),
+                    indent_config.clone(),
                     max_parse_depth,
                 )
                 .with_node_limit(max_parse_nodes);

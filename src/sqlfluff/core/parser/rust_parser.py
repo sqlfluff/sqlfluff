@@ -188,6 +188,12 @@ def apply_fixes_rust(
         list(NewlineSegment._class_types),
     )
     dialect_name = config.get("dialect_obj").name
+    raw_indent_config = config.get_section("indentation") or {}
+    indent_config = (
+        {k: bool(v) for k, v in raw_indent_config.items()}
+        if raw_indent_config
+        else None
+    )
     try:
         plan = RsParser.apply_leaf_fixes(
             rs_tree,
@@ -200,6 +206,7 @@ def apply_fixes_rust(
             nl_cls,
             config.get("max_parse_depth"),
             config.get("max_parse_nodes"),
+            indent_config,
         )
     except RsParseError as err:
         if "Maximum parse node count exceeded" in str(err):

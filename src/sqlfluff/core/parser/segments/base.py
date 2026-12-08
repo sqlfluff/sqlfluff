@@ -1124,6 +1124,9 @@ class BaseSegment(metaclass=SegmentMetaclass):
         # By using the __dict__ object we also transfer the _cache_ too
         # which is stored there by @cached_property.
         new_segment.__dict__.update(self.__dict__)
+        # Copied segments may be structurally modified, so drop any attached
+        # Rust arena handle rather than sharing the source tree's arena.
+        new_segment.__dict__.pop("_rs_tree", None)
 
         # Reset the parent if provided.
         if parent:

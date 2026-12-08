@@ -1652,9 +1652,9 @@ impl Arena {
             ArenaKind::Raw {
                 segment_class: Cow::Owned(segment_class),
                 segment_type: Cow::Owned(class_type.clone()),
+                instance_types: Arc::new(vec![class_type.clone()]),
                 class_type: Cow::Owned(class_type),
                 raw,
-                instance_types: Arc::new(Vec::new()),
                 class_types,
                 kwargs: RawSegmentKwargs::default(),
             },
@@ -1662,6 +1662,14 @@ impl Arena {
             parent,
             parent_idx,
         )
+    }
+
+    fn copy_minted_uuid(&self, src: &Arena, old_id: NodeId, new_id: NodeId) {
+        let u = src.node(old_id).uuid.get();
+        if u != 0 {
+            self.nodes[new_id.idx()].uuid.set(u);
+            self.by_uuid.borrow_mut().insert(u, new_id);
+        }
     }
 
     /// Iteratively copy an unchanged subtree from `src[root_id]` into `self`
@@ -1682,6 +1690,7 @@ impl Arena {
             parent,
             parent_idx,
         );
+        self.copy_minted_uuid(src, root_id, new_root);
         // Stack of (old_container, new_container, next_child_idx).
         let mut stack: Vec<(NodeId, NodeId, usize)> = Vec::new();
         let root_kids = src.children(root_id);
@@ -1709,6 +1718,7 @@ impl Arena {
                 Some(parent_new),
                 idx,
             );
+            self.copy_minted_uuid(src, old_child, new_child);
             self.nodes[parent_new.idx()].children.push(new_child);
             let grandkids = src.children(old_child);
             if !grandkids.is_empty() {

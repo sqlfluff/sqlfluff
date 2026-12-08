@@ -352,7 +352,7 @@ class RsParser:
     def apply_leaf_fixes(
         tree: RsTree,
         dialect_name: str,
-        templated_file: Any,
+        templated_file: "TemplatedFile",
         fixes: List[Tuple[int, int, List[Tuple[int, int, str]]]],
         loose_ends: List[str],
         no_match_grammar: List[str],
@@ -360,6 +360,7 @@ class RsParser:
         newline_class: Tuple[str, str, List[str]],
         max_parse_depth: int,
         max_parse_nodes: int,
+        indent_config: Optional[Dict[str, bool]] = None,
     ) -> Optional[RsFixPlan]: ...
 
 def cp01_violations(

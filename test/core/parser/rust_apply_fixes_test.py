@@ -5,8 +5,11 @@ import pytest
 from sqlfluff.core import FluffConfig, Linter
 from sqlfluff.core.linter import linter as linter_mod
 from sqlfluff.core.parser import rust_parser
+from sqlfluff.core.parser.rust_parser import _HAS_RUST_PARSER
 
-sqlfluffrs = pytest.importorskip("sqlfluffrs")
+pytestmark = pytest.mark.skipif(
+    not _HAS_RUST_PARSER, reason="Rust parser not available"
+)
 
 
 def _run_fix(monkeypatch, sql: str, rules: str, use_rust_apply: bool, **extra_core):
@@ -89,6 +92,13 @@ def _run_fix(monkeypatch, sql: str, rules: str, use_rust_apply: bool, **extra_co
             {},
             False,
         ),
+        # Jinja for-loop with line-length wrapping (matches CV03_test_conditional_fail_templated_no_fix).
+        (
+            "SELECT {% for col in ['a', 'b', 'c'] %}{{col}}, {% endfor %} FROM tbl\n",
+            "CV03,LT01,LT02,LT05,LT14",
+            {},
+            True,
+        ),
     ],
 )
 def test__rust_apply_fixes__matches_python_parity(
@@ -151,6 +161,7 @@ def test__rust_apply_fixes__unparsable_fallback_parity(
 def test__rust_apply_fixes__noop_does_not_fall_back_to_python(monkeypatch):
     """When apply_fixes_rust succeeds with a no-op, Linter must not re-run Python."""
     py_apply_calls = 0
+    rust_apply_calls = 0
     orig_py_apply = linter_mod.apply_fixes
 
     def spy_py_apply(*args, **kwargs):
@@ -159,6 +170,8 @@ def test__rust_apply_fixes__noop_does_not_fall_back_to_python(monkeypatch):
         return orig_py_apply(*args, **kwargs)
 
     def noop_rust_apply(tree, anchor_info, templated_file, config):
+        nonlocal rust_apply_calls
+        rust_apply_calls += 1
         return tree.raw, lambda: tree
 
     monkeypatch.setattr(linter_mod, "apply_fixes", spy_py_apply)
@@ -172,14 +185,16 @@ def test__rust_apply_fixes__noop_does_not_fall_back_to_python(monkeypatch):
             "use_rust_rules": True,
         }
     )
-    linted = Linter(config=cfg).lint_string("select a from tbl\n", fix=True)
-    assert linted.fix_string()[0] == "select a from tbl\n"
+    linted = Linter(config=cfg).lint_string("SELECT a from tbl\n", fix=True)
+    assert linted.fix_string()[0] == "SELECT a from tbl\n"
+    assert rust_apply_calls > 0
     assert py_apply_calls == 0
 
 
 def test__rust_fix_plan__exposes_wire_constants():
     """RsFixPlan exposes the shared wire constants used by rust_parser.py."""
-    RsFixPlan = sqlfluffrs.RsFixPlan
+    from sqlfluffrs import RsFixPlan
+
     assert RsFixPlan.EDIT_TYPE_DELETE == 0
     assert RsFixPlan.EDIT_TYPE_REPLACE == 1
     assert RsFixPlan.EDIT_TYPE_CREATE_BEFORE == 2

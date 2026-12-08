@@ -194,9 +194,31 @@ impl Fixer<'_> {
         }
     }
 
+    fn is_meta_node(&self, node: &WorkNode) -> bool {
+        matches!(
+            node,
+            WorkNode::Old(id)
+                | WorkNode::New {
+                    kind: NewLeafKind::Edit(id) | NewLeafKind::Copy(id),
+                    ..
+                } if self.arena.is_meta(*id)
+        )
+    }
+
     /// Mirrors `BaseSegment._is_code_or_meta`.
     fn is_code_or_meta(&self, node: &WorkNode) -> bool {
-        self.is_code(node) || matches!(node, WorkNode::Old(id) if self.arena.is_meta(*id))
+        self.is_code(node) || self.is_meta_node(node)
+    }
+
+    fn advance_work_loc(&self, loc: &mut (usize, usize), root: &WorkNode) {
+        let mut stack = vec![root];
+        while let Some(node) = stack.pop() {
+            match node {
+                WorkNode::Old(id) => advance_working_loc(loc, &self.arena.raw(*id)),
+                WorkNode::New { text, .. } => advance_working_loc(loc, text),
+                WorkNode::Container { children, .. } => stack.extend(children.iter().rev()),
+            }
+        }
     }
 
     fn collect_leaves<'w>(&self, root: &'w WorkNode, out: &mut Vec<LeafRef<'w>>) {
@@ -268,7 +290,10 @@ impl Fixer<'_> {
         let mut leaves = Vec::new();
         self.collect_leaves(node, &mut leaves);
 
-        let is_meta = |l: &LeafRef<'_>| matches!(l, LeafRef::Old(id) if self.arena.is_meta(*id));
+        let is_meta = |l: &LeafRef<'_>| match l {
+            LeafRef::Old(id) => self.arena.is_meta(*id),
+            LeafRef::New(w) => self.is_meta_node(w),
+        };
         let is_code = |l: &LeafRef<'_>| match l {
             LeafRef::Old(id) => self.arena.is_code(*id),
             LeafRef::New(w) => self.is_code(w),
@@ -299,7 +324,13 @@ impl Fixer<'_> {
         match (self.validate)(&name, tokens, false) {
             Ok(Some(valid)) => Ok(valid),
             Ok(None) => Err(FallbackReason::ValidationDeclined),
-            Err(err) => Err(FallbackReason::ParseLimitExceeded(err)),
+            Err(err) => {
+                if err.message.contains("Maximum parse node count exceeded") {
+                    Err(FallbackReason::ParseLimitExceeded(err))
+                } else {
+                    Err(FallbackReason::ValidationDeclined)
+                }
+            }
         }
     }
 
@@ -342,13 +373,21 @@ impl Fixer<'_> {
             }
             LeafSpec::CopyNode(src) => {
                 let raw = self.arena.leaf_raw(*src).to_string();
-                if is_replace
-                    && !*consumed_pos
-                    && *src == anchor
-                    && raw == self.arena.leaf_raw(anchor)
-                {
+                if is_replace && !*consumed_pos && raw == self.arena.leaf_raw(anchor) {
                     *consumed_pos = true;
-                    buf.push(WorkNode::Old(anchor));
+                    if *src == anchor {
+                        buf.push(WorkNode::Old(anchor));
+                    } else {
+                        let pos = self
+                            .arena
+                            .pos_marker_ref(anchor)
+                            .map(|p| (p.source_slice, p.templated_slice));
+                        buf.push(WorkNode::New {
+                            kind: NewLeafKind::Copy(*src),
+                            text: raw,
+                            pos,
+                        });
+                    }
                 } else {
                     buf.push(WorkNode::New {
                         kind: NewLeafKind::Copy(*src),
@@ -402,13 +441,7 @@ impl Fixer<'_> {
         }
 
         if applied {
-            let mut child_loc = HashMap::new();
-            let mut loc = at;
-            for &child in arena.children(id) {
-                child_loc.insert(child, loc);
-                advance_working_loc(&mut loc, &arena.raw(child));
-            }
-            self.position_new(id, at, &child_loc, &mut buf)?;
+            self.position_new(id, at, &mut buf)?;
         }
 
         // Recurse only into children marked as containing fixes.
@@ -418,21 +451,26 @@ impl Fixer<'_> {
             match w {
                 WorkNode::Old(child) => {
                     let child_at = loc;
-                    advance_working_loc(&mut loc, &arena.raw(child));
                     if self.marked.contains(&child) {
                         let (new_child, before, after, validated) = self.apply(child, child_at)?;
+                        for b in &before {
+                            self.advance_work_loc(&mut loc, b);
+                        }
+                        self.advance_work_loc(&mut loc, &new_child);
+                        for a in &after {
+                            self.advance_work_loc(&mut loc, a);
+                        }
                         buf.extend(before);
                         buf.push(new_child);
                         buf.extend(after);
                         requires_validate |= !validated;
                     } else {
+                        advance_working_loc(&mut loc, &arena.raw(child));
                         buf.push(WorkNode::Old(child));
                     }
                 }
                 other => {
-                    if let WorkNode::New { text, .. } = &other {
-                        advance_working_loc(&mut loc, text);
-                    }
+                    self.advance_work_loc(&mut loc, &other);
                     buf.push(other);
                 }
             }
