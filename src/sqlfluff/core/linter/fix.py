@@ -233,9 +233,6 @@ def apply_fixes(
                 # segment on the end
                 seg_buffer.append(seg)
 
-    # Invalidate any caches
-    segment.invalidate_caches()
-
     # If any fixes applied, do an intermediate reposition. When applying
     # fixes to children and then trying to reposition them, that recursion
     # may rely on the parent having already populated positions for any
@@ -250,6 +247,7 @@ def apply_fixes(
     # Then recurse (i.e. deal with the children) (Requeueing)
     seg_queue = seg_buffer
     seg_buffer = []
+    child_changed = False
     for seg in seg_queue:
         s, pre, post, validated = apply_fixes(
             seg,
@@ -260,16 +258,27 @@ def apply_fixes(
             max_parse_nodes=max_parse_nodes,
             use_rust_parser=use_rust_parser,
         )
+        if s is not seg or pre or post:
+            child_changed = True
         # 'before' and 'after' will usually be empty. Only used when
         # lower-level fixes left 'seg' with non-code (usually
         # whitespace) segments as the first or last children. This is
         # generally not allowed (see the can_start_end_non_code field),
         # and these segments need to be "bubbled up" the tree.
-        seg_buffer += pre + [s] + post
+        if pre:
+            seg_buffer.extend(pre)
+        seg_buffer.append(s)
+        if post:
+            seg_buffer.extend(post)
         # If we fail to validate a child segment, make sure to validate this
         # segment.
         if not validated:
             requires_validate = True
+
+    # If neither this segment nor any descendant changed, return the original
+    # segment directly instead of repositioning and reconstructing it.
+    if not fixes_applied and not child_changed and not requires_validate:
+        return segment, [], [], True
 
     # Most correct whitespace positioning will have already been handled
     # _however_, the exception is `replace` edits which match start or

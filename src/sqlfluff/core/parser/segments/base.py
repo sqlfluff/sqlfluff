@@ -619,7 +619,7 @@ class BaseSegment(metaclass=SegmentMetaclass):
 
         # Use the index so that we can look forward
         # and backward.
-        segment_buffer: tuple[BaseSegment, ...] = ()
+        segment_buffer: list[BaseSegment] = []
         inside_next: Optional[list[bool]] = None
         for idx, segment in enumerate(segments):
             # Get hold of the current position.
@@ -704,6 +704,14 @@ class BaseSegment(metaclass=SegmentMetaclass):
                 segment.raw, line_no, line_pos
             )
 
+            # If the position is already correct and the segment has no live
+            # parent (e.g. a freshly constructed segment returned by recursive
+            # apply_fixes), reuse it directly instead of deep-copying its
+            # entire subtree at every ancestor level.
+            if old_position == new_position and segment.get_parent() is None:
+                segment_buffer.append(segment)
+                continue
+
             # NOTE: If the position is already correct, we still
             # need to copy, but we don't need to reposition any further.
             if segment.segments and old_position != new_position:
@@ -717,13 +725,11 @@ class BaseSegment(metaclass=SegmentMetaclass):
                 new_seg.pos_marker = new_position
             else:
                 new_seg = segment.copy()
-                new_seg.pos_marker = new_position
 
             new_seg.pos_marker = new_position
-            segment_buffer += (new_seg,)
-            continue
+            segment_buffer.append(new_seg)
 
-        return segment_buffer
+        return tuple(segment_buffer)
 
     # ################ CLASS METHODS
 
