@@ -1036,6 +1036,7 @@ name = "sqlfluffrs_benchmarks"
 version = "4.6.0"
 dependencies = [
  "criterion",
+ "env_logger",
  "hashbrown 0.16.1",
  "sqlfluffrs_dialects",
  "sqlfluffrs_lexer",
@@ -1136,7 +1137,6 @@ dependencies = [
 name = "sqlfluffrs_types"
 version = "4.6.0"
 dependencies = [
- "env_logger",
  "fancy-regex",
  "hashbrown 0.16.1",
  "log",

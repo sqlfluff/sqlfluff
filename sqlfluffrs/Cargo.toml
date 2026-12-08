@@ -58,6 +58,7 @@ verbose-debug = ["sqlfluffrs_parser/verbose-debug"]
 python = [
     "unicode",
     "pyo3",
+    "dep:env_logger",
     "sqlfluffrs_lexer/python",
     "sqlfluffrs_parser/python",
     "sqlfluffrs_rules/python",
@@ -65,6 +66,7 @@ python = [
 ]
 
 [dependencies]
+env_logger = { workspace = true, optional = true }
 pyo3 = { workspace = true, optional = true }
 sqlfluffrs_types = { path = "sqlfluffrs_types" }
 sqlfluffrs_lexer = { path = "sqlfluffrs_lexer" }
