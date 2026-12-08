@@ -14,8 +14,7 @@ macro_rules! vdebug {
 }
 
 pub(crate) mod arena;
-#[cfg(any(feature = "python", test))]
-pub(crate) mod arena_fix;
+pub mod arena_fix;
 mod cache;
 mod core;
 mod frame;

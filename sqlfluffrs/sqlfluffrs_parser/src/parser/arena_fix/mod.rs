@@ -19,9 +19,7 @@ use std::sync::Arc;
 use hashbrown::{HashMap, HashSet};
 use sqlfluffrs_types::{Slice, TemplatedFile, Token};
 
-pub(crate) use plan::Plan;
-#[cfg(feature = "python")]
-pub(crate) use plan::{PlanOp, WireEditType, WireLeafSpec};
+pub use plan::{Plan, PlanOp, WireEditType, WireLeafSpec};
 use position::advance_working_loc;
 
 use super::arena::{Arena, NodeId};
@@ -29,11 +27,11 @@ use super::types::ParseError;
 
 /// `(class_name, class_type, class_types)` metadata for a freshly inserted
 /// leaf class (e.g. `WhitespaceSegment`, `NewlineSegment`).
-pub(crate) type LeafClass = (String, String, Vec<String>);
+pub type LeafClass = (String, String, Vec<String>);
 
 /// Why [`Fixer::run`] declined to apply fixes on the Rust arena.
 #[derive(Debug)]
-pub(crate) enum FallbackReason {
+pub enum FallbackReason {
     /// A node lacked a `PositionMarker` needed for slice/working-loc inference.
     MissingPositionMarker,
     /// A node lacked a `segment_class` name.
@@ -59,7 +57,7 @@ pub(crate) enum FallbackReason {
 
 /// A single leaf to insert or substitute as part of an [`EditOp`].
 #[derive(Clone, Debug)]
-pub(crate) enum LeafSpec {
+pub enum LeafSpec {
     /// Insert a new `WhitespaceSegment(raw)`.
     Whitespace(String),
     /// Insert a new `NewlineSegment("\n")`.
@@ -73,7 +71,7 @@ pub(crate) enum LeafSpec {
 /// General edit operation anchored on a single leaf node, mirroring
 /// `LintFix.edit_type` (`delete`, `replace`, `create_before`, `create_after`).
 #[derive(Clone, Debug)]
-pub(crate) enum EditOp {
+pub enum EditOp {
     Delete,
     Replace(Vec<LeafSpec>),
     CreateBefore(Vec<LeafSpec>),
@@ -147,10 +145,10 @@ enum LeafRef<'w> {
 /// - `Ok(Some(false))` = invalid
 /// - `Ok(None)` = decline and fall back to Python
 /// - `Err(ParseError)` = hard parse limit exceeded
-pub(crate) type ValidateFn<'a> =
+pub type ValidateFn<'a> =
     &'a mut dyn FnMut(&str, Vec<Token>, bool) -> Result<Option<bool>, ParseError>;
 
-pub(crate) struct Fixer<'a> {
+pub struct Fixer<'a> {
     pub arena: &'a Arena,
     pub fixes: HashMap<NodeId, Vec<EditOp>>,
     /// Containers with at least one fix in their subtree.
@@ -168,11 +166,8 @@ pub(crate) struct Fixer<'a> {
 }
 
 /// Build the set of container `NodeId`s that have at least one fix beneath
-/// them, so [`Fixer::apply`] skips untouched subtrees in O(1).
-pub(crate) fn mark_ancestors(
-    arena: &Arena,
-    anchors: impl IntoIterator<Item = NodeId>,
-) -> HashSet<NodeId> {
+/// them, so [`Fixer::run`] skips untouched subtrees in O(1).
+pub fn mark_ancestors(arena: &Arena, anchors: impl IntoIterator<Item = NodeId>) -> HashSet<NodeId> {
     let mut marked = HashSet::new();
     for id in anchors {
         let mut cur = arena.parent(id);
@@ -488,7 +483,7 @@ impl Fixer<'_> {
     /// Run all fixes and emit `(new_arena, plan)`. Returns a [`FallbackReason`]
     /// if any fix fails validation, falls outside the supported subset, or hits
     /// a parse limit.
-    pub(crate) fn run(mut self) -> Result<(Arena, Plan), FallbackReason> {
+    pub fn run(mut self) -> Result<(Arena, Plan), FallbackReason> {
         let root = self.arena.root();
         let start_loc = self
             .arena

@@ -8,17 +8,15 @@ use super::{FallbackReason, Fixer, NewLeafKind, WorkNode};
 use crate::parser::arena::{Arena, NodeId};
 
 /// Wire codes for inbound fix edit types (shared with Python via `RsFixPlan`).
-#[cfg(feature = "python")]
 #[repr(u8)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum WireEditType {
+pub enum WireEditType {
     Delete = 0,
     Replace = 1,
     CreateBefore = 2,
     CreateAfter = 3,
 }
 
-#[cfg(feature = "python")]
 impl TryFrom<u8> for WireEditType {
     type Error = ();
 
@@ -34,17 +32,15 @@ impl TryFrom<u8> for WireEditType {
 }
 
 /// Wire codes for inbound leaf specs (shared with Python via `RsFixPlan`).
-#[cfg(feature = "python")]
 #[repr(u8)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum WireLeafSpec {
+pub enum WireLeafSpec {
     Whitespace = 0,
     Newline = 1,
     EditAnchor = 2,
     CopyNode = 3,
 }
 
-#[cfg(feature = "python")]
 impl TryFrom<u8> for WireLeafSpec {
     type Error = ();
 
@@ -63,7 +59,7 @@ impl TryFrom<u8> for WireLeafSpec {
 /// `[op, node_idx, child_count, working_line_no, working_line_pos]`.
 #[repr(i64)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum PlanOp {
+pub enum PlanOp {
     /// Reuse unchanged old subtree `node_idx` (no descendant ops follow).
     ReuseSubtree = 0,
     /// Copy old leaf `node_idx` to the new working position.
@@ -82,7 +78,7 @@ pub(crate) enum PlanOp {
 
 /// Pre-order materialization plan for Python's `BaseSegment` tree.
 #[derive(Default, Debug)]
-pub(crate) struct Plan {
+pub struct Plan {
     /// Flattened 5-tuples: `[PlanOp, node_idx, child_count, line_no, line_pos]`.
     pub ops: Vec<i64>,
     pub texts: Vec<String>,

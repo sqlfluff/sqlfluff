@@ -53,7 +53,7 @@ impl NodeId {
     }
 
     #[inline]
-    pub(crate) fn try_from_index(idx: usize) -> Option<Self> {
+    pub fn try_from_index(idx: usize) -> Option<Self> {
         u32::try_from(idx).ok().map(Self)
     }
 }

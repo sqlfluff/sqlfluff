@@ -982,7 +982,7 @@ impl PyParser {
     }
 }
 
-/// Typed result and shared wire constants for [`PyParser::apply_leaf_fixes`].
+/// Typed result and shared wire constants for `PyParser::apply_leaf_fixes`.
 #[pyclass(name = "RsFixPlan", module = "sqlfluffrs")]
 pub struct PyFixPlan {
     #[pyo3(get)]
