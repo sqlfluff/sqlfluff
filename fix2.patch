@@ -1,0 +1,274 @@
+diff --git a/src/sqlfluff/dialects/dialect_mariadb.py b/src/sqlfluff/dialects/dialect_mariadb.py
+index ca1e129..a3d0266 100644
+--- a/src/sqlfluff/dialects/dialect_mariadb.py
++++ b/src/sqlfluff/dialects/dialect_mariadb.py
+@@ -472,6 +472,31 @@ class DeleteStatementSegment(BaseSegment):
+     )
+ 
+ 
++class LockTablesStatementSegment(mysql.LockTablesStatementSegment):
++    """A `LOCK TABLES` statement.
++
++    MariaDB adds `WRITE CONCURRENT` and a trailing `WAIT n` / `NOWAIT`.
++    https://mariadb.com/kb/en/lock-tables/
++    """
++
++    match_grammar = Sequence(
++        "LOCK",
++        OneOf("TABLE", "TABLES"),
++        Delimited(
++            Sequence(
++                Ref("TableReferenceSegment"),
++                Ref("AliasExpressionSegment", optional=True),
++                OneOf(
++                    Sequence("READ", Ref.keyword("LOCAL", optional=True)),
++                    Sequence("WRITE", "CONCURRENT"),
++                    Sequence(Ref.keyword("LOW_PRIORITY", optional=True), "WRITE"),
++                ),
++            ),
++        ),
++        Ref("WaitOptionSegment", optional=True),
++    )
++
++
+ class FlushStatementSegment(mysql.FlushStatementSegment):
+     """A `Flush` statement.
+ 
+diff --git a/src/sqlfluff/dialects/dialect_mysql.py b/src/sqlfluff/dialects/dialect_mysql.py
+index b6e6e9c..4d52489 100644
+--- a/src/sqlfluff/dialects/dialect_mysql.py
++++ b/src/sqlfluff/dialects/dialect_mysql.py
+@@ -2214,6 +2214,8 @@ class StatementSegment(ansi.StatementSegment):
+             Ref("UpsertClauseListSegment"),
+             Ref("InsertRowAliasSegment"),
+             Ref("FlushStatementSegment"),
++            Ref("LockTablesStatementSegment"),
++            Ref("UnlockTablesStatementSegment"),
+             Ref("InstallPluginStatementSegment"),
+             Ref("UninstallPluginStatementSegment"),
+             Ref("InstallComponentStatementSegment"),
+@@ -4303,6 +4305,39 @@ class UninstallComponentStatementSegment(BaseSegment):
+     )
+ 
+ 
++class LockTablesStatementSegment(BaseSegment):
++    """A `LOCK TABLES` statement.
++
++    https://dev.mysql.com/doc/refman/8.4/en/lock-tables.html
++    """
++
++    type = "lock_tables_statement"
++    match_grammar: Matchable = Sequence(
++        "LOCK",
++        OneOf("TABLE", "TABLES"),
++        Delimited(
++            Sequence(
++                Ref("TableReferenceSegment"),
++                Ref("AliasExpressionSegment", optional=True),
++                OneOf(
++                    Sequence("READ", Ref.keyword("LOCAL", optional=True)),
++                    Sequence(Ref.keyword("LOW_PRIORITY", optional=True), "WRITE"),
++                ),
++            ),
++        ),
++    )
++
++
++class UnlockTablesStatementSegment(BaseSegment):
++    """An `UNLOCK TABLES` statement.
++
++    https://dev.mysql.com/doc/refman/8.4/en/lock-tables.html
++    """
++
++    type = "unlock_tables_statement"
++    match_grammar: Matchable = Sequence("UNLOCK", OneOf("TABLE", "TABLES"))
++
++
+ class FlushStatementSegment(BaseSegment):
+     """A `Flush` statement.
+ 
+diff --git a/test/fixtures/dialects/mariadb/lock_tables.sql b/test/fixtures/dialects/mariadb/lock_tables.sql
+new file mode 100644
+index 0000000..059dc96
+--- /dev/null
++++ b/test/fixtures/dialects/mariadb/lock_tables.sql
+@@ -0,0 +1,11 @@
++LOCK TABLES t1 READ;
++
++LOCK TABLES t1 READ LOCAL, t2 LOW_PRIORITY WRITE;
++
++LOCK TABLES t1 WRITE CONCURRENT, t2 AS b READ;
++
++LOCK TABLES t1 WRITE WAIT 5;
++
++LOCK TABLE t1 READ NOWAIT;
++
++UNLOCK TABLES;
+diff --git a/test/fixtures/dialects/mariadb/lock_tables.yml b/test/fixtures/dialects/mariadb/lock_tables.yml
+new file mode 100644
+index 0000000..5709bce
+--- /dev/null
++++ b/test/fixtures/dialects/mariadb/lock_tables.yml
+@@ -0,0 +1,72 @@
++# YML test files are auto-generated from SQL files and should not be edited by
++# hand. To help enforce this, the "hash" field in the file must match a hash
++# computed by SQLFluff when running the tests. Please run
++# `python test/generate_parse_fixture_yml.py`  to generate them after adding or
++# altering SQL files.
++_hash: fd6443a78f8bfbfa9742938c60109b7a5530623c77d2c54424ad39843ebaa2d1
++file:
++- statement:
++    lock_tables_statement:
++    - keyword: LOCK
++    - keyword: TABLES
++    - table_reference:
++        naked_identifier: t1
++    - keyword: READ
++- statement_terminator: ;
++- statement:
++    lock_tables_statement:
++    - keyword: LOCK
++    - keyword: TABLES
++    - table_reference:
++        naked_identifier: t1
++    - keyword: READ
++    - keyword: LOCAL
++    - comma: ','
++    - table_reference:
++        naked_identifier: t2
++    - keyword: LOW_PRIORITY
++    - keyword: WRITE
++- statement_terminator: ;
++- statement:
++    lock_tables_statement:
++    - keyword: LOCK
++    - keyword: TABLES
++    - table_reference:
++        naked_identifier: t1
++    - keyword: WRITE
++    - keyword: CONCURRENT
++    - comma: ','
++    - table_reference:
++        naked_identifier: t2
++    - alias_expression:
++        alias_operator:
++          keyword: AS
++        naked_identifier: b
++    - keyword: READ
++- statement_terminator: ;
++- statement:
++    lock_tables_statement:
++    - keyword: LOCK
++    - keyword: TABLES
++    - table_reference:
++        naked_identifier: t1
++    - keyword: WRITE
++    - wait_option:
++        keyword: WAIT
++        numeric_literal: '5'
++- statement_terminator: ;
++- statement:
++    lock_tables_statement:
++    - keyword: LOCK
++    - keyword: TABLE
++    - table_reference:
++        naked_identifier: t1
++    - keyword: READ
++    - wait_option:
++        keyword: NOWAIT
++- statement_terminator: ;
++- statement:
++    unlock_tables_statement:
++    - keyword: UNLOCK
++    - keyword: TABLES
++- statement_terminator: ;
+diff --git a/test/fixtures/dialects/mysql/lock_tables.sql b/test/fixtures/dialects/mysql/lock_tables.sql
+new file mode 100644
+index 0000000..77ebf87
+--- /dev/null
++++ b/test/fixtures/dialects/mysql/lock_tables.sql
+@@ -0,0 +1,11 @@
++LOCK TABLES t1 READ;
++
++LOCK TABLE t1 WRITE;
++
++LOCK TABLES t1 READ LOCAL, t2 LOW_PRIORITY WRITE;
++
++LOCK TABLES db1.t1 AS a READ, t2 b WRITE;
++
++UNLOCK TABLES;
++
++UNLOCK TABLE;
+diff --git a/test/fixtures/dialects/mysql/lock_tables.yml b/test/fixtures/dialects/mysql/lock_tables.yml
+new file mode 100644
+index 0000000..8547dd8
+--- /dev/null
++++ b/test/fixtures/dialects/mysql/lock_tables.yml
+@@ -0,0 +1,67 @@
++# YML test files are auto-generated from SQL files and should not be edited by
++# hand. To help enforce this, the "hash" field in the file must match a hash
++# computed by SQLFluff when running the tests. Please run
++# `python test/generate_parse_fixture_yml.py`  to generate them after adding or
++# altering SQL files.
++_hash: 9d8733b13ecec67df665edd36532fd0667b2630f27fce72939064ba27265919b
++file:
++- statement:
++    lock_tables_statement:
++    - keyword: LOCK
++    - keyword: TABLES
++    - table_reference:
++        naked_identifier: t1
++    - keyword: READ
++- statement_terminator: ;
++- statement:
++    lock_tables_statement:
++    - keyword: LOCK
++    - keyword: TABLE
++    - table_reference:
++        naked_identifier: t1
++    - keyword: WRITE
++- statement_terminator: ;
++- statement:
++    lock_tables_statement:
++    - keyword: LOCK
++    - keyword: TABLES
++    - table_reference:
++        naked_identifier: t1
++    - keyword: READ
++    - keyword: LOCAL
++    - comma: ','
++    - table_reference:
++        naked_identifier: t2
++    - keyword: LOW_PRIORITY
++    - keyword: WRITE
++- statement_terminator: ;
++- statement:
++    lock_tables_statement:
++    - keyword: LOCK
++    - keyword: TABLES
++    - table_reference:
++      - naked_identifier: db1
++      - dot: .
++      - naked_identifier: t1
++    - alias_expression:
++        alias_operator:
++          keyword: AS
++        naked_identifier: a
++    - keyword: READ
++    - comma: ','
++    - table_reference:
++        naked_identifier: t2
++    - alias_expression:
++        naked_identifier: b
++    - keyword: WRITE
++- statement_terminator: ;
++- statement:
++    unlock_tables_statement:
++    - keyword: UNLOCK
++    - keyword: TABLES
++- statement_terminator: ;
++- statement:
++    unlock_tables_statement:
++    - keyword: UNLOCK
++    - keyword: TABLE
++- statement_terminator: ;
