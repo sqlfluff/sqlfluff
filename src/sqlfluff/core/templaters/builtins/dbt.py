@@ -28,7 +28,7 @@ class RelationEmulator:
         # `my-source` are valid there. The emulator renders a bare
         # identifier instead, so replace anything which couldn't be part
         # of one, otherwise the rendered SQL is unparsable.
-        self.identifier = re.sub(r"\W", "_", str(identifier))
+        self.identifier = re.sub(r"\W", "_", str(identifier), flags=re.ASCII)
 
     def __call__(self, *args: Any, **kwargs: Any) -> "RelationEmulator":
         """When relation(*) is called return self as another relation."""

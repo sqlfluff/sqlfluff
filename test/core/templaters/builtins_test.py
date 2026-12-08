@@ -353,6 +353,8 @@ def test_relation_emulator_magic_methods():
         ("ref", ("my-model",), "my_model"),
         ("ref", ("my_package", "my-model"), "my_model"),
         ("function", ("my-function",), "my_function"),
+        # Not every dialect lexes non-ASCII letters in a bare identifier.
+        ("source", ("café", "my_table"), "caf__my_table"),
         # Names which are already valid identifiers are unchanged.
         ("source", ("my_source", "my_table"), "my_source_my_table"),
         ("ref", ("my_model",), "my_model"),
