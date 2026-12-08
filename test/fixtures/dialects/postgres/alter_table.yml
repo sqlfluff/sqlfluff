@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: 4ebb381df137d3e2b4f20a8833acacbafc522a3496716a5a3e746238a1819880
+_hash: 32a7a92878075bf0c88271242f2ce673533b2d31add22494274e34e1cc7013c4
 file:
 - statement:
     alter_table_statement:
@@ -2341,4 +2341,66 @@ file:
       - keyword: SET
       - keyword: STORAGE
       - keyword: DEFAULT
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: employees
+    - alter_table_action_segment:
+        keyword: ADD
+        table_constraint:
+        - keyword: CONSTRAINT
+        - object_reference:
+            naked_identifier: emp_name_not_null
+        - keyword: NOT
+        - keyword: 'NULL'
+        - column_reference:
+            naked_identifier: name
+        - keyword: NOT
+        - keyword: VALID
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: employees
+    - alter_table_action_segment:
+        keyword: ADD
+        table_constraint:
+        - keyword: NOT
+        - keyword: 'NULL'
+        - column_reference:
+            naked_identifier: email
+        - keyword: 'NO'
+        - keyword: INHERIT
+        - keyword: NOT
+        - keyword: VALID
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: employees
+    - alter_table_action_segment:
+      - keyword: ALTER
+      - keyword: CONSTRAINT
+      - parameter: emp_name_not_null
+      - keyword: 'NO'
+      - keyword: INHERIT
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: employees
+    - alter_table_action_segment:
+      - keyword: ALTER
+      - keyword: CONSTRAINT
+      - parameter: emp_name_not_null
+      - keyword: INHERIT
 - statement_terminator: ;

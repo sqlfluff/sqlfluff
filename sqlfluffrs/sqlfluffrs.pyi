@@ -155,6 +155,15 @@ class RsLexer:
     def _lex(
         self, lex_input: Union[str, "TemplatedFile"]
     ) -> Tuple[List[RsToken], List[Any]]: ...
+    @staticmethod
+    def tokens_to_segments(
+        tokens: Any,
+        py_template: "TemplatedFile",
+        segment_type_entries: dict[str, tuple[Any, int]],
+        default_raw_cls: Any,
+        pos_marker_cls: Any,
+        obj_new: Any,
+    ) -> tuple[Any, ...]: ...
 
 class RsMatchResult:
     """Result of a Rust parser match operation."""
@@ -174,9 +183,28 @@ class RsMatchResult:
     def apply_as_tree(
         self,
         tokens: List[RsToken],
-        leading: List[RsToken],
-        trailing: List[RsToken],
+        leading: Optional[List[RsToken]] = None,
+        trailing: Optional[List[RsToken]] = None,
     ) -> "RsTree": ...
+    def apply_to_python(
+        self,
+        segments: Tuple[Any, ...],
+        tokens: List[RsToken],
+        py_template: Optional[Any],
+        pos_marker_cls: Any,
+        obj_new: Any,
+        class_cache: dict[str, Any],
+        resolve_class: Any,
+        indent_cls: Any,
+        implicit_indent_cls: Any,
+        dedent_cls: Any,
+        point_pos_fn: Any,
+        sql_parse_error_cls: Any,
+        str_upper: Any,
+        str_lower: Any,
+        max_parse_nodes: int = 0,
+        current_parse_nodes: int = 0,
+    ) -> Tuple[Tuple[Any, ...], int]: ...
 
 class RsHandle:
     """A lightweight cursor into an :class:`RsTree` arena node.
@@ -288,6 +316,22 @@ def cp01_violations(
     """
     ...
 
+def cp02_violations(
+    tree: RsTree,
+    policy: str,
+    unquoted_identifiers_policy: str = ...,
+    dialect: str = ...,
+    ignore_words: List[str] = ...,
+) -> Optional[List[Tuple[int, str, str]]]:
+    """Detect CP02 (unquoted identifier capitalisation) violations natively over the arena.
+
+    Same contract as ``cp01_violations``; ``policy`` additionally accepts
+    ``pascal``/``camel``/``snake``. Returns ``None`` when an applicable target
+    identifier is templated so Python's ``_literal_spans`` / ``SourceFix``
+    logic handles it.
+    """
+    ...
+
 def cp03_violations(
     tree: RsTree,
     policy: str,
@@ -310,6 +354,19 @@ def cp04_violations(
     """Detect CP04 (boolean/null literal capitalisation) violations natively over the arena.
 
     Same contract as ``cp01_violations``.
+    """
+    ...
+
+def cp05_violations(
+    tree: RsTree,
+    policy: str,
+    ignore_words: List[str] = ...,
+    ignore_templated: bool = ...,
+) -> List[Tuple[int, str, str]]:
+    """Detect CP05 (datatype capitalisation) violations natively over the arena.
+
+    Same contract as ``cp01_violations``; ``policy`` additionally accepts
+    ``pascal``/``camel``/``snake``.
     """
     ...
 

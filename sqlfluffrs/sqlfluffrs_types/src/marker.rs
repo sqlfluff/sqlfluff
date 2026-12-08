@@ -240,27 +240,33 @@ impl PositionMarker {
         )
     }
 
+    /// Compute the spanning position marker over an iterator of child markers
+    /// without allocating an intermediate `Vec`. Returns `None` if the iterator
+    /// is empty.
     #[must_use]
-    pub fn from_child_markers(markers: &[Option<PositionMarker>]) -> Self {
+    pub fn from_child_markers_iter<'a>(
+        markers: impl IntoIterator<Item = &'a PositionMarker>,
+    ) -> Option<Self> {
         let mut source_start = usize::MAX;
         let mut source_stop = usize::MIN;
         let mut templated_start = usize::MAX;
         let mut templated_stop = usize::MIN;
 
-        let mut templated_file = None;
+        let mut templated_file: Option<&'a Arc<TemplatedFile>> = None;
 
-        for marker in markers.iter().filter_map(|m| m.as_ref()) {
+        for marker in markers {
             source_start = source_start.min(marker.source_slice.start);
             source_stop = source_stop.max(marker.source_slice.stop);
             templated_start = templated_start.min(marker.templated_slice.start);
             templated_stop = templated_stop.max(marker.templated_slice.stop);
 
-            match &templated_file {
-                None => templated_file = Some(marker.templated_file.clone()),
+            match templated_file {
+                None => templated_file = Some(&marker.templated_file),
                 // Pointer-eq fast path with value-eq fallback: see the
                 // comment in `from_points` above.
                 Some(tf)
-                    if !Arc::ptr_eq(tf, &marker.templated_file) && *tf != marker.templated_file =>
+                    if !Arc::ptr_eq(tf, &marker.templated_file)
+                        && **tf != *marker.templated_file =>
                 {
                     panic!("Markers must refer to the same templated file.");
                 }
@@ -268,16 +274,22 @@ impl PositionMarker {
             }
         }
 
+        let tf = templated_file?;
         let source_slice = Slice::from(source_start..source_stop);
         let templated_slice = Slice::from(templated_start..templated_stop);
 
-        PositionMarker::new(
+        Some(PositionMarker::new(
             source_slice,
             templated_slice,
-            &templated_file.unwrap(),
+            tf,
             None,
             None,
-        )
+        ))
+    }
+
+    #[must_use]
+    pub fn from_child_markers(markers: &[Option<PositionMarker>]) -> Self {
+        Self::from_child_markers_iter(markers.iter().filter_map(|m| m.as_ref())).unwrap()
     }
 }
 
