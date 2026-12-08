@@ -2198,6 +2198,53 @@ def test__rust_parser__from_segments_rejects_malformed():
         )
         is None
     )
+    # Child count exceeding remaining nodes must be rejected before allocation.
+    assert (
+        sqlfluffrs.RsTree.from_segments(
+            tf,
+            [0],
+            [0],
+            [1_000_000],
+            [("FileSegment", "file", ["file", "base"])],
+            [[]],
+            [],
+            [-1, -1, -1, -1, -1, -1],
+        )
+        is None
+    )
+
+
+@pytest.mark.skipif(not _HAS_RUST_PARSER, reason="Rust parser not available")
+def test__rust_parser__rebuild_rs_tree_edge_cases():
+    """rebuild_rs_tree handles missing pos_markers and declines unsupported shapes."""
+    from sqlfluff.core.parser.rust_parser import rebuild_rs_tree
+    from sqlfluff.core.parser.segments import BaseSegment, MetaSegment, RawSegment
+    from sqlfluff.core.templaters import TemplatedFile
+
+    tf = TemplatedFile.from_string("SELECT")
+
+    # Segment with pos_marker=None still rebuilds cleanly.
+    unpositioned = BaseSegment(segments=(RawSegment("SELECT", pos_marker=None),))
+    rebuilt = rebuild_rs_tree(unpositioned, tf)
+    assert rebuilt is not None
+    assert rebuilt.root.pos_marker is None
+    assert rebuilt.root.raw == "SELECT"
+
+    # Empty non-raw container is declined so leaf alignment is preserved.
+    class _EmptyContainer(BaseSegment):
+        type = "empty_container"
+
+        def __init__(self) -> None:
+            self.segments = ()
+            self.pos_marker = None
+
+    assert rebuild_rs_tree(_EmptyContainer(), tf) is None
+
+    # Unknown meta segment type is declined cleanly.
+    class _CustomMeta(MetaSegment):
+        type = "custom_unknown_meta"
+
+    assert rebuild_rs_tree(_CustomMeta(), tf) is None
 
 
 @pytest.mark.skipif(not _HAS_RUST_PARSER, reason="Rust parser not available")

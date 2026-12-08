@@ -419,6 +419,9 @@ impl Arena {
                 stack.pop();
             }
             if child_count > 0 {
+                if child_count > n - i - 1 {
+                    return None;
+                }
                 arena.nodes[id.idx()].children.reserve_exact(child_count);
                 stack.push((id, child_count));
             }

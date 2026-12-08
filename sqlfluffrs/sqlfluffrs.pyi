@@ -264,7 +264,7 @@ class RsTree:
 
     @staticmethod
     def from_segments(
-        templated_file: Any,
+        templated_file: "TemplatedFile",
         kinds: List[int],
         class_or_flag: List[int],
         count_or_instance_idx: List[int],

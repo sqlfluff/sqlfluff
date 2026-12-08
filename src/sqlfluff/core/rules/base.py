@@ -531,7 +531,7 @@ class BaseRule(metaclass=RuleMetaclass):
         results, so a rule should also return ``None`` for any configuration it
         does not implement natively (so it falls back to Python).
         """
-        return None
+        return None  # pragma: no cover
 
     def _get_or_rebuild_rust_tree(
         self,
