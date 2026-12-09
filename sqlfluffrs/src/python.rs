@@ -13,7 +13,8 @@ use sqlfluffrs_python::token::{PyCaseFold, PyToken};
 /// A Python module implemented in Rust.
 #[pymodule(name = "sqlfluffrs", module = "sqlfluffrs")]
 fn sqlfluffrs(m: &Bound<'_, PyModule>) -> PyResult<()> {
-    sqlfluffrs_types::init_logging();
+    let env = env_logger::Env::default().filter_or("RUST_LOG", "warn");
+    let _ = env_logger::Builder::from_env(env).try_init();
     m.add_class::<PyCaseFold>()?;
     m.add_class::<PyToken>()?;
     m.add_class::<PyTemplatedFile>()?;

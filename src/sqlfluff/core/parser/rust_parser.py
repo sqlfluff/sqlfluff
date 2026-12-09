@@ -41,6 +41,144 @@ if TYPE_CHECKING:  # pragma: no cover
 parser_logger = logging.getLogger("sqlfluff.parser")
 
 
+_NO_POSITION = (-1, -1, -1, -1, -1, -1)
+# Wire kind codes mirrored by `Arena::from_flat_segments` in `arena.rs`.
+_FLAT_KIND_SEGMENT = 0
+_FLAT_KIND_RAW = 1
+_FLAT_KIND_INDENT = 2
+_FLAT_KIND_DEDENT = 3
+_FLAT_KIND_PLACEHOLDER = 4
+_FLAT_KIND_TEMPLATE_LOOP = 5
+_FLAT_KIND_END_OF_FILE = 6
+_FLAT_KIND_UNPARSABLE = 7
+_META_KINDS = {
+    "indent": _FLAT_KIND_INDENT,
+    "dedent": _FLAT_KIND_DEDENT,
+    "placeholder": _FLAT_KIND_PLACEHOLDER,
+    "template_loop": _FLAT_KIND_TEMPLATE_LOOP,
+}
+
+
+def rebuild_rs_tree(tree: BaseSegment, templated_file: Any) -> Any:
+    """Build a Rust arena (``RsTree``) from a Python segment tree.
+
+    The Rust parser attaches an arena to the tree it builds, but applying a fix
+    replaces that tree with a new Python ``BaseSegment`` tree that has none.
+    This flattens ``tree`` in pre-order (with leaves in the exact order of
+    ``raw_segments``) and has Rust rebuild an arena directly from it.
+
+    Note: ``RawSegmentKwargs`` (trim/quote/casefold metadata) and
+    ``Meta::block_uuid`` are defaulted on rebuilt arenas since current
+    Rust-native rules do not read them.
+
+    Returns ``None`` if ``sqlfluffrs`` is unavailable or the tree contains a
+    node shape that cannot be represented faithfully.
+    """
+    try:
+        from sqlfluffrs import RsTree
+    except ImportError:  # pragma: no cover
+        return None
+    if not hasattr(RsTree, "from_segments"):
+        return None  # pragma: no cover
+
+    kinds: list[int] = []
+    # Per node: class table index for container/raw, is_implicit (0/1) for
+    # indent/dedent, 0 otherwise.
+    class_or_flag: list[int] = []
+    # Per node: child count for container/unparsable, instance_types table
+    # index for raw, 0 otherwise.
+    count_or_instance_idx: list[int] = []
+    classes: list[tuple[str, str, list[str]]] = []
+    class_idx: dict[type, int] = {}
+    instance_types: list[list[str]] = [[]]
+    instance_idx: dict[tuple[str, ...], int] = {(): 0}
+    texts: list[str] = []
+    positions: list[int] = []
+    stack: list[BaseSegment] = [tree]
+
+    while stack:
+        seg = stack.pop()
+        children = seg.segments
+        cls = type(seg)
+        pos_marker = seg.pos_marker
+        if pos_marker is None:
+            positions.extend(_NO_POSITION)
+        else:
+            source, templated = pos_marker.source_slice, pos_marker.templated_slice
+            positions.extend(
+                (
+                    source.start,
+                    source.stop,
+                    templated.start,
+                    templated.stop,
+                    pos_marker.working_line_no,
+                    pos_marker.working_line_pos,
+                )
+            )
+        if children:
+            if isinstance(seg, UnparsableSegment):
+                kinds.append(_FLAT_KIND_UNPARSABLE)
+                class_or_flag.append(0)
+                count_or_instance_idx.append(len(children))
+                texts.append(seg._expected)
+            else:
+                idx = class_idx.get(cls)
+                if idx is None:
+                    idx = class_idx[cls] = len(classes)
+                    classes.append((cls.__name__, cls.type, list(cls._class_types)))
+                kinds.append(_FLAT_KIND_SEGMENT)
+                class_or_flag.append(idx)
+                count_or_instance_idx.append(len(children))
+            stack.extend(reversed(children))
+            continue
+        if seg.is_meta:
+            seg_type = seg.type
+            if seg_type == "end_of_file":
+                kinds.append(_FLAT_KIND_END_OF_FILE)
+                class_or_flag.append(0)
+            elif seg_type in _META_KINDS:
+                kinds.append(_META_KINDS[seg_type])
+                class_or_flag.append(1 if getattr(seg, "is_implicit", False) else 0)
+                if seg_type == "placeholder":
+                    texts.append(seg.source_str)  # type: ignore[attr-defined]
+                    texts.append(seg.block_type)  # type: ignore[attr-defined]
+            else:
+                return None
+            count_or_instance_idx.append(0)
+        elif not seg.is_type("raw"):
+            # A container with no children isn't in `raw_segments`, so the
+            # arena's leaves would no longer align 1:1 with Python's.
+            return None
+        else:
+            idx = class_idx.get(cls)
+            if idx is None:
+                idx = class_idx[cls] = len(classes)
+                classes.append((cls.__name__, cls.type, list(cls._class_types)))
+            types = tuple(seg.instance_types)  # type: ignore[attr-defined]
+            type_idx = instance_idx.get(types)
+            if type_idx is None:
+                type_idx = instance_idx[types] = len(instance_types)
+                instance_types.append(list(types))
+            kinds.append(_FLAT_KIND_RAW)
+            class_or_flag.append(idx)
+            count_or_instance_idx.append(type_idx)
+            texts.append(seg.raw)
+
+    try:
+        return RsTree.from_segments(
+            templated_file,
+            kinds,
+            class_or_flag,
+            count_or_instance_idx,
+            classes,
+            instance_types,
+            texts,
+            positions,
+        )
+    except (TypeError, ValueError):  # pragma: no cover
+        return None
+
+
 # --- Sub-stage parse profiling -------------------------------------------------
 # RustParser.parse() is a fast Rust core wrapped in O(nodes) Python work. To find
 # out where the time actually goes (Rust parse vs. the Python re-conversion vs.

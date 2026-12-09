@@ -85,17 +85,33 @@ impl PositionMarker {
     /// tab stops. Mirrors Python `PositionMarker.working_visual_column`.
     #[must_use]
     pub fn working_visual_column(&self, tab_space_size: usize) -> usize {
-        let start = self.templated_slice.start;
-        let newlines = self.templated_file.templated_newlines();
+        Self::visual_column(
+            &self.templated_file.templated_str,
+            self.templated_file.templated_newlines(),
+            self.templated_slice.start,
+            tab_space_size,
+        )
+    }
+
+    /// Visual column (0-indexed) of the source start, expanding tabs.
+    #[must_use]
+    pub fn source_visual_column(&self, tab_space_size: usize) -> usize {
+        Self::visual_column(
+            &self.templated_file.source_str,
+            self.templated_file.source_newlines(),
+            self.source_slice.start,
+            tab_space_size,
+        )
+    }
+
+    fn visual_column(text: &str, newlines: &[usize], start: usize, tab_space_size: usize) -> usize {
         let line_start = match newlines.partition_point(|&nl| nl < start) {
             0 => 0,
             n => newlines[n - 1] + 1,
         };
         // O(offset) char walk to the line start. If this shows up in a
         // profile, cache newline byte offsets on TemplatedFile on first use.
-        self.templated_file
-            .templated_str
-            .chars()
+        text.chars()
             .skip(line_start)
             .take(start.saturating_sub(line_start))
             .fold(0, |col, c| {
@@ -216,35 +232,41 @@ impl PositionMarker {
         }
 
         PositionMarker::new(
-            start_marker.source_slice,
-            start_marker.templated_slice,
+            Slice::from(start_marker.source_slice.start..end_marker.source_slice.stop),
+            Slice::from(start_marker.templated_slice.start..end_marker.templated_slice.stop),
             &start_marker.templated_file,
             Some(start_marker.working_line_no),
             Some(start_marker.working_line_pos),
         )
     }
 
+    /// Compute the spanning position marker over an iterator of child markers
+    /// without allocating an intermediate `Vec`. Returns `None` if the iterator
+    /// is empty.
     #[must_use]
-    pub fn from_child_markers(markers: &[Option<PositionMarker>]) -> Self {
+    pub fn from_child_markers_iter<'a>(
+        markers: impl IntoIterator<Item = &'a PositionMarker>,
+    ) -> Option<Self> {
         let mut source_start = usize::MAX;
         let mut source_stop = usize::MIN;
         let mut templated_start = usize::MAX;
         let mut templated_stop = usize::MIN;
 
-        let mut templated_file = None;
+        let mut templated_file: Option<&'a Arc<TemplatedFile>> = None;
 
-        for marker in markers.iter().filter_map(|m| m.as_ref()) {
+        for marker in markers {
             source_start = source_start.min(marker.source_slice.start);
             source_stop = source_stop.max(marker.source_slice.stop);
             templated_start = templated_start.min(marker.templated_slice.start);
             templated_stop = templated_stop.max(marker.templated_slice.stop);
 
-            match &templated_file {
-                None => templated_file = Some(marker.templated_file.clone()),
+            match templated_file {
+                None => templated_file = Some(&marker.templated_file),
                 // Pointer-eq fast path with value-eq fallback: see the
                 // comment in `from_points` above.
                 Some(tf)
-                    if !Arc::ptr_eq(tf, &marker.templated_file) && *tf != marker.templated_file =>
+                    if !Arc::ptr_eq(tf, &marker.templated_file)
+                        && **tf != *marker.templated_file =>
                 {
                     panic!("Markers must refer to the same templated file.");
                 }
@@ -252,16 +274,22 @@ impl PositionMarker {
             }
         }
 
+        let tf = templated_file?;
         let source_slice = Slice::from(source_start..source_stop);
         let templated_slice = Slice::from(templated_start..templated_stop);
 
-        PositionMarker::new(
+        Some(PositionMarker::new(
             source_slice,
             templated_slice,
-            &templated_file.unwrap(),
+            tf,
             None,
             None,
-        )
+        ))
+    }
+
+    #[must_use]
+    pub fn from_child_markers(markers: &[Option<PositionMarker>]) -> Self {
+        Self::from_child_markers_iter(markers.iter().filter_map(|m| m.as_ref())).unwrap()
     }
 }
 
@@ -358,6 +386,16 @@ mod tests {
     }
 
     #[test]
+    fn source_visual_column_uses_source_text() {
+        let tf = jinja_file();
+        let b = marker(&tf, (7, 17), (11, 12));
+        for tab in [2, 4, 8] {
+            assert_eq!(b.source_visual_column(tab), 7);
+            assert_eq!(b.working_visual_column(tab), tab);
+        }
+    }
+
+    #[test]
     fn infer_next_position_counts_characters() {
         let file = Arc::new(TemplatedFile::from(String::from("SELECT 1\n")));
         let marker = PositionMarker::from_point(0, 0, &file, Some(1), Some(1));
@@ -365,5 +403,25 @@ mod tests {
         assert_eq!(marker.infer_next_position("'Ωμέγα'", 1, 8), (1, 15));
         assert_eq!(marker.infer_next_position("a\nÜnï", 3, 4), (4, 4));
         assert_eq!(marker.working_loc_after("ünï"), (1, 4));
+    }
+
+    #[test]
+    fn from_points_spans_start_to_end() {
+        let tf = jinja_file();
+        let start = PositionMarker::from_point(7, 7, &tf, Some(1), Some(8));
+        let end = PositionMarker::from_point(17, 12, &tf, Some(2), Some(3));
+        let spanned = PositionMarker::from_points(&start, &end);
+        assert_eq!(spanned.source_slice, Slice::from(7..17));
+        assert_eq!(spanned.templated_slice, Slice::from(7..12));
+        // Working position comes from the start marker, matching Python.
+        assert_eq!(spanned.working_loc(), (1, 8));
+
+        // Non-point markers span from start.start to end.stop.
+        let a = marker(&tf, (0, 6), (0, 6));
+        let b = marker(&tf, (18, 22), (13, 17));
+        let full = PositionMarker::from_points(&a, &b);
+        assert_eq!(full.source_slice, Slice::from(0..22));
+        assert_eq!(full.templated_slice, Slice::from(0..17));
+        assert_eq!(full.working_loc(), a.working_loc());
     }
 }

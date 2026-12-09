@@ -183,8 +183,8 @@ class RsMatchResult:
     def apply_as_tree(
         self,
         tokens: List[RsToken],
-        leading: List[RsToken],
-        trailing: List[RsToken],
+        leading: Optional[List[RsToken]] = None,
+        trailing: Optional[List[RsToken]] = None,
     ) -> "RsTree": ...
     def apply_to_python(
         self,
@@ -262,6 +262,17 @@ class RsTree:
 
     root: RsHandle
 
+    @staticmethod
+    def from_segments(
+        templated_file: "TemplatedFile",
+        kinds: List[int],
+        class_or_flag: List[int],
+        count_or_instance_idx: List[int],
+        classes: List[Tuple[str, str, List[str]]],
+        instance_types: List[List[str]],
+        texts: List[str],
+        positions: List[int],
+    ) -> Optional[RsTree]: ...
     def __len__(self) -> int: ...
     def node_by_uuid(self, uuid: int) -> Optional[RsHandle]: ...
 
@@ -273,6 +284,11 @@ class RsParseError(Exception):
     """
 
     pos: int
+
+class RsReflowConfig:
+    """Reusable Rust-native reflow layout configuration."""
+
+    def __init__(self, config: Any) -> None: ...
 
 MISSING_REF_PREFIX: str
 """Sentinel prefix on an ``RsParseError`` message for an unresolvable Ref.
@@ -296,6 +312,15 @@ class RsParser:
     def parse_match_result_from_tokens(
         self, tokens: List[RsToken]
     ) -> RsMatchResult: ...
+    @staticmethod
+    def validate_segment_with_reparse(
+        dialect_name: str,
+        segment_name: str,
+        segments: Tuple[Any, ...],
+        max_parse_depth: int = ...,
+        max_parse_nodes: int = ...,
+        has_opening_unparsables: bool = ...,
+    ) -> Optional[bool]: ...
 
 def cp01_violations(
     tree: RsTree,
@@ -365,15 +390,17 @@ def cp05_violations(
     """
     ...
 
+def reflow_respace(
+    tree: RsTree,
+    config: RsReflowConfig,
+) -> Optional[list[tuple[int, str, str, int, str]]]: ...
 def reflow_sequence(
     tree: RsTree,
-    layout: Dict[str, Dict[str, str]],
+    config: RsReflowConfig,
 ) -> List[Dict[str, Any]]:
     """Build the reflow sequence natively; one dict per block or point.
 
-    ``layout`` is derived from ``ReflowConfig._config_dict`` by removing
-    ``None`` values and converting all remaining values to strings. Segments
-    are indices into ``raw_segments``; ancestor configs are lists of
+    Segments are indices into ``raw_segments``; ancestor configs are lists of
     ``(stack_index, value)`` pairs.
     """
     ...

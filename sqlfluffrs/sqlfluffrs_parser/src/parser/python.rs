@@ -427,30 +427,44 @@ impl PyMatchResult {
 
     /// Build the mutable arena tree (`RsTree`) from this MatchResult and tokens.
     ///
-    /// Applies the match result against the provided tokens to construct the
-    /// immutable [`Node`] tree, then ingests it into the id-addressable arena
-    /// that backs the Rust-side segment façade (`RsTree`/`RsHandle`) used by
-    /// linting and (in later milestones) fixing — so per-node navigation never
-    /// round-trips through Python's segment tree. Optionally prepend `leading`
-    /// and append `trailing` non-code tokens to the root.
+    /// Applies the match result against the provided tokens directly into the
+    /// id-addressable arena that backs the Rust-side segment façade
+    /// (`RsTree`/`RsHandle`) used by linting and (in later milestones) fixing —
+    /// so per-node navigation never round-trips through Python's segment tree.
+    /// Optionally prepend `leading` and append `trailing` non-code tokens to
+    /// the root.
     ///
     /// PyO3 entry-point for Rust-backed `PyTree` construction (see also
     /// `apply_to_python` for direct Python `BaseSegment` materialization).
-    #[pyo3(signature = (tokens, leading=vec![], trailing=vec![]))]
-    fn apply_as_tree(
+    #[pyo3(signature = (tokens, leading=None, trailing=None))]
+    fn apply_as_tree<'py>(
         &self,
-        tokens: Vec<PyToken>,
-        leading: Vec<PyToken>,
-        trailing: Vec<PyToken>,
-    ) -> super::arena_py::PyTree {
-        let rust_leading: Vec<Token> = leading.into_iter().map(|t| t.into()).collect();
-        let rust_tokens: Vec<Token> = tokens.into_iter().map(|t| t.into()).collect();
-        let rust_trailing: Vec<Token> = trailing.into_iter().map(|t| t.into()).collect();
-        let node = self
-            .0
-            .clone()
-            .apply_as_root(&rust_tokens, &rust_leading, &rust_trailing);
-        super::arena_py::PyTree::new(super::arena::Arena::from_node(&node))
+        tokens: &Bound<'py, PyList>,
+        leading: Option<&Bound<'py, PyList>>,
+        trailing: Option<&Bound<'py, PyList>>,
+    ) -> PyResult<super::arena_py::PyTree> {
+        fn borrow_list<'py>(list: &Bound<'py, PyList>) -> PyResult<Vec<PyRef<'py, PyToken>>> {
+            let mut out = Vec::with_capacity(list.len());
+            for item in list.iter() {
+                out.push(item.cast_into::<PyToken>()?.try_borrow()?);
+            }
+            Ok(out)
+        }
+        let tok_refs = borrow_list(tokens)?;
+        let lead_refs = match leading {
+            Some(l) if !l.is_empty() => borrow_list(l)?,
+            _ => Vec::new(),
+        };
+        let trail_refs = match trailing {
+            Some(t) if !t.is_empty() => borrow_list(t)?,
+            _ => Vec::new(),
+        };
+        let tok_ptrs: Vec<&Token> = tok_refs.iter().map(|r| &r.0).collect();
+        let lead_ptrs: Vec<&Token> = lead_refs.iter().map(|r| &r.0).collect();
+        let trail_ptrs: Vec<&Token> = trail_refs.iter().map(|r| &r.0).collect();
+        Ok(super::arena_py::PyTree::new(
+            super::arena::Arena::from_match_result(&self.0, &tok_ptrs, &lead_ptrs, &trail_ptrs),
+        ))
     }
 
     /// Materialize a Python BaseSegment tuple directly from this MatchResult in
@@ -702,5 +716,131 @@ impl PyParser {
         }
 
         Ok((PyMatchResult(match_result), grammar_counts))
+    }
+
+    /// Validate that `segment_name`'s grammar in `dialect_name` matches all
+    /// `segments` (`0..len`) without introducing new unparsable segments.
+    ///
+    /// Returns `Some(true)` / `Some(false)` when decided natively, or `None`
+    /// when the caller should fall back to Python (unknown dialect/segment or
+    /// pre-existing unparsables that require segment-level set comparison).
+    #[staticmethod]
+    #[pyo3(signature = (dialect_name, segment_name, segments, max_parse_depth=0, max_parse_nodes=0, has_opening_unparsables=false))]
+    fn validate_segment_with_reparse<'py>(
+        py: Python<'py>,
+        dialect_name: &str,
+        segment_name: &str,
+        segments: &Bound<'py, PyTuple>,
+        max_parse_depth: usize,
+        max_parse_nodes: usize,
+        has_opening_unparsables: bool,
+    ) -> PyResult<Option<bool>> {
+        use pyo3::intern;
+        use std::sync::Arc;
+
+        let Ok(dialect) = Dialect::from_str(dialect_name) else {
+            return Ok(None);
+        };
+        if dialect.get_segment_grammar(segment_name).is_none() {
+            return Ok(None);
+        }
+
+        if max_parse_nodes > 0 && segments.len() > max_parse_nodes {
+            return Err(parse_error_to_pyerr(ParseError::with_context(
+                format!(
+                    "Maximum parse node count exceeded (limit {}). This may indicate unusually large SQL or a malicious input.",
+                    max_parse_nodes
+                ),
+                Some(0),
+                None,
+            )));
+        }
+
+        struct CachedRawClass {
+            token_type: String,
+            class_types: Arc<hashbrown::HashSet<String>>,
+            is_code: bool,
+            is_whitespace: bool,
+            is_comment: bool,
+        }
+
+        let k_raw = intern!(py, "_raw");
+        let k_instance_types = intern!(py, "instance_types");
+        let k_class_types = intern!(py, "_class_types");
+        let k_type = intern!(py, "type");
+        let k_is_code = intern!(py, "_is_code");
+        let k_is_whitespace = intern!(py, "_is_whitespace");
+        let k_is_comment = intern!(py, "_is_comment");
+
+        let mut class_cache: HashMap<usize, CachedRawClass> = HashMap::with_capacity(16);
+        let mut rust_tokens: Vec<Token> = Vec::with_capacity(segments.len());
+
+        for seg in segments.iter() {
+            let raw: String = seg.getattr(k_raw)?.extract()?;
+            let inst_obj = seg.getattr(k_instance_types)?;
+            let instance_types: Vec<String> = if let Ok(tup) = inst_obj.cast::<PyTuple>() {
+                if tup.is_empty() {
+                    Vec::new()
+                } else {
+                    let mut v = Vec::with_capacity(tup.len());
+                    for item in tup.iter() {
+                        v.push(item.extract::<String>()?);
+                    }
+                    v
+                }
+            } else {
+                inst_obj.extract::<Vec<String>>()?
+            };
+
+            let cls = seg.get_type();
+            let cls_ptr = cls.as_ptr() as usize;
+            let cached = match class_cache.entry(cls_ptr) {
+                hashbrown::hash_map::Entry::Occupied(e) => e.into_mut(),
+                hashbrown::hash_map::Entry::Vacant(e) => {
+                    let token_type: String = cls.getattr(k_type)?.extract()?;
+                    let is_code: bool = cls.getattr(k_is_code)?.extract()?;
+                    let is_whitespace: bool = cls.getattr(k_is_whitespace)?.extract()?;
+                    let is_comment: bool = cls.getattr(k_is_comment)?.extract()?;
+                    let ct_obj = cls.getattr(k_class_types)?;
+                    let mut ct_set = hashbrown::HashSet::new();
+                    for item in ct_obj.try_iter()? {
+                        ct_set.insert(item?.extract::<String>()?);
+                    }
+                    e.insert(CachedRawClass {
+                        token_type,
+                        class_types: Arc::new(ct_set),
+                        is_code,
+                        is_whitespace,
+                        is_comment,
+                    })
+                }
+            };
+
+            rust_tokens.push(Token::for_validation(
+                raw,
+                cached.token_type.clone(),
+                Arc::clone(&cached.class_types),
+                instance_types,
+                cached.is_code,
+                cached.is_whitespace,
+                cached.is_comment,
+            ));
+        }
+
+        dialect
+            .get_bracket_pairs()
+            .compute_matching_indices(&mut rust_tokens);
+
+        let mut parser = Parser::new_with_max_parse_depth(
+            &rust_tokens,
+            dialect,
+            HashMap::new(),
+            max_parse_depth,
+        )
+        .with_node_limit(max_parse_nodes);
+
+        parser
+            .validate_segment(segment_name, has_opening_unparsables)
+            .map_err(parse_error_to_pyerr)
     }
 }
