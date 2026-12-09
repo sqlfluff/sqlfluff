@@ -1738,3 +1738,51 @@ test_pass_bigquery_dbt_max_partition_default_disabled:
     core:
       dialect: bigquery
       templater: raw
+
+test_pass_postgres_update_from_correlated_subquery_8961:
+  pass_str: |
+    UPDATE orders o
+    SET status = 'shipped'
+    FROM customers c
+    WHERE EXISTS (
+        SELECT 1 FROM line_items l WHERE l.order_id = o.id AND l.cust_id = c.id
+    );
+  configs:
+    core:
+      dialect: postgres
+
+test_fail_postgres_update_returning_alias_not_table_8961:
+  fail_str: |
+    UPDATE orders o
+    SET status = 'shipped'
+    WHERE EXISTS (
+        SELECT 1 FROM line_items l WHERE l.order_id = out_id.x
+    )
+    RETURNING o.id AS out_id;
+  configs:
+    core:
+      dialect: postgres
+
+test_pass_postgres_delete_using_correlated_subquery_8961:
+  pass_str: |
+    DELETE FROM orders o
+    USING src s
+    WHERE EXISTS (
+        SELECT 1 FROM line_items l WHERE l.order_id = o.id AND l.src_id = s.id
+    );
+  configs:
+    core:
+      dialect: postgres
+
+test_pass_tsql_merge_using_correlated_subquery_8961:
+  pass_str: |
+    MERGE INTO target_table t
+    USING staging s
+    ON t.id = s.id
+    WHEN MATCHED THEN
+        UPDATE SET t.val = (
+            SELECT max(x) FROM aux a WHERE a.target_id = t.id AND a.src_id = s.id
+        );
+  configs:
+    core:
+      dialect: tsql

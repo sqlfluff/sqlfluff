@@ -309,3 +309,73 @@ join (
         "ctes": {"D": {"selectables": ["select x, z from b"]}},
         "query_type": "WithCompound",
     }
+
+
+@pytest.mark.parametrize(
+    "dialect,sql,stmt_type,expected_aliases",
+    [
+        (
+            "postgres",
+            "UPDATE orders o SET x = 1 FROM src s JOIN other x ON s.id = x.id "
+            "WHERE o.id = s.id RETURNING o.id AS out_id;",
+            "update_statement",
+            [("o", True), ("s", True), ("x", True)],
+        ),
+        (
+            "postgres",
+            "UPDATE orders SET x = 1 WHERE EXISTS (SELECT 1 FROM lines);",
+            "update_statement",
+            [("orders", False)],
+        ),
+        (
+            "postgres",
+            "DELETE FROM orders o USING src s JOIN other x ON s.id = x.id "
+            "WHERE o.id = x.id RETURNING o.id AS out_id;",
+            "delete_statement",
+            [("o", True), ("s", True), ("x", True)],
+        ),
+        (
+            "postgres",
+            "DELETE FROM orders USING src WHERE orders.id = src.id;",
+            "delete_statement",
+            [("orders", False), ("src", False)],
+        ),
+        (
+            "tsql",
+            "MERGE INTO target_table t USING (SELECT * FROM staging) s "
+            "ON t.id = s.id WHEN MATCHED THEN UPDATE SET t.val = s.val;",
+            "merge_statement",
+            [("t", True), ("s", True)],
+        ),
+        (
+            "ansi",
+            "MERGE INTO target_table USING staging ON target_table.id = staging.id "
+            "WHEN MATCHED THEN UPDATE SET val = staging.val;",
+            "merge_statement",
+            [("target_table", False), ("staging", False)],
+        ),
+        (
+            "mysql",
+            "UPDATE t1 AS a, t2 AS b SET a.x = b.x;",
+            "update_statement",
+            [("a", True), ("b", True)],
+        ),
+        (
+            "tsql",
+            "UPDATE @orders SET x = 1 WHERE id = 1;",
+            "update_statement",
+            [("", False)],
+        ),
+    ],
+)
+def test_dml_selectable_table_aliases(dialect, sql, stmt_type, expected_aliases):
+    """Test DML target and source alias extraction on Selectable.select_info."""
+    linter = Linter(dialect=dialect)
+    parsed = linter.parse_string(sql)
+    stmt = next(parsed.tree.recursive_crawl(stmt_type))
+    query = Query.from_segment(stmt, linter.dialect)
+    assert query.selectables[0].select_info is not None
+    aliases = [
+        (a.ref_str, a.aliased) for a in query.selectables[0].select_info.table_aliases
+    ]
+    assert aliases == expected_aliases

@@ -11,7 +11,9 @@ from sqlfluff.core.dialects.base import Dialect
 from sqlfluff.core.dialects.common import (
     AliasInfo,
     get_from_clause_aliases,
+    get_join_clause_aliases,
     is_qualified,
+    iter_raw_references,
 )
 from sqlfluff.core.parser import BaseSegment
 from sqlfluff.dialects.dialect_ansi import ObjectReferenceSegment
@@ -42,6 +44,84 @@ SUBSELECT_TYPES = (
     # the same code paths - although are likely to return nothing.
     "values_clause",
 )
+
+_DML_TYPES = (
+    "merge_statement",
+    "update_statement",
+    "delete_statement",
+)
+
+# Clauses whose direct children belong to DML output/filtering/branches rather
+# than target or source table declarations.
+_DML_STOP_TYPES = (
+    "where_clause",
+    "merge_match",
+    "returning_clause",
+)
+
+
+def _get_dml_table_aliases(
+    statement: BaseSegment, dialect_name: Optional[str]
+) -> list[AliasInfo]:
+    """Extract target and direct source table aliases from a DML statement."""
+    aliases: list[AliasInfo] = []
+    if statement.get_child("from_expression"):
+        # MySQL-style UPDATE parses targets directly as from_expression(s).
+        aliases += [
+            alias for _, alias in get_from_clause_aliases(statement, dialect_name)
+        ]
+
+    children = [
+        seg
+        for seg in statement.segments
+        if not (seg.is_meta or seg.is_whitespace or seg.is_type("comment"))
+    ]
+    for idx, seg in enumerate(children):
+        if seg.is_type(*_DML_STOP_TYPES) or (
+            seg.is_type("keyword") and seg.raw_upper == "RETURNING"
+        ):
+            break
+        if seg.is_type("from_clause"):
+            aliases += [
+                alias for _, alias in get_from_clause_aliases(seg, dialect_name)
+            ]
+            continue
+        if seg.is_type("join_clause"):
+            aliases += [
+                alias for _, alias in get_join_clause_aliases(seg, dialect_name)
+            ]
+            continue
+        if not seg.is_type("table_reference", "table_expression", "bracketed"):
+            continue
+        ref: Optional[BaseSegment] = None
+        if seg.is_type("table_reference"):
+            ref = seg
+        elif seg.is_type("table_expression"):
+            ref = seg.get_child("table_reference")
+        following = children[idx + 1] if idx + 1 < len(children) else None
+        if following and following.is_type("alias_expression"):
+            alias_segment = following.get_child("identifier")
+            if alias_segment:
+                aliases.append(
+                    AliasInfo(
+                        alias_segment.raw_normalized(casefold=False),
+                        alias_segment,
+                        True,
+                        seg,
+                        following,
+                        ref,
+                    )
+                )
+                continue
+        parts = list(iter_raw_references(ref, dialect_name or "")) if ref else []
+        if parts:
+            aliases.append(
+                AliasInfo(parts[-1].part, parts[-1].segments[0], False, seg, None, ref)
+            )
+        elif ref:
+            # Unaliased table without a name part, e.g. T-SQL `@orders`.
+            aliases.append(AliasInfo("", None, False, seg, None, ref))
+    return aliases
 
 
 class QueryType(Enum):
@@ -87,43 +167,31 @@ class Selectable:
             # similarity to a SELECT statement with literal values (no table
             # source), see the "Examples" section of the Postgres docs page:
             # (https://www.postgresql.org/docs/8.2/sql-values.html).
-            values = Segments(self.selectable)
-            alias_expressions = values.children(sp.is_type("alias_expression"))
+            dialect_name = self.dialect.name if self.dialect else None
             table_aliases: list[AliasInfo] = []
-            if alias_expressions:
-                # A VALUES clause carries its alias as a direct child.
-                for alias_expression in alias_expressions:
-                    name = (
-                        Segments(alias_expression)
-                        .children()
-                        .first(sp.is_type("naked_identifier", "quoted_identifier"))
-                    )
-                    table_aliases.append(
-                        AliasInfo(
-                            name[0].raw if name else "",
-                            name[0] if name else None,
-                            bool(name),
-                            self.selectable,
-                            alias_expression,
-                            None,
+            if self.selectable.is_type(*_DML_TYPES):
+                table_aliases = _get_dml_table_aliases(self.selectable, dialect_name)
+            else:
+                values = Segments(self.selectable)
+                alias_expressions = values.children(sp.is_type("alias_expression"))
+                if alias_expressions:
+                    # A VALUES clause carries its alias as a direct child.
+                    for alias_expression in alias_expressions:
+                        name = (
+                            Segments(alias_expression)
+                            .children()
+                            .first(sp.is_type("naked_identifier", "quoted_identifier"))
                         )
-                    )
-            elif values.children(sp.is_type("from_expression")):
-                # In some dialects (e.g. MySQL) the target table(s) of an
-                # UPDATE are parsed as from_expression(s), so their aliases live
-                # inside from_expression_elements (and join clauses, for
-                # multi-table updates) rather than as direct children. Reuse the
-                # canonical from-clause alias resolution instead of re-deriving
-                # aliases here, so joined and nested targets resolve exactly as
-                # they do in a SELECT.
-                # https://github.com/sqlfluff/sqlfluff/issues/6147
-                dialect_name = self.dialect.name if self.dialect else None
-                table_aliases = [
-                    alias
-                    for _, alias in get_from_clause_aliases(
-                        self.selectable, dialect_name
-                    )
-                ]
+                        table_aliases.append(
+                            AliasInfo(
+                                name[0].raw if name else "",
+                                name[0] if name else None,
+                                bool(name),
+                                self.selectable,
+                                alias_expression,
+                                None,
+                            )
+                        )
 
             if not table_aliases:
                 # Preserve the longstanding behavior of always registering
