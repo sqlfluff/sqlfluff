@@ -4936,9 +4936,13 @@ class CreateProcedureStatementSegment(BaseSegment):
                 Ref("DoubleQuotedUDFBody"),
                 Ref("SingleQuotedUDFBody"),
                 Ref("DollarQuotedUDFBody"),
-                # ...or a SQL scripting body, which may start with a DECLARE
-                # section (the segment ends with the optional BEGIN...END block)
-                Ref("ScriptingDeclareStatementSegment"),
+                # ...or a SQL scripting body, a DECLARE section followed by
+                # its executable BEGIN...END block, or just the block
+                Sequence(
+                    Ref("ScriptingDeclareStatementSegment"),
+                    Ref("DelimiterGrammar"),
+                    Ref("ScriptingBlockStatementSegment"),
+                ),
                 Ref("ScriptingBlockStatementSegment"),
             ),
             optional=True,
@@ -7243,7 +7247,14 @@ class CreateTaskSegment(BaseSegment):
         ),
         Ref.keyword("AS"),
         Indent,
-        Ref("StatementSegment"),
+        OneOf(
+            Sequence(
+                Ref("ScriptingDeclareStatementSegment"),
+                Ref("DelimiterGrammar"),
+                Ref("ScriptingBlockStatementSegment"),
+            ),
+            Ref("StatementSegment"),
+        ),
         Dedent,
     )
 
