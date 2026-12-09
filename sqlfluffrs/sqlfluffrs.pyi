@@ -306,6 +306,7 @@ class RsFixPlan:
     LEAF_SPEC_NEWLINE: int
     LEAF_SPEC_EDIT_ANCHOR: int
     LEAF_SPEC_COPY_NODE: int
+    LEAF_SPEC_NEW_LEAF: int
     PLAN_OP_REUSE_SUBTREE: int
     PLAN_OP_REPOSITION_LEAF: int
     PLAN_OP_EDIT_LEAF: int
@@ -313,6 +314,7 @@ class RsFixPlan:
     PLAN_OP_NEW_NEWLINE: int
     PLAN_OP_REBUILD_CONTAINER: int
     PLAN_OP_COPY_LEAF: int
+    PLAN_OP_NEW_LEAF: int
     @property
     def tree(self) -> RsTree: ...
     @property
@@ -354,6 +356,20 @@ class RsParser:
         dialect_name: str,
         templated_file: "TemplatedFile",
         fixes: List[Tuple[int, int, List[Tuple[int, int, str]]]],
+        new_leaves: List[
+            Tuple[
+                str,
+                str,
+                str,
+                str,
+                List[str],
+                List[str],
+                bool,
+                bool,
+                bool,
+                int,
+            ]
+        ],
         loose_ends: List[str],
         no_match_grammar: List[str],
         whitespace_class: Tuple[str, str, List[str]],

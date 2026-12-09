@@ -1648,15 +1648,45 @@ impl Arena {
         parent: Option<NodeId>,
         parent_idx: usize,
     ) -> NodeId {
+        self.alloc_custom_raw_leaf(
+            segment_class,
+            class_type.clone(),
+            class_type.clone(),
+            raw,
+            vec![class_type],
+            class_types,
+            RawSegmentKwargs::default(),
+            pos_marker,
+            parent,
+            parent_idx,
+        )
+    }
+
+    /// Allocate a freshly created raw leaf with full metadata (e.g. inserted
+    /// `KeywordSegment`, `IdentifierSegment`, `LiteralSegment`, `SymbolSegment`).
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn alloc_custom_raw_leaf(
+        &mut self,
+        segment_class: String,
+        segment_type: String,
+        class_type: String,
+        raw: String,
+        instance_types: Vec<String>,
+        class_types: Vec<String>,
+        kwargs: RawSegmentKwargs,
+        pos_marker: Option<PositionMarker>,
+        parent: Option<NodeId>,
+        parent_idx: usize,
+    ) -> NodeId {
         self.alloc(
             ArenaKind::Raw {
                 segment_class: Cow::Owned(segment_class),
-                segment_type: Cow::Owned(class_type.clone()),
-                instance_types: Arc::new(vec![class_type.clone()]),
+                segment_type: Cow::Owned(segment_type),
                 class_type: Cow::Owned(class_type),
                 raw,
+                instance_types: Arc::new(instance_types),
                 class_types,
-                kwargs: RawSegmentKwargs::default(),
+                kwargs,
             },
             pos_marker,
             parent,

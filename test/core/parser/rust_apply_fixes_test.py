@@ -99,6 +99,20 @@ def _run_fix(monkeypatch, sql: str, rules: str, use_rust_apply: bool, **extra_co
             {},
             True,
         ),
+        # New-leaf fixes: AM05 (insert INNER KeywordSegment), RF06 (unquote
+        # IdentifierSegment), RF03 (insert table qualifier + '.' SymbolSegment).
+        (
+            'SELECT "a" FROM tbl JOIN tbl2 ON tbl.id = tbl2.id\n',
+            "AM05,RF06",
+            {},
+            True,
+        ),
+        (
+            "SELECT tbl.a, b FROM tbl\n",
+            "RF03",
+            {},
+            True,
+        ),
     ],
 )
 def test__rust_apply_fixes__matches_python_parity(
@@ -199,8 +213,10 @@ def test__rust_fix_plan__exposes_wire_constants():
     assert RsFixPlan.EDIT_TYPE_REPLACE == 1
     assert RsFixPlan.EDIT_TYPE_CREATE_BEFORE == 2
     assert RsFixPlan.EDIT_TYPE_CREATE_AFTER == 3
+    assert RsFixPlan.LEAF_SPEC_NEW_LEAF == 4
     assert RsFixPlan.PLAN_OP_REUSE_SUBTREE == 0
     assert RsFixPlan.PLAN_OP_COPY_LEAF == 6
+    assert RsFixPlan.PLAN_OP_NEW_LEAF == 7
 
 
 def test__rust_apply_fixes__edge_cases(monkeypatch):
@@ -265,6 +281,34 @@ def test__rust_apply_fixes__edge_cases(monkeypatch):
         rust_parser.apply_fixes_rust(tree, {leaf.uuid: info_empty_edit}, tf, cfg)
         is None
     )
+
+    # NewLeaf edge cases: unsupported RawSegment kwargs, casefold variants
+    # (str.upper, str.lower, custom callable), and MetaSegment fallback.
+    from sqlfluff.core.parser.segments import Indent, RawSegment
+
+    info_quoted = SimpleNamespace(
+        fixes=[LintFix.replace(leaf, [RawSegment("FROM", quoted_value=("x", 1))])]
+    )
+    assert rust_parser.apply_fixes_rust(tree, {leaf.uuid: info_quoted}, tf, cfg) is None
+
+    info_custom_cf = SimpleNamespace(
+        fixes=[LintFix.replace(leaf, [RawSegment("FROM", casefold=lambda s: s)])]
+    )
+    assert (
+        rust_parser.apply_fixes_rust(tree, {leaf.uuid: info_custom_cf}, tf, cfg) is None
+    )
+
+    info_meta = SimpleNamespace(fixes=[LintFix.replace(leaf, [Indent()])])
+    assert rust_parser.apply_fixes_rust(tree, {leaf.uuid: info_meta}, tf, cfg) is None
+
+    for cf in (str.upper, str.lower):
+        info_cf = SimpleNamespace(
+            fixes=[LintFix.replace(leaf, [RawSegment("FROM", casefold=cf)])]
+        )
+        # Exercise the supported casefold variants. The result isn't asserted:
+        # a bare RawSegment replacing a keyword may legitimately fall back
+        # (return None) once validation rejects the resulting tree.
+        rust_parser.apply_fixes_rust(tree, {leaf.uuid: info_cf}, tf, cfg)
 
     # RsParseError handling: parse-limit raises SQLParseError, other falls back.
     valid_info = SimpleNamespace(fixes=[LintFix.delete(leaf)])
