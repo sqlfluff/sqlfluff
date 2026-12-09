@@ -222,6 +222,16 @@ def test_view_requires_bound_clauses(sql: str) -> None:
             "(column_name)) AS alias_name FROM my_table;\n",
             id="bracketed",
         ),
+        pytest.param(
+            "SELECT IDENTIFIER('my_catalog.shared.my_function')"
+            "(column_a, column_b) AS alias_name FROM my_table;\n",
+            id="two_arguments",
+        ),
+        pytest.param(
+            "SELECT IDENTIFIER('my_catalog.shared.my_function')"
+            "() AS alias_name FROM my_table;\n",
+            id="no_arguments",
+        ),
     ],
 )
 def test_identifier_function_call_with_alias_parses(sql: str) -> None:
@@ -229,6 +239,7 @@ def test_identifier_function_call_with_alias_parses(sql: str) -> None:
 
     Before the fix the trailing argument list was handed to the select-clause
     grammar and grabbed as a column alias, leaving the real `AS alias`
-    unparsable. The fix absorbs that bracket group as the call's argument list.
+    unparsable. The fix absorbs that bracket group as the call's argument
+    list, which may carry zero, one, or many comma-separated arguments.
     """
     assert not _violations(sql), f"Expected a clean parse but got:\n{sql}"

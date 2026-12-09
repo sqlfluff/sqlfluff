@@ -26,3 +26,13 @@ FROM my_table;
 SELECT
     (IDENTIFIER('my_catalog.shared.my_function')(column_name)) AS alias_name
 FROM my_table;
+
+-- The argument list may carry more than one comma-separated argument.
+SELECT
+    IDENTIFIER('my_catalog.shared.my_function')(column_a, column_b) AS alias_name
+FROM my_table;
+
+-- The call may take no arguments at all.
+SELECT
+    IDENTIFIER('my_catalog.shared.my_function')() AS alias_name
+FROM my_table;

@@ -838,8 +838,9 @@ class IdentifierClauseSegment(BaseSegment):
         Bracketed(Ref("ExpressionSegment")),
         # A dynamic call: identifier('name')(args) is a function whose name
         # is resolved at runtime, so the trailing bracket group is its argument
-        # list, not a column alias.
-        Bracketed(Ref("ExpressionSegment"), optional=True),
+        # list, not a column alias. It may carry zero, one, or many
+        # comma-separated arguments.
+        Bracketed(Delimited(Ref("ExpressionSegment"), optional=True), optional=True),
     )
 
 
