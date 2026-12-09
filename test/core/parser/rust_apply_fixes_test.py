@@ -201,3 +201,83 @@ def test__rust_fix_plan__exposes_wire_constants():
     assert RsFixPlan.EDIT_TYPE_CREATE_AFTER == 3
     assert RsFixPlan.PLAN_OP_REUSE_SUBTREE == 0
     assert RsFixPlan.PLAN_OP_COPY_LEAF == 6
+
+
+def test__rust_apply_fixes__edge_cases(monkeypatch):
+    """Defensive fallbacks and RsParseError handling in apply_fixes_rust."""
+    from types import SimpleNamespace
+
+    from sqlfluff.core.errors import SQLParseError
+    from sqlfluff.core.rules.base import LintFix
+    from sqlfluffrs import RsParseError, RsParser
+
+    cfg = FluffConfig(
+        overrides={"dialect": "ansi", "use_rust_parser": True, "use_rust_rules": True}
+    )
+    parsed = Linter(config=cfg).parse_string("SELECT a FROM tbl\n")
+    tree = parsed.tree
+    assert (
+        tree is not None and tree._rs_tree is not None and tree.pos_marker is not None
+    )
+    tf = tree.pos_marker.templated_file
+
+    # Non-RawSegment same-class segments pass _can_edit_anchor.
+    assert rust_parser._can_edit_anchor(tree, tree) is True
+
+    # Missing templated_file / disabled rust parser / missing _rs_tree -> None.
+    assert rust_parser.apply_fixes_rust(tree, {}, None, cfg) is None
+
+    # Empty anchor_info -> no wire_fixes -> None.
+    assert rust_parser.apply_fixes_rust(tree, {}, tf, cfg) is None
+
+    # Mismatched _rs_tree node count -> None.
+    other = Linter(config=cfg).parse_string("SELECT 1\n")
+    assert other.tree is not None and other.tree._rs_tree is not None
+    bad_tree = tree.copy()
+    bad_tree._rs_tree = other.tree._rs_tree
+    assert rust_parser.apply_fixes_rust(bad_tree, {}, tf, cfg) is None
+
+    # Unknown anchor UUID -> None.
+    leaf = tree.raw_segments[0]
+    info_bad_type = SimpleNamespace(
+        fixes=[
+            SimpleNamespace(
+                is_just_source_edit=lambda: False, edit_type="unknown", edit=[]
+            )
+        ]
+    )
+    assert rust_parser.apply_fixes_rust(tree, {-1: info_bad_type}, tf, cfg) is None
+
+    # Unknown edit_type -> None.
+    assert (
+        rust_parser.apply_fixes_rust(tree, {leaf.uuid: info_bad_type}, tf, cfg) is None
+    )
+
+    # Non-delete fix with empty edit list -> None.
+    info_empty_edit = SimpleNamespace(
+        fixes=[
+            SimpleNamespace(
+                is_just_source_edit=lambda: False, edit_type="replace", edit=[]
+            )
+        ]
+    )
+    assert (
+        rust_parser.apply_fixes_rust(tree, {leaf.uuid: info_empty_edit}, tf, cfg)
+        is None
+    )
+
+    # RsParseError handling: parse-limit raises SQLParseError, other falls back.
+    valid_info = SimpleNamespace(fixes=[LintFix.delete(leaf)])
+
+    def raise_other(*args, **kwargs):
+        raise RsParseError("some other parse error")
+
+    monkeypatch.setattr(RsParser, "apply_leaf_fixes", staticmethod(raise_other))
+    assert rust_parser.apply_fixes_rust(tree, {leaf.uuid: valid_info}, tf, cfg) is None
+
+    def raise_limit(*args, **kwargs):
+        raise RsParseError("Maximum parse node count exceeded (10)")
+
+    monkeypatch.setattr(RsParser, "apply_leaf_fixes", staticmethod(raise_limit))
+    with pytest.raises(SQLParseError, match="Maximum parse node count exceeded"):
+        rust_parser.apply_fixes_rust(tree, {leaf.uuid: valid_info}, tf, cfg)
