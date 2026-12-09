@@ -1,5 +1,6 @@
 """Implementation of Rule CP01."""
 
+import string
 from typing import Any, Callable, Optional
 
 import regex
@@ -17,11 +18,39 @@ except ImportError:  # pragma: no cover
     _HAS_SQLFLUFFRS = False
 
 
+# The capitalisation rules change the case of ASCII letters only. Databases
+# such as PostgreSQL, SQLite and DuckDB fold only ASCII letters in unquoted
+# names, so changing the case of any other letter would rename it: LÄNGE isn't
+# länge there, and Python's "ß".upper() is "SS".
+_TO_UPPER = str.maketrans(string.ascii_lowercase, string.ascii_uppercase)
+_TO_LOWER = str.maketrans(string.ascii_uppercase, string.ascii_lowercase)
+
+
 def is_capitalizable(character: str) -> bool:
-    """Does the character have differing lower and upper-case versions?"""
-    if character.lower() == character.upper():
-        return False
-    return True
+    """Is the character an ASCII letter, the only kind whose case changes?"""
+    return character in string.ascii_letters
+
+
+def _to_upper(raw: str) -> str:
+    """Upper-case the ASCII letters of ``raw``."""
+    return raw.translate(_TO_UPPER)
+
+
+def _to_lower(raw: str) -> str:
+    """Lower-case the ASCII letters of ``raw``."""
+    return raw.translate(_TO_LOWER)
+
+
+def _to_capitalised(raw: str) -> str:
+    """Upper-case the first character of ``raw`` and lower-case the rest."""
+    return _to_upper(raw[:1]) + _to_lower(raw[1:])
+
+
+def _is_upper(raw: str) -> bool:
+    """Does ``raw`` have an upper-case ASCII letter and no lower-case one?"""
+    return any(c in string.ascii_uppercase for c in raw) and not any(
+        c in string.ascii_lowercase for c in raw
+    )
 
 
 class Rule_CP01(BaseRule):
@@ -231,8 +260,10 @@ class Rule_CP01(BaseRule):
         if segment.is_templated and ignore_templated_areas and raw is None:
             return LintResult(memory=memory)
 
-        # Skip if empty.
-        if not check_raw:
+        # Skip if there's no ASCII letter, as in ``_1`` or ``москва``: it fits
+        # every case, so it says nothing about the case used, and there's
+        # nothing to change.
+        if not any(is_capitalizable(character) for character in check_raw):
             return LintResult(memory=memory)
 
         refuted_cases = memory.get("refuted_cases", set())
@@ -241,7 +272,7 @@ class Rule_CP01(BaseRule):
         first_letter_is_lowercase = False
         for character in check_raw:
             if is_capitalizable(character):
-                first_letter_is_lowercase = character != character.upper()
+                first_letter_is_lowercase = character in string.ascii_lowercase
                 break
 
         # We refute inference of camel, pascal, and snake case.
@@ -252,13 +283,13 @@ class Rule_CP01(BaseRule):
         refuted_cases.update(["camel", "pascal", "snake"])
         if first_letter_is_lowercase:
             refuted_cases.update(["upper", "capitalise"])
-            if check_raw != check_raw.lower():
+            if check_raw != _to_lower(check_raw):
                 refuted_cases.update(["lower"])
         else:
             refuted_cases.update(["lower"])
-            if check_raw != check_raw.upper():
+            if check_raw != _to_upper(check_raw):
                 refuted_cases.update(["upper"])
-            if check_raw != check_raw.capitalize():
+            if check_raw != _to_capitalised(check_raw):
                 refuted_cases.update(["capitalise"])
 
         # Update the memory
@@ -304,11 +335,11 @@ class Rule_CP01(BaseRule):
         # We need to change the segment to match the concrete policy
         if concrete_policy in ["upper", "lower", "capitalise"]:
             if concrete_policy == "upper":
-                fixed_raw = fixed_raw.upper()
+                fixed_raw = _to_upper(fixed_raw)
             elif concrete_policy == "lower":
-                fixed_raw = fixed_raw.lower()
+                fixed_raw = _to_lower(fixed_raw)
             elif concrete_policy == "capitalise":
-                fixed_raw = fixed_raw.capitalize()
+                fixed_raw = _to_capitalised(fixed_raw)
         elif concrete_policy == "pascal":
             # For Pascal we set the first letter in each "word" to uppercase
             # We do not lowercase other letters to allow for PascalCase style
@@ -329,14 +360,17 @@ class Rule_CP01(BaseRule):
                 check_raw,
             )
         elif concrete_policy == "snake":
-            if check_raw.isupper():
-                fixed_raw = check_raw.lower()
+            if _is_upper(check_raw):
+                fixed_raw = _to_lower(check_raw)
             else:
-                fixed_raw = regex.sub(
-                    r"(?<=[a-z0-9])([A-Z])|(?<=[A-Za-z])([0-9])|(?<=[0-9])([A-Za-z])",
-                    lambda match: "_" + match.group(),
-                    check_raw,
-                ).lower()
+                fixed_raw = _to_lower(
+                    regex.sub(
+                        r"(?<=[a-z0-9])([A-Z])|(?<=[A-Za-z])([0-9])"
+                        r"|(?<=[0-9])([A-Za-z])",
+                        lambda match: "_" + match.group(),
+                        check_raw,
+                    )
+                )
 
         if fixed_raw == check_raw:
             # No need to fix

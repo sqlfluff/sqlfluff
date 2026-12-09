@@ -84,6 +84,18 @@ def test__cp02_dispatch__fix_parity(policy, sql):
 
 @pytest.mark.skipif(not _HAS_RUST_PARSER, reason="Rust parser not available")
 @pytest.mark.parametrize(
+    "policy", ["consistent", "upper", "lower", "capitalise", "pascal", "camel", "snake"]
+)
+def test__cp02_dispatch__non_ascii_fix_parity(policy):
+    """Both paths change the case of ASCII letters only."""
+    sql = "SELECT _1, москва, größe, LÄNGE, Ärger, LäNGE, ärger_Wert FROM Maße"
+    assert _fixed(policy, "True", sql, dialect="postgres") == _fixed(
+        policy, "False", sql, dialect="postgres"
+    )
+
+
+@pytest.mark.skipif(not _HAS_RUST_PARSER, reason="Rust parser not available")
+@pytest.mark.parametrize(
     "unquoted_policy", ["all", "none", "aliases", "column_aliases", "table_aliases"]
 )
 @pytest.mark.parametrize("policy", ["consistent", "upper", "lower"])
