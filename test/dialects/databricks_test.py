@@ -192,3 +192,43 @@ def test_view_requires_bound_clauses(sql: str) -> None:
     needs a clause.
     """
     assert _violations(sql), f"Expected violations but got none for:\n{sql}"
+
+
+@pytest.mark.parametrize(
+    "sql",
+    [
+        pytest.param(
+            "SELECT IDENTIFIER('my_catalog.shared.my_function')"
+            "(column_name) AS alias_name FROM my_table;\n",
+            id="explicit_alias",
+        ),
+        pytest.param(
+            "SELECT IDENTIFIER('my_catalog.shared.my_function')"
+            "(column_name) alias_name FROM my_table;\n",
+            id="implicit_alias",
+        ),
+        pytest.param(
+            "SELECT IDENTIFIER('my_catalog.shared.my_function')"
+            "(column_name) FROM my_table;\n",
+            id="no_alias",
+        ),
+        pytest.param(
+            "SELECT IDENTIFIER(:catalog || '.shared.my_function')"
+            "(column_name) AS alias_name FROM my_table;\n",
+            id="parameter_marker",
+        ),
+        pytest.param(
+            "SELECT (IDENTIFIER('my_catalog.shared.my_function')"
+            "(column_name)) AS alias_name FROM my_table;\n",
+            id="bracketed",
+        ),
+    ],
+)
+def test_identifier_function_call_with_alias_parses(sql: str) -> None:
+    """A dynamic IDENTIFIER() call keeps its alias without a PRS violation.
+
+    Before the fix the trailing argument list was handed to the select-clause
+    grammar and grabbed as a column alias, leaving the real `AS alias`
+    unparsable. The fix absorbs that bracket group as the call's argument list.
+    """
+    assert not _violations(sql), f"Expected a clean parse but got:\n{sql}"
