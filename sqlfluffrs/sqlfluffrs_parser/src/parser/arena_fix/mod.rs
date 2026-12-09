@@ -1291,4 +1291,56 @@ mod tests {
         assert!(new_arena.is_type(new_root_leaves[2], "naked_identifier"));
         assert!(new_arena.is_type(new_root_leaves[3], "symbol"));
     }
+
+    #[test]
+    fn same_class_new_leaf_replace_skips_validation() {
+        let (arena, tf) = sample_arena();
+        let leaves = arena.raw_segments(arena.root());
+        let sel_id = leaves[0];
+
+        let new_leaves = vec![NewLeafMeta {
+            segment_class: "KeywordSegment".to_string(),
+            segment_type: "keyword".to_string(),
+            class_type: "keyword".to_string(),
+            raw: "SELECT".to_string(),
+            instance_types: vec![],
+            class_types: arena.class_types(sel_id).as_ref().clone(),
+            is_code: true,
+            is_whitespace: false,
+            is_comment: false,
+            kwargs: RawSegmentKwargs::default(),
+        }];
+
+        let mut fixes = HashMap::new();
+        fixes.insert(sel_id, vec![EditOp::Replace(vec![LeafSpec::NewLeaf(0)])]);
+        let marked = mark_ancestors(&arena, fixes.keys().copied());
+        let loose_ends = HashSet::from(["FileSegment".to_string()]);
+        let no_match_grammar = HashSet::new();
+        let ws_c = ws_cls();
+        let nl_c = nl_cls();
+        let mut validated_called = false;
+        let mut validate = |_: &str, _: Vec<Token>, _: bool| -> Result<Option<bool>, ParseError> {
+            validated_called = true;
+            Ok(Some(true))
+        };
+
+        let (new_arena, plan) = Fixer {
+            arena: &arena,
+            fixes,
+            marked,
+            loose_ends: &loose_ends,
+            no_match_grammar: &no_match_grammar,
+            whitespace: &ws_c,
+            newline: &nl_c,
+            new_leaves: &new_leaves,
+            templated_file: tf,
+            validate: &mut validate,
+        }
+        .run()
+        .expect("same-class NewLeaf replace should succeed");
+
+        assert!(!validated_called);
+        assert_eq!(plan.raw, "SELECT  a");
+        assert_eq!(new_arena.raw(new_arena.root()), "SELECT  a");
+    }
 }
