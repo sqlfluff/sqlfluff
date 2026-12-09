@@ -348,6 +348,14 @@ def test__rust_apply_fixes__edge_cases(monkeypatch):
     info_meta = SimpleNamespace(fixes=[LintFix.replace(leaf, [Indent()])])
     assert rust_parser.apply_fixes_rust(tree, {leaf.uuid: info_meta}, tf, cfg) is None
 
+    # Modified / brand-new container AST falls back to Python.
+    info_container = SimpleNamespace(
+        fixes=[LintFix.replace(leaf, [tree.copy(segments=(leaf, leaf))])]
+    )
+    assert (
+        rust_parser.apply_fixes_rust(tree, {leaf.uuid: info_container}, tf, cfg) is None
+    )
+
     for cf in (str.upper, str.lower):
         info_cf = SimpleNamespace(
             fixes=[LintFix.replace(leaf, [RawSegment("FROM", casefold=cf)])]
@@ -416,3 +424,92 @@ def test__rust_rule_chain__batches_cp01_cp03_cp04_cp05_into_single_flush(monkeyp
     assert len(rs_res.violations) == len(py_res.violations)
     assert rs_res.tree is not None and rs_res.tree._rs_tree is not None
     assert rs_res.tree._rs_tree.root.raw == rs_res.fix_string()[0]
+
+
+def test__rust_rule_chain__edge_cases(monkeypatch):
+    """Cover _eval_rust lint-only paths, None fallbacks, and loop guards."""
+    import sqlfluffrs
+    from sqlfluff.rules.capitalisation.CP01 import Rule_CP01
+
+    sql = (
+        "SELECT COALESCE(a, 0) as x, cast(b as INT) as y, "
+        "cast(c as varchar(10)) as z\n"
+        "from tbl\n"
+        "where flag = TRUE and b is not null\n"
+    )
+
+    # Lint-only (fix=False) exercises _eval_rust on CP01-CP05.
+    cfg_lint = FluffConfig(
+        overrides={
+            "dialect": "ansi",
+            "rules": "CP01,CP02,CP03,CP04,CP05",
+            "use_rust_parser": True,
+            "use_rust_rules": True,
+        }
+    )
+    lint_res = Linter(config=cfg_lint).lint_string(sql, fix=False)
+    assert len(lint_res.violations) > 0
+
+    # ignore_words_regex forces _eval_rust_leaf_edits -> None fallback in _eval_rust.
+    cfg_regex = FluffConfig.from_string(
+        "[sqlfluff]\n"
+        "dialect = ansi\n"
+        "rules = CP01,CP03,CP04,CP05\n"
+        "use_rust_parser = True\n"
+        "use_rust_rules = True\n"
+        "[sqlfluff:rules:capitalisation.keywords]\n"
+        "ignore_words_regex = foo\n"
+        "[sqlfluff:rules:capitalisation.functions]\n"
+        "ignore_words_regex = foo\n"
+        "[sqlfluff:rules:capitalisation.literals]\n"
+        "ignore_words_regex = foo\n"
+        "[sqlfluff:rules:capitalisation.types]\n"
+        "ignore_words_regex = foo\n"
+    )
+    assert len(Linter(config=cfg_regex).lint_string(sql, fix=False).violations) > 0
+
+    # violations_fn returning None falls back to Python via _eval_rust_capitalisation.
+    with monkeypatch.context() as mp:
+        mp.setattr(sqlfluffrs, "cp02_violations", lambda *args, **kwargs: None)
+        cfg_cp02 = FluffConfig(
+            overrides={
+                "dialect": "ansi",
+                "rules": "CP02",
+                "use_rust_parser": True,
+                "use_rust_rules": True,
+            }
+        )
+        Linter(config=cfg_cp02).lint_string("SELECT a, B FROM tbl\n", fix=False)
+
+    # No-op Rust leaf edit hits the unchanged-raw guard in Linter.
+    cfg_cp01 = FluffConfig(
+        overrides={
+            "dialect": "ansi",
+            "rules": "CP01",
+            "use_rust_parser": True,
+            "use_rust_rules": True,
+        }
+    )
+    with monkeypatch.context() as mp:
+        mp.setattr(
+            Rule_CP01,
+            "_eval_rust_leaf_edits",
+            lambda self, rs_tree, dialect, config: [(0, "SELECT", "noop")],
+        )
+        noop_res = Linter(config=cfg_cp01).lint_string("SELECT 1\n", fix=True)
+        assert noop_res.fix_string()[0] == "SELECT 1\n"
+
+    # Oscillating Rust leaf edit hits the previous_versions loop guard in Linter.
+    calls = 0
+
+    def oscillate(self, rs_tree, dialect, config):
+        nonlocal calls
+        calls += 1
+        target = "select" if calls % 2 == 1 else "SELECT"
+        return [(0, target, "oscillate")]
+
+    with monkeypatch.context() as mp:
+        mp.setattr(Rule_CP01, "_eval_rust_leaf_edits", oscillate)
+        osc_res = Linter(config=cfg_cp01).lint_string("SELECT 1\n", fix=True)
+        assert osc_res.fix_string()[0] == "select 1\n"
+        assert calls >= 2
