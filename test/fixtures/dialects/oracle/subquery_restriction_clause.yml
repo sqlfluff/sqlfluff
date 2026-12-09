@@ -1,0 +1,1209 @@
+# YML test files are auto-generated from SQL files and should not be edited by
+# hand. To help enforce this, the "hash" field in the file must match a hash
+# computed by SQLFluff when running the tests. Please run
+# `python test/generate_parse_fixture_yml.py`  to generate them after adding or
+# altering SQL files.
+_hash: 0be6547eda2408ad7ea109b9325350ac61fb899f077e320d867a9115f77bec5d
+file:
+- batch:
+  - statement:
+      create_view_statement:
+      - keyword: CREATE
+      - keyword: VIEW
+      - table_reference:
+          naked_identifier: emp_ro_v
+      - keyword: AS
+      - select_statement:
+          select_clause:
+          - keyword: SELECT
+          - select_clause_element:
+              column_reference:
+                naked_identifier: employee_id
+          - comma: ','
+          - select_clause_element:
+              column_reference:
+                naked_identifier: last_name
+          from_clause:
+            keyword: FROM
+            from_expression:
+              from_expression_element:
+                table_expression:
+                  table_reference:
+                    naked_identifier: employees
+      - subquery_restriction_clause:
+        - keyword: WITH
+        - keyword: READ
+        - keyword: ONLY
+  - statement_terminator: ;
+  - statement:
+      create_view_statement:
+      - keyword: CREATE
+      - keyword: OR
+      - keyword: REPLACE
+      - keyword: VIEW
+      - table_reference:
+          naked_identifier: emp_ro_named_v
+      - keyword: AS
+      - select_statement:
+          select_clause:
+          - keyword: SELECT
+          - select_clause_element:
+              column_reference:
+                naked_identifier: employee_id
+          - comma: ','
+          - select_clause_element:
+              column_reference:
+                naked_identifier: last_name
+          from_clause:
+            keyword: FROM
+            from_expression:
+              from_expression_element:
+                table_expression:
+                  table_reference:
+                    naked_identifier: employees
+      - subquery_restriction_clause:
+        - keyword: WITH
+        - keyword: READ
+        - keyword: ONLY
+        - keyword: CONSTRAINT
+        - object_reference:
+            naked_identifier: emp_ro_v_ro
+  - statement_terminator: ;
+  - statement:
+      create_view_statement:
+      - keyword: CREATE
+      - keyword: VIEW
+      - table_reference:
+          naked_identifier: emp_chk_v
+      - keyword: AS
+      - select_statement:
+          select_clause:
+          - keyword: SELECT
+          - select_clause_element:
+              column_reference:
+                naked_identifier: employee_id
+          - comma: ','
+          - select_clause_element:
+              column_reference:
+                naked_identifier: last_name
+          - comma: ','
+          - select_clause_element:
+              column_reference:
+                naked_identifier: department_id
+          from_clause:
+            keyword: FROM
+            from_expression:
+              from_expression_element:
+                table_expression:
+                  table_reference:
+                    naked_identifier: employees
+          where_clause:
+            keyword: WHERE
+            expression:
+              column_reference:
+                naked_identifier: department_id
+              comparison_operator:
+                raw_comparison_operator: '='
+              numeric_literal: '10'
+      - subquery_restriction_clause:
+        - keyword: WITH
+        - keyword: CHECK
+        - keyword: OPTION
+  - statement_terminator: ;
+  - statement:
+      create_view_statement:
+      - keyword: CREATE
+      - keyword: OR
+      - keyword: REPLACE
+      - keyword: FORCE
+      - keyword: VIEW
+      - table_reference:
+          naked_identifier: emp_chk_named_v
+      - keyword: AS
+      - select_statement:
+          select_clause:
+          - keyword: SELECT
+          - select_clause_element:
+              column_reference:
+                naked_identifier: employee_id
+          - comma: ','
+          - select_clause_element:
+              column_reference:
+                naked_identifier: last_name
+          - comma: ','
+          - select_clause_element:
+              column_reference:
+                naked_identifier: department_id
+          from_clause:
+            keyword: FROM
+            from_expression:
+              from_expression_element:
+                table_expression:
+                  table_reference:
+                    naked_identifier: employees
+          where_clause:
+            keyword: WHERE
+            expression:
+              column_reference:
+                naked_identifier: department_id
+              comparison_operator:
+                raw_comparison_operator: '='
+              numeric_literal: '10'
+      - subquery_restriction_clause:
+        - keyword: WITH
+        - keyword: CHECK
+        - keyword: OPTION
+        - keyword: CONSTRAINT
+        - object_reference:
+            naked_identifier: emp_chk_v_ck
+  - statement_terminator: ;
+  - statement:
+      create_view_statement:
+      - keyword: CREATE
+      - keyword: VIEW
+      - table_reference:
+          naked_identifier: emp_union_v
+      - keyword: AS
+      - set_expression:
+        - select_statement:
+            select_clause:
+              keyword: SELECT
+              select_clause_element:
+                column_reference:
+                  naked_identifier: employee_id
+            from_clause:
+              keyword: FROM
+              from_expression:
+                from_expression_element:
+                  table_expression:
+                    table_reference:
+                      naked_identifier: employees_a
+        - set_operator:
+          - keyword: UNION
+          - keyword: ALL
+        - select_statement:
+            select_clause:
+              keyword: SELECT
+              select_clause_element:
+                column_reference:
+                  naked_identifier: employee_id
+            from_clause:
+              keyword: FROM
+              from_expression:
+                from_expression_element:
+                  table_expression:
+                    table_reference:
+                      naked_identifier: employees_b
+      - subquery_restriction_clause:
+        - keyword: WITH
+        - keyword: READ
+        - keyword: ONLY
+  - statement_terminator: ;
+  - statement:
+      create_view_statement:
+      - keyword: CREATE
+      - keyword: VIEW
+      - table_reference:
+          naked_identifier: emp_cte_v
+      - keyword: AS
+      - with_compound_statement:
+          keyword: WITH
+          common_table_expression:
+            naked_identifier: active_emp
+            keyword: AS
+            bracketed:
+              start_bracket: (
+              select_statement:
+                select_clause:
+                - keyword: SELECT
+                - select_clause_element:
+                    column_reference:
+                      naked_identifier: employee_id
+                - comma: ','
+                - select_clause_element:
+                    column_reference:
+                      naked_identifier: last_name
+                from_clause:
+                  keyword: FROM
+                  from_expression:
+                    from_expression_element:
+                      table_expression:
+                        table_reference:
+                          naked_identifier: employees
+                where_clause:
+                  keyword: WHERE
+                  expression:
+                    column_reference:
+                      naked_identifier: active
+                    comparison_operator:
+                      raw_comparison_operator: '='
+                    numeric_literal: '1'
+              end_bracket: )
+          select_statement:
+            select_clause:
+            - keyword: SELECT
+            - select_clause_element:
+                column_reference:
+                  naked_identifier: employee_id
+            - comma: ','
+            - select_clause_element:
+                column_reference:
+                  naked_identifier: last_name
+            from_clause:
+              keyword: FROM
+              from_expression:
+                from_expression_element:
+                  table_expression:
+                    table_reference:
+                      naked_identifier: active_emp
+      - subquery_restriction_clause:
+        - keyword: WITH
+        - keyword: READ
+        - keyword: ONLY
+  - statement_terminator: ;
+  - statement:
+      create_view_statement:
+      - keyword: CREATE
+      - keyword: VIEW
+      - table_reference:
+          naked_identifier: emp_paren_v
+      - keyword: AS
+      - bracketed:
+          start_bracket: (
+          select_statement:
+            select_clause:
+            - keyword: SELECT
+            - select_clause_element:
+                column_reference:
+                  naked_identifier: employee_id
+            - comma: ','
+            - select_clause_element:
+                column_reference:
+                  naked_identifier: last_name
+            from_clause:
+              keyword: FROM
+              from_expression:
+                from_expression_element:
+                  table_expression:
+                    table_reference:
+                      naked_identifier: employees
+          end_bracket: )
+      - subquery_restriction_clause:
+        - keyword: WITH
+        - keyword: READ
+        - keyword: ONLY
+  - statement_terminator: ;
+  - statement:
+      create_view_statement:
+      - keyword: CREATE
+      - keyword: OR
+      - keyword: REPLACE
+      - keyword: VIEW
+      - table_reference:
+          naked_identifier: emp_slash_v
+      - keyword: AS
+      - select_statement:
+          select_clause:
+          - keyword: SELECT
+          - select_clause_element:
+              column_reference:
+                naked_identifier: employee_id
+          - comma: ','
+          - select_clause_element:
+              column_reference:
+                naked_identifier: last_name
+          from_clause:
+            keyword: FROM
+            from_expression:
+              from_expression_element:
+                table_expression:
+                  table_reference:
+                    naked_identifier: employees
+      - subquery_restriction_clause:
+        - keyword: WITH
+        - keyword: READ
+        - keyword: ONLY
+  - slash_buffer_executor:
+      slash: /
+- batch:
+  - statement:
+      create_view_statement:
+      - keyword: create
+      - keyword: view
+      - table_reference:
+          naked_identifier: emp_lower_v
+      - keyword: as
+      - select_statement:
+          select_clause:
+            keyword: select
+            select_clause_element:
+              column_reference:
+                naked_identifier: employee_id
+          from_clause:
+            keyword: from
+            from_expression:
+              from_expression_element:
+                table_expression:
+                  table_reference:
+                    naked_identifier: employees
+      - subquery_restriction_clause:
+        - keyword: with
+        - keyword: read
+        - keyword: only
+        - keyword: constraint
+        - object_reference:
+            naked_identifier: emp_lower_ro
+  - statement_terminator: ;
+  - statement:
+      select_statement:
+        select_clause:
+          keyword: SELECT
+          select_clause_element:
+            wildcard_expression:
+              wildcard_identifier:
+                star: '*'
+        from_clause:
+          keyword: FROM
+          from_expression:
+            from_expression_element:
+              table_expression:
+                bracketed:
+                  start_bracket: (
+                  select_statement:
+                    select_clause:
+                    - keyword: SELECT
+                    - select_clause_element:
+                        column_reference:
+                          naked_identifier: employee_id
+                    - comma: ','
+                    - select_clause_element:
+                        column_reference:
+                          naked_identifier: department_id
+                    from_clause:
+                      keyword: FROM
+                      from_expression:
+                        from_expression_element:
+                          table_expression:
+                            table_reference:
+                              naked_identifier: employees
+                    where_clause:
+                      keyword: WHERE
+                      expression:
+                        column_reference:
+                          naked_identifier: department_id
+                        comparison_operator:
+                          raw_comparison_operator: '='
+                        numeric_literal: '10'
+                  subquery_restriction_clause:
+                  - keyword: WITH
+                  - keyword: READ
+                  - keyword: ONLY
+                  end_bracket: )
+  - statement_terminator: ;
+  - statement:
+      select_statement:
+        select_clause:
+          keyword: SELECT
+          select_clause_element:
+            column_reference:
+            - naked_identifier: e
+            - dot: .
+            - naked_identifier: employee_id
+        from_clause:
+          keyword: FROM
+          from_expression:
+            from_expression_element:
+              table_expression:
+                bracketed:
+                  start_bracket: (
+                  select_statement:
+                    select_clause:
+                    - keyword: SELECT
+                    - select_clause_element:
+                        column_reference:
+                          naked_identifier: employee_id
+                    - comma: ','
+                    - select_clause_element:
+                        column_reference:
+                          naked_identifier: department_id
+                    from_clause:
+                      keyword: FROM
+                      from_expression:
+                        from_expression_element:
+                          table_expression:
+                            table_reference:
+                              naked_identifier: employees
+                    where_clause:
+                      keyword: WHERE
+                      expression:
+                        column_reference:
+                          naked_identifier: department_id
+                        comparison_operator:
+                          raw_comparison_operator: '='
+                        numeric_literal: '10'
+                  subquery_restriction_clause:
+                  - keyword: WITH
+                  - keyword: READ
+                  - keyword: ONLY
+                  - keyword: CONSTRAINT
+                  - object_reference:
+                      naked_identifier: inline_ro_c
+                  end_bracket: )
+              alias_expression:
+                naked_identifier: e
+  - statement_terminator: ;
+  - statement:
+      select_statement:
+        select_clause:
+          keyword: SELECT
+          select_clause_element:
+            wildcard_expression:
+              wildcard_identifier:
+                star: '*'
+        from_clause:
+          keyword: FROM
+          from_expression:
+            from_expression_element:
+              table_expression:
+                bracketed:
+                  start_bracket: (
+                  select_statement:
+                    select_clause:
+                    - keyword: SELECT
+                    - select_clause_element:
+                        column_reference:
+                          naked_identifier: employee_id
+                    - comma: ','
+                    - select_clause_element:
+                        column_reference:
+                          naked_identifier: department_id
+                    from_clause:
+                      keyword: FROM
+                      from_expression:
+                        from_expression_element:
+                          table_expression:
+                            table_reference:
+                              naked_identifier: employees
+                    where_clause:
+                      keyword: WHERE
+                      expression:
+                        column_reference:
+                          naked_identifier: department_id
+                        comparison_operator:
+                          raw_comparison_operator: '='
+                        numeric_literal: '10'
+                  subquery_restriction_clause:
+                  - keyword: WITH
+                  - keyword: CHECK
+                  - keyword: OPTION
+                  end_bracket: )
+  - statement_terminator: ;
+  - statement:
+      select_statement:
+        select_clause:
+          keyword: SELECT
+          select_clause_element:
+            column_reference:
+            - naked_identifier: e
+            - dot: .
+            - naked_identifier: employee_id
+        from_clause:
+          keyword: FROM
+          from_expression:
+            from_expression_element:
+              table_expression:
+                bracketed:
+                  start_bracket: (
+                  select_statement:
+                    select_clause:
+                    - keyword: SELECT
+                    - select_clause_element:
+                        column_reference:
+                          naked_identifier: employee_id
+                    - comma: ','
+                    - select_clause_element:
+                        column_reference:
+                          naked_identifier: department_id
+                    from_clause:
+                      keyword: FROM
+                      from_expression:
+                        from_expression_element:
+                          table_expression:
+                            table_reference:
+                              naked_identifier: employees
+                    where_clause:
+                      keyword: WHERE
+                      expression:
+                        column_reference:
+                          naked_identifier: department_id
+                        comparison_operator:
+                          raw_comparison_operator: '='
+                        numeric_literal: '10'
+                  subquery_restriction_clause:
+                  - keyword: WITH
+                  - keyword: CHECK
+                  - keyword: OPTION
+                  - keyword: CONSTRAINT
+                  - object_reference:
+                      naked_identifier: inline_chk_c
+                  end_bracket: )
+              alias_expression:
+                naked_identifier: e
+  - statement_terminator: ;
+  - statement:
+      select_statement:
+        select_clause:
+          keyword: SELECT
+          select_clause_element:
+            wildcard_expression:
+              wildcard_identifier:
+                star: '*'
+        from_clause:
+          keyword: FROM
+          from_expression:
+            from_expression_element:
+              table_expression:
+                bracketed:
+                  start_bracket: (
+                  set_expression:
+                  - select_statement:
+                      select_clause:
+                        keyword: SELECT
+                        select_clause_element:
+                          column_reference:
+                            naked_identifier: employee_id
+                      from_clause:
+                        keyword: FROM
+                        from_expression:
+                          from_expression_element:
+                            table_expression:
+                              table_reference:
+                                naked_identifier: employees_a
+                  - set_operator:
+                    - keyword: UNION
+                    - keyword: ALL
+                  - select_statement:
+                      select_clause:
+                        keyword: SELECT
+                        select_clause_element:
+                          column_reference:
+                            naked_identifier: employee_id
+                      from_clause:
+                        keyword: FROM
+                        from_expression:
+                          from_expression_element:
+                            table_expression:
+                              table_reference:
+                                naked_identifier: employees_b
+                  subquery_restriction_clause:
+                  - keyword: WITH
+                  - keyword: READ
+                  - keyword: ONLY
+                  end_bracket: )
+              alias_expression:
+                naked_identifier: sub
+  - statement_terminator: ;
+  - statement:
+      insert_statement:
+      - keyword: INSERT
+      - keyword: INTO
+      - bracketed:
+          start_bracket: (
+          select_statement:
+            select_clause:
+            - keyword: SELECT
+            - select_clause_element:
+                column_reference:
+                  naked_identifier: employee_id
+            - comma: ','
+            - select_clause_element:
+                column_reference:
+                  naked_identifier: last_name
+            - comma: ','
+            - select_clause_element:
+                column_reference:
+                  naked_identifier: department_id
+            from_clause:
+              keyword: FROM
+              from_expression:
+                from_expression_element:
+                  table_expression:
+                    table_reference:
+                      naked_identifier: employees
+            where_clause:
+              keyword: WHERE
+              expression:
+                column_reference:
+                  naked_identifier: department_id
+                comparison_operator:
+                  raw_comparison_operator: '='
+                numeric_literal: '10'
+          subquery_restriction_clause:
+          - keyword: WITH
+          - keyword: CHECK
+          - keyword: OPTION
+          end_bracket: )
+      - values_clause:
+          keyword: VALUES
+          bracketed:
+          - start_bracket: (
+          - numeric_literal: '100'
+          - comma: ','
+          - quoted_literal: "'Smith'"
+          - comma: ','
+          - numeric_literal: '10'
+          - end_bracket: )
+  - statement_terminator: ;
+  - statement:
+      insert_statement:
+      - keyword: INSERT
+      - keyword: INTO
+      - bracketed:
+          start_bracket: (
+          select_statement:
+            select_clause:
+            - keyword: SELECT
+            - select_clause_element:
+                column_reference:
+                  naked_identifier: employee_id
+            - comma: ','
+            - select_clause_element:
+                column_reference:
+                  naked_identifier: last_name
+            - comma: ','
+            - select_clause_element:
+                column_reference:
+                  naked_identifier: department_id
+            from_clause:
+              keyword: FROM
+              from_expression:
+                from_expression_element:
+                  table_expression:
+                    table_reference:
+                      naked_identifier: employees
+            where_clause:
+              keyword: WHERE
+              expression:
+                column_reference:
+                  naked_identifier: department_id
+                comparison_operator:
+                  raw_comparison_operator: '='
+                numeric_literal: '10'
+          subquery_restriction_clause:
+          - keyword: WITH
+          - keyword: CHECK
+          - keyword: OPTION
+          - keyword: CONSTRAINT
+          - object_reference:
+              naked_identifier: ins_chk_c
+          end_bracket: )
+      - values_clause:
+          keyword: VALUES
+          bracketed:
+          - start_bracket: (
+          - numeric_literal: '101'
+          - comma: ','
+          - quoted_literal: "'Jones'"
+          - comma: ','
+          - numeric_literal: '10'
+          - end_bracket: )
+  - statement_terminator: ;
+  - statement:
+      insert_statement:
+      - keyword: INSERT
+      - keyword: INTO
+      - bracketed:
+          start_bracket: (
+          select_statement:
+            select_clause:
+            - keyword: SELECT
+            - select_clause_element:
+                column_reference:
+                  naked_identifier: employee_id
+            - comma: ','
+            - select_clause_element:
+                column_reference:
+                  naked_identifier: last_name
+            from_clause:
+              keyword: FROM
+              from_expression:
+                from_expression_element:
+                  table_expression:
+                    table_reference:
+                      naked_identifier: employees
+          subquery_restriction_clause:
+          - keyword: WITH
+          - keyword: READ
+          - keyword: ONLY
+          end_bracket: )
+      - values_clause:
+          keyword: VALUES
+          bracketed:
+            start_bracket: (
+            numeric_literal: '102'
+            comma: ','
+            quoted_literal: "'Brown'"
+            end_bracket: )
+  - statement_terminator: ;
+  - statement:
+      insert_statement:
+      - keyword: INSERT
+      - keyword: INTO
+      - bracketed:
+          start_bracket: (
+          select_statement:
+            select_clause:
+            - keyword: SELECT
+            - select_clause_element:
+                column_reference:
+                  naked_identifier: employee_id
+            - comma: ','
+            - select_clause_element:
+                column_reference:
+                  naked_identifier: last_name
+            from_clause:
+              keyword: FROM
+              from_expression:
+                from_expression_element:
+                  table_expression:
+                    table_reference:
+                      naked_identifier: employees
+          subquery_restriction_clause:
+          - keyword: WITH
+          - keyword: READ
+          - keyword: ONLY
+          - keyword: CONSTRAINT
+          - object_reference:
+              naked_identifier: ins_ro_c
+          end_bracket: )
+      - values_clause:
+          keyword: VALUES
+          bracketed:
+            start_bracket: (
+            numeric_literal: '103'
+            comma: ','
+            quoted_literal: "'Taylor'"
+            end_bracket: )
+  - statement_terminator: ;
+  - statement:
+      update_statement:
+        keyword: UPDATE
+        bracketed:
+          start_bracket: (
+          select_statement:
+            select_clause:
+            - keyword: SELECT
+            - select_clause_element:
+                column_reference:
+                  naked_identifier: salary
+            - comma: ','
+            - select_clause_element:
+                column_reference:
+                  naked_identifier: department_id
+            from_clause:
+              keyword: FROM
+              from_expression:
+                from_expression_element:
+                  table_expression:
+                    table_reference:
+                      naked_identifier: employees
+            where_clause:
+              keyword: WHERE
+              expression:
+                column_reference:
+                  naked_identifier: department_id
+                comparison_operator:
+                  raw_comparison_operator: '='
+                numeric_literal: '10'
+          subquery_restriction_clause:
+          - keyword: WITH
+          - keyword: CHECK
+          - keyword: OPTION
+          end_bracket: )
+        set_clause_list:
+          keyword: SET
+          set_clause:
+            column_reference:
+              naked_identifier: salary
+            comparison_operator:
+              raw_comparison_operator: '='
+            expression:
+              column_reference:
+                naked_identifier: salary
+              binary_operator: '*'
+              numeric_literal: '1.1'
+  - statement_terminator: ;
+  - statement:
+      update_statement:
+        keyword: UPDATE
+        bracketed:
+          start_bracket: (
+          select_statement:
+            select_clause:
+            - keyword: SELECT
+            - select_clause_element:
+                column_reference:
+                  naked_identifier: salary
+            - comma: ','
+            - select_clause_element:
+                column_reference:
+                  naked_identifier: department_id
+            from_clause:
+              keyword: FROM
+              from_expression:
+                from_expression_element:
+                  table_expression:
+                    table_reference:
+                      naked_identifier: employees
+            where_clause:
+              keyword: WHERE
+              expression:
+                column_reference:
+                  naked_identifier: department_id
+                comparison_operator:
+                  raw_comparison_operator: '='
+                numeric_literal: '10'
+          subquery_restriction_clause:
+          - keyword: WITH
+          - keyword: CHECK
+          - keyword: OPTION
+          - keyword: CONSTRAINT
+          - object_reference:
+              naked_identifier: upd_chk_c
+          end_bracket: )
+        alias_expression:
+          naked_identifier: e
+        set_clause_list:
+          keyword: SET
+          set_clause:
+            column_reference:
+            - naked_identifier: e
+            - dot: .
+            - naked_identifier: salary
+            comparison_operator:
+              raw_comparison_operator: '='
+            expression:
+              column_reference:
+              - naked_identifier: e
+              - dot: .
+              - naked_identifier: salary
+              binary_operator: '*'
+              numeric_literal: '1.1'
+  - statement_terminator: ;
+  - statement:
+      update_statement:
+        keyword: UPDATE
+        bracketed:
+          start_bracket: (
+          select_statement:
+            select_clause:
+              keyword: SELECT
+              select_clause_element:
+                column_reference:
+                  naked_identifier: salary
+            from_clause:
+              keyword: FROM
+              from_expression:
+                from_expression_element:
+                  table_expression:
+                    table_reference:
+                      naked_identifier: employees
+          subquery_restriction_clause:
+          - keyword: WITH
+          - keyword: READ
+          - keyword: ONLY
+          end_bracket: )
+        set_clause_list:
+          keyword: SET
+          set_clause:
+            column_reference:
+              naked_identifier: salary
+            comparison_operator:
+              raw_comparison_operator: '='
+            numeric_literal: '0'
+  - statement_terminator: ;
+  - statement:
+      update_statement:
+        keyword: UPDATE
+        bracketed:
+          start_bracket: (
+          select_statement:
+            select_clause:
+            - keyword: SELECT
+            - select_clause_element:
+                column_reference:
+                  naked_identifier: sal
+            - comma: ','
+            - select_clause_element:
+                column_reference:
+                  naked_identifier: comm
+            from_clause:
+              keyword: FROM
+              from_expression:
+                from_expression_element:
+                  table_expression:
+                    table_reference:
+                      naked_identifier: emp
+            where_clause:
+              keyword: WHERE
+              expression:
+                column_reference:
+                  naked_identifier: deptno
+                comparison_operator:
+                  raw_comparison_operator: '='
+                numeric_literal: '20'
+          subquery_restriction_clause:
+          - keyword: WITH
+          - keyword: READ
+          - keyword: ONLY
+          end_bracket: )
+        set_clause_list:
+          keyword: SET
+          set_clause:
+            column_reference:
+              naked_identifier: sal
+            comparison_operator:
+              raw_comparison_operator: '='
+            expression:
+              column_reference:
+                naked_identifier: sal
+              binary_operator: '*'
+              numeric_literal: '1.1'
+  - statement_terminator: ;
+  - statement:
+      update_statement:
+        keyword: UPDATE
+        bracketed:
+          start_bracket: (
+          select_statement:
+            select_clause:
+              keyword: SELECT
+              select_clause_element:
+                column_reference:
+                  naked_identifier: salary
+            from_clause:
+              keyword: FROM
+              from_expression:
+                from_expression_element:
+                  table_expression:
+                    table_reference:
+                      naked_identifier: employees
+          subquery_restriction_clause:
+          - keyword: WITH
+          - keyword: READ
+          - keyword: ONLY
+          - keyword: CONSTRAINT
+          - object_reference:
+              naked_identifier: upd_ro_c
+          end_bracket: )
+        alias_expression:
+          naked_identifier: e
+        set_clause_list:
+          keyword: SET
+          set_clause:
+            column_reference:
+            - naked_identifier: e
+            - dot: .
+            - naked_identifier: salary
+            comparison_operator:
+              raw_comparison_operator: '='
+            numeric_literal: '0'
+        where_clause:
+          keyword: WHERE
+          expression:
+            column_reference:
+            - naked_identifier: e
+            - dot: .
+            - naked_identifier: salary
+            comparison_operator:
+              raw_comparison_operator: '>'
+            numeric_literal: '100'
+  - statement_terminator: ;
+  - statement:
+      delete_statement:
+        keyword: DELETE
+        from_clause:
+          keyword: FROM
+          from_expression:
+            from_expression_element:
+              table_expression:
+                bracketed:
+                  start_bracket: (
+                  select_statement:
+                    select_clause:
+                    - keyword: SELECT
+                    - select_clause_element:
+                        column_reference:
+                          naked_identifier: employee_id
+                    - comma: ','
+                    - select_clause_element:
+                        column_reference:
+                          naked_identifier: department_id
+                    from_clause:
+                      keyword: FROM
+                      from_expression:
+                        from_expression_element:
+                          table_expression:
+                            table_reference:
+                              naked_identifier: employees
+                    where_clause:
+                      keyword: WHERE
+                      expression:
+                        column_reference:
+                          naked_identifier: department_id
+                        comparison_operator:
+                          raw_comparison_operator: '='
+                        numeric_literal: '10'
+                  subquery_restriction_clause:
+                  - keyword: WITH
+                  - keyword: READ
+                  - keyword: ONLY
+                  end_bracket: )
+  - statement_terminator: ;
+  - statement:
+      delete_statement:
+        keyword: DELETE
+        from_clause:
+          keyword: FROM
+          from_expression:
+            from_expression_element:
+              table_expression:
+                bracketed:
+                  start_bracket: (
+                  select_statement:
+                    select_clause:
+                    - keyword: SELECT
+                    - select_clause_element:
+                        column_reference:
+                          naked_identifier: employee_id
+                    - comma: ','
+                    - select_clause_element:
+                        column_reference:
+                          naked_identifier: department_id
+                    from_clause:
+                      keyword: FROM
+                      from_expression:
+                        from_expression_element:
+                          table_expression:
+                            table_reference:
+                              naked_identifier: employees
+                    where_clause:
+                      keyword: WHERE
+                      expression:
+                        column_reference:
+                          naked_identifier: department_id
+                        comparison_operator:
+                          raw_comparison_operator: '='
+                        numeric_literal: '10'
+                  subquery_restriction_clause:
+                  - keyword: WITH
+                  - keyword: READ
+                  - keyword: ONLY
+                  - keyword: CONSTRAINT
+                  - object_reference:
+                      naked_identifier: del_ro_c
+                  end_bracket: )
+              alias_expression:
+                naked_identifier: e
+        where_clause:
+          keyword: WHERE
+          expression:
+            column_reference:
+            - naked_identifier: e
+            - dot: .
+            - naked_identifier: employee_id
+            comparison_operator:
+              raw_comparison_operator: '='
+            numeric_literal: '100'
+  - statement_terminator: ;
+  - statement:
+      delete_statement:
+        keyword: DELETE
+        from_clause:
+          from_expression:
+            from_expression_element:
+              table_expression:
+                bracketed:
+                  start_bracket: (
+                  select_statement:
+                    select_clause:
+                    - keyword: SELECT
+                    - select_clause_element:
+                        column_reference:
+                          naked_identifier: employee_id
+                    - comma: ','
+                    - select_clause_element:
+                        column_reference:
+                          naked_identifier: department_id
+                    from_clause:
+                      keyword: FROM
+                      from_expression:
+                        from_expression_element:
+                          table_expression:
+                            table_reference:
+                              naked_identifier: employees
+                    where_clause:
+                      keyword: WHERE
+                      expression:
+                        column_reference:
+                          naked_identifier: department_id
+                        comparison_operator:
+                          raw_comparison_operator: '='
+                        numeric_literal: '10'
+                  subquery_restriction_clause:
+                  - keyword: WITH
+                  - keyword: CHECK
+                  - keyword: OPTION
+                  end_bracket: )
+  - statement_terminator: ;
+  - statement:
+      delete_statement:
+        keyword: DELETE
+        from_clause:
+          from_expression:
+            from_expression_element:
+              table_expression:
+                bracketed:
+                  start_bracket: (
+                  select_statement:
+                    select_clause:
+                    - keyword: SELECT
+                    - select_clause_element:
+                        column_reference:
+                          naked_identifier: employee_id
+                    - comma: ','
+                    - select_clause_element:
+                        column_reference:
+                          naked_identifier: department_id
+                    from_clause:
+                      keyword: FROM
+                      from_expression:
+                        from_expression_element:
+                          table_expression:
+                            table_reference:
+                              naked_identifier: employees
+                    where_clause:
+                      keyword: WHERE
+                      expression:
+                        column_reference:
+                          naked_identifier: department_id
+                        comparison_operator:
+                          raw_comparison_operator: '='
+                        numeric_literal: '10'
+                  subquery_restriction_clause:
+                  - keyword: WITH
+                  - keyword: CHECK
+                  - keyword: OPTION
+                  - keyword: CONSTRAINT
+                  - object_reference:
+                      naked_identifier: del_chk_c
+                  end_bracket: )
+        where_clause:
+          keyword: WHERE
+          expression:
+            column_reference:
+              naked_identifier: employee_id
+            comparison_operator:
+              raw_comparison_operator: '='
+            numeric_literal: '100'
+  - statement_terminator: ;
