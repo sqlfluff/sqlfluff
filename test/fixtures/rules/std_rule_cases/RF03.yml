@@ -1880,3 +1880,63 @@ test_fail_no_fix_postgres_lateral_subquery_outer_unnest_alias_9134:
     rules:
       references.consistent:
         single_table_references: consistent
+
+test_fail_postgres_quoted_table_qualified_8956:
+  fail_str: SELECT "c" FROM "t";
+  fix_str: SELECT "t"."c" FROM "t";
+  configs:
+    core:
+      dialect: postgres
+    rules:
+      references.consistent:
+        single_table_references: qualified
+
+test_fail_mysql_backtick_keyword_table_qualified_8956:
+  fail_str: SELECT `select` FROM `order`;
+  fix_str: SELECT `order`.`select` FROM `order`;
+  configs:
+    core:
+      dialect: mysql
+    rules:
+      references.consistent:
+        single_table_references: qualified
+
+test_fail_mysql_backtick_table_qualified_8956:
+  fail_str: SELECT `c` FROM `t`;
+  fix_str: SELECT `t`.`c` FROM `t`;
+  configs:
+    core:
+      dialect: mysql
+    rules:
+      references.consistent:
+        single_table_references: qualified
+
+test_fail_tsql_bracketed_table_qualified_8956:
+  fail_str: SELECT [c] FROM [t];
+  fix_str: SELECT [t].[c] FROM [t];
+  configs:
+    core:
+      dialect: tsql
+    rules:
+      references.consistent:
+        single_table_references: qualified
+
+test_fail_snowflake_quoted_table_qualified_8956:
+  fail_str: SELECT "c" FROM "t";
+  fix_str: SELECT "t"."c" FROM "t";
+  configs:
+    core:
+      dialect: snowflake
+    rules:
+      references.consistent:
+        single_table_references: qualified
+
+test_fail_mysql_backtick_consistent_mixed_8956:
+  fail_str: SELECT `t`.`a`, `b` FROM `t`;
+  fix_str: SELECT `t`.`a`, `t`.`b` FROM `t`;
+  configs:
+    core:
+      dialect: mysql
+    rules:
+      references.consistent:
+        single_table_references: consistent

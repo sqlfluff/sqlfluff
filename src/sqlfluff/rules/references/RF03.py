@@ -14,7 +14,7 @@ from sqlfluff.core.dialects.common import (
     qualification,
 )
 from sqlfluff.core.parser import IdentifierSegment
-from sqlfluff.core.parser.segments import BaseSegment, SymbolSegment
+from sqlfluff.core.parser.segments import BaseSegment, RawSegment, SymbolSegment
 from sqlfluff.core.rules import (
     BaseRule,
     EvalResultType,
@@ -696,15 +696,22 @@ def _validate_one_reference(
 
     fixes = None
     if fixable and not ref_is_templated:
+        if isinstance(table_ref_str_source, RawSegment):
+            table_segment: BaseSegment = table_ref_str_source.__class__(
+                raw=table_ref_str_source.raw,
+                instance_types=table_ref_str_source.instance_types,
+            )
+        else:
+            table_segment = IdentifierSegment(
+                raw=table_ref_str,
+                type="naked_identifier",
+            )
         fixes = [
             LintFix.create_before(
                 ref.segments[0] if len(ref.segments) else ref,
                 source=[table_ref_str_source] if table_ref_str_source else None,
                 edit_segments=[
-                    IdentifierSegment(
-                        raw=table_ref_str,
-                        type="naked_identifier",
-                    ),
+                    table_segment,
                     SymbolSegment(raw=".", type="symbol"),
                 ],
             )
