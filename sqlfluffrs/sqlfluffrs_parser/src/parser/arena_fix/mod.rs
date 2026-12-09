@@ -116,13 +116,29 @@ impl EditOp {
     /// True when this is a like-for-like single-leaf text edit on `anchor`,
     /// which preserves segment class types and does not need reparse validation
     /// (mirrors `fix.py:223-228`).
-    fn is_like_for_like_replace(&self, anchor: NodeId) -> bool {
-        matches!(
-            self,
-            Self::Replace(specs)
-                if specs.len() == 1
-                    && matches!(specs[0], LeafSpec::EditAnchor { from, .. } if from == anchor)
-        )
+    fn is_like_for_like_replace(
+        &self,
+        anchor: NodeId,
+        arena: &Arena,
+        new_leaves: &[NewLeafMeta],
+    ) -> bool {
+        let Self::Replace(specs) = self else {
+            return false;
+        };
+        let [spec] = specs.as_slice() else {
+            return false;
+        };
+        match spec {
+            LeafSpec::EditAnchor { from, .. } => *from == anchor,
+            // A fresh leaf with the same class types as the anchor is also
+            // like-for-like (Python compares `class_types` frozensets).
+            LeafSpec::NewLeaf(idx) => new_leaves.get(*idx).is_some_and(|meta| {
+                let anchor_types = arena.class_types(anchor);
+                meta.class_types.len() == anchor_types.len()
+                    && meta.class_types.iter().all(|t| anchor_types.contains(t))
+            }),
+            _ => false,
+        }
     }
 }
 
@@ -483,7 +499,7 @@ impl Fixer<'_> {
                 ops.reverse();
             }
             for op in &ops {
-                if !op.is_like_for_like_replace(child) {
+                if !op.is_like_for_like_replace(child, self.arena, self.new_leaves) {
                     requires_validate = true;
                 }
                 if op.is_create_after() && single {

@@ -305,7 +305,10 @@ def test__rust_apply_fixes__edge_cases(monkeypatch):
         info_cf = SimpleNamespace(
             fixes=[LintFix.replace(leaf, [RawSegment("FROM", casefold=cf)])]
         )
-        rust_parser.apply_fixes_rust(tree, {leaf.uuid: info_cf}, tf, cfg)
+        assert (
+            rust_parser.apply_fixes_rust(tree, {leaf.uuid: info_cf}, tf, cfg)
+            is not None
+        )
 
     # RsParseError handling: parse-limit raises SQLParseError, other falls back.
     valid_info = SimpleNamespace(fixes=[LintFix.delete(leaf)])
