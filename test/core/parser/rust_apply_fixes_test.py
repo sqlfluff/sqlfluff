@@ -266,6 +266,25 @@ def test__rust_fix_plan__exposes_wire_constants():
     assert RsFixPlan.PLAN_OP_NEW_LEAF == 7
 
 
+def test__rust_parser__validates_root_grammar():
+    """Root validation uses the dialect root grammar, not a segment lookup."""
+    from sqlfluff.core.parser.helpers import trim_non_code_segments
+    from sqlfluffrs import RsParser
+
+    cfg = FluffConfig(
+        overrides={"dialect": "ansi", "use_rust_parser": True, "use_rust_rules": True}
+    )
+    parsed = Linter(config=cfg).parse_string("SELECT 1\n")
+    assert parsed.tree is not None
+    raw_content = tuple(s for s in parsed.tree.raw_segments if not s.is_meta)
+    _, trimmed, _ = trim_non_code_segments(raw_content)
+
+    assert RsParser.validate_segment_with_reparse("ansi", "Root", trimmed) is True
+    assert (
+        RsParser.validate_segment_with_reparse("ansi", "FileSegment", trimmed) is True
+    )
+
+
 def test__rust_apply_fixes__edge_cases(monkeypatch):
     """Defensive fallbacks and RsParseError handling in apply_fixes_rust."""
     from types import SimpleNamespace

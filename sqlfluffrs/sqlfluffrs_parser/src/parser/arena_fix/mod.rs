@@ -291,25 +291,26 @@ impl Fixer<'_> {
         ws_ct: &mut Option<Arc<HashSet<String>>>,
         nl_ct: &mut Option<Arc<HashSet<String>>>,
     ) -> Option<Token> {
-        let from_old = |id: NodeId,
-                        raw: String,
-                        ct_cache: &mut HashMap<*const Vec<String>, Arc<HashSet<String>>>| {
-            let ct_arc = self.arena.class_types(id);
-            let key = Arc::as_ptr(&ct_arc);
-            let ct_set = ct_cache
-                .entry(key)
-                .or_insert_with(|| Arc::new(ct_arc.iter().cloned().collect()))
-                .clone();
-            Token::for_validation(
-                raw,
-                self.arena.class_type(id),
-                ct_set,
-                self.arena.instance_types_arc(id).as_ref().clone(),
-                self.arena.is_code(id),
-                self.arena.is_whitespace(id),
-                self.arena.is_comment(id),
-            )
-        };
+        let from_old =
+            |id: NodeId,
+             raw: String,
+             ct_cache: &mut HashMap<*const Vec<String>, Arc<HashSet<String>>>| {
+                let ct_arc = self.arena.class_types(id);
+                let key = Arc::as_ptr(&ct_arc);
+                let ct_set = ct_cache
+                    .entry(key)
+                    .or_insert_with(|| Arc::new(ct_arc.iter().cloned().collect()))
+                    .clone();
+                Token::for_validation(
+                    raw,
+                    self.arena.class_type(id),
+                    ct_set,
+                    self.arena.instance_types_arc(id).as_ref().clone(),
+                    self.arena.is_code(id),
+                    self.arena.is_whitespace(id),
+                    self.arena.is_comment(id),
+                )
+            };
 
         match leaf {
             LeafRef::Old(id) => Some(from_old(
@@ -1451,10 +1452,28 @@ mod tests {
             None,
             None,
         ));
-        let aa = make_raw("NakedIdentifierSegment", "naked_identifier", "aa", 0, 2, 1, 1, &tf);
+        let aa = make_raw(
+            "NakedIdentifierSegment",
+            "naked_identifier",
+            "aa",
+            0,
+            2,
+            1,
+            1,
+            &tf,
+        );
         let comma = make_raw("SymbolSegment", "comma", ",", 2, 3, 1, 3, &tf);
         let ws = make_raw("WhitespaceSegment", "whitespace", " ", 3, 4, 1, 4, &tf);
-        let b = make_raw("NakedIdentifierSegment", "naked_identifier", "b", 4, 5, 1, 5, &tf);
+        let b = make_raw(
+            "NakedIdentifierSegment",
+            "naked_identifier",
+            "b",
+            4,
+            5,
+            1,
+            5,
+            &tf,
+        );
         let c1 = Node::Segment {
             segment_class: "ColumnReferenceSegment".into(),
             segment_type: Some("column_reference".into()),
@@ -1500,15 +1519,22 @@ mod tests {
         let c2_id = kids[3];
 
         let mut fixes = HashMap::new();
-        fixes.insert(c1_id, vec![EditOp::Replace(vec![LeafSpec::CopyNode(c2_id)])]);
-        fixes.insert(c2_id, vec![EditOp::Replace(vec![LeafSpec::CopyNode(c1_id)])]);
+        fixes.insert(
+            c1_id,
+            vec![EditOp::Replace(vec![LeafSpec::CopyNode(c2_id)])],
+        );
+        fixes.insert(
+            c2_id,
+            vec![EditOp::Replace(vec![LeafSpec::CopyNode(c1_id)])],
+        );
         let marked = mark_ancestors(&arena, fixes.keys().copied());
         let loose_ends = HashSet::from(["FileSegment".to_string()]);
         let no_match_grammar = HashSet::new();
         let ws_c = ws_cls();
         let nl_c = nl_cls();
-        let mut validate =
-            |_: &str, _: Vec<Token>, _: bool| -> Result<Option<bool>, ParseError> { Ok(Some(true)) };
+        let mut validate = |_: &str, _: Vec<Token>, _: bool| -> Result<Option<bool>, ParseError> {
+            Ok(Some(true))
+        };
 
         let (new_arena, plan) = Fixer {
             arena: &arena,
@@ -1528,7 +1554,13 @@ mod tests {
         assert_eq!(plan.raw, "b, aa");
         assert_eq!(new_arena.raw(new_arena.root()), "b, aa");
         let new_leaves = new_arena.raw_segments(new_arena.root());
-        assert_eq!(new_arena.pos_marker(new_leaves[0]).unwrap().working_loc(), (1, 1));
-        assert_eq!(new_arena.pos_marker(new_leaves[3]).unwrap().working_loc(), (1, 4));
+        assert_eq!(
+            new_arena.pos_marker(new_leaves[0]).unwrap().working_loc(),
+            (1, 1)
+        );
+        assert_eq!(
+            new_arena.pos_marker(new_leaves[3]).unwrap().working_loc(),
+            (1, 4)
+        );
     }
 }

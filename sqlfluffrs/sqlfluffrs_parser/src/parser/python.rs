@@ -741,7 +741,7 @@ impl PyParser {
         let Ok(dialect) = Dialect::from_str(dialect_name) else {
             return Ok(None);
         };
-        if dialect.get_segment_grammar(segment_name).is_none() {
+        if segment_name != "Root" && dialect.get_segment_grammar(segment_name).is_none() {
             return Ok(None);
         }
 

@@ -2210,8 +2210,14 @@ mod tests {
         assert_eq!(arena.raw(arena.root()), "1-- xa");
 
         // Length-changing or newline edit must decline.
-        assert!(arena.with_leaf_text_edits(&[(2, "AA".to_string())]).is_none());
-        assert!(arena.with_leaf_text_edits(&[(2, "\n".to_string())]).is_none());
-        assert!(arena.with_leaf_text_edits(&[(99, "x".to_string())]).is_none());
+        assert!(arena
+            .with_leaf_text_edits(&[(2, "AA".to_string())])
+            .is_none());
+        assert!(arena
+            .with_leaf_text_edits(&[(2, "\n".to_string())])
+            .is_none());
+        assert!(arena
+            .with_leaf_text_edits(&[(99, "x".to_string())])
+            .is_none());
     }
 }
