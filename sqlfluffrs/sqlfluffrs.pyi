@@ -278,6 +278,10 @@ class RsTree:
     def with_leaf_text_edits(
         self, edits: List[Tuple[int, str]]
     ) -> Optional[Tuple["RsTree", str]]: ...
+    def preview_leaf_text_edits(
+        self, edits: List[Tuple[int, str]]
+    ) -> Optional[str]: ...
+    def apply_leaf_text_edits(self, edits: List[Tuple[int, str]]) -> Optional[str]: ...
 
 class RsParseError(Exception):
     """Exception raised by Rust parser when parsing fails.

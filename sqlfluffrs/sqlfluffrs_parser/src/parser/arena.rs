@@ -1763,49 +1763,79 @@ impl Arena {
         new_root
     }
 
-    /// Fast-path clone applying same-length, single-line raw text edits by
-    /// `raw_segments` leaf index (e.g. capitalisation rules `CP01`/`CP03`/
-    /// `CP04`/`CP05`).
-    ///
-    /// Because every edit preserves character length and contains no newlines,
-    /// all `PositionMarker`s, `NodeId`s, and `by_uuid` mappings remain valid
-    /// without rebuilding the arena or running grammar reparse validation.
-    /// Returns `None` if any edit is out of bounds, targets a non-raw node,
-    /// changes character length, or involves a newline.
-    pub fn with_leaf_text_edits(&self, edits: &[(usize, String)]) -> Option<(Arena, String)> {
+    fn resolve_leaf_text_edits(
+        &self,
+        edits: &[(usize, String)],
+    ) -> Option<(Vec<NodeId>, HashMap<usize, String>)> {
         let leaves = self.raw_segments(self.root);
+        let mut resolved = HashMap::with_capacity(edits.len());
         for (leaf_idx, new_raw) in edits {
             let &id = leaves.get(*leaf_idx)?;
             let ArenaKind::Raw { raw: old_raw, .. } = &self.node(id).kind else {
                 return None;
             };
-            if old_raw.chars().count() != new_raw.chars().count()
-                || old_raw.contains('\n')
+            let current_raw = resolved.get(leaf_idx).unwrap_or(old_raw);
+            if current_raw.chars().count() != new_raw.chars().count()
+                || current_raw.contains('\n')
                 || new_raw.contains('\n')
             {
                 return None;
             }
+            resolved.insert(*leaf_idx, new_raw.clone());
         }
+        Some((leaves, resolved))
+    }
 
-        let mut dst = self.clone();
-        for (leaf_idx, new_raw) in edits {
-            let id = leaves[*leaf_idx];
-            if let ArenaKind::Raw { raw, .. } = &mut dst.nodes[id.idx()].kind {
+    /// Return the resulting full raw text for same-length, single-line edits
+    /// without cloning or mutating this arena.
+    pub fn preview_leaf_text_edits(&self, edits: &[(usize, String)]) -> Option<String> {
+        let (leaves, resolved) = self.resolve_leaf_text_edits(edits)?;
+        let mut raw = String::new();
+        for (idx, id) in leaves.into_iter().enumerate() {
+            raw.push_str(
+                resolved
+                    .get(&idx)
+                    .map_or_else(|| self.leaf_raw(id), String::as_str),
+            );
+        }
+        Some(raw)
+    }
+
+    /// Mutate this transaction arena with same-length, single-line raw text
+    /// edits by `raw_segments` leaf index.
+    ///
+    /// Because every edit preserves character length and contains no newlines,
+    /// all `PositionMarker`s, `NodeId`s, and `by_uuid` mappings remain valid
+    /// without rebuilding the arena or running grammar reparse validation.
+    /// Returns `None` if any edit is out of bounds, targets a non-raw node,
+    /// changes character length, or involves a newline. In that case this
+    /// arena is left unchanged.
+    pub fn apply_leaf_text_edits(&mut self, edits: &[(usize, String)]) -> Option<String> {
+        let (leaves, resolved) = self.resolve_leaf_text_edits(edits)?;
+        for (leaf_idx, new_raw) in resolved {
+            let id = leaves[leaf_idx];
+            if let ArenaKind::Raw { raw, .. } = &mut self.nodes[id.idx()].kind {
                 *raw = new_raw.clone();
             }
             let mut cur = Some(id);
             while let Some(cid) = cur {
-                let mut slot = dst.nodes[cid.idx()].cached_raw.borrow_mut();
+                let mut slot = self.nodes[cid.idx()].cached_raw.borrow_mut();
                 if slot.is_none() && cid != id {
                     break;
                 }
                 *slot = None;
                 drop(slot);
-                cur = dst.nodes[cid.idx()].parent;
+                cur = self.nodes[cid.idx()].parent;
             }
         }
 
-        let full_raw = dst.raw(dst.root);
+        Some(self.raw(self.root))
+    }
+
+    /// Clone this arena once, then apply a same-length leaf edit transaction.
+    pub fn with_leaf_text_edits(&self, edits: &[(usize, String)]) -> Option<(Arena, String)> {
+        let mut dst = self.clone();
+        let full_raw = dst.apply_leaf_text_edits(edits)?;
         Some((dst, full_raw))
     }
 }
@@ -2219,5 +2249,29 @@ mod tests {
         assert!(arena
             .with_leaf_text_edits(&[(99, "x".to_string())])
             .is_none());
+    }
+
+    #[test]
+    fn leaf_text_edit_transaction_clones_once_then_mutates_in_place() {
+        let (arena, _ids) = metadata_arena();
+        let first_edits = [(2, "A".to_string())];
+
+        assert_eq!(
+            arena.preview_leaf_text_edits(&first_edits).as_deref(),
+            Some("1-- xA")
+        );
+        assert_eq!(arena.raw(arena.root()), "1-- xa");
+
+        let (mut transaction, raw) = arena
+            .with_leaf_text_edits(&first_edits)
+            .expect("transaction should start from a clone");
+        assert_eq!(raw, "1-- xA");
+
+        let second_raw = transaction
+            .apply_leaf_text_edits(&[(0, "2".to_string())])
+            .expect("transaction arena should support in-place edits");
+        assert_eq!(second_raw, "2-- xA");
+        assert_eq!(transaction.raw(transaction.root()), "2-- xA");
+        assert_eq!(arena.raw(arena.root()), "1-- xa");
     }
 }

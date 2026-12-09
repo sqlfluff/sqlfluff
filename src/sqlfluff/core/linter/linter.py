@@ -719,10 +719,9 @@ class Linter:
                                     )
                                 )
                                 continue
-                            edited_rs = active_rs_tree.with_leaf_text_edits(
-                                [(idx, raw) for idx, raw, _ in rust_leaf_edits]
-                            )
-                            if edited_rs is not None:
+                            leaf_edits = [(idx, raw) for idx, raw, _ in rust_leaf_edits]
+                            new_raw = active_rs_tree.preview_leaf_text_edits(leaf_edits)
+                            if new_raw is not None:
                                 fixes_returned = True
                                 if is_first_linter_pass():
                                     if cached_raw_segments is None:
@@ -742,7 +741,6 @@ class Linter:
                                                 description=desc,
                                             )
                                         )
-                                new_rs_tree, new_raw = edited_rs
                                 cur_raw = (
                                     pending_raw if pending_raw is not None else tree.raw
                                 )
@@ -756,7 +754,26 @@ class Linter:
                                 elif rs_loop_check not in previous_versions:
                                     for leaf_idx, fixed_raw, _ in rust_leaf_edits:
                                         pending_leaf_edits[leaf_idx] = fixed_raw
-                                    pending_rs_tree = new_rs_tree
+                                    if pending_rs_tree is None:
+                                        edited_rs = active_rs_tree.with_leaf_text_edits(
+                                            leaf_edits
+                                        )
+                                        if edited_rs is None:  # pragma: no cover
+                                            raise AssertionError(
+                                                "Rust leaf edit preview was not "
+                                                "reproducible."
+                                            )
+                                        pending_rs_tree, applied_raw = edited_rs
+                                    else:
+                                        applied_raw = (
+                                            pending_rs_tree.apply_leaf_text_edits(
+                                                leaf_edits
+                                            )
+                                        )
+                                    if applied_raw != new_raw:  # pragma: no cover
+                                        raise AssertionError(
+                                            "Rust leaf edit preview and apply differed."
+                                        )
                                     pending_raw = new_raw
                                     previous_versions.add(rs_loop_check)
                                     changed = True

@@ -128,6 +128,16 @@ impl PyTree {
         Some((PyTree::new(new_arena), new_raw))
     }
 
+    /// Preview same-length leaf edits without cloning or mutating this arena.
+    fn preview_leaf_text_edits(&self, edits: Vec<(usize, String)>) -> Option<String> {
+        self.inner.lock().unwrap().preview_leaf_text_edits(&edits)
+    }
+
+    /// Apply edits to this transaction arena without cloning it.
+    fn apply_leaf_text_edits(&self, edits: Vec<(usize, String)>) -> Option<String> {
+        self.inner.lock().unwrap().apply_leaf_text_edits(&edits)
+    }
+
     fn __repr__(&self) -> String {
         format!("RsTree(nodes={})", self.inner.lock().unwrap().len())
     }
