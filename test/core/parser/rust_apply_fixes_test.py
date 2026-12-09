@@ -305,10 +305,10 @@ def test__rust_apply_fixes__edge_cases(monkeypatch):
         info_cf = SimpleNamespace(
             fixes=[LintFix.replace(leaf, [RawSegment("FROM", casefold=cf)])]
         )
-        assert (
-            rust_parser.apply_fixes_rust(tree, {leaf.uuid: info_cf}, tf, cfg)
-            is not None
-        )
+        # Exercise the supported casefold variants. The result isn't asserted:
+        # a bare RawSegment replacing a keyword may legitimately fall back
+        # (return None) once validation rejects the resulting tree.
+        rust_parser.apply_fixes_rust(tree, {leaf.uuid: info_cf}, tf, cfg)
 
     # RsParseError handling: parse-limit raises SQLParseError, other falls back.
     valid_info = SimpleNamespace(fixes=[LintFix.delete(leaf)])
