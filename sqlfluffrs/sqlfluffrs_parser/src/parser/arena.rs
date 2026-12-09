@@ -45,6 +45,17 @@ impl NodeId {
     fn idx(self) -> usize {
         self.0 as usize
     }
+
+    /// Pre-order index of this node in the arena.
+    #[inline]
+    pub fn index(self) -> usize {
+        self.0 as usize
+    }
+
+    #[inline]
+    pub fn try_from_index(idx: usize) -> Option<Self> {
+        u32::try_from(idx).ok().map(Self)
+    }
 }
 
 /// The payload of an arena node, mirroring the variants of [`Node`] but without
@@ -1044,6 +1055,20 @@ impl Arena {
         self.nodes[id.idx()].pos_marker.clone()
     }
 
+    #[inline]
+    pub fn pos_marker_ref(&self, id: NodeId) -> Option<&PositionMarker> {
+        self.nodes[id.idx()].pos_marker.as_ref()
+    }
+
+    /// Zero-copy raw text for a leaf node (empty string for metas/containers).
+    #[inline]
+    pub fn leaf_raw(&self, id: NodeId) -> &str {
+        match &self.node(id).kind {
+            ArenaKind::Raw { raw, .. } => raw.as_str(),
+            _ => "",
+        }
+    }
+
     // -- payload accessors (mirror Node / BaseSegment) -----------------------
 
     /// Joined raw text (cached for containers).
@@ -1536,6 +1561,174 @@ impl Arena {
             parent = node;
         }
         steps
+    }
+
+    // -- direct arena-to-arena construction (used by arena_fix) --------------
+
+    pub(crate) fn with_capacity(cap: usize) -> Self {
+        Arena {
+            nodes: Vec::with_capacity(cap),
+            root: NodeId(0),
+            by_uuid: RefCell::new(HashMap::new()),
+        }
+    }
+
+    pub(crate) fn set_root(&mut self, root: NodeId) {
+        self.root = root;
+    }
+
+    pub(crate) fn set_children(&mut self, id: NodeId, children: Vec<NodeId>) {
+        self.nodes[id.idx()].children = children;
+    }
+
+    /// Allocate a single node copied from `src[id]` with an updated position
+    /// marker and optional replacement raw text (leaves only). Children are
+    /// left empty for the caller to populate.
+    pub(crate) fn alloc_from_existing(
+        &mut self,
+        src: &Arena,
+        id: NodeId,
+        pos_marker: Option<PositionMarker>,
+        new_raw: Option<String>,
+        parent: Option<NodeId>,
+        parent_idx: usize,
+    ) -> NodeId {
+        let kind = match &src.node(id).kind {
+            ArenaKind::Raw {
+                segment_class,
+                segment_type,
+                class_type,
+                raw,
+                instance_types,
+                class_types,
+                kwargs,
+            } => ArenaKind::Raw {
+                segment_class: segment_class.clone(),
+                segment_type: segment_type.clone(),
+                class_type: class_type.clone(),
+                raw: new_raw.unwrap_or_else(|| raw.clone()),
+                instance_types: instance_types.clone(),
+                class_types: class_types.clone(),
+                kwargs: kwargs.clone(),
+            },
+            ArenaKind::Segment {
+                segment_class,
+                segment_type,
+                class_types,
+            } => ArenaKind::Segment {
+                segment_class: segment_class.clone(),
+                segment_type: segment_type.clone(),
+                class_types: class_types.clone(),
+            },
+            ArenaKind::Meta {
+                meta_type,
+                block_uuid,
+            } => ArenaKind::Meta {
+                meta_type: meta_type.clone(),
+                block_uuid: *block_uuid,
+            },
+            ArenaKind::Unparsable { expected } => ArenaKind::Unparsable {
+                expected: expected.clone(),
+            },
+            ArenaKind::Empty => ArenaKind::Empty,
+        };
+        self.alloc(kind, pos_marker, parent, parent_idx)
+    }
+
+    /// Allocate a freshly created raw leaf (e.g. inserted whitespace or
+    /// newline).
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn alloc_raw_leaf(
+        &mut self,
+        segment_class: String,
+        class_type: String,
+        class_types: Vec<String>,
+        raw: String,
+        pos_marker: Option<PositionMarker>,
+        parent: Option<NodeId>,
+        parent_idx: usize,
+    ) -> NodeId {
+        self.alloc(
+            ArenaKind::Raw {
+                segment_class: Cow::Owned(segment_class),
+                segment_type: Cow::Owned(class_type.clone()),
+                instance_types: Arc::new(vec![class_type.clone()]),
+                class_type: Cow::Owned(class_type),
+                raw,
+                class_types,
+                kwargs: RawSegmentKwargs::default(),
+            },
+            pos_marker,
+            parent,
+            parent_idx,
+        )
+    }
+
+    fn copy_minted_uuid(&self, src: &Arena, old_id: NodeId, new_id: NodeId) {
+        let u = src.node(old_id).uuid.get();
+        if u != 0 {
+            self.nodes[new_id.idx()].uuid.set(u);
+            self.by_uuid.borrow_mut().insert(u, new_id);
+        }
+    }
+
+    /// Iteratively copy an unchanged subtree from `src[root_id]` into `self`
+    /// in pre-order (preserving the invariant that `NodeId` indices match
+    /// pre-order traversal).
+    pub(crate) fn copy_subtree_from(
+        &mut self,
+        src: &Arena,
+        root_id: NodeId,
+        parent: Option<NodeId>,
+        parent_idx: usize,
+    ) -> NodeId {
+        let new_root = self.alloc_from_existing(
+            src,
+            root_id,
+            src.node(root_id).pos_marker.clone(),
+            None,
+            parent,
+            parent_idx,
+        );
+        self.copy_minted_uuid(src, root_id, new_root);
+        // Stack of (old_container, new_container, next_child_idx).
+        let mut stack: Vec<(NodeId, NodeId, usize)> = Vec::new();
+        let root_kids = src.children(root_id);
+        if !root_kids.is_empty() {
+            self.nodes[new_root.idx()]
+                .children
+                .reserve_exact(root_kids.len());
+            stack.push((root_id, new_root, 0));
+        }
+        while let Some((old_id, new_id, next_idx)) = stack.last_mut() {
+            let old_children = src.children(*old_id);
+            if *next_idx >= old_children.len() {
+                stack.pop();
+                continue;
+            }
+            let idx = *next_idx;
+            *next_idx += 1;
+            let old_child = old_children[idx];
+            let parent_new = *new_id;
+            let new_child = self.alloc_from_existing(
+                src,
+                old_child,
+                src.node(old_child).pos_marker.clone(),
+                None,
+                Some(parent_new),
+                idx,
+            );
+            self.copy_minted_uuid(src, old_child, new_child);
+            self.nodes[parent_new.idx()].children.push(new_child);
+            let grandkids = src.children(old_child);
+            if !grandkids.is_empty() {
+                self.nodes[new_child.idx()]
+                    .children
+                    .reserve_exact(grandkids.len());
+                stack.push((old_child, new_child, 0));
+            }
+        }
+        new_root
     }
 }
 

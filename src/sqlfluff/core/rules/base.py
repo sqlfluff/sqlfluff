@@ -552,17 +552,17 @@ class BaseRule(metaclass=RuleMetaclass):
             or type(self)._eval_rust is BaseRule._eval_rust
         ):
             return None
-        rust_tree = getattr(tree, "_rs_tree", None)
+        rust_tree = tree._rs_tree
         if (
             rust_tree is None
-            and not hasattr(tree, "_rs_tree")
+            and "_rs_tree" not in tree.__dict__
             and templated_file is not None
             and config.rust_parser_enabled()
         ):
             from sqlfluff.core.parser.rust_parser import rebuild_rs_tree
 
             rust_tree = rebuild_rs_tree(tree, templated_file)
-            setattr(tree, "_rs_tree", rust_tree)
+            tree._rs_tree = rust_tree
         return rust_tree
 
     def crawl(

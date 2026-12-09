@@ -297,6 +297,33 @@ Shared with the Rust side (``ref_grammar.rs``) so both sides of the pyo3
 boundary read the same constant instead of duplicating the literal.
 """
 
+class RsFixPlan:
+    EDIT_TYPE_DELETE: int
+    EDIT_TYPE_REPLACE: int
+    EDIT_TYPE_CREATE_BEFORE: int
+    EDIT_TYPE_CREATE_AFTER: int
+    LEAF_SPEC_WHITESPACE: int
+    LEAF_SPEC_NEWLINE: int
+    LEAF_SPEC_EDIT_ANCHOR: int
+    LEAF_SPEC_COPY_NODE: int
+    PLAN_OP_REUSE_SUBTREE: int
+    PLAN_OP_REPOSITION_LEAF: int
+    PLAN_OP_EDIT_LEAF: int
+    PLAN_OP_NEW_WHITESPACE: int
+    PLAN_OP_NEW_NEWLINE: int
+    PLAN_OP_REBUILD_CONTAINER: int
+    PLAN_OP_COPY_LEAF: int
+    @property
+    def tree(self) -> RsTree: ...
+    @property
+    def raw(self) -> str: ...
+    @property
+    def ops(self) -> List[int]: ...
+    @property
+    def texts(self) -> List[str]: ...
+    @property
+    def slices(self) -> List[int]: ...
+
 class RsParser:
     """Rust-based SQL parser."""
 
@@ -321,6 +348,20 @@ class RsParser:
         max_parse_nodes: int = ...,
         has_opening_unparsables: bool = ...,
     ) -> Optional[bool]: ...
+    @staticmethod
+    def apply_leaf_fixes(
+        tree: RsTree,
+        dialect_name: str,
+        templated_file: "TemplatedFile",
+        fixes: List[Tuple[int, int, List[Tuple[int, int, str]]]],
+        loose_ends: List[str],
+        no_match_grammar: List[str],
+        whitespace_class: Tuple[str, str, List[str]],
+        newline_class: Tuple[str, str, List[str]],
+        max_parse_depth: int,
+        max_parse_nodes: int,
+        indent_config: Optional[Dict[str, bool]] = None,
+    ) -> Optional[RsFixPlan]: ...
 
 def cp01_violations(
     tree: RsTree,

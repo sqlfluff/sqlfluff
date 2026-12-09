@@ -843,4 +843,208 @@ impl PyParser {
             .validate_segment(segment_name, has_opening_unparsables)
             .map_err(parse_error_to_pyerr)
     }
+
+    /// Apply leaf-anchored fixes directly on `tree`'s Rust arena and return an
+    /// [`RsFixPlan`](PyFixPlan), or `None` if any fix falls outside the
+    /// supported subset or fails validation.
+    ///
+    /// Wire format for `fixes`: `(anchor_node_idx, edit_type, specs)` using
+    /// `RsFixPlan.EDIT_TYPE_*` and `RsFixPlan.LEAF_SPEC_*` constants.
+    #[staticmethod]
+    #[pyo3(signature = (
+        tree,
+        dialect_name,
+        templated_file,
+        fixes,
+        loose_ends,
+        no_match_grammar,
+        whitespace_class,
+        newline_class,
+        max_parse_depth,
+        max_parse_nodes,
+        indent_config=None,
+    ))]
+    #[allow(clippy::too_many_arguments, clippy::type_complexity)]
+    fn apply_leaf_fixes(
+        tree: &super::arena_py::PyTree,
+        dialect_name: &str,
+        templated_file: sqlfluffrs_python::templater::templatefile::PySqlFluffTemplatedFile,
+        fixes: Vec<(usize, u8, Vec<(u8, usize, String)>)>,
+        loose_ends: Vec<String>,
+        no_match_grammar: Vec<String>,
+        whitespace_class: (String, String, Vec<String>),
+        newline_class: (String, String, Vec<String>),
+        max_parse_depth: usize,
+        max_parse_nodes: usize,
+        indent_config: Option<HashMap<String, bool>>,
+    ) -> PyResult<Option<PyFixPlan>> {
+        use super::arena::NodeId;
+        use super::arena_fix::{
+            mark_ancestors, EditOp, FallbackReason, Fixer, LeafSpec, WireEditType, WireLeafSpec,
+        };
+        use std::sync::Arc;
+
+        let Ok(dialect) = Dialect::from_str(dialect_name) else {
+            log::debug!("apply_leaf_fixes fallback: unknown dialect {dialect_name:?}");
+            return Ok(None);
+        };
+        let templated_file: Arc<sqlfluffrs_types::TemplatedFile> = templated_file.into();
+        let loose_ends: hashbrown::HashSet<String> = loose_ends.into_iter().collect();
+        let no_match_grammar: hashbrown::HashSet<String> = no_match_grammar.into_iter().collect();
+
+        tree.with_arena(|arena| {
+            let n_nodes = arena.len();
+            let mut fix_map: hashbrown::HashMap<NodeId, Vec<EditOp>> =
+                hashbrown::HashMap::with_capacity(fixes.len());
+            for (anchor_idx, edit_type, raw_specs) in fixes {
+                if anchor_idx >= n_nodes {
+                    log::debug!(
+                        "apply_leaf_fixes fallback: anchor index {anchor_idx} >= {n_nodes}"
+                    );
+                    return Ok(None);
+                }
+                let Some(anchor) = NodeId::try_from_index(anchor_idx) else {
+                    return Ok(None);
+                };
+                let mut specs = Vec::with_capacity(raw_specs.len());
+                for (spec_kind, node_idx, raw) in raw_specs {
+                    let Ok(kind) = WireLeafSpec::try_from(spec_kind) else {
+                        return Ok(None);
+                    };
+                    let spec = match kind {
+                        WireLeafSpec::Whitespace => LeafSpec::Whitespace(raw),
+                        WireLeafSpec::Newline => LeafSpec::Newline,
+                        WireLeafSpec::EditAnchor => {
+                            if node_idx >= n_nodes {
+                                return Ok(None);
+                            }
+                            let Some(from) = NodeId::try_from_index(node_idx) else {
+                                return Ok(None);
+                            };
+                            LeafSpec::EditAnchor { from, raw }
+                        }
+                        WireLeafSpec::CopyNode => {
+                            if node_idx >= n_nodes {
+                                return Ok(None);
+                            }
+                            let Some(src) = NodeId::try_from_index(node_idx) else {
+                                return Ok(None);
+                            };
+                            LeafSpec::CopyNode(src)
+                        }
+                    };
+                    specs.push(spec);
+                }
+                let Ok(edit_kind) = WireEditType::try_from(edit_type) else {
+                    return Ok(None);
+                };
+                let op = match edit_kind {
+                    WireEditType::Delete => EditOp::Delete,
+                    WireEditType::Replace => EditOp::Replace(specs),
+                    WireEditType::CreateBefore => EditOp::CreateBefore(specs),
+                    WireEditType::CreateAfter => EditOp::CreateAfter(specs),
+                };
+                fix_map.entry(anchor).or_default().push(op);
+            }
+
+            let indent_config =
+                crate::parser::intern_indent_config(indent_config.unwrap_or_default());
+            let marked = mark_ancestors(arena, fix_map.keys().copied());
+            let mut validate = |segment_name: &str,
+                                mut tokens: Vec<Token>,
+                                has_opening_unparsables: bool|
+             -> Result<Option<bool>, ParseError> {
+                dialect
+                    .get_bracket_pairs()
+                    .compute_matching_indices(&mut tokens);
+                let mut parser = Parser::new_with_max_parse_depth(
+                    &tokens,
+                    dialect,
+                    indent_config.clone(),
+                    max_parse_depth,
+                )
+                .with_node_limit(max_parse_nodes);
+                parser.validate_segment(segment_name, has_opening_unparsables)
+            };
+
+            let result = Fixer {
+                arena,
+                fixes: fix_map,
+                marked,
+                loose_ends: &loose_ends,
+                no_match_grammar: &no_match_grammar,
+                whitespace: &whitespace_class,
+                newline: &newline_class,
+                templated_file,
+                validate: &mut validate,
+            }
+            .run();
+
+            match result {
+                Ok((new_arena, plan)) => Ok(Some(PyFixPlan {
+                    tree: super::arena_py::PyTree::new(new_arena),
+                    raw: plan.raw,
+                    ops: plan.ops,
+                    texts: plan.texts,
+                    slices: plan.slices,
+                })),
+                Err(FallbackReason::ParseLimitExceeded(err)) => Err(parse_error_to_pyerr(err)),
+                Err(reason) => {
+                    log::debug!("apply_leaf_fixes fallback: {reason:?}");
+                    Ok(None)
+                }
+            }
+        })
+    }
+}
+
+/// Typed result and shared wire constants for `PyParser::apply_leaf_fixes`.
+#[pyclass(name = "RsFixPlan", module = "sqlfluffrs")]
+pub struct PyFixPlan {
+    #[pyo3(get)]
+    tree: super::arena_py::PyTree,
+    #[pyo3(get)]
+    raw: String,
+    #[pyo3(get)]
+    ops: Vec<i64>,
+    #[pyo3(get)]
+    texts: Vec<String>,
+    #[pyo3(get)]
+    slices: Vec<usize>,
+}
+
+#[pymethods]
+impl PyFixPlan {
+    #[classattr]
+    const EDIT_TYPE_DELETE: u8 = super::arena_fix::WireEditType::Delete as u8;
+    #[classattr]
+    const EDIT_TYPE_REPLACE: u8 = super::arena_fix::WireEditType::Replace as u8;
+    #[classattr]
+    const EDIT_TYPE_CREATE_BEFORE: u8 = super::arena_fix::WireEditType::CreateBefore as u8;
+    #[classattr]
+    const EDIT_TYPE_CREATE_AFTER: u8 = super::arena_fix::WireEditType::CreateAfter as u8;
+
+    #[classattr]
+    const LEAF_SPEC_WHITESPACE: u8 = super::arena_fix::WireLeafSpec::Whitespace as u8;
+    #[classattr]
+    const LEAF_SPEC_NEWLINE: u8 = super::arena_fix::WireLeafSpec::Newline as u8;
+    #[classattr]
+    const LEAF_SPEC_EDIT_ANCHOR: u8 = super::arena_fix::WireLeafSpec::EditAnchor as u8;
+    #[classattr]
+    const LEAF_SPEC_COPY_NODE: u8 = super::arena_fix::WireLeafSpec::CopyNode as u8;
+
+    #[classattr]
+    const PLAN_OP_REUSE_SUBTREE: i64 = super::arena_fix::PlanOp::ReuseSubtree as i64;
+    #[classattr]
+    const PLAN_OP_REPOSITION_LEAF: i64 = super::arena_fix::PlanOp::RepositionLeaf as i64;
+    #[classattr]
+    const PLAN_OP_EDIT_LEAF: i64 = super::arena_fix::PlanOp::EditLeaf as i64;
+    #[classattr]
+    const PLAN_OP_NEW_WHITESPACE: i64 = super::arena_fix::PlanOp::NewWhitespace as i64;
+    #[classattr]
+    const PLAN_OP_NEW_NEWLINE: i64 = super::arena_fix::PlanOp::NewNewline as i64;
+    #[classattr]
+    const PLAN_OP_REBUILD_CONTAINER: i64 = super::arena_fix::PlanOp::RebuildContainer as i64;
+    #[classattr]
+    const PLAN_OP_COPY_LEAF: i64 = super::arena_fix::PlanOp::CopyLeaf as i64;
 }
