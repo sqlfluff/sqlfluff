@@ -1,6 +1,6 @@
 """Implementation of Rule CP01."""
 
-from typing import Any, Callable, Optional
+from typing import TYPE_CHECKING, Callable, Optional
 
 import regex
 
@@ -15,6 +15,11 @@ try:
     _HAS_SQLFLUFFRS = True
 except ImportError:  # pragma: no cover
     _HAS_SQLFLUFFRS = False
+
+if TYPE_CHECKING:  # pragma: no cover
+    from sqlfluff.core.config import FluffConfig
+    from sqlfluff.core.dialects import Dialect
+    from sqlfluffrs import RsTree
 
 
 def is_capitalizable(character: str) -> bool:
@@ -75,20 +80,21 @@ class Rule_CP01(BaseRule):
 
     def _eval_rust(self, context: RuleContext) -> Optional[list[LintResult]]:
         """Rust-native CP01 detection over the arena."""
-        edits = self._eval_rust_leaf_edits(
-            context.segment._rs_tree, context.dialect, context.config
-        )
+        rs_tree = context.segment._rs_tree
+        if rs_tree is None:
+            return None  # pragma: no cover
+        edits = self._eval_rust_leaf_edits(rs_tree, context.dialect, context.config)
         if edits is None:
             return None
         return self._leaf_edits_to_lint_results(context.segment, edits)
 
     def _eval_rust_leaf_edits(
         self,
-        rs_tree: Any,
-        dialect: Any,
-        config: Any,
+        rs_tree: "RsTree",
+        dialect: "Dialect",
+        config: "FluffConfig",
     ) -> Optional[list[tuple[int, str, str]]]:
-        if not _HAS_SQLFLUFFRS or rs_tree is None:
+        if not _HAS_SQLFLUFFRS:
             return None  # pragma: no cover
         # Only CP01 itself: this detection targets keyword/operator segments, so
         # subclasses without their own _eval_rust must not use it — all built-in
@@ -107,10 +113,10 @@ class Rule_CP01(BaseRule):
 
     def _eval_rust_capitalisation_edits(
         self,
-        rs_tree: Any,
-        config: Any,
+        rs_tree: "RsTree",
+        config: "FluffConfig",
         violations_fn: Callable[
-            [Any, str, list[str], bool], Optional[list[tuple[int, str, str]]]
+            ["RsTree", str, list[str], bool], Optional[list[tuple[int, str, str]]]
         ],
         policy: str,
     ) -> Optional[list[tuple[int, str, str]]]:
@@ -154,7 +160,7 @@ class Rule_CP01(BaseRule):
         self,
         context: RuleContext,
         violations_fn: Callable[
-            [Any, str, list[str], bool], Optional[list[tuple[int, str, str]]]
+            ["RsTree", str, list[str], bool], Optional[list[tuple[int, str, str]]]
         ],
         policy: str,
     ) -> Optional[list[LintResult]]:

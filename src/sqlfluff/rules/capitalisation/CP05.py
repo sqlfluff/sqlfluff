@@ -1,6 +1,6 @@
 """Implementation of Rule CP05."""
 
-from typing import Any, Optional
+from typing import TYPE_CHECKING, Optional
 
 from sqlfluff.core.parser import BaseSegment
 from sqlfluff.core.rules.base import LintResult
@@ -14,6 +14,11 @@ try:
     _HAS_SQLFLUFFRS = True
 except ImportError:  # pragma: no cover
     _HAS_SQLFLUFFRS = False
+
+if TYPE_CHECKING:  # pragma: no cover
+    from sqlfluff.core.config import FluffConfig
+    from sqlfluff.core.dialects import Dialect
+    from sqlfluffrs import RsTree
 
 
 class Rule_CP05(Rule_CP01):
@@ -76,22 +81,23 @@ class Rule_CP05(Rule_CP01):
 
     def _eval_rust(self, context: RuleContext) -> Optional[list[LintResult]]:
         """Rust-native CP05 detection over the arena."""
-        edits = self._eval_rust_leaf_edits(
-            context.segment._rs_tree, context.dialect, context.config
-        )
+        rs_tree = context.segment._rs_tree
+        if rs_tree is None:
+            return None  # pragma: no cover
+        edits = self._eval_rust_leaf_edits(rs_tree, context.dialect, context.config)
         if edits is None:
             return None
         return self._leaf_edits_to_lint_results(context.segment, edits)
 
     def _eval_rust_leaf_edits(
         self,
-        rs_tree: Any,
-        dialect: Any,
-        config: Any,
+        rs_tree: "RsTree",
+        dialect: "Dialect",
+        config: "FluffConfig",
     ) -> Optional[list[tuple[int, str, str]]]:
         if dialect.name == "clickhouse":
             return []
-        if not _HAS_SQLFLUFFRS or rs_tree is None:
+        if not _HAS_SQLFLUFFRS:
             return None  # pragma: no cover
         if self.name != "capitalisation.types":
             return None  # pragma: no cover

@@ -5,7 +5,7 @@ import logging
 import os
 import time
 from collections.abc import Iterator, Sequence
-from typing import TYPE_CHECKING, Any, Optional, Union, cast
+from typing import TYPE_CHECKING, Optional, Union, cast
 
 import regex
 from tqdm import tqdm
@@ -50,7 +50,9 @@ from sqlfluff.core.rules.noqa import IgnoreMask
 if TYPE_CHECKING:  # pragma: no cover
     from sqlfluff.core.dialects import Dialect
     from sqlfluff.core.parser.segments.meta import MetaSegment
+    from sqlfluff.core.parser.segments.raw import RawSegment
     from sqlfluff.core.templaters import RawTemplater, TemplatedFile
+    from sqlfluffrs import RsTree
 
 
 RuleTimingsType = list[tuple[str, str, float]]
@@ -589,9 +591,9 @@ class Linter:
             # materialize the Python BaseSegment tree once when a Python rule
             # runs or the phase finishes.
             pending_leaf_edits: dict[int, str] = {}
-            pending_rs_tree: Optional[Any] = None
+            pending_rs_tree: Optional["RsTree"] = None
             pending_raw: Optional[str] = None
-            cached_raw_segments: Optional[list[Any]] = None
+            cached_raw_segments: Optional[list["RawSegment"]] = None
             is_untemplated = templated_file is not None and (
                 len(templated_file.sliced_file) <= 1
                 and (

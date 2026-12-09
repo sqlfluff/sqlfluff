@@ -53,6 +53,7 @@ if TYPE_CHECKING:  # pragma: no cover
     from sqlfluff.core.dialects import Dialect
     from sqlfluff.core.plugin.hookspecs import PluginSpec
     from sqlfluff.core.rules.noqa import IgnoreMask
+    from sqlfluffrs import RsTree
 
     _LoggerAdapter = logging.LoggerAdapter[logging.Logger]
 else:
@@ -567,7 +568,7 @@ class BaseRule(metaclass=RuleMetaclass):
 
     def _eval_rust_leaf_edits(
         self,
-        rs_tree: Any,
+        rs_tree: "RsTree",
         dialect: "Dialect",
         config: "FluffConfig",
     ) -> Optional[list[tuple[int, str, str]]]:
