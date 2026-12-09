@@ -372,3 +372,47 @@ def test__rust_apply_fixes__edge_cases(monkeypatch):
     monkeypatch.setattr(RsParser, "apply_leaf_fixes", staticmethod(raise_limit))
     with pytest.raises(SQLParseError, match="Maximum parse node count exceeded"):
         rust_parser.apply_fixes_rust(tree, {leaf.uuid: valid_info}, tf, cfg)
+
+
+def test__rust_rule_chain__batches_cp01_cp03_cp04_cp05_into_single_flush(monkeypatch):
+    """Consecutive Rust rules chain Arena -> Arena and flush materialize() once."""
+    sql = (
+        "SELECT COALESCE(a, 0) as x, cast(b as INT) as y, "
+        "cast(c as varchar(10)) as z\n"
+        "from tbl\n"
+        "where flag = TRUE and b is not null\n"
+    )
+    flush_calls = 0
+    orig = rust_parser.apply_fixes_rust
+
+    def spy(*args, **kwargs):
+        nonlocal flush_calls
+        flush_calls += 1
+        return orig(*args, **kwargs)
+
+    monkeypatch.setattr(rust_parser, "apply_fixes_rust", spy)
+
+    cfg_rs = FluffConfig(
+        overrides={
+            "dialect": "ansi",
+            "rules": "CP01,CP03,CP04,CP05",
+            "use_rust_parser": True,
+            "use_rust_rules": True,
+        }
+    )
+    cfg_py = FluffConfig(
+        overrides={
+            "dialect": "ansi",
+            "rules": "CP01,CP03,CP04,CP05",
+            "use_rust_parser": True,
+            "use_rust_rules": False,
+        }
+    )
+    rs_res = Linter(config=cfg_rs).lint_string(sql, fix=True)
+    py_res = Linter(config=cfg_py).lint_string(sql, fix=True)
+
+    assert flush_calls == 1
+    assert rs_res.fix_string()[0] == py_res.fix_string()[0]
+    assert len(rs_res.violations) == len(py_res.violations)
+    assert rs_res.tree is not None and rs_res.tree._rs_tree is not None
+    assert rs_res.tree._rs_tree.root.raw == rs_res.fix_string()[0]

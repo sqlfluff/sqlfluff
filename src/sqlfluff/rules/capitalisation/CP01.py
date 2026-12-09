@@ -74,17 +74,21 @@ class Rule_CP01(BaseRule):
     _description_elem = "Keywords"
 
     def _eval_rust(self, context: RuleContext) -> Optional[list[LintResult]]:
-        """Rust-native CP01 detection over the arena.
+        """Rust-native CP01 detection over the arena."""
+        edits = self._eval_rust_leaf_edits(
+            context.segment._rs_tree, context.dialect, context.config
+        )
+        if edits is None:
+            return None
+        return self._leaf_edits_to_lint_results(context.segment, edits)
 
-        Runs the whole detection in Rust (`sqlfluffrs.cp01_violations` over
-        `root._rs_tree`) and maps each `(leaf_index, fixed_raw,
-        concrete_policy)` back to its Python segment to emit a standard
-        `LintFix`, described with the concrete policy. Returns ``None`` (Python
-        fallback) when the Rust extension/arena is unavailable, or for any
-        config the native path doesn't implement (a non-keyword policy or a
-        regex word-ignore). See ``BaseRule._eval_rust``.
-        """
-        if not _HAS_SQLFLUFFRS:
+    def _eval_rust_leaf_edits(
+        self,
+        rs_tree: Any,
+        dialect: Any,
+        config: Any,
+    ) -> Optional[list[tuple[int, str, str]]]:
+        if not _HAS_SQLFLUFFRS or rs_tree is None:
             return None  # pragma: no cover
         # Only CP01 itself: this detection targets keyword/operator segments, so
         # subclasses without their own _eval_rust must not use it — all built-in
@@ -96,11 +100,55 @@ class Rule_CP01(BaseRule):
             return None
         if getattr(self, "ignore_words_regex", None):
             return None
-        # CP01's capitalisation_policy is validated to one of these four values.
         policy = str(getattr(self, "capitalisation_policy"))
-        return self._eval_rust_capitalisation(
-            context, sqlfluffrs.cp01_violations, policy
+        return self._eval_rust_capitalisation_edits(
+            rs_tree, config, sqlfluffrs.cp01_violations, policy
         )
+
+    def _eval_rust_capitalisation_edits(
+        self,
+        rs_tree: Any,
+        config: Any,
+        violations_fn: Callable[
+            [Any, str, list[str], bool], Optional[list[tuple[int, str, str]]]
+        ],
+        policy: str,
+    ) -> Optional[list[tuple[int, str, str]]]:
+        """Shared Rust-native detection returning ``(leaf_idx, fixed_raw, desc)``."""
+        ignore_words = self.ignore_words_list
+        ignore_templated = bool(config.get("ignore_templated_areas"))
+        violations = violations_fn(rs_tree, policy, ignore_words, ignore_templated)
+        if violations is None:
+            return None
+        if not violations:
+            return []
+        consistency = "consistently " if policy == "consistent" else ""
+        return [
+            (
+                leaf_idx,
+                fixed_raw,
+                f"{self._description_elem} must be {consistency}"
+                f"{'capitalised.' if concrete == 'capitalise' else f'{concrete} case.'}",
+            )
+            for leaf_idx, fixed_raw, concrete in violations
+        ]
+
+    def _leaf_edits_to_lint_results(
+        self,
+        root: BaseSegment,
+        edits: list[tuple[int, str, str]],
+    ) -> list[LintResult]:
+        if not edits:
+            return []
+        raw_segments = root.raw_segments
+        return [
+            LintResult(
+                anchor=raw_segments[leaf_idx],
+                fixes=[self._get_fix(raw_segments[leaf_idx], fixed_raw)],
+                description=desc,
+            )
+            for leaf_idx, fixed_raw, desc in edits
+        ]
 
     def _eval_rust_capitalisation(
         self,
@@ -120,39 +168,15 @@ class Rule_CP01(BaseRule):
         uses. If ``violations_fn`` returns ``None``, falls back to Python.
         """
         root = context.segment
-        rs_tree = getattr(root, "_rs_tree", None)
+        rs_tree = root._rs_tree
         if rs_tree is None:
-            # Unreachable via dispatch (crawl() only calls this when the root
-            # has an arena), but guard in case _eval_rust is called directly.
             return None  # pragma: no cover
-
-        ignore_words = self.ignore_words_list
-        ignore_templated = bool(context.config.get("ignore_templated_areas"))
-
-        violations = violations_fn(rs_tree, policy, ignore_words, ignore_templated)
-        if violations is None:
+        edits = self._eval_rust_capitalisation_edits(
+            rs_tree, context.config, violations_fn, policy
+        )
+        if edits is None:
             return None
-        if not violations:
-            return []
-
-        raw_segments = root.raw_segments
-        consistency = "consistently " if policy == "consistent" else ""
-        results: list[LintResult] = []
-        for leaf_idx, fixed_raw, concrete in violations:
-            segment = raw_segments[leaf_idx]
-            policy_text = (
-                "capitalised." if concrete == "capitalise" else f"{concrete} case."
-            )
-            results.append(
-                LintResult(
-                    anchor=segment,
-                    fixes=[self._get_fix(segment, fixed_raw)],
-                    description=(
-                        f"{self._description_elem} must be {consistency}{policy_text}"
-                    ),
-                )
-            )
-        return results
+        return self._leaf_edits_to_lint_results(root, edits)
 
     def _eval(self, context: RuleContext) -> Optional[list[LintResult]]:
         """Inconsistent capitalisation of keywords.

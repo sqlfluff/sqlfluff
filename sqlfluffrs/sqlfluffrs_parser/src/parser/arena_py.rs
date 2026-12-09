@@ -120,6 +120,14 @@ impl PyTree {
         id.map(|n| self.handle(n))
     }
 
+    /// Apply same-length, single-line raw text edits by `raw_segments` leaf
+    /// index directly on a cloned arena, returning `(new_tree, new_raw)`.
+    fn with_leaf_text_edits(&self, edits: Vec<(usize, String)>) -> Option<(PyTree, String)> {
+        let guard = self.inner.lock().unwrap();
+        let (new_arena, new_raw) = guard.with_leaf_text_edits(&edits)?;
+        Some((PyTree::new(new_arena), new_raw))
+    }
+
     fn __repr__(&self) -> String {
         format!("RsTree(nodes={})", self.inner.lock().unwrap().len())
     }

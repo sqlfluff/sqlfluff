@@ -565,6 +565,21 @@ class BaseRule(metaclass=RuleMetaclass):
             tree._rs_tree = rust_tree
         return rust_tree
 
+    def _eval_rust_leaf_edits(
+        self,
+        rs_tree: Any,
+        dialect: "Dialect",
+        config: "FluffConfig",
+    ) -> Optional[list[tuple[int, str, str]]]:
+        """Optionally return pure leaf text edits directly on ``rs_tree``.
+
+        Returns ``(leaf_idx, fixed_raw, description)`` tuples for pure
+        same-length leaf text edits, enabling ``Arena -> Arena`` chaining
+        across consecutive Rust rules without intermediate Python tree
+        materialization. Return ``None`` (the default) to use ``crawl()``.
+        """
+        return None
+
     def crawl(
         self,
         tree: BaseSegment,

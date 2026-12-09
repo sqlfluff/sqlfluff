@@ -94,6 +94,7 @@ enum ArenaKind {
 
 /// A single node in the arena: payload, structural links, position, and lazily
 /// computed caches.
+#[derive(Clone)]
 struct ArenaNode {
     /// Lazily minted process-unique id (`0` until first requested via [`Arena::uuid`]).
     uuid: Cell<u128>,
@@ -114,6 +115,7 @@ struct ArenaNode {
 }
 
 /// A flattened, parent-linked, id-addressable parse tree.
+#[derive(Clone)]
 pub struct Arena {
     nodes: Vec<ArenaNode>,
     root: NodeId,
@@ -1760,6 +1762,52 @@ impl Arena {
         }
         new_root
     }
+
+    /// Fast-path clone applying same-length, single-line raw text edits by
+    /// `raw_segments` leaf index (e.g. capitalisation rules `CP01`/`CP03`/
+    /// `CP04`/`CP05`).
+    ///
+    /// Because every edit preserves character length and contains no newlines,
+    /// all `PositionMarker`s, `NodeId`s, and `by_uuid` mappings remain valid
+    /// without rebuilding the arena or running grammar reparse validation.
+    /// Returns `None` if any edit is out of bounds, targets a non-raw node,
+    /// changes character length, or involves a newline.
+    pub fn with_leaf_text_edits(&self, edits: &[(usize, String)]) -> Option<(Arena, String)> {
+        let leaves = self.raw_segments(self.root);
+        for (leaf_idx, new_raw) in edits {
+            let &id = leaves.get(*leaf_idx)?;
+            let ArenaKind::Raw { raw: old_raw, .. } = &self.node(id).kind else {
+                return None;
+            };
+            if old_raw.chars().count() != new_raw.chars().count()
+                || old_raw.contains('\n')
+                || new_raw.contains('\n')
+            {
+                return None;
+            }
+        }
+
+        let mut dst = self.clone();
+        for (leaf_idx, new_raw) in edits {
+            let id = leaves[*leaf_idx];
+            if let ArenaKind::Raw { raw, .. } = &mut dst.nodes[id.idx()].kind {
+                *raw = new_raw.clone();
+            }
+            let mut cur = Some(id);
+            while let Some(cid) = cur {
+                let mut slot = dst.nodes[cid.idx()].cached_raw.borrow_mut();
+                if slot.is_none() && cid != id {
+                    break;
+                }
+                *slot = None;
+                drop(slot);
+                cur = dst.nodes[cid.idx()].parent;
+            }
+        }
+
+        let full_raw = dst.raw(dst.root);
+        Some((dst, full_raw))
+    }
 }
 
 fn meta_type_str(meta_type: &MetaType) -> &'static str {
@@ -2144,5 +2192,26 @@ mod tests {
             );
             assert_trees_eq(&actual, actual.root(), &expected, expected.root());
         }
+    }
+
+    #[test]
+    fn with_leaf_text_edits_updates_same_length_and_rejects_length_change() {
+        let (arena, _ids) = metadata_arena();
+        // Prime cached_raw on root before editing.
+        let before = arena.raw(arena.root());
+        assert_eq!(before, "1-- xa");
+
+        let (edited, new_raw) = arena
+            .with_leaf_text_edits(&[(2, "A".to_string())])
+            .expect("same-length edit should succeed");
+        assert_eq!(new_raw, "1-- xA");
+        assert_eq!(edited.raw(edited.root()), "1-- xA");
+        // Original arena is untouched.
+        assert_eq!(arena.raw(arena.root()), "1-- xa");
+
+        // Length-changing or newline edit must decline.
+        assert!(arena.with_leaf_text_edits(&[(2, "AA".to_string())]).is_none());
+        assert!(arena.with_leaf_text_edits(&[(2, "\n".to_string())]).is_none());
+        assert!(arena.with_leaf_text_edits(&[(99, "x".to_string())]).is_none());
     }
 }
