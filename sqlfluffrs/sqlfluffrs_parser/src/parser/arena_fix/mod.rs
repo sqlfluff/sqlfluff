@@ -441,9 +441,7 @@ impl Fixer<'_> {
                 // Mirror `fix.py:215-217`: if a replace keeps the anchor's
                 // raw text, the new leaf takes the anchor's original slices
                 // while keeping its own class/metadata.
-                let pos = if is_replace
-                    && !*consumed_pos
-                    && meta.raw == self.arena.leaf_raw(anchor)
+                let pos = if is_replace && !*consumed_pos && meta.raw == self.arena.leaf_raw(anchor)
                 {
                     *consumed_pos = true;
                     self.arena
