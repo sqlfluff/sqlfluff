@@ -174,6 +174,17 @@ fn cp05_violations(
     tree.with_arena(|arena| crate::cp05::cp05_violations(arena, policy, &ignore, ignore_templated))
 }
 
+/// Experimental: detect CV02 (`convention.coalesce`) violations natively.
+///
+/// Runs CV02's detection loop entirely in Rust over the arena read API and
+/// returns the leaf indices (1:1 with Python's `raw_segments`) of `IFNULL` and
+/// `NVL` `function_name_identifier` segments in unqualified `function` calls,
+/// or `None` if a matching identifier is not a raw leaf segment.
+#[pyfunction]
+fn cv02_violations(tree: &PyTree) -> Option<Vec<usize>> {
+    tree.with_arena(crate::cv02::cv02_violations)
+}
+
 /// Build the reflow sequence natively and describe each element as a dict,
 /// so tests can compare it with Python's `ReflowSequence.from_root`.
 ///
@@ -306,5 +317,6 @@ pub fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(cp03_violations, m)?)?;
     m.add_function(wrap_pyfunction!(cp04_violations, m)?)?;
     m.add_function(wrap_pyfunction!(cp05_violations, m)?)?;
+    m.add_function(wrap_pyfunction!(cv02_violations, m)?)?;
     Ok(())
 }

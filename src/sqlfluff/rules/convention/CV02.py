@@ -6,6 +6,13 @@ from sqlfluff.core.parser import WordSegment
 from sqlfluff.core.rules import BaseRule, LintFix, LintResult, RuleContext
 from sqlfluff.core.rules.crawlers import SegmentSeekerCrawler
 
+try:
+    import sqlfluffrs
+
+    _HAS_RUST_CV02 = hasattr(sqlfluffrs, "cv02_violations")
+except ImportError:  # pragma: no cover
+    _HAS_RUST_CV02 = False
+
 
 class Rule_CV02(BaseRule):
     """Use ``COALESCE`` instead of ``IFNULL`` or ``NVL``.
@@ -46,6 +53,49 @@ class Rule_CV02(BaseRule):
     # defined function, and replacing it would name another function.
     crawl_behaviour = SegmentSeekerCrawler({"function"})
     is_fix_compatible = True
+
+    def _eval_rust(self, context: RuleContext) -> Optional[list[LintResult]]:
+        """Rust-native CV02 detection over the arena.
+
+        Runs detection in Rust (``sqlfluffrs.cv02_violations`` over
+        ``root._rs_tree``) and maps each returned leaf index back to its
+        Python ``raw_segments`` entry to emit the standard ``LintFix``.
+        Returns ``None`` (Python fallback) when the Rust extension/arena is
+        unavailable or if Rust declines a non-leaf identifier.
+        """
+        if not _HAS_RUST_CV02:
+            return None  # pragma: no cover
+        rs_tree = getattr(context.segment, "_rs_tree", None)
+        if rs_tree is None:
+            return None  # pragma: no cover
+        found = sqlfluffrs.cv02_violations(rs_tree)
+        if found is None:
+            return None  # pragma: no cover
+        if not found:
+            return []
+        raws = context.segment.raw_segments
+        results: list[LintResult] = []
+        for leaf_idx in found:
+            identifier = raws[leaf_idx]
+            fix = LintFix.replace(
+                identifier,
+                [
+                    WordSegment(
+                        raw="COALESCE",
+                        type="function_name_identifier",
+                    )
+                ],
+            )
+            results.append(
+                LintResult(
+                    anchor=identifier,
+                    fixes=[fix],
+                    description=(
+                        f"Use 'COALESCE' instead of '{identifier.raw_upper}'."
+                    ),
+                )
+            )
+        return results
 
     def _eval(self, context: RuleContext) -> Optional[LintResult]:
         """Use ``COALESCE`` instead of ``IFNULL`` or ``NVL``."""
