@@ -14,17 +14,17 @@ from sqlfluff.core.parser.grammar.base import Nothing
 def _parent() -> Dialect:
     """An ansi copy that adds keywords of known status for these tests to use.
 
-    ZZRES1 and ZZRES2 are reserved, ZZUNRES1 and ZZUNRES2 unreserved. The tests
-    rely on these, not on the status of any word ansi lists, so changing ansi's
-    keywords can't break them. ZZRESOFF (reserved) and ZZGONE and ZZOFF
-    (unreserved) are there for descendants to exclude: excluding a word only
-    makes its <Word>KeywordSegment a Nothing() when an ancestor has it, and
-    the audit proves the other case can't throw at runtime.
+    ZZ_RESERVED_1 and ZZ_RESERVED_2 are reserved, ZZ_UNRESERVED_1 and ZZ_UNRESERVED_2
+    unreserved. The tests rely on these, not on the status of any word ansi lists, so
+    changing ansi's keywords can't break them. ZZ_EXCLUDED_RESERVED (reserved) and
+    ZZ_DROPPED and ZZ_EXCLUDED (unreserved) are there for descendants to exclude:
+    excluding a word only makes its <Word>KeywordSegment a Nothing() when an ancestor
+    has it, and the audit proves the other case can't throw at runtime.
     """
     parent = load_raw_dialect("ansi").copy_as("dialect_keywords_parent")
     parent.extend_keywords(
-        reserved=["ZZRES1", "ZZRES2", "ZZRESOFF"],
-        unreserved=["ZZUNRES1", "ZZUNRES2", "ZZGONE", "ZZOFF"],
+        reserved=["ZZ_RESERVED_1", "ZZ_RESERVED_2", "ZZ_EXCLUDED_RESERVED"],
+        unreserved=["ZZ_UNRESERVED_1", "ZZ_UNRESERVED_2", "ZZ_DROPPED", "ZZ_EXCLUDED"],
     )
     return parent
 
@@ -80,29 +80,31 @@ def test_extending_keeps_inherited_reserved_words() -> None:
     """Test that extend_keywords() adds to the parent's reserved list."""
     parent = _parent()
     child = parent.copy_as("dialect_keywords_test")
-    _declare(child, "none", reserved=("ZZNEW",))
+    _declare(child, "none", reserved=("ZZ_CHILD_ADDS",))
 
-    assert child.keywords.reserved == parent.keywords.reserved | {"ZZNEW"}
+    assert child.keywords.reserved == parent.keywords.reserved | {"ZZ_CHILD_ADDS"}
     assert child.keywords.unreserved == parent.keywords.unreserved
 
 
 def test_a_complete_reserved_list_demotes_unlisted_inherited_reserved_words() -> None:
     """Test that replace_reserved=True keeps only the list, demoting the rest."""
     child = _child()
-    _declare(child, "reserved", reserved=("ZZRES1", "ZZNEW"))
+    _declare(child, "reserved", reserved=("ZZ_RESERVED_1", "ZZ_CHILD_ADDS"))
 
-    assert child.keywords.reserved == {"ZZRES1", "ZZNEW"}
-    assert _status(child, "ZZRES2") == ["unreserved"]
+    assert child.keywords.reserved == {"ZZ_RESERVED_1", "ZZ_CHILD_ADDS"}
+    assert _status(child, "ZZ_RESERVED_2") == ["unreserved"]
 
 
 def test_what_you_list_is_what_you_get() -> None:
     """Test that a listed word leaves the status it inherited, in every mode."""
     for mode in ("none", "reserved", "all"):
         child = _child()
-        _declare(child, mode, reserved=("ZZUNRES1",), unreserved=("ZZRES1",))
+        _declare(
+            child, mode, reserved=("ZZ_UNRESERVED_1",), unreserved=("ZZ_RESERVED_1",)
+        )
 
-        assert _status(child, "ZZRES1") == ["unreserved"], mode
-        assert _status(child, "ZZUNRES1") == ["reserved"], mode
+        assert _status(child, "ZZ_RESERVED_1") == ["unreserved"], mode
+        assert _status(child, "ZZ_UNRESERVED_1") == ["reserved"], mode
 
 
 @pytest.mark.parametrize(
@@ -116,8 +118,11 @@ def test_what_you_list_is_what_you_get() -> None:
 def test_a_call_cant_list_a_word_twice(first: str, second: str) -> None:
     """Test that the call's own lists must not overlap where they exclude."""
     child = _child()
-    with pytest.raises(ValueError, match=rf"ZZBOTH \({first} and {second}\)"):
-        lists: dict[str, Any] = {first: ("ZZBOTH",), second: ("ZZBOTH",)}
+    with pytest.raises(ValueError, match=rf"ZZ_IN_TWO_LISTS \({first} and {second}\)"):
+        lists: dict[str, Any] = {
+            first: ("ZZ_IN_TWO_LISTS",),
+            second: ("ZZ_IN_TWO_LISTS",),
+        }
         _declare(child, **lists)
 
 
@@ -126,26 +131,26 @@ def test_a_word_listed_only_as_excluded_is_just_a_name(mode: str) -> None:
     """Test that exclude alone takes away an inherited keyword status.
 
     This is postgres's "not-keyword": a word unreserved in its parent but not
-    a PostgreSQL keyword, which RF04 must not flag (#4269). ZZUNRES1 is that
-    word; ZZRES1 stands in for an inherited reserved word, which
+    a PostgreSQL keyword, which RF04 must not flag (#4269). ZZ_UNRESERVED_1 is that
+    word; ZZ_RESERVED_1 stands in for an inherited reserved word, which
     extend_keywords() would otherwise keep.
     """
     child = _child()
-    _declare(child, mode, exclude=("ZZUNRES1", "ZZRES1"))
+    _declare(child, mode, exclude=("ZZ_UNRESERVED_1", "ZZ_RESERVED_1"))
 
-    assert _status(child, "ZZUNRES1") == ["excluded"]
-    assert _status(child, "ZZRES1") == ["excluded"]
+    assert _status(child, "ZZ_UNRESERVED_1") == ["excluded"]
+    assert _status(child, "ZZ_RESERVED_1") == ["excluded"]
 
 
 def test_listing_a_keyword_switches_inherited_grammar_back_on() -> None:
     """Test that a child listing a parent's excluded word implements it."""
     parent = _child()
-    _declare(parent, exclude=("ZZOFF", "ZZRESOFF"))
+    _declare(parent, exclude=("ZZ_EXCLUDED", "ZZ_EXCLUDED_RESERVED"))
     child = parent.copy_as("dialect_keywords_grandchild")
-    _declare(child, reserved=("ZZRESOFF",), unreserved=("ZZOFF",))
+    _declare(child, reserved=("ZZ_EXCLUDED_RESERVED",), unreserved=("ZZ_EXCLUDED",))
 
-    assert _status(child, "ZZOFF") == ["unreserved"]
-    assert _status(child, "ZZRESOFF") == ["reserved"]
+    assert _status(child, "ZZ_EXCLUDED") == ["unreserved"]
+    assert _status(child, "ZZ_EXCLUDED_RESERVED") == ["reserved"]
 
 
 @pytest.mark.parametrize("mode", ["none", "reserved"])
@@ -157,9 +162,9 @@ def test_no_inherited_word_is_dropped(mode: str) -> None:
     _declare(
         child,
         mode,
-        reserved=("ZZUNRES1",),
-        unreserved=("ZZRES1",),
-        exclude=("ZZRES2",),
+        reserved=("ZZ_UNRESERVED_1",),
+        unreserved=("ZZ_RESERVED_1",),
+        exclude=("ZZ_RESERVED_2",),
     )
     after = child.keywords.words
 
@@ -198,31 +203,31 @@ def test_declaring_refuses_strings_and_needs_both_lists() -> None:
 def test_set_keywords_takes_the_lists_as_complete() -> None:
     """Test that inherited keywords set_keywords() doesn't list are excluded.
 
-    The parent's ZZRES and ZZUN aren't listed, so they're excluded. Listed
-    words get what they're listed as, and the parent's excluded ZZOFF stays
+    The parent's ZZ_RESERVED and ZZ_UNRESERVED aren't listed, so they're excluded.
+    Listed words get what they're listed as, and the parent's excluded ZZ_EXCLUDED stays
     so.
     """
     parent = _child()
     _declare(
         parent,
-        reserved=("ZZRES", "ZZRESKEEP"),
-        unreserved=("ZZUN", "ZZUNKEEP"),
-        exclude=("ZZOFF",),
+        reserved=("ZZ_RESERVED", "ZZ_RESERVED_KEPT"),
+        unreserved=("ZZ_UNRESERVED", "ZZ_UNRESERVED_KEPT"),
+        exclude=("ZZ_EXCLUDED",),
     )
     child = parent.copy_as("dialect_keywords_grandchild")
     _declare(
         child,
         "all",
-        reserved=("ZZRESKEEP",),
-        unreserved=("ZZUNKEEP",),
+        reserved=("ZZ_RESERVED_KEPT",),
+        unreserved=("ZZ_UNRESERVED_KEPT",),
     )
 
-    assert _status(child, "ZZRES") == ["excluded"]
-    assert _status(child, "ZZUN") == ["excluded"]
-    assert _status(child, "ZZRESKEEP") == ["reserved"]
-    assert _status(child, "ZZUNKEEP") == ["unreserved"]
-    assert _status(child, "ZZOFF") == ["excluded"]
-    assert _status(child, "ZZRES1") == ["excluded"]
+    assert _status(child, "ZZ_RESERVED") == ["excluded"]
+    assert _status(child, "ZZ_UNRESERVED") == ["excluded"]
+    assert _status(child, "ZZ_RESERVED_KEPT") == ["reserved"]
+    assert _status(child, "ZZ_UNRESERVED_KEPT") == ["unreserved"]
+    assert _status(child, "ZZ_EXCLUDED") == ["excluded"]
+    assert _status(child, "ZZ_RESERVED_1") == ["excluded"]
 
 
 def test_a_declaration_records_its_own_lists() -> None:
@@ -230,16 +235,16 @@ def test_a_declaration_records_its_own_lists() -> None:
     child = _child()
     _declare(
         child,
-        reserved=("ZZNEWRES",),
-        unreserved=("ZZNEWUNRES",),
-        exclude=("ZZOFF",),
+        reserved=("ZZ_ADDED_RESERVED",),
+        unreserved=("ZZ_ADDED_UNRESERVED",),
+        exclude=("ZZ_EXCLUDED",),
     )
 
     spec = child._keyword_spec
     assert spec is not None
-    assert spec.reserved == {"ZZNEWRES"}
-    assert spec.unreserved == {"ZZNEWUNRES"}
-    assert spec.exclude_parent_keywords == {"ZZOFF"}
+    assert spec.reserved == {"ZZ_ADDED_RESERVED"}
+    assert spec.unreserved == {"ZZ_ADDED_UNRESERVED"}
+    assert spec.exclude_parent_keywords == {"ZZ_EXCLUDED"}
 
 
 def test_a_spec_survives_expand_but_not_inheritance() -> None:
@@ -249,7 +254,7 @@ def test_a_spec_survives_expand_but_not_inheritance() -> None:
     make the child look as if it had declared them.
     """
     child = _child()
-    _declare(child, unreserved=("ZZNEW",))
+    _declare(child, unreserved=("ZZ_CHILD_ADDS",))
     grandchild = child.copy_as("zz_grandchild")
 
     assert child.expand()._keyword_spec == child._keyword_spec
@@ -292,10 +297,10 @@ def test_a_dialect_declares_its_keywords_once() -> None:
     lose the first one's words.
     """
     child = _child()
-    _declare(child, unreserved=("ZZNEW",))
+    _declare(child, unreserved=("ZZ_CHILD_ADDS",))
 
     with pytest.raises(ValueError, match="already declared its keywords"):
-        _declare(child, unreserved=("ZZOTHER",))
+        _declare(child, unreserved=("ZZ_SECOND_DECLARATION",))
 
 
 @pytest.mark.parametrize("name", ["ansi", "mysql", "mariadb", "tsql"])
@@ -322,12 +327,12 @@ def test_excluding_a_word_no_ancestor_has_gives_it_no_status() -> None:
     matching.
     """
     child = _child()
-    _declare(child, exclude=("ZZNEVER",))
+    _declare(child, exclude=("ZZ_NO_ANCESTOR",))
     expanded = child.expand()
 
-    assert _status(child, "ZZNEVER") == []
-    with pytest.raises(RuntimeError, match="ZZNEVER"):
-        expanded.ref("ZzneverKeywordSegment")
+    assert _status(child, "ZZ_NO_ANCESTOR") == []
+    with pytest.raises(RuntimeError, match="ZZ_NO_ANCESTOR"):
+        expanded.ref("Zz_no_ancestorKeywordSegment")
 
 
 def test_excluded_keyword_resolves_to_nothing() -> None:
@@ -337,30 +342,30 @@ def test_excluded_keyword_resolves_to_nothing() -> None:
     grammar is still caught.
     """
     child = _child()
-    _declare(child, exclude=("ZZGONE",))
+    _declare(child, exclude=("ZZ_DROPPED",))
     expanded = child.expand()
 
-    assert isinstance(expanded.ref("ZzgoneKeywordSegment"), Nothing)
+    assert isinstance(expanded.ref("Zz_droppedKeywordSegment"), Nothing)
     select = expanded.ref("SelectKeywordSegment")
     assert isinstance(select, StringParser)
     assert select.raw_class is KeywordSegment
-    with pytest.raises(RuntimeError, match="ZZTYPO"):
-        expanded.ref("ZztypoKeywordSegment")
+    with pytest.raises(RuntimeError, match="ZZ_TYPO"):
+        expanded.ref("Zz_typoKeywordSegment")
 
 
 # A small vocabulary, so that random calls collide often: made-up words, and
-# _parent()'s words that start reserved (ZZRES1, ZZRES2) and unreserved
-# (ZZUNRES1, ZZUNRES2).
+# _parent()'s words that start reserved (ZZ_RESERVED_1, ZZ_RESERVED_2) and unreserved
+# (ZZ_UNRESERVED_1, ZZ_UNRESERVED_2).
 _VOCABULARY = (
-    "ZZW0",
-    "ZZW1",
-    "ZZW2",
-    "ZZW3",
-    "ZZW4",
-    "ZZRES1",
-    "ZZRES2",
-    "ZZUNRES1",
-    "ZZUNRES2",
+    "ZZ_RANDOM_0",
+    "ZZ_RANDOM_1",
+    "ZZ_RANDOM_2",
+    "ZZ_RANDOM_3",
+    "ZZ_RANDOM_4",
+    "ZZ_RESERVED_1",
+    "ZZ_RESERVED_2",
+    "ZZ_UNRESERVED_1",
+    "ZZ_UNRESERVED_2",
 )
 
 
@@ -419,9 +424,9 @@ def test_a_word_that_is_only_future_reserved_does_not_resolve() -> None:
     resolve.
     """
     child = _child()
-    child.sets("future_reserved_keywords").add("ZZLATER")
+    child.sets("future_reserved_keywords").add("ZZ_FUTURE_RESERVED")
     expanded = child.expand()
 
-    with pytest.raises(RuntimeError, match="ZZLATER"):
-        expanded.ref("ZzlaterKeywordSegment")
-    assert "ZZLATER" in expanded.sets("future_reserved_keywords")
+    with pytest.raises(RuntimeError, match="ZZ_FUTURE_RESERVED"):
+        expanded.ref("Zz_future_reservedKeywordSegment")
+    assert "ZZ_FUTURE_RESERVED" in expanded.sets("future_reserved_keywords")

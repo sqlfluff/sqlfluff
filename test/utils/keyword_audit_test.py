@@ -99,37 +99,39 @@ def test_where_keywords_are_set_names_the_keyword_file() -> None:
     )
 
 
-class _ZzclsSegment(KeywordSegment):
-    """A segment class a test registers under ZZCLS's keyword segment name."""
+class _ZzClassNamedSegment(KeywordSegment):
+    """A segment class a test registers under ZZ_CLASS_NAMED's keyword segment name."""
 
-    type = "zz_cls"
+    type = "zz_class_named"
 
 
 def test_misnamed_keyword_parsers_are_found() -> None:
     """Test the check finds a parser for another word, and allows extra forms.
 
-    ZZJAR also matching its plural is fine; ZZORC matching only ZZORCFILE isn't.
-    ZzclsKeywordSegment, a segment class, is left out.
+    ZZ_PLURAL_WORD also matching its plural is fine; ZZ_WORD matching only
+    ZZ_WORD_ALTERNATE isn't. Zz_class_namedKeywordSegment, a segment class, is left out.
     """
     dialect = load_raw_dialect("ansi").copy_as("zzmisnamed")
     dialect.add(
-        ZzorcKeywordSegment=StringParser("ZZORCFILE", KeywordSegment),
-        ZzjarKeywordSegment=MultiStringParser(["ZZJAR", "ZZJARS"], KeywordSegment),
-        ZzclsKeywordSegment=_ZzclsSegment,
+        Zz_wordKeywordSegment=StringParser("ZZ_WORD_ALTERNATE", KeywordSegment),
+        Zz_plural_wordKeywordSegment=MultiStringParser(
+            ["ZZ_PLURAL_WORD", "ZZ_PLURAL_WORDS"], KeywordSegment
+        ),
+        Zz_class_namedKeywordSegment=_ZzClassNamedSegment,
     )
     expanded = dialect.expand()
     found = _misnamed_keyword_parsers(expanded)
     message = _flat(_misnamed_keyword_parsers_message(expanded, found))
 
     assert found == {
-        "ZZORC": (
-            "ZZORCFILE, which refuses ZZORC, zzorc, Zzorc",
+        "ZZ_WORD": (
+            "ZZ_WORD_ALTERNATE, which refuses ZZ_WORD, zz_word, Zz_word",
             "defined in src/sqlfluff/dialects/dialect_zzmisnamed.py",
         )
     }
     assert (
-        "- ZZORC (no status): ZzorcKeywordSegment matches ZZORCFILE, which "
-        "refuses ZZORC, zzorc, Zzorc, defined in" in message
+        "- ZZ_WORD (no status): Zz_wordKeywordSegment matches ZZ_WORD_ALTERNATE, "
+        "which refuses ZZ_WORD, zz_word, Zz_word, defined in" in message
     )
 
 
@@ -148,23 +150,23 @@ def test_unrelated_word_lexes_as_one_word_token(dialect_name: str) -> None:
 def test_every_kind_of_keyword_parser_is_checked_the_same_way() -> None:
     """Test each parser kind must take its word in any case, and nothing else.
 
-    ZZOK ignores case and ZZINLINE does so with an inline flag, so both pass.
-    ZZLVL takes the word in upper and lower case but not capitalised. ZZANY
-    and ZZTYPED take any word, so they also take the unrelated word.
-    ZZQUOTED matches quoted literals, so it never takes its word at all.
+    ZZ_IGNORES_CASE ignores case and ZZ_INLINE_FLAG does so with an inline flag, so both
+    pass. ZZ_UPPER_OR_LOWER takes the word in upper and lower case but not capitalised.
+    ZZ_ANY_WORD and ZZ_ANY_TYPED take any word, so they also take the unrelated word.
+    ZZ_QUOTED_ONLY matches quoted literals, so it never takes its word at all.
     """
     dialect = load_raw_dialect("ansi").copy_as("zzkinds")
     dialect.add(
-        ZzokKeywordSegment=RegexParser("ZZOK", KeywordSegment),
-        ZzinlineKeywordSegment=RegexParser(
-            "(?i)zzinline", KeywordSegment, ignore_case=False
+        Zz_ignores_caseKeywordSegment=RegexParser("ZZ_IGNORES_CASE", KeywordSegment),
+        Zz_inline_flagKeywordSegment=RegexParser(
+            "(?i)zz_inline_flag", KeywordSegment, ignore_case=False
         ),
-        ZzlvlKeywordSegment=RegexParser(
-            "ZZLVL|zzlvl", KeywordSegment, ignore_case=False
+        Zz_upper_or_lowerKeywordSegment=RegexParser(
+            "ZZ_UPPER_OR_LOWER|zz_upper_or_lower", KeywordSegment, ignore_case=False
         ),
-        ZzanyKeywordSegment=RegexParser("[A-Z]+", KeywordSegment),
-        ZztypedKeywordSegment=TypedParser("word", KeywordSegment),
-        ZzquotedKeywordSegment=TypedParser("single_quote", KeywordSegment),
+        Zz_any_wordKeywordSegment=RegexParser("[A-Z_]+", KeywordSegment),
+        Zz_any_typedKeywordSegment=TypedParser("word", KeywordSegment),
+        Zz_quoted_onlyKeywordSegment=TypedParser("single_quote", KeywordSegment),
     )
     expanded = dialect.expand()
     found = _misnamed_keyword_parsers(expanded)
@@ -172,51 +174,54 @@ def test_every_kind_of_keyword_parser_is_checked_the_same_way() -> None:
 
     unrelated = f"which also accepts the unrelated word {UNRELATED_WORD}"
     assert found == {
-        "ZZLVL": (
-            "the regex 'ZZLVL|zzlvl', which refuses Zzlvl",
+        "ZZ_UPPER_OR_LOWER": (
+            "the regex 'ZZ_UPPER_OR_LOWER|zz_upper_or_lower', "
+            "which refuses Zz_upper_or_lower",
             "defined in src/sqlfluff/dialects/dialect_zzkinds.py",
         ),
-        "ZZANY": (
-            f"the regex '[A-Z]+', {unrelated}",
+        "ZZ_ANY_WORD": (
+            f"the regex '[A-Z_]+', {unrelated}",
             "defined in src/sqlfluff/dialects/dialect_zzkinds.py",
         ),
-        "ZZTYPED": (
+        "ZZ_ANY_TYPED": (
             f"any word token, {unrelated}",
             "defined in src/sqlfluff/dialects/dialect_zzkinds.py",
         ),
-        "ZZQUOTED": (
-            "any single_quote token, which refuses ZZQUOTED, zzquoted, Zzquoted",
+        "ZZ_QUOTED_ONLY": (
+            "any single_quote token, which refuses ZZ_QUOTED_ONLY, zz_quoted_only, "
+            "Zz_quoted_only",
             "defined in src/sqlfluff/dialects/dialect_zzkinds.py",
         ),
     }
     assert (
-        "- ZZLVL (no status): ZzlvlKeywordSegment matches the regex "
-        "'ZZLVL|zzlvl', which refuses Zzlvl, defined in" in message
+        "- ZZ_UPPER_OR_LOWER (no status): Zz_upper_or_lowerKeywordSegment matches "
+        "the regex 'ZZ_UPPER_OR_LOWER|zz_upper_or_lower', which refuses "
+        "Zz_upper_or_lower, defined in" in message
     )
 
 
 def test_keyword_names_taken_by_classes_are_found() -> None:
-    """Test ZZCLS against a class registered under its name, used and only listed.
+    """Test ZZ_CLASS_NAMED against a class registered under its name, used and only listed.
 
     Used without a status, the reference resolves to the class, so the
     missing keyword check doesn't fire; listed but unused, expand() still
     makes no parser for it. Both are found, at every status.
     """
-    used = load_raw_dialect("ansi").copy_as("zzclsused")
-    used.add(ZzclsKeywordSegment=_ZzclsSegment)
+    used = load_raw_dialect("ansi").copy_as("zzclassused")
+    used.add(Zz_class_namedKeywordSegment=_ZzClassNamedSegment)
     _hooked(used, _ClassWordModifierSegment)
     used_found = _keyword_names_taken_by_classes(used.expand())
     statuses = {}
     for status in ("reserved", "unreserved", "excluded"):
-        listed = load_raw_dialect("ansi").copy_as(f"zzcls{status}")
-        listed.add(ZzclsKeywordSegment=_ZzclsSegment)
+        listed = load_raw_dialect("ansi").copy_as(f"zzclass{status}")
+        listed.add(Zz_class_namedKeywordSegment=_ZzClassNamedSegment)
         lists: dict[str, list[str]] = {
             "reserved": [],
             "unreserved": [],
             "excluded": [],
         }
-        lists[status] = ["ZZCLS"]
-        _inherited(listed, "ZZCLS")
+        lists[status] = ["ZZ_CLASS_NAMED"]
+        _inherited(listed, "ZZ_CLASS_NAMED")
         listed.extend_keywords(
             reserved=lists["reserved"],
             unreserved=lists["unreserved"],
@@ -228,38 +233,38 @@ def test_keyword_names_taken_by_classes_are_found() -> None:
         listed_message = _flat(
             _keyword_names_taken_by_classes_message(listed_expanded, statuses[status])
         )
-        assert f"- ZZCLS ({status}, no grammar uses it):" in listed_message
+        assert f"- ZZ_CLASS_NAMED ({status}, no grammar uses it):" in listed_message
     message = _flat(_keyword_names_taken_by_classes_message(used.expand(), used_found))
 
     assert used_found == {
-        "ZZCLS": (
-            {("_ClassWordModifierSegment", "dialect_zzclsused")},
-            "dialect_zzclsused",
+        "ZZ_CLASS_NAMED": (
+            {("_ClassWordModifierSegment", "dialect_zzclassused")},
+            "dialect_zzclassused",
         )
     }
     for status, found in statuses.items():
         expected: dict[str, tuple[set[Owner], str]] = {
-            "ZZCLS": (set(), f"dialect_zzcls{status}")
+            "ZZ_CLASS_NAMED": (set(), f"dialect_zzclass{status}")
         }
         assert found == expected, status
     assert (
-        "- ZZCLS (no status, in zzclsused _ClassWordModifierSegment): "
-        "ZzclsKeywordSegment is a class" in message
+        "- ZZ_CLASS_NAMED (no status, in zzclassused _ClassWordModifierSegment): "
+        "Zz_class_namedKeywordSegment is a class" in message
     )
 
 
 def test_keyword_names_taken_by_classes_are_found_in_descendants() -> None:
     """Test that a collision declared in a parent is found in every descendant.
 
-    The parent lists ZZCLS, whose name a class takes; the child and grandchild
+    The parent lists ZZ_CLASS_NAMED, whose name a class takes; the child and grandchild
     inherit both. The dialects are registered by name, so the lookup that
     names where the class was defined can follow them.
     """
-    parent = load_raw_dialect("ansi").copy_as("zzclsparent")
-    parent.add(ZzclsKeywordSegment=_ZzclsSegment)
-    _declare(parent, unreserved=["ZZCLS"])
-    child = parent.copy_as("zzclschild")
-    grandchild = child.copy_as("zzclsgrandchild")
+    parent = load_raw_dialect("ansi").copy_as("zzclassparent")
+    parent.add(Zz_class_namedKeywordSegment=_ZzClassNamedSegment)
+    _declare(parent, unreserved=["ZZ_CLASS_NAMED"])
+    child = parent.copy_as("zzclasschild")
+    grandchild = child.copy_as("zzclassgrandchild")
 
     with _registered(parent, child, grandchild):
         found = {
@@ -268,12 +273,12 @@ def test_keyword_names_taken_by_classes_are_found_in_descendants() -> None:
         }
 
     expected: dict[str, tuple[set[Owner], str]] = {
-        "ZZCLS": (set(), "dialect_zzclsparent")
+        "ZZ_CLASS_NAMED": (set(), "dialect_zzclassparent")
     }
     assert found == {
-        "zzclsparent": expected,
-        "zzclschild": expected,
-        "zzclsgrandchild": expected,
+        "zzclassparent": expected,
+        "zzclasschild": expected,
+        "zzclassgrandchild": expected,
     }
 
 
@@ -298,33 +303,38 @@ def test_dialect_built_in_a_test_is_not_kept_alive() -> None:
 def test_keywords_without_a_parser_are_found() -> None:
     """Test Nothing() and a Sequence under unreserved words' names.
 
-    ZZFOO and ZZSEQ are unreserved, so each needs a parser. ZZOFF is
-    excluded, where Nothing() is what expand() would make anyway. Each
-    kind gets its own advice: excluded fits a word switched off with
-    Nothing(), not grammar sitting on a keyword's name.
+    ZZ_NOTHING and ZZ_SEQUENCE are unreserved, so each needs a parser. ZZ_EXCLUDED is
+    excluded, where Nothing() is what expand() would make anyway. Each kind gets its
+    own advice: excluded fits a word switched off with Nothing(), not grammar sitting
+    on a keyword's name.
     """
     dialect = load_raw_dialect("ansi").copy_as("zznoparser")
     dialect.add(
-        ZzfooKeywordSegment=Nothing(),
-        ZzseqKeywordSegment=Sequence("ZZFIRST", "ZZSECOND"),
-        ZzoffKeywordSegment=Nothing(),
+        Zz_nothingKeywordSegment=Nothing(),
+        Zz_sequenceKeywordSegment=Sequence("ZZ_SEQ_FIRST", "ZZ_SEQ_SECOND"),
+        Zz_excludedKeywordSegment=Nothing(),
     )
-    _declare(dialect, unreserved=["ZZFOO", "ZZSEQ"], excluded=["ZZOFF"])
+    _declare(
+        dialect,
+        unreserved=["ZZ_NOTHING", "ZZ_SEQUENCE"],
+        excluded=["ZZ_EXCLUDED"],
+    )
     expanded = dialect.expand()
     found = _keywords_without_a_parser(expanded)
     message = _flat(_keywords_without_a_parser_message(expanded, found))
 
     assert found == {
-        "ZZFOO": ("Nothing", "dialect_zznoparser"),
-        "ZZSEQ": ("Sequence", "dialect_zznoparser"),
+        "ZZ_NOTHING": ("Nothing", "dialect_zznoparser"),
+        "ZZ_SEQUENCE": ("Sequence", "dialect_zznoparser"),
     }
     assert not _excluded_with_own_segment(expanded)
     assert (
-        "- ZZFOO (unreserved): ZzfooKeywordSegment is a Nothing, defined in" in message
+        "- ZZ_NOTHING (unreserved): Zz_nothingKeywordSegment is a "
+        "Nothing, defined in" in message
     )
     assert "declare it excluded as well" in message
     assert "give the grammar a name of its own" in message
-    only_grammar = {"ZZSEQ": found["ZZSEQ"]}
+    only_grammar = {"ZZ_SEQUENCE": found["ZZ_SEQUENCE"]}
     grammar_message = _flat(_keywords_without_a_parser_message(expanded, only_grammar))
     assert "excluded" not in grammar_message
 
@@ -334,8 +344,8 @@ class _InlineFormsSegment(BaseSegment):
 
     type = "zz_hook"
     match_grammar = Sequence(
-        MultiStringParser(["ZZA", "ZZB"], KeywordSegment),
-        MultiStringParser(["ZZC"], CodeSegment),
+        MultiStringParser(["ZZ_INLINE_A", "ZZ_INLINE_B"], KeywordSegment),
+        MultiStringParser(["ZZ_INLINE_CODE"], CodeSegment),
     )
 
 
@@ -345,22 +355,24 @@ _InlineFormsSegment.__module__ = "sqlfluff.dialects.dialect_zzinline"
 def test_keyword_parsers_accepting_excluded_are_found() -> None:
     """Test a named parser in a parent, an inline one, and what is left alone.
 
-    The parent's ZzfmtKeywordSegment also accepts ZZFMTFILE. A child that
-    declares ZZFMTFILE excluded is found, traced to the parent, and the
-    parent itself isn't. ZZFMT itself is the own-segment check's case, and a
-    parser making a CodeSegment (ZZC) is no keyword claim, so neither is
+    The parent's Zz_formatKeywordSegment also accepts ZZ_FORMATFILE. A child that
+    declares ZZ_FORMATFILE excluded is found, traced to the parent, and the
+    parent itself isn't. ZZ_FORMAT itself is the own-segment check's case, and a
+    parser making a CodeSegment (ZZ_INLINE_CODE) is no keyword claim, so neither is
     reported here. The parent is registered by name, so the lookup that names
     where the parser was defined can follow it.
     """
     parent = load_raw_dialect("ansi").copy_as("zzfmtparent")
     parent.add(
-        ZzfmtKeywordSegment=MultiStringParser(["ZZFMT", "ZZFMTFILE"], KeywordSegment)
+        Zz_formatKeywordSegment=MultiStringParser(
+            ["ZZ_FORMAT", "ZZ_FORMATFILE"], KeywordSegment
+        )
     )
-    _declare(parent, unreserved=["ZZFMT", "ZZFMTFILE"])
+    _declare(parent, unreserved=["ZZ_FORMAT", "ZZ_FORMATFILE"])
     child = parent.copy_as("zzfmtchild")
-    _declare(child, excluded=["ZZFMTFILE"])
+    _declare(child, excluded=["ZZ_FORMATFILE"])
     own = parent.copy_as("zzfmtown")
-    _declare(own, excluded=["ZZFMT"])
+    _declare(own, excluded=["ZZ_FORMAT"])
     with _registered(parent):
         child_expanded = child.expand()
         child_found = _keyword_parsers_accepting_excluded(child_expanded)
@@ -373,7 +385,10 @@ def test_keyword_parsers_accepting_excluded_are_found() -> None:
         own_segments = _excluded_with_own_segment(own_expanded)
     inline = load_raw_dialect("ansi").copy_as("zzinline")
     _hooked(inline, _InlineFormsSegment)
-    _declare(_inherited(inline, "ZZB", "ZZC"), excluded=["ZZB", "ZZC"])
+    _declare(
+        _inherited(inline, "ZZ_INLINE_B", "ZZ_INLINE_CODE"),
+        excluded=["ZZ_INLINE_B", "ZZ_INLINE_CODE"],
+    )
     inline_expanded = inline.expand()
     inline_found = _keyword_parsers_accepting_excluded(inline_expanded)
     message = _flat(
@@ -381,7 +396,7 @@ def test_keyword_parsers_accepting_excluded_are_found() -> None:
     )
 
     assert child_found == {
-        "ZZFMTFILE": {("ZzfmtKeywordSegment", "dialect_zzfmtparent")}
+        "ZZ_FORMATFILE": {("Zz_formatKeywordSegment", "dialect_zzfmtparent")}
     }
     assert "override the parser or the grammar using it in zzfmtchild" in (
         child_message
@@ -390,9 +405,11 @@ def test_keyword_parsers_accepting_excluded_are_found() -> None:
     assert not parent_found
     assert not own_parsers
     assert own_segments
-    assert inline_found == {"ZZB": {("_InlineFormsSegment", "dialect_zzinline")}}
+    assert inline_found == {
+        "ZZ_INLINE_B": {("_InlineFormsSegment", "dialect_zzinline")}
+    }
     assert (
-        "- 1 declared excluded here: ZZB: accepted by a keyword parser in "
+        "- 1 declared excluded here: ZZ_INLINE_B: accepted by a keyword parser in "
         "zzinline _InlineFormsSegment" in message
     )
 
@@ -400,19 +417,19 @@ def test_keyword_parsers_accepting_excluded_are_found() -> None:
 def test_excluded_with_own_segment_is_found() -> None:
     """Test the check finds a dialect's own segment and an inherited one.
 
-    The parent defines ZzfmtKeywordSegment by hand. A child that declares
-    ZZFMT excluded contradicts the segment it inherits, and is told how
+    The parent defines Zz_formatKeywordSegment by hand. A child that declares
+    ZZ_FORMAT excluded contradicts the segment it inherits, and is told how
     to drop it for itself alone; a dialect's own segment needs no such note.
     """
     own = load_raw_dialect("ansi").copy_as("zzownsegment")
-    own.add(ZzownKeywordSegment=StringParser("zzown", KeywordSegment))
-    _declare(_inherited(own, "ZZOWN"), excluded=["ZZOWN"])
+    own.add(Zz_own_parserKeywordSegment=StringParser("zz_own_parser", KeywordSegment))
+    _declare(_inherited(own, "ZZ_OWN_PARSER"), excluded=["ZZ_OWN_PARSER"])
     own_found = _excluded_with_own_segment(own.expand())
     parent = load_raw_dialect("ansi").copy_as("zzfmtparent")
-    parent.add(ZzfmtKeywordSegment=StringParser("ZZFMT", KeywordSegment))
-    _declare(parent, unreserved=["ZZFMT"])
+    parent.add(Zz_formatKeywordSegment=StringParser("ZZ_FORMAT", KeywordSegment))
+    _declare(parent, unreserved=["ZZ_FORMAT"])
     inherited = parent.copy_as("zzfmtchild")
-    _declare(inherited, excluded=["ZZFMT"])
+    _declare(inherited, excluded=["ZZ_FORMAT"])
     with _registered(parent):
         inherited_expanded = inherited.expand()
         inherited_found = _excluded_with_own_segment(inherited_expanded)
@@ -420,10 +437,11 @@ def test_excluded_with_own_segment_is_found() -> None:
             _excluded_with_own_segment_message(inherited_expanded, inherited_found)
         )
 
-    assert own_found == {"ZZOWN": "dialect_zzownsegment"}
-    assert inherited_found == {"ZZFMT": "dialect_zzfmtparent"}
+    assert own_found == {"ZZ_OWN_PARSER": "dialect_zzownsegment"}
+    assert inherited_found == {"ZZ_FORMAT": "dialect_zzfmtparent"}
     assert (
-        "- 1 declared excluded here: ZZFMT: ZzfmtKeywordSegment, defined in" in message
+        "- 1 declared excluded here: ZZ_FORMAT: Zz_formatKeywordSegment, defined in"
+        in message
     )
     assert "dialect_zzfmtparent.py" in message
     assert "replace it with Nothing() in zzfmtchild" in message
@@ -435,7 +453,7 @@ class _AcceptsExcludedSegment(BaseSegment):
     """Grammar that matches an excluded word through a keyword parser."""
 
     type = "zz_accepts_excluded"
-    match_grammar = MultiStringParser(["ZZACCEPTED"], KeywordSegment)
+    match_grammar = MultiStringParser(["ZZ_STILL_ACCEPTED"], KeywordSegment)
 
 
 _AcceptsExcludedSegment.__module__ = "sqlfluff.dialects.dialect_zzaccepts"
@@ -444,38 +462,38 @@ _AcceptsExcludedSegment.__module__ = "sqlfluff.dialects.dialect_zzaccepts"
 def test_unused_excluded_words_are_info() -> None:
     """Test that an excluded word no grammar uses is info, not a notice.
 
-    ZZPARENTWORD is used by the grammar the dialect inherits, so it switches
-    that off and stays a notice; ZZSETTLED is used by nothing.
+    ZZ_PARENT_WORD is used by the grammar the dialect inherits, so it switches
+    that off and stays a notice; ZZ_EXCLUDED_UNUSED is used by nothing.
     """
     parent = _parent_dialect()
-    dialect = _inherited(parent.copy_as("zzsettled"), "ZZSETTLED")
-    _declare(dialect, excluded=["ZZPARENTWORD", "ZZSETTLED"])
+    dialect = _inherited(parent.copy_as("zzsettled"), "ZZ_EXCLUDED_UNUSED")
+    _declare(dialect, excluded=["ZZ_PARENT_WORD", "ZZ_EXCLUDED_UNUSED"])
     with _registered(parent):
         findings = _audit_findings("zzsettled", dialect.expand())
     settled = [f for f in findings if f.title == "Excluded keywords no grammar uses"]
 
     assert [f.level for f in settled] == ["info"]
-    assert "ZZSETTLED" in settled[0].message
-    assert "ZZPARENTWORD" not in settled[0].message
+    assert "ZZ_EXCLUDED_UNUSED" in settled[0].message
+    assert "ZZ_PARENT_WORD" not in settled[0].message
 
 
 def test_excluded_words_no_ancestor_has_are_info() -> None:
     """Test that excluding a word no ancestor has is listed at info, and no more.
 
     The exclusion switches nothing off, so it's no problem, and the dialect
-    declared it, so it's no lead to follow either. ZZPARENTWORD, which the
+    declared it, so it's no lead to follow either. ZZ_PARENT_WORD, which the
     parent has, takes effect and isn't listed.
     """
     parent = _parent_dialect()
     dialect = parent.copy_as("zzpromise")
-    _declare(dialect, excluded=["ZZPARENTWORD", "ZZNEVER"])
+    _declare(dialect, excluded=["ZZ_PARENT_WORD", "ZZ_NO_ANCESTOR"])
     with _registered(parent):
         findings = _audit_findings("zzpromise", dialect.expand())
     listed = [f for f in findings if f.title == "Excluded words no ancestor has"]
 
     assert [f.level for f in listed] == ["info"]
-    assert "- ZZNEVER" in listed[0].message
-    assert "ZZPARENTWORD" not in listed[0].message
+    assert "- ZZ_NO_ANCESTOR" in listed[0].message
+    assert "ZZ_PARENT_WORD" not in listed[0].message
 
 
 def test_excluded_words_a_keyword_parser_matches_are_used() -> None:
@@ -485,10 +503,10 @@ def test_excluded_words_a_keyword_parser_matches_are_used() -> None:
     """
     dialect = load_raw_dialect("ansi").copy_as("zzaccepts")
     _hooked(dialect, _AcceptsExcludedSegment)
-    _inherited(dialect, "ZZACCEPTED", "ZZSETTLED")
-    _declare(dialect, excluded=["ZZACCEPTED", "ZZSETTLED"])
+    _inherited(dialect, "ZZ_STILL_ACCEPTED", "ZZ_EXCLUDED_UNUSED")
+    _declare(dialect, excluded=["ZZ_STILL_ACCEPTED", "ZZ_EXCLUDED_UNUSED"])
 
-    assert _unused_excluded(dialect.expand()) == ["ZZSETTLED"]
+    assert _unused_excluded(dialect.expand()) == ["ZZ_EXCLUDED_UNUSED"]
 
 
 # The tests below check the checker: each builds a dialect with one kind of
@@ -508,9 +526,9 @@ class _FaultySegment(BaseSegment):
 
     type = "zz_hook"
     match_grammar = Sequence(
-        Ref.keyword("ZZPLAIN"),
-        Ref("ZzNamedSegment", exclude=Ref.keyword("ZZEXCLUDED")),
-        Sequence("ZZSELECT", terminators=[Ref.keyword("ZZTERMINATOR")]),
+        Ref.keyword("ZZ_MISSING"),
+        Ref("ZzNamedSegment", exclude=Ref.keyword("ZZ_EXCLUDE_ARGUMENT")),
+        Sequence("ZZ_SELECT", terminators=[Ref.keyword("ZZ_TERMINATOR")]),
         Ref("ZzMissingSegment"),
         Ref.keyword("OPTIMIZER_COST"),
     )
@@ -573,23 +591,26 @@ def test_undeclared_keywords_are_the_inherited_ones_not_listed() -> None:
     grandchild lists nothing, so all its words are undeclared.
     """
     parent = _inherited(
-        load_raw_dialect("ansi").copy_as("zzundeclaredparent"), "ZZPARENTOFF"
+        load_raw_dialect("ansi").copy_as("zzundeclaredparent"), "ZZ_PARENT_EXCLUDED"
     )
     _declare(
         parent,
-        unreserved=["ZZPARENTWORD", "ZZCHILDOFF"],
-        excluded=["ZZPARENTOFF"],
+        unreserved=["ZZ_PARENT_WORD", "ZZ_CHILD_EXCLUDED"],
+        excluded=["ZZ_PARENT_EXCLUDED"],
     )
     child = parent.copy_as("zzundeclaredchild")
-    _declare(child, reserved=["ZZCHILDRES"], excluded=["ZZCHILDOFF"])
+    _declare(child, reserved=["ZZ_CHILD_RESERVED"], excluded=["ZZ_CHILD_EXCLUDED"])
     grandchild = child.copy_as("zzundeclaredgrandchild")
     _declare(grandchild)
     child_undeclared = _undeclared_keywords(child.expand())
     grandchild_expanded = grandchild.expand()
 
-    assert not {"ZZCHILDRES", "ZZCHILDOFF"} & child_undeclared
-    assert {"ZZPARENTWORD", "ZZPARENTOFF", "SELECT"} <= child_undeclared
-    assert child_undeclared == child.keywords.words - {"ZZCHILDRES", "ZZCHILDOFF"}
+    assert not {"ZZ_CHILD_RESERVED", "ZZ_CHILD_EXCLUDED"} & child_undeclared
+    assert {"ZZ_PARENT_WORD", "ZZ_PARENT_EXCLUDED", "SELECT"} <= child_undeclared
+    assert child_undeclared == child.keywords.words - {
+        "ZZ_CHILD_RESERVED",
+        "ZZ_CHILD_EXCLUDED",
+    }
     assert _undeclared_keywords(grandchild_expanded) == (
         grandchild_expanded.keywords.words
     )
@@ -621,13 +642,13 @@ def test_undeclared_keywords_have_a_status_and_are_not_declared(
 
 
 class _ClassWordModifierSegment(BaseSegment):
-    """A segment whose grammar uses ZZCLS, whose segment name a class takes."""
+    """A segment whose grammar uses ZZ_CLASS_NAMED, whose segment name a class takes."""
 
     type = "zz_hook"
-    match_grammar = Sequence("ZZCLS")
+    match_grammar = Sequence("ZZ_CLASS_NAMED")
 
 
-_ClassWordModifierSegment.__module__ = "sqlfluff.dialects.dialect_zzclsused"
+_ClassWordModifierSegment.__module__ = "sqlfluff.dialects.dialect_zzclassused"
 
 
 def _faulty_dialect(name: str, unreserved: tuple[str, ...] = ()) -> Dialect:
@@ -638,7 +659,7 @@ def _faulty_dialect(name: str, unreserved: tuple[str, ...] = ()) -> Dialect:
     _inherited(dialect, "OPTIMIZER_COSTS")
     _declare(
         dialect,
-        reserved=["ZZSELECT"],
+        reserved=["ZZ_SELECT"],
         unreserved=list(unreserved),
         excluded=["OPTIMIZER_COSTS"],
     )
@@ -673,9 +694,9 @@ def test_checker_finds_every_kind_of_unresolved_reference() -> None:
     unresolved = _unresolved_references(_faulty_dialect("zzfaulty"))
 
     for name in (
-        "ZzplainKeywordSegment",
-        "ZzexcludedKeywordSegment",
-        "ZzterminatorKeywordSegment",
+        "Zz_missingKeywordSegment",
+        "Zz_exclude_argumentKeywordSegment",
+        "Zz_terminatorKeywordSegment",
         "ZzMissingSegment",
         "ZzStartSegment",
         "ZzEndSegment",
@@ -687,12 +708,12 @@ def test_checker_says_where_inherited_grammar_comes_from() -> None:
     """Test that grammar a dialect inherits sends the reader to the parent."""
     dialect = _faulty_dialect("zzchild")
     unresolved = _unresolved_references(dialect)
-    keywords = {"ZZPLAIN": unresolved["ZzplainKeywordSegment"]}
+    keywords = {"ZZ_MISSING": unresolved["Zz_missingKeywordSegment"]}
 
     message = _missing_keywords_message(dialect, keywords)
 
     # _FaultySegment is defined in this test module, not in zzchild's.
-    assert "- ZZPLAIN (in keyword_audit_test _FaultySegment):" in message
+    assert "- ZZ_MISSING (in keyword_audit_test _FaultySegment):" in message
     assert (
         "zzchild sets its keywords in src/sqlfluff/dialects/dialect_zzchild.py."
         in message
@@ -733,15 +754,15 @@ def test_checker_explains_a_keyword_in_the_dialects_own_grammar() -> None:
     """
     dialect = _faulty_dialect("zzfaulty")
     keywords = {
-        "ZZSELEECT": {("SomeSegment", "dialect_zzfaulty")},
-        "ZZNOTHINGLIKEIT": {("SomeSegment", "dialect_zzfaulty")},
+        "ZZ_SELEECT": {("SomeSegment", "dialect_zzfaulty")},
+        "ZZ_NOTHING_LIKE_IT": {("SomeSegment", "dialect_zzfaulty")},
     }
 
     message = _missing_keywords_message(dialect, keywords)
 
-    assert "- ZZSELEECT (in zzfaulty SomeSegment):" in message
-    assert "Did you mean ZZSELECT, which zzfaulty has?" in message
-    assert "- ZZNOTHINGLIKEIT (in zzfaulty SomeSegment): no close" in message
+    assert "- ZZ_SELEECT (in zzfaulty SomeSegment):" in message
+    assert "Did you mean ZZ_SELECT, which zzfaulty has?" in message
+    assert "- ZZ_NOTHING_LIKE_IT (in zzfaulty SomeSegment): no close" in message
     assert (
         "zzfaulty sets its keywords in src/sqlfluff/dialects/dialect_zzfaulty.py."
         in message
@@ -754,23 +775,23 @@ def test_checker_spots_a_keyword_written_as_a_segment() -> None:
     The advice must not be to define a COLUMN segment.
     """
     dialect = _faulty_dialect("zzfaulty")
-    known = {"ZZSELECT": {("SomeSegment", "dialect_zzfaulty")}}
-    unknown = {"ZZNOWORD": {("SomeSegment", "dialect_zzfaulty")}}
+    known = {"ZZ_SELECT": {("SomeSegment", "dialect_zzfaulty")}}
+    unknown = {"ZZ_UNKNOWN_WORD": {("SomeSegment", "dialect_zzfaulty")}}
 
     known_message = _missing_segments_message(dialect, known)
     unknown_message = _missing_segments_message(dialect, unknown)
 
     assert (
-        "ZZSELECT is a zzfaulty keyword, so this is probably meant to be "
-        'Ref.keyword("ZZSELECT")' in known_message
+        "ZZ_SELECT is a zzfaulty keyword, so this is probably meant to be "
+        'Ref.keyword("ZZ_SELECT")' in known_message
     )
-    assert "define ZZSELECT" not in known_message
+    assert "define ZZ_SELECT" not in known_message
     assert (
         "this may be a keyword written as a segment. As a keyword it would be "
-        'Ref.keyword("ZZNOWORD")' in unknown_message
+        'Ref.keyword("ZZ_UNKNOWN_WORD")' in unknown_message
     )
     assert "and would need a status in zzfaulty." in unknown_message
-    assert "define ZZNOWORD" not in unknown_message
+    assert "define ZZ_UNKNOWN_WORD" not in unknown_message
 
 
 def test_checker_offers_no_guess_for_an_unlike_segment_name() -> None:
@@ -785,10 +806,10 @@ def test_checker_offers_no_guess_for_an_unlike_segment_name() -> None:
 
 
 class _OwnGrammarSegment(BaseSegment):
-    """A segment that the zzown dialect defines itself, using ZZOWNWORD."""
+    """A segment that the zzown dialect defines itself, using ZZ_OWN_GRAMMAR_WORD."""
 
     type = "zz_hook"
-    match_grammar = Sequence(Ref.keyword("ZZOWNWORD"))
+    match_grammar = Sequence(Ref.keyword("ZZ_OWN_GRAMMAR_WORD"))
 
 
 _OwnGrammarSegment.__module__ = "sqlfluff.dialects.dialect_zzown"
@@ -803,16 +824,18 @@ def test_checker_finds_an_excluded_word_in_own_grammar() -> None:
     """
     dialect = load_raw_dialect("ansi").copy_as("zzown")
     _hooked(dialect, _OwnGrammarSegment)
-    _declare(_inherited(dialect, "ZZOWNWORD"), excluded=["ZZOWNWORD"])
+    _declare(
+        _inherited(dialect, "ZZ_OWN_GRAMMAR_WORD"), excluded=["ZZ_OWN_GRAMMAR_WORD"]
+    )
     expanded = dialect.expand()
 
     found = _excluded_in_own_grammar(expanded)
     message = _excluded_in_own_grammar_message(expanded, found)
 
-    assert found == {"ZZOWNWORD": {("_OwnGrammarSegment", "dialect_zzown")}}
+    assert found == {"ZZ_OWN_GRAMMAR_WORD": {("_OwnGrammarSegment", "dialect_zzown")}}
     assert (
-        "- 1 declared excluded here:\n    ZZOWNWORD: in zzown _OwnGrammarSegment"
-        in message
+        "- 1 declared excluded here:\n"
+        "    ZZ_OWN_GRAMMAR_WORD: in zzown _OwnGrammarSegment" in message
     )
     titles = {finding.title for finding in _audit_findings("zzown", expanded)}
     assert "Excluded words in own grammar" in titles
@@ -824,38 +847,40 @@ def test_checker_finds_an_excluded_word_in_own_grammar() -> None:
 
 
 class _ParentWordSegment(BaseSegment):
-    """A parent's own segment, whose grammar uses ZZPARENTWORD."""
+    """A parent's own segment, whose grammar uses ZZ_PARENT_WORD."""
 
     type = "zz_hook"
-    match_grammar = Sequence(Ref.keyword("ZZPARENTWORD"))
+    match_grammar = Sequence(Ref.keyword("ZZ_PARENT_WORD"))
 
 
 _ParentWordSegment.__module__ = "sqlfluff.dialects.dialect_zzparent"
 
 
 def _parent_dialect() -> Dialect:
-    """An ansi copy, zzparent, whose hook uses ZZPARENTWORD as unreserved."""
+    """An ansi copy, zzparent, whose hook uses ZZ_PARENT_WORD as unreserved."""
     parent = _hooked(load_raw_dialect("ansi").copy_as("zzparent"), _ParentWordSegment)
-    _declare(parent, unreserved=["ZZPARENTWORD"])
+    _declare(parent, unreserved=["ZZ_PARENT_WORD"])
     return parent
 
 
 class _WrappingSegment(BaseSegment):
-    """A zzwrap segment that wraps the parent's grammar and adds ZZOWNWORD."""
+    """A zzwrap segment that wraps the parent's grammar and adds ZZ_OWN_GRAMMAR_WORD."""
 
     type = "zz_hook"
-    match_grammar = Sequence(_ParentWordSegment.match_grammar, Ref.keyword("ZZOWNWORD"))
+    match_grammar = Sequence(
+        _ParentWordSegment.match_grammar, Ref.keyword("ZZ_OWN_GRAMMAR_WORD")
+    )
 
 
 _WrappingSegment.__module__ = "sqlfluff.dialects.dialect_zzwrap"
 
 
 class _CopyingSegment(BaseSegment):
-    """A zzcopy segment that copies the parent's grammar and inserts ZZOWNWORD."""
+    """A zzcopy segment that copies the parent's grammar and inserts ZZ_OWN_GRAMMAR_WORD."""
 
     type = "zz_hook"
     match_grammar = _ParentWordSegment.match_grammar.copy(
-        insert=[Ref.keyword("ZZOWNWORD")]
+        insert=[Ref.keyword("ZZ_OWN_GRAMMAR_WORD")]
     )
 
 
@@ -867,19 +892,22 @@ def test_checker_counts_copied_parent_grammar_as_inherited() -> None:
     parent = _parent_dialect()
     dialect = parent.copy_as("zzcopy")
     dialect.replace(ZzHookSegment=_CopyingSegment)
-    _declare(_inherited(dialect, "ZZOWNWORD"), excluded=["ZZPARENTWORD", "ZZOWNWORD"])
+    _declare(
+        _inherited(dialect, "ZZ_OWN_GRAMMAR_WORD"),
+        excluded=["ZZ_PARENT_WORD", "ZZ_OWN_GRAMMAR_WORD"],
+    )
 
     with _registered(parent):
         found = _excluded_in_own_grammar(dialect.expand())
 
-    assert set(found) == {"ZZOWNWORD"}
+    assert set(found) == {"ZZ_OWN_GRAMMAR_WORD"}
 
 
 class _RewritingSegment(BaseSegment):
     """A zzrewrite segment that writes the parent's grammar again, by hand."""
 
     type = "zz_hook"
-    match_grammar = Sequence(Ref.keyword("ZZPARENTWORD"))
+    match_grammar = Sequence(Ref.keyword("ZZ_PARENT_WORD"))
 
 
 _RewritingSegment.__module__ = "sqlfluff.dialects.dialect_zzrewrite"
@@ -888,27 +916,27 @@ _RewritingSegment.__module__ = "sqlfluff.dialects.dialect_zzrewrite"
 def test_checker_counts_rewritten_parent_grammar_as_own() -> None:
     """Test that a keyword the dialect writes itself is its own grammar.
 
-    The parent's segment of the same name uses ZZPARENTWORD too, but this
+    The parent's segment of the same name uses ZZ_PARENT_WORD too, but this
     grammar is the dialect's own, not a copy, so the word is its own use.
     """
     parent = _parent_dialect()
     dialect = parent.copy_as("zzrewrite")
     dialect.replace(ZzHookSegment=_RewritingSegment)
-    _declare(dialect, excluded=["ZZPARENTWORD"])
+    _declare(dialect, excluded=["ZZ_PARENT_WORD"])
 
     with _registered(parent):
         found = _excluded_in_own_grammar(dialect.expand())
 
-    assert found == {"ZZPARENTWORD": {("_RewritingSegment", "dialect_zzrewrite")}}
+    assert found == {"ZZ_PARENT_WORD": {("_RewritingSegment", "dialect_zzrewrite")}}
 
 
 class _RemovingSegment(BaseSegment):
     """A zzremove segment: a copy of the parent's grammar, its keyword removed."""
 
     type = "zz_hook"
-    match_grammar = OneOf(Ref.keyword("ZZKEPT"), Ref.keyword("ZZREMOVED")).copy(
-        remove=[Ref.keyword("ZZREMOVED")]
-    )
+    match_grammar = OneOf(
+        Ref.keyword("ZZ_KEPT_IN_COPY"), Ref.keyword("ZZ_REMOVED_FROM_COPY")
+    ).copy(remove=[Ref.keyword("ZZ_REMOVED_FROM_COPY")])
 
 
 _RemovingSegment.__module__ = "sqlfluff.dialects.dialect_zzremove"
@@ -917,11 +945,11 @@ _RemovingSegment.__module__ = "sqlfluff.dialects.dialect_zzremove"
 def test_walk_doesnt_reach_what_a_copy_removed() -> None:
     """Test that the walk doesn't follow a copy back to its original."""
     dialect = _hooked(load_raw_dialect("ansi").copy_as("zzremove"), _RemovingSegment)
-    _declare(dialect, unreserved=["ZZKEPT", "ZZREMOVED"])
+    _declare(dialect, unreserved=["ZZ_KEPT_IN_COPY", "ZZ_REMOVED_FROM_COPY"])
     used = _keywords_used(dialect.expand())
 
-    assert "ZZKEPT" in used
-    assert "ZZREMOVED" not in used
+    assert "ZZ_KEPT_IN_COPY" in used
+    assert "ZZ_REMOVED_FROM_COPY" not in used
 
 
 class _CopySourceSegment(BaseSegment):
@@ -929,8 +957,8 @@ class _CopySourceSegment(BaseSegment):
 
     type = "zz_hook"
     match_grammar = OneOf(
-        Ref.keyword("ZZLOSTWORD"),
-        StringParser("ZZPARSEDWORD", KeywordSegment),
+        Ref.keyword("ZZ_LOST_STATUS"),
+        StringParser("ZZ_PARSED_ANYWAY", KeywordSegment),
     )
 
 
@@ -950,17 +978,17 @@ _CopiedSourceSegment.__module__ = "sqlfluff.dialects.dialect_zzcopydst"
 def test_findings_name_the_parent_behind_copied_grammar() -> None:
     """Test that findings on copied grammar point at the parent it came from.
 
-    zzcopydst copies zzcopysrc's grammar. ZZLOSTWORD, which the parent
+    zzcopydst copies zzcopysrc's grammar. ZZ_LOST_STATUS, which the parent
     lists, lost its status in the child, so it is grouped as lost, and
-    labelled as a copy. ZZPARSEDWORD is excluded in the child but
+    labelled as a copy. ZZ_PARSED_ANYWAY is excluded in the child but
     matched by the parent's parser, so the inherited-parser advice applies.
     """
     parent = _hooked(load_raw_dialect("ansi").copy_as("zzcopysrc"), _CopySourceSegment)
-    _declare(parent, unreserved=["ZZLOSTWORD", "ZZPARSEDWORD"])
+    _declare(parent, unreserved=["ZZ_LOST_STATUS", "ZZ_PARSED_ANYWAY"])
     child = parent.copy_as("zzcopydst")
     child.replace(ZzHookSegment=_CopiedSourceSegment)
-    _declare(child, excluded=["ZZPARSEDWORD"])
-    _set_by_hand(child, unreserved=child.keywords.unreserved - {"ZZLOSTWORD"})
+    _declare(child, excluded=["ZZ_PARSED_ANYWAY"])
+    _set_by_hand(child, unreserved=child.keywords.unreserved - {"ZZ_LOST_STATUS"})
 
     with _registered(parent):
         expanded = child.expand()
@@ -981,7 +1009,7 @@ def test_findings_name_the_parent_behind_copied_grammar() -> None:
 
     assert "- 1 that zzcopysrc lists, lost in zzcopydst." in missing
     assert (
-        "ZZLOSTWORD in zzcopydst _CopiedSourceSegment (copied from zzcopysrc "
+        "ZZ_LOST_STATUS in zzcopydst _CopiedSourceSegment (copied from zzcopysrc "
         "_CopySourceSegment)" in missing
     )
     assert (
@@ -996,19 +1024,22 @@ def test_findings_name_the_parent_behind_copied_grammar() -> None:
 def test_checker_counts_wrapped_parent_grammar_as_inherited() -> None:
     """Test that parent grammar inside a dialect's own segment is inherited.
 
-    The parent's grammar uses ZZPARENTWORD; marking it excluded switches
-    off inherited grammar, which is allowed. ZZOWNWORD is the dialect's own,
+    The parent's grammar uses ZZ_PARENT_WORD; marking it excluded switches
+    off inherited grammar, which is allowed. ZZ_OWN_GRAMMAR_WORD is the dialect's own,
     so marking it excluded is not.
     """
     parent = _parent_dialect()
     dialect = parent.copy_as("zzwrap")
     dialect.replace(ZzHookSegment=_WrappingSegment)
-    _declare(_inherited(dialect, "ZZOWNWORD"), excluded=["ZZPARENTWORD", "ZZOWNWORD"])
+    _declare(
+        _inherited(dialect, "ZZ_OWN_GRAMMAR_WORD"),
+        excluded=["ZZ_PARENT_WORD", "ZZ_OWN_GRAMMAR_WORD"],
+    )
 
     with _registered(parent):
         found = _excluded_in_own_grammar(dialect.expand())
 
-    assert set(found) == {"ZZOWNWORD"}
+    assert set(found) == {"ZZ_OWN_GRAMMAR_WORD"}
 
 
 def test_checker_says_a_symbol_or_number_is_not_a_keyword() -> None:
@@ -1122,7 +1153,7 @@ def test_audit_report_covers_passing_and_failing_dialects() -> None:
     assert "== zzclean ==" in report
     assert "  No errors or warnings." in report
     assert "== zzfailing ==" in report
-    assert "ZZPLAIN (in keyword_audit_test _FaultySegment" in report
+    assert "ZZ_MISSING (in keyword_audit_test _FaultySegment" in report
     assert "zzclean    PASS  0 errors, 0 warnings, " in report
     assert re.search(r"zzclean    PASS  [^\n]* \d+ info\b", report)
     assert re.search(r"zzfailing  FAIL  \d+ errors?, \d+ warnings?", report)
@@ -1132,8 +1163,8 @@ def test_audit_report_covers_segments_and_keyword_lists() -> None:
     """Test the report's other parts on a broken dialect."""
     broken = _faulty_dialect("zzbroken", unreserved=("ZZ,",))
     # _FaultySegment isn't zzbroken's own grammar, so this is inherited use.
-    # Something other than a declaration makes ZZTERMINATOR excluded.
-    _set_by_hand(broken, excluded=broken.keywords.excluded | {"ZZTERMINATOR"})
+    # Something other than a declaration makes ZZ_TERMINATOR excluded.
+    _set_by_hand(broken, excluded=broken.keywords.excluded | {"ZZ_TERMINATOR"})
     report = _audit_report_of({"zzbroken": broken}, level="notice").text
 
     flat = _flat(report)
@@ -1142,7 +1173,7 @@ def test_audit_report_covers_segments_and_keyword_lists() -> None:
     assert "-- Inherited grammar that stops matching (1) [notice] --" in report
     assert (
         "* 1 excluded here, from no declaration:\n"
-        "      ZZTERMINATOR: in keyword_audit_test _FaultySegment" in report
+        "      ZZ_TERMINATOR: in keyword_audit_test _FaultySegment" in report
     )
     assert "-- Keyword list entries that aren't words (1) [warning] --" in report
 
@@ -1155,7 +1186,7 @@ def test_keyword_statuses_no_declaration_explains_fail_the_audit() -> None:
     keyword code or a private edit. It fails CI, and says so.
     """
     dialect = load_raw_dialect("ansi").copy_as("zzunexplained")
-    _set_by_hand(dialect, reserved=dialect.keywords.reserved | {"ZZFROMNOWHERE"})
+    _set_by_hand(dialect, reserved=dialect.keywords.reserved | {"ZZ_FROM_NOWHERE"})
     findings = {
         finding.title: finding
         for finding in _audit_findings("zzunexplained", dialect.expand())
@@ -1165,7 +1196,7 @@ def test_keyword_statuses_no_declaration_explains_fail_the_audit() -> None:
     assert finding.level in FAILING_LEVELS
     assert finding.number == 1
     flat = _flat(finding.message)
-    assert "- reserved: ZZFROMNOWHERE" in flat
+    assert "- reserved: ZZ_FROM_NOWHERE" in flat
     assert "a bug in the keyword code" in flat
     assert "edited zzunexplained's private keyword state" in flat
 
@@ -1175,7 +1206,7 @@ def test_audit_report_shows_a_dialect_its_pytest_failures() -> None:
     broken = _faulty_dialect("zzbroken", unreserved=("ZZ,",))
     own = load_raw_dialect("ansi").copy_as("zzown")
     _hooked(own, _OwnGrammarSegment)
-    _declare(_inherited(own, "ZZOWNWORD"), excluded=["ZZOWNWORD"])
+    _declare(_inherited(own, "ZZ_OWN_GRAMMAR_WORD"), excluded=["ZZ_OWN_GRAMMAR_WORD"])
 
     result = _audit_report_of({"zzbroken": broken, "zzown": own.expand()})
     report = result.text
@@ -1188,8 +1219,8 @@ def test_audit_report_shows_a_dialect_its_pytest_failures() -> None:
     assert "Keyword list entries that aren't words" in flat
     assert "== zzown ==" in report
     assert (
-        "* 1 declared excluded here:\n      ZZOWNWORD: in zzown _OwnGrammarSegment"
-        in report
+        "* 1 declared excluded here:\n"
+        "      ZZ_OWN_GRAMMAR_WORD: in zzown _OwnGrammarSegment" in report
     )
 
 
@@ -1220,7 +1251,7 @@ def test_checker_says_when_a_lower_dialect_dropped_a_keyword() -> None:
 def test_audit_report_lists_unused_keywords_as_info() -> None:
     """Test that unused keywords are an inventory, shown only at info level."""
     dialect = load_raw_dialect("ansi").copy_as("zzunused")
-    _set_by_hand(dialect, unreserved=dialect.keywords.unreserved | {"ZZNOGRAMMAR"})
+    _set_by_hand(dialect, unreserved=dialect.keywords.unreserved | {"ZZ_NO_GRAMMAR"})
     sibling = load_raw_dialect("ansi").copy_as("zzsibling")
     dialects = {"zzunused": dialect.expand(), "zzsibling": sibling.expand()}
     shown = _audit_report_of(dialects, level="info").text
@@ -1233,7 +1264,7 @@ def test_audit_report_lists_unused_keywords_as_info() -> None:
         r"\* \d+ unreserved in ansi, and not declared here:",
         shown,
     )
-    assert "* 1 unreserved here, from no declaration:\n      ZZNOGRAMMAR" in shown
+    assert "* 1 unreserved here, from no declaration:\n      ZZ_NO_GRAMMAR" in shown
     assert re.search(
         r"== Reserved or unreserved keywords no grammar in these 2 dialects uses "
         r"\(\d+\) \[info\]",
@@ -1253,9 +1284,9 @@ class _ParserWordsSegment(BaseSegment):
 
     type = "zz_parser_words"
     match_grammar = OneOf(
-        StringParser("ZZPARSED", KeywordSegment),
-        MultiStringParser(["ZZMULTI"], KeywordSegment),
-        StringParser("ZZNOTKEYWORD", CodeSegment),
+        StringParser("ZZ_STRING_PARSED", KeywordSegment),
+        MultiStringParser(["ZZ_MULTI_PARSED"], KeywordSegment),
+        StringParser("ZZ_NOT_KEYWORD", CodeSegment),
     )
 
 
@@ -1265,28 +1296,35 @@ _ParserWordsSegment.__module__ = "sqlfluff.dialects.dialect_zzparserwords"
 def test_words_a_keyword_parser_matches_are_used() -> None:
     """Test that a word grammar matches through a keyword parser counts as used.
 
-    ZZPARSED and ZZMULTI are matched by parsers that make keywords, so they
-    are used. ZZNOTKEYWORD's parser makes a plain segment, so its word isn't
-    used as a keyword, and ZZUNREACHED's parser is one no grammar reaches.
+    ZZ_STRING_PARSED and ZZ_MULTI_PARSED are matched by parsers that make keywords, so
+    they are used. ZZ_NOT_KEYWORD's parser makes a plain segment, so its word isn't used
+    as a keyword, and ZZ_UNREACHED_BY_GRAMMAR's parser is one no grammar reaches.
     """
     dialect = load_raw_dialect("ansi").copy_as("zzparserwords")
     _hooked(dialect, _ParserWordsSegment)
-    dialect.add(ZzunreachedGrammar=StringParser("ZZUNREACHED", KeywordSegment))
-    words = ["ZZPARSED", "ZZMULTI", "ZZNOTKEYWORD", "ZZUNREACHED"]
+    dialect.add(
+        ZzUnreachedGrammar=StringParser("ZZ_UNREACHED_BY_GRAMMAR", KeywordSegment)
+    )
+    words = [
+        "ZZ_STRING_PARSED",
+        "ZZ_MULTI_PARSED",
+        "ZZ_NOT_KEYWORD",
+        "ZZ_UNREACHED_BY_GRAMMAR",
+    ]
     _declare(dialect, unreserved=words)
     expanded = dialect.expand()
 
     used = _keywords_used(expanded)
     finding = _unused_finding("zzparserwords", expanded)
 
-    assert {"ZZPARSED", "ZZMULTI"} <= used
-    assert not {"ZZNOTKEYWORD", "ZZUNREACHED"} & used
+    assert {"ZZ_STRING_PARSED", "ZZ_MULTI_PARSED"} <= used
+    assert not {"ZZ_NOT_KEYWORD", "ZZ_UNREACHED_BY_GRAMMAR"} & used
     assert finding is not None
     message = _flat(finding.message)
-    assert "ZZNOTKEYWORD" in message
-    assert "ZZUNREACHED" in message
-    assert "ZZPARSED" not in message
-    assert "ZZMULTI" not in message
+    assert "ZZ_NOT_KEYWORD" in message
+    assert "ZZ_UNREACHED_BY_GRAMMAR" in message
+    assert "ZZ_STRING_PARSED" not in message
+    assert "ZZ_MULTI_PARSED" not in message
 
 
 def test_status_origins_say_where_each_status_came_from() -> None:
@@ -1295,51 +1333,62 @@ def test_status_origins_say_where_each_status_came_from() -> None:
     zzorigins keeps the parent's unlisted words unreserved; zzoriginsoff
     makes them excluded. Both replace the parent's reserved words.
     """
-    parent = _inherited(load_raw_dialect("ansi").copy_as("zzoriginsparent"), "ZZPOFF")
+    parent = _inherited(
+        load_raw_dialect("ansi").copy_as("zzoriginsparent"), "ZZ_FROM_PARENT_EXCLUDED"
+    )
     _declare(
         parent,
-        reserved=["ZZPRES"],
-        unreserved=["ZZPUNRES"],
-        excluded=["ZZPOFF"],
+        reserved=["ZZ_FROM_PARENT_RESERVED"],
+        unreserved=["ZZ_FROM_PARENT_UNRESERVED"],
+        excluded=["ZZ_FROM_PARENT_EXCLUDED"],
     )
     child = parent.copy_as("zzorigins")
-    _declare(child, mode="replace", unreserved=["ZZOWN"])
-    _set_by_hand(child, unreserved=child.keywords.unreserved | {"ZZBYHAND"})
-    off = _inherited(parent.copy_as("zzoriginsoff"), "ZZOWNOFF")
-    off.set_keywords(reserved=[], unreserved=[], exclude=["ZZOWNOFF"])
+    _declare(child, mode="replace", unreserved=["ZZ_DECLARED_HERE"])
+    _set_by_hand(child, unreserved=child.keywords.unreserved | {"ZZ_SET_BY_HAND"})
+    off = _inherited(parent.copy_as("zzoriginsoff"), "ZZ_OWN_EXCLUDED")
+    off.set_keywords(reserved=[], unreserved=[], exclude=["ZZ_OWN_EXCLUDED"])
 
     with _registered(parent):
         unreserved = _status_origins(
             child,
-            ["ZZOWN", "ZZPUNRES", "ZZPRES", "ZZBYHAND"],
+            [
+                "ZZ_DECLARED_HERE",
+                "ZZ_FROM_PARENT_UNRESERVED",
+                "ZZ_FROM_PARENT_RESERVED",
+                "ZZ_SET_BY_HAND",
+            ],
             "unreserved",
         )
-        excluded = _status_origins(off, ["ZZOWNOFF", "ZZPOFF", "ZZPUNRES"], "excluded")
+        excluded = _status_origins(
+            off,
+            ["ZZ_OWN_EXCLUDED", "ZZ_FROM_PARENT_EXCLUDED", "ZZ_FROM_PARENT_UNRESERVED"],
+            "excluded",
+        )
         ansi = _status_origins(load_raw_dialect("ansi"), ["SELECT"], "reserved")
 
     assert unreserved == {
-        "ZZOWN": (_Origin.DECLARED, "declared unreserved here"),
-        "ZZPUNRES": (
+        "ZZ_DECLARED_HERE": (_Origin.DECLARED, "declared unreserved here"),
+        "ZZ_FROM_PARENT_UNRESERVED": (
             _Origin.SAME_IN_PARENT,
             "unreserved in zzoriginsparent, and not declared here",
         ),
-        "ZZPRES": (
+        "ZZ_FROM_PARENT_RESERVED": (
             _Origin.REPLACE_RESERVED,
             "reserved in zzoriginsparent, and unreserved here because of "
             "replace_reserved=True",
         ),
-        "ZZBYHAND": (
+        "ZZ_SET_BY_HAND": (
             _Origin.SET_DIRECTLY,
             "unreserved here, from no declaration",
         ),
     }
     assert excluded == {
-        "ZZOWNOFF": (_Origin.DECLARED, "declared excluded here"),
-        "ZZPOFF": (
+        "ZZ_OWN_EXCLUDED": (_Origin.DECLARED, "declared excluded here"),
+        "ZZ_FROM_PARENT_EXCLUDED": (
             _Origin.SAME_IN_PARENT,
             "excluded in zzoriginsparent, and not declared here",
         ),
-        "ZZPUNRES": (
+        "ZZ_FROM_PARENT_UNRESERVED": (
             _Origin.COMPLETE_LISTS,
             "excluded because of set_keywords()",
         ),
@@ -1348,10 +1397,12 @@ def test_status_origins_say_where_each_status_came_from() -> None:
 
 
 class _InheritedUseSegment(BaseSegment):
-    """Parent grammar that uses ZZPARENTUSED and ZZPARENTRES."""
+    """Parent grammar that uses ZZ_PARENT_USED and ZZ_PARENT_USED_RESERVED."""
 
     type = "zz_inherited_use"
-    match_grammar = Sequence(Ref.keyword("ZZPARENTUSED"), Ref.keyword("ZZPARENTRES"))
+    match_grammar = Sequence(
+        Ref.keyword("ZZ_PARENT_USED"), Ref.keyword("ZZ_PARENT_USED_RESERVED")
+    )
 
 
 _InheritedUseSegment.__module__ = "sqlfluff.dialects.dialect_zzuseparent"
@@ -1360,18 +1411,20 @@ _InheritedUseSegment.__module__ = "sqlfluff.dialects.dialect_zzuseparent"
 def test_inherited_keywords_grammar_uses_are_listed_by_status() -> None:
     """Test the info finding and the tally for undeclared words grammar uses.
 
-    zzusechild inherits ZZPARENTUSED (unreserved) and ZZPARENTRES (reserved)
-    and lists neither; it declares ZZPARENTUNUSED, so that one isn't listed. It
-    also inherits ansi's words through the parent, undeclared.
+    zzusechild inherits ZZ_PARENT_USED (unreserved) and ZZ_PARENT_USED_RESERVED
+    (reserved) and lists neither; it declares ZZ_PARENT_UNUSED, so that one isn't
+    listed. It also inherits ansi's words through the parent, undeclared.
     """
     parent = _hooked(
         load_raw_dialect("ansi").copy_as("zzuseparent"), _InheritedUseSegment
     )
     _declare(
-        parent, reserved=["ZZPARENTRES"], unreserved=["ZZPARENTUSED", "ZZPARENTUNUSED"]
+        parent,
+        reserved=["ZZ_PARENT_USED_RESERVED"],
+        unreserved=["ZZ_PARENT_USED", "ZZ_PARENT_UNUSED"],
     )
     child = parent.copy_as("zzusechild")
-    _declare(child, unreserved=["ZZPARENTUNUSED"])
+    _declare(child, unreserved=["ZZ_PARENT_UNUSED"])
 
     with _registered(parent):
         expanded = child.expand()
@@ -1379,9 +1432,9 @@ def test_inherited_keywords_grammar_uses_are_listed_by_status() -> None:
         report = _audit_report_of({"zzusechild": expanded}, level="info").text
         hidden = _audit_report_of({"zzusechild": expanded}).text
 
-    assert "ZZPARENTUSED" in found["unreserved"]
-    assert "ZZPARENTUNUSED" not in found["unreserved"]
-    assert "ZZPARENTRES" in found["reserved"]
+    assert "ZZ_PARENT_USED" in found["unreserved"]
+    assert "ZZ_PARENT_UNUSED" not in found["unreserved"]
+    assert "ZZ_PARENT_USED_RESERVED" in found["reserved"]
     assert "-- Inherited keywords grammar uses, not declared here (" in report
     assert re.search(
         r"\* \d+ reserved in zzuseparent, and not declared here:",
@@ -1392,8 +1445,8 @@ def test_inherited_keywords_grammar_uses_are_listed_by_status() -> None:
         report,
     )
     # Each word says where grammar uses it, not the word's own parser.
-    assert "ZZPARENTUSED: in zzuseparent _InheritedUseSegment" in report
-    assert "ZzparentusedKeywordSegment" not in report
+    assert "ZZ_PARENT_USED: in zzuseparent _InheritedUseSegment" in report
+    assert "Zz_parent_usedKeywordSegment" not in report
     assert re.search(
         r"\d+ inherited keyword\(s\) kept from zzuseparent without being "
         r"declared here\. Grammar uses \d+ of them\.",
@@ -1425,7 +1478,7 @@ def test_tally_counts_what_set_keywords_made_excluded() -> None:
     its parent's keywords, so none are.
     """
     parent = load_raw_dialect("ansi").copy_as("zzflagparent")
-    _declare(parent, unreserved=["ZZPARENTWORD"])
+    _declare(parent, unreserved=["ZZ_PARENT_WORD"])
     flagged = parent.copy_as("zzflagged")
     flagged.set_keywords(reserved=[], unreserved=[])
     unflagged = parent.copy_as("zzunflagged")

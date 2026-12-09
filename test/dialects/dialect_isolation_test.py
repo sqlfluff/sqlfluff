@@ -205,9 +205,9 @@ def test_the_fingerprint_sees_a_change_to_a_dialect() -> None:
     dialect = family.parent
     before = fingerprint(dialect)
 
-    dialect.sets("zz_isolation_values").add("ZZVALUE")
+    dialect.sets("zz_isolation_values").add("ZZ_SET_VALUE")
     after_set = fingerprint(dialect)
-    _hook_grammar(dialect)._elements.append(Ref.keyword("ZZEXTRA"))
+    _hook_grammar(dialect)._elements.append(Ref.keyword("ZZ_APPENDED"))
     after_grammar = fingerprint(dialect)
 
     assert len({before, after_set, after_grammar}) == 3
@@ -216,9 +216,9 @@ def test_the_fingerprint_sees_a_change_to_a_dialect() -> None:
 # Part 2: a parent's keyword changes don't fail its children.
 #
 # Everything from here builds test families. The ancestor lists two words,
-# ZZWORD (unreserved) and ZZRESWORD (reserved), and its own grammar, the hook,
-# uses both. The rest of the family inherits that grammar, and each test
-# changes the parent's keywords and compares the family before and after.
+# ZZ_ANCESTOR_UNRESERVED (unreserved) and ZZ_ANCESTOR_RESERVED (reserved), and its own
+# grammar, the hook, uses both. The rest of the family inherits that grammar, and each
+# test changes the parent's keywords and compares the family before and after.
 
 
 class _Family(NamedTuple):
@@ -294,11 +294,11 @@ def _test_family(
 ) -> _Family:
     """A new test family: the ancestor, a parent, a child and a grandchild.
 
-    The ancestor, made from ansi, lists ZZWORD and ZZRESWORD, and its hook
-    uses both. Each later member declares the keywords given for it, and the
-    parent and child can write their own hook grammar instead of inheriting
-    it. The root of every member matches the dialect's real root or the hook,
-    so all of ansi's grammar stays in use.
+    The ancestor, made from ansi, lists ZZ_ANCESTOR_UNRESERVED and ZZ_ANCESTOR_RESERVED,
+    and its hook uses both. Each later member declares the keywords given for it, and
+    the parent and child can write their own hook grammar instead of inheriting it. The
+    root of every member matches the dialect's real root or the hook, so all of ansi's
+    grammar stays in use.
     """
     ansi = load_raw_dialect("ansi")
     ancestor = ansi.copy_as(_dialect_name("ancestor"))
@@ -310,13 +310,19 @@ def _test_family(
         type = "file"
         match_grammar = OneOf(Ref(real_root), Ref("ZzIsolationHookSegment"))
 
-    ancestor_hook = Sequence(Ref.keyword("ZZWORD"), Ref.keyword("ZZRESWORD"))
+    ancestor_hook = Sequence(
+        Ref.keyword("ZZ_ANCESTOR_UNRESERVED"), Ref.keyword("ZZ_ANCESTOR_RESERVED")
+    )
     ancestor.add(
         ZzIsolationRootSegment=ZzIsolationRootSegment,
         ZzIsolationHookSegment=_own_segment("ancestor", ancestor_hook),
     )
     ancestor.root_segment_name = "ZzIsolationRootSegment"
-    _declare_keywords(ancestor, reserved=["ZZRESWORD"], unreserved=["ZZWORD"])
+    _declare_keywords(
+        ancestor,
+        reserved=["ZZ_ANCESTOR_RESERVED"],
+        unreserved=["ZZ_ANCESTOR_UNRESERVED"],
+    )
 
     parent = ancestor.copy_as(_dialect_name("parent"))
     if parent_hook is not None:
@@ -385,65 +391,72 @@ def _slot(family: _Family, role: str, word: str) -> object:
 def test_a_parent_excluding_a_word_its_children_inherit_grammar_for() -> None:
     """Test that a parent can exclude a word that inherited grammar needs.
 
-    The ancestor's hook needs ZZWORD; the parent's database doesn't have it.
-    The hook stops matching in the parent and everything below it, nothing
-    below the parent fails, and only the parent's own report says what
-    stopped.
+    The ancestor's hook needs ZZ_ANCESTOR_UNRESERVED; the parent's database doesn't have
+    it. The hook stops matching in the parent and everything below it, nothing below the
+    parent fails, and only the parent's own report says what stopped.
     """
     before = _test_family()
-    after = _test_family(parent_keywords={"exclude": ["ZZWORD"]})
+    after = _test_family(parent_keywords={"exclude": ["ZZ_ANCESTOR_UNRESERVED"]})
 
     _assert_descendants_unharmed(before, after)
-    assert isinstance(_slot(after, "child", "ZZWORD"), Nothing)
-    assert isinstance(_slot(after, "grandchild", "ZZWORD"), Nothing)
+    assert isinstance(_slot(after, "child", "ZZ_ANCESTOR_UNRESERVED"), Nothing)
+    assert isinstance(_slot(after, "grandchild", "ZZ_ANCESTOR_UNRESERVED"), Nothing)
     # Reported once, in the parent, where it first takes effect: at info,
     # because the parent named the word on purpose. The child and grandchild
     # aren't told again about a decision their ancestor made.
-    assert _levels_mentioning(after, "parent", "ZZWORD") == ["info"]
-    assert _levels_mentioning(after, "child", "ZZWORD") == []
-    assert _levels_mentioning(after, "grandchild", "ZZWORD") == []
+    assert _levels_mentioning(after, "parent", "ZZ_ANCESTOR_UNRESERVED") == ["info"]
+    assert _levels_mentioning(after, "child", "ZZ_ANCESTOR_UNRESERVED") == []
+    assert _levels_mentioning(after, "grandchild", "ZZ_ANCESTOR_UNRESERVED") == []
 
 
 def test_a_parent_demoting_a_reserved_word() -> None:
     """Test that a parent can make a reserved word unreserved."""
     before = _test_family()
-    after = _test_family(parent_keywords={"unreserved": ["ZZRESWORD"]})
+    after = _test_family(parent_keywords={"unreserved": ["ZZ_ANCESTOR_RESERVED"]})
 
     _assert_descendants_unharmed(before, after)
-    assert isinstance(_slot(after, "grandchild", "ZZRESWORD"), StringParser)
+    assert isinstance(_slot(after, "grandchild", "ZZ_ANCESTOR_RESERVED"), StringParser)
 
 
 def test_a_parent_adding_a_word_and_grammar_for_it() -> None:
     """Test that a parent can grow, under children with either kind of promise.
 
-    The parent adds ZZNEWWORD and grammar that needs it. A child that extends
+    The parent adds ZZ_PARENT_ADDS and grammar that needs it. A child that extends
     its parent gets both. A child whose list is complete promised "these and
     no more", so the new grammar stops matching there. Neither fails.
     """
     new_hook = Sequence(
-        Ref.keyword("ZZWORD"), Ref.keyword("ZZRESWORD"), Ref.keyword("ZZNEWWORD")
+        Ref.keyword("ZZ_ANCESTOR_UNRESERVED"),
+        Ref.keyword("ZZ_ANCESTOR_RESERVED"),
+        Ref.keyword("ZZ_PARENT_ADDS"),
     )
     extending_before = _test_family()
     extending_after = _test_family(
-        parent_keywords={"unreserved": ["ZZNEWWORD"]}, parent_hook=new_hook
+        parent_keywords={"unreserved": ["ZZ_PARENT_ADDS"]}, parent_hook=new_hook
     )
-    complete = {"reserved": ["ZZRESWORD"], "unreserved": ["ZZWORD"], "complete": "all"}
+    complete = {
+        "reserved": ["ZZ_ANCESTOR_RESERVED"],
+        "unreserved": ["ZZ_ANCESTOR_UNRESERVED"],
+        "complete": "all",
+    }
     complete_before = _test_family(child_keywords=complete)
     complete_after = _test_family(
-        parent_keywords={"unreserved": ["ZZNEWWORD"]},
+        parent_keywords={"unreserved": ["ZZ_PARENT_ADDS"]},
         parent_hook=new_hook,
         child_keywords=complete,
     )
 
     _assert_descendants_unharmed(extending_before, extending_after)
     _assert_descendants_unharmed(complete_before, complete_after)
-    assert isinstance(_slot(extending_after, "grandchild", "ZZNEWWORD"), StringParser)
-    assert isinstance(_slot(complete_after, "grandchild", "ZZNEWWORD"), Nothing)
-    # Nobody named ZZNEWWORD in the complete child, so the grammar it switches
+    assert isinstance(
+        _slot(extending_after, "grandchild", "ZZ_PARENT_ADDS"), StringParser
+    )
+    assert isinstance(_slot(complete_after, "grandchild", "ZZ_PARENT_ADDS"), Nothing)
+    # Nobody named ZZ_PARENT_ADDS in the complete child, so the grammar it switches
     # off there is a notice: a lead for the child's maintainer, who may never
     # have looked at the word. Its grandchild isn't told again.
-    assert _levels_mentioning(complete_after, "child", "ZZNEWWORD") == ["notice"]
-    assert _levels_mentioning(complete_after, "grandchild", "ZZNEWWORD") == []
+    assert _levels_mentioning(complete_after, "child", "ZZ_PARENT_ADDS") == ["notice"]
+    assert _levels_mentioning(complete_after, "grandchild", "ZZ_PARENT_ADDS") == []
 
 
 def test_a_complete_child_excluding_a_word_its_parent_adds() -> None:
@@ -455,26 +468,28 @@ def test_a_complete_child_excluding_a_word_its_parent_adds() -> None:
     The exclude can be written before the parent has the word.
     """
     complete = {
-        "reserved": ["ZZRESWORD"],
-        "unreserved": ["ZZWORD"],
-        "exclude": ["ZZNEWWORD"],
+        "reserved": ["ZZ_ANCESTOR_RESERVED"],
+        "unreserved": ["ZZ_ANCESTOR_UNRESERVED"],
+        "exclude": ["ZZ_PARENT_ADDS"],
         "complete": "all",
     }
     new_hook = Sequence(
-        Ref.keyword("ZZWORD"), Ref.keyword("ZZRESWORD"), Ref.keyword("ZZNEWWORD")
+        Ref.keyword("ZZ_ANCESTOR_UNRESERVED"),
+        Ref.keyword("ZZ_ANCESTOR_RESERVED"),
+        Ref.keyword("ZZ_PARENT_ADDS"),
     )
     before = _test_family(child_keywords=complete)
     after = _test_family(
-        parent_keywords={"unreserved": ["ZZNEWWORD"]},
+        parent_keywords={"unreserved": ["ZZ_PARENT_ADDS"]},
         parent_hook=new_hook,
         child_keywords=complete,
     )
 
     _assert_descendants_unharmed(before, after)
-    assert isinstance(_slot(after, "child", "ZZNEWWORD"), Nothing)
-    assert _levels_mentioning(before, "child", "ZZNEWWORD") == ["info"]
-    assert _levels_mentioning(after, "child", "ZZNEWWORD") == ["info"]
-    assert _levels_mentioning(after, "grandchild", "ZZNEWWORD") == []
+    assert isinstance(_slot(after, "child", "ZZ_PARENT_ADDS"), Nothing)
+    assert _levels_mentioning(before, "child", "ZZ_PARENT_ADDS") == ["info"]
+    assert _levels_mentioning(after, "child", "ZZ_PARENT_ADDS") == ["info"]
+    assert _levels_mentioning(after, "grandchild", "ZZ_PARENT_ADDS") == []
 
 
 def test_a_parent_adding_a_reserved_word_under_a_complete_reserved_list() -> None:
@@ -486,68 +501,74 @@ def test_a_parent_adding_a_reserved_word_under_a_complete_reserved_list() -> Non
     child's list says, so it's info, not a notice.
     """
     reserved_complete = {
-        "reserved": ["ZZRESWORD"],
-        "unreserved": ["ZZWORD"],
+        "reserved": ["ZZ_ANCESTOR_RESERVED"],
+        "unreserved": ["ZZ_ANCESTOR_UNRESERVED"],
         "complete": "reserved",
     }
     new_hook = Sequence(
-        Ref.keyword("ZZWORD"), Ref.keyword("ZZRESWORD"), Ref.keyword("ZZNEWRES")
+        Ref.keyword("ZZ_ANCESTOR_UNRESERVED"),
+        Ref.keyword("ZZ_ANCESTOR_RESERVED"),
+        Ref.keyword("ZZ_ADDED_RESERVED"),
     )
     before = _test_family(child_keywords=reserved_complete)
     after = _test_family(
-        parent_keywords={"reserved": ["ZZNEWRES"]},
+        parent_keywords={"reserved": ["ZZ_ADDED_RESERVED"]},
         parent_hook=new_hook,
         child_keywords=reserved_complete,
     )
 
     _assert_descendants_unharmed(before, after)
     child = after.child.expand()
-    assert "ZZNEWRES" in after.parent.keywords.reserved
-    assert "ZZNEWRES" not in child.keywords.reserved
-    assert "ZZNEWRES" in child.keywords.unreserved
-    assert isinstance(_slot(after, "grandchild", "ZZNEWRES"), StringParser)
-    assert _levels_mentioning(after, "child", "ZZNEWRES") == ["info"]
+    assert "ZZ_ADDED_RESERVED" in after.parent.keywords.reserved
+    assert "ZZ_ADDED_RESERVED" not in child.keywords.reserved
+    assert "ZZ_ADDED_RESERVED" in child.keywords.unreserved
+    assert isinstance(_slot(after, "grandchild", "ZZ_ADDED_RESERVED"), StringParser)
+    assert _levels_mentioning(after, "child", "ZZ_ADDED_RESERVED") == ["info"]
 
 
 def test_a_parent_dropping_a_word_its_child_excluded() -> None:
     """Test that a child's exclude outlives the parent dropping the word.
 
-    The child promised ZZNEWWORD isn't in its dialect. The parent had the word
+    The child promised ZZ_PARENT_ADDS isn't in its dialect. The parent had the word
     and grammar for it, then drops both. The promise is still true, so
     nothing fails.
     """
-    with_word = Sequence(Ref.keyword("ZZWORD"), Ref.keyword("ZZNEWWORD"))
+    with_word = Sequence(
+        Ref.keyword("ZZ_ANCESTOR_UNRESERVED"), Ref.keyword("ZZ_PARENT_ADDS")
+    )
     before = _test_family(
-        parent_keywords={"unreserved": ["ZZNEWWORD"]},
+        parent_keywords={"unreserved": ["ZZ_PARENT_ADDS"]},
         parent_hook=with_word,
-        child_keywords={"exclude": ["ZZNEWWORD"]},
+        child_keywords={"exclude": ["ZZ_PARENT_ADDS"]},
     )
     after = _test_family(
-        parent_hook=Sequence(Ref.keyword("ZZWORD")),
-        child_keywords={"exclude": ["ZZNEWWORD"]},
+        parent_hook=Sequence(Ref.keyword("ZZ_ANCESTOR_UNRESERVED")),
+        child_keywords={"exclude": ["ZZ_PARENT_ADDS"]},
     )
 
     _assert_descendants_unharmed(before, after)
     # The child said so on purpose, so it's listed at info: no ancestor has
     # the word now, and the exclusion takes effect again if one adds it.
-    assert _levels_mentioning(after, "child", "ZZNEWWORD") == ["info"]
-    assert "ZznewwordKeywordSegment" not in after.child.expand()._library
+    assert _levels_mentioning(after, "child", "ZZ_PARENT_ADDS") == ["info"]
+    assert "Zz_parent_addsKeywordSegment" not in after.child.expand()._library
 
 
 def test_a_grandchild_can_take_back_a_word_its_parent_excluded() -> None:
     """Test that an exclusion passes down, and a descendant can undo it.
 
-    The parent excludes ZZWORD, so the child inherits the exclusion. The
+    The parent excludes ZZ_ANCESTOR_UNRESERVED, so the child inherits the exclusion. The
     grandchild's database has the word: listing it switches the inherited
     grammar that needs it back on there.
     """
     family = _test_family(
-        parent_keywords={"exclude": ["ZZWORD"]},
-        grandchild_keywords={"unreserved": ["ZZWORD"]},
+        parent_keywords={"exclude": ["ZZ_ANCESTOR_UNRESERVED"]},
+        grandchild_keywords={"unreserved": ["ZZ_ANCESTOR_UNRESERVED"]},
     )
 
-    assert isinstance(_slot(family, "child", "ZZWORD"), Nothing)
-    assert isinstance(_slot(family, "grandchild", "ZZWORD"), StringParser)
+    assert isinstance(_slot(family, "child", "ZZ_ANCESTOR_UNRESERVED"), Nothing)
+    assert isinstance(
+        _slot(family, "grandchild", "ZZ_ANCESTOR_UNRESERVED"), StringParser
+    )
     assert _failures(family, "grandchild") == []
 
 
@@ -562,12 +583,16 @@ def test_a_parent_changing_grammar_its_child_copied() -> None:
     def family(parent_hook: Sequence) -> _Family:
         return _test_family(
             parent_hook=parent_hook,
-            child_hook=parent_hook.copy(insert=[Ref.keyword("ZZCHILDWORD")]),
-            child_keywords={"unreserved": ["ZZCHILDWORD"]},
+            child_hook=parent_hook.copy(insert=[Ref.keyword("ZZ_CHILD_WORD")]),
+            child_keywords={"unreserved": ["ZZ_CHILD_WORD"]},
         )
 
-    before = family(Sequence(Ref.keyword("ZZWORD")))
-    after = family(Sequence(Ref.keyword("ZZWORD"), Ref.keyword("ZZRESWORD")))
+    before = family(Sequence(Ref.keyword("ZZ_ANCESTOR_UNRESERVED")))
+    after = family(
+        Sequence(
+            Ref.keyword("ZZ_ANCESTOR_UNRESERVED"), Ref.keyword("ZZ_ANCESTOR_RESERVED")
+        )
+    )
 
     _assert_descendants_unharmed(before, after)
     copied = []
@@ -575,9 +600,9 @@ def test_a_parent_changing_grammar_its_child_copied() -> None:
         assert isinstance(element, Ref)
         copied.append(element._ref)
     assert copied == [
-        "ZzwordKeywordSegment",
-        "ZzreswordKeywordSegment",
-        "ZzchildwordKeywordSegment",
+        "Zz_ancestor_unreservedKeywordSegment",
+        "Zz_ancestor_reservedKeywordSegment",
+        "Zz_child_wordKeywordSegment",
     ]
 
 
@@ -609,7 +634,7 @@ def test_a_parent_removing_a_branch_beside_one_its_child_edited() -> None:
     """Test that a child's edit inside a copy keeps who wrote what apart.
 
     The parent's hook has two branches. The child copies the hook, and copies
-    its second branch to add ZZCHILDWORD. The parent then drops ZZGONE and
+    its second branch to add ZZ_CHILD_WORD. The parent then drops ZZ_DROPPED and
     the alternative in the first branch that needs it. The child's copy
     loses that alternative too, nothing below the parent fails, and the
     audit still says the parent wrote every keyword use except the child's
@@ -617,34 +642,34 @@ def test_a_parent_removing_a_branch_beside_one_its_child_edited() -> None:
     """
 
     def family(first_branch: OneOf, parent_keywords: dict) -> _Family:
-        second_branch = Sequence(Ref.keyword("ZZRESWORD"))
+        second_branch = Sequence(Ref.keyword("ZZ_ANCESTOR_RESERVED"))
         parent_hook = Sequence(first_branch, second_branch)
-        edited_branch = second_branch.copy(insert=[Ref.keyword("ZZCHILDWORD")])
+        edited_branch = second_branch.copy(insert=[Ref.keyword("ZZ_CHILD_WORD")])
         child_hook = parent_hook.copy(remove=[second_branch], insert=[edited_branch])
         return _test_family(
             parent_keywords=parent_keywords,
             parent_hook=parent_hook,
             child_hook=child_hook,
-            child_keywords={"unreserved": ["ZZCHILDWORD"]},
+            child_keywords={"unreserved": ["ZZ_CHILD_WORD"]},
         )
 
     before = family(
-        OneOf(Ref.keyword("ZZWORD"), Ref.keyword("ZZGONE")),
-        {"unreserved": ["ZZGONE"]},
+        OneOf(Ref.keyword("ZZ_ANCESTOR_UNRESERVED"), Ref.keyword("ZZ_DROPPED")),
+        {"unreserved": ["ZZ_DROPPED"]},
     )
-    after = family(OneOf(Ref.keyword("ZZWORD")), {})
+    after = family(OneOf(Ref.keyword("ZZ_ANCESTOR_UNRESERVED")), {})
 
     _assert_descendants_unharmed(before, after)
     assert _keyword_authors(before) == {
-        "ZzwordKeywordSegment": "parent",
-        "ZzgoneKeywordSegment": "parent",
-        "ZzreswordKeywordSegment": "parent",
-        "ZzchildwordKeywordSegment": "child",
+        "Zz_ancestor_unreservedKeywordSegment": "parent",
+        "Zz_droppedKeywordSegment": "parent",
+        "Zz_ancestor_reservedKeywordSegment": "parent",
+        "Zz_child_wordKeywordSegment": "child",
     }
     assert _keyword_authors(after) == {
-        "ZzwordKeywordSegment": "parent",
-        "ZzreswordKeywordSegment": "parent",
-        "ZzchildwordKeywordSegment": "child",
+        "Zz_ancestor_unreservedKeywordSegment": "parent",
+        "Zz_ancestor_reservedKeywordSegment": "parent",
+        "Zz_child_wordKeywordSegment": "child",
     }
 
 
@@ -656,8 +681,8 @@ def test_a_parent_removing_a_branch_beside_one_its_child_edited() -> None:
 def test_own_grammar_breaking_its_own_promise_fails() -> None:
     """Test that a child whose own grammar needs a word it excluded fails."""
     family = _test_family(
-        child_keywords={"exclude": ["ZZWORD"]},
-        child_hook=Sequence(Ref.keyword("ZZWORD")),
+        child_keywords={"exclude": ["ZZ_ANCESTOR_UNRESERVED"]},
+        child_hook=Sequence(Ref.keyword("ZZ_ANCESTOR_UNRESERVED")),
     )
 
     assert _failures(family, "child") != []
@@ -669,6 +694,6 @@ def test_own_grammar_naming_a_keyword_nobody_has_fails() -> None:
     That's a crash waiting for the first statement to reach the grammar, so
     it must fail, not quietly never match.
     """
-    family = _test_family(child_hook=Sequence(Ref.keyword("ZZTYPO")))
+    family = _test_family(child_hook=Sequence(Ref.keyword("ZZ_TYPO")))
 
     assert _failures(family, "child") != []
