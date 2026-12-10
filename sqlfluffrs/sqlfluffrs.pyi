@@ -453,6 +453,12 @@ def reflow_respace(
 ) -> Optional[
     list[tuple[int, str, list[tuple[str, int, list[tuple[str, object]]]]]]
 ]: ...
+def reflow_reindent(
+    tree: RsTree,
+    config: RsReflowConfig,
+) -> Optional[
+    list[tuple[int, str, list[tuple[str, int, list[tuple[str, object]]]]]]
+]: ...
 def reflow_sequence(
     tree: RsTree,
     config: RsReflowConfig,
