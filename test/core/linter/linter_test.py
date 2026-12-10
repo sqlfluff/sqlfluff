@@ -594,6 +594,34 @@ def test__parallel_runner__apply_callable_task(monkeypatch):
     assert isinstance(result, LintedFile)
 
 
+def test__parallel_runner__passes_formatter_to_main_process_templater(
+    monkeypatch,
+):
+    """A templater which renders in the main process gets the formatter.
+
+    Templaters which render in workers are sequenced without it.
+    """
+    config = FluffConfig(overrides={"dialect": "ansi"})
+    formatter = OutputStreamFormatter(
+        make_output_stream(config, None, os.devnull), False, OutputPolicy()
+    )
+    lntr = Linter(dialect="ansi", formatter=formatter)
+    formatters = []
+
+    def sequence_files(fnames, config=None, formatter=None):
+        formatters.append(formatter)
+        return fnames
+
+    monkeypatch.setattr(lntr.templater, "sequence_files", sequence_files)
+    thd_runner = runner.MultiThreadRunner(lntr, config, processes=1)
+    fnames = ["test/fixtures/linter/passing.sql"]
+    list(thd_runner.iter_partials(fnames))
+    monkeypatch.setattr(lntr.templater, "templates_in_worker", False)
+    list(thd_runner.iter_partials(fnames))
+
+    assert formatters == [None, formatter]
+
+
 def test__parallel_runner__apply_skip_file():
     """_apply wraps a SQLFluffSkipFile raised during render into DelayedException.
 
@@ -1576,6 +1604,40 @@ def test__linter__discovery_ignores_unloadable_nested_config(tmp_path):
 
     assert [file.path for path in result.paths for file in path.files] == [
         str(tmp_path / "a.sql")
+    ]
+
+
+@pytest.mark.parametrize("warm", [True, False])
+def test__linter__parallel_lint_skips_unloadable_nested_config(
+    warm, tmp_path, monkeypatch
+):
+    """A nested config file which can't be loaded only fails its own files.
+
+    In a parallel run, files next to it are skipped with a warning, as their
+    configs are built in the workers, and the other files are linted. This
+    holds for warm workers and for the general parallel runner.
+    """
+    monkeypatch.chdir(tmp_path)
+    tmp_path.joinpath(".sqlfluff").write_text(
+        "[sqlfluff]\ndialect = ansi\n", encoding="utf-8"
+    )
+    good = tmp_path / "good"
+    good.mkdir()
+    good.joinpath("a.sql").write_text("SELECT 1\n", encoding="utf-8")
+    good.joinpath("b.sql").write_text("SELECT 1\n", encoding="utf-8")
+    bad = tmp_path / "bad"
+    bad.mkdir()
+    bad.joinpath("tox.ini").write_text("not an ini file\n", encoding="utf-8")
+    bad.joinpath("c.sql").write_text("SELECT 1\n", encoding="utf-8")
+    lntr = Linter(config=FluffConfig.from_path(str(tmp_path)))
+    if not warm:
+        monkeypatch.setattr(runner, "_use_warm_workers", lambda *_: False)
+
+    result = lntr.lint_paths((str(tmp_path),), processes=2)
+
+    assert sorted(file.path for path in result.paths for file in path.files) == [
+        str(good / "a.sql"),
+        str(good / "b.sql"),
     ]
 
 

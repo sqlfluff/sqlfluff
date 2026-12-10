@@ -28,7 +28,7 @@ from types import TracebackType
 from typing import TYPE_CHECKING, Any, Callable, NamedTuple, Optional, Union
 
 from sqlfluff.core import FluffConfig, Linter
-from sqlfluff.core.errors import SQLFluffSkipFile
+from sqlfluff.core.errors import SQLFluffSkipFile, SQLFluffUserError
 from sqlfluff.core.linter import LintedFile, RenderedFile
 from sqlfluff.core.linter.common import DeferredRenderTask
 from sqlfluff.core.linter.linter import _selectable_by_nested_config
@@ -240,9 +240,7 @@ class BaseRunner(ABC):
 
     pass_formatter = True
 
-    def _iter_prepared(
-        self, fnames: list[str], formatter: Optional["FormatterInterface"]
-    ) -> Iterator[_PreparedFile]:
+    def _iter_prepared(self, fnames: list[str]) -> Iterator[_PreparedFile]:
         """Iterate through files with the templater for each, in render order.
 
         Files are grouped by templater, so each templater can sequence its
@@ -289,6 +287,11 @@ class BaseRunner(ABC):
                 files_by_name: dict[str, deque[_PreparedFile]] = defaultdict(deque)
                 for _, prepared in group:
                     files_by_name[prepared.fname].append(prepared)
+                # A parallel run only passes the formatter to templaters
+                # which render in the main process (e.g. dbt).
+                formatter: Optional["FormatterInterface"] = None
+                if self.pass_formatter or not templater.templates_in_worker:
+                    formatter = self.linter.formatter
                 sequenced = templater.sequence_files(
                     [prepared.fname for _, prepared in group],
                     config=sequence_config,
@@ -336,7 +339,7 @@ class BaseRunner(ABC):
 
     def iter_rendered(self, fnames: list[str]) -> Iterator[tuple[str, RenderedFile]]:
         """Iterate through rendered files ready for linting."""
-        for prepared in self._iter_prepared(fnames, self.linter.formatter):
+        for prepared in self._iter_prepared(fnames):
             rendered = self._render(prepared)
             if rendered is not None:
                 yield prepared.fname, rendered
@@ -443,7 +446,7 @@ class ParallelRunner(BaseRunner):
         template in the main process and emit a callable which lints the
         rendered file.
         """
-        for prepared in self._iter_prepared(fnames, None):
+        for prepared in self._iter_prepared(fnames):
             if prepared.templater.templates_in_worker:
                 yield prepared.fname, DeferredRenderTask(prepared.fname, fix)
                 continue
@@ -897,10 +900,16 @@ class WarmWorkerRunner(MultiProcessRunner):
         is still correct: it renders those files with the root templater.
         """
         root_name = self.linter.templater.name
-        return any(
-            self.linter._nested_core_value(fname, "templater") not in (None, root_name)
-            for fname in fnames
-        )
+        for fname in fnames:
+            try:
+                name = self.linter._nested_core_value(fname, "templater")
+            except SQLFluffUserError:
+                # A config file which can't be loaded only fails the files it
+                # applies to, when they're rendered.
+                continue
+            if name not in (None, root_name):
+                return True
+        return False
 
     def _dispatch_and_collect(
         self,

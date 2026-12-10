@@ -1263,7 +1263,12 @@ class Linter:
             return self.templater
         if _shares_state_by_key(type(self.templater)):
             return None
-        name = self._nested_core_value(fname, "templater")
+        try:
+            name = self._nested_core_value(fname, "templater")
+        except SQLFluffUserError:
+            # A config file which can't be loaded only fails the files it
+            # applies to, when their configs are built to render them.
+            return self.templater
         if name is None:
             return self.templater
         templater_class = self.config._templater_lookup().get(name)
