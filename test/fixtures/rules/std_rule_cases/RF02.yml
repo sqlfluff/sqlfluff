@@ -1105,3 +1105,69 @@ test_allow_bigquery_nested_with_expression_variables_in_subquery:
   configs:
     core:
       dialect: bigquery
+
+test_pass_semi_join_databricks:
+  # The right hand table of a SEMI join is never projected, so an unqualified
+  # reference outside the join condition can only be the left hand table.
+  pass_str: |
+    SELECT id, amount
+    FROM orders AS o
+    LEFT SEMI JOIN packages AS p
+        ON o.id = p.id
+    WHERE amount > 0
+  configs:
+    core:
+      dialect: databricks
+
+test_pass_anti_join_databricks:
+  pass_str: |
+    SELECT id, amount
+    FROM orders AS o
+    LEFT ANTI JOIN packages AS p
+        ON o.id = p.id
+    WHERE amount > 0
+  configs:
+    core:
+      dialect: databricks
+
+test_pass_semi_join_using_sparksql:
+  pass_str: |
+    SELECT id, amount
+    FROM orders
+    LEFT SEMI JOIN packages USING (id)
+    WHERE amount > 0
+  configs:
+    core:
+      dialect: sparksql
+
+test_pass_semi_join_star_sparksql:
+  pass_str: |
+    SELECT *
+    FROM orders
+    LEFT SEMI JOIN packages USING (id)
+  configs:
+    core:
+      dialect: sparksql
+
+test_fail_semi_join_unqualified_on_databricks:
+  # Both sides of a join are in scope in its own condition.
+  fail_str: |
+    SELECT o.id, o.amount
+    FROM orders AS o
+    LEFT SEMI JOIN packages AS p
+        ON id = p.id
+  configs:
+    core:
+      dialect: databricks
+
+test_fail_inner_join_still_counted_databricks:
+  # An inner join does add columns, so unqualified references stay ambiguous.
+  fail_str: |
+    SELECT id, amount
+    FROM orders AS o
+    INNER JOIN packages AS p
+        ON o.id = p.id
+    WHERE amount > 0
+  configs:
+    core:
+      dialect: databricks

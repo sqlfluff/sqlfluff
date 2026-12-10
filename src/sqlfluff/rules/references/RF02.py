@@ -93,6 +93,24 @@ class Rule_RF02(Rule_AL04):
         if len(table_aliases) <= 1:
             return None
 
+        # A SEMI or ANTI join only returns rows of the left hand side, so its
+        # right hand table adds nothing that a reference outside that join
+        # clause could resolve to.
+        semi_anti_join_clauses = self._semi_anti_join_clauses(rule_context.segment)
+
+        def tables_in_scope(reference: BaseSegment) -> int:
+            """How many tables `reference` could resolve to."""
+            count = 0
+            for alias in table_aliases:
+                join_clause = semi_anti_join_clauses.get(
+                    id(alias.from_expression_element)
+                )
+                # Inside the join clause both sides are in scope.
+                if join_clause and not join_clause.path_to(reference):
+                    continue
+                count += 1
+            return count
+
         # Get the ignore_words_list configuration.
         ignore_words_list = self.ignore_words_list
 
@@ -142,6 +160,10 @@ class Rule_RF02(Rule_AL04):
                 # Allow whole-row references to table aliases in dialects that
                 # support them.
                 and r.raw_normalized() not in row_reference_aliases
+                # Allow unqualified references that can only resolve to one
+                # table once the right hand side of a SEMI or ANTI join is
+                # left out of scope.
+                and (not semi_anti_join_clauses or tables_in_scope(r) > 1)
             ):
                 violation_buff.append(
                     LintResult(
@@ -152,6 +174,29 @@ class Rule_RF02(Rule_AL04):
                 )
 
         return violation_buff or None
+
+    @staticmethod
+    def _semi_anti_join_clauses(
+        select_statement: BaseSegment,
+    ) -> dict[int, BaseSegment]:
+        """Map the join target of each SEMI or ANTI join to its join clause.
+
+        The join targets are keyed by object identity so that they can be
+        matched to the aliases of the same select without relying on segment
+        equality.
+        """
+        clauses: dict[int, BaseSegment] = {}
+        for join_clause in select_statement.recursive_crawl(
+            "join_clause", no_recursive_seg_type="select_statement"
+        ):
+            keywords = {
+                keyword.raw_upper for keyword in join_clause.get_children("keyword")
+            }
+            if not keywords.intersection({"SEMI", "ANTI"}):
+                continue
+            for element in join_clause.get_children("from_expression_element"):
+                clauses[id(element)] = join_clause
+        return clauses
 
     def _is_root_from_clause(self, rule_context: RuleContext) -> bool:
         """This is to determine if a subquery is part of the from clause.
