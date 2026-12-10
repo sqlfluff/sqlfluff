@@ -334,11 +334,29 @@ fn reflow_respace(
     })
 }
 
+/// Run LT02 (`layout.indent`) over the arena, returning leaf-indexed fixes,
+/// or `None` for templated files / unsupported configs that fall back to Python.
+#[pyfunction]
+fn reflow_reindent(
+    py: Python<'_>,
+    tree: &PyTree,
+    config: &PyReflowConfig,
+) -> PyResult<Option<Vec<PyReflowResult>>> {
+    tree.with_arena(|arena| {
+        let seq = crate::reflow::build(arena, &config.config);
+        let Some(results) = crate::reflow::reindent(arena, &config.config, &seq) else {
+            return Ok(None);
+        };
+        encode_reflow_results(py, &seq, results).map(Some)
+    })
+}
+
 /// Register this crate's rule bindings on the extension module.
 pub fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<PyReflowConfig>()?;
     m.add_function(wrap_pyfunction!(reflow_sequence, m)?)?;
     m.add_function(wrap_pyfunction!(reflow_respace, m)?)?;
+    m.add_function(wrap_pyfunction!(reflow_reindent, m)?)?;
     m.add_function(wrap_pyfunction!(cp01_violations, m)?)?;
     m.add_function(wrap_pyfunction!(cp02_violations, m)?)?;
     m.add_function(wrap_pyfunction!(cp03_violations, m)?)?;
