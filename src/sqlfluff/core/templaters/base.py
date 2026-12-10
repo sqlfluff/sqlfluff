@@ -22,24 +22,30 @@ from sqlfluff.core.helpers.slice import zero_slice
 # Instantiate the templater logger
 templater_logger = logging.getLogger("sqlfluff.templater")
 
-# Weak references to templaters holding live warm worker pools or shared memory,
+# References to templaters holding live warm worker pools or shared memory,
 # keyed by ``id(templater)`` because ``RawTemplater`` defines ``__eq__`` and is
-# unhashable. Registered lazily with ``atexit`` on first pool creation so LIFO
-# runs teardown before ``multiprocessing.util._exit_function`` and before
+# unhashable. Weak references are preferred so normal templaters can still be
+# garbage-collected; non-weakrefable duck-typed templaters fall back to a strong
+# table cleared on explicit shutdown or at ``atexit``. Registered lazily with
+# ``atexit`` on first pool creation so LIFO runs teardown before
+# ``multiprocessing.util._exit_function`` and before
 # ``multiprocessing.resource_tracker`` shuts down.
 _active_warm_templaters: dict[int, weakref.ReferenceType[Any]] = {}
+_active_warm_templaters_strong: dict[int, Any] = {}
 _warm_atexit_registered: bool = False
 
 
 def _shutdown_active_warm_templaters() -> None:
     """Shut down any live warm worker pools before interpreter teardown."""
-    for ref in list(_active_warm_templaters.values()):
-        templater = ref()
-        if templater is not None:
-            try:
-                RawTemplater._shutdown_warm_workers(templater)
-            except Exception:
-                pass
+    live: list[Any] = [
+        t for ref in list(_active_warm_templaters.values()) if (t := ref()) is not None
+    ]
+    live.extend(list(_active_warm_templaters_strong.values()))
+    for templater in live:
+        try:
+            RawTemplater._shutdown_warm_workers(templater)
+        except Exception:
+            pass
 
 
 def iter_indices_of_newlines(raw_str: str) -> Iterator[int]:
@@ -629,9 +635,9 @@ class RawTemplater:
         try:
             _active_warm_templaters[obj_id] = weakref.ref(templater, _remove)
         except TypeError:
-            pass
+            _active_warm_templaters_strong[obj_id] = templater
 
-    def _shutdown_warm_workers(self) -> None:
+    def _shutdown_warm_workers(self, *, terminate: bool = False) -> None:
         """Shut down the persistent warm worker pool and shared memory.
 
         The pool and shared memory are created by ``WarmWorkerRunner`` but
@@ -640,23 +646,28 @@ class RawTemplater:
         Linter). ``Linter.close()``, the runner's error path, ``atexit``, and
         ``__del__`` all call this so teardown logic lives in one place.
 
-        ``pool.terminate()`` is what joins the workers, and it does so without
-        a bound, so a worker stuck in a C extension (pickle, Jinja) can still
-        delay shutdown; the standard pool API offers no join timeout to cap
-        that. The following ``pool.join()`` only reaps the pool's helper
-        threads. ``getattr`` is used throughout so that duck-typed templaters
-        which don't inherit from this class can be passed in.
+        Normal teardown (``terminate=False``) uses ``pool.close()`` followed by
+        ``pool.join()`` when available so worker processes exit cleanly and
+        release their own multiprocessing semaphores (for example ``tqdm``'s
+        write lock) instead of being killed mid-shutdown by ``SIGTERM``. Error
+        paths pass ``terminate=True`` to stop workers immediately via
+        ``pool.terminate()``. ``getattr`` is used throughout so that duck-typed
+        templaters which don't inherit from this class can be passed in.
         """
         _active_warm_templaters.pop(id(self), None)
+        _active_warm_templaters_strong.pop(id(self), None)
         owner_pid = getattr(self, "_warm_owner_pid", None)
-        # Only the process that created the pool and shared memory may terminate
-        # or unlink them; a forked child must not destroy its parent's resources.
+        # Only the process that created the pool and shared memory may shut them
+        # down or unlink them; a forked child must not destroy parent resources.
         is_owner = owner_pid is None or owner_pid == os.getpid()
         pool = getattr(self, "_warm_pool", None)
         if pool is not None:
             if is_owner:
                 try:
-                    pool.terminate()
+                    if terminate or not hasattr(pool, "close"):
+                        pool.terminate()
+                    else:
+                        pool.close()
                     pool.join()
                 except Exception:
                     pass

@@ -1182,17 +1182,65 @@ class TestWarmWorkerLifecycle:
         gc.collect()
         assert obj_id not in _active_warm_templaters
 
-    def test_register_warm_workers_tolerates_non_weakrefable_templater(self):
-        """Duck-typed templaters without weakref support do not crash registration."""
-        from sqlfluff.core.templaters.base import _active_warm_templaters
+    def test_register_warm_workers_tracks_non_weakrefable_templater_for_atexit(self):
+        """Non-weakrefable duck-typed templaters still get atexit cleanup."""
+        from sqlfluff.core.templaters.base import (
+            _active_warm_templaters,
+            _active_warm_templaters_strong,
+            _shutdown_active_warm_templaters,
+        )
+
+        calls: list[str] = []
 
         class _SlottedTemplater:
-            __slots__ = ("_warm_owner_pid",)
+            __slots__ = ("_warm_owner_pid", "_warm_pool")
+
+            def __init__(self) -> None:
+                self._warm_owner_pid: object = None
+                self._warm_pool: object = types.SimpleNamespace(
+                    close=lambda: calls.append("close"),
+                    terminate=lambda: calls.append("terminate"),
+                    join=lambda: calls.append("join"),
+                )
 
         obj = _SlottedTemplater()
-        RawTemplater._register_warm_workers(obj)
-        assert obj._warm_owner_pid == os.getpid()
-        assert id(obj) not in _active_warm_templaters
+        try:
+            RawTemplater._register_warm_workers(obj)
+            assert obj._warm_owner_pid == os.getpid()
+            assert id(obj) not in _active_warm_templaters
+            assert id(obj) in _active_warm_templaters_strong
+
+            _shutdown_active_warm_templaters()
+            assert calls == ["close", "join"]
+            assert obj._warm_pool is None
+            assert obj._warm_owner_pid is None
+            assert id(obj) not in _active_warm_templaters_strong
+        finally:
+            _active_warm_templaters_strong.pop(id(obj), None)
+
+    def test_graceful_shutdown_uses_close_while_terminate_pool_uses_terminate(self):
+        """Normal shutdown uses pool.close(); error teardown uses pool.terminate()."""
+        graceful_calls: list[str] = []
+        t1 = MockWarmTemplater()
+        t1._warm_pool = types.SimpleNamespace(
+            close=lambda: graceful_calls.append("close"),
+            terminate=lambda: graceful_calls.append("terminate"),
+            join=lambda: graceful_calls.append("join"),
+        )
+        RawTemplater._shutdown_warm_workers(t1)
+        assert graceful_calls == ["close", "join"]
+        assert t1._warm_pool is None
+
+        error_calls: list[str] = []
+        t2 = MockWarmTemplater()
+        t2._warm_pool = types.SimpleNamespace(
+            close=lambda: error_calls.append("close"),
+            terminate=lambda: error_calls.append("terminate"),
+            join=lambda: error_calls.append("join"),
+        )
+        WarmWorkerRunner._terminate_pool(t2)
+        assert error_calls == ["terminate", "join"]
+        assert t2._warm_pool is None
 
     def test_shutdown_active_warm_templaters_atexit_helper(self):
         """The atexit helper shuts down live templaters and isolates errors."""

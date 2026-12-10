@@ -662,7 +662,7 @@ class WarmWorkerRunner(MultiProcessRunner):
             ):
                 # Create a new persistent pool.
                 if pool is not None:
-                    self._terminate_pool(templater)
+                    self._terminate_pool(templater, terminate=False)
 
                 init_modules = self._get_init_modules(templater)
                 config_bytes = templater.get_worker_config_bytes()
@@ -823,24 +823,24 @@ class WarmWorkerRunner(MultiProcessRunner):
         RawTemplater._register_warm_workers(templater)
 
     @staticmethod
-    def _terminate_pool(templater: Any) -> None:
-        """Terminate pool and shared memory, resetting templater state.
+    def _terminate_pool(templater: Any, *, terminate: bool = True) -> None:
+        """Shut down pool and shared memory, resetting templater state.
 
-        Called on any error to ensure the next lint_paths() call
-        starts with a fresh pool rather than reusing a broken one.
+        Called on any error (with ``terminate=True``) to stop workers
+        immediately so the next ``lint_paths()`` call starts with a fresh pool
+        rather than reusing a broken one, and with ``terminate=False`` when
+        replacing an idle pool gracefully.
 
         The teardown itself lives on ``RawTemplater._shutdown_warm_workers``
-        so that ``__del__`` and the runner share one implementation (and a
-        fix such as the join timeout only needs making once). Uses a join
-        timeout to prevent deadlock if a worker is stuck in a C extension
-        (pickle, Jinja) and doesn't respond to SIGTERM from pool.terminate().
+        so that ``Linter.close()``, ``atexit``, ``__del__``, and the runner
+        share one implementation.
         """
         # Import here to avoid a circular import at module load time, and
         # call unbound so duck-typed templaters which don't inherit from
         # RawTemplater are torn down by the same code.
         from sqlfluff.core.templaters.base import RawTemplater
 
-        RawTemplater._shutdown_warm_workers(templater)
+        RawTemplater._shutdown_warm_workers(templater, terminate=terminate)
 
     @staticmethod
     def _lpt_sort_files(fnames: list[str]) -> list[str]:
