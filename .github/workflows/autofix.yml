@@ -36,22 +36,17 @@ jobs:
       - name: Install pre-commit
         run: uv tool install pre-commit --with pre-commit-uv
 
-      # The ruff-check pre-commit hook is not configured with `--fix`, so
-      # run ruff directly, pinned to the same version as .pre-commit-config.yaml.
+      # The default ruff-check hook is not configured with `--fix`, so use the
+      # manual-stage `ruff-fix` hook, which shares its pinned ruff version.
       - name: 🔠 Fix ruff lint errors
         run: |
-          # Take the first `rev:` inside the ruff-pre-commit repo entry.
-          RUFF_VERSION=$(awk '
-            /^ *- repo:/ { in_ruff = /ruff-pre-commit/ }
-            in_ruff && /^ *rev:/ { gsub(/["v]/, "", $2); print $2; exit }
-          ' .pre-commit-config.yaml)
-          if ! [[ "${RUFF_VERSION}" =~ ^[0-9]+(\.[0-9]+)+$ ]]; then
-            echo "::error::Could not read the ruff version from .pre-commit-config.yaml"
-            exit 1
+          status=0
+          pre-commit run ruff-fix --hook-stage manual --all-files || status=$?
+          # Exit code 1 means the hook modified files or reported unfixable
+          # violations, which is expected here. Anything else is an error.
+          if [ "${status}" -gt 1 ]; then
+            exit "${status}"
           fi
-          echo "Using ruff ${RUFF_VERSION}"
-          # Unfixable violations are left for the regular lint CI to report.
-          uvx "ruff@${RUFF_VERSION}" check --fix --exit-zero .
 
       # Only hooks that rewrite files. Checkers which can't be autofixed
       # (mypy, yamllint, codespell) are enforced by the pre-commit workflow.
