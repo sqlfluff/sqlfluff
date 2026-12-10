@@ -352,10 +352,10 @@ inherits from it, and ends in PASS or FAIL. `--level notice` adds inherited
 grammar switched off implicitly by `set_keywords()`; `--level info` also adds
 grammar switched off explicitly with `exclude=`, the
 keywords no grammar uses, inherited keywords grammar uses that the dialect
-didn't declare, and excluded words no ancestor has. `--no-children` leaves out the sections for the dialects
-that inherit from the named ones; they are still audited, and still count
-toward PASS or FAIL. Passing means nothing crashes and no check fails, not
-that a dialect's keyword lists match its database.
+didn't declare, and excluded words no ancestor has. `--no-children` leaves out
+the sections for the dialects that inherit from the named ones; they are still
+audited, and still count toward PASS or FAIL. Passing means nothing crashes and
+no check fails, not that a dialect's keyword lists match its database.
 
 ## Where to find the grammar for your database
 -------------------------------------------

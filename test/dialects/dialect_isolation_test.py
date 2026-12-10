@@ -529,9 +529,8 @@ def test_a_parent_adding_a_reserved_word_under_a_complete_reserved_list() -> Non
 def test_a_parent_dropping_a_word_its_child_excluded() -> None:
     """Test that a child's exclude outlives the parent dropping the word.
 
-    The child promised ZZ_PARENT_ADDS isn't in its dialect. The parent had the word
-    and grammar for it, then drops both. The promise is still true, so
-    nothing fails.
+    The child promised ZZ_PARENT_ADDS isn't in its dialect. The parent had the word and
+    grammar for it, then drops both. The promise is still true, so nothing fails.
     """
     with_word = Sequence(
         Ref.keyword("ZZ_ANCESTOR_UNRESERVED"), Ref.keyword("ZZ_PARENT_ADDS")
@@ -557,8 +556,8 @@ def test_a_grandchild_can_take_back_a_word_its_parent_excluded() -> None:
     """Test that an exclusion passes down, and a descendant can undo it.
 
     The parent excludes ZZ_ANCESTOR_UNRESERVED, so the child inherits the exclusion. The
-    grandchild's database has the word: listing it switches the inherited
-    grammar that needs it back on there.
+    grandchild's database has the word: listing it switches the inherited grammar that
+    needs it back on there.
     """
     family = _test_family(
         parent_keywords={"exclude": ["ZZ_ANCESTOR_UNRESERVED"]},

@@ -30,12 +30,13 @@ test/dialects/keyword_reference_test.py locks them in for every dialect, in CI.
    them, and RF06 (only with prefer_quoted_keywords) treats them as keywords.
    Both may flag names they arguably shouldn't.
 
-   The function you call decides the default for inherited keywords you
-   don't list. extend_keywords() keeps them as keywords, which suits a dialect
-   that follows its parent closely: words it doesn't list are likely ones its
-   server shares with its parent but doesn't publish. set_keywords() makes
-   them excluded, which suits a dialect that only borrows its parent's
-   syntax and has lists complete for its server. Step 3 shows what your lists leave out, under either default.
+   The function you call decides the default for inherited keywords you don't
+   list. extend_keywords() keeps them as keywords, which suits a dialect that
+   follows its parent closely: words it doesn't list are likely ones its server
+   shares with its parent but doesn't publish. set_keywords() makes them
+   excluded, which suits a dialect that only borrows its parent's syntax and
+   has lists complete for its server. Step 3 shows what your lists leave out,
+   under either default.
 
 This is a good place to stop. You never have to do step 3 or later, but if you
 want RF04 cleaned up, or want to know what your lists leave out, do step 3.
@@ -44,10 +45,10 @@ Optional:
 
 3. Find out what your lists leave out. Run
    ``python utils/keyword_audit.py <dialect> --level info``. "Inherited
-   keywords grammar uses, not declared here" lists
-   every inherited keyword your grammar needs that your lists don't cover,
-   with where grammar uses it, the dialect that grammar comes from, and
-   whether your dialect copied it. For each word:
+   keywords grammar uses, not declared here" lists every inherited keyword your
+   grammar needs that your lists don't cover, with where grammar uses it, the
+   dialect that grammar comes from, and whether your dialect copied it. For
+   each word:
 
    - If your server has it, list it in unreserved= or reserved=, with a
      comment saying where it comes from.
@@ -147,14 +148,14 @@ and exits 1 on FAIL. Passing means nothing crashes and no check fails, not that
 the keyword lists are right. It shows what these checks find in each dialect:
 errors and warnings are the failures CI would show. Inherited grammar that
 stops matching is reported once, in the dialect where it first stops: as a
-notice, unless that dialect named the word in its own exclude= list,
-which shows it meant it, and makes it info. Also as info: the keywords no
-grammar uses, inherited keywords grammar uses that the dialect didn't declare,
-and excluded words no ancestor has. --level error, warning, notice or info
-sets how much is shown. Name dialects as arguments to
-report on just those and the dialects that inherit from them, as the parser's
-"not found in the ... dialect" errors suggest. The verdict then counts those
-descendants too; --no-children leaves their sections out, but they still count.
+notice, unless that dialect named the word in its own exclude= list, which
+shows it meant it, and makes it info. Also as info: the keywords no grammar
+uses, inherited keywords grammar uses that the dialect didn't declare, and
+excluded words no ancestor has. --level error, warning, notice or info sets how
+much is shown. Name dialects as arguments to report on just those and the
+dialects that inherit from them, as the parser's "not found in the ... dialect"
+errors suggest. The verdict then counts those descendants too; --no-children
+leaves their sections out, but they still count.
 """
 
 import contextlib
@@ -1603,9 +1604,9 @@ def _status_origins(
 
     A word the dialect's own declaration lists was declared here. Any other
     came from the parent: with the same status, or changed by the declaration
-    (set_keywords() or replace_reserved=True). Failing all of those,
-    something set it directly. Each word gets its _Origin, which orders the origins the same
-    way in every finding, and a sentence fragment saying it.
+    (set_keywords() or replace_reserved=True). Failing all of those, something
+    set it directly. Each word gets its _Origin, which orders the origins the
+    same way in every finding, and a sentence fragment saying it.
     """
     parent_name = dialect.inherits_from
     undeclared = _undeclared_keywords(dialect)

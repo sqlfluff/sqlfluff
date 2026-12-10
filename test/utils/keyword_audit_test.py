@@ -257,8 +257,8 @@ def test_keyword_names_taken_by_classes_are_found_in_descendants() -> None:
     """Test that a collision declared in a parent is found in every descendant.
 
     The parent lists ZZ_CLASS_NAMED, whose name a class takes; the child and grandchild
-    inherit both. The dialects are registered by name, so the lookup that
-    names where the class was defined can follow them.
+    inherit both. The dialects are registered by name, so the lookup that names where
+    the class was defined can follow them.
     """
     parent = load_raw_dialect("ansi").copy_as("zzclassparent")
     parent.add(Zz_class_namedKeywordSegment=_ZzClassNamedSegment)
@@ -1103,8 +1103,9 @@ _UnmatchableSegment.__module__ = "sqlfluff.dialects.dialect_zzunmatchable"
 def test_checker_finds_grammar_keywords_that_can_never_match() -> None:
     """Test that a keyword the lexer splits is reported, with the split.
 
-    ZZEND-ZZEXEC has a status, so it resolves and silently never matches. ZZ-NO-STATUS has none, so the missing keyword check owns it and
-    names it as several tokens instead.
+    ZZEND-ZZEXEC has a status, so it resolves and silently never matches. ZZ-NO-STATUS
+    has none, so the missing keyword check owns it and names it as several tokens
+    instead.
     """
     dialect = load_raw_dialect("ansi").copy_as("zzunmatchable")
     _hooked(dialect, _UnmatchableSegment)

@@ -390,9 +390,8 @@ def _random_call(rng: random.Random) -> dict[str, Any]:
 def test_a_parent_change_never_takes_a_word_from_a_child() -> None:
     """Test, over random parents and children, the promise the function makes.
 
-    However a parent sets its keywords, a child declaring its own keeps
-    every word the parent has with some status, and its statuses
-    stay valid: one status per word.
+    However a parent sets its keywords, a child declaring its own keeps every word the
+    parent has with some status, and its statuses stay valid: one status per word.
     Seeded, so a failure repeats; the message has the trial's calls.
     """
     rng = random.Random(8906)
