@@ -365,11 +365,11 @@ class ParallelRunner(BaseRunner):
         the main thread can do the IO work while passing the parsing
         and linting work out to the threads.
         """
-        # NOTE: We avoid using `with pool:` here because Pool.__exit__
-        # calls pool.terminate() but NOT pool.join(). Without join(), worker
-        # processes may still be alive when Python's resource_tracker runs at
-        # shutdown, causing "leaked semaphore objects" warnings from the named
-        # POSIX semaphores used by the pool's internal SimpleQueue locks.
+        # NOTE: We avoid using `with pool:` here because Pool.__exit__ calls
+        # pool.terminate() without pool.join(). Normal completion uses
+        # pool.close() + pool.join() so workers exit cleanly through atexit
+        # and unregister any multiprocessing resources; abnormal exit uses
+        # pool.terminate() + pool.join() to stop immediately.
         pool = self._create_pool(
             self.processes,
             # Send each worker the root config once, rather than with every file.
@@ -377,6 +377,7 @@ class ParallelRunner(BaseRunner):
                 self._init_worker, self._root_config_for_workers(), self.retain_files
             ),
         )
+        completed_normally = False
         try:
             for lint_result in self._map(
                 pool,
@@ -386,6 +387,7 @@ class ParallelRunner(BaseRunner):
                 handled = self._handle_result(lint_result, fix)
                 if handled is not None:
                     yield handled
+            completed_normally = True
         except KeyboardInterrupt:  # pragma: no cover
             # On keyboard interrupt (Ctrl-C), terminate the workers.
             # Notify the user we've received the signal and are cleaning up,
@@ -393,7 +395,10 @@ class ParallelRunner(BaseRunner):
             print("Received keyboard interrupt. Cleaning up and shutting down...")
         finally:
             try:
-                pool.terminate()
+                if completed_normally and hasattr(pool, "close"):
+                    pool.close()
+                else:
+                    pool.terminate()
             finally:
                 pool.join()
 
@@ -759,10 +764,16 @@ class WarmWorkerRunner(MultiProcessRunner):
                 # so a hung worker doesn't block the main process forever.
                 # Workers missed by this step initialize on their first task.
                 _warm_worker_log("main: broadcasting init data to all workers")
+                templater._warm_pool_in_flight = (
+                    getattr(templater, "_warm_pool_in_flight", 0) + 1
+                )
                 pool.map_async(
                     _warm_worker_receive_init,
                     [(shm.name, shm_size)] * self.processes,
                 ).get(timeout=60)
+                templater._warm_pool_in_flight = max(
+                    0, getattr(templater, "_warm_pool_in_flight", 1) - 1
+                )
             else:
                 _warm_worker_log(
                     f"main: reusing pool + manifest, setup {t_manifest - t_start:.3f}s"
@@ -786,7 +797,13 @@ class WarmWorkerRunner(MultiProcessRunner):
             task_iter = (
                 (fname, fix, shm_ref, self.retain_files) for fname in file_list
             )
+            templater._warm_pool_in_flight = (
+                getattr(templater, "_warm_pool_in_flight", 0) + 1
+            )
             yield from self._dispatch_and_collect(pool, task_iter, fix)
+            templater._warm_pool_in_flight = max(
+                0, getattr(templater, "_warm_pool_in_flight", 1) - 1
+            )
 
         except KeyboardInterrupt:  # pragma: no cover
             print("Received keyboard interrupt. Cleaning up and shutting down...")

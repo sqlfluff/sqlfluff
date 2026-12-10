@@ -903,17 +903,17 @@ def test__linter__lint_paths_closes_runner_iterator_on_early_break(monkeypatch):
 
 
 def test__parallel_runner__pool_join_called_on_cleanup(monkeypatch):
-    """Ensure ParallelRunner.run() calls pool.terminate() and pool.join().
+    """Normal ParallelRunner.run() completion closes and joins the pool.
 
-    Without pool.join(), worker processes may still be alive when Python's
-    resource_tracker runs at shutdown, causing "leaked semaphore" warnings
-    from the named POSIX semaphores used by the pool's internal queues.
+    Normal exit uses pool.close() + pool.join() so workers finish atexit
+    cleanup before exiting rather than being killed by SIGTERM.
     """
 
     class TrackingPool:
-        """Fake pool that records terminate/join calls."""
+        """Fake pool that records close/terminate/join calls."""
 
         def __init__(self):
+            self.closed = False
             self.terminated = False
             self.joined = False
 
@@ -922,6 +922,9 @@ def test__parallel_runner__pool_join_called_on_cleanup(monkeypatch):
 
         def imap(self, func, iterable):
             yield from ()
+
+        def close(self):
+            self.closed = True
 
         def terminate(self):
             self.terminated = True
@@ -942,17 +945,21 @@ def test__parallel_runner__pool_join_called_on_cleanup(monkeypatch):
     # Consume the generator to trigger the finally block.
     list(runner.MultiThreadRunner(lntr, config, processes=1).run([], fix=False))
 
-    assert tracking_pool.terminated, "pool.terminate() was not called"
+    assert tracking_pool.closed, "pool.close() was not called"
+    assert not tracking_pool.terminated, (
+        "pool.terminate() should not run on normal exit"
+    )
     assert tracking_pool.joined, "pool.join() was not called"
 
 
 def test__parallel_runner__pool_join_called_on_generator_close(monkeypatch):
-    """pool.join() is called even when the generator is closed early."""
+    """Early generator close terminates and joins the pool without draining."""
 
     class TrackingPool:
-        """Fake pool that records terminate/join calls."""
+        """Fake pool that records close/terminate/join calls."""
 
         def __init__(self):
+            self.closed = False
             self.terminated = False
             self.joined = False
             # Like a pool worker, run the initializer and the tasks in one context.
@@ -966,6 +973,9 @@ def test__parallel_runner__pool_join_called_on_generator_close(monkeypatch):
         def imap(self, func, iterable):
             for item in iterable:
                 yield self.ctx.run(func, item)
+
+        def close(self):
+            self.closed = True
 
         def terminate(self):
             self.terminated = True
@@ -992,8 +1002,74 @@ def test__parallel_runner__pool_join_called_on_generator_close(monkeypatch):
     assert isinstance(next(gen), runner.LintedFile)
     gen.close()
 
+    assert not tracking_pool.closed, "pool.close() should not run on early close"
     assert tracking_pool.terminated, "pool.terminate() was not called"
     assert tracking_pool.joined, "pool.join() was not called"
+
+
+def test__progress_bars_skipped_when_disabled_or_in_worker(monkeypatch):
+    """Progress bars skip tqdm when disabled or inside a worker process."""
+    from sqlfluff.core.config import progress_bar_configuration
+    from sqlfluff.core.parser.context import ParseContext
+    from sqlfluff.core.plugin.host import is_main_process
+
+    linter_tqdm_calls = 0
+    parser_tqdm_calls = 0
+    real_linter_tqdm = Linter.__module__
+    import importlib
+
+    linter_mod = importlib.import_module(real_linter_tqdm)
+    parser_ctx_mod = importlib.import_module(ParseContext.__module__)
+    orig_linter_tqdm = linter_mod.tqdm
+    orig_parser_tqdm = parser_ctx_mod.tqdm
+
+    def _spy_linter_tqdm(*args, **kwargs):
+        nonlocal linter_tqdm_calls
+        linter_tqdm_calls += 1
+        return orig_linter_tqdm(*args, **kwargs)
+
+    def _spy_parser_tqdm(*args, **kwargs):
+        nonlocal parser_tqdm_calls
+        parser_tqdm_calls += 1
+        return orig_parser_tqdm(*args, **kwargs)
+
+    monkeypatch.setattr(linter_mod, "tqdm", _spy_linter_tqdm)
+    monkeypatch.setattr(parser_ctx_mod, "tqdm", _spy_parser_tqdm)
+
+    config = FluffConfig(overrides={"dialect": "ansi"})
+    lntr = Linter(config=config)
+    rule_pack = lntr.get_rulepack()
+    parsed = lntr.parse_string("SELECT 1\n")
+    prev_disable = progress_bar_configuration._disable_progress_bar
+    try:
+        # 1. Disabled in main process: neither linter nor parser touches tqdm.
+        progress_bar_configuration._disable_progress_bar = True
+        lntr.lint_parsed(parsed, rule_pack)
+        with ParseContext.from_config(config).progress_bar(10) as ctx:
+            assert ctx._tqdm is None
+        assert linter_tqdm_calls == 0
+        assert parser_tqdm_calls == 0
+
+        # 2. Enabled in config, but inside a worker: still skip tqdm.
+        progress_bar_configuration._disable_progress_bar = False
+        token = is_main_process.set(False)
+        try:
+            lntr.lint_parsed(parsed, rule_pack)
+            with ParseContext.from_config(config).progress_bar(10) as ctx:
+                assert ctx._tqdm is None
+        finally:
+            is_main_process.reset(token)
+        assert linter_tqdm_calls == 0
+        assert parser_tqdm_calls == 0
+
+        # 3. Enabled in main process: both instantiate tqdm normally.
+        lntr.lint_parsed(parsed, rule_pack)
+        with ParseContext.from_config(config).progress_bar(10) as ctx:
+            assert ctx._tqdm is not None
+        assert linter_tqdm_calls > 0
+        assert parser_tqdm_calls == 1
+    finally:
+        progress_bar_configuration._disable_progress_bar = prev_disable
 
 
 def test__linter__empty_file():

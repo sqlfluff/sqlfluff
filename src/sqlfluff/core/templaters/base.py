@@ -603,6 +603,7 @@ class RawTemplater:
     _warm_shm: Any = None
     _warm_shm_size: int = 0
     _warm_owner_pid: Optional[int] = None
+    _warm_pool_in_flight: int = 0
 
     def __init__(
         self,
@@ -647,12 +648,14 @@ class RawTemplater:
         ``__del__`` all call this so teardown logic lives in one place.
 
         Normal teardown (``terminate=False``) uses ``pool.close()`` followed by
-        ``pool.join()`` when available so worker processes exit cleanly and
-        release their own multiprocessing semaphores (for example ``tqdm``'s
-        write lock) instead of being killed mid-shutdown by ``SIGTERM``. Error
-        paths pass ``terminate=True`` to stop workers immediately via
-        ``pool.terminate()``. ``getattr`` is used throughout so that duck-typed
-        templaters which don't inherit from this class can be passed in.
+        ``pool.join()`` when the pool is idle so worker processes exit cleanly
+        and release any multiprocessing resources they own instead of being
+        killed mid-shutdown by ``SIGTERM``. Error paths (``terminate=True``)
+        and teardown of a pool with in-flight tasks (for example after an
+        abandoned generator) use ``pool.terminate()`` to stop workers
+        immediately instead of draining queued tasks. ``getattr`` is used
+        throughout so that duck-typed templaters which don't inherit from this
+        class can be passed in.
         """
         _active_warm_templaters.pop(id(self), None)
         _active_warm_templaters_strong.pop(id(self), None)
@@ -661,39 +664,44 @@ class RawTemplater:
         # down or unlink them; a forked child must not destroy parent resources.
         is_owner = owner_pid is None or owner_pid == os.getpid()
         pool = getattr(self, "_warm_pool", None)
-        if pool is not None:
-            if is_owner:
-                try:
-                    if terminate or not hasattr(pool, "close"):
-                        pool.terminate()
-                    else:
-                        pool.close()
-                    pool.join()
-                except Exception:
-                    pass
-            self._warm_pool = None
-        shm = getattr(self, "_warm_shm", None)
-        if shm is not None:
-            if is_owner:
-                try:
-                    shm.close()
-                except Exception:
-                    pass
-                try:
-                    shm.unlink()
-                except Exception:
-                    pass
-            self._warm_shm = None
-        if getattr(self, "_warm_pool_processes", 0):
-            self._warm_pool_processes = 0
-        if getattr(self, "_warm_pool_manifest_id", None) is not None:
-            self._warm_pool_manifest_id = None
-        if getattr(self, "_warm_pool_config", None) is not None:
-            self._warm_pool_config = None
-        if getattr(self, "_warm_shm_size", 0):
-            self._warm_shm_size = 0
-        if owner_pid is not None:
-            self._warm_owner_pid = None
+        in_flight = getattr(self, "_warm_pool_in_flight", 0)
+        try:
+            if pool is not None:
+                if is_owner:
+                    try:
+                        if terminate or in_flight or not hasattr(pool, "close"):
+                            pool.terminate()
+                        else:
+                            pool.close()
+                        pool.join()
+                    except Exception:
+                        pass
+                self._warm_pool = None
+        finally:
+            shm = getattr(self, "_warm_shm", None)
+            if shm is not None:
+                if is_owner:
+                    try:
+                        shm.close()
+                    except Exception:
+                        pass
+                    try:
+                        shm.unlink()
+                    except Exception:
+                        pass
+                self._warm_shm = None
+            if getattr(self, "_warm_pool_processes", 0):
+                self._warm_pool_processes = 0
+            if getattr(self, "_warm_pool_manifest_id", None) is not None:
+                self._warm_pool_manifest_id = None
+            if getattr(self, "_warm_pool_config", None) is not None:
+                self._warm_pool_config = None
+            if getattr(self, "_warm_shm_size", 0):
+                self._warm_shm_size = 0
+            if owner_pid is not None:
+                self._warm_owner_pid = None
+            if in_flight:
+                self._warm_pool_in_flight = 0
 
     def __del__(self) -> None:  # pragma: no cover
         """Shut down the persistent warm worker pool and shared memory on cleanup.

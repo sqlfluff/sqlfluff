@@ -1094,6 +1094,7 @@ class TestWarmWorkerLifecycle:
             t._warm_pool_config = weakref.ref(cfg)
             t._warm_shm = shm
             t._warm_shm_size = 4
+            t._warm_pool_in_flight = 1
             RawTemplater._register_warm_workers(t)
             assert id(t) in _active_warm_templaters
 
@@ -1105,6 +1106,7 @@ class TestWarmWorkerLifecycle:
             assert t._warm_shm is None
             assert t._warm_shm_size == 0
             assert t._warm_owner_pid is None
+            assert t._warm_pool_in_flight == 0
             assert id(t) not in _active_warm_templaters
         finally:
             _active_warm_templaters.pop(id(t), None)
@@ -1241,6 +1243,80 @@ class TestWarmWorkerLifecycle:
         WarmWorkerRunner._terminate_pool(t2)
         assert error_calls == ["terminate", "join"]
         assert t2._warm_pool is None
+
+    def test_shutdown_terminates_non_idle_pool_and_unlinks_shm_on_interrupt(self):
+        """Non-idle pools terminate instead of draining, and shm still unlinks."""
+        busy_calls: list[str] = []
+        t = MockWarmTemplater()
+        t._warm_pool_in_flight = 1
+        t._warm_pool = types.SimpleNamespace(
+            close=lambda: busy_calls.append("close"),
+            terminate=lambda: busy_calls.append("terminate"),
+            join=lambda: busy_calls.append("join"),
+        )
+        RawTemplater._shutdown_warm_workers(t)
+        assert busy_calls == ["terminate", "join"]
+        assert t._warm_pool is None
+        assert t._warm_pool_in_flight == 0
+
+        # KeyboardInterrupt during pool.join() must still close and unlink shm.
+        shm_calls: list[str] = []
+
+        def _interrupting_join() -> None:
+            raise KeyboardInterrupt
+
+        t2 = MockWarmTemplater()
+        t2._warm_pool = types.SimpleNamespace(
+            close=lambda: None,
+            terminate=lambda: None,
+            join=_interrupting_join,
+        )
+        t2._warm_shm = types.SimpleNamespace(
+            close=lambda: shm_calls.append("close"),
+            unlink=lambda: shm_calls.append("unlink"),
+        )
+        t2._warm_shm_size = 16
+        with pytest.raises(KeyboardInterrupt):
+            RawTemplater._shutdown_warm_workers(t2)
+        assert shm_calls == ["close", "unlink"]
+        assert t2._warm_shm is None
+        assert t2._warm_shm_size == 0
+
+    def test_early_generator_close_marks_warm_pool_for_termination(self, tmp_path):
+        """Abandoning a WarmWorkerRunner generator causes close() to terminate."""
+        for i in range(3):
+            (tmp_path / f"f{i}.sql").write_text("SELECT 1\n")
+        fnames = [str(f) for f in sorted(tmp_path.glob("*.sql"))]
+
+        config = FluffConfig(overrides={"dialect": "ansi"})
+        with Linter(config=config) as lntr:
+            gen = WarmWorkerRunner(lntr, config, processes=2).run(fnames, fix=False)
+            next(gen)
+            gen.close()
+            assert lntr.templater._warm_pool is not None
+            assert lntr.templater._warm_pool_in_flight == 1
+
+            real_pool = lntr.templater._warm_pool
+            actions: list[str] = []
+
+            class _SpyPool:
+                def close(self) -> None:
+                    actions.append("close")
+                    real_pool.close()
+
+                def terminate(self) -> None:
+                    actions.append("terminate")
+                    real_pool.terminate()
+
+                def join(self) -> None:
+                    actions.append("join")
+                    real_pool.join()
+
+            lntr.templater._warm_pool = _SpyPool()
+
+        assert actions == ["terminate", "join"]
+        assert lntr.templater._warm_pool is None
+        assert lntr.templater._warm_pool_in_flight == 0
 
     def test_shutdown_active_warm_templaters_atexit_helper(self):
         """The atexit helper shuts down live templaters and isolates errors."""
@@ -1391,30 +1467,31 @@ class TestWarmWorkerLifecycle:
         (tmp_path / "a.sql").write_text("SELECT 1 AS a\n")
         (tmp_path / "b.sql").write_text("SELECT 2 AS b\n")
 
-        for subcommand in ("lint", "fix"):
-            cli_proc = subprocess.run(
-                [
-                    sys.executable,
-                    "-m",
-                    "sqlfluff",
-                    subcommand,
-                    "--ignore-local-config",
-                    "--dialect",
-                    "ansi",
-                    "--templater",
-                    "jinja",
-                    "-p",
-                    "2",
-                    str(tmp_path),
-                ],
-                cwd=tmp_path,
-                capture_output=True,
-                text=True,
-                timeout=60,
-                check=False,
-            )
-            assert cli_proc.returncode == 0, cli_proc.stderr
-            assert "resource_tracker" not in cli_proc.stderr
+        for templater_name in ("jinja", "raw"):
+            for subcommand in ("lint", "fix"):
+                cli_proc = subprocess.run(
+                    [
+                        sys.executable,
+                        "-m",
+                        "sqlfluff",
+                        subcommand,
+                        "--ignore-local-config",
+                        "--dialect",
+                        "ansi",
+                        "--templater",
+                        templater_name,
+                        "-p",
+                        "2",
+                        str(tmp_path),
+                    ],
+                    cwd=tmp_path,
+                    capture_output=True,
+                    text=True,
+                    timeout=60,
+                    check=False,
+                )
+                assert cli_proc.returncode == 0, cli_proc.stderr
+                assert "resource_tracker" not in cli_proc.stderr
 
         # Module-global Linter that never calls close() relies on the atexit hook.
         script = tmp_path / "global_linter.py"
