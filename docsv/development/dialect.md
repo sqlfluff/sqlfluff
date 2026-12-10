@@ -349,7 +349,8 @@ python utils/keyword_audit.py mysql
 
 It shows what the checks find in each named dialect and in every dialect that
 inherits from it, and ends in PASS or FAIL. `--level notice` adds inherited
-grammar each dialect's excluded words switch off; `--level info` adds the
+grammar switched off implicitly by `set_keywords()`; `--level info` also adds
+grammar switched off explicitly with `exclude=`, the
 keywords no grammar uses, inherited keywords grammar uses that the dialect
 didn't declare, and excluded words no ancestor has. `--no-children` leaves out the sections for the dialects
 that inherit from the named ones; they are still audited, and still count

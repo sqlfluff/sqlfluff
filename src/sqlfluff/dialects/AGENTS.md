@@ -347,8 +347,8 @@ python utils/keyword_audit.py <dialect>
 ```
 
 It reports problems for that dialect and every dialect that inherits from it.
-Add `--level notice` to see inherited grammar the dialect's excluded words
-switch off.
+`--level notice` shows grammar switched off implicitly by `set_keywords()`;
+`--level info` also shows grammar switched off explicitly with `exclude=`.
 
 ## Common Dialect Patterns
 

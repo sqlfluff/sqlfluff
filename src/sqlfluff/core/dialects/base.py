@@ -273,8 +273,10 @@ class Dialect:
                 as they are, so unlike set_keywords() it isn't required.
             exclude: Words the dialect's server (not sqlfluff) doesn't have.
                 In inherited grammar, they evaluate to Nothing() and stop
-                matching. You can see which ones block grammar with
-                python utils/keyword_audit.py <dialect> --level notice
+                matching. See which ones block grammar with
+                python utils/keyword_audit.py <dialect> --level info
+                (info because this dialect explicitly excludes the word;
+                set_keywords() also has implicit exclusions, which are notices).
                 A word no ancestor has gets no status: the promise is already
                 true, and takes effect if a parent ever adds the word.
 
