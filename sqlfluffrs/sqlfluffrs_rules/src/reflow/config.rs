@@ -23,13 +23,9 @@ pub(crate) struct ReflowConfig {
     pub(crate) types: HashMap<String, ReflowTypeConfig>,
     pub(crate) tab_space_size: usize,
     pub(crate) indent_unit: String,
-    #[allow(dead_code)]
     pub(crate) implicit_indents: String,
-    #[allow(dead_code)]
     pub(crate) ignore_comment_lines: bool,
-    #[allow(dead_code)]
     pub(crate) skip_indentation_in: HashSet<String>,
-    #[allow(dead_code)]
     pub(crate) skip_implicit_indents_in: HashSet<String>,
 }
 
@@ -70,6 +66,37 @@ impl ReflowConfig {
             types,
             ..Default::default()
         }
+    }
+
+    /// `reindent.construct_single_indent`. Returns `None` on invalid `indent_unit`.
+    pub(crate) fn construct_single_indent(&self) -> Option<String> {
+        match self.indent_unit.as_str() {
+            "tab" => Some("\t".to_string()),
+            "space" => Some(" ".repeat(self.tab_space_size)),
+            _ => None,
+        }
+    }
+
+    /// Derive `indentation_align_following` for `comma` / `binary_operator`,
+    /// mirroring `ReflowSequence.reindent()`. Returns `None` if an unsupported
+    /// `spacing_after` value is configured (so Python raises `NotImplementedError`).
+    pub(crate) fn indentation_align_following(&self) -> Option<HashMap<String, usize>> {
+        let mut align = HashMap::new();
+        for seg_type in ["comma", "binary_operator"] {
+            let mut block_cfg = ReflowBlockConfig::default();
+            if let Some(tc) = self.types.get(seg_type) {
+                block_cfg.incorporate(tc);
+            }
+            if block_cfg.line_position.as_deref() == Some("leading:align-following") {
+                let spaces_after = match block_cfg.spacing_after.as_str() {
+                    "single" => 1,
+                    "touch" => 0,
+                    _ => return None,
+                };
+                align.insert(seg_type.to_string(), spaces_after);
+            }
+        }
+        Some(align)
     }
 }
 
