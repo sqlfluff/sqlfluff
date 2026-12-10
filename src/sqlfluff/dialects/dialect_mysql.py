@@ -1758,6 +1758,10 @@ mysql_dialect.add(
     TriggerOrReplaceGrammar=Nothing(),
     # A trailing LIMIT on GROUP_CONCAT; MariaDB only.
     AggregateLimitClauseGrammar=Nothing(),
+    # A trailing `WAIT n` / `NOWAIT` on LOCK TABLES; MariaDB only. Declared
+    # here as a no-op so the shared grammar can reference it, and replaced by
+    # WaitOptionSegment in dialect_mariadb.py.
+    WaitOptionSegment=Nothing(),
     OutputParameterSegment=StringParser(
         "OUT", SymbolSegment, type="parameter_direction"
     ),
@@ -2214,6 +2218,8 @@ class StatementSegment(ansi.StatementSegment):
             Ref("UpsertClauseListSegment"),
             Ref("InsertRowAliasSegment"),
             Ref("FlushStatementSegment"),
+            Ref("LockTablesStatementSegment"),
+            Ref("UnlockTablesStatementSegment"),
             Ref("InstallPluginStatementSegment"),
             Ref("UninstallPluginStatementSegment"),
             Ref("InstallComponentStatementSegment"),
@@ -4301,6 +4307,44 @@ class UninstallComponentStatementSegment(BaseSegment):
     match_grammar: Matchable = Sequence(
         "UNINSTALL", "COMPONENT", Delimited(Ref("QuotedLiteralSegment"))
     )
+
+
+class LockTablesStatementSegment(BaseSegment):
+    """A `LOCK TABLES` statement.
+
+    As per https://dev.mysql.com/doc/refman/8.0/en/lock-tables.html
+    MariaDB also supports a trailing `WAIT n` / `NOWAIT` clause, provided by
+    the `WaitOptionSegment` hook (a no-op in MySQL):
+    https://mariadb.com/kb/en/lock-tables/
+    """
+
+    type = "lock_tables_statement"
+    match_grammar: Matchable = Sequence(
+        "LOCK",
+        OneOf("TABLE", "TABLES"),
+        Delimited(
+            Sequence(
+                Ref("TableReferenceSegment"),
+                Ref("AliasExpressionSegment", optional=True),
+                OneOf(
+                    Sequence("READ", Ref.keyword("LOCAL", optional=True)),
+                    Sequence(Ref.keyword("LOW_PRIORITY", optional=True), "WRITE"),
+                ),
+            ),
+        ),
+        # MariaDB only: a no-op here, replaced by dialect_mariadb.py.
+        Ref("WaitOptionSegment", optional=True),
+    )
+
+
+class UnlockTablesStatementSegment(BaseSegment):
+    """An `UNLOCK TABLES` statement.
+
+    As per https://dev.mysql.com/doc/refman/8.0/en/lock-tables.html
+    """
+
+    type = "unlock_tables_statement"
+    match_grammar: Matchable = Sequence("UNLOCK", OneOf("TABLE", "TABLES"))
 
 
 class FlushStatementSegment(BaseSegment):
