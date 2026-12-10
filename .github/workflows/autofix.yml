@@ -1,0 +1,57 @@
+---
+name: Autofix
+
+on:
+  pull_request:
+    branches:
+      - main
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  code:
+    name: 🤖 Autofix code
+    runs-on: ubuntu-slim
+    env:
+      # Tell pre-commit-uv to use uv for creating environments
+      PRE_COMMIT_USE_UV: "1"
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78  # v7
+        with:
+          enable-cache: true
+          cache-dependency-glob: .pre-commit-config.yaml
+
+      - name: Install pre-commit
+        run: uv tool install pre-commit --with pre-commit-uv
+
+      # The ruff-check pre-commit hook is not configured with `--fix`, so
+      # run ruff directly, pinned to the same version as .pre-commit-config.yaml.
+      - name: 🔠 Fix ruff lint errors
+        run: |
+          RUFF_VERSION=$(grep -A3 'ruff-pre-commit' .pre-commit-config.yaml \
+            | sed -n 's/.*rev: *"\{0,1\}v\([0-9.]*\)"\{0,1\}.*/\1/p')
+          echo "Using ruff ${RUFF_VERSION}"
+          # Unfixable violations are left for the regular lint CI to report.
+          uvx "ruff@${RUFF_VERSION}" check --fix --exit-zero .
+
+      # Only hooks that rewrite files. Checkers which can't be autofixed
+      # (mypy, yamllint, codespell) are enforced by the pre-commit workflow.
+      # Hooks exit non-zero when they modify files, so tolerate that.
+      - name: 🎨 Fix formatting and whitespace
+        env:
+          SKIP: no-commit-to-branch,ruff-check,mypy,yamllint,codespell
+        run: pre-commit run --all-files || true
+
+      - uses: autofix-ci/action@c5b2d67aa2274e7b5a18224e8171550871fc7e4a  # v1.3.4
