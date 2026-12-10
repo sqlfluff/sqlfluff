@@ -576,6 +576,7 @@ class TestArchitectureInvariants:
         assert t._warm_pool_config is None
         assert t._warm_shm is None
         assert t._warm_shm_size == 0
+        assert t._warm_owner_pid is None
 
 
 # --- Error cleanup and _terminate_pool ---
@@ -1036,3 +1037,354 @@ class TestErrorRecoveryAndDeadlocks:
             assert len(results) == 3
         finally:
             WarmWorkerRunner._terminate_pool(templater)
+
+
+class TestWarmWorkerLifecycle:
+    """Tests for warm worker reference-cycle avoidance, Linter.close(), and cleanup."""
+
+    def test_no_reference_cycle_between_templater_and_config(self, tmp_path):
+        """Dropping a Linter frees config and templater without cyclic GC."""
+        import gc
+        import weakref
+
+        (tmp_path / "a.sql").write_text("SELECT 1\n")
+        (tmp_path / "b.sql").write_text("SELECT 2\n")
+
+        def _run_once():
+            config = FluffConfig(overrides={"dialect": "ansi"})
+            lntr = Linter(config=config)
+            lntr.lint_paths((str(tmp_path),), processes=2)
+            assert lntr.templater._warm_pool is not None
+            assert isinstance(lntr.templater._warm_pool_config, weakref.ReferenceType)
+            return (
+                weakref.ref(lntr),
+                weakref.ref(config),
+                weakref.ref(lntr.templater),
+            )
+
+        was_enabled = gc.isenabled()
+        gc.collect()
+        gc.disable()
+        try:
+            w_lntr, w_cfg, w_tmpl = _run_once()
+            assert w_lntr() is None
+            assert w_cfg() is None
+            assert w_tmpl() is None
+        finally:
+            if was_enabled:
+                gc.enable()
+            gc.collect()
+
+    def test_shutdown_resets_all_warm_worker_attributes(self):
+        """_shutdown_warm_workers clears every warm-worker state attribute."""
+        import weakref
+
+        from sqlfluff.core.templaters.base import _active_warm_templaters
+
+        t = MockWarmTemplater()
+        cfg = FluffConfig(overrides={"dialect": "ansi"})
+        shm = SharedMemory(create=True, size=16)
+        try:
+            shm.buf[:4] = b"test"
+            t._warm_pool = types.SimpleNamespace(
+                terminate=lambda: None, join=lambda: None
+            )
+            t._warm_pool_processes = 2
+            t._warm_pool_manifest_id = 12345
+            t._warm_pool_config = weakref.ref(cfg)
+            t._warm_shm = shm
+            t._warm_shm_size = 4
+            RawTemplater._register_warm_workers(t)
+            assert id(t) in _active_warm_templaters
+
+            RawTemplater._shutdown_warm_workers(t)
+            assert t._warm_pool is None
+            assert t._warm_pool_processes == 0
+            assert t._warm_pool_manifest_id is None
+            assert t._warm_pool_config is None
+            assert t._warm_shm is None
+            assert t._warm_shm_size == 0
+            assert t._warm_owner_pid is None
+            assert id(t) not in _active_warm_templaters
+        finally:
+            _active_warm_templaters.pop(id(t), None)
+            try:
+                shm.close()
+            except Exception:
+                pass
+            try:
+                shm.unlink()
+            except Exception:
+                pass
+
+    def test_shutdown_unlinks_shm_even_if_close_raises(self):
+        """A failure in shm.close() must not prevent shm.unlink()."""
+        calls: list[str] = []
+
+        def _failing_close():
+            calls.append("close")
+            raise BufferError("exported pointers exist")
+
+        t = MockWarmTemplater()
+        t._warm_shm = types.SimpleNamespace(
+            close=_failing_close,
+            unlink=lambda: calls.append("unlink"),
+        )
+        t._warm_shm_size = 16
+
+        RawTemplater._shutdown_warm_workers(t)
+
+        assert calls == ["close", "unlink"]
+        assert t._warm_shm is None
+        assert t._warm_shm_size == 0
+
+    def test_shutdown_skips_parent_resources_in_non_owner_process(self):
+        """A forked child must not terminate or unlink its parent's resources."""
+        from sqlfluff.core.templaters.base import _active_warm_templaters
+
+        calls: list[str] = []
+        t = MockWarmTemplater()
+        RawTemplater._register_warm_workers(t)
+        t._warm_owner_pid = os.getpid() + 1
+        t._warm_pool = types.SimpleNamespace(
+            terminate=lambda: calls.append("terminate"),
+            join=lambda: calls.append("join"),
+        )
+        t._warm_shm = types.SimpleNamespace(
+            close=lambda: calls.append("close"),
+            unlink=lambda: calls.append("unlink"),
+        )
+        t._warm_pool_processes = 2
+        t._warm_shm_size = 16
+
+        RawTemplater._shutdown_warm_workers(t)
+
+        assert calls == []
+        assert t._warm_pool is None
+        assert t._warm_shm is None
+        assert t._warm_pool_processes == 0
+        assert t._warm_shm_size == 0
+        assert t._warm_owner_pid is None
+        assert id(t) not in _active_warm_templaters
+
+    def test_register_warm_workers_cleans_up_on_gc(self):
+        """The weakref callback removes dead templaters from the atexit registry."""
+        import gc
+
+        from sqlfluff.core.templaters.base import _active_warm_templaters
+
+        obj = MockWarmTemplater()
+        obj_id = id(obj)
+        RawTemplater._register_warm_workers(obj)
+        assert obj_id in _active_warm_templaters
+
+        del obj
+        gc.collect()
+        assert obj_id not in _active_warm_templaters
+
+    def test_register_warm_workers_tolerates_non_weakrefable_templater(self):
+        """Duck-typed templaters without weakref support do not crash registration."""
+        from sqlfluff.core.templaters.base import _active_warm_templaters
+
+        class _SlottedTemplater:
+            __slots__ = ("_warm_owner_pid",)
+
+        obj = _SlottedTemplater()
+        RawTemplater._register_warm_workers(obj)
+        assert obj._warm_owner_pid == os.getpid()
+        assert id(obj) not in _active_warm_templaters
+
+    def test_shutdown_active_warm_templaters_atexit_helper(self):
+        """The atexit helper shuts down live templaters and isolates errors."""
+        import weakref
+
+        from sqlfluff.core.templaters.base import (
+            _active_warm_templaters,
+            _shutdown_active_warm_templaters,
+        )
+
+        class _RaisingTemplater:
+            @property
+            def _warm_owner_pid(self):
+                raise RuntimeError("broken descriptor")
+
+        calls: list[str] = []
+        good = MockWarmTemplater()
+        good._warm_pool = types.SimpleNamespace(
+            terminate=lambda: calls.append("terminate"),
+            join=lambda: calls.append("join"),
+        )
+        bad = _RaisingTemplater()
+        dead_holder = MockWarmTemplater()
+        dead_ref = weakref.ref(dead_holder)
+        del dead_holder
+
+        _active_warm_templaters[id(bad)] = weakref.ref(bad)
+        _active_warm_templaters[-1] = dead_ref
+        RawTemplater._register_warm_workers(good)
+        try:
+            _shutdown_active_warm_templaters()
+            assert calls == ["terminate", "join"]
+            assert good._warm_pool is None
+            assert id(good) not in _active_warm_templaters
+        finally:
+            _active_warm_templaters.pop(id(good), None)
+            _active_warm_templaters.pop(id(bad), None)
+            _active_warm_templaters.pop(-1, None)
+
+    def test_linter_context_manager_reuses_pool_and_closes_on_exit(self, tmp_path):
+        """Linter context manager reuses warm workers inside and cleans up on exit."""
+        import weakref
+
+        (tmp_path / "a.sql").write_text("SELECT 1\n")
+        (tmp_path / "b.sql").write_text("SELECT 2\n")
+        config = FluffConfig(overrides={"dialect": "ansi"})
+
+        with Linter(config=config) as lntr:
+            lntr.lint_paths((str(tmp_path),), processes=2)
+            first_pool = lntr.templater._warm_pool
+            first_shm = lntr.templater._warm_shm
+            assert first_pool is not None
+            assert first_shm is not None
+            assert isinstance(lntr.templater._warm_pool_config, weakref.ReferenceType)
+            assert lntr.templater._warm_pool_config() is config
+
+            # Second call with the same config must reuse the pool and shm.
+            lntr.lint_paths((str(tmp_path),), processes=2)
+            assert lntr.templater._warm_pool is first_pool
+            assert lntr.templater._warm_shm is first_shm
+
+        assert lntr.templater._warm_pool is None
+        assert lntr.templater._warm_shm is None
+        assert lntr.templater._warm_pool_config is None
+        assert lntr.templater._warm_pool_processes == 0
+        assert lntr.templater._warm_shm_size == 0
+
+        # close() is idempotent, and the linter can still start a new pool later.
+        lntr.close()
+        try:
+            result = lntr.lint_paths((str(tmp_path),), processes=2)
+            assert sum(p.stats()["files"] for p in result.paths) == 2
+            assert lntr.templater._warm_pool is not None
+        finally:
+            lntr.close()
+        assert lntr.templater._warm_pool is None
+
+    def test_linter_context_manager_closes_on_exception_and_handles_none_templater(
+        self, tmp_path
+    ):
+        """Exceptions inside ``with Linter(...)`` trigger cleanup and propagate."""
+        (tmp_path / "a.sql").write_text("SELECT 1\n")
+        (tmp_path / "b.sql").write_text("SELECT 2\n")
+        config = FluffConfig(overrides={"dialect": "ansi"})
+
+        with pytest.raises(RuntimeError, match="boom"):
+            with Linter(config=config) as lntr:
+                lntr.lint_paths((str(tmp_path),), processes=2)
+                assert lntr.templater._warm_pool is not None
+                raise RuntimeError("boom")
+
+        assert lntr.templater._warm_pool is None
+        assert lntr.templater._warm_shm is None
+
+        # close() tolerates a Linter whose templater was cleared (e.g. unpickled).
+        lntr.templater = None  # type: ignore[assignment]
+        lntr.close()
+
+    def test_process_count_and_config_changes_refresh_warm_state(self, tmp_path):
+        """Changing process count or config cleanly replaces pool and shared memory."""
+        import weakref
+
+        (tmp_path / "a.sql").write_text("SELECT 1\n")
+        (tmp_path / "b.sql").write_text("SELECT 2\n")
+        fnames = [str(f) for f in sorted(tmp_path.glob("*.sql"))]
+
+        config1 = FluffConfig(overrides={"dialect": "ansi"})
+        config2 = FluffConfig(overrides={"dialect": "ansi"})
+        with Linter(config=config1) as lntr:
+            # Initial run with 2 workers.
+            list(WarmWorkerRunner(lntr, config1, processes=2).run(fnames, fix=False))
+            pool_2 = lntr.templater._warm_pool
+            shm_1 = lntr.templater._warm_shm
+            assert pool_2 is not None
+            assert shm_1 is not None
+
+            # New FluffConfig object keeps the pool but refreshes shared memory.
+            list(WarmWorkerRunner(lntr, config2, processes=2).run(fnames, fix=False))
+            assert lntr.templater._warm_pool is pool_2
+            assert lntr.templater._warm_shm is not shm_1
+            assert isinstance(lntr.templater._warm_pool_config, weakref.ReferenceType)
+            assert lntr.templater._warm_pool_config() is config2
+
+            # Dead weakref in _warm_pool_config also triggers a refresh.
+            ephemeral = FluffConfig(overrides={"dialect": "ansi"})
+            dead_ref = weakref.ref(ephemeral)
+            del ephemeral
+            assert dead_ref() is None
+            lntr.templater._warm_pool_config = dead_ref
+            shm_2 = lntr.templater._warm_shm
+            list(WarmWorkerRunner(lntr, config2, processes=2).run(fnames, fix=False))
+            assert lntr.templater._warm_pool is pool_2
+            assert lntr.templater._warm_shm is not shm_2
+            assert lntr.templater._warm_pool_config() is config2
+
+            # Changing process count replaces the pool cleanly.
+            list(WarmWorkerRunner(lntr, config2, processes=3).run(fnames, fix=False))
+            assert lntr.templater._warm_pool is not pool_2
+            assert lntr.templater._warm_pool_processes == 3
+
+        assert lntr.templater._warm_pool is None
+        assert lntr.templater._warm_shm is None
+
+    def test_cli_and_module_global_exit_without_shared_memory_warning(self, tmp_path):
+        """Subprocess runs exit without resource_tracker warnings."""
+        import subprocess
+
+        (tmp_path / "a.sql").write_text("SELECT 1 AS a\n")
+        (tmp_path / "b.sql").write_text("SELECT 2 AS b\n")
+
+        for subcommand in ("lint", "fix"):
+            cli_proc = subprocess.run(
+                [
+                    sys.executable,
+                    "-m",
+                    "sqlfluff",
+                    subcommand,
+                    "--ignore-local-config",
+                    "--dialect",
+                    "ansi",
+                    "--templater",
+                    "jinja",
+                    "-p",
+                    "2",
+                    str(tmp_path),
+                ],
+                cwd=tmp_path,
+                capture_output=True,
+                text=True,
+                timeout=60,
+                check=False,
+            )
+            assert cli_proc.returncode == 0, cli_proc.stderr
+            assert "resource_tracker" not in cli_proc.stderr
+
+        # Module-global Linter that never calls close() relies on the atexit hook.
+        script = tmp_path / "global_linter.py"
+        script.write_text(
+            "from sqlfluff.core import FluffConfig, Linter\n"
+            "if __name__ == '__main__':\n"
+            "    cfg = FluffConfig(overrides={'dialect': 'ansi'})\n"
+            "    lnt = Linter(config=cfg)\n"
+            f"    lnt.lint_paths(({str(tmp_path)!r},), processes=2)\n"
+            "    assert lnt.templater._warm_pool is not None\n"
+        )
+        api_proc = subprocess.run(
+            [sys.executable, str(script)],
+            cwd=tmp_path,
+            capture_output=True,
+            text=True,
+            timeout=60,
+            check=False,
+        )
+        assert api_proc.returncode == 0, api_proc.stderr
+        assert "resource_tracker" not in api_proc.stderr

@@ -19,6 +19,7 @@ import pickle
 import signal
 import sys
 import traceback
+import weakref
 from abc import ABC, abstractmethod
 from collections.abc import Iterable, Iterator
 from contextvars import ContextVar
@@ -640,48 +641,55 @@ class WarmWorkerRunner(MultiProcessRunner):
         if hasattr(templater, "prepare_warm_worker_state"):
             templater.prepare_warm_worker_state(self.config, phase="config")
 
-        # Step 2: Check if we can reuse the persistent pool.
-        pool = templater._warm_pool
-        pool_is_new = False
-
-        if pool is None or templater._warm_pool_processes != self.processes:
-            # Create a new persistent pool.
-            if pool is not None:
-                pool.terminate()
-                pool.join()
-
-            init_modules = self._get_init_modules(templater)
-            config_bytes = templater.get_worker_config_bytes()
-            setup_ref = self._get_setup_func_ref(templater)
-
-            t_config = time.perf_counter()
-            _warm_worker_log(
-                f"main: creating persistent pool ({self.processes} workers), "
-                f"config in {t_config - t_start:.3f}s"
-            )
-
-            pool = self.POOL_TYPE(
-                processes=self.processes,
-                initializer=_warm_worker_initializer,
-                initargs=(init_modules, config_bytes, *setup_ref),
-            )
-            templater._warm_pool = pool
-            templater._warm_pool_processes = self.processes
-            pool_is_new = True
-
-            t_pool = time.perf_counter()
-            _warm_worker_log(
-                f"main: pool created in {t_pool - t_config:.3f}s, compiling manifest..."
-            )
-
-        # Steps 3-6 are wrapped in try/except so that any failure (manifest
-        # compilation, broadcast hang, worker crash, etc.) terminates the
-        # pool and cleans up shared memory, ensuring the next call starts
-        # fresh rather than reusing a broken pool.
+        # Steps 2-6 are wrapped in try/except so that any failure after
+        # spawning workers (registration, manifest compilation, broadcast
+        # hang, worker crash, etc.) terminates the pool and cleans up shared
+        # memory, ensuring the next call starts fresh rather than reusing a
+        # broken pool.
         file_list: list[str] = []
         t_manifest = t_start
         t_dispatch = t_start
         try:
+            # Step 2: Check if we can reuse the persistent pool.
+            pool = templater._warm_pool
+            pool_is_new = False
+            owner_pid = getattr(templater, "_warm_owner_pid", None)
+
+            if (
+                pool is None
+                or templater._warm_pool_processes != self.processes
+                or (owner_pid is not None and owner_pid != os.getpid())
+            ):
+                # Create a new persistent pool.
+                if pool is not None:
+                    self._terminate_pool(templater)
+
+                init_modules = self._get_init_modules(templater)
+                config_bytes = templater.get_worker_config_bytes()
+                setup_ref = self._get_setup_func_ref(templater)
+
+                t_config = time.perf_counter()
+                _warm_worker_log(
+                    f"main: creating persistent pool ({self.processes} workers), "
+                    f"config in {t_config - t_start:.3f}s"
+                )
+
+                pool = self.POOL_TYPE(
+                    processes=self.processes,
+                    initializer=_warm_worker_initializer,
+                    initargs=(init_modules, config_bytes, *setup_ref),
+                )
+                templater._warm_pool = pool
+                templater._warm_pool_processes = self.processes
+                self._register_pool(templater)
+                pool_is_new = True
+
+                t_pool = time.perf_counter()
+                _warm_worker_log(
+                    f"main: pool created in {t_pool - t_config:.3f}s, "
+                    "compiling manifest..."
+                )
+
             # Step 3: Ensure manifest/project state is compiled (overlapped
             # with pool init on first call, instant on subsequent calls).
             # This can raise (e.g. a dbt compilation error), and the pool and
@@ -694,8 +702,16 @@ class WarmWorkerRunner(MultiProcessRunner):
             t_manifest = time.perf_counter()
 
             # Step 4: Broadcast init data if config/manifest changed.
+            # ``_warm_pool_config`` is stored as a weakref so the templater
+            # does not form a reference cycle back to ``FluffConfig``.
+            cached_config_ref = getattr(templater, "_warm_pool_config", None)
+            cached_config = (
+                cached_config_ref()
+                if isinstance(cached_config_ref, weakref.ReferenceType)
+                else cached_config_ref
+            )
             state_changed = not pool_is_new and (
-                getattr(templater, "_warm_pool_config", None) is not self.config
+                cached_config is not self.config
                 or self._get_manifest_id(templater) != templater._warm_pool_manifest_id
             )
             need_init_data = pool_is_new or state_changed
@@ -718,6 +734,9 @@ class WarmWorkerRunner(MultiProcessRunner):
                 if old_shm is not None:
                     try:
                         old_shm.close()
+                    except Exception:
+                        pass
+                    try:
                         old_shm.unlink()
                     except Exception:
                         pass
@@ -729,7 +748,7 @@ class WarmWorkerRunner(MultiProcessRunner):
                 templater._warm_shm_size = shm_size
 
                 templater._warm_pool_manifest_id = self._get_manifest_id(templater)
-                templater._warm_pool_config = self.config
+                templater._warm_pool_config = weakref.ref(self.config)
                 _warm_worker_log(
                     f"main: init data ({shm_size / 1024:.1f} KB) "
                     f"written to shared memory '{shm.name}', "
@@ -795,6 +814,13 @@ class WarmWorkerRunner(MultiProcessRunner):
             handled = self._handle_result(lint_result, fix)
             if handled is not None:
                 yield handled
+
+    @staticmethod
+    def _register_pool(templater: Any) -> None:
+        """Register a templater's live warm worker pool for atexit cleanup."""
+        from sqlfluff.core.templaters.base import RawTemplater
+
+        RawTemplater._register_warm_workers(templater)
 
     @staticmethod
     def _terminate_pool(templater: Any) -> None:
