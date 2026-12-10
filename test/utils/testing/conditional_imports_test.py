@@ -66,21 +66,26 @@ def test_sqlfluff_init_registers_assert_rewrite_when_pytest_available():
 
 
 def test_sqlfluff_init_handles_missing_pytest():
-    """Importing sqlfluff when pytest is unavailable does not raise an error."""
+    """Importing sqlfluff when pytest is not loaded does not import pytest or raise."""
     real_import = builtins.__import__
 
     def import_without_pytest(name, *args, **kwargs):  # type: ignore[no-untyped-def]
         if name == "pytest":
-            raise ImportError("No module named 'pytest'")
+            raise AssertionError(
+                "pytest should not be imported when not in sys.modules"
+            )
         return real_import(name, *args, **kwargs)
 
-    saved = sys.modules.pop("sqlfluff", None)
+    saved_sqlfluff = sys.modules.pop("sqlfluff", None)
+    saved_pytest = sys.modules.pop("pytest", None)
     try:
         with patch("builtins.__import__", side_effect=import_without_pytest):
             import sqlfluff  # noqa: F401
     finally:
-        if saved is not None:
-            sys.modules["sqlfluff"] = saved
+        if saved_pytest is not None:
+            sys.modules["pytest"] = saved_pytest
+        if saved_sqlfluff is not None:
+            sys.modules["sqlfluff"] = saved_sqlfluff
         elif "sqlfluff" in sys.modules:
             del sys.modules["sqlfluff"]
 
