@@ -5,7 +5,12 @@ from collections.abc import Callable, Iterable
 from itertools import chain
 from typing import Any, Optional
 
-from sqlfluff.core.parser import BaseSegment, RawSegment, WhitespaceSegment
+from sqlfluff.core.parser import (
+    BaseSegment,
+    NewlineSegment,
+    RawSegment,
+    WhitespaceSegment,
+)
 from sqlfluff.core.rules import LintFix, LintResult, RuleContext
 from sqlfluff.utils.reflow.config import ReflowConfig
 
@@ -76,12 +81,17 @@ def eval_rust_reflow(
             target = raws[fix_idx]
             edit_segs: list[RawSegment] = []
             for edit_kind, val in edits:
-                if edit_kind == "edit_target":
+                if edit_kind == "existing":
+                    assert isinstance(val, int)
+                    edit_segs.append(raws[val])
+                elif edit_kind == "edit_target":
                     assert isinstance(val, str)
                     edit_segs.append(target.edit(val))
                 elif edit_kind == "whitespace":
                     assert isinstance(val, str)
                     edit_segs.append(WhitespaceSegment(val))
+                elif edit_kind == "newline":
+                    edit_segs.append(NewlineSegment())
                 else:  # pragma: no cover
                     raise ValueError(f"Unknown Rust reflow edit kind: {edit_kind}")
             fixes.append(LintFix(kind, target, edit_segs or None))
