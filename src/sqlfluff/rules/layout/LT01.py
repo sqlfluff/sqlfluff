@@ -2,10 +2,9 @@
 
 from typing import Optional
 
-from sqlfluff.core.parser import WhitespaceSegment
-from sqlfluff.core.rules import BaseRule, LintFix, LintResult, RuleContext
+from sqlfluff.core.rules import BaseRule, LintResult, RuleContext
 from sqlfluff.core.rules.crawlers import RootOnlyCrawler
-from sqlfluff.utils.reflow.config import ReflowConfig
+from sqlfluff.utils.reflow.helpers import eval_rust_reflow
 from sqlfluff.utils.reflow.sequence import ReflowSequence
 
 try:
@@ -78,35 +77,7 @@ class Rule_LT01(BaseRule):
         """Run spacing checks on the arena, falling back for unsupported cases."""
         if not _HAS_RUST_RESPACE:
             return None  # pragma: no cover
-        rs_tree = getattr(context.segment, "_rs_tree", None)
-        if rs_tree is None:
-            return None  # pragma: no cover
-        reflow_config = ReflowConfig.from_fluff_config(context.config)
-        found = sqlfluffrs.reflow_respace(
-            rs_tree,
-            reflow_config.get_rust_config(),
-        )
-        if found is None:
-            return None
-        raws = context.segment.raw_segments
-        results = []
-        for anchor_idx, description, kind, fix_idx, edit in found:
-            target = raws[fix_idx]
-            if kind == "delete":
-                fix = LintFix.delete(target)
-            elif kind == "replace":
-                fix = LintFix.replace(target, [target.edit(edit)])
-            elif kind == "create_before":  # pragma: no cover
-                # This doesn't currently get triggered in LT01, may need to revisit.
-                fix = LintFix.create_before(target, [WhitespaceSegment(edit)])
-            elif kind == "create_after":
-                fix = LintFix.create_after(target, [WhitespaceSegment(edit)])
-            else:
-                raise ValueError(
-                    f"Unknown Rust respace fix kind: {kind}"
-                )  # pragma: no cover
-            results.append(LintResult(raws[anchor_idx], [fix], description=description))
-        return results
+        return eval_rust_reflow(context, sqlfluffrs.reflow_respace)
 
     def _eval(self, context: RuleContext) -> Optional[list[LintResult]]:
         """Unnecessary whitespace."""

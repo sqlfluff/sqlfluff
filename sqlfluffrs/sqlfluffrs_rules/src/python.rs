@@ -190,13 +190,7 @@ fn reflow_sequence<'py>(
 
     tree.with_arena(|arena| {
         let seq = build(arena, &config.config);
-        let leaf_idx: HashMap<_, _> = seq
-            .depth_map
-            .iter()
-            .map(|(id, _)| *id)
-            .enumerate()
-            .map(|(i, id)| (id, i))
-            .collect();
+        let leaf_idx = seq.leaf_index_map();
         seq.elements
             .iter()
             .map(|e| {
@@ -259,40 +253,67 @@ fn reflow_sequence<'py>(
     })
 }
 
+#[allow(clippy::type_complexity)]
+type PyReflowResult = (
+    usize,
+    String,
+    Vec<(&'static str, usize, Vec<(&'static str, Py<PyAny>)>)>,
+);
+
+/// Encode Rust reflow results into the shared leaf-indexed Python wire format:
+/// `[(anchor_leaf_idx, description, [(kind, fix_anchor_leaf_idx, [(edit_kind, value)])])]`.
+fn encode_reflow_results(
+    py: Python<'_>,
+    seq: &crate::reflow::ReflowSequence,
+    results: Vec<crate::reflow::ReflowLintResult>,
+) -> PyResult<Vec<PyReflowResult>> {
+    use crate::reflow::EditPiece;
+
+    if results.is_empty() {
+        return Ok(Vec::new());
+    }
+    let leaf = seq.leaf_index_map();
+    results
+        .into_iter()
+        .map(|r| {
+            let fixes = r
+                .fixes
+                .into_iter()
+                .map(|f| {
+                    let edits = f
+                        .edits
+                        .into_iter()
+                        .map(|e| match e {
+                            EditPiece::EditTarget(raw) => {
+                                Ok(("edit_target", raw.into_pyobject(py)?.into_any().unbind()))
+                            }
+                            EditPiece::NewWhitespace(raw) => {
+                                Ok(("whitespace", raw.into_pyobject(py)?.into_any().unbind()))
+                            }
+                        })
+                        .collect::<PyResult<Vec<_>>>()?;
+                    Ok((f.kind.as_str(), leaf[&f.fix_anchor], edits))
+                })
+                .collect::<PyResult<Vec<_>>>()?;
+            Ok((leaf[&r.anchor], r.description, fixes))
+        })
+        .collect()
+}
+
 /// Run LT01 over the arena, returning leaf-indexed fixes, or decline cases
 /// that require Python's full reflow implementation.
 #[pyfunction]
-#[allow(clippy::type_complexity)]
 fn reflow_respace(
+    py: Python<'_>,
     tree: &PyTree,
     config: &PyReflowConfig,
-) -> Option<Vec<(usize, String, &'static str, usize, String)>> {
+) -> PyResult<Option<Vec<PyReflowResult>>> {
     tree.with_arena(|arena| {
         let seq = crate::reflow::build(arena, &config.config);
-        let results = crate::reflow::respace(arena, &config.config, &seq)?;
-        if results.is_empty() {
-            return Some(Vec::new());
-        }
-        let leaf: HashMap<_, _> = seq
-            .depth_map
-            .iter()
-            .enumerate()
-            .map(|(i, (id, _))| (*id, i))
-            .collect();
-        Some(
-            results
-                .into_iter()
-                .map(|r| {
-                    (
-                        leaf[&r.anchor],
-                        r.description,
-                        r.kind.as_str(),
-                        leaf[&r.fix_anchor],
-                        r.edit,
-                    )
-                })
-                .collect(),
-        )
+        let Some(results) = crate::reflow::respace(arena, &config.config, &seq) else {
+            return Ok(None);
+        };
+        encode_reflow_results(py, &seq, results).map(Some)
     })
 }
 

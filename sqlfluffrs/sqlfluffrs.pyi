@@ -450,7 +450,9 @@ def cp05_violations(
 def reflow_respace(
     tree: RsTree,
     config: RsReflowConfig,
-) -> Optional[list[tuple[int, str, str, int, str]]]: ...
+) -> Optional[
+    list[tuple[int, str, list[tuple[str, int, list[tuple[str, object]]]]]]
+]: ...
 def reflow_sequence(
     tree: RsTree,
     config: RsReflowConfig,
