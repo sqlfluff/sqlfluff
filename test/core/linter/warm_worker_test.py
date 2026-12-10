@@ -1259,16 +1259,23 @@ class TestWarmWorkerLifecycle:
         assert t._warm_pool is None
         assert t._warm_pool_in_flight == 0
 
-        # KeyboardInterrupt during pool.join() must still close and unlink shm.
+        # KeyboardInterrupt during pool.join() must escalate to terminate(),
+        # clear _warm_pool, and still close and unlink shm.
+        pool_calls: list[str] = []
         shm_calls: list[str] = []
+        join_attempts = 0
 
         def _interrupting_join() -> None:
-            raise KeyboardInterrupt
+            nonlocal join_attempts
+            join_attempts += 1
+            pool_calls.append("join")
+            if join_attempts == 1:
+                raise KeyboardInterrupt
 
         t2 = MockWarmTemplater()
         t2._warm_pool = types.SimpleNamespace(
-            close=lambda: None,
-            terminate=lambda: None,
+            close=lambda: pool_calls.append("close"),
+            terminate=lambda: pool_calls.append("terminate"),
             join=_interrupting_join,
         )
         t2._warm_shm = types.SimpleNamespace(
@@ -1278,9 +1285,29 @@ class TestWarmWorkerLifecycle:
         t2._warm_shm_size = 16
         with pytest.raises(KeyboardInterrupt):
             RawTemplater._shutdown_warm_workers(t2)
+        assert pool_calls == ["close", "join", "terminate", "join"]
         assert shm_calls == ["close", "unlink"]
+        assert t2._warm_pool is None
         assert t2._warm_shm is None
         assert t2._warm_shm_size == 0
+
+        # A failing terminate() during KeyboardInterrupt must not hide the
+        # interrupt or leave _warm_pool set.
+        def _failing_terminate() -> None:
+            raise RuntimeError("terminate failed")
+
+        def _always_interrupt() -> None:
+            raise KeyboardInterrupt
+
+        t3 = MockWarmTemplater()
+        t3._warm_pool = types.SimpleNamespace(
+            close=lambda: None,
+            terminate=_failing_terminate,
+            join=_always_interrupt,
+        )
+        with pytest.raises(KeyboardInterrupt):
+            RawTemplater._shutdown_warm_workers(t3)
+        assert t3._warm_pool is None
 
     def test_early_generator_close_marks_warm_pool_for_termination(self, tmp_path):
         """Abandoning a WarmWorkerRunner generator causes close() to terminate."""

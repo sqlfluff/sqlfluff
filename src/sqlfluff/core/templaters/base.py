@@ -666,18 +666,25 @@ class RawTemplater:
         pool = getattr(self, "_warm_pool", None)
         in_flight = getattr(self, "_warm_pool_in_flight", 0)
         try:
-            if pool is not None:
-                if is_owner:
+            if pool is not None and is_owner:
+                try:
+                    if terminate or in_flight or not hasattr(pool, "close"):
+                        pool.terminate()
+                    else:
+                        pool.close()
+                    pool.join()
+                except Exception:
+                    pass
+                except BaseException:
                     try:
-                        if terminate or in_flight or not hasattr(pool, "close"):
-                            pool.terminate()
-                        else:
-                            pool.close()
+                        pool.terminate()
                         pool.join()
                     except Exception:
                         pass
-                self._warm_pool = None
+                    raise
         finally:
+            if pool is not None:
+                self._warm_pool = None
             shm = getattr(self, "_warm_shm", None)
             if shm is not None:
                 if is_owner:
