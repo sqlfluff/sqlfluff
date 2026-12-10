@@ -24,7 +24,7 @@ use sqlfluffrs_python::pyo3_helpers::{
     pylist_of_str_pairs, pylist_of_strs, pylist_of_strs_iter, pytuple_of_strs,
 };
 
-use super::arena::{Arena, NodeId};
+use super::arena::{Arena, LeafEditUndo, NodeId};
 
 /// The arena is shared behind `Arc<Mutex<…>>` rather than `Rc<RefCell<…>>` so
 /// that `RsTree`/`RsHandle` are `Send` — the linter moves the parse tree (which
@@ -120,26 +120,67 @@ impl PyTree {
         id.map(|n| self.handle(n))
     }
 
-    /// Apply same-length, single-line raw text edits by `raw_segments` leaf
-    /// index directly on a cloned arena, returning `(new_tree, new_raw)`.
-    fn with_leaf_text_edits(&self, edits: Vec<(usize, String)>) -> Option<(PyTree, String)> {
+    /// Validate same-length, single-line leaf edits, then clone the arena once
+    /// into a mutable [`PyLeafEditBatch`] transaction and apply them.
+    ///
+    /// Returns `(batch, new_raw)` or `None` (without cloning) if any edit is
+    /// invalid. `RsTree` itself remains strictly immutable.
+    fn start_leaf_edit_batch(
+        &self,
+        edits: Vec<(usize, String)>,
+    ) -> Option<(PyLeafEditBatch, String)> {
         let guard = self.inner.lock().unwrap();
-        let (new_arena, new_raw) = guard.with_leaf_text_edits(&edits)?;
-        Some((PyTree::new(new_arena), new_raw))
-    }
-
-    /// Preview same-length leaf edits without cloning or mutating this arena.
-    fn preview_leaf_text_edits(&self, edits: Vec<(usize, String)>) -> Option<String> {
-        self.inner.lock().unwrap().preview_leaf_text_edits(&edits)
-    }
-
-    /// Apply edits to this transaction arena without cloning it.
-    fn apply_leaf_text_edits(&self, edits: Vec<(usize, String)>) -> Option<String> {
-        self.inner.lock().unwrap().apply_leaf_text_edits(&edits)
+        let init = guard.start_leaf_edit_batch(edits)?;
+        Some((
+            PyLeafEditBatch {
+                inner: Arc::new(Mutex::new(init.arena)),
+                leaves: init.leaves,
+                last_undo: init.undo,
+            },
+            init.raw,
+        ))
     }
 
     fn __repr__(&self) -> String {
         format!("RsTree(nodes={})", self.inner.lock().unwrap().len())
+    }
+}
+
+/// Private mutable transaction over a single cloned arena for chaining
+/// consecutive same-length leaf text edits (e.g. `CP01` -> `CP03` -> `CP04` ->
+/// `CP05`) with O(K) rollback and cached leaf indices.
+#[pyclass(name = "RsLeafEditBatch", module = "sqlfluffrs")]
+pub struct PyLeafEditBatch {
+    inner: ArenaRef,
+    leaves: Vec<NodeId>,
+    last_undo: LeafEditUndo,
+}
+
+#[pymethods]
+impl PyLeafEditBatch {
+    /// Read-only `RsTree` view of this batch's current state for Rust rules.
+    #[getter]
+    fn tree(&self) -> PyTree {
+        PyTree {
+            inner: self.inner.clone(),
+        }
+    }
+
+    /// Validate and apply same-length leaf edits in place using the cached leaf
+    /// index. Saves an O(K) undo log so [`Self::rollback`] can revert the step.
+    fn apply(&mut self, edits: Vec<(usize, String)>) -> Option<String> {
+        let mut guard = self.inner.lock().unwrap();
+        let (new_raw, undo) = guard.apply_leaf_text_edits_with_undo(&self.leaves, edits)?;
+        self.last_undo = undo;
+        Some(new_raw)
+    }
+
+    /// Revert the most recent [`Self::apply`] (or initial batch creation) in O(K).
+    fn rollback(&mut self) {
+        let undo = std::mem::take(&mut self.last_undo);
+        if !undo.is_empty() {
+            self.inner.lock().unwrap().rollback_leaf_text_edits(undo);
+        }
     }
 }
 

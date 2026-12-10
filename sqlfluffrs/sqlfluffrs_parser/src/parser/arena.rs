@@ -133,6 +133,17 @@ pub(crate) struct PathStep {
     pub(crate) code_idxs: Vec<usize>,
 }
 
+/// Saved `(NodeId, old_raw)` entries for O(K) rollback of a leaf-text edit step.
+pub type LeafEditUndo = Vec<(NodeId, String)>;
+
+/// Result of starting a same-length leaf-edit batch on an immutable [`Arena`].
+pub struct LeafEditBatchInit {
+    pub arena: Arena,
+    pub leaves: Vec<NodeId>,
+    pub raw: String,
+    pub undo: LeafEditUndo,
+}
+
 impl Arena {
     // -- construction --------------------------------------------------------
 
@@ -1763,80 +1774,97 @@ impl Arena {
         new_root
     }
 
-    fn resolve_leaf_text_edits(
-        &self,
-        edits: &[(usize, String)],
-    ) -> Option<(Vec<NodeId>, HashMap<usize, String>)> {
-        let leaves = self.raw_segments(self.root);
-        let mut resolved = HashMap::with_capacity(edits.len());
+    fn invalidate_cached_raw(&self, id: NodeId) {
+        let mut cur = Some(id);
+        while let Some(cid) = cur {
+            let mut slot = self.nodes[cid.idx()].cached_raw.borrow_mut();
+            if slot.is_none() && cid != id {
+                break;
+            }
+            *slot = None;
+            drop(slot);
+            cur = self.nodes[cid.idx()].parent;
+        }
+    }
+
+    /// Validate that every `(leaf_idx, new_raw)` edit targets an in-bounds raw
+    /// leaf, preserves character length, and contains no newlines.
+    pub fn validate_leaf_text_edits(&self, leaves: &[NodeId], edits: &[(usize, String)]) -> bool {
+        let mut seen: HashMap<usize, &str> = HashMap::with_capacity(edits.len());
         for (leaf_idx, new_raw) in edits {
-            let &id = leaves.get(*leaf_idx)?;
-            let ArenaKind::Raw { raw: old_raw, .. } = &self.node(id).kind else {
-                return None;
+            let Some(&id) = leaves.get(*leaf_idx) else {
+                return false;
             };
-            let current_raw = resolved.get(leaf_idx).unwrap_or(old_raw);
+            let ArenaKind::Raw { raw: old_raw, .. } = &self.node(id).kind else {
+                return false;
+            };
+            let current_raw = seen.get(leaf_idx).copied().unwrap_or(old_raw.as_str());
             if current_raw.chars().count() != new_raw.chars().count()
                 || current_raw.contains('\n')
                 || new_raw.contains('\n')
             {
-                return None;
+                return false;
             }
-            resolved.insert(*leaf_idx, new_raw.clone());
+            seen.insert(*leaf_idx, new_raw.as_str());
         }
-        Some((leaves, resolved))
+        true
     }
 
-    /// Return the resulting full raw text for same-length, single-line edits
-    /// without cloning or mutating this arena.
-    pub fn preview_leaf_text_edits(&self, edits: &[(usize, String)]) -> Option<String> {
-        let (leaves, resolved) = self.resolve_leaf_text_edits(edits)?;
-        let mut raw = String::new();
-        for (idx, id) in leaves.into_iter().enumerate() {
-            raw.push_str(
-                resolved
-                    .get(&idx)
-                    .map_or_else(|| self.leaf_raw(id), String::as_str),
-            );
-        }
-        Some(raw)
-    }
-
-    /// Mutate this transaction arena with same-length, single-line raw text
-    /// edits by `raw_segments` leaf index.
+    /// Apply same-length, single-line raw text edits in place on a private
+    /// transaction arena using a precomputed `leaves` index.
     ///
-    /// Because every edit preserves character length and contains no newlines,
-    /// all `PositionMarker`s, `NodeId`s, and `by_uuid` mappings remain valid
-    /// without rebuilding the arena or running grammar reparse validation.
-    /// Returns `None` if any edit is out of bounds, targets a non-raw node,
-    /// changes character length, or involves a newline. In that case this
-    /// arena is left unchanged.
-    pub fn apply_leaf_text_edits(&mut self, edits: &[(usize, String)]) -> Option<String> {
-        let (leaves, resolved) = self.resolve_leaf_text_edits(edits)?;
-        for (leaf_idx, new_raw) in resolved {
+    /// Returns `(new_raw, undo)` where `undo` can be passed to
+    /// [`Self::rollback_leaf_text_edits`] to restore the pre-edit state in O(K)
+    /// without cloning the arena. Returns `None` without mutating the arena if
+    /// any edit fails validation.
+    pub fn apply_leaf_text_edits_with_undo(
+        &mut self,
+        leaves: &[NodeId],
+        edits: Vec<(usize, String)>,
+    ) -> Option<(String, LeafEditUndo)> {
+        if !self.validate_leaf_text_edits(leaves, &edits) {
+            return None;
+        }
+        let mut undo = Vec::with_capacity(edits.len());
+        for (leaf_idx, new_raw) in edits {
             let id = leaves[leaf_idx];
             if let ArenaKind::Raw { raw, .. } = &mut self.nodes[id.idx()].kind {
-                *raw = new_raw.clone();
+                let old_raw = std::mem::replace(raw, new_raw);
+                undo.push((id, old_raw));
             }
-            let mut cur = Some(id);
-            while let Some(cid) = cur {
-                let mut slot = self.nodes[cid.idx()].cached_raw.borrow_mut();
-                if slot.is_none() && cid != id {
-                    break;
-                }
-                *slot = None;
-                drop(slot);
-                cur = self.nodes[cid.idx()].parent;
-            }
+            self.invalidate_cached_raw(id);
         }
-
-        Some(self.raw(self.root))
+        Some((self.raw(self.root), undo))
     }
 
-    /// Clone this arena once, then apply a same-length leaf edit transaction.
-    pub fn with_leaf_text_edits(&self, edits: &[(usize, String)]) -> Option<(Arena, String)> {
-        let mut dst = self.clone();
-        let full_raw = dst.apply_leaf_text_edits(edits)?;
-        Some((dst, full_raw))
+    /// Restore leaf raw text from an undo log returned by
+    /// [`Self::apply_leaf_text_edits_with_undo`].
+    pub fn rollback_leaf_text_edits(&mut self, undo: LeafEditUndo) {
+        for (id, old_raw) in undo.into_iter().rev() {
+            if let ArenaKind::Raw { raw, .. } = &mut self.nodes[id.idx()].kind {
+                *raw = old_raw;
+            }
+            self.invalidate_cached_raw(id);
+        }
+    }
+
+    /// Validate edits first, then clone this arena once and apply them.
+    ///
+    /// Returns a [`LeafEditBatchInit`] so subsequent edits in the same
+    /// transaction reuse `leaves` and mutate `arena` in place.
+    pub fn start_leaf_edit_batch(&self, edits: Vec<(usize, String)>) -> Option<LeafEditBatchInit> {
+        let leaves = self.raw_segments(self.root);
+        if !self.validate_leaf_text_edits(&leaves, &edits) {
+            return None;
+        }
+        let mut arena = self.clone();
+        let (raw, undo) = arena.apply_leaf_text_edits_with_undo(&leaves, edits)?;
+        Some(LeafEditBatchInit {
+            arena,
+            leaves,
+            raw,
+            undo,
+        })
     }
 }
 
@@ -2225,53 +2253,42 @@ mod tests {
     }
 
     #[test]
-    fn with_leaf_text_edits_updates_same_length_and_rejects_length_change() {
+    fn leaf_edit_batch_clones_once_mutates_in_place_and_rolls_back() {
         let (arena, _ids) = metadata_arena();
         // Prime cached_raw on root before editing.
-        let before = arena.raw(arena.root());
-        assert_eq!(before, "1-- xa");
+        assert_eq!(arena.raw(arena.root()), "1-- xa");
 
-        let (edited, new_raw) = arena
-            .with_leaf_text_edits(&[(2, "A".to_string())])
+        // Invalid edits decline before cloning.
+        assert!(arena
+            .start_leaf_edit_batch(vec![(2, "AA".to_string())])
+            .is_none());
+        assert!(arena
+            .start_leaf_edit_batch(vec![(2, "\n".to_string())])
+            .is_none());
+        assert!(arena
+            .start_leaf_edit_batch(vec![(99, "x".to_string())])
+            .is_none());
+
+        // Start a batch (1 clone) with first edit.
+        let mut init = arena
+            .start_leaf_edit_batch(vec![(2, "A".to_string())])
             .expect("same-length edit should succeed");
-        assert_eq!(new_raw, "1-- xA");
-        assert_eq!(edited.raw(edited.root()), "1-- xA");
+        assert_eq!(init.raw, "1-- xA");
+        assert_eq!(init.arena.raw(init.arena.root()), "1-- xA");
         // Original arena is untouched.
         assert_eq!(arena.raw(arena.root()), "1-- xa");
 
-        // Length-changing or newline edit must decline.
-        assert!(arena
-            .with_leaf_text_edits(&[(2, "AA".to_string())])
-            .is_none());
-        assert!(arena
-            .with_leaf_text_edits(&[(2, "\n".to_string())])
-            .is_none());
-        assert!(arena
-            .with_leaf_text_edits(&[(99, "x".to_string())])
-            .is_none());
-    }
+        // Second edit mutates in place using cached leaves, and rollback undoes it.
+        let (raw2, undo2) = init
+            .arena
+            .apply_leaf_text_edits_with_undo(&init.leaves, vec![(0, "2".to_string())])
+            .expect("in-place batch edit should succeed");
+        assert_eq!(raw2, "2-- xA");
+        assert_eq!(init.arena.raw(init.arena.root()), "2-- xA");
 
-    #[test]
-    fn leaf_text_edit_transaction_clones_once_then_mutates_in_place() {
-        let (arena, _ids) = metadata_arena();
-        let first_edits = [(2, "A".to_string())];
-
-        assert_eq!(
-            arena.preview_leaf_text_edits(&first_edits).as_deref(),
-            Some("1-- xA")
-        );
-        assert_eq!(arena.raw(arena.root()), "1-- xa");
-
-        let (mut transaction, raw) = arena
-            .with_leaf_text_edits(&first_edits)
-            .expect("transaction should start from a clone");
-        assert_eq!(raw, "1-- xA");
-
-        let second_raw = transaction
-            .apply_leaf_text_edits(&[(0, "2".to_string())])
-            .expect("transaction arena should support in-place edits");
-        assert_eq!(second_raw, "2-- xA");
-        assert_eq!(transaction.raw(transaction.root()), "2-- xA");
+        init.arena.rollback_leaf_text_edits(undo2);
+        assert_eq!(init.arena.raw(init.arena.root()), "1-- xA");
+        // Original arena is still untouched.
         assert_eq!(arena.raw(arena.root()), "1-- xa");
     }
 }

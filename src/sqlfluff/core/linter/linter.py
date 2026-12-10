@@ -52,7 +52,7 @@ if TYPE_CHECKING:  # pragma: no cover
     from sqlfluff.core.parser.segments.meta import MetaSegment
     from sqlfluff.core.parser.segments.raw import RawSegment
     from sqlfluff.core.templaters import RawTemplater, TemplatedFile
-    from sqlfluffrs import RsTree
+    from sqlfluffrs import RsLeafEditBatch
 
 
 RuleTimingsType = list[tuple[str, str, float]]
@@ -591,7 +591,7 @@ class Linter:
             # materialize the Python BaseSegment tree once when a Python rule
             # runs or the phase finishes.
             pending_leaf_edits: dict[int, str] = {}
-            pending_rs_tree: Optional["RsTree"] = None
+            pending_rs_batch: Optional["RsLeafEditBatch"] = None
             pending_raw: Optional[str] = None
             cached_raw_segments: Optional[list["RawSegment"]] = None
             is_untemplated = templated_file is not None and (
@@ -604,7 +604,7 @@ class Linter:
             has_noqa = ignore_mask is not None and bool(ignore_mask._ignore_list)
 
             def _flush_pending_rust_edits() -> None:
-                nonlocal tree, pending_leaf_edits, pending_rs_tree, pending_raw
+                nonlocal tree, pending_leaf_edits, pending_rs_batch, pending_raw
                 nonlocal cached_raw_segments
                 if not pending_leaf_edits:
                     return
@@ -628,8 +628,6 @@ class Linter:
                 )
                 if flushed is not None:
                     tree = flushed[1]()
-                    if pending_rs_tree is not None:
-                        tree._rs_tree = pending_rs_tree
                 else:  # pragma: no cover
                     tree, _, _, _ = apply_fixes(
                         tree,
@@ -642,7 +640,7 @@ class Linter:
                         use_rust_parser=config.rust_parser_enabled(),
                     )
                 pending_leaf_edits = {}
-                pending_rs_tree = None
+                pending_rs_batch = None
                 pending_raw = None
                 cached_raw_segments = None
 
@@ -692,8 +690,8 @@ class Linter:
                     # on the Rust arena, deferring Python BaseSegment
                     # materialization until a Python rule runs or the phase ends.
                     active_rs_tree = (
-                        pending_rs_tree
-                        if pending_rs_tree is not None
+                        pending_rs_batch.tree
+                        if pending_rs_batch is not None
                         else tree._rs_tree
                     )
                     if (
@@ -720,7 +718,16 @@ class Linter:
                                 )
                                 continue
                             leaf_edits = [(idx, raw) for idx, raw, _ in rust_leaf_edits]
-                            new_raw = active_rs_tree.preview_leaf_text_edits(leaf_edits)
+                            new_batch: Optional["RsLeafEditBatch"] = None
+                            if pending_rs_batch is None:
+                                started = active_rs_tree.start_leaf_edit_batch(
+                                    leaf_edits
+                                )
+                                new_batch, new_raw = (
+                                    started if started is not None else (None, None)
+                                )
+                            else:
+                                new_raw = pending_rs_batch.apply(leaf_edits)
                             if new_raw is not None:
                                 fixes_returned = True
                                 if is_first_linter_pass():
@@ -745,39 +752,26 @@ class Linter:
                                     pending_raw if pending_raw is not None else tree.raw
                                 )
                                 rs_loop_check = (new_raw, ())
+                                if (
+                                    rs_loop_check != (cur_raw, ())
+                                    and rs_loop_check not in previous_versions
+                                ):
+                                    for leaf_idx, fixed_raw, _ in rust_leaf_edits:
+                                        pending_leaf_edits[leaf_idx] = fixed_raw
+                                    if new_batch is not None:
+                                        pending_rs_batch = new_batch
+                                    pending_raw = new_raw
+                                    previous_versions.add(rs_loop_check)
+                                    changed = True
+                                    continue
+                                if pending_rs_batch is not None:
+                                    pending_rs_batch.rollback()
                                 if rs_loop_check == (cur_raw, ()):
                                     linter_logger.debug(
                                         f"Fixes for {crawler.code} could not be safely "
                                         "be applied. Likely due to initially "
                                         "unparsable file."
                                     )
-                                elif rs_loop_check not in previous_versions:
-                                    for leaf_idx, fixed_raw, _ in rust_leaf_edits:
-                                        pending_leaf_edits[leaf_idx] = fixed_raw
-                                    if pending_rs_tree is None:
-                                        edited_rs = active_rs_tree.with_leaf_text_edits(
-                                            leaf_edits
-                                        )
-                                        if edited_rs is None:  # pragma: no cover
-                                            raise AssertionError(
-                                                "Rust leaf edit preview was not "
-                                                "reproducible."
-                                            )
-                                        pending_rs_tree, applied_raw = edited_rs
-                                    else:
-                                        applied_raw = (
-                                            pending_rs_tree.apply_leaf_text_edits(
-                                                leaf_edits
-                                            )
-                                        )
-                                    if applied_raw != new_raw:  # pragma: no cover
-                                        raise AssertionError(
-                                            "Rust leaf edit preview and apply differed."
-                                        )
-                                    pending_raw = new_raw
-                                    previous_versions.add(rs_loop_check)
-                                    changed = True
-                                    continue
                                 else:
                                     cls._warn_unfixable(crawler.code)
                                 rule_timings.append(
