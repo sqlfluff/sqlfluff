@@ -566,6 +566,41 @@ def test_resolve_path_no_matches(tmp_path):
     assert len(matches) == 0
 
 
+def test_resolve_path_literal_brackets_in_config_directory(tmp_path):
+    """Test _resolve_path treats the config directory literally.
+
+    Regression test for #8970: a directory named e.g. ``project[1]``
+    must not be interpreted as a glob character class. Glob patterns
+    in the configured value should still work, and a sibling directory
+    that would match the unescaped pattern must not be selected.
+    """
+    from sqlfluff.core.config.file import _resolve_path
+
+    bracketed = tmp_path / "project[1]"
+    macros_dir = bracketed / "macros"
+    macros_dir.mkdir(parents=True)
+    (macros_dir / "macro1.sql").touch()
+    (macros_dir / "macro2.sql").touch()
+
+    # Sibling that matches the unescaped pattern project[1] -> project1.
+    sibling_macros = tmp_path / "project1" / "macros"
+    sibling_macros.mkdir(parents=True)
+    (sibling_macros / "sibling.sql").touch()
+
+    config_path = str(bracketed / ".sqlfluff")
+
+    # Exact relative path resolves to the literal directory.
+    exact_matches = _resolve_path(config_path, "macros")
+    assert [str(macros_dir)] == exact_matches
+
+    # Glob patterns in the configured value still work.
+    glob_matches = _resolve_path(config_path, "macros/*.sql")
+    assert sorted(glob_matches) == sorted(
+        [str(macros_dir / "macro1.sql"), str(macros_dir / "macro2.sql")]
+    )
+    assert not any("project1" in path for path in glob_matches)
+
+
 def test_resolve_paths_in_config_comma_separated(tmp_path):
     """Test that _resolve_paths_in_config handles comma-separated glob patterns."""
     from sqlfluff.core.config.file import _resolve_paths_in_config
