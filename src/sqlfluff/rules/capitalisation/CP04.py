@@ -71,7 +71,12 @@ class Rule_CP04(Rule_CP01):
     _description_elem = "Boolean/null literals"
 
     def _eval_rust(self, context: RuleContext) -> Optional[list[LintResult]]:
-        """Rust-native CP04 detection over the arena."""
+        """Rust-native CP04 detection over the arena.
+
+        Overrides CP01's ``_eval_rust`` so CP04 never runs CP01's keyword path,
+        since both share ``capitalisation_policy``. ``_eval_rust_leaf_edits``
+        also guards on ``self.name`` for the same reason.
+        """
         rs_tree = context.segment._rs_tree
         if rs_tree is None:
             return None  # pragma: no cover

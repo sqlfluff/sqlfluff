@@ -94,14 +94,19 @@ class Rule_CP01(BaseRule):
         dialect: "Dialect",
         config: "FluffConfig",
     ) -> Optional[list[tuple[int, str, str]]]:
+        """Return Rust-detected ``(leaf_idx, fixed_raw, desc)`` edits, or ``None``.
+
+        Returning ``None`` tells the linter to flush any pending batch and fall
+        back to ``crawl()`` / ``_eval_rust()`` (or Python ``_eval()``).
+        """
         if not _HAS_SQLFLUFFRS:
             return None  # pragma: no cover
-        # Only CP01 itself: this detection targets keyword/operator segments, so
-        # subclasses without their own _eval_rust must not use it — all built-in
-        # subclasses (CP02–CP05) now override _eval_rust, so this guards future
-        # or plugin subclasses. CP04 in particular shares `capitalisation_policy`,
-        # so a policy check alone wouldn't exclude it (it has its own override,
-        # see CP04.py).
+        # Linter calls `_eval_rust_leaf_edits` directly on each rule during the
+        # Arena -> Arena batch path. CP02 inherits this method (it only
+        # overrides `_eval_rust`), and future or plugin subclasses may as well,
+        # so this name guard keeps them out of CP01's keyword batch path. CP04
+        # also shares `capitalisation_policy`, so a policy check alone wouldn't
+        # distinguish them (CP04 has its own override, see CP04.py).
         if self.name != "capitalisation.keywords":
             return None
         if getattr(self, "ignore_words_regex", None):

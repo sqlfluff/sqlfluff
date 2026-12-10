@@ -498,7 +498,28 @@ def test__rust_rule_chain__edge_cases(monkeypatch):
                 "use_rust_rules": True,
             }
         )
-        Linter(config=cfg_cp02).lint_string("SELECT a, B FROM tbl\n", fix=False)
+        py_cfg_cp02 = FluffConfig(
+            overrides={
+                "dialect": "ansi",
+                "rules": "CP02",
+                "use_rust_parser": True,
+                "use_rust_rules": False,
+            }
+        )
+        fb_violations = (
+            Linter(config=cfg_cp02)
+            .lint_string("SELECT a, B FROM tbl\n", fix=False)
+            .violations
+        )
+        py_violations = (
+            Linter(config=py_cfg_cp02)
+            .lint_string("SELECT a, B FROM tbl\n", fix=False)
+            .violations
+        )
+        assert len(fb_violations) > 0
+        assert [(v.rule_code(), v.line_no, v.line_pos) for v in fb_violations] == [
+            (v.rule_code(), v.line_no, v.line_pos) for v in py_violations
+        ]
 
     # No-op Rust leaf edit hits the unchanged-raw guard in Linter.
     cfg_cp01 = FluffConfig(
@@ -509,13 +530,17 @@ def test__rust_rule_chain__edge_cases(monkeypatch):
             "use_rust_rules": True,
         }
     )
+    noop_calls = 0
+
+    def noop_edits(self, rs_tree, dialect, config):
+        nonlocal noop_calls
+        noop_calls += 1
+        return [(0, "SELECT", "noop")]
+
     with monkeypatch.context() as mp:
-        mp.setattr(
-            Rule_CP01,
-            "_eval_rust_leaf_edits",
-            lambda self, rs_tree, dialect, config: [(0, "SELECT", "noop")],
-        )
+        mp.setattr(Rule_CP01, "_eval_rust_leaf_edits", noop_edits)
         noop_res = Linter(config=cfg_cp01).lint_string("SELECT 1\n", fix=True)
+        assert noop_calls >= 1
         assert noop_res.fix_string()[0] == "SELECT 1\n"
 
     # Oscillating Rust leaf edit hits the previous_versions loop guard in Linter.

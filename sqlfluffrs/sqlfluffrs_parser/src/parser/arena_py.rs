@@ -146,9 +146,10 @@ impl PyTree {
     }
 }
 
-/// Private mutable transaction over a single cloned arena for chaining
+/// Mutable transaction over a single cloned arena for chaining
 /// consecutive same-length leaf text edits (e.g. `CP01` -> `CP03` -> `CP04` ->
-/// `CP05`) with O(K) rollback and cached leaf indices.
+/// `CP05`) with rollback (including cached-ancestor invalidation) and cached
+/// leaf indices.
 #[pyclass(name = "RsLeafEditBatch", module = "sqlfluffrs")]
 pub struct PyLeafEditBatch {
     inner: ArenaRef,
@@ -158,7 +159,8 @@ pub struct PyLeafEditBatch {
 
 #[pymethods]
 impl PyLeafEditBatch {
-    /// Read-only `RsTree` view of this batch's current state for Rust rules.
+    /// Live read-only `RsTree` view of this batch's arena; reflects subsequent
+    /// [`Self::apply`] and [`Self::rollback`] calls.
     #[getter]
     fn tree(&self) -> PyTree {
         PyTree {
@@ -167,7 +169,7 @@ impl PyLeafEditBatch {
     }
 
     /// Validate and apply same-length leaf edits in place using the cached leaf
-    /// index. Saves an O(K) undo log so [`Self::rollback`] can revert the step.
+    /// index. Saves an undo log so [`Self::rollback`] can revert the step.
     fn apply(&mut self, edits: Vec<(usize, String)>) -> Option<String> {
         let mut guard = self.inner.lock().unwrap();
         let (new_raw, undo) = guard.apply_leaf_text_edits_with_undo(&self.leaves, edits)?;
@@ -175,7 +177,8 @@ impl PyLeafEditBatch {
         Some(new_raw)
     }
 
-    /// Revert the most recent [`Self::apply`] (or initial batch creation) in O(K).
+    /// Revert the most recent [`Self::apply`] (or initial batch creation) and
+    /// invalidate affected cached ancestors.
     fn rollback(&mut self) {
         let undo = std::mem::take(&mut self.last_undo);
         if !undo.is_empty() {
