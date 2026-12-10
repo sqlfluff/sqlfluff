@@ -241,13 +241,13 @@ def test__rust_apply_fixes__noop_does_not_fall_back_to_python(monkeypatch):
     cfg = FluffConfig(
         overrides={
             "dialect": "ansi",
-            "rules": "CP01",
+            "rules": "LT01",
             "use_rust_parser": True,
             "use_rust_rules": True,
         }
     )
-    linted = Linter(config=cfg).lint_string("SELECT a from tbl\n", fix=True)
-    assert linted.fix_string()[0] == "SELECT a from tbl\n"
+    linted = Linter(config=cfg).lint_string("SELECT  1\n", fix=True)
+    assert linted.fix_string()[0] == "SELECT  1\n"
     assert rust_apply_calls > 0
     assert py_apply_calls == 0
 
@@ -373,6 +373,27 @@ def test__rust_apply_fixes__edge_cases(monkeypatch):
     )
     assert (
         rust_parser.apply_fixes_rust(tree, {leaf.uuid: info_container}, tf, cfg) is None
+    )
+
+    # Edit segment carrying source_fixes falls back to Python.
+    from sqlfluff.core.parser.segments import SourceFix
+
+    info_source_fix = SimpleNamespace(
+        fixes=[
+            LintFix.replace(
+                leaf,
+                [
+                    RawSegment(
+                        "FROM",
+                        source_fixes=[SourceFix("FROM", slice(0, 4), slice(0, 4))],
+                    )
+                ],
+            )
+        ]
+    )
+    assert (
+        rust_parser.apply_fixes_rust(tree, {leaf.uuid: info_source_fix}, tf, cfg)
+        is None
     )
 
     for cf in (str.upper, str.lower):
