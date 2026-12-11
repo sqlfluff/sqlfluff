@@ -2228,6 +2228,7 @@ class StatementSegment(ansi.StatementSegment):
             Ref("LoopStatementSegment"),
             Ref("CallStoredProcedureSegment"),
             Ref("DoStatementSegment"),
+            Ref("CacheIndexStatementSegment"),
             Ref("ImportTableStatementSegment"),
             Ref("PrepareSegment"),
             Ref("ExecuteSegment"),
@@ -5327,4 +5328,43 @@ class ImportTableStatementSegment(BaseSegment):
         "TABLE",
         "FROM",
         Delimited(Ref("QuotedLiteralSegment")),
+    )
+
+
+class CacheIndexPartitionClauseSegment(SelectPartitionClauseSegment):
+    """A CACHE INDEX partition clause, which also accepts ALL."""
+
+    match_grammar = Sequence(
+        "PARTITION",
+        Bracketed(OneOf("ALL", Delimited(Ref("ObjectReferenceSegment")))),
+    )
+
+
+class CacheIndexStatementSegment(BaseSegment):
+    """A CACHE INDEX statement.
+
+    https://dev.mysql.com/doc/refman/8.4/en/cache-index.html
+    """
+
+    type = "cache_index_statement"
+    _table_indexes = Sequence(
+        Ref("TableReferenceSegment"),
+        Sequence(
+            OneOf("INDEX", "KEY"),
+            Bracketed(Delimited(Ref("IndexReferenceSegment"))),
+            optional=True,
+        ),
+    )
+    match_grammar = Sequence(
+        "CACHE",
+        "INDEX",
+        OneOf(
+            Sequence(
+                Ref("TableReferenceSegment"),
+                Ref("CacheIndexPartitionClauseSegment"),
+            ),
+            Delimited(_table_indexes),
+        ),
+        "IN",
+        OneOf("DEFAULT", Ref("SingleIdentifierGrammar")),
     )
