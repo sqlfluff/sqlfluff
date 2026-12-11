@@ -161,34 +161,6 @@ class Rule_CP01(BaseRule):
             for leaf_idx, fixed_raw, desc in edits
         ]
 
-    def _eval_rust_capitalisation(
-        self,
-        context: RuleContext,
-        violations_fn: Callable[
-            ["RsTree", str, list[str], bool], Optional[list[tuple[int, str, str]]]
-        ],
-        policy: str,
-    ) -> Optional[list[LintResult]]:
-        """Shared Rust-dispatch plumbing for the capitalisation bundle.
-
-        Each rule with a Rust path (CP01–CP05) does its own guard checks in its
-        own ``_eval_rust`` (rule identity, arena presence via `None`
-        propagation, `ignore_words_regex`), then delegates here for the FFI
-        call and leaf-index -> segment mapping shared by all of them, keyed on
-        which native `*_violations` function and policy config key the rule
-        uses. If ``violations_fn`` returns ``None``, falls back to Python.
-        """
-        root = context.segment
-        rs_tree = root._rs_tree
-        if rs_tree is None:
-            return None  # pragma: no cover
-        edits = self._eval_rust_capitalisation_edits(
-            rs_tree, context.config, violations_fn, policy
-        )
-        if edits is None:
-            return None
-        return self._leaf_edits_to_lint_results(root, edits)
-
     def _eval(self, context: RuleContext) -> Optional[list[LintResult]]:
         """Inconsistent capitalisation of keywords.
 

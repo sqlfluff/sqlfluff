@@ -2,7 +2,6 @@
 
 from typing import TYPE_CHECKING, Optional
 
-from sqlfluff.core.rules import LintResult, RuleContext
 from sqlfluff.core.rules.crawlers import SegmentSeekerCrawler
 from sqlfluff.rules.capitalisation.CP01 import Rule_CP01
 
@@ -69,21 +68,6 @@ class Rule_CP04(Rule_CP01):
     _exclude_types = ()
     _exclude_parent_types = ()
     _description_elem = "Boolean/null literals"
-
-    def _eval_rust(self, context: RuleContext) -> Optional[list[LintResult]]:
-        """Rust-native CP04 detection over the arena.
-
-        Overrides CP01's ``_eval_rust`` so CP04 never runs CP01's keyword path,
-        since both share ``capitalisation_policy``. ``_eval_rust_leaf_edits``
-        also guards on ``self.name`` for the same reason.
-        """
-        rs_tree = context.segment._rs_tree
-        if rs_tree is None:
-            return None  # pragma: no cover
-        edits = self._eval_rust_leaf_edits(rs_tree, context.dialect, context.config)
-        if edits is None:
-            return None
-        return self._leaf_edits_to_lint_results(context.segment, edits)
 
     def _eval_rust_leaf_edits(
         self,

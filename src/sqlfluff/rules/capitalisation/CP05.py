@@ -79,16 +79,6 @@ class Rule_CP05(Rule_CP01):
     ]
     _description_elem = "Datatypes"
 
-    def _eval_rust(self, context: RuleContext) -> Optional[list[LintResult]]:
-        """Rust-native CP05 detection over the arena."""
-        rs_tree = context.segment._rs_tree
-        if rs_tree is None:
-            return None  # pragma: no cover
-        edits = self._eval_rust_leaf_edits(rs_tree, context.dialect, context.config)
-        if edits is None:
-            return None
-        return self._leaf_edits_to_lint_results(context.segment, edits)
-
     def _eval_rust_leaf_edits(
         self,
         rs_tree: "RsTree",
