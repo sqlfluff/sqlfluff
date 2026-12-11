@@ -541,7 +541,12 @@ def test__rust_rule_chain__edge_cases(monkeypatch):
     )
     cfg_regex_rs = FluffConfig.from_string(regex_cfg_body.format(use_rust_rules=True))
     cfg_regex_py = FluffConfig.from_string(regex_cfg_body.format(use_rust_rules=False))
-    assert len(Linter(config=cfg_regex_rs).lint_string(sql, fix=False).violations) > 0
+    regex_rs_lint = Linter(config=cfg_regex_rs).lint_string(sql, fix=False)
+    regex_py_lint = Linter(config=cfg_regex_py).lint_string(sql, fix=False)
+    assert regex_rs_lint.violations
+    assert [
+        (v.rule_code(), v.line_no, v.line_pos) for v in regex_rs_lint.violations
+    ] == [(v.rule_code(), v.line_no, v.line_pos) for v in regex_py_lint.violations]
     regex_rs_fixed = (
         Linter(config=cfg_regex_rs).lint_string(sql, fix=True).fix_string()[0]
     )
