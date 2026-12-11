@@ -1,6 +1,7 @@
 """Tests for templaters."""
 
 import logging
+import time
 
 import pytest
 
@@ -546,6 +547,20 @@ def test__templater_python_large_file_check():
             "SELECT {self.number!s:0>4}",
             "SELECT 0042",
         ),
+        # Nested replacement fields in the format spec.
+        (
+            "SELECT {self.number:>{width}}",
+            "SELECT    42",
+        ),
+        # Escaped braces are literals, not replacement fields.
+        (
+            "SELECT '{{foo.bar}}', {foo.bar}",
+            "SELECT '{foo.bar}', foobar",
+        ),
+        (
+            "SELECT '{{{foo.bar}}}'",
+            "SELECT '{foobar}'",
+        ),
     ],
 )
 def test__templater_python_dot_notation_variables(raw_str: str, result: str) -> None:
@@ -553,6 +568,7 @@ def test__templater_python_dot_notation_variables(raw_str: str, result: str) -> 
     context = {
         "foo": "bar",
         "num": 123,
+        "width": 5,
         "sqlfluff": {
             "foo.bar": "foobar",
             "foo.label": "café",
@@ -704,3 +720,63 @@ def test__templater_python_ignore_templating(
         assert templated_file is not None
         assert str(templated_file) == expected_templated_str
         assert len(violations) == 0
+
+
+@pytest.mark.parametrize("ignore", ["", "templating"])
+@pytest.mark.parametrize(
+    "in_str,error_fragment",
+    [
+        ("SELECT {a", "expected '}' before end of string"),
+        ("SELECT a}", "Single '}' encountered"),
+        ("SELECT {foo.bar", "expected '}' before end of string"),
+        ("SELECT {0}", "invalid template"),
+        ("SELECT {}", "invalid template"),
+        ("SELECT {foo!z}", "Unknown conversion specifier"),
+    ],
+)
+def test__templater_python_invalid_template(in_str, error_fragment, ignore):
+    """Malformed templates raise a templating error rather than crashing."""
+    t = PythonTemplater(override_context={"foo": "bar"})
+    config = FluffConfig(overrides={"dialect": "ansi", "ignore": ignore})
+    with pytest.raises(SQLTemplaterError) as excinfo:
+        t.process(in_str=in_str, fname="test", config=config)
+    assert "Failure in Python templating" in excinfo.value.desc()
+    assert error_fragment in excinfo.value.desc()
+
+
+def test__templater_python_ignore_templating_numeric_index():
+    """Numeric indexes into missing variables don't crash with ignore=templating."""
+    t = PythonTemplater(override_context={})
+    config = FluffConfig(overrides={"dialect": "ansi", "ignore": "templating"})
+    templated_file, violations = t.process(
+        in_str="SELECT {foo[0]}", fname="test", config=config
+    )
+    assert str(templated_file) == "SELECT 0"
+    assert violations == []
+
+
+@pytest.mark.parametrize(
+    "in_str",
+    [
+        # Unclosed field with a very long dotted name (quadratic previously).
+        "{" + "." * 50_000,
+        "{" + "a." * 25_000,
+        # Many unclosed fields (cubic previously).
+        "{." * 25_000,
+        # Many unclosed format specs (quadratic previously).
+        "{a.b:" * 10_000,
+        "{a.b:{" * 8_000,
+    ],
+)
+def test__templater_python_dot_notation_linear_time(in_str):
+    """Pathological inputs are rejected quickly rather than backtracking.
+
+    Each of these took from tens of seconds to hours on earlier versions. The
+    time limit is deliberately generous (the fixed version takes milliseconds)
+    so that this only fails on a genuine regression.
+    """
+    t = PythonTemplater(override_context={})
+    start = time.perf_counter()
+    with pytest.raises(SQLTemplaterError):
+        t.process(in_str=in_str, fname="test")
+    assert time.perf_counter() - start < 2
