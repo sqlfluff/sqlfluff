@@ -2185,6 +2185,7 @@ class StatementSegment(ansi.StatementSegment):
             Ref("LoopStatementSegment"),
             Ref("CallStoredProcedureSegment"),
             Ref("DoStatementSegment"),
+            Ref("ImportTableStatementSegment"),
             Ref("PrepareSegment"),
             Ref("ExecuteSegment"),
             Ref("DeallocateSegment"),
@@ -5121,4 +5122,19 @@ class ShowStatementSegment(BaseSegment):
                 "WARNINGS",
             ),
         ),
+    )
+
+
+class ImportTableStatementSegment(BaseSegment):
+    """An IMPORT TABLE statement.
+
+    https://dev.mysql.com/doc/refman/8.4/en/import-table.html
+    """
+
+    type = "import_table_statement"
+    match_grammar = Sequence(
+        "IMPORT",
+        "TABLE",
+        "FROM",
+        Delimited(Ref("QuotedLiteralSegment")),
     )
