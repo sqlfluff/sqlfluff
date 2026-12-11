@@ -1,0 +1,50 @@
+# YML test files are auto-generated from SQL files and should not be edited by
+# hand. To help enforce this, the "hash" field in the file must match a hash
+# computed by SQLFluff when running the tests. Please run
+# `python test/generate_parse_fixture_yml.py`  to generate them after adding or
+# altering SQL files.
+_hash: 320fdc91bc88c386695d33cabcce2c30a4297d5d835e47293aed632e057bc10d
+file:
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - table_options:
+      - keyword: COMMENT
+      - comparison_operator:
+          raw_comparison_operator: '='
+      - quoted_literal: "'x'"
+      - comma: ','
+      - keyword: ENGINE
+      - comparison_operator:
+          raw_comparison_operator: '='
+      - naked_identifier: InnoDB
+      - keyword: DEFAULT
+      - keyword: CHARSET
+      - comparison_operator:
+          raw_comparison_operator: '='
+      - character_set: utf8mb4
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - table_options:
+      - keyword: ENGINE
+      - comparison_operator:
+          raw_comparison_operator: '='
+      - naked_identifier: InnoDB
+      - comma: ','
+      - keyword: AUTO_INCREMENT
+      - comparison_operator:
+          raw_comparison_operator: '='
+      - numeric_literal: '10'
+      - keyword: COMMENT
+      - comparison_operator:
+          raw_comparison_operator: '='
+      - quoted_literal: "'x'"
+- statement_terminator: ;
