@@ -52,8 +52,10 @@ def _run_fix(monkeypatch, sql: str, rules: str, use_rust_apply: bool, **extra_co
             {"max_line_length": 20},
             True,
         ),
+        # CP01 with a noqa directive (forces apply_fixes_rust instead of the
+        # no-noqa leaf-edit batch fast path) to exercise EditAnchor in arena_fix.
         (
-            "SELECT a, b from tbl WHERE c = 1\n",
+            "SELECT a, b from tbl WHERE c = 1 -- noqa: LT01\n",
             "CP01",
             {},
             True,
@@ -422,28 +424,40 @@ def test__rust_apply_fixes__edge_cases(monkeypatch):
         rust_parser.apply_fixes_rust(tree, {leaf.uuid: valid_info}, tf, cfg)
 
 
-def test__rust_rule_chain__batches_cp01_cp03_cp04_cp05_into_single_flush(monkeypatch):
-    """Consecutive Rust rules chain Arena -> Arena and flush materialize() once."""
+def test__rust_rule_chain__batches_cp01_cp02_cp03_cp04_cp05_into_single_flush(
+    monkeypatch,
+):
+    """Consecutive Rust rules chain Arena -> Arena and flush once without apply_fixes_rust."""
+    import sqlfluff.core.linter.linter as linter_mod
+
     sql = (
-        "SELECT COALESCE(a, 0) as x, cast(b as INT) as y, "
+        "SELECT COALESCE(a, 0) as X, cast(b as INT) as y, "
         "cast(c as varchar(10)) as z\n"
         "from tbl\n"
         "where flag = TRUE and b is not null\n"
     )
-    flush_calls = 0
-    orig = rust_parser.apply_fixes_rust
+    apply_fixes_calls = 0
+    leaf_flush_calls = 0
+    orig_apply = rust_parser.apply_fixes_rust
+    orig_flush = linter_mod._apply_leaf_text_edits
 
-    def spy(*args, **kwargs):
-        nonlocal flush_calls
-        flush_calls += 1
-        return orig(*args, **kwargs)
+    def spy_apply(*args, **kwargs):
+        nonlocal apply_fixes_calls
+        apply_fixes_calls += 1
+        return orig_apply(*args, **kwargs)
 
-    monkeypatch.setattr(rust_parser, "apply_fixes_rust", spy)
+    def spy_flush(*args, **kwargs):
+        nonlocal leaf_flush_calls
+        leaf_flush_calls += 1
+        return orig_flush(*args, **kwargs)
+
+    monkeypatch.setattr(rust_parser, "apply_fixes_rust", spy_apply)
+    monkeypatch.setattr(linter_mod, "_apply_leaf_text_edits", spy_flush)
 
     cfg_rs = FluffConfig(
         overrides={
             "dialect": "ansi",
-            "rules": "CP01,CP03,CP04,CP05",
+            "rules": "CP01,CP02,CP03,CP04,CP05",
             "use_rust_parser": True,
             "use_rust_rules": True,
         }
@@ -451,7 +465,7 @@ def test__rust_rule_chain__batches_cp01_cp03_cp04_cp05_into_single_flush(monkeyp
     cfg_py = FluffConfig(
         overrides={
             "dialect": "ansi",
-            "rules": "CP01,CP03,CP04,CP05",
+            "rules": "CP01,CP02,CP03,CP04,CP05",
             "use_rust_parser": True,
             "use_rust_rules": False,
         }
@@ -459,11 +473,27 @@ def test__rust_rule_chain__batches_cp01_cp03_cp04_cp05_into_single_flush(monkeyp
     rs_res = Linter(config=cfg_rs).lint_string(sql, fix=True)
     py_res = Linter(config=cfg_py).lint_string(sql, fix=True)
 
-    assert flush_calls == 1
+    assert leaf_flush_calls == 1
+    assert apply_fixes_calls == 0
     assert rs_res.fix_string()[0] == py_res.fix_string()[0]
     assert len(rs_res.violations) == len(py_res.violations)
     assert rs_res.tree is not None and rs_res.tree._rs_tree is not None
     assert rs_res.tree._rs_tree.root.raw == rs_res.fix_string()[0]
+
+    # Verify RsLeafEditBatch.finish() seals the batch against further mutation.
+    started = rs_res.tree._rs_tree.start_leaf_edit_batch([(0, "select")])
+    assert started is not None
+    batch, _ = started
+    finished_tree = batch.finish()
+    assert finished_tree.root.raw.startswith("select")
+    with pytest.raises(RuntimeError, match="already been finished"):
+        _ = batch.tree
+    with pytest.raises(RuntimeError, match="already been finished"):
+        batch.apply([(0, "SELECT")])
+    with pytest.raises(RuntimeError, match="already been finished"):
+        batch.rollback()
+    with pytest.raises(RuntimeError, match="already been finished"):
+        batch.finish()
 
 
 def test__rust_rule_chain__edge_cases(monkeypatch):

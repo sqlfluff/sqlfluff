@@ -1,10 +1,11 @@
 """Defines the linter class."""
 
+import bdb
 import fnmatch
 import logging
 import os
 import time
-from collections.abc import Iterator, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from typing import TYPE_CHECKING, Optional, Union, cast
 
 import regex
@@ -41,6 +42,7 @@ from sqlfluff.core.linter.linted_file import (
 from sqlfluff.core.linter.linting_result import LintingResult
 from sqlfluff.core.linter.patch import generate_source_patches, merge_source_patches
 from sqlfluff.core.parser import Lexer, Parser
+from sqlfluff.core.parser.markers import PositionMarker
 from sqlfluff.core.parser.segments.base import BaseSegment, SourceFix
 from sqlfluff.core.rules import BaseRule, RulePack, get_ruleset
 from sqlfluff.core.rules.crawlers import forget_walk_index
@@ -59,6 +61,312 @@ RuleTimingsType = list[tuple[str, str, float]]
 
 # Instantiate the linter logger
 linter_logger: logging.Logger = logging.getLogger("sqlfluff.linter")
+
+
+def _apply_leaf_text_edits(
+    tree: BaseSegment,
+    edits_by_uuid: dict[int, str],
+) -> BaseSegment:
+    """Apply same-length, single-line raw text edits in place, reusing subtrees.
+
+    Mirrors ``BaseSegment._position_segments`` / ``arena_fix::position_new`` for
+    edited leaves on untemplated literal files: working line/column positions
+    are invariant, while an edited leaf's source/templated slice spans from its
+    previous sibling's end (or parent's start) to the next unedited sibling's
+    first leaf start, collapsing to a zero-width point marker when no unedited
+    forward sibling exists in the same container.
+    """
+
+    def _rebuild(seg: BaseSegment) -> tuple[BaseSegment, bool]:
+        children = seg.segments
+        if not children:
+            new_raw = edits_by_uuid.get(seg.uuid)
+            if new_raw is not None and new_raw != seg.raw:
+                return seg.edit(new_raw), True
+            return seg, False
+
+        # Identify directly edited leaf children so we can match
+        # BaseSegment._position_segments slice inference exactly.
+        edited_leaf_idxs: Optional[set[int]] = None
+        new_children: Optional[list[BaseSegment]] = None
+        for i, child in enumerate(children):
+            if not child.segments:
+                new_raw = edits_by_uuid.get(child.uuid)
+                if new_raw is not None and new_raw != child.raw:
+                    if new_children is None:
+                        new_children = list(children[:i])
+                    if edited_leaf_idxs is None:
+                        edited_leaf_idxs = set()
+                    edited_leaf_idxs.add(i)
+                    new_children.append(child.edit(new_raw))
+                elif new_children is not None:
+                    new_children.append(child)
+            else:
+                rebuilt, changed = _rebuild(child)
+                if changed:
+                    if new_children is None:
+                        new_children = list(children[:i])
+                    new_children.append(rebuilt)
+                elif new_children is not None:
+                    new_children.append(child)
+
+        if new_children is None:
+            return seg, False
+
+        if edited_leaf_idxs is not None:
+            n_children = len(new_children)
+            for idx in sorted(edited_leaf_idxs):
+                edited = new_children[idx]
+                orig_pm = edited.pos_marker
+                assert orig_pm is not None
+                if idx > 0:
+                    prev_pm = new_children[idx - 1].pos_marker
+                    assert prev_pm is not None
+                    start_src = prev_pm.source_slice.stop
+                    start_tmpl = prev_pm.templated_slice.stop
+                    start_loc = prev_pm.end_point_marker().working_loc
+                else:
+                    parent_pm = seg.pos_marker
+                    assert parent_pm is not None
+                    start_src = parent_pm.source_slice.start
+                    start_tmpl = parent_pm.templated_slice.start
+                    start_loc = parent_pm.working_loc
+
+                end_src: Optional[int] = None
+                end_tmpl: Optional[int] = None
+                end_loc: Optional[tuple[int, int]] = None
+                for fwd in range(idx + 1, n_children):
+                    if fwd in edited_leaf_idxs:
+                        continue
+                    fwd_seg = new_children[fwd]
+                    fwd_pm = (
+                        fwd_seg.pos_marker
+                        if not fwd_seg.segments
+                        else fwd_seg.raw_segments[0].pos_marker
+                    )
+                    assert fwd_pm is not None
+                    end_src = fwd_pm.source_slice.start
+                    end_tmpl = fwd_pm.templated_slice.start
+                    end_loc = fwd_pm.working_loc
+                    break
+
+                if (
+                    end_src is not None
+                    and end_tmpl is not None
+                    and start_loc != end_loc
+                ):
+                    new_pm = PositionMarker(
+                        slice(start_src, end_src),
+                        slice(start_tmpl, end_tmpl),
+                        orig_pm.templated_file,
+                        orig_pm.working_line_no,
+                        orig_pm.working_line_pos,
+                    )
+                else:
+                    new_pm = PositionMarker(
+                        slice(start_src, start_src),
+                        slice(start_tmpl, start_tmpl),
+                        orig_pm.templated_file,
+                        orig_pm.working_line_no,
+                        orig_pm.working_line_pos,
+                    )
+                edited.pos_marker = new_pm
+
+        extra_keys = seg.additional_kwargs
+        if extra_keys:
+            return (
+                seg.__class__(
+                    segments=tuple(new_children),
+                    pos_marker=seg.pos_marker,
+                    **{k: getattr(seg, k) for k in extra_keys},
+                ),
+                True,
+            )
+        return (
+            seg.__class__(
+                segments=tuple(new_children),
+                pos_marker=seg.pos_marker,
+            ),
+            True,
+        )
+
+    new_tree, _ = _rebuild(tree)
+    return new_tree
+
+
+class _RustLeafEditBatcher:
+    """Deferred Arena -> Arena batcher for consecutive leaf-text Rust rules.
+
+    Chains consecutive rules implementing ``_eval_rust_leaf_edits`` (e.g.
+    CP01 -> CP02 -> CP03 -> CP04 -> CP05) on plain untemplated SQL with no
+    noqa directives, deferring Python ``BaseSegment`` materialization until a
+    non-batch rule runs or the lint phase finishes.
+    """
+
+    def __init__(
+        self,
+        templated_file: Optional["TemplatedFile"],
+        ignore_mask: Optional[IgnoreMask],
+    ) -> None:
+        self._pending_edits: dict[int, str] = {}
+        self._batch: Optional["RsLeafEditBatch"] = None
+        self._pending_raw: Optional[str] = None
+        self._cached_raw_segments: Optional[list["RawSegment"]] = None
+        self._enabled = (
+            templated_file is not None
+            and len(templated_file.sliced_file) <= 1
+            and (
+                not templated_file.sliced_file
+                or templated_file.sliced_file[0].slice_type == "literal"
+            )
+            and not (ignore_mask is not None and ignore_mask.has_ignores)
+        )
+
+    def try_run_rule(
+        self,
+        crawler: BaseRule,
+        tree: BaseSegment,
+        config: FluffConfig,
+        templated_file: Optional["TemplatedFile"],
+        fname: Optional[str],
+        is_first_pass: bool,
+        previous_versions: set[tuple[str, tuple["SourceFix", ...]]],
+        initial_linting_errors: list[SQLBaseError],
+        warn_unfixable: Callable[[str], None],
+    ) -> Optional[tuple[bool, bool]]:
+        """Try running ``crawler`` directly on the Rust arena batch.
+
+        Returns ``None`` if the rule should fall back to ``crawler.crawl()``,
+        otherwise ``(fixes_returned, changed)``.
+        """
+        if (
+            not self._enabled
+            or not config.rust_rules_enabled()
+            or tree.source_fixes
+            or type(crawler)._eval_rust_leaf_edits is BaseRule._eval_rust_leaf_edits
+        ):
+            return None
+
+        active_rs_tree = (
+            self._batch.tree
+            if self._batch is not None
+            else crawler._get_or_rebuild_rust_tree(tree, templated_file, config)
+        )
+        if active_rs_tree is None:
+            return None
+
+        try:
+            rust_leaf_edits = crawler._eval_rust_leaf_edits(
+                active_rs_tree,
+                config.get("dialect_obj"),
+                config,
+            )
+        except (bdb.BdbQuit, KeyboardInterrupt):  # pragma: no cover
+            raise
+        except Exception as e:  # pragma: no cover
+            crawler.logger.critical(
+                (
+                    f"Applying rule {crawler.code} (rust) to {fname!r} "
+                    f"threw an Exception: {e}"
+                    if fname
+                    else f"Applying rule {crawler.code} (rust) threw an Exception: {e}"
+                ),
+                exc_info=True,
+            )
+            assert tree.pos_marker
+            exception_line, _ = tree.pos_marker.source_position()
+            crawler._log_critical_errors(e)
+            if is_first_pass:
+                initial_linting_errors.append(
+                    _SQLRuleError(
+                        rule=crawler,
+                        segment=tree,
+                        fixes=[],
+                        description=(
+                            f"Unexpected exception: {str(e)};\n"
+                            "Could you open an issue at "
+                            "https://github.com/sqlfluff/sqlfluff/issues ?\n"
+                            "You can ignore this exception for now, by adding "
+                            f"'-- noqa: {crawler.code}' at the end\n"
+                            f"of line {exception_line}\n"
+                        ),
+                    )
+                )
+            return (False, False)
+
+        if rust_leaf_edits is None:
+            return None
+        if not rust_leaf_edits:
+            return (False, False)
+
+        leaf_edits = [(idx, raw) for idx, raw, _ in rust_leaf_edits]
+        new_batch: Optional["RsLeafEditBatch"] = None
+        if self._batch is None:
+            started = active_rs_tree.start_leaf_edit_batch(leaf_edits)
+            new_batch, new_raw = started if started is not None else (None, None)
+        else:
+            new_raw = self._batch.apply(leaf_edits)
+        if new_raw is None:
+            return None
+
+        if is_first_pass:
+            if self._cached_raw_segments is None:
+                self._cached_raw_segments = tree.raw_segments
+            raw_segs = self._cached_raw_segments
+            for leaf_idx, fixed_raw, desc in rust_leaf_edits:
+                seg = raw_segs[leaf_idx]
+                initial_linting_errors.append(
+                    SQLLintError(
+                        rule=crawler,
+                        segment=seg,
+                        fixes=[LintFix.replace(seg, [seg.edit(fixed_raw)])],
+                        description=desc,
+                    )
+                )
+
+        cur_raw = self._pending_raw if self._pending_raw is not None else tree.raw
+        rs_loop_check = (new_raw, ())
+        if rs_loop_check != (cur_raw, ()) and rs_loop_check not in previous_versions:
+            for leaf_idx, fixed_raw, _ in rust_leaf_edits:
+                self._pending_edits[leaf_idx] = fixed_raw
+            if new_batch is not None:
+                self._batch = new_batch
+            self._pending_raw = new_raw
+            previous_versions.add(rs_loop_check)
+            return (True, True)
+
+        if self._batch is not None:
+            self._batch.rollback()
+        if rs_loop_check == (cur_raw, ()):
+            linter_logger.debug(
+                f"Fixes for {crawler.code} could not be safely "
+                "be applied. Likely due to initially "
+                "unparsable file."
+            )
+        else:
+            warn_unfixable(crawler.code)
+        return (True, False)
+
+    def flush(self, tree: BaseSegment) -> BaseSegment:
+        """Materialize pending leaf edits onto ``tree`` and reset batch state."""
+        if not self._pending_edits:
+            return tree
+        assert self._batch is not None
+        raw_segs = (
+            self._cached_raw_segments
+            if self._cached_raw_segments is not None
+            else tree.raw_segments
+        )
+        edits_by_uuid = {
+            raw_segs[idx].uuid: new_raw for idx, new_raw in self._pending_edits.items()
+        }
+        tree = _apply_leaf_text_edits(tree, edits_by_uuid)
+        tree._rs_tree = self._batch.finish()
+        self._pending_edits = {}
+        self._batch = None
+        self._pending_raw = None
+        self._cached_raw_segments = None
+        return tree
 
 
 class Linter:
@@ -586,63 +894,7 @@ class Linter:
                 ]
             else:
                 rules_this_phase = rule_pack.rules
-            # Track deferred Rust-arena leaf text edits across consecutive
-            # Rust-native rules (e.g. CP01 -> CP03 -> CP04 -> CP05) so we only
-            # materialize the Python BaseSegment tree once when a Python rule
-            # runs or the phase finishes.
-            pending_leaf_edits: dict[int, str] = {}
-            pending_rs_batch: Optional["RsLeafEditBatch"] = None
-            pending_raw: Optional[str] = None
-            cached_raw_segments: Optional[list["RawSegment"]] = None
-            is_untemplated = templated_file is not None and (
-                len(templated_file.sliced_file) <= 1
-                and (
-                    not templated_file.sliced_file
-                    or templated_file.sliced_file[0].slice_type == "literal"
-                )
-            )
-            has_noqa = ignore_mask is not None and bool(ignore_mask._ignore_list)
-
-            def _flush_pending_rust_edits() -> None:
-                nonlocal tree, pending_leaf_edits, pending_rs_batch, pending_raw
-                nonlocal cached_raw_segments
-                if not pending_leaf_edits:
-                    return
-                from sqlfluff.core.parser.rust_parser import apply_fixes_rust
-
-                raw_segs = (
-                    cached_raw_segments
-                    if cached_raw_segments is not None
-                    else tree.raw_segments
-                )
-                batch_fixes = [
-                    LintFix.replace(
-                        raw_segs[idx],
-                        [raw_segs[idx].edit(new_raw)],
-                    )
-                    for idx, new_raw in pending_leaf_edits.items()
-                ]
-                batch_anchor_info = compute_anchor_edit_info(batch_fixes)
-                flushed = apply_fixes_rust(
-                    tree, batch_anchor_info, templated_file, config
-                )
-                if flushed is not None:
-                    tree = flushed[1]()
-                else:  # pragma: no cover
-                    tree, _, _, _ = apply_fixes(
-                        tree,
-                        config.get("dialect_obj"),
-                        "RUST_BATCH",
-                        batch_anchor_info,
-                        fix_even_unparsable=config.get("fix_even_unparsable"),
-                        max_parse_depth=config.get("max_parse_depth"),
-                        max_parse_nodes=config.get("max_parse_nodes"),
-                        use_rust_parser=config.rust_parser_enabled(),
-                    )
-                pending_leaf_edits = {}
-                pending_rs_batch = None
-                pending_raw = None
-                cached_raw_segments = None
+            rust_batch = _RustLeafEditBatcher(templated_file, ignore_mask)
 
             for loop in range(loop_limit if phase == "main" else 2):
 
@@ -684,106 +936,31 @@ class Linter:
                     progress_bar_crawler.set_description(f"rule {crawler.code}")
                     t0 = time.monotonic()
 
-                    # Direct Arena -> Arena fast path for consecutive Rust rules
-                    # (e.g. CP01 -> CP03 -> CP04 -> CP05) on plain SQL with no
-                    # noqa directives: detect and apply leaf text edits directly
-                    # on the Rust arena, deferring Python BaseSegment
-                    # materialization until a Python rule runs or the phase ends.
-                    active_rs_tree = (
-                        pending_rs_batch.tree
-                        if pending_rs_batch is not None
-                        else tree._rs_tree
-                    )
-                    if (
-                        fix
-                        and config.rust_rules_enabled()
-                        and active_rs_tree is not None
-                        and is_untemplated
-                        and not has_noqa
-                        and not tree.source_fixes
-                    ):
-                        rust_leaf_edits = crawler._eval_rust_leaf_edits(
-                            active_rs_tree,
-                            config.get("dialect_obj"),
-                            config,
+                    if fix:
+                        batch_outcome = rust_batch.try_run_rule(
+                            crawler=crawler,
+                            tree=tree,
+                            config=config,
+                            templated_file=templated_file,
+                            fname=fname,
+                            is_first_pass=is_first_linter_pass(),
+                            previous_versions=previous_versions,
+                            initial_linting_errors=initial_linting_errors,
+                            warn_unfixable=cls._warn_unfixable,
                         )
-                        if rust_leaf_edits is not None:
-                            if not rust_leaf_edits:
-                                rule_timings.append(
-                                    (
-                                        crawler.code,
-                                        crawler.name,
-                                        time.monotonic() - t0,
-                                    )
-                                )
+                        if batch_outcome is not None:
+                            batch_fixes, batch_changed = batch_outcome
+                            fixes_returned |= batch_fixes
+                            if batch_changed:
+                                changed = True
+                                last_fixes = None
                                 continue
-                            leaf_edits = [(idx, raw) for idx, raw, _ in rust_leaf_edits]
-                            new_batch: Optional["RsLeafEditBatch"] = None
-                            if pending_rs_batch is None:
-                                started = active_rs_tree.start_leaf_edit_batch(
-                                    leaf_edits
-                                )
-                                new_batch, new_raw = (
-                                    started if started is not None else (None, None)
-                                )
-                            else:
-                                new_raw = pending_rs_batch.apply(leaf_edits)
-                            if new_raw is not None:
-                                fixes_returned = True
-                                if is_first_linter_pass():
-                                    if cached_raw_segments is None:
-                                        cached_raw_segments = tree.raw_segments
-                                    assert cached_raw_segments is not None
-                                    for leaf_idx, fixed_raw, desc in rust_leaf_edits:
-                                        seg = cached_raw_segments[leaf_idx]
-                                        initial_linting_errors.append(
-                                            SQLLintError(
-                                                rule=crawler,
-                                                segment=seg,
-                                                fixes=[
-                                                    LintFix.replace(
-                                                        seg, [seg.edit(fixed_raw)]
-                                                    )
-                                                ],
-                                                description=desc,
-                                            )
-                                        )
-                                cur_raw = (
-                                    pending_raw if pending_raw is not None else tree.raw
-                                )
-                                rs_loop_check = (new_raw, ())
-                                if (
-                                    rs_loop_check != (cur_raw, ())
-                                    and rs_loop_check not in previous_versions
-                                ):
-                                    for leaf_idx, fixed_raw, _ in rust_leaf_edits:
-                                        pending_leaf_edits[leaf_idx] = fixed_raw
-                                    if new_batch is not None:
-                                        pending_rs_batch = new_batch
-                                    pending_raw = new_raw
-                                    previous_versions.add(rs_loop_check)
-                                    changed = True
-                                    continue
-                                if pending_rs_batch is not None:
-                                    pending_rs_batch.rollback()
-                                if rs_loop_check == (cur_raw, ()):
-                                    linter_logger.debug(
-                                        f"Fixes for {crawler.code} could not be safely "
-                                        "be applied. Likely due to initially "
-                                        "unparsable file."
-                                    )
-                                else:
-                                    cls._warn_unfixable(crawler.code)
-                                rule_timings.append(
-                                    (
-                                        crawler.code,
-                                        crawler.name,
-                                        time.monotonic() - t0,
-                                    )
-                                )
-                                continue
+                            rule_timings.append(
+                                (crawler.code, crawler.name, time.monotonic() - t0)
+                            )
+                            continue
 
-                    _flush_pending_rust_edits()
+                    tree = rust_batch.flush(tree)
 
                     # fixes should be a dict {} with keys edit, delete, create
                     # delete is just a list of segments to delete
@@ -966,7 +1143,7 @@ class Linter:
                     # other weird things. We don't want the user to see this junk!
                     return save_tree, initial_linting_errors, ignore_mask, rule_timings
 
-            _flush_pending_rust_edits()
+            tree = rust_batch.flush(tree)
 
         if config.get("ignore_templated_areas", default=True):
             initial_linting_errors = cls.remove_templated_errors(initial_linting_errors)
