@@ -112,40 +112,13 @@ impl EditOp {
             Self::Replace(s) | Self::CreateBefore(s) | Self::CreateAfter(s) => s,
         }
     }
+}
 
-    /// True when this is a like-for-like single-leaf text edit on `anchor`,
-    /// which preserves segment class types and does not need reparse validation
-    /// (mirrors `fix.py:223-228`).
-    fn is_like_for_like_replace(
-        &self,
-        anchor: NodeId,
-        arena: &Arena,
-        new_leaves: &[NewLeafMeta],
-    ) -> bool {
-        let Self::Replace(specs) = self else {
-            return false;
-        };
-        let [spec] = specs.as_slice() else {
-            return false;
-        };
-        match spec {
-            LeafSpec::EditAnchor { from, .. } => *from == anchor,
-            // A fresh leaf with the same class types as the anchor is also
-            // like-for-like (Python compares `class_types` frozensets).
-            LeafSpec::NewLeaf(idx) => new_leaves.get(*idx).is_some_and(|meta| {
-                let anchor_types = arena.class_types(anchor);
-                meta.class_types.len() == anchor_types.len()
-                    && meta.class_types.iter().all(|t| anchor_types.contains(t))
-            }),
-            LeafSpec::Whitespace(_) => {
-                arena.children(anchor).is_empty() && arena.is_type(anchor, "whitespace")
-            }
-            LeafSpec::Newline => {
-                arena.children(anchor).is_empty() && arena.is_type(anchor, "newline")
-            }
-            _ => false,
-        }
-    }
+#[derive(Default)]
+struct ValidationCache {
+    by_class_types: HashMap<Arc<Vec<String>>, Arc<HashSet<String>>>,
+    ws: Option<Arc<HashSet<String>>>,
+    nl: Option<Arc<HashSet<String>>>,
 }
 
 #[derive(Clone, Copy)]
@@ -226,6 +199,37 @@ pub fn mark_ancestors(arena: &Arena, anchors: impl IntoIterator<Item = NodeId>) 
 }
 
 impl Fixer<'_> {
+    /// True when `op` is a like-for-like single-leaf text edit on `anchor`,
+    /// which preserves segment class types and does not need reparse validation
+    /// (mirrors `fix.py:223-228`).
+    fn is_like_for_like_replace(&self, op: &EditOp, anchor: NodeId) -> bool {
+        let EditOp::Replace(specs) = op else {
+            return false;
+        };
+        let [spec] = specs.as_slice() else {
+            return false;
+        };
+        let same_class_types = |expected: &[String]| {
+            let anchor_types = self.arena.class_types(anchor);
+            expected.len() == anchor_types.len()
+                && expected.iter().all(|t| anchor_types.contains(t))
+        };
+        match spec {
+            LeafSpec::EditAnchor { from, .. } => *from == anchor,
+            LeafSpec::NewLeaf(idx) => self
+                .new_leaves
+                .get(*idx)
+                .is_some_and(|meta| same_class_types(&meta.class_types)),
+            LeafSpec::Whitespace(_) => {
+                self.arena.children(anchor).is_empty() && same_class_types(&self.whitespace.2)
+            }
+            LeafSpec::Newline => {
+                self.arena.children(anchor).is_empty() && same_class_types(&self.newline.2)
+            }
+            _ => false,
+        }
+    }
+
     fn is_code(&self, node: &WorkNode) -> bool {
         match node {
             WorkNode::Old(id) => self.arena.is_code(*id),
@@ -287,43 +291,35 @@ impl Fixer<'_> {
     fn leaf_to_validation_token(
         &self,
         leaf: &LeafRef<'_>,
-        ct_cache: &mut HashMap<*const Vec<String>, Arc<HashSet<String>>>,
-        ws_ct: &mut Option<Arc<HashSet<String>>>,
-        nl_ct: &mut Option<Arc<HashSet<String>>>,
+        cache: &mut ValidationCache,
     ) -> Option<Token> {
-        let from_old =
-            |id: NodeId,
-             raw: String,
-             ct_cache: &mut HashMap<*const Vec<String>, Arc<HashSet<String>>>| {
-                let ct_arc = self.arena.class_types(id);
-                let key = Arc::as_ptr(&ct_arc);
-                let ct_set = ct_cache
-                    .entry(key)
-                    .or_insert_with(|| Arc::new(ct_arc.iter().cloned().collect()))
-                    .clone();
-                Token::for_validation(
-                    raw,
-                    self.arena.class_type(id),
-                    ct_set,
-                    self.arena.instance_types_arc(id).as_ref().clone(),
-                    self.arena.is_code(id),
-                    self.arena.is_whitespace(id),
-                    self.arena.is_comment(id),
-                )
+        let from_old = |id: NodeId, raw: String, cache: &mut ValidationCache| {
+            let ct_arc = self.arena.class_types(id);
+            let ct_set = if let Some(cached) = cache.by_class_types.get(&ct_arc) {
+                cached.clone()
+            } else {
+                let set: Arc<HashSet<String>> = Arc::new(ct_arc.iter().cloned().collect());
+                cache.by_class_types.insert(ct_arc, set.clone());
+                set
             };
+            Token::for_validation(
+                raw,
+                self.arena.class_type(id),
+                ct_set,
+                self.arena.instance_types_arc(id).as_ref().clone(),
+                self.arena.is_code(id),
+                self.arena.is_whitespace(id),
+                self.arena.is_comment(id),
+            )
+        };
 
         match leaf {
-            LeafRef::Old(id) => Some(from_old(
-                *id,
-                self.arena.leaf_raw(*id).to_string(),
-                ct_cache,
-            )),
+            LeafRef::Old(id) => Some(from_old(*id, self.arena.leaf_raw(*id).to_string(), cache)),
             LeafRef::New(WorkNode::New { kind, text, .. }) => Some(match kind {
-                NewLeafKind::Edit(id) | NewLeafKind::Copy(id) => {
-                    from_old(*id, text.clone(), ct_cache)
-                }
+                NewLeafKind::Edit(id) | NewLeafKind::Copy(id) => from_old(*id, text.clone(), cache),
                 NewLeafKind::Whitespace => {
-                    let ct_set = ws_ct
+                    let ct_set = cache
+                        .ws
                         .get_or_insert_with(|| {
                             Arc::new(self.whitespace.2.iter().cloned().collect())
                         })
@@ -339,7 +335,8 @@ impl Fixer<'_> {
                     )
                 }
                 NewLeafKind::Newline => {
-                    let ct_set = nl_ct
+                    let ct_set = cache
+                        .nl
                         .get_or_insert_with(|| Arc::new(self.newline.2.iter().cloned().collect()))
                         .clone();
                     Token::for_validation(
@@ -373,7 +370,11 @@ impl Fixer<'_> {
 
     /// Mirrors `BaseSegment.validate_segment_with_reparse` for a rebuilt
     /// container. Caller guarantees the container is not already unparsable.
-    fn validate_container(&mut self, node: &WorkNode) -> Result<bool, FallbackReason> {
+    fn validate_container(
+        &mut self,
+        node: &WorkNode,
+        cache: &mut ValidationCache,
+    ) -> Result<bool, FallbackReason> {
         let WorkNode::Container { from, .. } = node else {
             return Err(FallbackReason::MissingSegmentClass);
         };
@@ -406,13 +407,10 @@ impl Fixer<'_> {
             .iter()
             .rposition(|l| is_code(l))
             .ok_or(FallbackReason::ValidationDeclined)?;
-        let mut ct_cache: HashMap<*const Vec<String>, Arc<HashSet<String>>> = HashMap::new();
-        let mut ws_ct: Option<Arc<HashSet<String>>> = None;
-        let mut nl_ct: Option<Arc<HashSet<String>>> = None;
         let mut tokens = Vec::with_capacity(last - first + 1);
         for l in &content[first..=last] {
             tokens.push(
-                self.leaf_to_validation_token(l, &mut ct_cache, &mut ws_ct, &mut nl_ct)
+                self.leaf_to_validation_token(l, cache)
                     .ok_or(FallbackReason::ValidationDeclined)?,
             );
         }
@@ -442,71 +440,55 @@ impl Fixer<'_> {
         buf: &mut Vec<WorkNode>,
     ) {
         let anchor_is_leaf = self.arena.children(anchor).is_empty();
-        let anchor_matches_raw = |raw: &str| -> bool {
-            if anchor_is_leaf {
+        // Mirror `fix.py:215-217`: if a replace keeps the anchor's raw text,
+        // the first matching segment inherits the anchor's original position marker.
+        let mut take_anchor_match = |raw: &str| -> bool {
+            if !is_replace || *consumed_pos {
+                return false;
+            }
+            let matches = if anchor_is_leaf {
                 raw == self.arena.leaf_raw(anchor)
             } else {
                 raw == self.arena.raw(anchor)
+            };
+            if matches {
+                *consumed_pos = true;
             }
+            matches
+        };
+        let anchor_slices = || {
+            self.arena
+                .pos_marker_ref(anchor)
+                .map(|p| (p.source_slice, p.templated_slice))
         };
 
         match spec {
             LeafSpec::Whitespace(text) => {
-                // Mirror `fix.py:215-217`: if a replace keeps the anchor's raw
-                // text, the first matching segment inherits the anchor's
-                // original position marker.
-                if is_replace && !*consumed_pos && anchor_matches_raw(text) {
-                    *consumed_pos = true;
-                    if anchor_is_leaf && self.arena.is_type(anchor, "whitespace") {
-                        buf.push(WorkNode::Old(anchor));
-                    } else {
-                        let pos = self
-                            .arena
-                            .pos_marker_ref(anchor)
-                            .map(|p| (p.source_slice, p.templated_slice));
-                        buf.push(WorkNode::New {
-                            kind: NewLeafKind::Whitespace,
-                            text: text.clone(),
-                            pos,
-                        });
-                    }
+                let matched = take_anchor_match(text);
+                if matched && anchor_is_leaf && self.arena.is_type(anchor, "whitespace") {
+                    buf.push(WorkNode::Old(anchor));
                 } else {
                     buf.push(WorkNode::New {
                         kind: NewLeafKind::Whitespace,
                         text: text.clone(),
-                        pos: None,
+                        pos: matched.then(anchor_slices).flatten(),
                     });
                 }
             }
             LeafSpec::Newline => {
-                if is_replace && !*consumed_pos && anchor_matches_raw("\n") {
-                    *consumed_pos = true;
-                    if anchor_is_leaf && self.arena.is_type(anchor, "newline") {
-                        buf.push(WorkNode::Old(anchor));
-                    } else {
-                        let pos = self
-                            .arena
-                            .pos_marker_ref(anchor)
-                            .map(|p| (p.source_slice, p.templated_slice));
-                        buf.push(WorkNode::New {
-                            kind: NewLeafKind::Newline,
-                            text: "\n".to_string(),
-                            pos,
-                        });
-                    }
+                let matched = take_anchor_match("\n");
+                if matched && anchor_is_leaf && self.arena.is_type(anchor, "newline") {
+                    buf.push(WorkNode::Old(anchor));
                 } else {
                     buf.push(WorkNode::New {
                         kind: NewLeafKind::Newline,
                         text: "\n".to_string(),
-                        pos: None,
+                        pos: matched.then(anchor_slices).flatten(),
                     });
                 }
             }
             LeafSpec::EditAnchor { from, raw } => {
-                // Mirror `fix.py:215-217`: if a replace keeps the anchor's
-                // raw text, it keeps the original position marker.
-                if is_replace && !*consumed_pos && *from == anchor && anchor_matches_raw(raw) {
-                    *consumed_pos = true;
+                if *from == anchor && take_anchor_match(raw) {
                     buf.push(WorkNode::Old(anchor));
                 } else {
                     buf.push(WorkNode::New {
@@ -521,49 +503,25 @@ impl Fixer<'_> {
                     // Relocating an existing container subtree preserves its
                     // original source/templated slices; `emit_into` updates
                     // working positions recursively.
-                    if is_replace && !*consumed_pos && anchor_matches_raw(&self.arena.raw(*src)) {
-                        *consumed_pos = true;
-                    }
+                    let _ = take_anchor_match(&self.arena.raw(*src));
                     buf.push(WorkNode::Old(*src));
                 } else {
                     let raw = self.arena.leaf_raw(*src).to_string();
-                    if is_replace && !*consumed_pos && anchor_matches_raw(&raw) {
-                        *consumed_pos = true;
-                        if *src == anchor {
-                            buf.push(WorkNode::Old(anchor));
-                        } else {
-                            let pos = self
-                                .arena
-                                .pos_marker_ref(anchor)
-                                .map(|p| (p.source_slice, p.templated_slice));
-                            buf.push(WorkNode::New {
-                                kind: NewLeafKind::Copy(*src),
-                                text: raw,
-                                pos,
-                            });
-                        }
+                    let matched = take_anchor_match(&raw);
+                    if matched && *src == anchor {
+                        buf.push(WorkNode::Old(anchor));
                     } else {
                         buf.push(WorkNode::New {
                             kind: NewLeafKind::Copy(*src),
                             text: raw,
-                            pos: None,
+                            pos: matched.then(anchor_slices).flatten(),
                         });
                     }
                 }
             }
             LeafSpec::NewLeaf(idx) => {
                 let meta = &self.new_leaves[*idx];
-                // Mirror `fix.py:215-217`: if a replace keeps the anchor's
-                // raw text, the new leaf takes the anchor's original slices
-                // while keeping its own class/metadata.
-                let pos = if is_replace && !*consumed_pos && anchor_matches_raw(&meta.raw) {
-                    *consumed_pos = true;
-                    self.arena
-                        .pos_marker_ref(anchor)
-                        .map(|p| (p.source_slice, p.templated_slice))
-                } else {
-                    None
-                };
+                let pos = take_anchor_match(&meta.raw).then(anchor_slices).flatten();
                 buf.push(WorkNode::New {
                     kind: NewLeafKind::Custom(*idx),
                     text: meta.raw.clone(),
@@ -579,6 +537,7 @@ impl Fixer<'_> {
         &mut self,
         id: NodeId,
         at: (usize, usize),
+        cache: &mut ValidationCache,
     ) -> Result<(WorkNode, Vec<WorkNode>, Vec<WorkNode>, bool), FallbackReason> {
         let arena = self.arena;
         let mut buf: Vec<WorkNode> = Vec::with_capacity(arena.children(id).len() + 2);
@@ -597,7 +556,7 @@ impl Fixer<'_> {
                 ops.reverse();
             }
             for op in &ops {
-                if !op.is_like_for_like_replace(child, self.arena, self.new_leaves) {
+                if !self.is_like_for_like_replace(op, child) {
                     requires_validate = true;
                 }
                 if op.is_create_after() && single {
@@ -626,7 +585,8 @@ impl Fixer<'_> {
                 WorkNode::Old(child) => {
                     let child_at = loc;
                     if self.marked.contains(&child) {
-                        let (new_child, before, after, validated) = self.apply(child, child_at)?;
+                        let (new_child, before, after, validated) =
+                            self.apply(child, child_at, cache)?;
                         for b in &before {
                             self.advance_work_loc(&mut loc, b);
                         }
@@ -686,7 +646,7 @@ impl Fixer<'_> {
             // Mirror `fix.py:333`: only validate if the segment class defines
             // `match_grammar` (skip e.g. `BracketedSegment`).
             if !self.no_match_grammar.contains(&class) {
-                validated = self.validate_container(&rebuilt)?;
+                validated = self.validate_container(&rebuilt, cache)?;
             }
         }
         Ok((rebuilt, before, after, validated))
@@ -702,7 +662,8 @@ impl Fixer<'_> {
             .pos_marker_ref(root)
             .ok_or(FallbackReason::MissingPositionMarker)?
             .working_loc();
-        let (rebuilt, before, after, validated) = self.apply(root, start_loc)?;
+        let mut cache = ValidationCache::default();
+        let (rebuilt, before, after, validated) = self.apply(root, start_loc, &mut cache)?;
         if !validated {
             return Err(FallbackReason::ValidationFailed);
         }
