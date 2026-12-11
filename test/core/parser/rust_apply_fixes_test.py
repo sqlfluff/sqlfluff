@@ -520,7 +520,8 @@ def test__rust_rule_chain__edge_cases(monkeypatch):
     lint_res = Linter(config=cfg_lint).lint_string(sql, fix=False)
     assert len(lint_res.violations) > 0
 
-    # ignore_words_regex forces _eval_rust_leaf_edits -> None fallback in _eval_rust.
+    # ignore_words_regex forces _eval_rust_leaf_edits -> None fallback in both
+    # lint-only (_eval_rust) and fix (_RustLeafEditBatcher) paths.
     cfg_regex = FluffConfig.from_string(
         "[sqlfluff]\n"
         "dialect = ansi\n"
@@ -537,6 +538,56 @@ def test__rust_rule_chain__edge_cases(monkeypatch):
         "ignore_words_regex = foo\n"
     )
     assert len(Linter(config=cfg_regex).lint_string(sql, fix=False).violations) > 0
+    assert Linter(config=cfg_regex).lint_string(sql, fix=True).fix_string()[0] != sql
+
+    # Missing/unrebuildable Rust arena hits active_rs_tree is None fallback.
+    cfg_cp01_rs = FluffConfig(
+        overrides={
+            "dialect": "ansi",
+            "rules": "CP01",
+            "use_rust_parser": True,
+            "use_rust_rules": True,
+        }
+    )
+    with monkeypatch.context() as mp:
+        mp.setattr(Rule_CP01, "_get_or_rebuild_rust_tree", lambda *args, **kwargs: None)
+        assert (
+            Linter(config=cfg_cp01_rs)
+            .lint_string("SELECT a from tbl\n", fix=True)
+            .fix_string()[0]
+            == "SELECT a FROM tbl\n"
+        )
+
+    # Length-changing edit declined by RsLeafEditBatch falls back cleanly to crawl().
+    with monkeypatch.context() as mp:
+        mp.setattr(
+            Rule_CP01,
+            "_eval_rust_leaf_edits",
+            lambda self, rs_tree, dialect, config: [(0, "LONGER_KEYWORD", "bad")],
+        )
+        mp.setattr(Rule_CP01, "_eval_rust", lambda self, ctx: None)
+        assert (
+            Linter(config=cfg_cp01_rs)
+            .lint_string("SELECT a from tbl\n", fix=True)
+            .fix_string()[0]
+            == "SELECT a FROM tbl\n"
+        )
+
+    # Adjacent edited sibling leaves in the same container exercise the
+    # forward-sibling skip in _apply_leaf_text_edits (`from` + ` ` in from_clause).
+    from sqlfluff.core.linter.linter import _apply_leaf_text_edits
+
+    parsed_adj = Linter(
+        config=FluffConfig(overrides={"dialect": "ansi", "use_rust_parser": True})
+    ).parse_string("select a from tbl\n")
+    assert parsed_adj.tree is not None
+    from_clause = next(parsed_adj.tree.recursive_crawl("from_clause"))
+    from_kw, from_ws = from_clause.segments[0], from_clause.segments[1]
+    rebuilt_adj = _apply_leaf_text_edits(
+        parsed_adj.tree,
+        {from_kw.uuid: "FROM", from_ws.uuid: "\t"},
+    )
+    assert rebuilt_adj.raw == "select a FROM\ttbl\n"
 
     # violations_fn returning None falls back to Python via _eval_rust_capitalisation.
     with monkeypatch.context() as mp:

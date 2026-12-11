@@ -579,7 +579,7 @@ class BaseRule(metaclass=RuleMetaclass):
         across consecutive Rust rules without intermediate Python tree
         materialization. Return ``None`` (the default) to use ``crawl()``.
         """
-        return None
+        return None  # pragma: no cover
 
     def crawl(
         self,

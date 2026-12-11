@@ -79,12 +79,6 @@ def _apply_leaf_text_edits(
 
     def _rebuild(seg: BaseSegment) -> tuple[BaseSegment, bool]:
         children = seg.segments
-        if not children:
-            new_raw = edits_by_uuid.get(seg.uuid)
-            if new_raw is not None and new_raw != seg.raw:
-                return seg.edit(new_raw), True
-            return seg, False
-
         # Identify directly edited leaf children so we can match
         # BaseSegment._position_segments slice inference exactly.
         edited_leaf_idxs: Optional[set[int]] = None
