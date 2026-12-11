@@ -1,0 +1,136 @@
+# YML test files are auto-generated from SQL files and should not be edited by
+# hand. To help enforce this, the "hash" field in the file must match a hash
+# computed by SQLFluff when running the tests. Please run
+# `python test/generate_parse_fixture_yml.py`  to generate them after adding or
+# altering SQL files.
+_hash: 7711854bbb283d0ff1f02f645b184d19cc602ef58cc351fd2383957f90c41ef6
+file:
+- statement:
+    xa_transaction_statement:
+    - keyword: XA
+    - keyword: START
+    - quoted_literal: "'xatest'"
+- statement_terminator: ;
+- statement:
+    xa_transaction_statement:
+    - keyword: XA
+    - keyword: BEGIN
+    - quoted_literal: "'global'"
+    - comma: ','
+    - quoted_literal: "'branch'"
+- statement_terminator: ;
+- statement:
+    xa_transaction_statement:
+    - keyword: XA
+    - keyword: START
+    - quoted_literal: "'global'"
+    - comma: ','
+    - quoted_literal: "'branch'"
+    - comma: ','
+    - numeric_literal: '42'
+    - keyword: JOIN
+- statement_terminator: ;
+- statement:
+    xa_transaction_statement:
+    - keyword: XA
+    - keyword: START
+    - quoted_literal: "'global'"
+    - keyword: RESUME
+- statement_terminator: ;
+- statement:
+    xa_transaction_statement:
+    - keyword: XA
+    - keyword: END
+    - quoted_literal: "'global'"
+- statement_terminator: ;
+- statement:
+    xa_transaction_statement:
+    - keyword: XA
+    - keyword: END
+    - quoted_literal: "'global'"
+    - keyword: SUSPEND
+- statement_terminator: ;
+- statement:
+    xa_transaction_statement:
+    - keyword: XA
+    - keyword: END
+    - quoted_literal: "'global'"
+    - keyword: SUSPEND
+    - keyword: FOR
+    - keyword: MIGRATE
+- statement_terminator: ;
+- statement:
+    xa_transaction_statement:
+    - keyword: XA
+    - keyword: PREPARE
+    - quoted_literal: "'global'"
+    - comma: ','
+    - quoted_literal: "'branch'"
+    - comma: ','
+    - numeric_literal: '42'
+- statement_terminator: ;
+- statement:
+    xa_transaction_statement:
+    - keyword: XA
+    - keyword: COMMIT
+    - quoted_literal: "'global'"
+- statement_terminator: ;
+- statement:
+    xa_transaction_statement:
+    - keyword: XA
+    - keyword: COMMIT
+    - quoted_literal: "'global'"
+    - keyword: ONE
+    - keyword: PHASE
+- statement_terminator: ;
+- statement:
+    xa_transaction_statement:
+    - keyword: XA
+    - keyword: ROLLBACK
+    - quoted_literal: "'global'"
+- statement_terminator: ;
+- statement:
+    xa_transaction_statement:
+    - keyword: XA
+    - keyword: RECOVER
+- statement_terminator: ;
+- statement:
+    xa_transaction_statement:
+    - keyword: XA
+    - keyword: RECOVER
+    - keyword: CONVERT
+    - keyword: XID
+- statement_terminator: ;
+- statement:
+    xa_transaction_statement:
+    - keyword: XA
+    - keyword: START
+    - numeric_literal: "X'6162'"
+    - comma: ','
+    - numeric_literal: '0x6364'
+    - comma: ','
+    - numeric_literal: '1'
+- statement_terminator: ;
+- statement:
+    xa_transaction_statement:
+    - keyword: XA
+    - keyword: END
+    - numeric_literal: "b'01100001'"
+    - comma: ','
+    - numeric_literal: "B'01100010'"
+- statement_terminator: ;
+- statement:
+    select_statement:
+      select_clause:
+        keyword: SELECT
+        select_clause_element:
+          column_reference:
+            naked_identifier: id
+      from_clause:
+        keyword: FROM
+        from_expression:
+          from_expression_element:
+            table_expression:
+              table_reference:
+                naked_identifier: employees
+- statement_terminator: ;
