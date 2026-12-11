@@ -1815,6 +1815,23 @@ impl Arena {
         true
     }
 
+    fn apply_leaf_text_edits_unchecked(
+        &mut self,
+        leaves: &[NodeId],
+        edits: Vec<(usize, String)>,
+    ) -> (String, LeafEditUndo) {
+        let mut undo = Vec::with_capacity(edits.len());
+        for (leaf_idx, new_raw) in edits {
+            let id = leaves[leaf_idx];
+            if let ArenaKind::Raw { raw, .. } = &mut self.nodes[id.idx()].kind {
+                let old_raw = std::mem::replace(raw, new_raw);
+                undo.push((id, old_raw));
+            }
+            self.invalidate_cached_raw(id);
+        }
+        (self.raw(self.root), undo)
+    }
+
     /// Apply same-length, single-line raw text edits in place on a transaction
     /// arena using a precomputed `leaves` index.
     ///
@@ -1830,16 +1847,7 @@ impl Arena {
         if !self.validate_leaf_text_edits(leaves, &edits) {
             return None;
         }
-        let mut undo = Vec::with_capacity(edits.len());
-        for (leaf_idx, new_raw) in edits {
-            let id = leaves[leaf_idx];
-            if let ArenaKind::Raw { raw, .. } = &mut self.nodes[id.idx()].kind {
-                let old_raw = std::mem::replace(raw, new_raw);
-                undo.push((id, old_raw));
-            }
-            self.invalidate_cached_raw(id);
-        }
-        Some((self.raw(self.root), undo))
+        Some(self.apply_leaf_text_edits_unchecked(leaves, edits))
     }
 
     /// Restore leaf raw text and invalidate cached ancestors from an undo log
@@ -1866,7 +1874,7 @@ impl Arena {
             return None;
         }
         let mut arena = self.clone();
-        let (raw, undo) = arena.apply_leaf_text_edits_with_undo(&leaves, edits)?;
+        let (raw, undo) = arena.apply_leaf_text_edits_unchecked(&leaves, edits);
         Some(LeafEditBatchInit {
             arena,
             leaves,
