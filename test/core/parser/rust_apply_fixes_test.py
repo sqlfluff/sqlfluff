@@ -521,24 +521,38 @@ def test__rust_rule_chain__edge_cases(monkeypatch):
     assert len(lint_res.violations) > 0
 
     # ignore_words_regex forces _eval_rust_leaf_edits -> None fallback in both
-    # lint-only (_eval_rust) and fix (_RustLeafEditBatcher) paths.
-    cfg_regex = FluffConfig.from_string(
+    # lint-only (_eval_rust) and fix (_RustLeafEditBatcher) paths. Use patterns
+    # that match real tokens in `sql` so the assertion verifies the ignored
+    # tokens stay untouched and match Python-only execution.
+    regex_cfg_body = (
         "[sqlfluff]\n"
         "dialect = ansi\n"
         "rules = CP01,CP03,CP04,CP05\n"
         "use_rust_parser = True\n"
-        "use_rust_rules = True\n"
+        "use_rust_rules = {use_rust_rules}\n"
         "[sqlfluff:rules:capitalisation.keywords]\n"
-        "ignore_words_regex = foo\n"
+        "ignore_words_regex = ^from$\n"
         "[sqlfluff:rules:capitalisation.functions]\n"
-        "ignore_words_regex = foo\n"
+        "ignore_words_regex = ^cast$\n"
         "[sqlfluff:rules:capitalisation.literals]\n"
-        "ignore_words_regex = foo\n"
+        "ignore_words_regex = ^null$\n"
         "[sqlfluff:rules:capitalisation.types]\n"
-        "ignore_words_regex = foo\n"
+        "ignore_words_regex = ^varchar$\n"
     )
-    assert len(Linter(config=cfg_regex).lint_string(sql, fix=False).violations) > 0
-    assert Linter(config=cfg_regex).lint_string(sql, fix=True).fix_string()[0] != sql
+    cfg_regex_rs = FluffConfig.from_string(regex_cfg_body.format(use_rust_rules=True))
+    cfg_regex_py = FluffConfig.from_string(regex_cfg_body.format(use_rust_rules=False))
+    assert len(Linter(config=cfg_regex_rs).lint_string(sql, fix=False).violations) > 0
+    regex_rs_fixed = (
+        Linter(config=cfg_regex_rs).lint_string(sql, fix=True).fix_string()[0]
+    )
+    regex_py_fixed = (
+        Linter(config=cfg_regex_py).lint_string(sql, fix=True).fix_string()[0]
+    )
+    assert regex_rs_fixed == regex_py_fixed
+    assert "from tbl" in regex_rs_fixed
+    assert "cast(b" in regex_rs_fixed
+    assert "NOT null" in regex_rs_fixed
+    assert "varchar(10)" in regex_rs_fixed
 
     # Missing/unrebuildable Rust arena hits active_rs_tree is None fallback.
     cfg_cp01_rs = FluffConfig(
