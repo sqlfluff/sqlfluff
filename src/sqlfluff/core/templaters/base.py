@@ -665,23 +665,27 @@ class RawTemplater:
         is_owner = owner_pid is None or owner_pid == os.getpid()
         pool = getattr(self, "_warm_pool", None)
         in_flight = getattr(self, "_warm_pool_in_flight", 0)
+
+        def _terminate_and_join(p: Any) -> None:
+            try:
+                p.terminate()
+                p.join()
+            except Exception:
+                pass
+
         try:
             if pool is not None and is_owner:
-                try:
-                    if terminate or in_flight or not hasattr(pool, "close"):
-                        pool.terminate()
-                    else:
-                        pool.close()
-                    pool.join()
-                except Exception:
-                    pass
-                except BaseException:
+                if terminate or in_flight or not hasattr(pool, "close"):
+                    _terminate_and_join(pool)
+                else:
                     try:
-                        pool.terminate()
+                        pool.close()
                         pool.join()
                     except Exception:
-                        pass
-                    raise
+                        _terminate_and_join(pool)
+                    except BaseException:
+                        _terminate_and_join(pool)
+                        raise
         finally:
             if pool is not None:
                 self._warm_pool = None

@@ -1309,6 +1309,23 @@ class TestWarmWorkerLifecycle:
             RawTemplater._shutdown_warm_workers(t3)
         assert t3._warm_pool is None
 
+        # A failing pool.close() must fall back to terminate() and join().
+        fallback_calls: list[str] = []
+
+        def _failing_close() -> None:
+            fallback_calls.append("close")
+            raise RuntimeError("close failed")
+
+        t4 = MockWarmTemplater()
+        t4._warm_pool = types.SimpleNamespace(
+            close=_failing_close,
+            terminate=lambda: fallback_calls.append("terminate"),
+            join=lambda: fallback_calls.append("join"),
+        )
+        RawTemplater._shutdown_warm_workers(t4)
+        assert fallback_calls == ["close", "terminate", "join"]
+        assert t4._warm_pool is None
+
     def test_early_generator_close_marks_warm_pool_for_termination(self, tmp_path):
         """Abandoning a WarmWorkerRunner generator causes close() to terminate."""
         for i in range(3):
