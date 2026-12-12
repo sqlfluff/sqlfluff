@@ -1,0 +1,357 @@
+# YML test files are auto-generated from SQL files and should not be edited by
+# hand. To help enforce this, the "hash" field in the file must match a hash
+# computed by SQLFluff when running the tests. Please run
+# `python test/generate_parse_fixture_yml.py`  to generate them after adding or
+# altering SQL files.
+_hash: 50a735e88846690836ee2f2df4985a642be83f3d28c6eb2f2cc3ed29cf852f93
+file:
+- statement:
+    access_statement:
+      grant_statement:
+      - keyword: GRANT
+      - system_privilege:
+        - keyword: CREATE
+        - keyword: USER
+      - keyword: TO
+      - access_target:
+          keyword: ROLE
+          role_reference:
+            naked_identifier: maintainer
+- statement_terminator: ;
+- statement:
+    access_statement:
+      grant_statement:
+      - keyword: GRANT
+      - system_privilege:
+        - keyword: DROP
+        - keyword: SCHEMA
+      - keyword: TO
+      - access_target:
+          keyword: ROLE
+          role_reference:
+            naked_identifier: maintainer
+- statement_terminator: ;
+- statement:
+    access_statement:
+      grant_statement:
+      - keyword: GRANT
+      - system_privilege:
+        - keyword: ALTER
+        - keyword: DEFAULT
+        - keyword: PRIVILEGES
+      - keyword: TO
+      - access_target:
+          keyword: ROLE
+          role_reference:
+            naked_identifier: maintainer
+- statement_terminator: ;
+- statement:
+    access_statement:
+      grant_statement:
+      - keyword: GRANT
+      - system_privilege:
+        - keyword: ACCESS
+        - keyword: CATALOG
+      - keyword: TO
+      - access_target:
+          keyword: ROLE
+          role_reference:
+            naked_identifier: maintainer
+- statement_terminator: ;
+- statement:
+    access_statement:
+      grant_statement:
+      - keyword: GRANT
+      - system_privilege:
+        - keyword: ACCESS
+        - keyword: SYSTEM
+        - keyword: TABLE
+      - keyword: TO
+      - access_target:
+          keyword: ROLE
+          role_reference:
+            naked_identifier: maintainer
+- statement_terminator: ;
+- statement:
+    access_statement:
+      grant_statement:
+      - keyword: GRANT
+      - system_privilege:
+        - keyword: CREATE
+        - keyword: OR
+        - keyword: REPLACE
+        - keyword: FUNCTION
+      - keyword: TO
+      - access_target:
+          keyword: ROLE
+          role_reference:
+            naked_identifier: maintainer
+- statement_terminator: ;
+- statement:
+    access_statement:
+      grant_statement:
+      - keyword: GRANT
+      - system_privilege:
+        - keyword: CREATE
+        - keyword: OR
+        - keyword: REPLACE
+        - keyword: EXTERNAL
+        - keyword: FUNCTION
+      - keyword: TO
+      - access_target:
+          keyword: ROLE
+          role_reference:
+            naked_identifier: maintainer
+- statement_terminator: ;
+- statement:
+    access_statement:
+      grant_statement:
+      - keyword: GRANT
+      - system_privilege:
+        - keyword: CREATE
+        - keyword: OR
+        - keyword: REPLACE
+        - keyword: PROCEDURE
+      - keyword: TO
+      - access_target:
+          keyword: ROLE
+          role_reference:
+            naked_identifier: maintainer
+- statement_terminator: ;
+- statement:
+    access_statement:
+      grant_statement:
+      - keyword: GRANT
+      - system_privilege:
+        - keyword: CREATE
+        - keyword: OR
+        - keyword: REPLACE
+        - keyword: VIEW
+      - keyword: TO
+      - access_target:
+          keyword: ROLE
+          role_reference:
+            naked_identifier: maintainer
+- statement_terminator: ;
+- statement:
+    access_statement:
+      grant_statement:
+      - keyword: GRANT
+      - system_privilege:
+        - keyword: DROP
+        - keyword: MODEL
+      - keyword: TO
+      - access_target:
+          keyword: ROLE
+          role_reference:
+            naked_identifier: maintainer
+- statement_terminator: ;
+- statement:
+    access_statement:
+      grant_statement:
+      - keyword: GRANT
+      - system_privilege:
+        - keyword: CREATE
+        - keyword: DATASHARE
+      - keyword: TO
+      - access_target:
+          keyword: ROLE
+          role_reference:
+            naked_identifier: maintainer
+- statement_terminator: ;
+- statement:
+    access_statement:
+      grant_statement:
+      - keyword: GRANT
+      - system_privilege:
+        - keyword: DROP
+        - keyword: LIBRARY
+      - keyword: TO
+      - access_target:
+          keyword: ROLE
+          role_reference:
+            naked_identifier: maintainer
+- statement_terminator: ;
+- statement:
+    access_statement:
+      grant_statement:
+      - keyword: GRANT
+      - system_privilege:
+        - keyword: TRUNCATE
+        - keyword: TABLE
+      - keyword: TO
+      - access_target:
+          keyword: ROLE
+          role_reference:
+            naked_identifier: maintainer
+- statement_terminator: ;
+- statement:
+    access_statement:
+      grant_statement:
+      - keyword: GRANT
+      - system_privilege:
+          keyword: ANALYZE
+      - keyword: TO
+      - access_target:
+          keyword: ROLE
+          role_reference:
+            naked_identifier: maintainer
+- statement_terminator: ;
+- statement:
+    access_statement:
+      grant_statement:
+      - keyword: GRANT
+      - system_privilege:
+        - keyword: IGNORE
+        - keyword: RLS
+      - keyword: TO
+      - access_target:
+          keyword: ROLE
+          role_reference:
+            naked_identifier: maintainer
+- statement_terminator: ;
+- statement:
+    access_statement:
+      grant_statement:
+      - keyword: GRANT
+      - system_privilege:
+        - keyword: EXPLAIN
+        - keyword: RLS
+      - keyword: TO
+      - access_target:
+          keyword: ROLE
+          role_reference:
+            naked_identifier: maintainer
+- statement_terminator: ;
+- statement:
+    access_statement:
+      grant_statement:
+      - keyword: GRANT
+      - system_privilege:
+        - keyword: EXPLAIN
+        - keyword: MASKING
+      - keyword: TO
+      - access_target:
+          keyword: ROLE
+          role_reference:
+            naked_identifier: maintainer
+- statement_terminator: ;
+- statement:
+    access_statement:
+      grant_statement:
+      - keyword: GRANT
+      - system_privilege:
+        - keyword: ALL
+        - keyword: PRIVILEGES
+      - keyword: TO
+      - access_target:
+          keyword: ROLE
+          role_reference:
+            naked_identifier: maintainer
+- statement_terminator: ;
+- statement:
+    access_statement:
+      revoke_statement:
+      - keyword: REVOKE
+      - system_privilege:
+        - keyword: CREATE
+        - keyword: USER
+      - keyword: FROM
+      - access_target:
+          keyword: ROLE
+          role_reference:
+            naked_identifier: maintainer
+- statement_terminator: ;
+- statement:
+    access_statement:
+      revoke_statement:
+      - keyword: REVOKE
+      - system_privilege:
+        - keyword: DROP
+        - keyword: SCHEMA
+      - keyword: FROM
+      - access_target:
+          keyword: ROLE
+          role_reference:
+            naked_identifier: maintainer
+- statement_terminator: ;
+- statement:
+    access_statement:
+      revoke_statement:
+      - keyword: REVOKE
+      - system_privilege:
+        - keyword: ALTER
+        - keyword: DEFAULT
+        - keyword: PRIVILEGES
+      - keyword: FROM
+      - access_target:
+          keyword: ROLE
+          role_reference:
+            naked_identifier: maintainer
+- statement_terminator: ;
+- statement:
+    access_statement:
+      revoke_statement:
+      - keyword: REVOKE
+      - system_privilege:
+        - keyword: ACCESS
+        - keyword: CATALOG
+      - keyword: FROM
+      - access_target:
+          keyword: ROLE
+          role_reference:
+            naked_identifier: maintainer
+- statement_terminator: ;
+- statement:
+    access_statement:
+      revoke_statement:
+      - keyword: REVOKE
+      - system_privilege:
+        - keyword: CREATE
+        - keyword: OR
+        - keyword: REPLACE
+        - keyword: FUNCTION
+      - keyword: FROM
+      - access_target:
+          keyword: ROLE
+          role_reference:
+            naked_identifier: maintainer
+- statement_terminator: ;
+- statement:
+    access_statement:
+      revoke_statement:
+      - keyword: REVOKE
+      - system_privilege:
+        - keyword: TRUNCATE
+        - keyword: TABLE
+      - keyword: FROM
+      - access_target:
+          keyword: ROLE
+          role_reference:
+            naked_identifier: maintainer
+- statement_terminator: ;
+- statement:
+    access_statement:
+      revoke_statement:
+      - keyword: REVOKE
+      - system_privilege:
+          keyword: ANALYZE
+      - keyword: FROM
+      - access_target:
+          keyword: ROLE
+          role_reference:
+            naked_identifier: maintainer
+- statement_terminator: ;
+- statement:
+    access_statement:
+      revoke_statement:
+      - keyword: REVOKE
+      - system_privilege:
+        - keyword: ALL
+        - keyword: PRIVILEGES
+      - keyword: FROM
+      - access_target:
+          keyword: ROLE
+          role_reference:
+            naked_identifier: maintainer
+- statement_terminator: ;
