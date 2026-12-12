@@ -2189,6 +2189,7 @@ class StatementSegment(ansi.StatementSegment):
             Ref("LoopStatementSegment"),
             Ref("CallStoredProcedureSegment"),
             Ref("DoStatementSegment"),
+            Ref("XATransactionStatementSegment"),
             Ref("PrepareSegment"),
             Ref("ExecuteSegment"),
             Ref("DeallocateSegment"),
@@ -5164,5 +5165,43 @@ class ShowStatementSegment(BaseSegment):
                 Bracketed(Ref("StarSegment")),
                 "WARNINGS",
             ),
+        ),
+    )
+
+
+class XATransactionStatementSegment(BaseSegment):
+    """An XA transaction statement.
+
+    https://dev.mysql.com/doc/refman/8.4/en/xa-statements.html
+    """
+
+    type = "xa_transaction_statement"
+    _xid = Sequence(
+        Ref("LiteralGrammar"),
+        Sequence(
+            Ref("CommaSegment"),
+            Ref("LiteralGrammar"),
+            Sequence(Ref("CommaSegment"), Ref("NumericLiteralSegment"), optional=True),
+            optional=True,
+        ),
+    )
+    match_grammar = Sequence(
+        "XA",
+        OneOf(
+            Sequence(
+                OneOf("START", "BEGIN"),
+                _xid,
+                OneOf("JOIN", "RESUME", optional=True),
+            ),
+            Sequence(
+                "END",
+                _xid,
+                Sequence(
+                    "SUSPEND", Sequence("FOR", "MIGRATE", optional=True), optional=True
+                ),
+            ),
+            Sequence(OneOf("PREPARE", "ROLLBACK"), _xid),
+            Sequence("COMMIT", _xid, Sequence("ONE", "PHASE", optional=True)),
+            Sequence("RECOVER", Sequence("CONVERT", "XID", optional=True)),
         ),
     )
