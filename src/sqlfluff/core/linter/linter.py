@@ -541,7 +541,9 @@ class Linter:
             allowed_rules_ref_map = cls.allowed_rule_ref_map(
                 rule_pack.reference_map, disable_noqa_except
             )
-            ignore_mask, ivs = IgnoreMask.from_tree(tree, allowed_rules_ref_map)
+            ignore_mask, ivs = IgnoreMask.from_tree(
+                tree, allowed_rules_ref_map, dialect=config.get("dialect_obj")
+            )
             initial_linting_errors += ivs
         else:
             ignore_mask = None
