@@ -510,27 +510,45 @@ def _references_outer_table(
     return False
 
 
+def _unquoted(part: str, segment: Optional[BaseSegment]) -> str:
+    """Return a reference part without its quotes.
+
+    In some dialects a part keeps the quotes of its identifier (``"t"``), in
+    others it doesn't (MySQL's ``t`` for `` `t` ``).
+    """
+    if isinstance(segment, RawSegment) and part == segment.raw:
+        return segment.raw_normalized(casefold=False)
+    return part
+
+
 def _reusable_qualifier(
-    table_ref_str: str, segment: Optional[BaseSegment], dialect: Dialect
+    table_name: str, segment: Optional[BaseSegment], dialect: Dialect
 ) -> Optional[RawSegment]:
     """Return the table's quoted identifier if a fix can reuse it as the qualifier.
 
-    Building the qualifier as a naked identifier from ``table_ref_str`` loses
-    the table's quoting: ``"t"`` then fails the reparse check after the fix,
-    and MySQL's ``order`` loses its backticks. Reusing the table's own
-    identifier keeps its quoting and normalisation, but only if it is just
-    this table's name (BigQuery's ``project.dataset.t`` is one identifier) and
-    the dialect reads it as an identifier in a reference (a MySQL alias
-    ``'a'`` is a string there).
+    Building the qualifier as a naked identifier loses the table's quoting:
+    ``"t"`` then fails the reparse check after the fix, and MySQL's ``order``
+    loses its backticks. Reusing the table's own identifier keeps its quoting
+    and normalisation, but only if:
+
+    - it is just this table's name. BigQuery's ``project.dataset.t`` is one
+      identifier, and a dotted name would read as several parts.
+    - it isn't single quoted: most databases read ``'a'.c`` as a string.
+    - the dialect reads it as an identifier in a reference (a MySQL alias
+      ``"a"`` is a string there).
     """
-    if not isinstance(segment, RawSegment) or not segment.is_type("quoted_identifier"):
+    if (
+        not isinstance(segment, RawSegment)
+        or not segment.is_type("quoted_identifier")
+        or segment.is_type("single_quote")
+        or segment.raw_normalized(casefold=False) != table_name
+        or "." in table_name
+    ):
         return None
-    if table_ref_str not in (segment.raw, segment.raw_normalized(casefold=False)):
-        return None
-    match = dialect.get_grammar("SingleIdentifierGrammar").match(
+    # A single segment can't nest, so the parse depth needs no limit (0).
+    if not dialect.ref("SingleIdentifierGrammar").match(
         (segment,), 0, ParseContext(dialect=dialect, max_parse_depth=0)
-    )
-    if match.matched_slice.stop != 1:
+    ):
         return None
     return segment
 
@@ -553,7 +571,9 @@ def _check_references(
     col_alias_names: list[str] = [c.alias_identifier_name for c in col_aliases]
     table_ref_str: str = table_aliases[0].ref_str
     table_ref_str_source = table_aliases[0].segment
-    qualifier = _reusable_qualifier(table_ref_str, table_ref_str_source, dialect)
+    # Compare references with the table's name without its quotes.
+    table_name = _unquoted(table_ref_str, table_ref_str_source)
+    qualifier = _reusable_qualifier(table_name, table_ref_str_source, dialect)
     # Check all the references that we have.
     seen_ref_types: set[str] = set()
     for ref in references:
@@ -579,12 +599,13 @@ def _check_references(
         # it as ``tbl.tbl`` would be invalid.
         if (
             this_ref_type == "unqualified"
-            and ref.raw_normalized(casefold=False) == table_ref_str
+            and ref.raw_normalized(casefold=False) == table_name
         ):
             continue
         if this_ref_type == "qualified" and is_struct_dialect:
             # If this col appears "qualified" check if it is more logically a struct.
-            if next(iter_raw_references(ref, dialect_name)).part != table_ref_str:
+            first = next(iter_raw_references(ref, dialect_name))
+            if _unquoted(first.part, first.segments[0]) != table_name:
                 this_ref_type = "unqualified"
 
         lint_res = _validate_one_reference(
