@@ -872,3 +872,124 @@ test_fail_newline_detached_comment_crlf:
     rules:
       convention.terminator:
         multiline_newline: true
+
+test_pass_require_final_semicolon_mysql_client_delimiter:
+  # The client's delimiter ends the last statement, so it needs no semicolon,
+  # and the DELIMITER command after it is for the client, not the server.
+  pass_str: |
+    DELIMITER $$
+    CREATE PROCEDURE p()
+    BEGIN
+        SELECT 1;
+    END$$
+    DELIMITER ;
+  configs:
+    core:
+      dialect: mysql
+    rules:
+      convention.terminator:
+        require_final_semicolon: true
+
+test_pass_require_final_semicolon_mariadb_client_delimiter:
+  pass_str: |
+    DELIMITER //
+    SELECT 1 //
+    DELIMITER ;
+  configs:
+    core:
+      dialect: mariadb
+    rules:
+      convention.terminator:
+        require_final_semicolon: true
+        multiline_newline: true
+
+test_pass_require_final_semicolon_mysql_go_command:
+  # `\g` and `\G` send the statement like the delimiter does.
+  pass_str: |
+    SELECT 1;
+    SELECT 2 \G
+  configs:
+    core:
+      dialect: mysql
+    rules:
+      convention.terminator:
+        require_final_semicolon: true
+
+test_fail_require_final_semicolon_mysql_after_client_delimiter:
+  fail_str: |
+    DELIMITER $$
+    SELECT 1 $$
+    DELIMITER ;
+    SELECT 2
+  fix_str: |
+    DELIMITER $$
+    SELECT 1 $$
+    DELIMITER ;
+    SELECT 2;
+  configs:
+    core:
+      dialect: mysql
+    rules:
+      convention.terminator:
+        require_final_semicolon: true
+
+test_fail_multiline_newline_mysql_source_command:
+  # A client command like SOURCE ends with its line, so its semicolon stays on
+  # that line: on a line of its own it would be an empty statement.
+  fail_str: |
+    SOURCE schema/tables.sql;
+    SELECT 1; SOURCE same_line.sql;
+    SELECT
+        a
+    FROM t;
+  fix_str: |
+    SOURCE schema/tables.sql;
+    SELECT 1; SOURCE same_line.sql;
+    SELECT
+        a
+    FROM t
+    ;
+  configs:
+    core:
+      dialect: mysql
+    rules:
+      convention.terminator:
+        multiline_newline: true
+
+test_fail_multiline_newline_mysql_collected_delimiter_command:
+  # After `SELECT 1;` on its line, DELIMITER runs at the old delimiter, so the
+  # semicolon ends the command and must stay on its line.
+  fail_str: |
+    SELECT 1; DELIMITER // ;
+    SELECT 2 //
+  fix_str: |
+    SELECT 1; DELIMITER //;
+    SELECT 2 //
+  configs:
+    core:
+      dialect: mysql
+    rules:
+      convention.terminator:
+        multiline_newline: true
+
+test_fail_multiline_newline_oracle_sqlplus_command:
+  # SQL*Plus commands end with their line too.
+  fail_str: |
+    SHOW ERRORS;
+    SET DEFINE OFF;
+    SELECT
+        1
+    FROM dual;
+  fix_str: |
+    SHOW ERRORS;
+    SET DEFINE OFF;
+    SELECT
+        1
+    FROM dual
+    ;
+  configs:
+    core:
+      dialect: oracle
+    rules:
+      convention.terminator:
+        multiline_newline: true
