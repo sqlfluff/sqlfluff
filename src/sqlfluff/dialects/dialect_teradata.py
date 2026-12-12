@@ -77,6 +77,7 @@ teradata_dialect.sets("unreserved_keywords").update(
         "FALLBACK",
         "FORMAT",
         "HASH",
+        "HELP",
         "IMPORT",
         "JOURNAL",
         "LABEL",
@@ -228,7 +229,11 @@ class BteqKeyWordSegment(BaseSegment):
             "EXPORT",
             "RUN",
             "QUIT",
-            "ACTIVITYCOUNT",
+            "SET",
+            "EXIT",
+            "HELP",
+            "SHOW",
+            "REPEAT",
         ),
         Ref("LiteralGrammar", optional=True),
     )
@@ -278,6 +283,29 @@ class BteqStatementSegment(BaseSegment):
             # if ... then: the ...
             Sequence(
                 Ref("ComparisonOperatorGrammar"), Ref("LiteralGrammar"), optional=True
+            ),
+            # Plain word arguments, e.g. `.SET SESSION TRANSACTION BTET`,
+            # `.EXPORT DATA ...` or `.LABEL start`. Reserved words such as
+            # SELECT do not match SingleIdentifierGrammar, so a following
+            # SQL statement is not consumed as an argument.
+            Ref("SingleIdentifierGrammar"),
+            # ON/OFF option values, e.g. `.SET RECORDMODE ON`. Both are
+            # reserved words, so they cannot match as identifiers.
+            OneOf("ON", "OFF"),
+            # Literal arguments, e.g. `.SET WIDTH 200` or
+            # `.SET SEPARATOR '|'`.
+            Ref("LiteralGrammar"),
+            # Path-like argument continuations, e.g. the `/user,pass`
+            # part of `.LOGON tdps/user,pass`.
+            Sequence(
+                OneOf(Ref("SlashSegment"), Ref("CommaSegment")),
+                Ref("SingleIdentifierGrammar"),
+            ),
+            # Generic KEY=value arguments, e.g. `.EXPORT REPORT FILE = x`
+            # is covered by the FILE branch above; this covers other keys.
+            Sequence(
+                Ref("EqualsSegment"),
+                OneOf(Ref("LiteralGrammar"), Ref("BteqFilePathSegment")),
             ),
             optional=True,
         ),
