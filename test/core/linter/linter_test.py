@@ -1733,3 +1733,68 @@ def test__linter__dir_config_align_not_shared(tmp_path, order):
     assert fixed["plain.sql"].endswith("SELECT e AS f\nFROM t;\n")
     # Aligned within the file.
     assert fixed["inline.sql"].endswith("SELECT e     AS f\nFROM t;\n")
+
+
+@pytest.mark.parametrize("flag", [True, False])
+@pytest.mark.parametrize("variant_limit", [1, 5])
+def test__linter__lt04_does_not_move_comma_into_jinja_branch(flag, variant_limit):
+    """Alternate or root renders must not move a shared comma across {% endif %}."""
+    sql = "SELECT\n{% if flag %}b{% else %}c{% endif %}\n, d\nFROM t\n"
+    cfg = FluffConfig(
+        overrides={
+            "dialect": "ansi",
+            "rules": "LT04",
+            "templater": "jinja",
+            "templater.jinja.context.flag": flag,
+            "render_variant_limit": variant_limit,
+        }
+    )
+    linted = Linter(config=cfg).lint_string(sql, fix=True)
+    fixed, changed = linted.fix_string()
+
+    assert not changed
+    assert fixed == sql
+
+
+def test__linter__alternate_variant_cannot_insert_tokens_into_root_render():
+    """Alternate renders must not alter non-whitespace tokens in shared source."""
+    sql = (
+        "SELECT\n{% if flag %}\n    a,\n{% else %}\n    a\n{% endif %}\n    b\nFROM t\n"
+    )
+    cfg = FluffConfig(
+        overrides={
+            "dialect": "ansi",
+            "templater": "jinja",
+            "templater.jinja.context.flag": True,
+            "render_variant_limit": 5,
+        }
+    )
+    linted = Linter(config=cfg).lint_string(sql, fix=True)
+    fixed, _ = linted.fix_string()
+
+    assert "AS b" not in fixed
+    assert "a," in fixed
+
+
+def test__linter__lt04_does_not_move_comma_into_elif_else_branch():
+    """Leading comma must not move into the trailing branch of an if/elif/else block."""
+    sql = (
+        "SELECT\n"
+        "{% if a == 1 %}x{% elif a == 2 %}y{% else %}z{% endif %}\n"
+        ", d\n"
+        "FROM t\n"
+    )
+    cfg = FluffConfig(
+        overrides={
+            "dialect": "ansi",
+            "rules": "LT04",
+            "templater": "jinja",
+            "templater.jinja.context.a": 1,
+            "render_variant_limit": 5,
+        }
+    )
+    linted = Linter(config=cfg).lint_string(sql, fix=True)
+    fixed, changed = linted.fix_string()
+
+    assert not changed
+    assert fixed == sql

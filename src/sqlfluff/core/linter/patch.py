@@ -447,6 +447,73 @@ def _patches_conflict(first: FixPatch, second: FixPatch) -> bool:
     return max(first_start, second_start) < min(first_stop, second_stop)
 
 
+def _root_rendered_source_ranges(
+    root_templated_file: TemplatedFile,
+) -> list[tuple[int, int]]:
+    """Return source intervals rendered or templated by the root variant."""
+    ranges: list[tuple[int, int]] = []
+    for tf_slice in root_templated_file.sliced_file:
+        # Include literal slices that contributed characters to the root render
+        # (ignoring source-only tags and whitespace stripped by `{%-` / `-%}`)
+        # as well as templated expression placeholders.
+        if tf_slice.slice_type == "templated" or (
+            tf_slice.slice_type == "literal"
+            and not is_zero_slice(tf_slice.templated_slice)
+        ):
+            ranges.append(
+                (int(tf_slice.source_slice.start), int(tf_slice.source_slice.stop))
+            )
+    return ranges
+
+
+def _patch_touches_source_ranges(
+    patch: FixPatch, source_ranges: list[tuple[int, int]]
+) -> bool:
+    """Return whether a source patch overlaps any rendered source interval."""
+    patch_start = int(patch.source_slice.start)
+    patch_stop = int(patch.source_slice.stop)
+    for start, stop in source_ranges:
+        if patch_start == patch_stop:
+            if start <= patch_start <= stop:
+                return True
+        elif max(patch_start, start) < min(patch_stop, stop):
+            return True
+    return False
+
+
+def filter_safe_alternate_patches(
+    alt_patches: list[FixPatch],
+    root_patches: list[FixPatch],
+    root_templated_file: TemplatedFile,
+) -> list[FixPatch]:
+    """Keep alternate-variant patches only if they cannot alter root tokens.
+
+    If any patch from an alternate variant alters non-whitespace source
+    differently from the root variant inside a slice rendered by the root
+    variant, the whole alternate patch set is rejected so partial fixes are
+    never applied.
+    """
+    if not alt_patches:
+        return []
+
+    root_dedupes = {patch.dedupe_tuple() for patch in root_patches}
+    root_ranges = _root_rendered_source_ranges(root_templated_file)
+    source_str = root_templated_file.source_str
+    for patch in alt_patches:
+        if patch.dedupe_tuple() in root_dedupes:
+            continue
+        replaces_non_whitespace = bool(
+            patch.fixed_raw.strip() or source_str[patch.source_slice].strip()
+        )
+        if replaces_non_whitespace and _patch_touches_source_ranges(patch, root_ranges):
+            linter_logger.info(
+                "Skipping alternate variant patches affecting root render: %s",
+                alt_patches,
+            )
+            return []
+    return alt_patches
+
+
 def merge_source_patches(patch_buffers: list[list[FixPatch]]) -> list[FixPatch]:
     """Merge source patches from multiple variants.
 

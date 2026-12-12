@@ -876,6 +876,28 @@ class BaseRule(metaclass=RuleMetaclass):
                 # one of these.
                 if not fix_slice.is_source_only_slice():
                     block_indices.add(fix_slice.block_idx)
+            # Zero-length create anchors (e.g. Dedent immediately before {% endif %})
+            # sit in source space before a block_mid/block_end tag, so the insertion
+            # lands inside that template block even though the next templated
+            # character is outside it.
+            if (
+                fix.edit_type in ("create_before", "create_after")
+                and fix.anchor.pos_marker
+                and fix.anchor.pos_marker.templated_slice.start
+                == fix.anchor.pos_marker.templated_slice.stop
+            ):
+                insert_idx = (
+                    fix.anchor.pos_marker.source_slice.stop
+                    if fix.edit_type == "create_after"
+                    else fix.anchor.pos_marker.source_slice.start
+                )
+                for span_slice in templated_file.raw_slices_spanning_source_slice(
+                    slice(insert_idx, insert_idx)
+                ):
+                    if not span_slice.is_source_only_slice() or (
+                        span_slice.slice_type in ("block_mid", "block_end")
+                    ):
+                        block_indices.add(span_slice.block_idx)
         if len(block_indices) > 1:
             linter_logger.info(
                 "      * Discarding fixes that span multiple template blocks: %s",
