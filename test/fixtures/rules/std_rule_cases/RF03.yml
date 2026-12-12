@@ -1880,3 +1880,104 @@ test_fail_no_fix_postgres_lateral_subquery_outer_unnest_alias_9134:
     rules:
       references.consistent:
         single_table_references: consistent
+
+test_fail_qualify_with_quoted_table_postgres_8956:
+  # The qualifier keeps the table's quoting. Before, `"t"` was inserted as a
+  # naked identifier, failed the reparse check and the fix was dropped.
+  fail_str: SELECT c FROM "t"
+  fix_str: SELECT "t".c FROM "t"
+  configs:
+    core:
+      dialect: postgres
+    rules:
+      references.consistent:
+        single_table_references: qualified
+
+test_fail_qualify_with_escaped_quoted_alias_postgres_8956:
+  fail_str: SELECT c FROM t AS "a""b"
+  fix_str: SELECT "a""b".c FROM t AS "a""b"
+  configs:
+    core:
+      dialect: postgres
+    rules:
+      references.consistent:
+        single_table_references: qualified
+
+test_fail_qualify_with_bracketed_table_tsql_8956:
+  fail_str: SELECT c FROM [t]
+  fix_str: SELECT [t].c FROM [t]
+  configs:
+    core:
+      dialect: tsql
+    rules:
+      references.consistent:
+        single_table_references: qualified
+
+test_fail_qualify_with_backticked_keyword_table_mysql_8956:
+  # `order` is a keyword: as a naked qualifier the fix was unparsable.
+  fail_str: SELECT c FROM `order`
+  fix_str: SELECT `order`.c FROM `order`
+  configs:
+    core:
+      dialect: mysql
+    rules:
+      references.consistent:
+        single_table_references: qualified
+
+test_fail_qualify_keeps_backticks_mysql_8956:
+  fail_str: SELECT c FROM `t`
+  fix_str: SELECT `t`.c FROM `t`
+  configs:
+    core:
+      dialect: mysql
+    rules:
+      references.consistent:
+        single_table_references: qualified
+
+test_fail_qualify_with_single_quoted_alias_mysql_8956:
+  # MySQL reads 'a' as a string in a column reference, so the alias can't be
+  # reused as it is: keep the naked qualifier.
+  fail_str: SELECT c FROM t AS 'a'
+  fix_str: SELECT a.c FROM t AS 'a'
+  configs:
+    core:
+      dialect: mysql
+    rules:
+      references.consistent:
+        single_table_references: qualified
+
+test_fail_qualify_with_double_quoted_alias_mysql_8956:
+  fail_str: SELECT c FROM t AS "a"
+  fix_str: SELECT a.c FROM t AS "a"
+  configs:
+    core:
+      dialect: mysql
+    rules:
+      references.consistent:
+        single_table_references: qualified
+
+test_fail_qualify_with_backticked_table_bigquery_8956:
+  # The reused identifier keeps its quote trimming, so later passes see the
+  # reference as qualified and the fix doesn't loop.
+  fail_str: SELECT c FROM `t`
+  fix_str: SELECT `t`.c FROM `t`
+  configs:
+    core:
+      dialect: bigquery
+    rules:
+      references.consistent:
+        force_enable: true
+        single_table_references: qualified
+
+test_fail_qualify_with_quoted_table_path_bigquery_8956:
+  # One quoted identifier holds the whole path, so it can't be reused as the
+  # qualifier.
+  fail_str: SELECT c FROM `project.dataset.t`
+  fix_str: SELECT t.c FROM `project.dataset.t`
+  configs:
+    core:
+      dialect: bigquery
+    rules:
+      references.consistent:
+        force_enable: true
+        single_table_references: qualified

@@ -3,6 +3,7 @@
 from collections.abc import Iterator
 from typing import Optional
 
+from sqlfluff.core.dialects.base import Dialect
 from sqlfluff.core.dialects.common import (
     AliasInfo,
     ColumnAliasInfo,
@@ -13,7 +14,8 @@ from sqlfluff.core.dialects.common import (
     iter_raw_references,
     qualification,
 )
-from sqlfluff.core.parser import IdentifierSegment
+from sqlfluff.core.parser import IdentifierSegment, RawSegment
+from sqlfluff.core.parser.context import ParseContext
 from sqlfluff.core.parser.segments import BaseSegment, SymbolSegment
 from sqlfluff.core.rules import (
     BaseRule,
@@ -268,7 +270,7 @@ class Rule_RF03(BaseRule):
                     query.dialect.name in self._dialects_with_structs,
                     self._fix_inconsistent_to,
                     fixable,
-                    query.dialect.name,
+                    query.dialect,
                     templater_name,
                 )
         children = list(query.children)
@@ -508,6 +510,31 @@ def _references_outer_table(
     return False
 
 
+def _reusable_qualifier(
+    table_ref_str: str, segment: Optional[BaseSegment], dialect: Dialect
+) -> Optional[RawSegment]:
+    """Return the table's quoted identifier if a fix can reuse it as the qualifier.
+
+    Building the qualifier as a naked identifier from ``table_ref_str`` loses
+    the table's quoting: ``"t"`` then fails the reparse check after the fix,
+    and MySQL's ``order`` loses its backticks. Reusing the table's own
+    identifier keeps its quoting and normalisation, but only if it is just
+    this table's name (BigQuery's ``project.dataset.t`` is one identifier) and
+    the dialect reads it as an identifier in a reference (a MySQL alias
+    ``'a'`` is a string there).
+    """
+    if not isinstance(segment, RawSegment) or not segment.is_type("quoted_identifier"):
+        return None
+    if table_ref_str not in (segment.raw, segment.raw_normalized(casefold=False)):
+        return None
+    match = dialect.get_grammar("SingleIdentifierGrammar").match(
+        (segment,), 0, ParseContext(dialect=dialect, max_parse_depth=0)
+    )
+    if match.matched_slice.stop != 1:
+        return None
+    return segment
+
+
 def _check_references(
     table_aliases: list[AliasInfo],
     standalone_aliases: list[BaseSegment],
@@ -517,14 +544,16 @@ def _check_references(
     is_struct_dialect: bool,
     fix_inconsistent_to: Optional[str],
     fixable: bool,
-    dialect_name: str,
+    dialect: Dialect,
     templater_name: str,
 ) -> Iterator[LintResult]:
     """Iterate through references and check consistency."""
+    dialect_name = dialect.name
     # A buffer to keep any violations.
     col_alias_names: list[str] = [c.alias_identifier_name for c in col_aliases]
     table_ref_str: str = table_aliases[0].ref_str
     table_ref_str_source = table_aliases[0].segment
+    qualifier = _reusable_qualifier(table_ref_str, table_ref_str_source, dialect)
     # Check all the references that we have.
     seen_ref_types: set[str] = set()
     for ref in references:
@@ -565,6 +594,7 @@ def _check_references(
             standalone_aliases,
             table_ref_str,
             table_ref_str_source,
+            qualifier,
             col_alias_names,
             seen_ref_types,
             fixable,
@@ -591,7 +621,7 @@ def _check_references(
                 is_struct_dialect=is_struct_dialect,
                 fix_inconsistent_to=None,
                 fixable=fixable,
-                dialect_name=dialect_name,
+                dialect=dialect,
                 templater_name=templater_name,
             )
 
@@ -605,6 +635,7 @@ def _validate_one_reference(
     standalone_aliases: list[BaseSegment],
     table_ref_str: str,
     table_ref_str_source: Optional[BaseSegment],
+    qualifier: Optional[RawSegment],
     col_alias_names: list[str],
     seen_ref_types: set[str],
     fixable: bool,
@@ -701,9 +732,13 @@ def _validate_one_reference(
                 ref.segments[0] if len(ref.segments) else ref,
                 source=[table_ref_str_source] if table_ref_str_source else None,
                 edit_segments=[
-                    IdentifierSegment(
-                        raw=table_ref_str,
-                        type="naked_identifier",
+                    (
+                        qualifier.edit()
+                        if qualifier
+                        else IdentifierSegment(
+                            raw=table_ref_str,
+                            type="naked_identifier",
+                        )
                     ),
                     SymbolSegment(raw=".", type="symbol"),
                 ],
