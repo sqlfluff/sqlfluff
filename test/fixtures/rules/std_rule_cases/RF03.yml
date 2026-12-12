@@ -1880,3 +1880,207 @@ test_fail_no_fix_postgres_lateral_subquery_outer_unnest_alias_9134:
     rules:
       references.consistent:
         single_table_references: consistent
+
+test_fail_qualify_with_quoted_table_postgres_8956:
+  # The qualifier keeps the table's quoting. Before, `"t"` was inserted as a
+  # naked identifier, failed the reparse check and the fix was dropped.
+  fail_str: SELECT c FROM "t"
+  fix_str: SELECT "t".c FROM "t"
+  configs:
+    core:
+      dialect: postgres
+    rules:
+      references.consistent:
+        single_table_references: qualified
+
+test_fail_qualify_with_escaped_quoted_alias_postgres_8956:
+  fail_str: SELECT c FROM t AS "a""b"
+  fix_str: SELECT "a""b".c FROM t AS "a""b"
+  configs:
+    core:
+      dialect: postgres
+    rules:
+      references.consistent:
+        single_table_references: qualified
+
+test_fail_qualify_with_bracketed_table_tsql_8956:
+  fail_str: SELECT c FROM [t]
+  fix_str: SELECT [t].c FROM [t]
+  configs:
+    core:
+      dialect: tsql
+    rules:
+      references.consistent:
+        single_table_references: qualified
+
+test_fail_qualify_with_backticked_keyword_table_mysql_8956:
+  # `order` is a keyword: as a naked qualifier the fix was unparsable.
+  fail_str: SELECT c FROM `order`
+  fix_str: SELECT `order`.c FROM `order`
+  configs:
+    core:
+      dialect: mysql
+    rules:
+      references.consistent:
+        single_table_references: qualified
+
+test_fail_qualify_keeps_backticks_mysql_8956:
+  fail_str: SELECT c FROM `t`
+  fix_str: SELECT `t`.c FROM `t`
+  configs:
+    core:
+      dialect: mysql
+    rules:
+      references.consistent:
+        single_table_references: qualified
+
+test_fail_qualify_with_single_quoted_alias_mysql_8956:
+  # MySQL reads 'a' as a string in a column reference, so the alias can't be
+  # reused as it is: keep the naked qualifier.
+  fail_str: SELECT c FROM t AS 'a'
+  fix_str: SELECT a.c FROM t AS 'a'
+  configs:
+    core:
+      dialect: mysql
+    rules:
+      references.consistent:
+        single_table_references: qualified
+
+test_fail_qualify_with_double_quoted_alias_mysql_8956:
+  fail_str: SELECT c FROM t AS "a"
+  fix_str: SELECT a.c FROM t AS "a"
+  configs:
+    core:
+      dialect: mysql
+    rules:
+      references.consistent:
+        single_table_references: qualified
+
+test_fail_qualify_with_backticked_table_bigquery_8956:
+  # The reused identifier keeps its quote trimming, so later passes see the
+  # reference as qualified and the fix doesn't loop.
+  fail_str: SELECT c FROM `t`
+  fix_str: SELECT `t`.c FROM `t`
+  configs:
+    core:
+      dialect: bigquery
+    rules:
+      references.consistent:
+        force_enable: true
+        single_table_references: qualified
+
+test_fail_qualify_with_quoted_table_path_bigquery_8956:
+  # One quoted identifier holds the whole path, so it can't be reused as the
+  # qualifier.
+  fail_str: SELECT c FROM `project.dataset.t`
+  fix_str: SELECT t.c FROM `project.dataset.t`
+  configs:
+    core:
+      dialect: bigquery
+    rules:
+      references.consistent:
+        force_enable: true
+        single_table_references: qualified
+
+test_fail_qualify_with_escaped_quoted_table_postgres_8956:
+  fail_str: SELECT c FROM "a""b"
+  fix_str: SELECT "a""b".c FROM "a""b"
+  configs:
+    core:
+      dialect: postgres
+    rules:
+      references.consistent:
+        single_table_references: qualified
+
+test_fail_qualify_with_quoted_schema_table_postgres_8956:
+  fail_str: SELECT c FROM "s"."t"
+  fix_str: SELECT "t".c FROM "s"."t"
+  configs:
+    core:
+      dialect: postgres
+    rules:
+      references.consistent:
+        single_table_references: qualified
+
+test_fail_consistent_with_quoted_table_postgres_8956:
+  fail_str: SELECT "t".a, b FROM "t"
+  fix_str: SELECT "t".a, "t".b FROM "t"
+  configs:
+    core:
+      dialect: postgres
+
+test_pass_whole_row_reference_to_quoted_table_postgres_8956:
+  # `"tbl"` is the whole row of the quoted table, not a column.
+  pass_str: SELECT "tbl" ->> 'k' FROM "tbl"
+  configs:
+    core:
+      dialect: postgres
+    rules:
+      references.consistent:
+        single_table_references: qualified
+
+test_pass_whole_row_reference_to_bracketed_table_tsql_8956:
+  pass_str: SELECT [t] FROM [t]
+  configs:
+    core:
+      dialect: tsql
+    rules:
+      references.consistent:
+        single_table_references: qualified
+
+test_fail_qualify_with_quoted_table_parts_bigquery_8956:
+  fail_str: SELECT c FROM `proj`.`ds`.`t`
+  fix_str: SELECT `t`.c FROM `proj`.`ds`.`t`
+  configs:
+    core:
+      dialect: bigquery
+    rules:
+      references.consistent:
+        force_enable: true
+        single_table_references: qualified
+
+test_fail_qualify_with_quoted_alias_redshift_8956:
+  # Redshift's reference parts keep their quotes. Comparing them without
+  # quotes keeps `"a".c` from looking like a struct and looping.
+  fail_str: SELECT c FROM t AS "a"
+  fix_str: SELECT "a".c FROM t AS "a"
+  configs:
+    core:
+      dialect: redshift
+    rules:
+      references.consistent:
+        force_enable: true
+        single_table_references: qualified
+
+test_fail_qualify_with_backticked_alias_hive_8956:
+  fail_str: SELECT c FROM t AS `a`
+  fix_str: SELECT `a`.c FROM t AS `a`
+  configs:
+    core:
+      dialect: hive
+    rules:
+      references.consistent:
+        force_enable: true
+        single_table_references: qualified
+
+test_pass_qualified_reference_to_quoted_table_redshift_8956:
+  # `t.x` is qualified with the quoted table `"t"`, not a struct.
+  pass_str: SELECT t.x FROM "t"
+  configs:
+    core:
+      dialect: redshift
+    rules:
+      references.consistent:
+        force_enable: true
+        single_table_references: qualified
+
+test_fail_qualify_with_single_quoted_alias_databricks_8956:
+  # Single quotes are a string in most databases, so they aren't reused.
+  fail_str: SELECT c FROM t AS 'a'
+  fix_str: SELECT a.c FROM t AS 'a'
+  configs:
+    core:
+      dialect: databricks
+    rules:
+      references.consistent:
+        single_table_references: qualified
