@@ -787,7 +787,12 @@ class LockOptionSegment(BaseSegment):
 
 
 class WaitOptionSegment(BaseSegment):
-    """Wait option: WAIT n | NOWAIT."""
+    """Wait option: WAIT n | NOWAIT. MariaDB only.
+
+    Overrides the ``Nothing()`` placeholder declared in the MySQL dialect.
+    Shared by ``CREATE INDEX`` and ``LOCK TABLES`` so both reuse the
+    ``wait_option`` parse-tree node.
+    """
 
     type = "wait_option"
 
