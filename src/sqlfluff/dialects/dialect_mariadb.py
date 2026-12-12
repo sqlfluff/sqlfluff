@@ -688,6 +688,10 @@ class SelectStatementSegment(mysql.SelectStatementSegment):
             Ref("LimitClauseSegment", optional=True),
             Ref("NamedWindowSegment", optional=True),
             Ref("IntoClauseSegment", optional=True),
+            # The locking clause follows ORDER BY and LIMIT, e.g.
+            # `SELECT ... LIMIT 1 FOR UPDATE`, and INTO may follow it.
+            Ref("ForClauseSegment", optional=True),
+            Ref("IntoClauseSegment", optional=True),
         ],
         terminators=[
             Ref("SetOperatorSegment"),
@@ -698,6 +702,37 @@ class SelectStatementSegment(mysql.SelectStatementSegment):
         # Overwrite the terminators, because we want to remove some from the
         # expression above.
         replace_terminators=True,
+    )
+
+
+class ForClauseSegment(mysql.ForClauseSegment):
+    """A locking clause: `FOR UPDATE` or `LOCK IN SHARE MODE`.
+
+    MariaDB allows `WAIT n`, `NOWAIT` or `SKIP LOCKED` after either form.
+    https://mariadb.com/kb/en/select/
+    """
+
+    match_grammar = OneOf(
+        Sequence(
+            OneOf(
+                Sequence("FOR", OneOf("UPDATE", "SHARE")),
+                Sequence("LOCK", "IN", "SHARE", "MODE"),
+            ),
+            Sequence(
+                "OF",
+                Indent,
+                Delimited(Ref("NakedIdentifierSegment")),
+                Dedent,
+                optional=True,
+            ),
+            OneOf(
+                "NOWAIT",
+                Sequence("WAIT", Ref("NumericLiteralSegment")),
+                Sequence("SKIP", "LOCKED"),
+                optional=True,
+            ),
+        ),
+        optional=True,
     )
 
 
