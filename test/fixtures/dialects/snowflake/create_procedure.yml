@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: 7678ef92d3083db15a3f0c7d6993073d2838e1798a1a18bf29e9c4e9b88f9dfb
+_hash: 401165cc294f5c29852f5f6a874af03ff00001c115f6a37e8f0115674c0b7475
 file:
 - statement:
     create_procedure_statement:
@@ -589,4 +589,43 @@ file:
     - keyword: SQL
     - keyword: AS
     - udf_body: $$ SELECT 1 $$
+- statement_terminator: ;
+- statement:
+    create_procedure_statement:
+    - keyword: CREATE
+    - keyword: OR
+    - keyword: REPLACE
+    - keyword: PROCEDURE
+    - function_name:
+      - naked_identifier: UTIL_DB
+      - dot: .
+      - naked_identifier: PUBLIC
+      - dot: .
+      - function_name_identifier: PROCEDURE_DECLARE_NO_DEFAULT
+    - function_parameter_list:
+        bracketed:
+          start_bracket: (
+          end_bracket: )
+    - keyword: RETURNS
+    - data_type:
+        data_type_identifier: STRING
+    - keyword: LANGUAGE
+    - keyword: SQL
+    - keyword: AS
+    - scripting_declare_statement:
+        keyword: DECLARE
+        variable: x
+        data_type:
+          data_type_identifier: VARCHAR
+    - statement_terminator: ;
+    - scripting_block_statement:
+      - keyword: BEGIN
+      - statement:
+          return_statement:
+            keyword: RETURN
+            expression:
+              column_reference:
+                naked_identifier: x
+      - statement_terminator: ;
+      - keyword: END
 - statement_terminator: ;
