@@ -143,13 +143,7 @@ class CreateExternalTableStatementSegment(BaseSegment):
                     ),
                 ),
             ),
-            Bracketed(
-                Sequence(
-                    "LIKE",
-                    Ref("TableReferenceSegment"),
-                ),
-            ),
-            Sequence(
+            OptionallyBracketed(
                 "LIKE",
                 Ref("TableReferenceSegment"),
             ),
