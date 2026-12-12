@@ -1,6 +1,6 @@
 """Implementation of Rule CP02."""
 
-from typing import Optional
+from typing import TYPE_CHECKING, Optional
 
 from sqlfluff.core.parser import BaseSegment, SourceFix
 from sqlfluff.core.rules import LintFix, LintResult, RuleContext
@@ -14,6 +14,11 @@ try:
     _HAS_SQLFLUFFRS = True
 except ImportError:  # pragma: no cover
     _HAS_SQLFLUFFRS = False
+
+if TYPE_CHECKING:  # pragma: no cover
+    from sqlfluff.core.config import FluffConfig
+    from sqlfluff.core.dialects import Dialect
+    from sqlfluffrs import RsTree
 
 
 class Rule_CP02(Rule_CP01):
@@ -110,30 +115,18 @@ class Rule_CP02(Rule_CP01):
     ]
     _description_elem = "Unquoted identifiers"
 
-    def _eval_rust(self, context: RuleContext) -> Optional[list[LintResult]]:
-        """Rust-native CP02 detection over the arena.
-
-        Runs the whole detection in Rust (`sqlfluffrs.cp02_violations` over
-        `root._rs_tree`) and maps each `(leaf_index, fixed_raw,
-        concrete_policy)` back to its Python segment to emit a standard
-        `LintFix`, described with the concrete policy. Returns ``None`` (Python
-        fallback) when the Rust extension/arena is unavailable, for a regex
-        word-ignore, or when an applicable target identifier is templated (so
-        Python's `_literal_spans` / `SourceFix` logic handles it). See
-        ``BaseRule._eval_rust``/``Rule_CP01._eval_rust``.
-
-        Deliberately its own override (not shared dispatch through CP01's) so
-        there's nothing for a future capitalisation subclass to hijack, same as
-        CP03's, CP04's, and CP05's.
-        """
-        if context.dialect.name == "clickhouse":
+    def _eval_rust_leaf_edits(
+        self,
+        rs_tree: "RsTree",
+        dialect: "Dialect",
+        config: "FluffConfig",
+    ) -> Optional[list[tuple[int, str, str]]]:
+        """Return Rust-detected CP02 ``(leaf_idx, fixed_raw, desc)`` edits, or ``None``."""
+        if dialect.name == "clickhouse":
             return []
         if not _HAS_SQLFLUFFRS:
             return None  # pragma: no cover
         if self.name != "capitalisation.identifiers":
-            # Defensive only: no rule currently subclasses CP02, so this is
-            # unreachable today — guards against a future subclass silently
-            # inheriting this override the way pre-fix CP04 inherited CP01's.
             return None  # pragma: no cover
         if getattr(self, "ignore_words_regex", None):
             return None
@@ -142,11 +135,12 @@ class Rule_CP02(Rule_CP01):
             return []
         unquoted_policy = str(raw_unquoted_policy)
         policy = str(getattr(self, "extended_capitalisation_policy"))
-        dialect = context.dialect.name
-        return self._eval_rust_capitalisation(
-            context,
+        dialect_name = dialect.name
+        return self._eval_rust_capitalisation_edits(
+            rs_tree,
+            config,
             lambda tree, pol, ignore, _ignore_tmpl: sqlfluffrs.cp02_violations(
-                tree, pol, unquoted_policy, dialect, ignore
+                tree, pol, unquoted_policy, dialect_name, ignore
             ),
             policy,
         )

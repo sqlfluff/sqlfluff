@@ -2268,12 +2268,18 @@ def test__rust_parser__lazy_rebuild_keeps_rust_rules_active_after_fix(monkeypatc
     )
     rust_calls = []
     orig_eval_rust = Rule_CP01._eval_rust
+    orig_eval_rust_leaf_edits = Rule_CP01._eval_rust_leaf_edits
 
     def spy_eval_rust(self, context):
         rust_calls.append(getattr(context.segment, "_rs_tree", None))
         return orig_eval_rust(self, context)
 
+    def spy_eval_rust_leaf_edits(self, rs_tree, dialect, config):
+        rust_calls.append(rs_tree)
+        return orig_eval_rust_leaf_edits(self, rs_tree, dialect, config)
+
     monkeypatch.setattr(Rule_CP01, "_eval_rust", spy_eval_rust)
+    monkeypatch.setattr(Rule_CP01, "_eval_rust_leaf_edits", spy_eval_rust_leaf_edits)
 
     # AL01 fixes `tbl t` -> `tbl AS t` first, replacing the tree before CP01
     # runs. CP01 must lazily rebuild `_rs_tree` and still execute in Rust.

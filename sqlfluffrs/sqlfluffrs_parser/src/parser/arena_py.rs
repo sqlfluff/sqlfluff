@@ -24,7 +24,7 @@ use sqlfluffrs_python::pyo3_helpers::{
     pylist_of_str_pairs, pylist_of_strs, pylist_of_strs_iter, pytuple_of_strs,
 };
 
-use super::arena::{Arena, NodeId};
+use super::arena::{Arena, LeafEditUndo, NodeId};
 
 /// The arena is shared behind `Arc<Mutex<…>>` rather than `Rc<RefCell<…>>` so
 /// that `RsTree`/`RsHandle` are `Send` — the linter moves the parse tree (which
@@ -120,8 +120,94 @@ impl PyTree {
         id.map(|n| self.handle(n))
     }
 
+    /// Validate same-length, single-line leaf edits, then clone the arena once
+    /// into a mutable [`PyLeafEditBatch`] transaction and apply them.
+    ///
+    /// Returns `(batch, new_raw)` or `None` (without cloning) if any edit is
+    /// invalid. `RsTree` itself remains strictly immutable.
+    fn start_leaf_edit_batch(
+        &self,
+        edits: Vec<(usize, String)>,
+    ) -> Option<(PyLeafEditBatch, String)> {
+        let guard = self.inner.lock().unwrap();
+        let init = guard.start_leaf_edit_batch(edits)?;
+        Some((
+            PyLeafEditBatch {
+                inner: Some(Arc::new(Mutex::new(init.arena))),
+                leaves: init.leaves,
+                last_undo: init.undo,
+            },
+            init.raw,
+        ))
+    }
+
     fn __repr__(&self) -> String {
         format!("RsTree(nodes={})", self.inner.lock().unwrap().len())
+    }
+}
+
+/// Mutable transaction over a single cloned arena for chaining
+/// consecutive same-length leaf text edits (e.g. `CP01` -> `CP03` -> `CP04` ->
+/// `CP05`) with rollback (including cached-ancestor invalidation) and cached
+/// leaf indices.
+#[pyclass(name = "RsLeafEditBatch", module = "sqlfluffrs")]
+pub struct PyLeafEditBatch {
+    inner: Option<ArenaRef>,
+    leaves: Vec<NodeId>,
+    last_undo: LeafEditUndo,
+}
+
+#[pymethods]
+impl PyLeafEditBatch {
+    /// Live read-only `RsTree` view of this batch's arena; reflects subsequent
+    /// [`Self::apply`] and [`Self::rollback`] calls until [`Self::finish`].
+    #[getter]
+    fn tree(&self) -> PyResult<PyTree> {
+        let inner = self.inner.as_ref().ok_or_else(|| {
+            pyo3::exceptions::PyRuntimeError::new_err("RsLeafEditBatch has already been finished")
+        })?;
+        Ok(PyTree {
+            inner: inner.clone(),
+        })
+    }
+
+    /// Validate and apply same-length leaf edits in place using the cached leaf
+    /// index. Saves an undo log so [`Self::rollback`] can revert the step.
+    fn apply(&mut self, edits: Vec<(usize, String)>) -> PyResult<Option<String>> {
+        let inner = self.inner.as_ref().ok_or_else(|| {
+            pyo3::exceptions::PyRuntimeError::new_err("RsLeafEditBatch has already been finished")
+        })?;
+        let mut guard = inner.lock().unwrap();
+        let Some((new_raw, undo)) = guard.apply_leaf_text_edits_with_undo(&self.leaves, edits)
+        else {
+            return Ok(None);
+        };
+        self.last_undo = undo;
+        Ok(Some(new_raw))
+    }
+
+    /// Revert the most recent [`Self::apply`] (or initial batch creation) and
+    /// invalidate affected cached ancestors.
+    fn rollback(&mut self) -> PyResult<()> {
+        let inner = self.inner.as_ref().ok_or_else(|| {
+            pyo3::exceptions::PyRuntimeError::new_err("RsLeafEditBatch has already been finished")
+        })?;
+        let undo = std::mem::take(&mut self.last_undo);
+        if !undo.is_empty() {
+            inner.lock().unwrap().rollback_leaf_text_edits(undo);
+        }
+        Ok(())
+    }
+
+    /// Consume this transaction and return its finalized, immutable `RsTree`
+    /// without cloning the arena a second time.
+    fn finish(&mut self) -> PyResult<PyTree> {
+        let inner = self.inner.take().ok_or_else(|| {
+            pyo3::exceptions::PyRuntimeError::new_err("RsLeafEditBatch has already been finished")
+        })?;
+        self.leaves.clear();
+        self.last_undo.clear();
+        Ok(PyTree { inner })
     }
 }
 

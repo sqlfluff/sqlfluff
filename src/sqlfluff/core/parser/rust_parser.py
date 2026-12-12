@@ -129,6 +129,9 @@ def apply_fixes_rust(
 
     if len(segs) != len(rs_tree):
         return None
+    # The Rust arena's root node uses `segment_class = "Root"` (MatchedClass::root).
+    if tree.can_start_end_non_code:
+        loose_ends.add("Root")
 
     # Translate standard AnchorEditInfo / LintFix objects into the wire format.
     wire_fixes: list[tuple[int, int, list[tuple[int, int, str]]]] = []
@@ -141,9 +144,6 @@ def apply_fixes_rust(
         if anchor_idx is None:
             return None
         anchor_seg = segs[anchor_idx]
-        if anchor_seg.segments:
-            # Only leaf-anchored edits are handled here.
-            return None
         for fix in info.fixes:
             if fix.is_just_source_edit():
                 return None
@@ -155,22 +155,44 @@ def apply_fixes_rust(
                 if not fix.edit:
                     return None
                 for edit_seg in fix.edit:
-                    if edit_seg.segments or edit_seg.source_fixes:
+                    if edit_seg.source_fixes:
                         return None
                     edit_cls = type(edit_seg)
-                    if edit_cls is WhitespaceSegment:
-                        specs.append((RsFixPlan.LEAF_SPEC_WHITESPACE, 0, edit_seg.raw))
-                    elif edit_cls is NewlineSegment and edit_seg.raw == "\n":
-                        specs.append((RsFixPlan.LEAF_SPEC_NEWLINE, 0, ""))
-                    elif edit_seg.uuid in uuid_to_idx:
-                        specs.append(
-                            (
-                                RsFixPlan.LEAF_SPEC_COPY_NODE,
-                                uuid_to_idx[edit_seg.uuid],
-                                "",
+                    if not edit_seg.segments:
+                        if edit_cls is WhitespaceSegment:
+                            specs.append(
+                                (RsFixPlan.LEAF_SPEC_WHITESPACE, 0, edit_seg.raw)
                             )
-                        )
-                    elif _can_edit_anchor(anchor_seg, edit_seg):
+                            continue
+                        if edit_cls is NewlineSegment and edit_seg.raw == "\n":
+                            specs.append((RsFixPlan.LEAF_SPEC_NEWLINE, 0, ""))
+                            continue
+                    existing_idx = uuid_to_idx.get(edit_seg.uuid)
+                    if existing_idx is not None:
+                        existing_seg = segs[existing_idx]
+                        # Existing unmodified leaf or container subtree from the source tree.
+                        # `seg.copy()` (ST06/ST09) preserves `uuid` and children;
+                        # `seg.copy(segments=...)` (TQ02/TQ04) preserves `uuid` but
+                        # replaces children, so verify subtree identity/equality.
+                        if edit_seg is existing_seg or (
+                            type(edit_seg) is type(existing_seg)
+                            and edit_seg.raw == existing_seg.raw
+                            and edit_seg.segments == existing_seg.segments
+                        ):
+                            specs.append(
+                                (
+                                    RsFixPlan.LEAF_SPEC_COPY_NODE,
+                                    existing_idx,
+                                    "",
+                                )
+                            )
+                            continue
+                    if edit_seg.segments:
+                        # Brand-new container ASTs fall back to Python.
+                        return None
+                    if not anchor_seg.segments and _can_edit_anchor(
+                        anchor_seg, edit_seg
+                    ):
                         specs.append(
                             (RsFixPlan.LEAF_SPEC_EDIT_ANCHOR, anchor_idx, edit_seg.raw)
                         )
@@ -277,9 +299,11 @@ def apply_fixes_rust(
         result: Optional[BaseSegment] = None
         text_idx = 0
         slice_idx = 0
+        ops_it = iter(ops)
 
-        for i in range(0, len(ops), 5):
-            op, node_idx, child_count, line_no, line_pos = ops[i : i + 5]
+        for op, node_idx, child_count, line_no, line_pos in zip(
+            ops_it, ops_it, ops_it, ops_it, ops_it
+        ):
             if op == op_reuse_subtree:
                 new: BaseSegment = segs[node_idx]
             elif op == op_rebuild_container:
@@ -296,13 +320,21 @@ def apply_fixes_rust(
                 old = segs[node_idx]
                 assert old.pos_marker
                 new = old.copy()
-                new.pos_marker = old.pos_marker.with_working_position(line_no, line_pos)
-            else:
-                s0, s1, t0, t1 = slices[slice_idx : slice_idx + 4]
-                slice_idx += 4
-                pos = PositionMarker(
-                    slice(s0, s1), slice(t0, t1), marker_file, line_no, line_pos
+                # Only working_line_no/working_line_pos changed (source and
+                # templated slices are unchanged), so bypass RawSegment.__setattr__
+                # cache invalidation.
+                new.__dict__["pos_marker"] = old.pos_marker.with_working_position(
+                    line_no, line_pos
                 )
+            else:
+                pos = PositionMarker(
+                    slice(slices[slice_idx], slices[slice_idx + 1]),
+                    slice(slices[slice_idx + 2], slices[slice_idx + 3]),
+                    marker_file,
+                    line_no,
+                    line_pos,
+                )
+                slice_idx += 4
                 if op == op_new_whitespace:
                     new = WhitespaceSegment(texts[text_idx], pos_marker=pos)
                     text_idx += 1
@@ -330,13 +362,21 @@ def apply_fixes_rust(
                 open_containers.pop()
                 old_cont = top.old_segment
                 assert old_cont.pos_marker
-                new = old_cont.__class__(
-                    segments=tuple(top.children),
-                    pos_marker=old_cont.pos_marker.with_working_position(
-                        top.line_no, top.line_pos
-                    ),
-                    **{k: getattr(old_cont, k) for k in old_cont.additional_kwargs},
+                new_pos = old_cont.pos_marker.with_working_position(
+                    top.line_no, top.line_pos
                 )
+                extra_keys = old_cont.additional_kwargs
+                if extra_keys:
+                    new = old_cont.__class__(
+                        segments=tuple(top.children),
+                        pos_marker=new_pos,
+                        **{k: getattr(old_cont, k) for k in extra_keys},
+                    )
+                else:
+                    new = old_cont.__class__(
+                        segments=tuple(top.children),
+                        pos_marker=new_pos,
+                    )
             else:
                 result = new
 
