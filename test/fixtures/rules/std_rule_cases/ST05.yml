@@ -1309,3 +1309,66 @@ issue_6176_subquery_with_table_function_in_inner_from:
     rules:
       structure.subquery:
         forbid_subquery_in: both
+
+test_fail_no_fix_join_subquery_alias_with_column_list:
+  # The column list names the subquery's columns, so a CTE without it
+  # would leave s.w pointing at nothing.
+  fail_str: |
+    select
+        a.x, s.w
+    from a
+    join (
+        select x, z from src
+    ) as s(x, w) on (a.x = s.x)
+  configs:
+    core:
+      dialect: postgres
+
+test_fail_no_fix_from_subquery_alias_with_column_list:
+  fail_str: |
+    select s.w
+    from (
+        select x, z from src
+    ) s(x, w)
+  configs:
+    rules:
+      structure.subquery:
+        forbid_subquery_in: from
+
+test_fail_fix_subquery_alias_without_column_list_next_to_one:
+  # Only the subquery whose alias has no column list is moved to a CTE.
+  fail_str: |
+    select a.x, s.w, p.z
+    from a
+    join (
+        select x, z from src
+    ) as s(x, w) on (a.x = s.x)
+    join (
+        select x, z from src2
+    ) as p on (a.x = p.x)
+  fix_str: |
+    with p as (
+        select x, z from src2
+    )
+    select a.x, s.w, p.z
+    from a
+    join (
+        select x, z from src
+    ) as s(x, w) on (a.x = s.x)
+    join p on (a.x = p.x)
+  violations_after_fix:
+  - code: ST05
+    description: select_statement clauses should not contain subqueries. Use
+                 CTEs instead
+    name: "structure.subquery"
+    warning: false
+    fixes: []
+    start_line_no: 6
+    start_line_pos: 6
+    start_file_pos: 73
+    end_line_no: 6
+    end_line_pos: 7
+    end_file_pos: 74
+  configs:
+    core:
+      dialect: postgres
