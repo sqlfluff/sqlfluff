@@ -447,6 +447,14 @@ def cp05_violations(
     """
     ...
 
+def cv02_violations(tree: RsTree) -> Optional[List[int]]:
+    """Detect CV02 (``convention.coalesce``) violations natively over the arena.
+
+    Returns leaf indices into ``raw_segments`` for each unqualified ``IFNULL``
+    or ``NVL`` function call, or ``None`` to fall back to Python.
+    """
+    ...
+
 def reflow_respace(
     tree: RsTree,
     config: RsReflowConfig,
