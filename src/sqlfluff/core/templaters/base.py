@@ -1,6 +1,9 @@
 """Defines the templaters."""
 
+import atexit
 import logging
+import os
+import weakref
 from bisect import bisect_left, bisect_right
 from collections.abc import Iterable, Iterator
 from typing import (
@@ -18,6 +21,31 @@ from sqlfluff.core.helpers.slice import zero_slice
 
 # Instantiate the templater logger
 templater_logger = logging.getLogger("sqlfluff.templater")
+
+# References to templaters holding live warm worker pools or shared memory,
+# keyed by ``id(templater)`` because ``RawTemplater`` defines ``__eq__`` and is
+# unhashable. Weak references are preferred so normal templaters can still be
+# garbage-collected; non-weakrefable duck-typed templaters fall back to a strong
+# table cleared on explicit shutdown or at ``atexit``. Registered lazily with
+# ``atexit`` on first pool creation so LIFO runs teardown before
+# ``multiprocessing.util._exit_function`` and before
+# ``multiprocessing.resource_tracker`` shuts down.
+_active_warm_templaters: dict[int, weakref.ReferenceType[Any]] = {}
+_active_warm_templaters_strong: dict[int, Any] = {}
+_warm_atexit_registered: bool = False
+
+
+def _shutdown_active_warm_templaters() -> None:
+    """Shut down any live warm worker pools before interpreter teardown."""
+    live: list[Any] = [
+        t for ref in list(_active_warm_templaters.values()) if (t := ref()) is not None
+    ]
+    live.extend(list(_active_warm_templaters_strong.values()))
+    for templater in live:
+        try:
+            RawTemplater._shutdown_warm_workers(templater)
+        except Exception:
+            pass
 
 
 def iter_indices_of_newlines(raw_str: str) -> Iterator[int]:
@@ -574,6 +602,8 @@ class RawTemplater:
     _warm_pool_config: Any = None
     _warm_shm: Any = None
     _warm_shm_size: int = 0
+    _warm_owner_pid: Optional[int] = None
+    _warm_pool_in_flight: int = 0
 
     def __init__(
         self,
@@ -588,38 +618,101 @@ class RawTemplater:
         self.default_context = dict(test_value="__test__")
         self.override_context = override_context or {}
 
-    def _shutdown_warm_workers(self) -> None:
+    @staticmethod
+    def _register_warm_workers(templater: Any) -> None:
+        """Track a templater with live warm worker resources for atexit cleanup."""
+        global _warm_atexit_registered
+        templater._warm_owner_pid = os.getpid()
+        if not _warm_atexit_registered:
+            atexit.register(_shutdown_active_warm_templaters)
+            _warm_atexit_registered = True
+        obj_id = id(templater)
+
+        def _remove(_ref: weakref.ReferenceType[Any]) -> None:
+            # Guard against ``id`` reuse if another templater took the same slot.
+            if _active_warm_templaters.get(obj_id) is _ref:
+                _active_warm_templaters.pop(obj_id, None)
+
+        try:
+            _active_warm_templaters[obj_id] = weakref.ref(templater, _remove)
+        except TypeError:
+            _active_warm_templaters_strong[obj_id] = templater
+
+    def _shutdown_warm_workers(self, *, terminate: bool = False) -> None:
         """Shut down the persistent warm worker pool and shared memory.
 
         The pool and shared memory are created by ``WarmWorkerRunner`` but
         stored here, because the templater outlives the runner (runners are
         recreated per ``lint_paths`` call, the templater persists on the
-        Linter). Both the runner's error path and ``__del__`` call this, so
-        the teardown logic only needs fixing in one place.
+        Linter). ``Linter.close()``, the runner's error path, ``atexit``, and
+        ``__del__`` all call this so teardown logic lives in one place.
 
-        ``pool.terminate()`` is what joins the workers, and it does so without
-        a bound, so a worker stuck in a C extension (pickle, Jinja) can still
-        delay shutdown; the standard pool API offers no join timeout to cap
-        that. The following ``pool.join()`` only reaps the pool's helper
-        threads. ``getattr`` is used throughout so that duck-typed templaters
-        which don't inherit from this class can be passed in.
+        Normal teardown (``terminate=False``) uses ``pool.close()`` followed by
+        ``pool.join()`` when the pool is idle so worker processes exit cleanly
+        and release any multiprocessing resources they own instead of being
+        killed mid-shutdown by ``SIGTERM``. Error paths (``terminate=True``)
+        and teardown of a pool with in-flight tasks (for example after an
+        abandoned generator) use ``pool.terminate()`` to stop workers
+        immediately instead of draining queued tasks. ``getattr`` is used
+        throughout so that duck-typed templaters which don't inherit from this
+        class can be passed in.
         """
+        _active_warm_templaters.pop(id(self), None)
+        _active_warm_templaters_strong.pop(id(self), None)
+        owner_pid = getattr(self, "_warm_owner_pid", None)
+        # Only the process that created the pool and shared memory may shut them
+        # down or unlink them; a forked child must not destroy parent resources.
+        is_owner = owner_pid is None or owner_pid == os.getpid()
         pool = getattr(self, "_warm_pool", None)
-        if pool is not None:
+        in_flight = getattr(self, "_warm_pool_in_flight", 0)
+
+        def _terminate_and_join(p: Any) -> None:
             try:
-                pool.terminate()
-                pool.join()
+                p.terminate()
+                p.join()
             except Exception:
                 pass
-            self._warm_pool = None
-        shm = getattr(self, "_warm_shm", None)
-        if shm is not None:
-            try:
-                shm.close()
-                shm.unlink()
-            except Exception:
-                pass
-            self._warm_shm = None
+
+        try:
+            if pool is not None and is_owner:
+                if terminate or in_flight or not hasattr(pool, "close"):
+                    _terminate_and_join(pool)
+                else:
+                    try:
+                        pool.close()
+                        pool.join()
+                    except Exception:
+                        _terminate_and_join(pool)
+                    except BaseException:
+                        _terminate_and_join(pool)
+                        raise
+        finally:
+            if pool is not None:
+                self._warm_pool = None
+            shm = getattr(self, "_warm_shm", None)
+            if shm is not None:
+                if is_owner:
+                    try:
+                        shm.close()
+                    except Exception:
+                        pass
+                    try:
+                        shm.unlink()
+                    except Exception:
+                        pass
+                self._warm_shm = None
+            if getattr(self, "_warm_pool_processes", 0):
+                self._warm_pool_processes = 0
+            if getattr(self, "_warm_pool_manifest_id", None) is not None:
+                self._warm_pool_manifest_id = None
+            if getattr(self, "_warm_pool_config", None) is not None:
+                self._warm_pool_config = None
+            if getattr(self, "_warm_shm_size", 0):
+                self._warm_shm_size = 0
+            if owner_pid is not None:
+                self._warm_owner_pid = None
+            if in_flight:
+                self._warm_pool_in_flight = 0
 
     def __del__(self) -> None:  # pragma: no cover
         """Shut down the persistent warm worker pool and shared memory on cleanup.
