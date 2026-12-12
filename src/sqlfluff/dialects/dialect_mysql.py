@@ -2206,7 +2206,9 @@ class StatementSegment(ansi.StatementSegment):
             Ref("ResetMasterStatementSegment"),
             Ref("ResetPersistStatementSegment"),
             Ref("ResetReplicaStatementSegment"),
+            Ref("StartGroupReplicationStatementSegment"),
             Ref("StartReplicaStatementSegment"),
+            Ref("StopGroupReplicationStatementSegment"),
             Ref("StopReplicaStatementSegment"),
             Ref("PurgeBinaryLogsStatementSegment"),
             Ref("HelpStatementSegment"),
@@ -4054,6 +4056,37 @@ class StopReplicaStatementSegment(BaseSegment):
         Delimited(OneOf("IO_THREAD", "SQL_THREAD"), optional=True),
         Ref("ReplicaChannelOptionGrammar", optional=True),
     )
+
+
+class StartGroupReplicationStatementSegment(BaseSegment):
+    """A `START GROUP_REPLICATION` statement.
+
+    https://dev.mysql.com/doc/refman/8.4/en/start-group-replication.html
+    """
+
+    type = "start_group_replication_statement"
+    match_grammar = Sequence(
+        "START",
+        "GROUP_REPLICATION",
+        Delimited(
+            Sequence(
+                OneOf("USER", "PASSWORD", "DEFAULT_AUTH"),
+                Ref("EqualsSegment"),
+                Ref("QuotedLiteralSegment"),
+            ),
+            optional=True,
+        ),
+    )
+
+
+class StopGroupReplicationStatementSegment(BaseSegment):
+    """A `STOP GROUP_REPLICATION` statement.
+
+    https://dev.mysql.com/doc/refman/8.4/en/stop-group-replication.html
+    """
+
+    type = "stop_group_replication_statement"
+    match_grammar = Sequence("STOP", "GROUP_REPLICATION")
 
 
 class PurgeBinaryLogsStatementSegment(BaseSegment):

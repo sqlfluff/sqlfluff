@@ -1,0 +1,54 @@
+# YML test files are auto-generated from SQL files and should not be edited by
+# hand. To help enforce this, the "hash" field in the file must match a hash
+# computed by SQLFluff when running the tests. Please run
+# `python test/generate_parse_fixture_yml.py`  to generate them after adding or
+# altering SQL files.
+_hash: 0e5c1f896a196da8d2112172f4853846d6e9cc2d8ae66c2e7cce39c563205c5d
+file:
+- statement:
+    start_group_replication_statement:
+    - keyword: START
+    - keyword: GROUP_REPLICATION
+- statement_terminator: ;
+- statement:
+    start_group_replication_statement:
+    - keyword: START
+    - keyword: GROUP_REPLICATION
+    - keyword: USER
+    - comparison_operator:
+        raw_comparison_operator: '='
+    - quoted_literal: "'rpl_user'"
+- statement_terminator: ;
+- statement:
+    start_group_replication_statement:
+    - keyword: START
+    - keyword: GROUP_REPLICATION
+    - keyword: USER
+    - comparison_operator:
+        raw_comparison_operator: '='
+    - quoted_literal: "'rpl_user'"
+    - comma: ','
+    - keyword: PASSWORD
+    - comparison_operator:
+        raw_comparison_operator: '='
+    - quoted_literal: "'secret'"
+- statement_terminator: ;
+- statement:
+    start_group_replication_statement:
+    - keyword: START
+    - keyword: GROUP_REPLICATION
+    - keyword: USER
+    - comparison_operator:
+        raw_comparison_operator: '='
+    - quoted_literal: "'rpl_user'"
+    - comma: ','
+    - keyword: PASSWORD
+    - comparison_operator:
+        raw_comparison_operator: '='
+    - quoted_literal: "'secret'"
+    - comma: ','
+    - keyword: DEFAULT_AUTH
+    - comparison_operator:
+        raw_comparison_operator: '='
+    - quoted_literal: "'caching_sha2_password'"
+- statement_terminator: ;
