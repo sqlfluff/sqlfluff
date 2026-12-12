@@ -9,7 +9,7 @@
         "docs:dev": "node scripts/sync-design.mjs && vitepress dev",
         "docs:build": "node scripts/sync-design.mjs && python scripts/generate-all-docs.py && vitepress build",
         "docs:preview": "vitepress preview",
-        "docs:typecheck": "vue-tsc --noEmit"
+        "docs:typecheck": "python scripts/generate-all-docs.py && vue-tsc --noEmit"
     },
     "//": "The VitePress 2.0.0-alpha.21 pin resolves several outstanding security alerts in Vite and esbuild. Upgrade to VitePress 2.0.0 once released.",
     "devDependencies": {

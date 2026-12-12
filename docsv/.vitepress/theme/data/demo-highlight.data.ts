@@ -37,7 +37,10 @@ function allCode(): Map<string, string> {
   const codes = new Map<string, string>()
   for (const sc of scenarios) {
     codes.set(sc.editorBefore.code, 'sql')
-    for (const step of sc.steps) codes.set(step.editorAfter.code, 'sql')
+    for (const step of sc.steps) {
+      if (step.editorBefore) codes.set(step.editorBefore.code, 'sql')
+      codes.set(step.editorAfter.code, 'sql')
+    }
     // `.sqlfluff` files are INI.
     for (const variant of sc.config?.variants ?? []) codes.set(variant.text, 'ini')
   }

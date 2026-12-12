@@ -296,8 +296,14 @@ const rulesVariants: ConfigVariant[] = [
       lines: [
         { segments: [FIXING] },
         { segments: [FAILED] },
-        ...violation(1, 1, 'CP01', ['Keywords must be lower case. [capitalisation.keywords]'], 'k1'),
-        ...violation(4, 1, 'CP01', ['Keywords must be lower case. [capitalisation.keywords]'], 'k2'),
+        ...violation(1, 1, 'CP01', [
+          'Keywords must be consistently lower case.',
+          '[capitalisation.keywords]',
+        ], 'k1'),
+        ...violation(4, 1, 'CP01', [
+          'Keywords must be consistently lower case.',
+          '[capitalisation.keywords]',
+        ], 'k2'),
         { segments: [FIXED] },
         { segments: [seg('2 fixable linting violations found')] },
       ],
@@ -334,12 +340,18 @@ const rulesVariants: ConfigVariant[] = [
       lines: [
         { segments: [FIXING] },
         { segments: [FAILED] },
-        ...violation(1, 1, 'CP01', ['Keywords must be lower case. [capitalisation.keywords]'], 'k1'),
+        ...violation(1, 1, 'CP01', [
+          'Keywords must be consistently lower case.',
+          '[capitalisation.keywords]',
+        ], 'k1'),
         ...violation(2, 7, 'LT04', [
           "Found trailing comma ','. Expected only leading near",
           'line breaks. [layout.commas]',
         ], 'c1'),
-        ...violation(4, 1, 'CP01', ['Keywords must be lower case. [capitalisation.keywords]'], 'k2'),
+        ...violation(4, 1, 'CP01', [
+          'Keywords must be consistently lower case.',
+          '[capitalisation.keywords]',
+        ], 'k2'),
         { segments: [FIXED] },
         { segments: [seg('3 fixable linting violations found')] },
       ],
