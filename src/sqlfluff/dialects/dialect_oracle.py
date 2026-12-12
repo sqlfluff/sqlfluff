@@ -1938,6 +1938,27 @@ ORACLE_STATEMENT_STARTERS = frozenset(
 )
 
 
+class SubqueryRestrictionClauseSegment(BaseSegment):
+    """Oracle `subquery_restriction_clause`.
+
+    https://docs.oracle.com/en/database/oracle/oracle-database/19/sqlrf/SELECT.html
+    """
+
+    type = "subquery_restriction_clause"
+    match_grammar: Matchable = Sequence(
+        "WITH",
+        OneOf(
+            Sequence("READ", "ONLY"),
+            Sequence("CHECK", "OPTION"),
+        ),
+        Sequence(
+            "CONSTRAINT",
+            Ref("ObjectReferenceSegment"),
+            optional=True,
+        ),
+    )
+
+
 class CreateViewStatementSegment(ansi.CreateViewStatementSegment):
     """A `CREATE VIEW` statement."""
 
@@ -1970,9 +1991,11 @@ class CreateViewStatementSegment(ansi.CreateViewStatementSegment):
                 StandaloneLineMatcher(
                     StringParser("/", SymbolSegment, type="slash"),
                     resume_keywords=sorted(ORACLE_STATEMENT_STARTERS),
-                )
+                ),
+                Ref("SubqueryRestrictionClauseSegment"),
             ],
         ),
+        Ref("SubqueryRestrictionClauseSegment", optional=True),
         Ref("WithNoSchemaBindingClauseSegment", optional=True),
     )
 
@@ -2233,6 +2256,7 @@ class UnorderedSelectStatementSegment(ansi.UnorderedSelectStatementSegment):
         before=Ref("GroupByClauseSegment", optional=True),
         terminators=[
             Ref("HierarchicalQueryClauseSegment"),
+            Ref("SubqueryRestrictionClauseSegment"),
             "LOG",
         ],
     ).copy(
@@ -2265,6 +2289,7 @@ class SelectStatementSegment(ansi.SelectStatementSegment):
             Ref("SetOperatorSegment"),
             Ref("WithNoSchemaBindingClauseSegment"),
             Ref("WithDataClauseSegment"),
+            Ref("SubqueryRestrictionClauseSegment"),
             "LOG",
         ],
     )
@@ -2603,7 +2628,16 @@ class TableExpressionSegment(ansi.TableExpressionSegment):
     match_grammar = ansi.TableExpressionSegment.match_grammar.copy(
         insert=[
             Ref("SubstitutionVariableSegment"),
-        ]
+            Bracketed(
+                Sequence(
+                    Ref("SelectableGrammar"),
+                    Ref("SubqueryRestrictionClauseSegment", optional=True),
+                )
+            ),
+        ],
+        remove=[
+            Bracketed(Ref("SelectableGrammar")),
+        ],
     )
 
 
@@ -4064,7 +4098,12 @@ class InsertStatementSegment(BaseSegment):
         Indent,
         OneOf(
             Ref("TableReferenceSegment"),
-            Bracketed(Ref("SelectStatementSegment")),
+            Bracketed(
+                Sequence(
+                    Ref("SelectableGrammar"),
+                    Ref("SubqueryRestrictionClauseSegment", optional=True),
+                )
+            ),
         ),
         Ref("AliasExpressionSegment", optional=True),
         Bracketed(Delimited(Ref("ColumnReferenceSegment")), optional=True),
@@ -4525,11 +4564,27 @@ class ReturningClauseSegment(BaseSegment):
 class UpdateStatementSegment(ansi.UpdateStatementSegment):
     """An `Update` statement.
 
-    https://docs.oracle.com/en/database/oracle/oracle-database/26/sqlrf/UPDATE.html
+    https://docs.oracle.com/en/database/oracle/oracle-database/19/sqlrf/UPDATE.html
     """
 
-    match_grammar: Matchable = ansi.UpdateStatementSegment.match_grammar.copy(
-        insert=[Ref("ReturningClauseSegment", optional=True)]
+    match_grammar: Matchable = Sequence(
+        "UPDATE",
+        Indent,
+        OneOf(
+            Ref("TableReferenceSegment"),
+            Bracketed(
+                Sequence(
+                    Ref("SelectableGrammar"),
+                    Ref("SubqueryRestrictionClauseSegment", optional=True),
+                )
+            ),
+        ),
+        Ref("AliasExpressionSegment", exclude=Ref.keyword("SET"), optional=True),
+        Dedent,
+        Ref("SetClauseListSegment"),
+        Ref("FromClauseSegment", optional=True),
+        Ref("WhereClauseSegment", optional=True),
+        Ref("ReturningClauseSegment", optional=True),
     )
 
 
