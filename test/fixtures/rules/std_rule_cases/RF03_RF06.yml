@@ -1,0 +1,31 @@
+rule: RF03,RF06
+
+# RF03 inserts a quoted qualifier, then RF06 unquotes it in the same loop.
+# The inserted qualifier has no place in the file yet, so RF06 must not read
+# its neighbours from the file (#8956).
+test_fail_qualify_then_unquote_mysql_8956:
+  fail_str: SELECT col FROM `tbl`
+  fix_str: SELECT tbl.col FROM tbl
+  configs:
+    core:
+      dialect: mysql
+    rules:
+      references.consistent:
+        single_table_references: qualified
+
+test_fail_qualify_then_unquote_postgres_8956:
+  fail_str: SELECT col FROM "tbl"
+  fix_str: SELECT tbl.col FROM tbl
+  configs:
+    core:
+      dialect: postgres
+    rules:
+      references.consistent:
+        single_table_references: qualified
+
+test_fail_consistent_then_unquote_mysql_8956:
+  fail_str: SELECT `tbl`.col_a, col_b FROM `tbl`
+  fix_str: SELECT tbl.col_a, tbl.col_b FROM tbl
+  configs:
+    core:
+      dialect: mysql
