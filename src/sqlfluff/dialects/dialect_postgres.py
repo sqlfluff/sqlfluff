@@ -772,6 +772,32 @@ postgres_dialect.add(
     ImportForeignSchemaGrammar=Sequence("IMPORT", "FOREIGN", "SCHEMA"),
     CreateForeignTableGrammar=Sequence("CREATE", "FOREIGN", "TABLE"),
     IntervalUnitsGrammar=OneOf("YEAR", "MONTH", "DAY", "HOUR", "MINUTE", "SECOND"),
+    # The fields that restrict an interval, in its type and after an interval
+    # literal. Only SECOND takes a precision.
+    # https://www.postgresql.org/docs/current/datatype-datetime.html#DATATYPE-INTERVAL-INPUT
+    IntervalSecondGrammar=Sequence(
+        "SECOND", Bracketed(Ref("NumericLiteralSegment"), optional=True)
+    ),
+    IntervalFieldsGrammar=OneOf(
+        Sequence("YEAR", Sequence("TO", "MONTH", optional=True)),
+        "MONTH",
+        Sequence(
+            "DAY",
+            Sequence(
+                "TO",
+                OneOf("HOUR", "MINUTE", Ref("IntervalSecondGrammar")),
+                optional=True,
+            ),
+        ),
+        Sequence(
+            "HOUR",
+            Sequence(
+                "TO", OneOf("MINUTE", Ref("IntervalSecondGrammar")), optional=True
+            ),
+        ),
+        Sequence("MINUTE", Sequence("TO", Ref("IntervalSecondGrammar"), optional=True)),
+        Ref("IntervalSecondGrammar"),
+    ),
     WalrusOperatorSegment=StringParser(":=", SymbolSegment, type="assignment_operator"),
     # Colon prefix for psql variables (:var, :'var', :"var"). Distinct from
     # ColonSegment so the global `spacing_before = touch` on type "colon"
@@ -1437,8 +1463,49 @@ class DateTimeTypeIdentifier(BaseSegment):
         "DATE",
         Ref("TimeWithTZGrammar"),
         Sequence(
-            OneOf("INTERVAL", "TIMETZ", "TIMESTAMPTZ"),
+            "INTERVAL",
+            OneOf(
+                Ref("IntervalFieldsGrammar"),
+                Bracketed(Ref("NumericLiteralSegment")),
+                optional=True,
+            ),
+        ),
+        Sequence(
+            OneOf("TIMETZ", "TIMESTAMPTZ"),
             Bracketed(Ref("NumericLiteralSegment"), optional=True),
+        ),
+    )
+
+
+class IntervalExpressionSegment(ansi.IntervalExpressionSegment):
+    """An interval expression segment.
+
+    As in ANSI, with the fields that can restrict an interval literal and the
+    precision that can come before it.
+    https://www.postgresql.org/docs/current/datatype-datetime.html#DATATYPE-INTERVAL-INPUT
+    """
+
+    match_grammar: Matchable = Sequence(
+        "INTERVAL",
+        OneOf(
+            # INTERVAL '1-2' YEAR TO MONTH, INTERVAL '1.5' SECOND(3)
+            Sequence(Ref("QuotedLiteralSegment"), Ref("IntervalFieldsGrammar")),
+            # INTERVAL (3) '1.5 seconds'
+            Sequence(
+                Bracketed(Ref("NumericLiteralSegment")), Ref("QuotedLiteralSegment")
+            ),
+            # The Numeric Version
+            Sequence(
+                Ref("NumericLiteralSegment"),
+                OneOf(Ref("QuotedLiteralSegment"), Ref("DatetimeUnitSegment")),
+            ),
+            # The String version
+            Ref("QuotedLiteralSegment"),
+            # Combine version
+            Sequence(
+                Ref("QuotedLiteralSegment"),
+                OneOf(Ref("QuotedLiteralSegment"), Ref("DatetimeUnitSegment")),
+            ),
         ),
     )
 
@@ -1456,7 +1523,7 @@ class DateTimeLiteralGrammar(BaseSegment):
 class DatatypeSegment(ansi.DatatypeSegment):
     """A data type segment.
 
-    Supports timestamp with(out) time zone. Doesn't currently support intervals.
+    Supports timestamp with(out) time zone, and intervals with their fields.
     """
 
     match_grammar = Sequence(
