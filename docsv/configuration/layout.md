@@ -932,6 +932,41 @@ available:
     `my_schema.my_table` which uses `touch:inline` or other clauses
     where we want to force some elements to be on the same line.
 
+  * `any` accepts the existing spacing on the same line, including no space.
+    Use it with `spacing_before` or `spacing_after` for the gap next to an
+    element, or with `spacing_within` for gaps inside it, including inside
+    nested elements. If you omit the setting, the normal spacing constraints
+    still apply. Line breaks, indentation, and trailing whitespace are
+    handled separately.
+
+    For example, use this `.sqlfluff` file to keep the spacing after commas
+    while running only the spacing rule (`LT01`).
+
+    ```ini
+    [sqlfluff]
+    dialect = ansi
+    rules = LT01
+
+    [sqlfluff:layout:type:comma]
+    spacing_after = any
+    ```
+
+    Save this SQL as `query.sql`.
+
+    ```sql
+    SELECT  a ,b,   c FROM t;
+    ```
+
+    Running `sqlfluff fix query.sql` removes the extra space after `SELECT`
+    and the space before the first comma. It keeps zero spaces after the
+    first comma and three after the second.
+
+    ```sql
+    SELECT a,b,   c FROM t;
+    ```
+
+    If you omit `spacing_after = any`, LT01 uses one space after each comma.
+
 * **Line Position**: set using the `line_position` option. By default
   this is unset, which implies no particular line position requirements. The
   available options are:
