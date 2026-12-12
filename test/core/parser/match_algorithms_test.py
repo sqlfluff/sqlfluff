@@ -200,6 +200,9 @@ def test__parser__algorithms__next_ex_bracket_match(
         (["a", '"x"', "b"], ["b"], False, slice(0, 2)),
         (["a", "`x`", "b"], ["b"], False, slice(0, 2)),
         (["a", "'x'", "b", "c"], ["b"], True, slice(0, 3)),
+        # So does a star.
+        (["a", "*", "b"], ["b"], False, slice(0, 2)),
+        (["a", "*", "b", "c"], ["b"], True, slice(0, 3)),
         # A word doesn't, so without whitespace "b" isn't a terminator.
         (["a", "x", "b"], ["b"], False, slice(0, 3)),
     ],

@@ -641,6 +641,11 @@ def greedy_match(
                     # one, so it can't absorb the keyword either.
                     allowable_match = True
                     break
+                elif segments[_idx - 1].is_code and segments[_idx - 1].raw == "*":
+                    # And so is a star (`SELECT *FROM t`, `SELECT t.*FROM t`):
+                    # it's never part of a word-like token.
+                    allowable_match = True
+                    break
                 else:
                     # Found something other than metas and whitespace.
                     break
