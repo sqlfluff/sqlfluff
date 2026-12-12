@@ -11,6 +11,12 @@ from sqlfluff.core.rules import BaseRule, ConfigInfo
 def get_configs_info() -> dict[str, ConfigInfo]:
     """Get additional rule config validations and descriptions."""
     return {
+        "check_union_all_aliases": {
+            "validation": [True, False],
+            "definition": (
+                "Compare explicit column aliases by position in positional UNION ALL."
+            ),
+        },
         "fully_qualify_join_types": {
             "validation": ["inner", "outer", "both"],
             "definition": ("Which types of JOIN clauses should be fully qualified?"),
