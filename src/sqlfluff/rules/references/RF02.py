@@ -1,6 +1,6 @@
 """Implementation of Rule RF02."""
 
-from typing import Optional
+from typing import Optional, Sequence
 
 import regex
 
@@ -16,6 +16,12 @@ class Rule_RF02(Rule_AL04):
 
     .. note::
        Except if they're present in a ``USING`` clause.
+
+       The non-returned side of a ``SEMI`` or ``ANTI`` join is only in
+       scope inside that join's own clause, so it does not make references
+       elsewhere in the select ambiguous. A ``LEFT`` (or bare) ``SEMI`` or
+       ``ANTI`` join returns only its left-hand side; a ``RIGHT`` one
+       returns only its right-hand side.
 
     **Anti-pattern**
 
@@ -93,6 +99,12 @@ class Rule_RF02(Rule_AL04):
         if len(table_aliases) <= 1:
             return None
 
+        # Identify any SEMI or ANTI joins in this select. The tables on the
+        # non-returned side of such a join are only in scope inside the
+        # join clause itself, so they should not count as referenced tables
+        # for references elsewhere.
+        semi_anti_scopes = self._semi_anti_join_scopes(rule_context.segment)
+
         # Get the ignore_words_list configuration.
         ignore_words_list = self.ignore_words_list
 
@@ -142,6 +154,10 @@ class Rule_RF02(Rule_AL04):
                 # Allow whole-row references to table aliases in dialects that
                 # support them.
                 and r.raw_normalized() not in row_reference_aliases
+                # Allow unqualified references that can only resolve to one
+                # table once the non-returned sides of any SEMI or ANTI
+                # joins are out of scope.
+                and self._tables_in_scope(r, table_aliases, semi_anti_scopes) > 1
             ):
                 violation_buff.append(
                     LintResult(
@@ -152,6 +168,205 @@ class Rule_RF02(Rule_AL04):
                 )
 
         return violation_buff or None
+
+    @staticmethod
+    def _semi_anti_join_scopes(
+        select_statement: BaseSegment,
+    ) -> list[tuple[set[int], set[int]]]:
+        """Identify the SEMI and ANTI joins of a select statement.
+
+        Returns one entry per SEMI or ANTI join clause, holding the uuids
+        of the from expression elements on the join's non-returned side,
+        and the uuids of the object references inside the join clause
+        itself, which is the only place those tables are in scope.
+
+        A ``LEFT`` (or bare) ``SEMI`` or ``ANTI`` join returns only its
+        left-hand side, so its non-returned side is the right-hand table,
+        which may itself be a bracketed join expression whose tables are
+        nested from expression elements rather than direct children of
+        the join clause. A ``RIGHT`` ``SEMI`` or ``ANTI`` join returns
+        only its right-hand side, so its non-returned side is the
+        left-hand side: the tables the join chain has made visible so
+        far, which may span several preceding joins.
+        """
+        scopes: list[tuple[set[int], set[int]]] = []
+        from_clause = select_statement.get_child("from_clause")
+        if not from_clause:  # pragma: no cover
+            # The rule only calls this for selects with more than one
+            # table alias, which requires a FROM clause.
+            return scopes
+        visible_cache: dict[int, set[int]] = {}
+        for from_expression in from_clause.recursive_crawl(
+            "from_expression", no_recursive_seg_type="select_statement"
+        ):
+            Rule_RF02._walk_from_expression(from_expression, scopes, visible_cache)
+        return scopes
+
+    @staticmethod
+    def _walk_from_expression(
+        from_expression: BaseSegment,
+        scopes: list[tuple[set[int], set[int]]],
+        visible_cache: dict[int, set[int]],
+    ) -> set[int]:
+        """Walk one from expression, recording its SEMI/ANTI scopes.
+
+        Returns the uuids of the from expression elements whose columns
+        the joined expression returns: the tables visible after the
+        whole join chain. Each nested from expression is walked once;
+        later visits reuse the cached result.
+        """
+        if from_expression.uuid in visible_cache:
+            return visible_cache[from_expression.uuid]
+        visible = Rule_RF02._walk_join_chain(
+            from_expression.segments, scopes, visible_cache
+        )
+        visible_cache[from_expression.uuid] = visible
+        return visible
+
+    @staticmethod
+    def _walk_join_chain(
+        segments: Sequence[BaseSegment],
+        scopes: list[tuple[set[int], set[int]]],
+        visible_cache: dict[int, set[int]],
+    ) -> set[int]:
+        """Walk one join chain, recording its SEMI/ANTI scopes.
+
+        The chain is the ordered children of a from expression, or of
+        a bracketed join target, whose own children are a leading table
+        followed by join clauses. Returns the uuids of the from
+        expression elements whose columns the joined expression
+        returns.
+        """
+        visible: set[int] = set()
+        prior_ref_uuids: set[int] = set()
+        for child in segments:
+            if child.is_type("join_clause"):
+                join_keywords = {
+                    keyword.raw_upper for keyword in child.get_children("keyword")
+                }
+                if join_keywords.intersection({"SEMI", "ANTI"}):
+                    clause_ref_uuids = {
+                        reference.uuid
+                        for reference in child.recursive_crawl("object_reference")
+                    }
+                    if "RIGHT" in join_keywords:
+                        # A RIGHT SEMI/ANTI join returns only its
+                        # right-hand side, so the tables visible so far
+                        # on its left are out of scope outside this join
+                        # clause. References inside the left-hand side
+                        # itself still see them, so they are exempt.
+                        out_table_uuids = set(visible)
+                        in_scope_ref_uuids = clause_ref_uuids | prior_ref_uuids
+                    else:
+                        # A LEFT (or bare) SEMI/ANTI join returns only
+                        # its left-hand side, so its right-hand tables
+                        # are out of scope outside this join clause.
+                        # The right-hand side may be a bracketed join
+                        # expression, in which case its tables are
+                        # nested from expression elements rather than
+                        # direct children of the join clause, so the
+                        # elements are crawled recursively instead of
+                        # read off the join clause's children.
+                        out_table_uuids = {
+                            element.uuid
+                            for element in child.recursive_crawl(
+                                "from_expression_element",
+                                no_recursive_seg_type="select_statement",
+                            )
+                        }
+                        in_scope_ref_uuids = clause_ref_uuids
+                    scopes.append((out_table_uuids, in_scope_ref_uuids))
+                # Work out what this join contributes to the visible
+                # tables: a plain join adds its right-hand target, a
+                # LEFT SEMI/ANTI join adds nothing, and a RIGHT
+                # SEMI/ANTI join replaces the visible tables with its
+                # right-hand target. Walking the target also records
+                # any SEMI/ANTI scopes nested inside it.
+                for target in child.get_children("from_expression_element"):
+                    target_tables = Rule_RF02._target_visible_tables(
+                        target, scopes, visible_cache
+                    )
+                    if join_keywords.intersection({"SEMI", "ANTI"}):
+                        if "RIGHT" in join_keywords:
+                            visible = target_tables
+                    else:
+                        visible |= target_tables
+                prior_ref_uuids |= {
+                    reference.uuid
+                    for reference in child.recursive_crawl("object_reference")
+                }
+            elif child.is_type(
+                "from_expression_element", "bracketed", "ml_table_expression"
+            ):
+                visible |= Rule_RF02._target_visible_tables(
+                    child, scopes, visible_cache
+                )
+                prior_ref_uuids |= {
+                    reference.uuid
+                    for reference in child.recursive_crawl("object_reference")
+                }
+        return visible
+
+    @staticmethod
+    def _target_visible_tables(
+        target: BaseSegment,
+        scopes: list[tuple[set[int], set[int]]],
+        visible_cache: dict[int, set[int]],
+    ) -> set[int]:
+        """Tables a join target contributes to the visible set.
+
+        A bracketed join expression contributes the tables its own
+        join chain returns; anything else contributes itself.
+        """
+        inner = next(
+            target.recursive_crawl(
+                "from_expression", no_recursive_seg_type="select_statement"
+            ),
+            None,
+        )
+        if inner is not None:
+            return Rule_RF02._walk_from_expression(inner, scopes, visible_cache)
+        for bracketed in target.get_children("bracketed"):
+            # A bracketed join target may be wrapped in several layers
+            # of parentheses; unwrap them to reach the join chain.
+            inner = bracketed
+            while inner.get_child("join_clause") is None:
+                nested = inner.get_children("bracketed")
+                if len(nested) != 1:
+                    break
+                inner = nested[0]
+            if inner.get_child("join_clause"):
+                # A bracketed join target holds its join chain
+                # directly, with no from expression wrapping it.
+                return Rule_RF02._walk_join_chain(inner.segments, scopes, visible_cache)
+        return {target.uuid}
+
+    @staticmethod
+    def _tables_in_scope(
+        reference: BaseSegment,
+        table_aliases: list[AliasInfo],
+        semi_anti_scopes: list[tuple[set[int], set[int]]],
+    ) -> int:
+        """Count the tables a reference could resolve to.
+
+        The non-returned side of a SEMI or ANTI join is not counted for
+        references outside that join's own clause: a LEFT (or bare) SEMI
+        or ANTI join only returns its left-hand side, a RIGHT one only
+        its right-hand side. A table excluded by more than one join is
+        counted once, so nested SEMI/ANTI joins cannot hide a table
+        that is still in scope.
+        """
+        out_of_scope: set[int] = set()
+        for table_uuids, reference_uuids in semi_anti_scopes:
+            if reference.uuid in reference_uuids:
+                # Inside the join clause, both sides are in scope.
+                continue
+            out_of_scope |= table_uuids
+        return sum(
+            1
+            for alias in table_aliases
+            if alias.from_expression_element.uuid not in out_of_scope
+        )
 
     def _is_root_from_clause(self, rule_context: RuleContext) -> bool:
         """This is to determine if a subquery is part of the from clause.
