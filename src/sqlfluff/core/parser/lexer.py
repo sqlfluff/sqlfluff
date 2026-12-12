@@ -145,6 +145,7 @@ class StringLexer:
         subdivider: Optional[LexerType] = None,
         trim_post_subdivide: Optional[LexerType] = None,
         segment_kwargs: Optional[dict[str, Any]] = None,
+        line_anchor: bool = False,
     ) -> None:
         self.name = name
         self.template = template
@@ -152,6 +153,13 @@ class StringLexer:
         self.subdivider = subdivider
         self.trim_post_subdivide = trim_post_subdivide
         self.segment_kwargs = segment_kwargs or {}
+        # A matcher with `line_anchor=True` only runs when the lexer is at the
+        # start of a line (just after a newline, or at the start of input). The
+        # regex in a line-anchored `RegexLexer` matches the line contents only,
+        # as if the lexer were called fresh on that line, so it needs no leading
+        # `\r?\n` and no `\A`. `Lexer.lex_match` tracks line-start state and
+        # skips line-anchored matchers in the middle of a line.
+        self.line_anchor = line_anchor
         # Guard against the recurring `trim_start="--"` / `trim_chars="'"` typo.
         # These must be tuples/lists of whole sequences to strip: a bare str
         # silently means "strip each of these characters" in Python, and the
@@ -884,15 +892,37 @@ class PyLexer:
     def lex_match(forward_string: str, lexer_matchers: list[StringLexer]) -> LexMatch:
         """Iteratively match strings using the selection of submatchers."""
         elem_buff: list[LexedElement] = []
+        # `at_line_start` is True when the lexer is at the beginning of a line
+        # with nothing but inline whitespace since the last newline. It stays
+        # True at the start of the buffer and after any element whose raw text
+        # is one or more newlines or inline-whitespace characters. Matchers
+        # with `line_anchor=True` only run while this is True, so they can't
+        # eat text in the middle of a line, but still fire after an indent.
+        at_line_start = True
         while True:
             if len(forward_string) == 0:
                 return LexMatch(forward_string, elem_buff)
             for matcher in lexer_matchers:
+                if matcher.line_anchor and not at_line_start:
+                    continue
                 res = matcher.match(forward_string)
                 if res.elements:
                     # If we have new segments then whoop!
                     elem_buff += res.elements
                     forward_string = res.forward_string
+                    # Decide line-start for the next match. A newline flips
+                    # us to a fresh line; inline whitespace (``[^\S\r\n]+``)
+                    # preserves whatever state we were in, so an indent before
+                    # a line-anchored command still lets it match. Anything
+                    # else means we've put code on the line.
+                    last_raw = res.elements[-1].raw
+                    if not last_raw:
+                        pass  # pragma: no cover
+                    elif last_raw[-1] in "\r\n":
+                        at_line_start = True
+                    elif not all(c in " \t\f\v" for c in last_raw):
+                        at_line_start = False
+                    # else: whitespace-only element, leave at_line_start alone.
                     # Cycle back around again and start with the top
                     # matcher again.
                     break
