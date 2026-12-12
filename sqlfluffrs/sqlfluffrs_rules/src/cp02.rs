@@ -13,8 +13,8 @@
 //!   `sqlfluff.utils.identifers.identifiers_policy_applicable` via parent
 //!   traversal.
 //! - Applies the exclusions inherited from `Rule_CP01`: skips segments of type
-//!   `literal`, immediate parents of type `data_type` /
-//!   `datetime_type_identifier` / `primitive_type`, and multi-part
+//!   `literal`, immediate parents of type `datetime_type_identifier` /
+//!   `primitive_type`, and multi-part
 //!   `function_name` parents.
 //! - Skips `unparsable` subtrees (`SegmentSeekerCrawler` default
 //!   `works_on_unparsable = False`).
@@ -36,7 +36,8 @@ use crate::capitalisation::{evaluate_node, is_excluded_parent};
 const TARGET_TYPES: [&str; 2] = ["naked_identifier", "properties_naked_identifier"];
 // Inherited from Rule_CP01.
 const EXCLUDE_TYPES: [&str; 1] = ["literal"];
-const EXCLUDE_PARENT_TYPES: [&str; 3] = ["data_type", "datetime_type_identifier", "primitive_type"];
+// CP02 also evaluates identifiers under data_type (e.g. PostgreSQL user types).
+const EXCLUDE_PARENT_TYPES: [&str; 2] = ["datetime_type_identifier", "primitive_type"];
 const ALIAS_PARENT_TYPES: [&str; 3] = [
     "alias_expression",
     "column_definition",
@@ -470,11 +471,11 @@ mod tests {
     }
 
     #[test]
-    fn inherited_cp01_exclusions_skip_literals_datatypes_and_qualified_functions() {
+    fn identifiers_in_data_types_are_checked_with_other_exclusions_preserved() {
         // Every skipped leaf is lowercase under `upper` so the test is non-vacuous.
         // Leaves:
         // 0: "bad_lit" (naked_identifier + literal) -> excluded by _exclude_types
-        // 1: "bad_dt"  (parent: data_type) -> excluded by _exclude_parent_types
+        // 1: "bad_dt"  (parent: data_type) -> evaluated & fixed
         // 2: "bad_pt"  (parent: primitive_type) -> excluded by _exclude_parent_types
         // 3: "bad_dti" (parent: datetime_type_identifier) -> excluded by _exclude_parent_types
         // 4: "schema"  (parent: multi-part function_name) -> excluded
@@ -511,7 +512,10 @@ mod tests {
         let arena = Arena::from_node(&root);
         assert_eq!(
             cp02_violations(&arena, "upper", "all", "ansi", &HashSet::new()),
-            Some(vec![(7, "SINGLE".to_string(), "upper".to_string())])
+            Some(vec![
+                (1, "BAD_DT".to_string(), "upper".to_string()),
+                (7, "SINGLE".to_string(), "upper".to_string()),
+            ])
         );
     }
 

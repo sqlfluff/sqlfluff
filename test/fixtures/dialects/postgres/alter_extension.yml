@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: 3e11c85b0c634a58ba877a3ca6040c273bae2dbd21225fc5f121a6e3e64d89a9
+_hash: 06441e39304927d770e574dbc7ac391c6d6de4757390d0a1c7a90f2c531ca879
 file:
 - statement:
     alter_extension_statement:
@@ -33,7 +33,7 @@ file:
             data_type_identifier: anyelement
         - comma: ','
         - data_type:
-            data_type_identifier: hstore
+            naked_identifier: hstore
         - end_bracket: )
 - statement_terminator: ;
 - statement:

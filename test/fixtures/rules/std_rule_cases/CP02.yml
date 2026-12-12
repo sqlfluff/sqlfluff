@@ -754,3 +754,195 @@ test_pass_snowflake_quoted_named_argument:
     rules:
       capitalisation.identifiers:
         extended_capitalisation_policy: upper
+
+test_pass_postgres_builtin_array_type_names:
+  pass_str: CREATE TABLE T (A _int4, B _text, C _varchar, D _int4range);
+  configs:
+    core:
+      dialect: postgres
+    rules:
+      capitalisation.identifiers:
+        extended_capitalisation_policy: upper
+
+test_fail_postgres_custom_underscore_type_name:
+  fail_str: CREATE TABLE t (a _Mood, b _int4);
+  fix_str: CREATE TABLE t (a _mood, b _int4);
+  configs:
+    core:
+      dialect: postgres
+    rules:
+      capitalisation.identifiers:
+        extended_capitalisation_policy: lower
+
+test_pass_duckdb_binary_type_alias:
+  pass_str: CREATE TABLE t (a BINARY);
+  configs:
+    core:
+      dialect: duckdb
+    rules:
+      capitalisation.identifiers:
+        extended_capitalisation_policy: lower
+
+test_pass_duckdb_tuple_type:
+  # Keep the existing tuple argument parsing outside this type-name regression.
+  pass_str: SELECT CAST(NULL AS TUPLE(integer, varchar));
+  configs:
+    core:
+      dialect: duckdb
+    rules:
+      capitalisation.identifiers:
+        extended_capitalisation_policy: lower
+
+test_fail_postgres_create_type:
+  fail_str: |
+    CREATE TYPE mood AS ENUM ('sad', 'ok', 'happy');
+    CREATE TABLE t (name MOOD);
+  fix_str: |
+    CREATE TYPE mood AS ENUM ('sad', 'ok', 'happy');
+    CREATE TABLE t (name mood);
+  configs:
+    core:
+      dialect: postgres
+
+test_fail_postgres_alter_type:
+  fail_str: |
+    ALTER TYPE mood ADD VALUE 'angry';
+    CREATE TABLE t (name MOOD);
+  fix_str: |
+    ALTER TYPE mood ADD VALUE 'angry';
+    CREATE TABLE t (name mood);
+  configs:
+    core:
+      dialect: postgres
+
+test_fail_postgres_user_defined_type_references:
+  fail_str: |
+    CREATE TABLE t (a My_Type[], b public.My_Type, c "My_Type");
+    SELECT a::My_Type, CAST(b AS public.My_Type) FROM t;
+  fix_str: |
+    CREATE TABLE t (a my_type[], b public.my_type, c "My_Type");
+    SELECT a::my_type, CAST(b AS public.my_type) FROM t;
+  configs:
+    core:
+      dialect: postgres
+    rules:
+      capitalisation.identifiers:
+        extended_capitalisation_policy: lower
+
+test_fail_postgres_user_defined_type_upper:
+  fail_str: CREATE TABLE T (A my_type);
+  fix_str: CREATE TABLE T (A MY_TYPE);
+  configs:
+    core:
+      dialect: postgres
+    rules:
+      capitalisation.identifiers:
+        extended_capitalisation_policy: upper
+
+test_pass_postgres_aggregate_option_keywords:
+  pass_str: |
+    CREATE AGGREGATE agg(numeric) (
+        SFUNC = util.accum,
+        STYPE = numeric[],
+        SSPACE = 8,
+        FINALFUNC = finish,
+        FINALFUNC_EXTRA,
+        FINALFUNC_MODIFY = READ_ONLY,
+        COMBINEFUNC = combine,
+        SERIALFUNC = serialize,
+        DESERIALFUNC = deserialize,
+        INITCOND = '{}',
+        MSFUNC = moving_accum,
+        MINVFUNC = moving_inverse,
+        MSTYPE = numeric[],
+        MSSPACE = 8,
+        MFINALFUNC = moving_finish,
+        MFINALFUNC_EXTRA,
+        MFINALFUNC_MODIFY = SHAREABLE,
+        MINITCOND = '{}',
+        SORTOP = OPERATOR(pg_catalog.<),
+        SUPPORT = support_func,
+        PARALLEL = SAFE
+    );
+    CREATE AGGREGATE ordered_agg(numeric ORDER BY numeric) (
+        SFUNC = accum, STYPE = numeric, HYPOTHETICAL
+    );
+  configs:
+    core:
+      dialect: postgres
+    rules:
+      capitalisation.identifiers:
+        extended_capitalisation_policy: lower
+
+test_pass_postgres_aggregate_boolean_options:
+  pass_str: |
+    CREATE AGGREGATE agg(numeric ORDER BY numeric) (
+        SFUNC = accum, STYPE = numeric,
+        FINALFUNC_EXTRA = true, MFINALFUNC_EXTRA = false, HYPOTHETICAL = true
+    );
+    CREATE AGGREGATE agg(numeric ORDER BY numeric) (
+        SFUNC = accum, STYPE = numeric,
+        FINALFUNC_EXTRA = 'true', MFINALFUNC_EXTRA = 'false', HYPOTHETICAL = 'on'
+    );
+    CREATE AGGREGATE agg(numeric ORDER BY numeric) (
+        SFUNC = accum, STYPE = numeric,
+        FINALFUNC_EXTRA = 0, MFINALFUNC_EXTRA = 1, HYPOTHETICAL = 1
+    );
+  configs:
+    core:
+      dialect: postgres
+    rules:
+      capitalisation.identifiers:
+        extended_capitalisation_policy: lower
+
+test_pass_postgres_aggregate_boolean_keyword_values:
+  pass_str: |
+    CREATE AGGREGATE agg(numeric ORDER BY numeric) (
+        SFUNC = accum, STYPE = numeric,
+        FINALFUNC_EXTRA = ON, MFINALFUNC_EXTRA = OFF, HYPOTHETICAL = 'off'
+    );
+  configs:
+    core:
+      dialect: postgres
+    rules:
+      capitalisation.identifiers:
+        extended_capitalisation_policy: lower
+
+test_fail_postgres_aggregate_custom_state_type:
+  fail_str: |
+    CREATE AGGREGATE agg(numeric) (
+        SFUNC = accum, STYPE = MyState[], MSTYPE = util.MyState
+    );
+  fix_str: |
+    CREATE AGGREGATE agg(numeric) (
+        SFUNC = accum, STYPE = mystate[], MSTYPE = util.mystate
+    );
+  configs:
+    core:
+      dialect: postgres
+    rules:
+      capitalisation.identifiers:
+        extended_capitalisation_policy: lower
+
+test_pass_postgres_substring_keywords:
+  pass_str: SELECT substring('Thomas' SIMILAR '%"o_a"%' ESCAPE '"');
+  configs:
+    core:
+      dialect: postgres
+    rules:
+      capitalisation.identifiers:
+        extended_capitalisation_policy: lower
+
+test_fail_postgres_escape_type:
+  fail_str: |
+    CREATE TYPE Escape AS ENUM ('a');
+    CREATE TABLE t (a Escape);
+  fix_str: |
+    CREATE TYPE escape AS ENUM ('a');
+    CREATE TABLE t (a escape);
+  configs:
+    core:
+      dialect: postgres
+    rules:
+      capitalisation.identifiers:
+        extended_capitalisation_policy: lower
