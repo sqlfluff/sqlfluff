@@ -8,13 +8,17 @@
         "design:sync": "node scripts/sync-design.mjs",
         "docs:dev": "node scripts/sync-design.mjs && vitepress dev",
         "docs:build": "node scripts/sync-design.mjs && python scripts/generate-all-docs.py && vitepress build",
-        "docs:preview": "vitepress preview"
+        "docs:preview": "vitepress preview",
+        "docs:typecheck": "python scripts/generate-all-docs.py && vue-tsc --noEmit"
     },
     "//": "The VitePress 2.0.0-alpha.21 pin resolves several outstanding security alerts in Vite and esbuild. Upgrade to VitePress 2.0.0 once released.",
     "devDependencies": {
         "@sqlfluff/design": "github:sqlfluff/sqlfluff-design#design-v0.1.0",
+        "@types/node": "^24.19.5",
+        "typescript": "^6.0.3",
         "vitepress": "^2.0.0-alpha.21",
-        "vue": "^3.5.47"
+        "vue": "^3.5.47",
+        "vue-tsc": "^3.4.1"
     },
     "engines": {
         "node": ">=24",

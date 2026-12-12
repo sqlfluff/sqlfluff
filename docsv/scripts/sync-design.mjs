@@ -25,7 +25,7 @@ function resolveDesignSource() {
     }
 }
 
-export const DESIGN_SOURCE = resolveDesignSource()
+export const DESIGN_SOURCE = resolveDesignSource() || ''
 
 const target = resolve(repoRoot, 'docsv/public/sqlfluff-design')
 
