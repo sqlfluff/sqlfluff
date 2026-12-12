@@ -2692,15 +2692,18 @@ class SamplingExpressionSegment(ansi.SamplingExpressionSegment):
 
 
 class NamedParameterExpressionSegment(BaseSegment):
-    """A keyword expression.
+    """A named argument expression.
 
     e.g. 'input => custom_fields'
 
     """
 
-    type = "snowflake_keyword_expression"
+    type = "named_argument"
     match_grammar = Sequence(
-        Ref("ParameterNameSegment"),
+        OneOf(
+            Ref("NakedIdentifierSegment"),
+            Ref("QuotedIdentifierSegment"),
+        ),
         Ref("ParameterAssignerSegment"),
         OneOf(
             Ref("LiteralGrammar"),

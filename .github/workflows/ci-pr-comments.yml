@@ -1,11 +1,7 @@
-# This Workflow runs in a more secure context and comments
-# on pull requests.
-# https://securitylab.github.com/research/github-actions-preventing-pwn-requests/
+# The PR workflow runs contributor code. Fetch its report with a read-only
+# token, and use GitHub metadata to decide where the comment can be posted.
 name: Comment on the pull request
 
-# Run on completion of the CI job.
-# This workflow has access to write comments on PRs event when
-# that PR is triggered by a forked repo.
 on:
   workflow_run:
     workflows:
@@ -13,95 +9,237 @@ on:
     types:
       - completed
 
+env:
+  COVERAGE_REPORT_MAX_BYTES: '16384'
+
 jobs:
-  comment-on-pr:
+  read-coverage:
     runs-on: ubuntu-slim
-    if: >
-      github.event.workflow_run.event == 'pull_request'
+    if: github.event.workflow_run.event == 'pull_request'
+    timeout-minutes: 2
+    permissions:
+      actions: read
+    outputs:
+      report: ${{ steps.download.outputs.result }}
     steps:
-      - name: 'Download txt artifact'
-        uses: actions/github-script@v9
+      - name: Read coverage data for this CI attempt
+        id: download
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3  # v9.0.0
         with:
+          result-encoding: string
           script: |
-            const artifacts = await github.rest.actions.listWorkflowRunArtifacts({
-               owner: context.repo.owner,
-               repo: context.repo.repo,
-               run_id: ${{github.event.workflow_run.id }},
-            });
-            const matchArtifact = artifacts.data.artifacts.filter((artifact) => {
-              return artifact.name == "txt-report"
-            })[0];
-            const download = await github.rest.actions.downloadArtifact({
-               owner: context.repo.owner,
-               repo: context.repo.repo,
-               artifact_id: matchArtifact.id,
-               archive_format: 'zip',
-            });
-            var fs = require('fs');
-            fs.writeFileSync('${{github.workspace}}/cov-report.zip', Buffer.from(download.data));
-
-      - name: Unzip Downloaded Artifact
-        run: unzip cov-report.zip
-
-      - name: Update PR comment with coverage report.
-        uses: actions/github-script@v9
-        with:
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-          script: |
-            // First list the existing comments
-            const trigger_str = 'Coverage Results';
-            console.log("Getting existing comments...");
-
-            const { promises: fs } = require('fs');
-            const issue_number = await fs.readFile('pr-number.txt', 'utf8');
-            console.log("Issue number: " + issue_number);
-
-            const comments = await github.paginate(
-              github.rest.issues.listComments,
-              {
-                owner: 'sqlfluff',
-                repo: 'sqlfluff',
-                issue_number: Number(issue_number)
+            const run = context.payload.workflow_run;
+            const maxBytes = Number(process.env.COVERAGE_REPORT_MAX_BYTES);
+            const name = `coverage-comment-${run.run_attempt}.json`;
+            try {
+              const { data } = await github.rest.actions.listWorkflowRunArtifacts({
+                ...context.repo,
+                run_id: run.id,
+                name,
+                per_page: 2,
+              });
+              const [artifact] = data.artifacts;
+              if (data.total_count !== 1 || artifact?.name !== name || artifact.expired ||
+                  artifact.size_in_bytes < 1 || artifact.size_in_bytes > maxBytes) {
+                return '';
               }
-            );
 
-            let comment_id = null;
-            console.log("Got %d comments", comments.length);
-
-            comments.forEach(comment => {
-              if (comment.body.indexOf(trigger_str) >= 0) {
-                console.log("Found target comment ID: %d", comment.id);
-                comment_id = comment.id;
-              } else {
-                console.log("Comment ID %d not valid with body:\n%s.", comment.id, comment.body);
+              // GitHub uses this endpoint for raw uploads as well as ZIPs.
+              // Read the response as bytes without extracting an archive.
+              const { headers } = await github.rest.actions.downloadArtifact({
+                ...context.repo,
+                artifact_id: artifact.id,
+                archive_format: 'zip',
+                request: { redirect: 'manual' },
+              });
+              const response = await fetch(headers.location, { signal: AbortSignal.timeout(10_000) });
+              if (!response.ok || !response.body) {
+                return '';
               }
-            });
-
-            const previous_outcome = await fs.readFile('outcome.txt', 'utf8');
-            console.log("Previous coverage step outcome: %s", previous_outcome);
-            if (previous_outcome == "success\n") {
-              status_emoji = "✅";
-            } else {
-              status_emoji = "⚠️";
+              const chunks = [];
+              let size = 0;
+              for await (const chunk of response.body) {
+                size += chunk.byteLength;
+                if (size > maxBytes) {
+                  return '';
+                }
+                chunks.push(chunk);
+              }
+              return Buffer.concat(chunks).toString('base64');
+            } catch {
+              core.notice('Coverage report could not be downloaded.');
+              return '';
             }
 
-            const content = await fs.readFile('coverage-report.txt', 'utf8');
-            body = "# " + trigger_str + " " + status_emoji + "\n```\n" + content + "\n```\n";
+  comment-on-pr:
+    needs: read-coverage
+    runs-on: ubuntu-slim
+    if: ${{ !cancelled() && github.event.workflow_run.event == 'pull_request' }}
+    permissions:
+      actions: read
+      pull-requests: write
+    steps:
+      - name: Update PR coverage comment
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3  # v9.0.0
+        env:
+          COVERAGE_REPORT: ${{ needs.read-coverage.outputs.report }}
+        with:
+          script: |
+            const repository = context.repo;
+            const repositoryId = context.payload.repository.id;
+            const run = context.payload.workflow_run;
+            const head = run.head_repository;
+            if (run.repository?.id !== repositoryId || !head || !run.head_branch || !run.head_sha) {
+              return core.notice('Skipping coverage comment: incomplete CI run metadata.');
+            }
 
-            if (comment_id > 0) {
-              console.log("Updating comment id: %d", comment_id);
+            const { data: workflow } = await github.rest.actions.getWorkflow({
+              ...repository,
+              workflow_id: 'ci-tests.yml',
+            });
+            if (run.workflow_id !== workflow.id) {
+              return core.notice('Skipping coverage comment: unexpected CI workflow.');
+            }
+
+            const runCreatedAt = Date.parse(run.created_at);
+            const matchesBranch = pull =>
+              pull.base.repo.id === repositoryId &&
+              pull.head.repo?.id === head.id &&
+              pull.head.ref === run.head_branch;
+            const wasOpenAtRunCreation = pull =>
+              Date.parse(pull.created_at) <= runCreatedAt &&
+              (pull.closed_at === null || Date.parse(pull.closed_at) >= runCreatedAt);
+
+            let candidates = run.pull_requests ?? [];
+            if (candidates.length === 0) {
+              // GitHub can omit the PR association, including for fork runs.
+              // Consider PRs that were open at run creation before checking the
+              // current SHA. A second PR on the same branch may have since moved.
+              const pulls = await github.paginate(github.rest.pulls.list, {
+                ...repository,
+                state: 'all',
+                head: `${head.owner.login}:${run.head_branch}`,
+                per_page: 100,
+              });
+              candidates = pulls.filter(pull => matchesBranch(pull) && wasOpenAtRunCreation(pull));
+            }
+            if (candidates.length !== 1) {
+              return core.notice('Skipping coverage comment: CI run does not identify a unique PR.');
+            }
+
+            const jobs = await github.paginate(github.rest.actions.listJobsForWorkflowRunAttempt, {
+              ...repository,
+              run_id: run.id,
+              attempt_number: run.run_attempt,
+              per_page: 100,
+            });
+            // This is the coverage_check job display name in ci-tests.yml.
+            const coverageJobs = jobs.filter(job => job.name === 'Combine & check 100% coverage.');
+            const statusByConclusion = {
+              success: '✅ Coverage check **passed**.',
+              failure: '⚠️ Coverage check **failed**.',
+              skipped: '⏭️ Coverage check **skipped**.',
+            };
+            const [coverageJob] = coverageJobs;
+            if (coverageJobs.length !== 1 ||
+                !Object.hasOwn(statusByConclusion, coverageJob.conclusion)) {
+              return core.notice('Skipping coverage comment: no unique coverage job with a reportable conclusion.');
+            }
+
+            // Re-read the PR so an outdated run cannot report on a newer head.
+            const { data: pull } = await github.rest.pulls.get({
+              ...repository,
+              pull_number: candidates[0].number,
+            });
+            if (pull.state !== 'open' || !matchesBranch(pull) ||
+                !wasOpenAtRunCreation(pull) || pull.head.sha !== run.head_sha) {
+              return core.notice('Skipping coverage comment: PR is closed or no longer matches the run.');
+            }
+
+            const marker = '<!-- sqlfluff-coverage-comment -->';
+            const status = statusByConclusion[coverageJob.conclusion];
+            const skipped = coverageJob.conclusion === 'skipped';
+            const runUrl = `${process.env.GITHUB_SERVER_URL}/${repository.owner}/${repository.repo}` +
+              `/actions/runs/${run.id}`;
+
+            function renderCoverageTable(encodedReport) {
+              const maxBytes = Number(process.env.COVERAGE_REPORT_MAX_BYTES);
+              if (!encodedReport || encodedReport.length > 4 * Math.ceil(maxBytes / 3)) {
+                return '';
+              }
+              const bytes = Buffer.from(encodedReport, 'base64');
+              if (bytes.byteLength > maxBytes) {
+                return '';
+              }
+
+              let report;
+              try {
+                report = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
+              } catch {
+                return '';
+              }
+              if (!Array.isArray(report) || report.length > 20) {
+                return '';
+              }
+
+              const rows = [];
+              for (const row of report) {
+                if (!Array.isArray(row) || row.length !== 3) {
+                  return '';
+                }
+                const [filename, measured, missed] = row;
+                if (typeof filename !== 'string' ||
+                    !Number.isSafeInteger(measured) || !Number.isSafeInteger(missed) ||
+                    missed < 1 || measured < missed) {
+                  return '';
+                }
+                // Display only short, relative paths with ordinary ASCII path
+                // characters. Drop the row instead of inventing a new filename.
+                if (filename.length > 200 || /[^a-zA-Z0-9_./-]/.test(filename) ||
+                    filename.split('/').some(part => ['', '.', '..'].includes(part))) {
+                  continue;
+                }
+                const percent = (100 * (measured - missed) / measured).toFixed(1);
+                rows.push(`| \`${filename}\` | ${missed} | ${measured} | ${percent}% |`);
+              }
+              if (!rows.length) {
+                return '';
+              }
+              return [
+                '',
+                '',
+                '### CI-reported coverage',
+                '',
+                '| File | Missed | Measured | Coverage |',
+                '| --- | ---: | ---: | ---: |',
+                ...rows,
+              ].join('\n');
+            }
+
+            const link = skipped
+              ? `[View CI run](${runUrl})`
+              : `[View coverage job](${runUrl}/job/${coverageJob.id})`;
+            const table = skipped ? '' : renderCoverageTable(process.env.COVERAGE_REPORT);
+            const body = `${marker}\n${status} ${link}.${table}`;
+            const comments = await github.paginate(github.rest.issues.listComments, {
+              ...repository,
+              issue_number: pull.number,
+              per_page: 100,
+            });
+            const existing = comments.find(comment =>
+              comment.user?.id === 41898282 && // github-actions[bot]
+              comment.body?.startsWith(`${marker}\n`)
+            );
+            if (existing) {
               await github.rest.issues.updateComment({
-                owner: context.repo.owner,
-                repo: context.repo.repo,
-                comment_id: comment_id,
-                body: body
+                ...repository,
+                comment_id: existing.id,
+                body,
               });
             } else {
-              console.log("No existing comment matched, creating a new one...");
               await github.rest.issues.createComment({
-                issue_number: Number(issue_number),
-                owner: context.repo.owner,
-                repo: context.repo.repo,
-                body: body
+                ...repository,
+                issue_number: pull.number,
+                body,
               });
             }

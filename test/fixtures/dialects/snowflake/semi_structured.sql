@@ -13,3 +13,9 @@ SELECT
     value:point:from:latitude::NUMBER(10, 6) AS lat,
     value:point:from:longitude::NUMBER(10, 6) AS lng
 FROM table1;
+
+SELECT VALUE
+FROM T, LATERAL FLATTEN(input => T.ARR, outer => TRUE, "quoted_arg" => 1);
+
+SELECT 1
+FROM TABLE(GENERATOR(rowcount => 10));

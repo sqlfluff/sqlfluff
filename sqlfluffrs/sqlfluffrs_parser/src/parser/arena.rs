@@ -45,6 +45,17 @@ impl NodeId {
     fn idx(self) -> usize {
         self.0 as usize
     }
+
+    /// Pre-order index of this node in the arena.
+    #[inline]
+    pub fn index(self) -> usize {
+        self.0 as usize
+    }
+
+    #[inline]
+    pub fn try_from_index(idx: usize) -> Option<Self> {
+        u32::try_from(idx).ok().map(Self)
+    }
 }
 
 /// The payload of an arena node, mirroring the variants of [`Node`] but without
@@ -202,6 +213,236 @@ impl Arena {
         arena.nodes[root_id.idx()].children = root_children;
         arena.root = root_id;
         arena
+    }
+
+    /// Build an arena directly and iteratively from a pre-order flattened
+    /// Python segment tree (produced by `rust_parser.rebuild_rs_tree`).
+    ///
+    /// Wire kind codes:
+    /// - `0`: container segment
+    /// - `1`: raw segment
+    /// - `2`: indent meta
+    /// - `3`: dedent meta
+    /// - `4`: template placeholder meta
+    /// - `5`: template loop meta
+    /// - `6`: end-of-file meta
+    /// - `7`: unparsable container segment
+    ///
+    /// NOTE: `RawSegmentKwargs` (trim/quote/casefold metadata) and
+    /// `Meta::block_uuid` are defaulted on rebuilt arenas; current Rust-native
+    /// rules do not read them.
+    ///
+    /// Returns `None` if the flattened representation is malformed.
+    #[allow(clippy::too_many_arguments)]
+    pub fn from_flat_segments(
+        templated_file: &Arc<sqlfluffrs_types::TemplatedFile>,
+        kinds: &[u8],
+        class_or_flag: &[u32],
+        count_or_instance_idx: &[u32],
+        classes: &[(String, String, Vec<String>)],
+        instance_types: Vec<Vec<String>>,
+        texts: &[String],
+        positions: &[i64],
+    ) -> Option<Self> {
+        #[repr(u8)]
+        enum FlatKind {
+            Segment = 0,
+            Raw = 1,
+            Indent = 2,
+            Dedent = 3,
+            Template = 4,
+            TemplateLoop = 5,
+            EndOfFile = 6,
+            Unparsable = 7,
+        }
+
+        impl FlatKind {
+            fn from_u8(v: u8) -> Option<Self> {
+                match v {
+                    0 => Some(Self::Segment),
+                    1 => Some(Self::Raw),
+                    2 => Some(Self::Indent),
+                    3 => Some(Self::Dedent),
+                    4 => Some(Self::Template),
+                    5 => Some(Self::TemplateLoop),
+                    6 => Some(Self::EndOfFile),
+                    7 => Some(Self::Unparsable),
+                    _ => None,
+                }
+            }
+        }
+
+        let n = kinds.len();
+        if n == 0
+            || class_or_flag.len() != n
+            || count_or_instance_idx.len() != n
+            || positions.len() != n.checked_mul(6)?
+        {
+            return None;
+        }
+
+        let inst_arcs: Vec<Arc<Vec<String>>> = instance_types.into_iter().map(Arc::new).collect();
+        let mut arena = Arena {
+            nodes: Vec::with_capacity(n),
+            root: NodeId(0),
+            by_uuid: RefCell::new(HashMap::new()),
+        };
+
+        // Stack of open container frames: (container NodeId, remaining expected children).
+        let mut stack: Vec<(NodeId, usize)> = Vec::new();
+        let mut text_cursor = 0usize;
+
+        for i in 0..n {
+            let kind = FlatKind::from_u8(kinds[i])?;
+            let primary = class_or_flag[i];
+            let secondary = count_or_instance_idx[i];
+
+            let (parent, parent_idx) = if i == 0 {
+                (None, 0)
+            } else {
+                let (pid, rem) = stack.last_mut()?;
+                *rem -= 1;
+                let pid = *pid;
+                let idx = arena.nodes[pid.idx()].children.len();
+                (Some(pid), idx)
+            };
+
+            let p = &positions[i * 6..i * 6 + 6];
+            let pos_marker =
+                if p[0] >= 0 && p[1] >= 0 && p[2] >= 0 && p[3] >= 0 && p[4] >= 0 && p[5] >= 0 {
+                    Some(PositionMarker::new(
+                        sqlfluffrs_types::Slice {
+                            start: p[0] as usize,
+                            stop: p[1] as usize,
+                        },
+                        sqlfluffrs_types::Slice {
+                            start: p[2] as usize,
+                            stop: p[3] as usize,
+                        },
+                        templated_file,
+                        Some(p[4] as usize),
+                        Some(p[5] as usize),
+                    ))
+                } else {
+                    None
+                };
+
+            let mut next_text = || {
+                let t = texts.get(text_cursor).cloned();
+                text_cursor += 1;
+                t
+            };
+
+            let (arena_kind, child_count) = match kind {
+                FlatKind::Segment => {
+                    let (name, class_type, class_types) = classes.get(primary as usize)?;
+                    (
+                        ArenaKind::Segment {
+                            segment_class: Cow::Owned(name.clone()),
+                            segment_type: Some(Cow::Owned(class_type.clone())),
+                            class_types: class_types.clone(),
+                        },
+                        secondary as usize,
+                    )
+                }
+                FlatKind::Raw => {
+                    let (name, class_type, class_types) = classes.get(primary as usize)?;
+                    let inst = inst_arcs.get(secondary as usize)?.clone();
+                    let segment_type = inst.first().cloned().unwrap_or_else(|| class_type.clone());
+                    // Mirror `Node::new_raw_with_class_types`: merge instance_types
+                    // into class_types so `is_type` / `class_types()` include both.
+                    let mut merged_class_types = class_types.clone();
+                    for t in inst.iter() {
+                        if !merged_class_types.contains(t) {
+                            merged_class_types.push(t.clone());
+                        }
+                    }
+                    (
+                        ArenaKind::Raw {
+                            segment_class: Cow::Owned(name.clone()),
+                            segment_type: Cow::Owned(segment_type),
+                            class_type: Cow::Owned(class_type.clone()),
+                            raw: next_text()?,
+                            instance_types: inst,
+                            class_types: merged_class_types,
+                            kwargs: RawSegmentKwargs::default(),
+                        },
+                        0,
+                    )
+                }
+                FlatKind::Indent => (
+                    ArenaKind::Meta {
+                        meta_type: MetaType::Indent {
+                            is_implicit: primary != 0,
+                        },
+                        block_uuid: None,
+                    },
+                    0,
+                ),
+                FlatKind::Dedent => (
+                    ArenaKind::Meta {
+                        meta_type: MetaType::Dedent {
+                            is_implicit: primary != 0,
+                        },
+                        block_uuid: None,
+                    },
+                    0,
+                ),
+                FlatKind::Template => (
+                    ArenaKind::Meta {
+                        meta_type: MetaType::Template {
+                            source_str: next_text()?,
+                            block_type: next_text()?,
+                        },
+                        block_uuid: None,
+                    },
+                    0,
+                ),
+                FlatKind::TemplateLoop => (
+                    ArenaKind::Meta {
+                        meta_type: MetaType::TemplateLoop,
+                        block_uuid: None,
+                    },
+                    0,
+                ),
+                FlatKind::EndOfFile => (
+                    ArenaKind::Meta {
+                        meta_type: MetaType::EndOfFile,
+                        block_uuid: None,
+                    },
+                    0,
+                ),
+                FlatKind::Unparsable => (
+                    ArenaKind::Unparsable {
+                        expected: next_text()?,
+                    },
+                    secondary as usize,
+                ),
+            };
+
+            let id = arena.alloc(arena_kind, pos_marker, parent, parent_idx);
+            if let Some(pid) = parent {
+                arena.nodes[pid.idx()].children.push(id);
+            }
+
+            // Pop any completed parent frames before pushing a new container.
+            while stack.last().is_some_and(|(_, rem)| *rem == 0) {
+                stack.pop();
+            }
+            if child_count > 0 {
+                if child_count > n - i - 1 {
+                    return None;
+                }
+                arena.nodes[id.idx()].children.reserve_exact(child_count);
+                stack.push((id, child_count));
+            }
+        }
+
+        if !stack.is_empty() || text_cursor != texts.len() {
+            return None;
+        }
+        arena.root = NodeId(0);
+        Some(arena)
     }
 
     fn span_marker(&self, children: &[NodeId]) -> Option<PositionMarker> {
@@ -814,6 +1055,20 @@ impl Arena {
         self.nodes[id.idx()].pos_marker.clone()
     }
 
+    #[inline]
+    pub fn pos_marker_ref(&self, id: NodeId) -> Option<&PositionMarker> {
+        self.nodes[id.idx()].pos_marker.as_ref()
+    }
+
+    /// Zero-copy raw text for a leaf node (empty string for metas/containers).
+    #[inline]
+    pub fn leaf_raw(&self, id: NodeId) -> &str {
+        match &self.node(id).kind {
+            ArenaKind::Raw { raw, .. } => raw.as_str(),
+            _ => "",
+        }
+    }
+
     // -- payload accessors (mirror Node / BaseSegment) -----------------------
 
     /// Joined raw text (cached for containers).
@@ -1306,6 +1561,204 @@ impl Arena {
             parent = node;
         }
         steps
+    }
+
+    // -- direct arena-to-arena construction (used by arena_fix) --------------
+
+    pub(crate) fn with_capacity(cap: usize) -> Self {
+        Arena {
+            nodes: Vec::with_capacity(cap),
+            root: NodeId(0),
+            by_uuid: RefCell::new(HashMap::new()),
+        }
+    }
+
+    pub(crate) fn set_root(&mut self, root: NodeId) {
+        self.root = root;
+    }
+
+    pub(crate) fn set_children(&mut self, id: NodeId, children: Vec<NodeId>) {
+        self.nodes[id.idx()].children = children;
+    }
+
+    /// Allocate a single node copied from `src[id]` with an updated position
+    /// marker and optional replacement raw text (leaves only). Children are
+    /// left empty for the caller to populate.
+    pub(crate) fn alloc_from_existing(
+        &mut self,
+        src: &Arena,
+        id: NodeId,
+        pos_marker: Option<PositionMarker>,
+        new_raw: Option<String>,
+        parent: Option<NodeId>,
+        parent_idx: usize,
+    ) -> NodeId {
+        let kind = match &src.node(id).kind {
+            ArenaKind::Raw {
+                segment_class,
+                segment_type,
+                class_type,
+                raw,
+                instance_types,
+                class_types,
+                kwargs,
+            } => ArenaKind::Raw {
+                segment_class: segment_class.clone(),
+                segment_type: segment_type.clone(),
+                class_type: class_type.clone(),
+                raw: new_raw.unwrap_or_else(|| raw.clone()),
+                instance_types: instance_types.clone(),
+                class_types: class_types.clone(),
+                kwargs: kwargs.clone(),
+            },
+            ArenaKind::Segment {
+                segment_class,
+                segment_type,
+                class_types,
+            } => ArenaKind::Segment {
+                segment_class: segment_class.clone(),
+                segment_type: segment_type.clone(),
+                class_types: class_types.clone(),
+            },
+            ArenaKind::Meta {
+                meta_type,
+                block_uuid,
+            } => ArenaKind::Meta {
+                meta_type: meta_type.clone(),
+                block_uuid: *block_uuid,
+            },
+            ArenaKind::Unparsable { expected } => ArenaKind::Unparsable {
+                expected: expected.clone(),
+            },
+            ArenaKind::Empty => ArenaKind::Empty,
+        };
+        self.alloc(kind, pos_marker, parent, parent_idx)
+    }
+
+    /// Allocate a freshly created raw leaf (e.g. inserted whitespace or
+    /// newline).
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn alloc_raw_leaf(
+        &mut self,
+        segment_class: String,
+        class_type: String,
+        class_types: Vec<String>,
+        raw: String,
+        pos_marker: Option<PositionMarker>,
+        parent: Option<NodeId>,
+        parent_idx: usize,
+    ) -> NodeId {
+        self.alloc_custom_raw_leaf(
+            segment_class,
+            class_type.clone(),
+            class_type.clone(),
+            raw,
+            vec![class_type],
+            class_types,
+            RawSegmentKwargs::default(),
+            pos_marker,
+            parent,
+            parent_idx,
+        )
+    }
+
+    /// Allocate a freshly created raw leaf with full metadata (e.g. inserted
+    /// `KeywordSegment`, `IdentifierSegment`, `LiteralSegment`, `SymbolSegment`).
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn alloc_custom_raw_leaf(
+        &mut self,
+        segment_class: String,
+        segment_type: String,
+        class_type: String,
+        raw: String,
+        instance_types: Vec<String>,
+        class_types: Vec<String>,
+        kwargs: RawSegmentKwargs,
+        pos_marker: Option<PositionMarker>,
+        parent: Option<NodeId>,
+        parent_idx: usize,
+    ) -> NodeId {
+        self.alloc(
+            ArenaKind::Raw {
+                segment_class: Cow::Owned(segment_class),
+                segment_type: Cow::Owned(segment_type),
+                class_type: Cow::Owned(class_type),
+                raw,
+                instance_types: Arc::new(instance_types),
+                class_types,
+                kwargs,
+            },
+            pos_marker,
+            parent,
+            parent_idx,
+        )
+    }
+
+    fn copy_minted_uuid(&self, src: &Arena, old_id: NodeId, new_id: NodeId) {
+        let u = src.node(old_id).uuid.get();
+        if u != 0 {
+            self.nodes[new_id.idx()].uuid.set(u);
+            self.by_uuid.borrow_mut().insert(u, new_id);
+        }
+    }
+
+    /// Iteratively copy an unchanged subtree from `src[root_id]` into `self`
+    /// in pre-order (preserving the invariant that `NodeId` indices match
+    /// pre-order traversal).
+    pub(crate) fn copy_subtree_from(
+        &mut self,
+        src: &Arena,
+        root_id: NodeId,
+        parent: Option<NodeId>,
+        parent_idx: usize,
+    ) -> NodeId {
+        let new_root = self.alloc_from_existing(
+            src,
+            root_id,
+            src.node(root_id).pos_marker.clone(),
+            None,
+            parent,
+            parent_idx,
+        );
+        self.copy_minted_uuid(src, root_id, new_root);
+        // Stack of (old_container, new_container, next_child_idx).
+        let mut stack: Vec<(NodeId, NodeId, usize)> = Vec::new();
+        let root_kids = src.children(root_id);
+        if !root_kids.is_empty() {
+            self.nodes[new_root.idx()]
+                .children
+                .reserve_exact(root_kids.len());
+            stack.push((root_id, new_root, 0));
+        }
+        while let Some((old_id, new_id, next_idx)) = stack.last_mut() {
+            let old_children = src.children(*old_id);
+            if *next_idx >= old_children.len() {
+                stack.pop();
+                continue;
+            }
+            let idx = *next_idx;
+            *next_idx += 1;
+            let old_child = old_children[idx];
+            let parent_new = *new_id;
+            let new_child = self.alloc_from_existing(
+                src,
+                old_child,
+                src.node(old_child).pos_marker.clone(),
+                None,
+                Some(parent_new),
+                idx,
+            );
+            self.copy_minted_uuid(src, old_child, new_child);
+            self.nodes[parent_new.idx()].children.push(new_child);
+            let grandkids = src.children(old_child);
+            if !grandkids.is_empty() {
+                self.nodes[new_child.idx()]
+                    .children
+                    .reserve_exact(grandkids.len());
+                stack.push((old_child, new_child, 0));
+            }
+        }
+        new_root
     }
 }
 

@@ -50,6 +50,20 @@ impl PositionMarker {
         self.infer_next_position(raw, self.working_line_no, self.working_line_pos)
     }
 
+    /// Advance `(line_no, line_pos)` past `raw` using character counts
+    /// (mirroring Python's `PositionMarker.infer_next_position`) without
+    /// allocating.
+    #[must_use]
+    pub fn infer_next_loc(raw: &str, line_no: usize, line_pos: usize) -> (usize, usize) {
+        match raw.rfind('\n') {
+            Some(i) => (
+                line_no + raw.matches('\n').count(),
+                raw[i + 1..].chars().count() + 1,
+            ),
+            None => (line_no, line_pos + raw.chars().count()),
+        }
+    }
+
     #[must_use]
     pub fn infer_next_position(
         &self,
@@ -57,16 +71,7 @@ impl PositionMarker {
         line_no: usize,
         line_pos: usize,
     ) -> (usize, usize) {
-        // Lengths are character counts, as in Python's `infer_next_position`.
-        let lines: Vec<&str> = raw.split('\n').collect();
-        if lines.len() > 1 {
-            let num_lines: usize = lines.len();
-            let last_line_len: usize = lines.last().unwrap().chars().count();
-            (line_no + num_lines - 1, last_line_len + 1)
-        } else {
-            let first_line_len: usize = raw.chars().count();
-            (line_no, line_pos + first_line_len)
-        }
+        Self::infer_next_loc(raw, line_no, line_pos)
     }
 
     #[must_use]
@@ -85,17 +90,33 @@ impl PositionMarker {
     /// tab stops. Mirrors Python `PositionMarker.working_visual_column`.
     #[must_use]
     pub fn working_visual_column(&self, tab_space_size: usize) -> usize {
-        let start = self.templated_slice.start;
-        let newlines = self.templated_file.templated_newlines();
+        Self::visual_column(
+            &self.templated_file.templated_str,
+            self.templated_file.templated_newlines(),
+            self.templated_slice.start,
+            tab_space_size,
+        )
+    }
+
+    /// Visual column (0-indexed) of the source start, expanding tabs.
+    #[must_use]
+    pub fn source_visual_column(&self, tab_space_size: usize) -> usize {
+        Self::visual_column(
+            &self.templated_file.source_str,
+            self.templated_file.source_newlines(),
+            self.source_slice.start,
+            tab_space_size,
+        )
+    }
+
+    fn visual_column(text: &str, newlines: &[usize], start: usize, tab_space_size: usize) -> usize {
         let line_start = match newlines.partition_point(|&nl| nl < start) {
             0 => 0,
             n => newlines[n - 1] + 1,
         };
         // O(offset) char walk to the line start. If this shows up in a
         // profile, cache newline byte offsets on TemplatedFile on first use.
-        self.templated_file
-            .templated_str
-            .chars()
+        text.chars()
             .skip(line_start)
             .take(start.saturating_sub(line_start))
             .fold(0, |col, c| {
@@ -216,8 +237,8 @@ impl PositionMarker {
         }
 
         PositionMarker::new(
-            start_marker.source_slice,
-            start_marker.templated_slice,
+            Slice::from(start_marker.source_slice.start..end_marker.source_slice.stop),
+            Slice::from(start_marker.templated_slice.start..end_marker.templated_slice.stop),
             &start_marker.templated_file,
             Some(start_marker.working_line_no),
             Some(start_marker.working_line_pos),
@@ -370,6 +391,16 @@ mod tests {
     }
 
     #[test]
+    fn source_visual_column_uses_source_text() {
+        let tf = jinja_file();
+        let b = marker(&tf, (7, 17), (11, 12));
+        for tab in [2, 4, 8] {
+            assert_eq!(b.source_visual_column(tab), 7);
+            assert_eq!(b.working_visual_column(tab), tab);
+        }
+    }
+
+    #[test]
     fn infer_next_position_counts_characters() {
         let file = Arc::new(TemplatedFile::from(String::from("SELECT 1\n")));
         let marker = PositionMarker::from_point(0, 0, &file, Some(1), Some(1));
@@ -377,5 +408,25 @@ mod tests {
         assert_eq!(marker.infer_next_position("'Ωμέγα'", 1, 8), (1, 15));
         assert_eq!(marker.infer_next_position("a\nÜnï", 3, 4), (4, 4));
         assert_eq!(marker.working_loc_after("ünï"), (1, 4));
+    }
+
+    #[test]
+    fn from_points_spans_start_to_end() {
+        let tf = jinja_file();
+        let start = PositionMarker::from_point(7, 7, &tf, Some(1), Some(8));
+        let end = PositionMarker::from_point(17, 12, &tf, Some(2), Some(3));
+        let spanned = PositionMarker::from_points(&start, &end);
+        assert_eq!(spanned.source_slice, Slice::from(7..17));
+        assert_eq!(spanned.templated_slice, Slice::from(7..12));
+        // Working position comes from the start marker, matching Python.
+        assert_eq!(spanned.working_loc(), (1, 8));
+
+        // Non-point markers span from start.start to end.stop.
+        let a = marker(&tf, (0, 6), (0, 6));
+        let b = marker(&tf, (18, 22), (13, 17));
+        let full = PositionMarker::from_points(&a, &b);
+        assert_eq!(full.source_slice, Slice::from(0..22));
+        assert_eq!(full.templated_slice, Slice::from(0..17));
+        assert_eq!(full.working_loc(), a.working_loc());
     }
 }

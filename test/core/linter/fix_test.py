@@ -7,7 +7,7 @@ import pytest
 
 from sqlfluff.core import Linter
 from sqlfluff.core.config import FluffConfig
-from sqlfluff.core.linter.fix import compute_anchor_edit_info
+from sqlfluff.core.linter.fix import apply_fixes, compute_anchor_edit_info
 from sqlfluff.core.linter.patch import (
     FixPatch,
     _count_renderings,
@@ -611,3 +611,87 @@ def test__fix__count_renderings(source_slice, expected):
     """A patch counts the most renderings of any literal it touches."""
     literal_renderings = Counter({(0, 10): 1, (10, 15): 2, (15, 20): 2})
     assert _count_renderings(source_slice, literal_renderings) == expected
+
+
+def test__apply_fixes_preserves_unchanged_subtrees():
+    """Unchanged subtrees are returned directly without rebuilding or cache invalidation."""
+    config = FluffConfig(overrides={"dialect": "ansi"})
+    linter = Linter(config=config)
+    parsed = linter.parse_string("SELECT 1;\nSELECT a FROM tbl;\n")
+    tree = parsed.tree
+    assert tree is not None
+
+    statements = list(tree.recursive_crawl("statement"))
+    assert len(statements) == 2
+    first_stmt, second_stmt = statements
+
+    # Populate a cached property on the first statement.
+    _ = first_stmt.raw
+    assert "raw" in first_stmt.__dict__
+
+    # Target only the second statement's identifier.
+    target = next(second_stmt.recursive_crawl("naked_identifier"))
+    anchor_info = compute_anchor_edit_info(
+        [LintFix.replace(target, [target.edit("b")])]
+    )
+
+    # Calling apply_fixes on an unrelated subtree must return it as-is
+    # without invalidating its caches.
+    unchanged, pre, post, valid = apply_fixes(
+        first_stmt,
+        dialect=config.get("dialect_obj"),
+        rule_code="TEST",
+        fixes=dict(anchor_info),
+        max_parse_depth=config.get("max_parse_depth"),
+    )
+    assert unchanged is first_stmt
+    assert pre == []
+    assert post == []
+    assert valid is True
+    assert "raw" in first_stmt.__dict__
+
+    # Calling apply_fixes on the root must produce the fixed tree while
+    # leaving the original tree's parent pointers intact.
+    new_tree, _, _, valid = apply_fixes(
+        tree,
+        dialect=config.get("dialect_obj"),
+        rule_code="TEST",
+        fixes=dict(anchor_info),
+        max_parse_depth=config.get("max_parse_depth"),
+    )
+    assert valid is True
+    assert new_tree.raw == "SELECT 1;\nSELECT b FROM tbl;\n"
+    assert first_stmt.get_parent() is not None
+    assert first_stmt.get_parent()[0] is tree
+
+
+def test__position_segments_reuses_unparented_segment_with_same_position():
+    """_position_segments reuses unparented segments whose position didn't change."""
+    config = FluffConfig(overrides={"dialect": "ansi"})
+    linter = Linter(config=config)
+    parsed = linter.parse_string("SELECT 1;\n")
+    tree = parsed.tree
+    assert tree is not None
+    assert tree.pos_marker is not None
+
+    stmt = next(tree.recursive_crawl("statement"))
+    # A freshly constructed unparented segment (as returned by recursive
+    # apply_fixes) with the same position is reused directly.
+    unparented = stmt.__class__(
+        segments=tuple(seg.copy() for seg in stmt.segments),
+        pos_marker=stmt.pos_marker,
+    )
+    assert unparented.get_parent() is None
+    positioned = BaseSegment._position_segments(
+        (unparented,), parent_pos=tree.pos_marker
+    )
+    assert positioned[0] is unparented
+
+    # A segment attached to an existing parent is copied so the original
+    # tree's parent reference isn't clobbered.
+    assert stmt.get_parent() is not None
+    positioned_parented = BaseSegment._position_segments(
+        (stmt,), parent_pos=tree.pos_marker
+    )
+    assert positioned_parented[0] is not stmt
+    assert stmt.get_parent()[0] is tree
