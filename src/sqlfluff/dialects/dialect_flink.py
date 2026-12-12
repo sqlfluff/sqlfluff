@@ -61,8 +61,15 @@ FlinkSQL supports advanced features like:
 )
 
 # Update keywords - extend ANSI keywords instead of replacing them
-flink_dialect.sets("reserved_keywords").update(RESERVED_KEYWORDS)
-flink_dialect.sets("unreserved_keywords").update(UNRESERVED_KEYWORDS)
+# A word flink lists as unreserved that is reserved, in its own list or in the
+# ANSI keywords it adds to, stays reserved, as it always behaved.
+flink_reserved = set(RESERVED_KEYWORDS)
+flink_dialect.extend_keywords(
+    reserved=flink_reserved,
+    unreserved=set(UNRESERVED_KEYWORDS)
+    - flink_reserved
+    - set(ansi_dialect.keywords.reserved),
+)
 
 # Add FlinkSQL-specific lexer patterns
 flink_dialect.patch_lexer_matchers(

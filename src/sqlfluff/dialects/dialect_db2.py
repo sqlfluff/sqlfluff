@@ -39,8 +39,21 @@ db2_dialect = ansi_dialect.copy_as(
     formatted_name="IBM Db2",
     docstring="The dialect for IBM `Db2 <https://www.ibm.com/analytics/db2>`_.",
 )
-db2_dialect.sets("reserved_keywords").remove("NATURAL")
-db2_dialect.sets("unreserved_keywords").update(UNRESERVED_KEYWORDS)
+# db2's keyword list repeats words ansi reserves (SELECT, JOIN, ON and more).
+# A word can't be both, and unreserving them would let them parse as names
+# (ON as an alias, for one), so they are taken out of the unreserved list here
+# and stay reserved, as they always have. db2's keyword lists aren't great and
+# need help from someone who knows Db2, checked against the server. Run
+# `python utils/keyword_audit.py db2 --level notice`
+# after any change.
+ansi_reserved_keywords = set(ansi_dialect.keywords.reserved)
+db2_dialect.extend_keywords(
+    reserved=[],
+    unreserved=set(UNRESERVED_KEYWORDS) - ansi_reserved_keywords,
+    # Db2 has no NATURAL JOIN (NaturalJoinKeywordsGrammar is Nothing() below),
+    # so NATURAL is just a name here.
+    exclude=["NATURAL"],
+)
 
 
 db2_dialect.replace(
@@ -51,9 +64,7 @@ db2_dialect.replace(
             r"[A-Z0-9_#]*[A-Z#][A-Z0-9_#]*",
             IdentifierSegment,
             type="naked_identifier",
-            anti_template=r"^("
-            + r"|".join(sorted(dialect.sets("reserved_keywords")))
-            + r")$",
+            anti_template=r"^(" + r"|".join(sorted(dialect.keywords.reserved)) + r")$",
             casefold=str.upper,
         )
     ),

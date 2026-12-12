@@ -50,8 +50,15 @@ The dialect for `Athena <https://aws.amazon.com/athena/>`_
 on Amazon Web Services (AWS).""",
 )
 
-athena_dialect.sets("unreserved_keywords").update(athena_unreserved_keywords)
-athena_dialect.sets("reserved_keywords").update(athena_reserved_keywords)
+# A word athena lists as unreserved that is reserved, in its own list or in the
+# ANSI keywords it adds to, stays reserved, as it always behaved.
+athena_reserved = set(athena_reserved_keywords)
+athena_dialect.extend_keywords(
+    reserved=athena_reserved,
+    unreserved=set(athena_unreserved_keywords)
+    - athena_reserved
+    - set(ansi_dialect.keywords.reserved),
+)
 
 athena_dialect.insert_lexer_matchers(
     # Array Operations: https://prestodb.io/docs/0.217/functions/array.html
@@ -114,12 +121,24 @@ athena_dialect.add(
     RightArrowOperator=StringParser("->", SymbolSegment, type="binary_operator"),
     JsonfileKeywordSegment=StringParser("JSONFILE", KeywordSegment, type="file_format"),
     RcfileKeywordSegment=StringParser("RCFILE", KeywordSegment, type="file_format"),
-    OrcKeywordSegment=StringParser("ORCFILE", KeywordSegment, type="file_format"),
-    ParquetKeywordSegment=StringParser(
+    # STORED AS file formats. Athena documents SEQUENCEFILE, TEXTFILE, RCFILE,
+    # ORC, PARQUET, AVRO and ION:
+    # https://docs.aws.amazon.com/athena/latest/ug/create-table.html
+    # Athena's DDL comes from Hive, which also takes ORCFILE, PARQUETFILE,
+    # AVROFILE and JSONFILE (Hive's IOConstants and its ORC, Parquet and Avro
+    # StorageFormatDescriptors), so those parse too. IONFILE is in neither
+    # source; it's kept on purpose, because it parsed here before and
+    # accepting it costs nothing.
+    OrcKeywordSegment=StringParser("ORC", KeywordSegment, type="file_format"),
+    OrcfileKeywordSegment=StringParser("ORCFILE", KeywordSegment, type="file_format"),
+    ParquetKeywordSegment=StringParser("PARQUET", KeywordSegment, type="file_format"),
+    ParquetfileKeywordSegment=StringParser(
         "PARQUETFILE", KeywordSegment, type="file_format"
     ),
-    AvroKeywordSegment=StringParser("AVROFILE", KeywordSegment, type="file_format"),
-    IonKeywordSegment=StringParser("IONFILE", KeywordSegment, type="file_format"),
+    AvroKeywordSegment=StringParser("AVRO", KeywordSegment, type="file_format"),
+    AvrofileKeywordSegment=StringParser("AVROFILE", KeywordSegment, type="file_format"),
+    IonKeywordSegment=StringParser("ION", KeywordSegment, type="file_format"),
+    IonfileKeywordSegment=StringParser("IONFILE", KeywordSegment, type="file_format"),
     SequencefileKeywordSegment=StringParser(
         "SEQUENCEFILE", KeywordSegment, type="file_format"
     ),
@@ -184,10 +203,14 @@ athena_dialect.add(
         "TEXTFILE",
         "RCFILE",
         "ORC",
+        "ORCFILE",
         "PARQUET",
+        "PARQUETFILE",
         "AVRO",
+        "AVROFILE",
         "JSONFILE",
         "ION",
+        "IONFILE",
         Sequence(
             "INPUTFORMAT",
             Ref("QuotedLiteralSegment"),
@@ -264,9 +287,7 @@ athena_dialect.replace(
             r"[A-Z0-9_]*[A-Z_][A-Z0-9_]*",
             IdentifierSegment,
             type="naked_identifier",
-            anti_template=r"^("
-            + r"|".join(sorted(dialect.sets("reserved_keywords")))
-            + r")$",
+            anti_template=r"^(" + r"|".join(sorted(dialect.keywords.reserved)) + r")$",
             casefold=str.lower,
         )
     ),

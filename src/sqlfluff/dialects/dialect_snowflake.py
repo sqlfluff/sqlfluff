@@ -1183,9 +1183,7 @@ snowflake_dialect.replace(
             r"[a-zA-Z_][a-zA-Z0-9_$]*",
             IdentifierSegment,
             type="naked_identifier",
-            anti_template=r"^("
-            + r"|".join(sorted(dialect.sets("reserved_keywords")))
-            + r")$",
+            anti_template=r"^(" + r"|".join(sorted(dialect.keywords.reserved)) + r")$",
             casefold=str.upper,
         )
     ),
@@ -1442,14 +1440,17 @@ snowflake_dialect.replace(
 )
 
 # Add all Snowflake keywords
-snowflake_dialect.sets("unreserved_keywords").clear()
-snowflake_dialect.update_keywords_set_from_multiline_string(
-    "unreserved_keywords", snowflake_unreserved_keywords
+# snowflake's lists are complete, so it uses set_keywords(). A word in both
+# of snowflake's lists stays reserved, as it always behaved.
+snowflake_reserved = snowflake_dialect.keywords_set_from_multiline_string(
+    snowflake_reserved_keywords
 )
-
-snowflake_dialect.sets("reserved_keywords").clear()
-snowflake_dialect.update_keywords_set_from_multiline_string(
-    "reserved_keywords", snowflake_reserved_keywords
+snowflake_dialect.set_keywords(
+    reserved=snowflake_reserved,
+    unreserved=snowflake_dialect.keywords_set_from_multiline_string(
+        snowflake_unreserved_keywords
+    )
+    - snowflake_reserved,
 )
 
 # Add datetime units and their aliases from

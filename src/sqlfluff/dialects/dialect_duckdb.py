@@ -51,8 +51,8 @@ The dialect for `DuckDB <https://duckdb.org/>`_.
 """,
 )
 
-duckdb_dialect.sets("reserved_keywords").update(
-    [
+duckdb_dialect.extend_keywords(
+    reserved=[
         "DESCRIBE",
         "LAMBDA",
         "PIVOT",
@@ -62,11 +62,8 @@ duckdb_dialect.sets("reserved_keywords").update(
         "SHOW",
         "SUMMARIZE",
         "UNPIVOT",
-    ]
-)
-
-duckdb_dialect.sets("unreserved_keywords").update(
-    [
+    ],
+    unreserved=[
         "ANTI",
         "APPEND",
         "ASOF",
@@ -126,12 +123,7 @@ duckdb_dialect.sets("unreserved_keywords").update(
         "WRITE_BLOOM_FILTER",
         "WRITE_PARTITION_COLUMNS",
         "WRITE_TIMESTAMP_AS_INT96",
-    ]
-)
-
-# Postgres/ANSI don't reserve these, but DuckDB does.
-duckdb_dialect.sets("unreserved_keywords").difference_update(
-    ["DESCRIBE", "QUALIFY", "SHOW"]
+    ],
 )
 
 # Add plural datetime units for interval expressions

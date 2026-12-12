@@ -228,9 +228,7 @@ bigquery_dialect.add(
             r"[A-Z_][A-Z0-9_]*",
             IdentifierSegment,
             type="naked_identifier",
-            anti_template=r"^("
-            + r"|".join(sorted(dialect.sets("reserved_keywords")))
-            + r")$",
+            anti_template=r"^(" + r"|".join(sorted(dialect.keywords.reserved)) + r")$",
         )
     ),
     QuotedCSIdentifierSegment=TypedParser(
@@ -336,9 +334,7 @@ bigquery_dialect.replace(
             r"[A-Z_][A-Z0-9_]*",
             IdentifierSegment,
             type="naked_identifier",
-            anti_template=r"^("
-            + r"|".join(sorted(dialect.sets("reserved_keywords")))
-            + r")$",
+            anti_template=r"^(" + r"|".join(sorted(dialect.keywords.reserved)) + r")$",
             casefold=str.upper,
         )
     ),
@@ -516,14 +512,17 @@ bigquery_dialect.replace(
 
 
 # Set Keywords
-bigquery_dialect.sets("unreserved_keywords").clear()
-bigquery_dialect.update_keywords_set_from_multiline_string(
-    "unreserved_keywords", bigquery_unreserved_keywords
+# bigquery's lists are complete, so it uses set_keywords(). A word in both
+# of bigquery's lists stays reserved, as it always behaved.
+bigquery_reserved = bigquery_dialect.keywords_set_from_multiline_string(
+    bigquery_reserved_keywords
 )
-
-bigquery_dialect.sets("reserved_keywords").clear()
-bigquery_dialect.update_keywords_set_from_multiline_string(
-    "reserved_keywords", bigquery_reserved_keywords
+bigquery_dialect.set_keywords(
+    reserved=bigquery_reserved,
+    unreserved=bigquery_dialect.keywords_set_from_multiline_string(
+        bigquery_unreserved_keywords
+    )
+    - bigquery_reserved,
 )
 
 # Add additional datetime units

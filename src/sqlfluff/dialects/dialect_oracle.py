@@ -59,12 +59,18 @@ oracle_dialect = ansi_dialect.copy_as(
 .. _`Oracle`: https://www.oracle.com/database/technologies/appdev/sql.html""",
 )
 
-oracle_dialect.update_keywords_set_from_multiline_string(
-    "reserved_keywords", oracle_reserved_keywords
+# A word oracle lists as unreserved that is reserved, in its own list or in the
+# ANSI keywords it adds to, stays reserved, as it always behaved.
+oracle_reserved = oracle_dialect.keywords_set_from_multiline_string(
+    oracle_reserved_keywords
 )
-
-oracle_dialect.update_keywords_set_from_multiline_string(
-    "unreserved_keywords", oracle_unreserved_keywords
+oracle_dialect.extend_keywords(
+    reserved=oracle_reserved,
+    unreserved=oracle_dialect.keywords_set_from_multiline_string(
+        oracle_unreserved_keywords
+    )
+    - oracle_reserved
+    - set(ansi_dialect.keywords.reserved),
 )
 
 oracle_dialect.sets("bare_functions").clear()
@@ -370,7 +376,7 @@ oracle_dialect.add(
         Ref("DotSegment"),
         Ref("DotSegment"),
         Ref("IterationBoundsGrammar"),
-        Sequence("BY", "STEP", optional=True),
+        Sequence("BY", Ref("IterationBoundsGrammar"), optional=True),
     ),
     ParallelEnableClauseGrammar=Sequence(
         "PARALLEL_ENABLE",
@@ -759,9 +765,7 @@ oracle_dialect.replace(
             r"[\p{L}\p{N}_]*[\p{L}][\p{L}\p{N}_#$]*",
             IdentifierSegment,
             type="naked_identifier",
-            anti_template=r"^("
-            + r"|".join(sorted(dialect.sets("reserved_keywords")))
-            + r")$",
+            anti_template=r"^(" + r"|".join(sorted(dialect.keywords.reserved)) + r")$",
             casefold=str.upper,
         )
     ),

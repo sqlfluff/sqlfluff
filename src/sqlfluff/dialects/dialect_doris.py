@@ -36,12 +36,14 @@ doris_dialect = mysql_dialect.copy_as(
 
     The dialect for `Apache Doris <https://doris.apache.org/>`_.""",
 )
-doris_dialect.update_keywords_set_from_multiline_string(
-    "unreserved_keywords", doris_unreserved_keywords
-)
-doris_dialect.sets("reserved_keywords").clear()
-doris_dialect.update_keywords_set_from_multiline_string(
-    "reserved_keywords", doris_reserved_keywords
+# Reserved is Doris's complete reserved list, so replace_reserved=True:
+# a reserved word doris inherits from mysql and doesn't list becomes unreserved.
+doris_dialect.extend_keywords(
+    reserved=doris_dialect.keywords_set_from_multiline_string(doris_reserved_keywords),
+    replace_reserved=True,
+    unreserved=doris_dialect.keywords_set_from_multiline_string(
+        doris_unreserved_keywords
+    ),
 )
 
 

@@ -84,10 +84,7 @@ class Rule_RF04(BaseRule):
                     self.unquoted_identifiers_policy,  # type: ignore
                     context.parent_stack,
                 )
-                and (
-                    context.segment.raw.upper()
-                    in context.dialect.sets("unreserved_keywords")
-                )
+                and (context.segment.raw.upper() in context.dialect.keywords.unreserved)
             )
             or (
                 context.segment.is_type("quoted_identifier")
@@ -97,9 +94,9 @@ class Rule_RF04(BaseRule):
                 )
                 and (
                     context.segment.raw.upper()[1:-1]
-                    in context.dialect.sets("unreserved_keywords")
+                    in context.dialect.keywords.unreserved
                     or context.segment.raw.upper()[1:-1]
-                    in context.dialect.sets("reserved_keywords")
+                    in context.dialect.keywords.reserved
                     or context.segment.raw.upper()[1:-1]
                     in context.dialect.sets("future_reserved_keywords")
                 )

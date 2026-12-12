@@ -57,14 +57,17 @@ The dialect for `Redshift`_ on Amazon Web Services (AWS).
 )
 
 # Set Keywords
-redshift_dialect.sets("unreserved_keywords").clear()
-redshift_dialect.update_keywords_set_from_multiline_string(
-    "unreserved_keywords", redshift_unreserved_keywords
+# Redshift's lists are complete, so it uses set_keywords(). A word in
+# both of redshift's lists stays reserved, as it always behaved.
+redshift_reserved = redshift_dialect.keywords_set_from_multiline_string(
+    redshift_reserved_keywords
 )
-
-redshift_dialect.sets("reserved_keywords").clear()
-redshift_dialect.update_keywords_set_from_multiline_string(
-    "reserved_keywords", redshift_reserved_keywords
+redshift_dialect.set_keywords(
+    reserved=redshift_reserved,
+    unreserved=redshift_dialect.keywords_set_from_multiline_string(
+        redshift_unreserved_keywords
+    )
+    - redshift_reserved,
 )
 
 redshift_dialect.sets("bare_functions").clear()
@@ -214,9 +217,7 @@ redshift_dialect.replace(
             r"#?([A-Z_]+|[0-9]+[A-Z_$])[A-Z0-9_$]*",
             IdentifierSegment,
             type="naked_identifier",
-            anti_template=r"^("
-            + r"|".join(sorted(dialect.sets("reserved_keywords")))
-            + r")$",
+            anti_template=r"^(" + r"|".join(sorted(dialect.keywords.reserved)) + r")$",
             casefold=str.lower,
         )
     ),

@@ -1,8 +1,16 @@
 """Defines the base dialect class."""
 
 import sys
+from collections import Counter
+from collections.abc import Collection
 from typing import Any, Optional, Union, cast
 
+from sqlfluff.core.dialects.keyword_spec import (
+    CompleteLists,
+    KeywordResolution,
+    KeywordSpec,
+    resolve_step,
+)
 from sqlfluff.core.parser import (
     BaseSegment,
     KeywordSegment,
@@ -49,6 +57,14 @@ class Dialect:
         # Attributes for documentation
         self.formatted_name: str = formatted_name or name
         self.docstring = docstring or f"The dialect for {self.formatted_name}."
+        # This dialect's own keyword declaration, from set_keywords() or
+        # extend_keywords(): what its author decided. None until it declares.
+        # Not inherited.
+        self._keyword_spec: Optional[KeywordSpec] = None
+        # What this dialect's keywords resolve to: its spec applied to what its
+        # parent's resolved to. A dialect with no parent starts with no
+        # keywords; copy_as() hands a child its parent's.
+        self._keywords = KeywordResolution(frozenset(), frozenset(), frozenset())
 
     def __repr__(self) -> str:  # pragma: no cover
         return f"<Dialect: {self.name}>"
@@ -61,8 +77,17 @@ class Dialect:
 
         NOTE: This method returns a copy of the current dialect
         so that we don't pollute the original dialect and get
-        dependency issues.
+        dependency issues. The copy keeps this dialect's identity:
+        its name, formatted name, docstring and inherits_from.
 
+        Each reserved or unreserved word gets a keyword parser, unless a
+        segment or grammar already has its <Word>KeywordSegment name, and each
+        excluded word gets Nothing(), so grammar that uses it never
+        matches. A word that is only future reserved gets neither: it isn't a
+        keyword now, so grammar that refers to it fails to resolve. Before
+        keywords were declared this way, future reserved words got a parser
+        too, so a dialect that relied on that needs to give those words a
+        present status.
 
         Returns:
             :obj:`Dialect`: a copy of the given dialect but
@@ -72,7 +97,31 @@ class Dialect:
         if self.expanded:  # pragma: no cover
             raise ValueError("Attempted to re-expand an already expanded dialect.")
 
-        expanded_copy = self.copy_as(name=self.name)
+        # copy_as() makes a child dialect; the expanded copy is this dialect,
+        # so it keeps this dialect's own identity, parent included.
+        expanded_copy = self.copy_as(
+            name=self.name,
+            formatted_name=self.formatted_name,
+            docstring=self.docstring,
+        )
+        expanded_copy.inherits_from = self.inherits_from
+        expanded_copy._keyword_spec = self._keyword_spec
+        # Keyword slots first, so that every keyword name grammar can refer to
+        # exists before anything else is built. A reserved or unreserved word
+        # gets a parser. An excluded word resolves, so that inherited grammar
+        # which uses it doesn't crash, but to something that never matches.
+        # The two never overlap, by construction. A word that is only future
+        # reserved isn't a keyword now, so it gets nothing: grammar that uses
+        # it fails to resolve.
+        resolution = expanded_copy._keywords
+        for kw in resolution.reserved | resolution.unreserved:
+            n = kw.capitalize() + "KeywordSegment"
+            if n not in expanded_copy._library:
+                expanded_copy._library[n] = StringParser(kw.lower(), KeywordSegment)
+        for kw in resolution.excluded:
+            n = kw.capitalize() + "KeywordSegment"
+            if n not in expanded_copy._library:
+                expanded_copy._library[n] = Nothing()
         # Expand any callable elements of the dialect.
         for key in expanded_copy._library:
             seg_gen = expanded_copy._library[key]
@@ -81,18 +130,6 @@ class Dialect:
                 # dialect and store the result in its place.
                 # Use the .replace() method for its error handling.
                 expanded_copy.replace(**{key: seg_gen.expand(expanded_copy)})
-        # Expand any keyword sets.
-        for keyword_set in [
-            "unreserved_keywords",
-            "reserved_keywords",
-            "future_reserved_keywords",
-        ]:  # e.g. reserved_keywords, (JOIN, ...)
-            # Make sure the values are available as KeywordSegments
-            keyword_sets = expanded_copy.sets(keyword_set)
-            for kw in keyword_sets:
-                n = kw.capitalize() + "KeywordSegment"
-                if n not in expanded_copy._library:
-                    expanded_copy._library[n] = StringParser(kw.lower(), KeywordSegment)
         expanded_copy.expanded = True
         return expanded_copy
 
@@ -103,11 +140,22 @@ class Dialect:
         dialects. These are used in combination with late-bound
         dialect objects to create some of the bulk-produced rules.
 
+        Keywords aren't sets: a dialect declares them with set_keywords() or
+        extend_keywords(), and they're read with dialect.keywords. Asking for
+        reserved_keywords or unreserved_keywords here raises, rather than
+        quietly handing back an empty set.
         """
         assert label not in (
             "bracket_pairs",
             "angle_bracket_pairs",
         ), f"Use `bracket_sets` to retrieve {label} set."
+        if label in ("reserved_keywords", "unreserved_keywords"):
+            status = label.removesuffix("_keywords")
+            raise ValueError(
+                f"{label} isn't one of {self.name}'s sets: keywords are declared "
+                "with set_keywords() or extend_keywords() and read with "
+                f"dialect.keywords.{status}."
+            )
 
         if label not in self._sets:
             self._sets[label] = set()
@@ -124,13 +172,170 @@ class Dialect:
             self._sets[label] = set()
         return cast(set[BracketPairTuple], self._sets[label])
 
-    def update_keywords_set_from_multiline_string(
-        self, set_label: str, values: str
+    @staticmethod
+    def keywords_set_from_multiline_string(values: str) -> set[str]:
+        """The keywords in a multi-line string, one per line, as a set.
+
+        Lines, not spaces, separate the entries, so an entry like WITHIN GROUP
+        stays whole. Each line is stripped and upper-cased, and blank lines are
+        skipped. A word listed twice is refused: it is a mistake in the
+        keyword file, which a set would otherwise hide.
+        """
+        stripped = (line.strip().upper() for line in values.splitlines())
+        words = [word for word in stripped if word]
+        keywords = set(words)
+        # The set is shorter only if a word is repeated. Finding which is only
+        # needed then, on the way to the error.
+        if len(keywords) != len(words):
+            repeated = sorted(
+                word for word, count in Counter(words).items() if count > 1
+            )
+            raise ValueError(
+                f"These keywords are listed more than once: {', '.join(repeated)}. "
+                "Keep one of each."
+            )
+        return keywords
+
+    @staticmethod
+    def _keyword_words(
+        words: Collection[str], function: str, argument: str
+    ) -> set[str]:
+        """The upper-cased keywords in a list of words."""
+        if isinstance(words, str):
+            # Refuse strings because they would be treated as a sequence of letters.
+            raise TypeError(
+                f"{function}() takes {argument} as a list of words, not a string. "
+                'Pass one word as a list, e.g. ["LIBRARY"]; split a keyword file\'s '
+                "multi-line string with .split() in that file."
+            )
+        return {word.upper() for word in words}
+
+    @property
+    def keywords(self) -> KeywordResolution:
+        """This dialect's keywords: its reserved, unreserved and excluded words.
+
+        Its parent's, from copy_as(), with its own KeywordSpec applied once it
+        declares. A dialect with no parent starts from nothing.
+        """
+        return self._keywords
+
+    def set_keywords(
+        self,
+        *,
+        reserved: Collection[str],
+        unreserved: Collection[str],
+        exclude: Collection[str] = (),
     ) -> None:
-        """Special function to update a keywords set from a multi-line string."""
-        self.sets(set_label).update(
-            [n.strip().upper() for n in values.strip().split("\n")]
+        """Give the dialect these keywords and no more.
+
+        For a dialect whose lists are complete for its server: an inherited
+        word these lists don't have is excluded, so inherited grammar that
+        needs it resolves to Nothing() and stops matching. Run
+        python utils/keyword_audit.py <dialect> --level notice to see the
+        inherited grammar this switches off.
+
+        Args:
+            reserved: Words that are keywords everywhere and never names.
+            unreserved: Words that are keywords in some places and names in
+                others.
+            exclude: Inherited words the dialect's server (not sqlfluff)
+                doesn't have. Unlisted words are excluded anyway; listing one
+                says the author meant it, so the audit lists the grammar it
+                switches off as info rather than as a notice.
+
+        See extend_keywords() for what both functions promise.
+        """
+        self._declare_keywords(
+            "set_keywords", reserved, unreserved, exclude, CompleteLists.ALL
         )
+
+    def extend_keywords(
+        self,
+        *,
+        reserved: Collection[str],
+        replace_reserved: bool = False,
+        unreserved: Collection[str] = (),
+        exclude: Collection[str] = (),
+    ) -> None:
+        """Keep the parent's keywords, and add to or change them.
+
+        The dialect starts with every keyword's status from its parent. Each
+        word may be in no more than one of reserved, unreserved and exclude,
+        and always gets what it's listed as, losing any contradictory
+        inherited status.
+
+        Args:
+            reserved: Words that are keywords everywhere and never names.
+            replace_reserved: The reserved list is complete for the server.
+                An inherited reserved word it doesn't list becomes unreserved.
+            unreserved: Words that are keywords in some places and names in
+                others. Leaving it out keeps the parent's unreserved words
+                as they are, so unlike set_keywords() it isn't required.
+            exclude: Words the dialect's server (not sqlfluff) doesn't have.
+                In inherited grammar, they evaluate to Nothing() and stop
+                matching. See which ones block grammar with
+                python utils/keyword_audit.py <dialect> --level info
+                (info because this dialect explicitly excludes the word;
+                set_keywords() also has implicit exclusions, which are notices).
+                A word no ancestor has gets no status: the promise is already
+                true, and takes effect if a parent ever adds the word.
+
+        A word may not lose all present status, as inherited grammar may use it
+        either now or after future parent edits. This allows effortless feature
+        inheritance, stops crashes from the parent adding a feature, and
+        protects a parent from the maintenance burden of a poorly maintained
+        child.
+
+        Future reserved words aren't necessarily keywords now; the vendor says
+        they might be later. future_reserved_keywords is an ordinary word set
+        some lint rules read. It has nothing to do with what parses now, so
+        this doesn't touch it, and neither does expand().
+
+        Exclusively using these functions in child dialects to assign present
+        keyword status is strongly recommended. They do not and should not
+        address other sets, as they don't tend to cause bad refs on inheritance
+        as grammar does not look for a single member and fail as they would
+        with one of the above addressed keyword sets.
+
+        A dialect declares once. A second declaration is refused: it would take
+        the first one's results as inherited, and the record of what this
+        dialect declared would lose the first one's words.
+        """
+        if replace_reserved:
+            complete = CompleteLists.RESERVED
+        else:
+            complete = CompleteLists.NONE
+        self._declare_keywords(
+            "extend_keywords", reserved, unreserved, exclude, complete
+        )
+
+    def _declare_keywords(
+        self,
+        function: str,
+        reserved: Collection[str],
+        unreserved: Collection[str],
+        exclude: Collection[str],
+        complete: CompleteLists,
+    ) -> None:
+        """Apply one declaration: build its spec and resolve it."""
+        if self._keyword_spec is not None:
+            raise ValueError(
+                f"{function}() was called for {self.name}, which has already "
+                "declared its keywords. Give a dialect all its keywords in one "
+                "call."
+            )
+        spec = KeywordSpec(
+            reserved=frozenset(self._keyword_words(reserved, function, "reserved")),
+            unreserved=frozenset(
+                self._keyword_words(unreserved, function, "unreserved")
+            ),
+            exclude_parent_keywords=frozenset(
+                self._keyword_words(exclude, function, "exclude")
+            ),
+            complete=complete,
+        )
+        self._keyword_spec = spec
+        self._keywords = resolve_step(self._keywords, spec)
 
     def copy_as(
         self,
@@ -156,7 +361,7 @@ class Dialect:
 
         assert self.lexer_matchers
 
-        return self.__class__(
+        child = self.__class__(
             name=name,
             library=self._library.copy(),
             lexer_matchers=self.lexer_matchers.copy(),
@@ -168,6 +373,11 @@ class Dialect:
             formatted_name=formatted_name,
             docstring=docstring,
         )
+        # NOTE: The child inherits the outcome of its parent's keyword decisions
+        # (its KeywordResolution, frozen, so not copied), not the decisions
+        # themselves (its KeywordSpec).
+        child._keywords = self._keywords
+        return child
 
     def add(self, **kwargs: DialectElementType) -> None:
         """Add a segment to the dialect directly.
@@ -287,6 +497,21 @@ class Dialect:
                 f"with get_segment - type{type(segment)}"
             )
 
+    @staticmethod
+    def _reference_audit_tip(dialect_name: str) -> str:
+        """Point someone changing the dialect at the report of every such problem.
+
+        Only someone working in a sqlfluff checkout has the test file, so the
+        message says so.
+        """
+        return (
+            "\n\nIf you are changing this dialect in a sqlfluff checkout, run "
+            f"`python utils/keyword_audit.py {dialect_name}`. "
+            "It lists every keyword and segment that grammar refers to but a "
+            f"dialect doesn't have, in {dialect_name} and in the dialects that "
+            "inherit from it, and what to do about each."
+        )
+
     def ref(self, name: str) -> Matchable:
         """Return an object which acts as a late binding reference to the element named.
 
@@ -317,6 +542,7 @@ class Dialect:
                 "Or, even better, see this guide on how to help contribute"
                 " keyword and/or dialect updates:\n"
                 "https://docs.sqlfluff.com/en/stable/perma/contribute_dialect_keywords.html"
+                f"{self._reference_audit_tip(self.name)}"
             )
             # Keyword errors are common so avoid printing the whole, scary,
             # traceback as not that useful and confusing to people.
@@ -329,8 +555,8 @@ class Dialect:
             )
         else:  # pragma: no cover
             raise RuntimeError(
-                "Grammar refers to {!r} which was not found in the {} dialect.".format(
-                    name, self.name
+                "Grammar refers to {!r} which was not found in the {} dialect.{}".format(
+                    name, self.name, self._reference_audit_tip(self.name)
                 )
             )
 

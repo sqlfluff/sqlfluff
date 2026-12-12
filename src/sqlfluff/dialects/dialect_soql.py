@@ -89,7 +89,7 @@ date_n_literals = {
     "NEXT_N_FISCAL_YEARS",
 }
 
-soql_dialect.sets("reserved_keywords").update(date_literals | date_n_literals)
+soql_dialect.extend_keywords(reserved=date_literals | date_n_literals)
 
 soql_dialect.sets("bare_functions").update(date_literals)
 

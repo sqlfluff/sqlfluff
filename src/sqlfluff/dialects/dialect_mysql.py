@@ -50,6 +50,7 @@ from sqlfluff.core.parser.client_commands import (
 )
 from sqlfluff.dialects import dialect_ansi as ansi
 from sqlfluff.dialects.dialect_mysql_keywords import (
+    mysql_excluded_keywords,
     mysql_reserved_keywords,
     mysql_unreserved_keywords,
 )
@@ -208,15 +209,18 @@ mysql_dialect.insert_lexer_matchers(
 )
 
 # Set Keywords
-# Do not clear inherited unreserved ansi keywords. Too many are needed to parse well.
-# Just add MySQL unreserved keywords.
-mysql_dialect.update_keywords_set_from_multiline_string(
-    "unreserved_keywords", mysql_unreserved_keywords
-)
-
-mysql_dialect.sets("reserved_keywords").clear()
-mysql_dialect.update_keywords_set_from_multiline_string(
-    "reserved_keywords", mysql_reserved_keywords
+# Inherited ANSI keywords keep their status unless listed here. Do not clear
+# the inherited unreserved ansi keywords: too many are needed to parse well.
+# Reserved is the complete list (MySQL 8.4.11 and 9.7.2,
+# INFORMATION_SCHEMA.KEYWORDS: the words with RESERVED = 1 on both), so
+# replace_reserved=True.
+mysql_dialect.extend_keywords(
+    reserved=mysql_dialect.keywords_set_from_multiline_string(mysql_reserved_keywords),
+    replace_reserved=True,
+    unreserved=mysql_dialect.keywords_set_from_multiline_string(
+        mysql_unreserved_keywords
+    ),
+    exclude=mysql_dialect.keywords_set_from_multiline_string(mysql_excluded_keywords),
 )
 
 # Set the datetime units
@@ -498,9 +502,7 @@ mysql_dialect.replace(
             r"([A-Z0-9_$]*[A-Z$][A-Z0-9_$]*)|_",
             IdentifierSegment,
             type="naked_identifier",
-            anti_template=r"^("
-            + r"|".join(sorted(dialect.sets("reserved_keywords")))
-            + r")$",
+            anti_template=r"^(" + r"|".join(sorted(dialect.keywords.reserved)) + r")$",
         )
     ),
     LikeGrammar=OneOf("LIKE", "RLIKE", "REGEXP"),
@@ -585,9 +587,7 @@ mysql_dialect.add(
             r"[A-Z0-9_]*[A-Z][A-Z0-9_]*",
             CodeSegment,
             type="character_set",
-            anti_template=r"^("
-            + r"|".join(sorted(dialect.sets("reserved_keywords")))
-            + r")$",
+            anti_template=r"^(" + r"|".join(sorted(dialect.keywords.reserved)) + r")$",
         )
     ),
     # A character set introducer: `_` and a character set name. A `_word` that

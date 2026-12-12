@@ -383,19 +383,15 @@ postgres_dialect.patch_lexer_matchers(
     ]
 )
 
-postgres_dialect.sets("reserved_keywords").clear()
-postgres_dialect.sets("reserved_keywords").update(
-    get_keywords(postgres_keywords, "reserved")
-)
-postgres_dialect.sets("unreserved_keywords").update(
-    get_keywords(postgres_keywords, "non-reserved")
-)
-postgres_dialect.sets("reserved_keywords").difference_update(
-    get_keywords(postgres_keywords, "not-keyword")
-)
-
-postgres_dialect.sets("unreserved_keywords").difference_update(
-    get_keywords(postgres_keywords, "not-keyword")
+# Reserved is PostgreSQL's complete list, so replace_reserved=True. Its
+# "not-keyword" words, the ANSI keywords PostgreSQL doesn't have, are
+# excluded: just names, and grammar inherited from ANSI that needs one
+# doesn't match.
+postgres_dialect.extend_keywords(
+    reserved=get_keywords(postgres_keywords, "reserved"),
+    replace_reserved=True,
+    unreserved=get_keywords(postgres_keywords, "non-reserved"),
+    exclude=get_keywords(postgres_keywords, "not-keyword"),
 )
 
 # Track the `col_name_keyword` class (PostgreSQL's
@@ -407,19 +403,6 @@ postgres_dialect.sets("unreserved_keywords").difference_update(
 postgres_dialect.sets("cannot_be_type_keywords").update(
     get_keywords(postgres_keywords, "non-reserved-(cannot-be-function-or-type)")
 )
-
-# `SOURCE` and `TARGET` are not PostgreSQL keywords in general, but the
-# `MERGE ... WHEN NOT MATCHED BY {SOURCE,TARGET}` clauses (added in PostgreSQL
-# 17) need them. Register them as unreserved so they remain usable as ordinary
-# identifiers (e.g. a table aliased `AS source`) while the merge grammar can
-# still match them.
-postgres_dialect.sets("unreserved_keywords").update(["SOURCE", "TARGET"])
-
-# `MAINTAIN` (PostgreSQL 17) is a privilege name rather than a keyword, and
-# `PARAMETER` (PostgreSQL 15) is only needed for `GRANT ... ON PARAMETER`.
-# Register them as unreserved so the GRANT/REVOKE grammar can match them while
-# they stay usable as ordinary identifiers.
-postgres_dialect.sets("unreserved_keywords").update(["MAINTAIN", "PARAMETER"])
 
 # Add datetime units
 postgres_dialect.sets("datetime_units").update(
@@ -928,9 +911,7 @@ postgres_dialect.replace(
             r"[\p{L}_][\p{L}\p{N}_$]*",
             IdentifierSegment,
             type="naked_identifier",
-            anti_template=r"^("
-            + r"|".join(sorted(dialect.sets("reserved_keywords")))
-            + r")$",
+            anti_template=r"^(" + r"|".join(sorted(dialect.keywords.reserved)) + r")$",
             casefold=str.lower,
         )
     ),
@@ -4642,7 +4623,7 @@ class AlterSubscriptionStatementSegment(BaseSegment):
                     Ref("ObjectReferenceSegment"),
                     "CURRENT_ROLE",
                     "CURRENT_USER",
-                    "CURRENT_SESSION",
+                    "SESSION_USER",
                 ),
             ),
             Sequence("RENAME", "TO", Ref("SubscriptionReferenceSegment")),

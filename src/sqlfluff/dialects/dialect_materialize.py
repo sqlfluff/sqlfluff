@@ -31,13 +31,18 @@ materialize_dialect = postgres_dialect.copy_as(
     formatted_name="Materialize",
     docstring="The dialect for `Materialize <https://materialize.com/>`_.",
 )
-materialize_dialect.update_keywords_set_from_multiline_string(
-    "unreserved_keywords", materialize_unreserved_keywords
+# Reserved is Materialize's complete list, so replace_reserved=True. A word
+# in both of materialize's lists stays reserved, as it always behaved.
+materialize_reserved = materialize_dialect.keywords_set_from_multiline_string(
+    materialize_reserved_keywords
 )
-
-materialize_dialect.sets("reserved_keywords").clear()
-materialize_dialect.update_keywords_set_from_multiline_string(
-    "reserved_keywords", materialize_reserved_keywords
+materialize_dialect.extend_keywords(
+    reserved=materialize_reserved,
+    replace_reserved=True,
+    unreserved=materialize_dialect.keywords_set_from_multiline_string(
+        materialize_unreserved_keywords
+    )
+    - materialize_reserved,
 )
 
 

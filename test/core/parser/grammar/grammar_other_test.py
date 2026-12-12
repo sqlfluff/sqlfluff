@@ -234,7 +234,7 @@ def test__parser__grammar_nothing_match(test_segments, fresh_ansi_dialect):
 def test__parser__grammar_nothing_simple(test_segments, fresh_ansi_dialect):
     """Test that Nothing has an empty hint, so lookahead can skip it.
 
-    An unimplemented keyword resolves to Nothing, and it can sit among the
+    An excluded keyword resolves to Nothing, and it can sit among the
     terminators of a grammar, where next_match() needs a hint from every
     matcher.
     """
