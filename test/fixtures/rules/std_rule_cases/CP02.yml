@@ -717,3 +717,40 @@ test_fail_ansi_mixed_case_identifiers:
     rules:
       capitalisation.identifiers:
         extended_capitalisation_policy: lower
+
+test_fail_snowflake_named_argument_upper_policy:
+  fail_str: |
+    SELECT VALUE
+    FROM T, LATERAL FLATTEN(input => T.ARR, outer => TRUE);
+  fix_str: |
+    SELECT VALUE
+    FROM T, LATERAL FLATTEN(INPUT => T.ARR, OUTER => TRUE);
+  configs:
+    core:
+      dialect: snowflake
+    rules:
+      capitalisation.identifiers:
+        extended_capitalisation_policy: upper
+
+test_fail_snowflake_generator_named_argument:
+  fail_str: |
+    SELECT 1 FROM TABLE(GENERATOR(rowcount => 10));
+  fix_str: |
+    SELECT 1 FROM TABLE(GENERATOR(ROWCOUNT => 10));
+  configs:
+    core:
+      dialect: snowflake
+    rules:
+      capitalisation.identifiers:
+        extended_capitalisation_policy: upper
+
+test_pass_snowflake_quoted_named_argument:
+  pass_str: |
+    SELECT VALUE
+    FROM T, LATERAL FLATTEN("input" => T.ARR, OUTER => TRUE);
+  configs:
+    core:
+      dialect: snowflake
+    rules:
+      capitalisation.identifiers:
+        extended_capitalisation_policy: upper

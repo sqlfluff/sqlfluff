@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: 2a05bcff4cb0c0b6441515708d341eb4ce0907562b46ef06b0de3cb0f9398eda
+_hash: 267335f5dca9b874d1539f978ac13a624f6a0512b5d15ecf5c14d1ebfc8bfb73
 file:
 - statement:
     create_external_table_statement:
@@ -721,13 +721,13 @@ file:
                             function_contents:
                               bracketed:
                               - start_bracket: (
-                              - snowflake_keyword_expression:
-                                  parameter: LOCATION
+                              - named_argument:
+                                  naked_identifier: LOCATION
                                   parameter_assigner: =>
                                   quoted_literal: "'@mystage'"
                               - comma: ','
-                              - snowflake_keyword_expression:
-                                  parameter: FILE_FORMAT
+                              - named_argument:
+                                  naked_identifier: FILE_FORMAT
                                   parameter_assigner: =>
                                   quoted_literal: "'my_parquet_format'"
                               - end_bracket: )

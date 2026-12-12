@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: d81662c3fce3520c62fc13041f0609391c1d260714d2c4eb17662d205697bdc6
+_hash: 7a404f96cff25b01f5631381386b0c37bca868a2f356ca77738b6555a79023a9
 file:
 - statement:
     execute_immediate_clause:
@@ -142,13 +142,13 @@ file:
     - keyword: USING
     - bracketed:
       - start_bracket: (
-      - snowflake_keyword_expression:
-          parameter: env
+      - named_argument:
+          naked_identifier: env
           parameter_assigner: =>
           quoted_literal: "'prod'"
       - comma: ','
-      - snowflake_keyword_expression:
-          parameter: region
+      - named_argument:
+          naked_identifier: region
           parameter_assigner: =>
           quoted_literal: "'us'"
       - end_bracket: )
