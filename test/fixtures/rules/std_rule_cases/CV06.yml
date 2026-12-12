@@ -548,6 +548,31 @@ test_pass_file_with_only_comments_with_require_final_semicolon:
       convention.terminator:
         require_final_semicolon: true
 
+test_fail_oracle_missing_intermediate_semicolon:
+  fail_str: |
+    INSERT INTO code_head(code_type, code_desc)
+    VALUES('RSCD', 'Reason codes')
+    --
+    -- Sales status - Inventory bucket
+    INSERT INTO code_head(code_type, code_desc)
+    VALUES('SLBK', 'Sales Status')
+  fix_str: |
+    INSERT INTO code_head(code_type, code_desc)
+    VALUES('RSCD', 'Reason codes')
+    ;
+    --
+    -- Sales status - Inventory bucket
+    INSERT INTO code_head(code_type, code_desc)
+    VALUES('SLBK', 'Sales Status')
+    ;
+  configs:
+    core:
+      dialect: oracle
+    rules:
+      convention.terminator:
+        multiline_newline: true
+        require_final_semicolon: true
+
 test_pass_oracle_block_with_slash_buffer_executor:
   pass_str: |
     CREATE PROCEDURE test_proc AS
