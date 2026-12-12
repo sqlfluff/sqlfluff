@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: 7711854bbb283d0ff1f02f645b184d19cc602ef58cc351fd2383957f90c41ef6
+_hash: f7b8e49afcf8c981c8dfe941863670722a9f8584e42c8c79ee24a7814a839542
 file:
 - statement:
     xa_transaction_statement:
@@ -108,6 +108,16 @@ file:
     - numeric_literal: "X'6162'"
     - comma: ','
     - numeric_literal: '0x6364'
+    - comma: ','
+    - numeric_literal: '1'
+- statement_terminator: ;
+- statement:
+    xa_transaction_statement:
+    - keyword: XA
+    - keyword: START
+    - numeric_literal: '0x6162'
+    - comma: ','
+    - numeric_literal: "X'6364'"
     - comma: ','
     - numeric_literal: '1'
 - statement_terminator: ;
