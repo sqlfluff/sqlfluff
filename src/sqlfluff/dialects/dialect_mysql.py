@@ -1997,6 +1997,12 @@ class GrantStatementSegment(ansi.GrantStatementSegment):
                 "ON",
                 Ref("AccessObjectSegment"),
             ),
+            # Proxy grant: GRANT PROXY ON 'user'@'host' TO 'user'@'host'
+            Sequence(
+                "PROXY",
+                "ON",
+                Ref("RoleReferenceSegment"),
+            ),
             # Role grant: GRANT 'role'@'host' TO 'user'@'host'
             Delimited(Ref("RoleReferenceSegment")),
         ),
