@@ -27,8 +27,9 @@
   scrollbar-color: var(--sqlfluff-color-code-muted) transparent;
 }
 
-/* Both panes scroll sideways, so a keyboard user can focus them to scroll. */
+/* The panes scroll sideways, so a keyboard user can focus them to scroll. */
 .demo-editor-code:focus-visible,
+.demo-config-code:focus-visible,
 .demo-terminal-body:focus-visible {
   outline: 2px solid var(--sqlfluff-color-focus);
   outline-offset: -2px;

@@ -15,7 +15,7 @@ const lines = computed(() => highlightedLines(props.text).map(withOffsets))
     <div class="demo-pane-header">
       <span>{{ filename }}</span>
     </div>
-    <div class="demo-config-code"><div v-for="(runs, i) in lines" :key="i" class="demo-line"><span v-for="(run, j) in runs" :key="j" class="demo-tok" :style="run.light || run.dark ? { '--tok-light': run.light ?? '', '--tok-dark': run.dark ?? '' } : undefined">{{ run.text }}</span></div></div>
+    <div class="demo-config-code" role="region" :aria-label="`${filename} source`" tabindex="0"><div v-for="(runs, i) in lines" :key="i" class="demo-line"><span v-for="(run, j) in runs" :key="j" class="demo-tok" :style="run.light || run.dark ? { '--tok-light': run.light ?? '', '--tok-dark': run.dark ?? '' } : undefined">{{ run.text }}</span></div></div>
   </div>
 </template>
 
