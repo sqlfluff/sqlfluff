@@ -3457,7 +3457,9 @@ class RedshiftSystemPrivilegeSegment(BaseSegment):
         Sequence("EXPLAIN", OneOf("RLS", "MASKING")),
         Sequence("IGNORE", "RLS"),
         Sequence("TRUNCATE", "TABLE"),
+        "VACUUM",
         "ANALYZE",
+        "CANCEL",
         Sequence("ALL", Ref.keyword("PRIVILEGES", optional=True)),
     )
 
@@ -3474,7 +3476,7 @@ class RedshiftGrantTargetSegment(BaseSegment):
 
     match_grammar = OneOf(
         Sequence("USER", Ref("UserReferenceSegment")),
-        Sequence("ROLE", Ref("RoleReferenceSegment")),
+        Sequence("ROLE", Delimited(Ref("RoleReferenceSegment"))),
         Ref("RoleReferenceSegment"),
         "PUBLIC",
     )
@@ -3545,7 +3547,7 @@ class GrantStatementSegment(ansi.GrantStatementSegment):
                 "ON",
                 Ref("AccessObjectSegment"),
             ),
-            Ref("RedshiftSystemPrivilegeSegment"),
+            Delimited(Ref("RedshiftSystemPrivilegeSegment")),
             Sequence("ROLE", Ref("RoleReferenceSegment")),
             Sequence("OWNERSHIP", "ON", "USER", Ref("UserReferenceSegment")),
             Ref("ObjectReferenceSegment"),
@@ -3602,7 +3604,7 @@ class RevokeStatementSegment(ansi.RevokeStatementSegment):
                 "ON",
                 Ref("AccessObjectSegment"),
             ),
-            Ref("RedshiftSystemPrivilegeSegment"),
+            Delimited(Ref("RedshiftSystemPrivilegeSegment")),
             Sequence("ROLE", Ref("RoleReferenceSegment")),
             Sequence("OWNERSHIP", "ON", "USER", Ref("UserReferenceSegment")),
             Ref("UserReferenceSegment"),

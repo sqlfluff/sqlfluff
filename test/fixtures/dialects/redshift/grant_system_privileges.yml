@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: 50a735e88846690836ee2f2df4985a642be83f3d28c6eb2f2cc3ed29cf852f93
+_hash: e53113529d91ec437d84714c13d4628cc033564abfaddc9605e906fab83855e1
 file:
 - statement:
     access_statement:
@@ -12,6 +12,45 @@ file:
       - system_privilege:
         - keyword: CREATE
         - keyword: USER
+      - keyword: TO
+      - access_target:
+          keyword: ROLE
+          role_reference:
+            naked_identifier: maintainer
+- statement_terminator: ;
+- statement:
+    access_statement:
+      grant_statement:
+      - keyword: GRANT
+      - system_privilege:
+        - keyword: DROP
+        - keyword: USER
+      - keyword: TO
+      - access_target:
+          keyword: ROLE
+          role_reference:
+            naked_identifier: maintainer
+- statement_terminator: ;
+- statement:
+    access_statement:
+      grant_statement:
+      - keyword: GRANT
+      - system_privilege:
+        - keyword: ALTER
+        - keyword: USER
+      - keyword: TO
+      - access_target:
+          keyword: ROLE
+          role_reference:
+            naked_identifier: maintainer
+- statement_terminator: ;
+- statement:
+    access_statement:
+      grant_statement:
+      - keyword: GRANT
+      - system_privilege:
+        - keyword: CREATE
+        - keyword: SCHEMA
       - keyword: TO
       - access_target:
           keyword: ROLE
@@ -78,6 +117,45 @@ file:
       - keyword: GRANT
       - system_privilege:
         - keyword: CREATE
+        - keyword: TABLE
+      - keyword: TO
+      - access_target:
+          keyword: ROLE
+          role_reference:
+            naked_identifier: maintainer
+- statement_terminator: ;
+- statement:
+    access_statement:
+      grant_statement:
+      - keyword: GRANT
+      - system_privilege:
+        - keyword: DROP
+        - keyword: TABLE
+      - keyword: TO
+      - access_target:
+          keyword: ROLE
+          role_reference:
+            naked_identifier: maintainer
+- statement_terminator: ;
+- statement:
+    access_statement:
+      grant_statement:
+      - keyword: GRANT
+      - system_privilege:
+        - keyword: ALTER
+        - keyword: TABLE
+      - keyword: TO
+      - access_target:
+          keyword: ROLE
+          role_reference:
+            naked_identifier: maintainer
+- statement_terminator: ;
+- statement:
+    access_statement:
+      grant_statement:
+      - keyword: GRANT
+      - system_privilege:
+        - keyword: CREATE
         - keyword: OR
         - keyword: REPLACE
         - keyword: FUNCTION
@@ -108,9 +186,35 @@ file:
       grant_statement:
       - keyword: GRANT
       - system_privilege:
+        - keyword: DROP
+        - keyword: FUNCTION
+      - keyword: TO
+      - access_target:
+          keyword: ROLE
+          role_reference:
+            naked_identifier: maintainer
+- statement_terminator: ;
+- statement:
+    access_statement:
+      grant_statement:
+      - keyword: GRANT
+      - system_privilege:
         - keyword: CREATE
         - keyword: OR
         - keyword: REPLACE
+        - keyword: PROCEDURE
+      - keyword: TO
+      - access_target:
+          keyword: ROLE
+          role_reference:
+            naked_identifier: maintainer
+- statement_terminator: ;
+- statement:
+    access_statement:
+      grant_statement:
+      - keyword: GRANT
+      - system_privilege:
+        - keyword: DROP
         - keyword: PROCEDURE
       - keyword: TO
       - access_target:
@@ -127,6 +231,32 @@ file:
         - keyword: OR
         - keyword: REPLACE
         - keyword: VIEW
+      - keyword: TO
+      - access_target:
+          keyword: ROLE
+          role_reference:
+            naked_identifier: maintainer
+- statement_terminator: ;
+- statement:
+    access_statement:
+      grant_statement:
+      - keyword: GRANT
+      - system_privilege:
+        - keyword: DROP
+        - keyword: VIEW
+      - keyword: TO
+      - access_target:
+          keyword: ROLE
+          role_reference:
+            naked_identifier: maintainer
+- statement_terminator: ;
+- statement:
+    access_statement:
+      grant_statement:
+      - keyword: GRANT
+      - system_privilege:
+        - keyword: CREATE
+        - keyword: MODEL
       - keyword: TO
       - access_target:
           keyword: ROLE
@@ -164,8 +294,73 @@ file:
       grant_statement:
       - keyword: GRANT
       - system_privilege:
+        - keyword: ALTER
+        - keyword: DATASHARE
+      - keyword: TO
+      - access_target:
+          keyword: ROLE
+          role_reference:
+            naked_identifier: maintainer
+- statement_terminator: ;
+- statement:
+    access_statement:
+      grant_statement:
+      - keyword: GRANT
+      - system_privilege:
+        - keyword: DROP
+        - keyword: DATASHARE
+      - keyword: TO
+      - access_target:
+          keyword: ROLE
+          role_reference:
+            naked_identifier: maintainer
+- statement_terminator: ;
+- statement:
+    access_statement:
+      grant_statement:
+      - keyword: GRANT
+      - system_privilege:
+        - keyword: CREATE
+        - keyword: LIBRARY
+      - keyword: TO
+      - access_target:
+          keyword: ROLE
+          role_reference:
+            naked_identifier: maintainer
+- statement_terminator: ;
+- statement:
+    access_statement:
+      grant_statement:
+      - keyword: GRANT
+      - system_privilege:
         - keyword: DROP
         - keyword: LIBRARY
+      - keyword: TO
+      - access_target:
+          keyword: ROLE
+          role_reference:
+            naked_identifier: maintainer
+- statement_terminator: ;
+- statement:
+    access_statement:
+      grant_statement:
+      - keyword: GRANT
+      - system_privilege:
+        - keyword: CREATE
+        - keyword: ROLE
+      - keyword: TO
+      - access_target:
+          keyword: ROLE
+          role_reference:
+            naked_identifier: maintainer
+- statement_terminator: ;
+- statement:
+    access_statement:
+      grant_statement:
+      - keyword: GRANT
+      - system_privilege:
+        - keyword: DROP
+        - keyword: ROLE
       - keyword: TO
       - access_target:
           keyword: ROLE
@@ -190,7 +385,31 @@ file:
       grant_statement:
       - keyword: GRANT
       - system_privilege:
+          keyword: VACUUM
+      - keyword: TO
+      - access_target:
+          keyword: ROLE
+          role_reference:
+            naked_identifier: maintainer
+- statement_terminator: ;
+- statement:
+    access_statement:
+      grant_statement:
+      - keyword: GRANT
+      - system_privilege:
           keyword: ANALYZE
+      - keyword: TO
+      - access_target:
+          keyword: ROLE
+          role_reference:
+            naked_identifier: maintainer
+- statement_terminator: ;
+- statement:
+    access_statement:
+      grant_statement:
+      - keyword: GRANT
+      - system_privilege:
+          keyword: CANCEL
       - keyword: TO
       - access_target:
           keyword: ROLE
@@ -241,9 +460,129 @@ file:
       grant_statement:
       - keyword: GRANT
       - system_privilege:
+          keyword: ALL
+      - keyword: TO
+      - access_target:
+          keyword: ROLE
+          role_reference:
+            naked_identifier: maintainer
+- statement_terminator: ;
+- statement:
+    access_statement:
+      grant_statement:
+      - keyword: GRANT
+      - system_privilege:
         - keyword: ALL
         - keyword: PRIVILEGES
       - keyword: TO
+      - access_target:
+          keyword: ROLE
+          role_reference:
+            naked_identifier: maintainer
+- statement_terminator: ;
+- statement:
+    access_statement:
+      grant_statement:
+      - keyword: GRANT
+      - system_privilege:
+        - keyword: CREATE
+        - keyword: USER
+      - comma: ','
+      - system_privilege:
+        - keyword: DROP
+        - keyword: USER
+      - keyword: TO
+      - access_target:
+          keyword: ROLE
+          role_reference:
+            naked_identifier: maintainer
+- statement_terminator: ;
+- statement:
+    access_statement:
+      grant_statement:
+      - keyword: GRANT
+      - system_privilege:
+          keyword: VACUUM
+      - comma: ','
+      - system_privilege:
+          keyword: ANALYZE
+      - comma: ','
+      - system_privilege:
+          keyword: CANCEL
+      - keyword: TO
+      - access_target:
+          keyword: ROLE
+          role_reference:
+            naked_identifier: maintainer
+- statement_terminator: ;
+- statement:
+    access_statement:
+      grant_statement:
+      - keyword: GRANT
+      - system_privilege:
+        - keyword: CREATE
+        - keyword: USER
+      - keyword: TO
+      - access_target:
+        - keyword: ROLE
+        - role_reference:
+            naked_identifier: role_one
+        - comma: ','
+        - role_reference:
+            naked_identifier: role_two
+- statement_terminator: ;
+- statement:
+    access_statement:
+      grant_statement:
+      - keyword: GRANT
+      - system_privilege:
+          keyword: ANALYZE
+      - comma: ','
+      - system_privilege:
+          keyword: CANCEL
+      - keyword: TO
+      - access_target:
+        - keyword: ROLE
+        - role_reference:
+            naked_identifier: role_one
+        - comma: ','
+        - role_reference:
+            naked_identifier: role_two
+- statement_terminator: ;
+- statement:
+    access_statement:
+      revoke_statement:
+      - keyword: REVOKE
+      - system_privilege:
+        - keyword: CREATE
+        - keyword: USER
+      - keyword: FROM
+      - access_target:
+          keyword: ROLE
+          role_reference:
+            naked_identifier: maintainer
+- statement_terminator: ;
+- statement:
+    access_statement:
+      revoke_statement:
+      - keyword: REVOKE
+      - system_privilege:
+        - keyword: DROP
+        - keyword: USER
+      - keyword: FROM
+      - access_target:
+          keyword: ROLE
+          role_reference:
+            naked_identifier: maintainer
+- statement_terminator: ;
+- statement:
+    access_statement:
+      revoke_statement:
+      - keyword: REVOKE
+      - system_privilege:
+        - keyword: ALTER
+        - keyword: USER
+      - keyword: FROM
       - access_target:
           keyword: ROLE
           role_reference:
@@ -255,7 +594,7 @@ file:
       - keyword: REVOKE
       - system_privilege:
         - keyword: CREATE
-        - keyword: USER
+        - keyword: SCHEMA
       - keyword: FROM
       - access_target:
           keyword: ROLE
@@ -307,10 +646,265 @@ file:
       revoke_statement:
       - keyword: REVOKE
       - system_privilege:
+        - keyword: ACCESS
+        - keyword: SYSTEM
+        - keyword: TABLE
+      - keyword: FROM
+      - access_target:
+          keyword: ROLE
+          role_reference:
+            naked_identifier: maintainer
+- statement_terminator: ;
+- statement:
+    access_statement:
+      revoke_statement:
+      - keyword: REVOKE
+      - system_privilege:
+        - keyword: CREATE
+        - keyword: TABLE
+      - keyword: FROM
+      - access_target:
+          keyword: ROLE
+          role_reference:
+            naked_identifier: maintainer
+- statement_terminator: ;
+- statement:
+    access_statement:
+      revoke_statement:
+      - keyword: REVOKE
+      - system_privilege:
+        - keyword: DROP
+        - keyword: TABLE
+      - keyword: FROM
+      - access_target:
+          keyword: ROLE
+          role_reference:
+            naked_identifier: maintainer
+- statement_terminator: ;
+- statement:
+    access_statement:
+      revoke_statement:
+      - keyword: REVOKE
+      - system_privilege:
+        - keyword: ALTER
+        - keyword: TABLE
+      - keyword: FROM
+      - access_target:
+          keyword: ROLE
+          role_reference:
+            naked_identifier: maintainer
+- statement_terminator: ;
+- statement:
+    access_statement:
+      revoke_statement:
+      - keyword: REVOKE
+      - system_privilege:
         - keyword: CREATE
         - keyword: OR
         - keyword: REPLACE
         - keyword: FUNCTION
+      - keyword: FROM
+      - access_target:
+          keyword: ROLE
+          role_reference:
+            naked_identifier: maintainer
+- statement_terminator: ;
+- statement:
+    access_statement:
+      revoke_statement:
+      - keyword: REVOKE
+      - system_privilege:
+        - keyword: CREATE
+        - keyword: OR
+        - keyword: REPLACE
+        - keyword: EXTERNAL
+        - keyword: FUNCTION
+      - keyword: FROM
+      - access_target:
+          keyword: ROLE
+          role_reference:
+            naked_identifier: maintainer
+- statement_terminator: ;
+- statement:
+    access_statement:
+      revoke_statement:
+      - keyword: REVOKE
+      - system_privilege:
+        - keyword: DROP
+        - keyword: FUNCTION
+      - keyword: FROM
+      - access_target:
+          keyword: ROLE
+          role_reference:
+            naked_identifier: maintainer
+- statement_terminator: ;
+- statement:
+    access_statement:
+      revoke_statement:
+      - keyword: REVOKE
+      - system_privilege:
+        - keyword: CREATE
+        - keyword: OR
+        - keyword: REPLACE
+        - keyword: PROCEDURE
+      - keyword: FROM
+      - access_target:
+          keyword: ROLE
+          role_reference:
+            naked_identifier: maintainer
+- statement_terminator: ;
+- statement:
+    access_statement:
+      revoke_statement:
+      - keyword: REVOKE
+      - system_privilege:
+        - keyword: DROP
+        - keyword: PROCEDURE
+      - keyword: FROM
+      - access_target:
+          keyword: ROLE
+          role_reference:
+            naked_identifier: maintainer
+- statement_terminator: ;
+- statement:
+    access_statement:
+      revoke_statement:
+      - keyword: REVOKE
+      - system_privilege:
+        - keyword: CREATE
+        - keyword: OR
+        - keyword: REPLACE
+        - keyword: VIEW
+      - keyword: FROM
+      - access_target:
+          keyword: ROLE
+          role_reference:
+            naked_identifier: maintainer
+- statement_terminator: ;
+- statement:
+    access_statement:
+      revoke_statement:
+      - keyword: REVOKE
+      - system_privilege:
+        - keyword: DROP
+        - keyword: VIEW
+      - keyword: FROM
+      - access_target:
+          keyword: ROLE
+          role_reference:
+            naked_identifier: maintainer
+- statement_terminator: ;
+- statement:
+    access_statement:
+      revoke_statement:
+      - keyword: REVOKE
+      - system_privilege:
+        - keyword: CREATE
+        - keyword: MODEL
+      - keyword: FROM
+      - access_target:
+          keyword: ROLE
+          role_reference:
+            naked_identifier: maintainer
+- statement_terminator: ;
+- statement:
+    access_statement:
+      revoke_statement:
+      - keyword: REVOKE
+      - system_privilege:
+        - keyword: DROP
+        - keyword: MODEL
+      - keyword: FROM
+      - access_target:
+          keyword: ROLE
+          role_reference:
+            naked_identifier: maintainer
+- statement_terminator: ;
+- statement:
+    access_statement:
+      revoke_statement:
+      - keyword: REVOKE
+      - system_privilege:
+        - keyword: CREATE
+        - keyword: DATASHARE
+      - keyword: FROM
+      - access_target:
+          keyword: ROLE
+          role_reference:
+            naked_identifier: maintainer
+- statement_terminator: ;
+- statement:
+    access_statement:
+      revoke_statement:
+      - keyword: REVOKE
+      - system_privilege:
+        - keyword: ALTER
+        - keyword: DATASHARE
+      - keyword: FROM
+      - access_target:
+          keyword: ROLE
+          role_reference:
+            naked_identifier: maintainer
+- statement_terminator: ;
+- statement:
+    access_statement:
+      revoke_statement:
+      - keyword: REVOKE
+      - system_privilege:
+        - keyword: DROP
+        - keyword: DATASHARE
+      - keyword: FROM
+      - access_target:
+          keyword: ROLE
+          role_reference:
+            naked_identifier: maintainer
+- statement_terminator: ;
+- statement:
+    access_statement:
+      revoke_statement:
+      - keyword: REVOKE
+      - system_privilege:
+        - keyword: CREATE
+        - keyword: LIBRARY
+      - keyword: FROM
+      - access_target:
+          keyword: ROLE
+          role_reference:
+            naked_identifier: maintainer
+- statement_terminator: ;
+- statement:
+    access_statement:
+      revoke_statement:
+      - keyword: REVOKE
+      - system_privilege:
+        - keyword: DROP
+        - keyword: LIBRARY
+      - keyword: FROM
+      - access_target:
+          keyword: ROLE
+          role_reference:
+            naked_identifier: maintainer
+- statement_terminator: ;
+- statement:
+    access_statement:
+      revoke_statement:
+      - keyword: REVOKE
+      - system_privilege:
+        - keyword: CREATE
+        - keyword: ROLE
+      - keyword: FROM
+      - access_target:
+          keyword: ROLE
+          role_reference:
+            naked_identifier: maintainer
+- statement_terminator: ;
+- statement:
+    access_statement:
+      revoke_statement:
+      - keyword: REVOKE
+      - system_privilege:
+        - keyword: DROP
+        - keyword: ROLE
       - keyword: FROM
       - access_target:
           keyword: ROLE
@@ -335,7 +929,82 @@ file:
       revoke_statement:
       - keyword: REVOKE
       - system_privilege:
+          keyword: VACUUM
+      - keyword: FROM
+      - access_target:
+          keyword: ROLE
+          role_reference:
+            naked_identifier: maintainer
+- statement_terminator: ;
+- statement:
+    access_statement:
+      revoke_statement:
+      - keyword: REVOKE
+      - system_privilege:
           keyword: ANALYZE
+      - keyword: FROM
+      - access_target:
+          keyword: ROLE
+          role_reference:
+            naked_identifier: maintainer
+- statement_terminator: ;
+- statement:
+    access_statement:
+      revoke_statement:
+      - keyword: REVOKE
+      - system_privilege:
+          keyword: CANCEL
+      - keyword: FROM
+      - access_target:
+          keyword: ROLE
+          role_reference:
+            naked_identifier: maintainer
+- statement_terminator: ;
+- statement:
+    access_statement:
+      revoke_statement:
+      - keyword: REVOKE
+      - system_privilege:
+        - keyword: IGNORE
+        - keyword: RLS
+      - keyword: FROM
+      - access_target:
+          keyword: ROLE
+          role_reference:
+            naked_identifier: maintainer
+- statement_terminator: ;
+- statement:
+    access_statement:
+      revoke_statement:
+      - keyword: REVOKE
+      - system_privilege:
+        - keyword: EXPLAIN
+        - keyword: RLS
+      - keyword: FROM
+      - access_target:
+          keyword: ROLE
+          role_reference:
+            naked_identifier: maintainer
+- statement_terminator: ;
+- statement:
+    access_statement:
+      revoke_statement:
+      - keyword: REVOKE
+      - system_privilege:
+        - keyword: EXPLAIN
+        - keyword: MASKING
+      - keyword: FROM
+      - access_target:
+          keyword: ROLE
+          role_reference:
+            naked_identifier: maintainer
+- statement_terminator: ;
+- statement:
+    access_statement:
+      revoke_statement:
+      - keyword: REVOKE
+      - system_privilege:
+          keyword: ALL
       - keyword: FROM
       - access_target:
           keyword: ROLE
@@ -354,4 +1023,42 @@ file:
           keyword: ROLE
           role_reference:
             naked_identifier: maintainer
+- statement_terminator: ;
+- statement:
+    access_statement:
+      revoke_statement:
+      - keyword: REVOKE
+      - system_privilege:
+        - keyword: CREATE
+        - keyword: USER
+      - comma: ','
+      - system_privilege:
+        - keyword: DROP
+        - keyword: USER
+      - keyword: FROM
+      - access_target:
+          keyword: ROLE
+          role_reference:
+            naked_identifier: maintainer
+- statement_terminator: ;
+- statement:
+    access_statement:
+      revoke_statement:
+      - keyword: REVOKE
+      - system_privilege:
+          keyword: VACUUM
+      - comma: ','
+      - system_privilege:
+          keyword: ANALYZE
+      - comma: ','
+      - system_privilege:
+          keyword: CANCEL
+      - keyword: FROM
+      - access_target:
+        - keyword: ROLE
+        - role_reference:
+            naked_identifier: role_one
+        - comma: ','
+        - role_reference:
+            naked_identifier: role_two
 - statement_terminator: ;
