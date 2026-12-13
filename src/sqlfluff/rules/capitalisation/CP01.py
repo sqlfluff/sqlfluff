@@ -169,6 +169,13 @@ class Rule_CP01(BaseRule):
         ):
             return [LintResult(memory=context.memory)]
 
+        # Only check single tokens, as the Rust version does. A segment of
+        # several, like Oracle's ``MULTISET UNION`` operator or DB2's
+        # ``CURRENT DATE`` register, can't be edited as one piece, and its
+        # keywords are each checked as keywords.
+        if not context.segment.is_raw():
+            return [LintResult(memory=context.memory)]
+
         # Used by CP03 (that inherits from this rule)
         # If it's a qualified function_name (i.e with more than one part to
         # function_name). Then it is likely an existing user defined function (UDF)
