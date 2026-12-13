@@ -333,3 +333,17 @@ test_fail_sparksql_div_operator:
     rules:
       capitalisation.keywords:
         capitalisation_policy: upper
+
+test_fail_clickhouse_format_name_keeps_its_case:
+  # Format names are names, not keywords, so CP01 must leave them alone.
+  # ClickHouse before 24.3 matched them case-sensitively: JSONEACHROW failed.
+  fail_str: |
+    select 1 format JSONEachRow
+  fix_str: |
+    SELECT 1 FORMAT JSONEachRow
+  configs:
+    core:
+      dialect: clickhouse
+    rules:
+      capitalisation.keywords:
+        capitalisation_policy: upper
