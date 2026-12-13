@@ -7,7 +7,6 @@ import pytest
 
 import sqlfluff
 from sqlfluff.core import FluffConfig, Linter
-from sqlfluff.core.config.file import _resolve_paths_in_config
 from sqlfluff.core.dialects import dialect_selector
 from sqlfluff.core.errors import SQLFluffUserError
 from sqlfluff.core.templaters import (
@@ -661,6 +660,8 @@ def test_resolve_paths_in_config_skips_jinja_context(tmp_path):
 )
 def test_resolve_paths_in_config_non_string_value_is_user_error(tmp_path, key):
     """A non string path value is a user error, not an assertion error."""
+    from sqlfluff.core.config.file import _resolve_paths_in_config
+
     test_config = {"templater:jinja": {key: ["macros", "other_macros"]}}
     config_path = str(tmp_path / ".sqlfluff")
 
