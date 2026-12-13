@@ -50,6 +50,20 @@ impl PositionMarker {
         self.infer_next_position(raw, self.working_line_no, self.working_line_pos)
     }
 
+    /// Advance `(line_no, line_pos)` past `raw` using character counts
+    /// (mirroring Python's `PositionMarker.infer_next_position`) without
+    /// allocating.
+    #[must_use]
+    pub fn infer_next_loc(raw: &str, line_no: usize, line_pos: usize) -> (usize, usize) {
+        match raw.rfind('\n') {
+            Some(i) => (
+                line_no + raw.matches('\n').count(),
+                raw[i + 1..].chars().count() + 1,
+            ),
+            None => (line_no, line_pos + raw.chars().count()),
+        }
+    }
+
     #[must_use]
     pub fn infer_next_position(
         &self,
@@ -57,16 +71,7 @@ impl PositionMarker {
         line_no: usize,
         line_pos: usize,
     ) -> (usize, usize) {
-        // Lengths are character counts, as in Python's `infer_next_position`.
-        let lines: Vec<&str> = raw.split('\n').collect();
-        if lines.len() > 1 {
-            let num_lines: usize = lines.len();
-            let last_line_len: usize = lines.last().unwrap().chars().count();
-            (line_no + num_lines - 1, last_line_len + 1)
-        } else {
-            let first_line_len: usize = raw.chars().count();
-            (line_no, line_pos + first_line_len)
-        }
+        Self::infer_next_loc(raw, line_no, line_pos)
     }
 
     #[must_use]

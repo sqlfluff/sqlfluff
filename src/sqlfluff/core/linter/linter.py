@@ -4,7 +4,8 @@ import fnmatch
 import logging
 import os
 import time
-from collections.abc import Iterator, Sequence
+from collections.abc import Iterable, Iterator, Sequence
+from types import TracebackType
 from typing import TYPE_CHECKING, Optional, Union, cast
 
 import regex
@@ -42,6 +43,7 @@ from sqlfluff.core.linter.linting_result import LintingResult
 from sqlfluff.core.linter.patch import generate_source_patches, merge_source_patches
 from sqlfluff.core.parser import Lexer, Parser
 from sqlfluff.core.parser.segments.base import BaseSegment, SourceFix
+from sqlfluff.core.plugin.host import is_main_process
 from sqlfluff.core.rules import BaseRule, RulePack, get_ruleset
 from sqlfluff.core.rules.crawlers import forget_walk_index
 from sqlfluff.core.rules.fix import LintFix
@@ -106,6 +108,31 @@ class Linter:
         self._dir_configs: dict[str, tuple[FluffConfig, FluffConfig]] = {}
         # The last rule pack built, and the config it was built from.
         self._rulepack_cache: Optional[tuple[tuple[str, str, str], RulePack]] = None
+
+    def close(self) -> None:
+        """Release resources held by the linter, such as warm worker pools.
+
+        Safe to call multiple times. After closing, the linter can still be
+        used; subsequent parallel calls will start a fresh worker pool if
+        needed.
+        """
+        from sqlfluff.core.templaters.base import RawTemplater
+
+        if self.templater is not None:
+            RawTemplater._shutdown_warm_workers(self.templater)
+
+    def __enter__(self) -> "Linter":
+        """Enter context manager."""
+        return self
+
+    def __exit__(
+        self,
+        exc_type: Optional[type[BaseException]],
+        exc_val: Optional[BaseException],
+        exc_tb: Optional[TracebackType],
+    ) -> None:
+        """Exit context manager and release resources."""
+        self.close()
 
     def get_rulepack(self, config: Optional[FluffConfig] = None) -> RulePack:
         """Get hold of a set of rules."""
@@ -601,14 +628,25 @@ class Linter:
                     # In order to compute initial_linting_errors correctly, need
                     # to run all rules on the first loop of the main phase.
                     rules_this_phase = rule_pack.rules
-                progress_bar_crawler = tqdm(
-                    rules_this_phase,
-                    desc="lint by rules",
-                    leave=False,
-                    disable=progress_bar_configuration.disable_progress_bar,
-                )
+                # Skip tqdm when disabled or inside a worker: tqdm.__new__
+                # creates a multiprocessing.RLock semaphore even when
+                # disable=True, which leaks if a worker is terminated.
+                progress_bar_crawler: Optional[tqdm[BaseRule]] = None
+                if (
+                    progress_bar_configuration.disable_progress_bar is not True
+                    and is_main_process.get()
+                ):
+                    progress_bar_crawler = tqdm(
+                        rules_this_phase,
+                        desc="lint by rules",
+                        leave=False,
+                        disable=progress_bar_configuration.disable_progress_bar,
+                    )
+                    crawlers: Iterable[BaseRule] = progress_bar_crawler
+                else:
+                    crawlers = rules_this_phase
 
-                for crawler in progress_bar_crawler:
+                for crawler in crawlers:
                     # Performance: After first loop pass, skip rules that don't
                     # do fixes. Any results returned won't be seen by the user
                     # anyway (linting errors ADDED by rules changing SQL, are
@@ -621,7 +659,8 @@ class Linter:
                     ):
                         continue
 
-                    progress_bar_crawler.set_description(f"rule {crawler.code}")
+                    if progress_bar_crawler is not None:
+                        progress_bar_crawler.set_description(f"rule {crawler.code}")
                     t0 = time.monotonic()
 
                     # fixes should be a dict {} with keys edit, delete, create
@@ -679,52 +718,86 @@ class Linter:
                             # This is the happy path. We have fixes, now we want to
                             # apply them.
                             last_fixes = fixes
-                            new_tree, _, _, _valid = apply_fixes(
-                                tree,
-                                config.get("dialect_obj"),
-                                crawler.code,
-                                anchor_info,
-                                fix_even_unparsable=config.get("fix_even_unparsable"),
-                                max_parse_depth=config.get("max_parse_depth"),
-                                max_parse_nodes=config.get("max_parse_nodes"),
-                                use_rust_parser=config.rust_parser_enabled(),
-                            )
+                            rs_applied = None
+                            if tree._rs_tree is not None and not tree.source_fixes:
+                                from sqlfluff.core.parser.rust_parser import (
+                                    apply_fixes_rust,
+                                )
 
-                            # Check for infinite loops. We use a combination of the
-                            # fixed templated file and the list of source fixes to
-                            # apply.
-                            loop_check_tuple = (
-                                new_tree.raw,
-                                tuple(new_tree.source_fixes),
-                            )
-                            # Was anything actually applied? If not, then the fixes we
-                            # had cannot be safely applied and we should stop trying.
-                            if loop_check_tuple == (tree.raw, tuple(tree.source_fixes)):
-                                linter_logger.debug(
-                                    f"Fixes for {crawler.code} could not be safely be "
-                                    "applied. Likely due to initially unparsable file."
+                                rs_applied = apply_fixes_rust(
+                                    tree, anchor_info, templated_file, config
                                 )
-                            elif not _valid:
-                                # The fixes result in an invalid file. Don't apply
-                                # the fix and skip onward. Show a warning.
-                                linter_logger.warning(
-                                    f"Fixes for {crawler.code} not applied, as it "
-                                    "would result in an unparsable file. Please "
-                                    "report this as a bug with a minimal query "
-                                    "which demonstrates this warning."
-                                )
-                            elif loop_check_tuple not in previous_versions:
-                                # We've not seen this version of the file so
-                                # far. Continue.
-                                tree = new_tree
-                                previous_versions.add(loop_check_tuple)
-                                changed = True
-                                continue
+
+                            if rs_applied is not None:
+                                rs_new_raw, materialize = rs_applied
+                                rs_loop_check = (rs_new_raw, ())
+                                if rs_loop_check == (
+                                    tree.raw,
+                                    tuple(tree.source_fixes),
+                                ):
+                                    linter_logger.debug(
+                                        f"Fixes for {crawler.code} could not be safely be "
+                                        "applied. Likely due to initially unparsable file."
+                                    )
+                                elif rs_loop_check not in previous_versions:
+                                    tree = materialize()
+                                    previous_versions.add(rs_loop_check)
+                                    changed = True
+                                    continue
+                                else:
+                                    cls._warn_unfixable(crawler.code)
                             else:
-                                # Applying these fixes took us back to a state
-                                # which we've seen before. We're in a loop, so
-                                # we want to stop.
-                                cls._warn_unfixable(crawler.code)
+                                new_tree, _, _, _valid = apply_fixes(
+                                    tree,
+                                    config.get("dialect_obj"),
+                                    crawler.code,
+                                    anchor_info,
+                                    fix_even_unparsable=config.get(
+                                        "fix_even_unparsable"
+                                    ),
+                                    max_parse_depth=config.get("max_parse_depth"),
+                                    max_parse_nodes=config.get("max_parse_nodes"),
+                                    use_rust_parser=config.rust_parser_enabled(),
+                                )
+
+                                # Check for infinite loops. We use a combination of the
+                                # fixed templated file and the list of source fixes to
+                                # apply.
+                                loop_check_tuple = (
+                                    new_tree.raw,
+                                    tuple(new_tree.source_fixes),
+                                )
+                                # Was anything actually applied? If not, then the fixes we
+                                # had cannot be safely applied and we should stop trying.
+                                if loop_check_tuple == (
+                                    tree.raw,
+                                    tuple(tree.source_fixes),
+                                ):
+                                    linter_logger.debug(
+                                        f"Fixes for {crawler.code} could not be safely be "
+                                        "applied. Likely due to initially unparsable file."
+                                    )
+                                elif not _valid:
+                                    # The fixes result in an invalid file. Don't apply
+                                    # the fix and skip onward. Show a warning.
+                                    linter_logger.warning(
+                                        f"Fixes for {crawler.code} not applied, as it "
+                                        "would result in an unparsable file. Please "
+                                        "report this as a bug with a minimal query "
+                                        "which demonstrates this warning."
+                                    )
+                                elif loop_check_tuple not in previous_versions:
+                                    # We've not seen this version of the file so
+                                    # far. Continue.
+                                    tree = new_tree
+                                    previous_versions.add(loop_check_tuple)
+                                    changed = True
+                                    continue
+                                else:
+                                    # Applying these fixes took us back to a state
+                                    # which we've seen before. We're in a loop, so
+                                    # we want to stop.
+                                    cls._warn_unfixable(crawler.code)
 
                     # Record rule timing
                     rule_timings.append(
