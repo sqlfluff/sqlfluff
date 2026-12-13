@@ -196,6 +196,10 @@ class _DbtModuleIterator(Iterator[Any]):
         return repr(self._iterator)
 
 
+class _DbtTeeIterator(_DbtModuleIterator):
+    """Mark branches whose native iterator can be shared by nested tee calls."""
+
+
 class DbtSandboxedEnvironment(SandboxedEnvironment):
     """Preserve sandbox checks and dbt returns at native callback boundaries."""
 
@@ -203,7 +207,11 @@ class DbtSandboxedEnvironment(SandboxedEnvironment):
         """Route native callbacks through Jinja, catching returns at their macro."""
         callback_pos = None
         callback_name = None
-        if obj is itertools.starmap:
+        if obj is itertools.tee and args and isinstance(args[0], _DbtTeeIterator):
+            # tee() must see the native branch to copy its position. Passing
+            # the wrapper would make the new branches consume the original.
+            args = (args[0]._iterator, *args[1:])
+        elif obj is itertools.starmap:
             callback_pos = 0
         elif obj is itertools.accumulate:
             callback_pos, callback_name = 1, "func"
@@ -262,7 +270,7 @@ class DbtSandboxedEnvironment(SandboxedEnvironment):
             )
             if obj is itertools.tee:
                 return tuple(
-                    _DbtModuleIterator(
+                    _DbtTeeIterator(
                         iterator, partial(self._call_with_native_errors, obj)
                     )
                     for iterator in result

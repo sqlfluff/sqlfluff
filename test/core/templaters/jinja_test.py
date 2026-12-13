@@ -822,6 +822,22 @@ def test__templater_jinja_dbt_modules(expression, expected):
     assert not violations
 
 
+def test__templater_jinja_dbt_nested_tee():
+    """Reading a new tee branch leaves the original at its current position."""
+    config = FluffConfig(overrides={"dialect": "ansi"})
+    outstr, violations = JinjaTemplater().process(
+        in_str=(
+            "{% set original = modules.itertools.tee([1, 2, 3])[0] %}"
+            "{% set branch = modules.itertools.tee(original)[1] %}"
+            "SELECT {{ branch | first }}, {{ original | first }}"
+        ),
+        fname="test.sql",
+        config=config,
+    )
+    assert not violations
+    assert str(outstr) == "SELECT 1, 1"
+
+
 @pytest.mark.parametrize("enabled", [True, False])
 def test__templater_jinja_dbt_modules_enabled(enabled):
     """The namespace follows the existing dbt builtin switch."""
