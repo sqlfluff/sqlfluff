@@ -4529,9 +4529,13 @@ class AlterDatabaseStatementSegment(BaseSegment):
                         OneOf("TO", Ref("EqualsSegment")),
                         OneOf(
                             "DEFAULT",
-                            Ref("LiteralGrammar"),
-                            Ref("NakedIdentifierSegment"),
-                            Ref("QuotedIdentifierSegment"),
+                            Delimited(
+                                Ref("LiteralGrammar"),
+                                Ref("NakedIdentifierSegment"),
+                                # https://github.com/postgres/postgres/blob/4380c2509d51febad34e1fac0cfaeb98aaa716c5/src/backend/parser/gram.y#L1810-L1815
+                                Ref("OnKeywordAsIdentifierSegment"),
+                                Ref("QuotedIdentifierSegment"),
+                            ),
                         ),
                     ),
                     Sequence("FROM", "CURRENT"),
@@ -6480,25 +6484,6 @@ class AliasExpressionSegment(ansi.AliasExpressionSegment):
                 ),
             ),
         ),
-        Dedent,
-    )
-
-
-class AsAliasExpressionSegment(BaseSegment):
-    """A reference to an object with an `AS` clause.
-
-    This is used in `InsertStatementSegment` in Postgres
-    since the `AS` is not optional in this context.
-
-    N.B. We keep as a separate segment since the `alias_expression`
-    type is required for rules to interpret the alias.
-    """
-
-    type = "alias_expression"
-    match_grammar = Sequence(
-        Indent,
-        Ref("AsAliasOperatorSegment", optional=False),
-        Ref("SingleIdentifierGrammar"),
         Dedent,
     )
 
