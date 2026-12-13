@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: d336a57086af1b036998d9e1aae31737e664b91f79c6ae05fd4a46aee6e88884
+_hash: edb9780ae4597a48dffefa28066d1d965cf38fa2f487ad1d04f5cd3e53f5dab4
 file:
 - statement:
     create_function_statement:
@@ -1731,4 +1731,29 @@ file:
           naked_identifier: sql
         keyword: AS
         quoted_literal: "$$ SELECT 1, 'a', 2 $$"
+- statement_terminator: ;
+- statement:
+    create_function_statement:
+    - keyword: CREATE
+    - keyword: FUNCTION
+    - function_name:
+        function_name_identifier: add
+    - function_parameter_list:
+        bracketed:
+        - start_bracket: (
+        - data_type:
+            keyword: integer
+        - comma: ','
+        - data_type:
+            keyword: integer
+        - end_bracket: )
+    - keyword: RETURNS
+    - data_type:
+        keyword: integer
+    - function_definition:
+        keyword: AS
+        quoted_literal: "'select $1 + $2;'"
+        language_clause:
+          keyword: LANGUAGE
+          quoted_identifier: '"SQL"'
 - statement_terminator: ;

@@ -250,3 +250,9 @@ END;
 CREATE FUNCTION größen(größe int, "Pre""fix" text, U&"d\0061t" int)
 RETURNS TABLE (größe int, "Pre""fix" text, U&"d\0061t" int)
 LANGUAGE sql AS $$ SELECT 1, 'a', 2 $$;
+
+-- A quoted identifier is a valid language name too, and pg_dump writes one
+-- when it is quoting identifiers.
+CREATE FUNCTION add(integer, integer) RETURNS integer
+    AS 'select $1 + $2;'
+    LANGUAGE "SQL";
