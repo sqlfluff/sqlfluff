@@ -33,12 +33,10 @@ from sqlfluff.core.parser import (
     StringParser,
     SymbolSegment,
     TypedParser,
+    WordSegment,
 )
 from sqlfluff.dialects import dialect_ansi as ansi
-from sqlfluff.dialects.dialect_clickhouse_keywords import (
-    FORMAT_KEYWORDS,
-    UNRESERVED_KEYWORDS,
-)
+from sqlfluff.dialects.dialect_clickhouse_keywords import UNRESERVED_KEYWORDS
 
 ansi_dialect = load_raw_dialect("ansi")
 
@@ -208,6 +206,9 @@ clickhouse_dialect.add(
 )
 
 clickhouse_dialect.replace(
+    FunctionNameIdentifierSegment=TypedParser(
+        "word", WordSegment, type="function_name_identifier"
+    ),
     LateralColumnAliasExpressionGrammar=Sequence(
         Ref("ExpressionSegment"),
         Ref("AliasExpressionSegment"),
@@ -718,14 +719,97 @@ class IntoOutfileClauseSegment(BaseSegment):
     )
 
 
+class FormatNameSegment(BaseSegment):
+    """The name of an input or output format, e.g. `CSV` or `JSONEachRow`.
+
+    A format name is a name, not a keyword. ClickHouse's parser reads an
+    identifier after `FORMAT` and does not check it. The name is looked up
+    outside the parser, when the query runs, case-insensitively since 24.3,
+    among the formats the server was built with. That list grows with each
+    release and has aliases such as `TSV`, so we accept any name, as the
+    parser does, rather than keep a copy of the list.
+
+    https://github.com/ClickHouse/ClickHouse/blob/master/src/Parsers/ParserQueryWithOutput.cpp
+    https://github.com/ClickHouse/ClickHouse/blob/master/src/Formats/FormatFactory.cpp
+    https://clickhouse.com/docs/interfaces/formats
+    """
+
+    type = "format_name"
+    match_grammar: Matchable = OneOf(
+        TypedParser("word", WordSegment, type="format_name_identifier"),
+        Ref("QuotedIdentifierSegment"),
+        Ref("BackQuotedIdentifierSegment"),
+        # Workaround, not grammar: fix validation re-matches the fixed leaves
+        # instead of reparsing the text. When RF06 unquotes a name it leaves a
+        # naked_identifier, which the parser above doesn't take, so the fix is
+        # refused as unparsable. Remove once validation reparses.
+        Ref("NakedIdentifierSegment"),
+    )
+
+
 class FormatClauseSegment(BaseSegment):
     """A `FORMAT` clause like in `SELECT`."""
 
     type = "format_clause"
     match_grammar: Matchable = Sequence(
         "FORMAT",
-        OneOf(*[Ref.keyword(allowed_format) for allowed_format in FORMAT_KEYWORDS]),
+        Ref("FormatNameSegment"),
         Ref("SettingsClauseSegment", optional=True),
+    )
+
+
+class InsertFormatClauseSegment(BaseSegment):
+    """The `FORMAT` clause that names the format of an `INSERT`'s row data.
+
+    Unlike the `SELECT` `FORMAT` clause, nothing can follow the format name:
+    ClickHouse reads everything after `FORMAT format_name` as data, so query
+    `SETTINGS` have to come before it.
+
+    https://clickhouse.com/docs/en/sql-reference/statements/insert-into
+    """
+
+    type = "format_clause"
+    match_grammar: Matchable = Sequence(
+        "FORMAT",
+        Ref("FormatNameSegment"),
+    )
+
+
+class InsertStatementSegment(ansi.InsertStatementSegment):
+    """An `INSERT` statement, with ClickHouse's `SETTINGS` and `FORMAT` forms.
+
+    `FORMAT format_name` stands in for the `VALUES`/`SELECT` source, with the
+    row data supplied after it (out of band, e.g. over client stdin). It does
+    not combine with `VALUES`, which is itself the `Values` format. Query
+    `SETTINGS` go after the column list and before the source.
+
+    https://clickhouse.com/docs/en/sql-reference/statements/insert-into
+    """
+
+    type = "insert_statement"
+    match_grammar: Matchable = Sequence(
+        "INSERT",
+        Ref.keyword("OVERWRITE", optional=True),
+        "INTO",
+        Ref("TableReferenceSegment"),
+        OneOf(
+            Sequence(
+                Ref("SettingsClauseSegment", optional=True),
+                OneOf(
+                    Ref("SelectableGrammar"),
+                    Ref("InsertFormatClauseSegment"),
+                ),
+            ),
+            Sequence(
+                Ref("BracketedColumnReferenceListGrammar"),
+                Ref("SettingsClauseSegment", optional=True),
+                OneOf(
+                    Ref("SelectableGrammar"),
+                    Ref("InsertFormatClauseSegment"),
+                ),
+            ),
+            Ref("DefaultValuesGrammar"),
+        ),
     )
 
 

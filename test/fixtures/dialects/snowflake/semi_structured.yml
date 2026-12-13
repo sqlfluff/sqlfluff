@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: 0fe13d614c4812dcff87c863d704cb3a6222971088f10e4ddde48f8c217d72f8
+_hash: 555406abe210ccf0158e850b3b3d115e8d9a5e443d7678412246e1465e3e30c5
 file:
 - statement:
     select_statement:
@@ -138,8 +138,8 @@ file:
                 function_contents:
                   bracketed:
                     start_bracket: (
-                    snowflake_keyword_expression:
-                      parameter: INPUT
+                    named_argument:
+                      naked_identifier: INPUT
                       parameter_assigner: =>
                       column_reference:
                         naked_identifier: custom_fields
@@ -209,4 +209,79 @@ file:
             table_expression:
               table_reference:
                 naked_identifier: table1
+- statement_terminator: ;
+- statement:
+    select_statement:
+      select_clause:
+        keyword: SELECT
+        select_clause_element:
+          column_reference:
+            naked_identifier: VALUE
+      from_clause:
+      - keyword: FROM
+      - from_expression:
+          from_expression_element:
+            table_expression:
+              table_reference:
+                naked_identifier: T
+      - comma: ','
+      - from_expression:
+          from_expression_element:
+            keyword: LATERAL
+            table_expression:
+              function:
+                function_name:
+                  function_name_identifier: FLATTEN
+                function_contents:
+                  bracketed:
+                  - start_bracket: (
+                  - named_argument:
+                      naked_identifier: input
+                      parameter_assigner: =>
+                      column_reference:
+                      - naked_identifier: T
+                      - dot: .
+                      - naked_identifier: ARR
+                  - comma: ','
+                  - named_argument:
+                      naked_identifier: outer
+                      parameter_assigner: =>
+                      boolean_literal: 'TRUE'
+                  - comma: ','
+                  - named_argument:
+                      quoted_identifier: '"quoted_arg"'
+                      parameter_assigner: =>
+                      numeric_literal: '1'
+                  - end_bracket: )
+- statement_terminator: ;
+- statement:
+    select_statement:
+      select_clause:
+        keyword: SELECT
+        select_clause_element:
+          numeric_literal: '1'
+      from_clause:
+        keyword: FROM
+        from_expression:
+          from_expression_element:
+            table_expression:
+              function:
+                function_name:
+                  function_name_identifier: TABLE
+                function_contents:
+                  bracketed:
+                    start_bracket: (
+                    expression:
+                      function:
+                        function_name:
+                          function_name_identifier: GENERATOR
+                        function_contents:
+                          bracketed:
+                            start_bracket: (
+                            named_argument:
+                              naked_identifier: rowcount
+                              parameter_assigner: =>
+                              numeric_literal: '10'
+                            end_bracket: )
+                    end_bracket: )
 - statement_terminator: ;

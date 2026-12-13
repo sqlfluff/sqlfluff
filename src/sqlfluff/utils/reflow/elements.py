@@ -64,6 +64,8 @@ class ReflowElement:
 
     @staticmethod
     def _class_types(segments: Sequence[RawSegment]) -> set[str]:
+        if len(segments) == 1:
+            return set(segments[0].class_types)
         return set(chain.from_iterable(seg.class_types for seg in segments))
 
     @property
@@ -118,6 +120,14 @@ class ReflowElement:
         return True
 
 
+ParentStackConfigs = tuple[
+    dict[int, str],
+    dict[int, str],
+    dict[int, str],
+    dict[int, Union[str, list[str]]],
+]
+
+
 @dataclass(frozen=True)
 class ReflowBlock(ReflowElement):
     """Class for keeping track of elements to reflow.
@@ -135,6 +145,12 @@ class ReflowBlock(ReflowElement):
 
     The attributes exposed are designed to be "post configuration"
     i.e. they should reflect configuration appropriately.
+
+    The parent-stack configuration dicts (`stack_spacing_configs`,
+    `line_position_configs`, `keyword_line_position_configs`, and
+    `keyword_line_position_exclusions_configs`) and
+    `keyword_line_position_exclusions` may be shared across blocks
+    and must be treated as read-only.
     """
 
     #: Desired spacing before this block.
@@ -175,38 +191,29 @@ class ReflowBlock(ReflowElement):
     keyword_line_position_exclusions_configs: dict[int, Union[str, list[str]]]
 
     @classmethod
-    def from_config(
+    def _build_from_config(
         cls: type["ReflowBlock"],
         segments: tuple[RawSegment, ...],
         config: ReflowConfig,
         depth_info: DepthInfo,
+        parent_configs: ParentStackConfigs,
+        allow_default: bool = False,
     ) -> "ReflowBlock":
-        """Construct a ReflowBlock while extracting relevant configuration.
-
-        This is the primary route to construct a ReflowBlock, as
-        is allows all of the inference of the spacing and position
-        configuration from the segments it contains and the
-        appropriate config objects.
-        """
-        block_config = config.get_block_config(cls._class_types(segments), depth_info)
-        stack_spacing_configs = {}
-        line_position_configs = {}
-        keyword_line_position_configs = {}
-        keyword_line_position_exclusions_configs = {}
-        for hash, class_types in zip(
-            depth_info.stack_hashes, depth_info.stack_class_types
-        ):
-            cfg = config.get_parent_block_config(class_types)
-            if cfg.spacing_within:
-                stack_spacing_configs[hash] = cfg.spacing_within
-            if cfg.line_position:
-                line_position_configs[hash] = cfg.line_position
-            if cfg.keyword_line_position:
-                keyword_line_position_configs[hash] = cfg.keyword_line_position
-            if cfg.keyword_line_position_exclusions:
-                keyword_line_position_exclusions_configs[hash] = (
-                    cfg.keyword_line_position_exclusions
-                )
+        """Build a ReflowBlock from resolved block config and parent-stack dicts."""
+        block_class_types = (
+            segments[0].class_types
+            if len(segments) == 1
+            else cls._class_types(segments)
+        )
+        block_config = config._get_block_config(
+            block_class_types, depth_info, allow_default=allow_default
+        )
+        (
+            stack_spacing_configs,
+            line_position_configs,
+            keyword_line_position_configs,
+            keyword_line_position_exclusions_configs,
+        ) = parent_configs
         return cls(
             segments=segments,
             spacing_before=block_config.spacing_before,
@@ -222,6 +229,87 @@ class ReflowBlock(ReflowElement):
             ),
             keyword_line_position_exclusions_configs=(
                 keyword_line_position_exclusions_configs
+            ),
+        )
+
+    @classmethod
+    def _from_config_cached(
+        cls: type["ReflowBlock"],
+        segments: tuple[RawSegment, ...],
+        config: ReflowConfig,
+        depth_info: DepthInfo,
+        parent_config_cache: dict[tuple[int, ...], ParentStackConfigs],
+    ) -> "ReflowBlock":
+        """Construct a ReflowBlock reusing cached parent-stack config dicts."""
+        stack_hashes = depth_info.stack_hashes
+        cached = parent_config_cache.get(stack_hashes)
+        if cached is None:
+            n = len(stack_hashes)
+            i = n - 1
+            while i > 0 and stack_hashes[:i] not in parent_config_cache:
+                i -= 1
+            configs = parent_config_cache[stack_hashes[:i]]
+            sc, lpc, klpc, klpec = configs
+            stack_class_types = depth_info.stack_class_types
+            for j in range(i, n):
+                h = stack_hashes[j]
+                cfg = config.get_parent_block_config(stack_class_types[j])
+                if cfg.spacing_within:
+                    sc = {**sc, h: cfg.spacing_within}
+                if cfg.line_position:
+                    lpc = {**lpc, h: cfg.line_position}
+                if cfg.keyword_line_position:
+                    klpc = {**klpc, h: cfg.keyword_line_position}
+                if cfg.keyword_line_position_exclusions:
+                    klpec = {**klpec, h: cfg.keyword_line_position_exclusions}
+                configs = (sc, lpc, klpc, klpec)
+                parent_config_cache[stack_hashes[: j + 1]] = configs
+            cached = configs
+        return cls._build_from_config(
+            segments, config, depth_info, cached, allow_default=True
+        )
+
+    @classmethod
+    def from_config(
+        cls: type["ReflowBlock"],
+        segments: tuple[RawSegment, ...],
+        config: ReflowConfig,
+        depth_info: DepthInfo,
+    ) -> "ReflowBlock":
+        """Construct a ReflowBlock while extracting relevant configuration.
+
+        This is the primary route to construct a ReflowBlock, as
+        is allows all of the inference of the spacing and position
+        configuration from the segments it contains and the
+        appropriate config objects.
+        """
+        stack_spacing_configs: dict[int, str] = {}
+        line_position_configs: dict[int, str] = {}
+        keyword_line_position_configs: dict[int, str] = {}
+        keyword_line_position_exclusions_configs: dict[int, Union[str, list[str]]] = {}
+        for hash, class_types in zip(
+            depth_info.stack_hashes, depth_info.stack_class_types
+        ):
+            cfg = config.get_parent_block_config(class_types)
+            if cfg.spacing_within:
+                stack_spacing_configs[hash] = cfg.spacing_within
+            if cfg.line_position:
+                line_position_configs[hash] = cfg.line_position
+            if cfg.keyword_line_position:
+                keyword_line_position_configs[hash] = cfg.keyword_line_position
+            if cfg.keyword_line_position_exclusions:
+                keyword_line_position_exclusions_configs[hash] = (
+                    cfg.keyword_line_position_exclusions
+                )
+        return cls._build_from_config(
+            segments,
+            config,
+            depth_info,
+            (
+                stack_spacing_configs,
+                line_position_configs,
+                keyword_line_position_configs,
+                keyword_line_position_exclusions_configs,
             ),
         )
 
@@ -301,7 +389,10 @@ class IndentStats:
         )
 
 
-@dataclass(frozen=True, init=False)
+_EMPTY_INDENT_STATS = IndentStats(0, 0)
+
+
+@dataclass(frozen=True)
 class ReflowPoint(ReflowElement):
     """Class for keeping track of editable elements in reflow.
 
@@ -318,12 +409,9 @@ class ReflowPoint(ReflowElement):
     passed in as required.
     """
 
-    _stats: IndentStats = field(init=False)
-
-    def __init__(self, segments: tuple[RawSegment, ...]):
-        """Override the init method to calculate indent stats."""
-        object.__setattr__(self, "segments", segments)
-        object.__setattr__(self, "_stats", self._generate_indent_stats(segments))
+    _stats: Optional[IndentStats] = field(
+        default=None, init=False, repr=False, compare=False
+    )
 
     def _get_indent_segment(self) -> Optional[RawSegment]:
         """Get the current indent segment (if there).
@@ -390,7 +478,7 @@ class ReflowPoint(ReflowElement):
         """
         trough = 0
         running_sum = 0
-        implicit_indents = []
+        implicit_indents: list[int] = []
         for seg in segments:
             if seg.is_type("indent"):
                 indent_seg = cast(Indent, seg)
@@ -402,13 +490,19 @@ class ReflowPoint(ReflowElement):
                 # because it's unlikely that one would be opened, and then
                 # closed within the same point. That would probably be the
                 # sign of a bug in the dialect.
-            if running_sum < trough:
-                trough = running_sum
+                if running_sum < trough:
+                    trough = running_sum
+        if running_sum == 0 and trough == 0 and not implicit_indents:
+            return _EMPTY_INDENT_STATS
         return IndentStats(running_sum, trough, tuple(implicit_indents))
 
     def get_indent_impulse(self) -> IndentStats:
         """Get the change in intended indent balance from this point."""
-        return self._stats
+        stats = self._stats
+        if stats is None:
+            stats = self._generate_indent_stats(self.segments)
+            object.__setattr__(self, "_stats", stats)
+        return stats
 
     def indent_to(
         self,
@@ -707,21 +801,54 @@ class ReflowPoint(ReflowElement):
         exception to pure respacing, but as a very simple case of positioning
         line breaks. The default operation of `respace` does not enable it,
         however it exists as a convenience for rules which wish to use it.
+
+        Returns a fresh results list without modifying `lint_results`, and may
+        return `self` when the point's segments are unchanged.
         """
-        existing_results = lint_results[:]
+        return self._respace_point(
+            prev_block=prev_block,
+            next_block=next_block,
+            root_segment=root_segment,
+            lint_results=lint_results,
+            strip_newlines=strip_newlines,
+            anchor_on=anchor_on,
+            indent_unit=indent_unit,
+            tab_space_size=tab_space_size,
+            mutate_results=False,
+        )
+
+    def _respace_point(
+        self,
+        prev_block: Optional[ReflowBlock],
+        next_block: Optional[ReflowBlock],
+        root_segment: BaseSegment,
+        lint_results: list[LintResult],
+        strip_newlines: bool = False,
+        anchor_on: str = "before",
+        indent_unit: str = "space",
+        tab_space_size: int = 4,
+        mutate_results: bool = False,
+    ) -> tuple[list[LintResult], "ReflowPoint"]:
+        """Internal respace implementation with optional in-place result updates."""
         pre_constraint, post_constraint, strip_newlines = determine_constraints(
             prev_block, next_block, strip_newlines
         )
 
-        reflow_logger.debug("* Respacing: %r @ %s", self.raw, self.pos_marker)
+        if reflow_logger.isEnabledFor(logging.DEBUG):
+            reflow_logger.debug("* Respacing: %r @ %s", self.raw, self.pos_marker)
 
         # The buffer is used to create the new reflow point to return
         segment_buffer, last_whitespace, new_results = process_spacing(
             list(self.segments), strip_newlines
         )
 
+        is_eof = bool(
+            next_block
+            and any(seg.is_type("end_of_file") for seg in next_block.segments)
+        )
+
         # Check for final trailing whitespace (which otherwise looks like an indent).
-        if next_block and "end_of_file" in next_block.class_types and last_whitespace:
+        if is_eof and last_whitespace:
             new_results.append(
                 LintResult(
                     last_whitespace,
@@ -732,18 +859,37 @@ class ReflowPoint(ReflowElement):
             segment_buffer.remove(last_whitespace)
             last_whitespace = None
 
+        def _finish(
+            results: list[LintResult],
+            extra: list[LintResult],
+        ) -> tuple[list[LintResult], "ReflowPoint"]:
+            if extra:
+                if mutate_results:
+                    results.extend(extra)
+                    out_results = results
+                else:
+                    out_results = results + extra
+            else:
+                out_results = results if mutate_results else results[:]
+            if len(segment_buffer) == len(self.segments) and all(
+                a is b for a, b in zip(segment_buffer, self.segments)
+            ):
+                return out_results, self
+            return out_results, ReflowPoint(tuple(segment_buffer))
+
         # Is there a newline?
         # NOTE: We do this based on the segment buffer rather than self.class_types
         # because we may have just removed any present newlines in the buffer.
         if (
-            any(seg.is_type("newline") for seg in segment_buffer) and not strip_newlines
-        ) or (next_block and "end_of_file" in next_block.class_types):
+            not strip_newlines and any(seg.is_type("newline") for seg in segment_buffer)
+        ) or is_eof:
             # Most of this section should be handled as _Indentation_.
             # BUT: There is one case we should handle here.
             # If we find that the last whitespace has a newline
             # before it, and the position markers imply there was
             # a removal between them, then remove the whitespace.
             # This ensures a consistent indent.
+            existing_results = lint_results
             if last_whitespace:
                 ws_idx = self.segments.index(last_whitespace)
                 if ws_idx > 0:
@@ -770,6 +916,8 @@ class ReflowPoint(ReflowElement):
                         # To do that effectively, we should look for the removed
                         # segment in the existing results.
                         temp_idx = last_whitespace.pos_marker.templated_slice.start
+                        if not mutate_results:
+                            existing_results = lint_results[:]
                         for res in existing_results:
                             if (
                                 res.anchor
@@ -789,14 +937,15 @@ class ReflowPoint(ReflowElement):
                             )
                         )
             # Return the results.
-            return existing_results + new_results, ReflowPoint(tuple(segment_buffer))
+            return _finish(existing_results, new_results)
 
         # Otherwise is this an inline case? (i.e. no newline)
-        reflow_logger.debug(
-            "    Inline case. Constraints: %s <-> %s.",
-            pre_constraint,
-            post_constraint,
-        )
+        if reflow_logger.isEnabledFor(logging.DEBUG):
+            reflow_logger.debug(
+                "    Inline case. Constraints: %s <-> %s.",
+                pre_constraint,
+                post_constraint,
+            )
 
         # Do we at least have _some_ whitespace?
         if last_whitespace:
@@ -812,28 +961,37 @@ class ReflowPoint(ReflowElement):
                 indent_unit,
                 tab_space_size,
             )
-            new_results.extend(results)
+            if results:
+                new_results.extend(results)
+            if new_results:
+                reflow_logger.debug("    New Results: %s", new_results)
+            return _finish(lint_results, new_results)
         else:
             # No. Should we insert some?
             # NOTE: This method operates on the existing fix buffer.
-            segment_buffer, new_results, edited = handle_respace__inline_without_space(
-                pre_constraint,
-                post_constraint,
-                prev_block,
-                next_block,
-                segment_buffer,
-                existing_results + new_results,
-                anchor_on=anchor_on,
+            base_results = lint_results if mutate_results else lint_results[:]
+            if new_results:
+                reflow_logger.debug("    New Results: %s", new_results)
+                base_results.extend(new_results)
+            segment_buffer, combined_results, edited = (
+                handle_respace__inline_without_space(
+                    pre_constraint,
+                    post_constraint,
+                    prev_block,
+                    next_block,
+                    segment_buffer,
+                    base_results,
+                    anchor_on=anchor_on,
+                    mutate_results=mutate_results,
+                )
             )
-            existing_results = []
-            if edited:
-                reflow_logger.debug("    Modified result buffer: %s", new_results)
-
-        # Only log if we actually made a change.
-        if new_results:
-            reflow_logger.debug("    New Results: %s", new_results)
-
-        return existing_results + new_results, ReflowPoint(tuple(segment_buffer))
+            if edited and reflow_logger.isEnabledFor(logging.DEBUG):
+                reflow_logger.debug("    Modified result buffer: %s", combined_results)
+            if len(segment_buffer) == len(self.segments) and all(
+                a is b for a, b in zip(segment_buffer, self.segments)
+            ):
+                return combined_results, self
+            return combined_results, ReflowPoint(tuple(segment_buffer))
 
 
 ReflowSequenceType = list[Union[ReflowBlock, ReflowPoint]]

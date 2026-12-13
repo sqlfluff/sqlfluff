@@ -28,6 +28,7 @@ from typing import (
     cast,
 )
 
+from sqlfluff.core.errors import SQLParseError
 from sqlfluff.core.helpers.identity import get_next_id
 from sqlfluff.core.helpers.slice import is_zero_slice
 from sqlfluff.core.parser.context import ParseContext
@@ -43,6 +44,15 @@ from sqlfluff.core.parser.types import SimpleHintType
 if TYPE_CHECKING:  # pragma: no cover
     from sqlfluff.core.dialects import Dialect
     from sqlfluff.core.parser.segments.raw import RawSegment
+
+try:
+    from sqlfluffrs import RsParseError, RsParser
+
+    _HAS_RUST_PARSER = True
+except ImportError:  # pragma: no cover
+    RsParseError = None  # type: ignore[assignment, misc]
+    RsParser = None  # type: ignore[assignment, misc]
+    _HAS_RUST_PARSER = False
 
 # Instantiate the linter logger (only for use in methods involved with fixing.)
 linter_logger = logging.getLogger("sqlfluff.linter")
@@ -212,6 +222,9 @@ class BaseSegment(metaclass=SegmentMetaclass):
     # Optional reference to the parent. Stored as a weakref.
     _parent: Optional[weakref.ReferenceType[BaseSegment]] = None
     _parent_idx: Optional[int] = None
+    # Optional Rust arena handle attached to the root segment when
+    # `core.use_rust_rules` is enabled. Stripped on pickle (see __getstate__).
+    _rs_tree: Optional[Any] = None
 
     def __init__(
         self,
@@ -226,11 +239,49 @@ class BaseSegment(metaclass=SegmentMetaclass):
             )
 
         if not pos_marker:
-            # If no pos given, work it out from the children.
-            if all(seg.pos_marker for seg in segments):
-                pos_marker = PositionMarker.from_child_markers(
-                    [seg.pos_marker for seg in segments]
-                )
+            # If no pos given, work it out from the children in a single pass.
+            first_pm = segments[0].pos_marker
+            if first_pm is not None:
+                if len(segments) == 1:
+                    pos_marker = PositionMarker(
+                        first_pm.source_slice,
+                        first_pm.templated_slice,
+                        first_pm.templated_file,
+                    )
+                else:
+                    src_slice = first_pm.source_slice
+                    tpl_slice = first_pm.templated_slice
+                    src_start = src_slice.start
+                    src_stop = src_slice.stop
+                    tpl_start = tpl_slice.start
+                    tpl_stop = tpl_slice.stop
+                    tf = first_pm.templated_file
+                    all_have_pm = True
+                    for seg in segments[1:]:
+                        m = seg.pos_marker
+                        if m is None:
+                            all_have_pm = False
+                            break
+                        if m.templated_file != tf:  # pragma: no cover
+                            raise ValueError(
+                                "Attempted to make a parent marker from multiple files."
+                            )
+                        ss = m.source_slice
+                        if ss.start < src_start:
+                            src_start = ss.start
+                        if ss.stop > src_stop:
+                            src_stop = ss.stop
+                        ts = m.templated_slice
+                        if ts.start < tpl_start:
+                            tpl_start = ts.start
+                        if ts.stop > tpl_stop:
+                            tpl_stop = ts.stop
+                    if all_have_pm:
+                        pos_marker = PositionMarker(
+                            slice(src_start, src_stop),
+                            slice(tpl_start, tpl_stop),
+                            tf,
+                        )
 
         assert not hasattr(self, "parse_grammar"), "parse_grammar is deprecated."
 
@@ -239,8 +290,7 @@ class BaseSegment(metaclass=SegmentMetaclass):
         # `.segments` is reassigned on an already-live instance elsewhere in
         # the codebase, but wasted work here: nothing outside this method has
         # a reference to `self` yet, so no cached_property could have been
-        # populated to invalidate. The explicit _recalculate_caches() call
-        # below is unaffected and still runs once, as before.
+        # populated to invalidate.
         d = self.__dict__
         d["pos_marker"] = pos_marker
         d["segments"] = segments
@@ -250,7 +300,6 @@ class BaseSegment(metaclass=SegmentMetaclass):
 
         self.set_as_parent(recurse=False)
         self.validate_non_code_ends()
-        self._recalculate_caches()
 
     def __setattr__(self, key: str, value: Any) -> None:
         try:
@@ -573,7 +622,7 @@ class BaseSegment(metaclass=SegmentMetaclass):
 
         # Use the index so that we can look forward
         # and backward.
-        segment_buffer: tuple[BaseSegment, ...] = ()
+        segment_buffer: list[BaseSegment] = []
         inside_next: Optional[list[bool]] = None
         for idx, segment in enumerate(segments):
             # Get hold of the current position.
@@ -658,6 +707,14 @@ class BaseSegment(metaclass=SegmentMetaclass):
                 segment.raw, line_no, line_pos
             )
 
+            # If the position is already correct and the segment has no live
+            # parent (e.g. a freshly constructed segment returned by recursive
+            # apply_fixes), reuse it directly instead of deep-copying its
+            # entire subtree at every ancestor level.
+            if old_position == new_position and segment.get_parent() is None:
+                segment_buffer.append(segment)
+                continue
+
             # NOTE: If the position is already correct, we still
             # need to copy, but we don't need to reposition any further.
             if segment.segments and old_position != new_position:
@@ -671,13 +728,11 @@ class BaseSegment(metaclass=SegmentMetaclass):
                 new_seg.pos_marker = new_position
             else:
                 new_seg = segment.copy()
-                new_seg.pos_marker = new_position
 
             new_seg.pos_marker = new_position
-            segment_buffer += (new_seg,)
-            continue
+            segment_buffer.append(new_seg)
 
-        return segment_buffer
+        return tuple(segment_buffer)
 
     # ################ CLASS METHODS
 
@@ -839,8 +894,11 @@ class BaseSegment(metaclass=SegmentMetaclass):
 
     def set_as_parent(self, recurse: bool = True) -> None:
         """Set this segment as parent for child all segments."""
+        parent_ref = weakref.ref(self)
         for idx, seg in enumerate(self.segments):
-            seg.set_parent(self, idx)
+            d = seg.__dict__
+            d["_parent"] = parent_ref
+            d["_parent_idx"] = idx
             # Recurse if not disabled
             if recurse:
                 seg.set_as_parent(recurse=recurse)
@@ -855,8 +913,9 @@ class BaseSegment(metaclass=SegmentMetaclass):
         initialised the parent yet (because we call this method during
         the instantiation of the parent).
         """
-        self._parent = weakref.ref(parent)
-        self._parent_idx = idx
+        d = self.__dict__
+        d["_parent"] = weakref.ref(parent)
+        d["_parent_idx"] = idx
 
     def get_parent(self) -> Optional[tuple[BaseSegment, int]]:
         """Get the parent segment, with some validation.
@@ -1065,6 +1124,9 @@ class BaseSegment(metaclass=SegmentMetaclass):
         # By using the __dict__ object we also transfer the _cache_ too
         # which is stored there by @cached_property.
         new_segment.__dict__.update(self.__dict__)
+        # Copied segments may be structurally modified, so drop any attached
+        # Rust arena handle rather than sharing the source tree's arena.
+        new_segment.__dict__.pop("_rs_tree", None)
 
         # Reset the parent if provided.
         if parent:
@@ -1414,13 +1476,9 @@ class BaseSegment(metaclass=SegmentMetaclass):
         dialect: Dialect,
         max_parse_depth: int,
         max_parse_nodes: int = 0,
+        use_rust_parser: bool = False,
     ) -> bool:
         """Checks correctness of new segment by re-parsing it."""
-        ctx = ParseContext(
-            dialect=dialect,
-            max_parse_depth=max_parse_depth,
-            max_parse_nodes=max_parse_nodes,
-        )
         # We're going to check the rematch without any metas because the
         # matching routines will assume they haven't already been added.
         # We also strip any non-code from the ends which might have moved.
@@ -1429,6 +1487,40 @@ class BaseSegment(metaclass=SegmentMetaclass):
         if not trimmed_content and self.can_start_end_non_code:
             # Edge case for empty segments which are allowed to be empty.
             return True
+
+        if (
+            use_rust_parser
+            and _HAS_RUST_PARSER
+            and trimmed_content
+            and not (
+                len(trimmed_content) == 1
+                and isinstance(trimmed_content[0], self.__class__)
+            )
+        ):
+            has_opening_unparsables = "unparsable" in (
+                self.descendant_type_set | self.class_types
+            )
+            try:
+                rs_valid = RsParser.validate_segment_with_reparse(
+                    dialect.name,
+                    self.__class__.__name__,
+                    trimmed_content,
+                    max_parse_depth=max_parse_depth,
+                    max_parse_nodes=max_parse_nodes,
+                    has_opening_unparsables=has_opening_unparsables,
+                )
+            except RsParseError as err:  # pragma: no cover
+                if "Maximum parse node count exceeded" in str(err):
+                    raise SQLParseError(str(err), segment=self) from err
+                rs_valid = None
+            if rs_valid is not None:
+                return rs_valid
+
+        ctx = ParseContext(
+            dialect=dialect,
+            max_parse_depth=max_parse_depth,
+            max_parse_nodes=max_parse_nodes,
+        )
         ctx.seed_parse_nodes(len(trimmed_content))
         rematch = self.match(trimmed_content, 0, ctx)
         if not rematch.matched_slice == slice(0, len(trimmed_content)):

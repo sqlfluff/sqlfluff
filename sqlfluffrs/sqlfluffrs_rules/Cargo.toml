@@ -12,5 +12,8 @@ rust-version.workspace = true
 sqlfluffrs_parser = { path = "../sqlfluffrs_parser" }
 pyo3 = { workspace = true, optional = true }
 
+[dev-dependencies]
+sqlfluffrs_types = { path = "../sqlfluffrs_types" }
+
 [features]
 python = ["pyo3", "sqlfluffrs_parser/python"]

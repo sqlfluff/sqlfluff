@@ -35,7 +35,8 @@ use super::arena::{Arena, NodeId};
 type ArenaRef = Arc<Mutex<Arena>>;
 
 /// Owner of an arena tree.  Dropping the last `RsTree`/`RsHandle` frees it.
-#[pyclass(name = "RsTree", module = "sqlfluffrs")]
+#[derive(Clone)]
+#[pyclass(name = "RsTree", module = "sqlfluffrs", skip_from_py_object)]
 pub struct PyTree {
     inner: ArenaRef,
 }
@@ -67,6 +68,39 @@ impl PyTree {
 
 #[pymethods]
 impl PyTree {
+    /// Build an arena directly from a Python segment tree flattened in
+    /// pre-order by `rust_parser.rebuild_rs_tree`.
+    ///
+    /// Used to give Rust-native rules an up-to-date arena after a fix has
+    /// replaced the tree built by the parser. `RawSegmentKwargs` and
+    /// `Meta::block_uuid` are defaulted since current Rust rules do not read
+    /// them. Returns `None` if the flattened representation is malformed.
+    #[staticmethod]
+    #[allow(clippy::too_many_arguments)]
+    fn from_segments(
+        templated_file: sqlfluffrs_python::templater::templatefile::PySqlFluffTemplatedFile,
+        kinds: Vec<u8>,
+        class_or_flag: Vec<u32>,
+        count_or_instance_idx: Vec<u32>,
+        classes: Vec<(String, String, Vec<String>)>,
+        instance_types: Vec<Vec<String>>,
+        texts: Vec<String>,
+        positions: Vec<i64>,
+    ) -> Option<PyTree> {
+        let templated_file: Arc<sqlfluffrs_types::TemplatedFile> = templated_file.into();
+        Arena::from_flat_segments(
+            &templated_file,
+            &kinds,
+            &class_or_flag,
+            &count_or_instance_idx,
+            &classes,
+            instance_types,
+            &texts,
+            &positions,
+        )
+        .map(PyTree::new)
+    }
+
     /// The root node handle.
     #[getter]
     fn root(&self) -> PyHandle {
@@ -156,6 +190,11 @@ impl PyHandle {
         self.inner.lock().unwrap().get_type(self.node)
     }
 
+    /// Class-level type (Python `.type`); `type` above is `get_type()`.
+    fn class_type(&self) -> String {
+        self.inner.lock().unwrap().class_type(self.node)
+    }
+
     fn is_type(&self, seg_type: Vec<String>) -> bool {
         let a = self.inner.lock().unwrap();
         seg_type.iter().any(|t| a.is_type(self.node, t))
@@ -186,6 +225,25 @@ impl PyHandle {
         // building the Python tuple.
         let arc = self.inner.lock().unwrap().trim_chars_arc(self.node);
         arc.map(|v| pytuple_of_strs(py, &v)).transpose()
+    }
+
+    fn trim_start<'py>(&self, py: Python<'py>) -> PyResult<Option<Bound<'py, PyTuple>>> {
+        // As `trim_chars`: build the tuple after dropping the guard.
+        let arc = self.inner.lock().unwrap().trim_start_arc(self.node);
+        arc.map(|v| pytuple_of_strs(py, &v)).transpose()
+    }
+
+    fn casefold(&self) -> Option<&'static str> {
+        self.inner.lock().unwrap().casefold(self.node)
+    }
+
+    fn block_type(&self) -> Option<String> {
+        self.inner.lock().unwrap().block_type(self.node)
+    }
+
+    /// Template block uuid as an int (Python `UUID.int`).
+    fn block_uuid(&self) -> Option<u128> {
+        self.inner.lock().unwrap().block_uuid(self.node)
     }
 
     fn quoted_value(&self) -> Option<(String, String)> {

@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: a5786fbc5ab045e06679f01b76e9e9950ccced3a4490f63b8d2380ec7d5d237a
+_hash: 0fad22db24683235b6fa96988492a493039f2d4a85c3fb17606325037abf2b70
 file:
 - statement:
     alter_database_statement:
@@ -175,7 +175,7 @@ file:
         naked_identifier: db
     - keyword: OWNER
     - keyword: TO
-    - object_reference:
+    - role_reference:
         naked_identifier: other_role
 - statement_terminator: ;
 - statement:
@@ -196,8 +196,7 @@ file:
         naked_identifier: db
     - keyword: OWNER
     - keyword: TO
-    - object_reference:
-        naked_identifier: CURRENT_USER
+    - keyword: CURRENT_USER
 - statement_terminator: ;
 - statement:
     alter_database_statement:
@@ -332,6 +331,37 @@ file:
     - parameter: search_path
     - keyword: TO
     - quoted_identifier: '"my_schema"'
+- statement_terminator: ;
+- statement:
+    alter_database_statement:
+    - keyword: ALTER
+    - keyword: DATABASE
+    - database_reference:
+        naked_identifier: db
+    - keyword: SET
+    - parameter: search_path
+    - keyword: TO
+    - naked_identifier: my_schema
+    - comma: ','
+    - naked_identifier: public
+    - comma: ','
+    - quoted_identifier: '"other_schema"'
+- statement_terminator: ;
+- statement:
+    alter_database_statement:
+    - keyword: ALTER
+    - keyword: DATABASE
+    - database_reference:
+        naked_identifier: db
+    - keyword: SET
+    - parameter: search_path
+    - comparison_operator:
+        raw_comparison_operator: '='
+    - naked_identifier: my_schema
+    - comma: ','
+    - naked_identifier: public
+    - comma: ','
+    - quoted_identifier: '"other_schema"'
 - statement_terminator: ;
 - statement:
     alter_role_statement:

@@ -25,6 +25,8 @@ use itertools::multipeek;
 
 mod client_script;
 use client_script::ClientScriptLexer;
+#[cfg(feature = "python")]
+mod python_materialize;
 
 pub struct BlockTracker {
     stack: Vec<Uuid>,
@@ -996,6 +998,27 @@ pub mod python {
 
             let obj = (token_tuple, violation_list);
             obj.into_pyobject(py)
+        }
+
+        #[staticmethod]
+        pub fn tokens_to_segments<'py>(
+            py: Python<'py>,
+            tokens: &Bound<'py, PyAny>,
+            py_template: &Bound<'py, PyAny>,
+            segment_type_entries: &Bound<'py, PyDict>,
+            default_raw_cls: &Bound<'py, PyAny>,
+            pos_marker_cls: &Bound<'py, PyAny>,
+            obj_new: &Bound<'py, PyAny>,
+        ) -> PyResult<Py<PyTuple>> {
+            super::python_materialize::tokens_to_segments_impl(
+                py,
+                tokens,
+                py_template,
+                segment_type_entries,
+                default_raw_cls,
+                pos_marker_cls,
+                obj_new,
+            )
         }
     }
 }

@@ -14,3 +14,8 @@ create table test_with_union as
     union all
     select unnest(array['1', '2']), unnest(array['_total_', '_total_'])
 distributed randomly;
+
+create table t_ao_column
+with (appendoptimized=true, orientation=column)
+as select * from t
+distributed randomly;

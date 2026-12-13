@@ -1,0 +1,97 @@
+# YML test files are auto-generated from SQL files and should not be edited by
+# hand. To help enforce this, the "hash" field in the file must match a hash
+# computed by SQLFluff when running the tests. Please run
+# `python test/generate_parse_fixture_yml.py`  to generate them after adding or
+# altering SQL files.
+_hash: 8988de88e6f55504a239286e69d4481249b354447ee842c37b84c3af3d6d62ba
+file:
+- statement:
+    sync_statement:
+    - keyword: SYNC
+    - keyword: TABLE
+    - table_reference:
+      - naked_identifier: main
+      - dot: .
+      - naked_identifier: default
+      - dot: .
+      - naked_identifier: t
+    - keyword: FROM
+    - table_reference:
+      - naked_identifier: hive_metastore
+      - dot: .
+      - naked_identifier: default
+      - dot: .
+      - naked_identifier: t
+- statement_terminator: ;
+- statement:
+    sync_statement:
+    - keyword: SYNC
+    - keyword: SCHEMA
+    - database_reference:
+      - naked_identifier: main
+      - dot: .
+      - naked_identifier: s
+    - keyword: AS
+    - keyword: EXTERNAL
+    - keyword: FROM
+    - database_reference:
+      - naked_identifier: hive_metastore
+      - dot: .
+      - naked_identifier: s
+- statement_terminator: ;
+- statement:
+    sync_statement:
+    - keyword: SYNC
+    - keyword: TABLE
+    - table_reference:
+      - naked_identifier: main
+      - dot: .
+      - naked_identifier: default
+      - dot: .
+      - naked_identifier: t
+    - keyword: FROM
+    - table_reference:
+      - naked_identifier: hive_metastore
+      - dot: .
+      - naked_identifier: default
+      - dot: .
+      - naked_identifier: t
+    - keyword: SET
+    - keyword: OWNER
+    - quoted_identifier: '`u`'
+    - keyword: DRY
+    - keyword: RUN
+- statement_terminator: ;
+- statement:
+    sync_statement:
+    - keyword: SYNC
+    - keyword: SCHEMA
+    - database_reference:
+      - naked_identifier: main
+      - dot: .
+      - naked_identifier: s
+    - keyword: FROM
+    - database_reference:
+      - naked_identifier: hive_metastore
+      - dot: .
+      - naked_identifier: s
+    - keyword: SET
+    - keyword: OWNER
+    - quoted_identifier: '`u`'
+- statement_terminator: ;
+- statement:
+    sync_statement:
+    - keyword: SYNC
+    - keyword: TABLE
+    - table_reference:
+      - naked_identifier: main
+      - dot: .
+      - naked_identifier: t
+    - keyword: AS
+    - keyword: EXTERNAL
+    - keyword: FROM
+    - table_reference:
+      - naked_identifier: hive_metastore
+      - dot: .
+      - naked_identifier: t
+- statement_terminator: ;

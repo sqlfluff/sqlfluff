@@ -1,3 +1,5 @@
+mod common;
+
 const FIXTURE_TEST_MAX_PARSE_DEPTH: usize = 1024;
 
 /// Normalize YAML by round-tripping through serde_yaml_ng
@@ -2260,7 +2262,7 @@ fn test_select_simple_a() {
         .unwrap()
         .join("test/fixtures");
 
-    let test = sqlfluffrs::test_harness::FixtureTest {
+    let test = common::test_harness::FixtureTest {
         dialect: "ansi".to_string(),
         name: "select_simple_a".to_string(),
         sql_path: fixtures_root.join("dialects/ansi/select_simple_a.sql"),

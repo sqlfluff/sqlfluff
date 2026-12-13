@@ -14,6 +14,7 @@ macro_rules! vdebug {
 }
 
 pub(crate) mod arena;
+pub mod arena_fix;
 mod cache;
 mod core;
 mod frame;
@@ -26,9 +27,11 @@ pub(crate) mod types;
 pub(crate) mod arena_py;
 #[cfg(feature = "python")]
 pub mod python;
+#[cfg(feature = "python")]
+mod python_apply;
 
 // Re-export public types
-pub use core::Parser;
+pub use core::{intern_indent_config, Parser};
 pub use match_result::{MatchResult, MatchedClass, MetaSegment};
 pub use sqlfluffrs_types::ParseMode;
 pub use table_driven::ref_grammar::MISSING_REF_PREFIX;
@@ -44,4 +47,4 @@ pub(crate) use frame::{
 #[cfg(feature = "python")]
 pub use arena_py::{PyHandle, PyTree};
 #[cfg(feature = "python")]
-pub use python::{PyMatchResult, PyNode, PyParser, RsParseError};
+pub use python::{PyFixPlan, PyMatchResult, PyNode, PyParser, RsParseError};

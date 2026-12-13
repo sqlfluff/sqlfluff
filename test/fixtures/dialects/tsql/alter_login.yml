@@ -1,0 +1,197 @@
+# YML test files are auto-generated from SQL files and should not be edited by
+# hand. To help enforce this, the "hash" field in the file must match a hash
+# computed by SQLFluff when running the tests. Please run
+# `python test/generate_parse_fixture_yml.py`  to generate them after adding or
+# altering SQL files.
+_hash: fa84ddfaff42bac6274574c54ab08331de092de225ea19005d1651e3619f40ce
+file:
+  batch:
+  - statement:
+      alter_login_statement:
+      - keyword: ALTER
+      - keyword: LOGIN
+      - object_reference:
+          naked_identifier: Mary5
+      - keyword: ENABLE
+  - statement_terminator: ;
+  - statement:
+      alter_login_statement:
+      - keyword: ALTER
+      - keyword: LOGIN
+      - object_reference:
+          quoted_identifier: '[Mary5]'
+      - keyword: DISABLE
+  - statement_terminator: ;
+  - statement:
+      alter_login_statement:
+      - keyword: ALTER
+      - keyword: LOGIN
+      - object_reference:
+          naked_identifier: Mary5
+      - keyword: WITH
+      - keyword: PASSWORD
+      - comparison_operator:
+          raw_comparison_operator: '='
+      - quoted_literal: "'<enterStrongPasswordHere>'"
+  - statement_terminator: ;
+  - statement:
+      alter_login_statement:
+      - keyword: ALTER
+      - keyword: LOGIN
+      - object_reference:
+          naked_identifier: Mary5
+      - keyword: WITH
+      - keyword: PASSWORD
+      - comparison_operator:
+          raw_comparison_operator: '='
+      - quoted_literal: "'<enterStrongPasswordHere>'"
+      - keyword: OLD_PASSWORD
+      - comparison_operator:
+          raw_comparison_operator: '='
+      - quoted_literal: "'<oldWeakPasswordHere>'"
+  - statement_terminator: ;
+  - statement:
+      alter_login_statement:
+      - keyword: ALTER
+      - keyword: LOGIN
+      - object_reference:
+          quoted_identifier: '[Mary5]'
+      - keyword: WITH
+      - keyword: PASSWORD
+      - comparison_operator:
+          raw_comparison_operator: '='
+      - quoted_literal: "'****'"
+      - keyword: UNLOCK
+  - statement_terminator: ;
+  - statement:
+      alter_login_statement:
+      - keyword: ALTER
+      - keyword: LOGIN
+      - object_reference:
+          quoted_identifier: '[Mary5]'
+      - keyword: WITH
+      - keyword: PASSWORD
+      - comparison_operator:
+          raw_comparison_operator: '='
+      - quoted_literal: "N'****'"
+      - keyword: MUST_CHANGE
+      - comma: ','
+      - keyword: CHECK_EXPIRATION
+      - comparison_operator:
+          raw_comparison_operator: '='
+      - keyword: 'ON'
+      - comma: ','
+      - keyword: CHECK_POLICY
+      - comparison_operator:
+          raw_comparison_operator: '='
+      - keyword: 'ON'
+  - statement_terminator: ;
+  - statement:
+      alter_login_statement:
+      - keyword: ALTER
+      - keyword: LOGIN
+      - object_reference:
+          naked_identifier: TestUser
+      - keyword: WITH
+      - keyword: PASSWORD
+      - comparison_operator:
+          raw_comparison_operator: '='
+      - numeric_literal: '0x01000CF35567C60BFB41EBDE4CF700A985A13D773D6B45B90900'
+      - keyword: HASHED
+  - statement_terminator: ;
+  - statement:
+      alter_login_statement:
+      - keyword: ALTER
+      - keyword: LOGIN
+      - object_reference:
+          naked_identifier: Mary5
+      - keyword: WITH
+      - keyword: NAME
+      - comparison_operator:
+          raw_comparison_operator: '='
+      - object_reference:
+          naked_identifier: John2
+  - statement_terminator: ;
+  - statement:
+      alter_login_statement:
+      - keyword: ALTER
+      - keyword: LOGIN
+      - object_reference:
+          quoted_identifier: '[Mary5]'
+      - keyword: WITH
+      - keyword: DEFAULT_DATABASE
+      - comparison_operator:
+          raw_comparison_operator: '='
+      - naked_identifier: master
+      - comma: ','
+      - keyword: DEFAULT_LANGUAGE
+      - comparison_operator:
+          raw_comparison_operator: '='
+      - naked_identifier: us_english
+  - statement_terminator: ;
+  - statement:
+      alter_login_statement:
+      - keyword: ALTER
+      - keyword: LOGIN
+      - object_reference:
+          naked_identifier: John2
+      - keyword: WITH
+      - keyword: CREDENTIAL
+      - comparison_operator:
+          raw_comparison_operator: '='
+      - object_reference:
+          naked_identifier: Custodian04
+  - statement_terminator: ;
+  - statement:
+      alter_login_statement:
+      - keyword: ALTER
+      - keyword: LOGIN
+      - object_reference:
+          naked_identifier: John2
+      - keyword: WITH
+      - keyword: 'NO'
+      - keyword: CREDENTIAL
+  - statement_terminator: ;
+  - statement:
+      alter_login_statement:
+      - keyword: ALTER
+      - keyword: LOGIN
+      - object_reference:
+          naked_identifier: Mary5
+      - keyword: ADD
+      - keyword: CREDENTIAL
+      - object_reference:
+          naked_identifier: EKMProvider1
+  - statement_terminator: ;
+  - statement:
+      alter_login_statement:
+      - keyword: ALTER
+      - keyword: LOGIN
+      - object_reference:
+          naked_identifier: Mary5
+      - keyword: DROP
+      - keyword: CREDENTIAL
+      - object_reference:
+          naked_identifier: EKMProvider1
+  - statement_terminator: ;
+  - statement:
+      select_statement:
+        select_clause:
+        - keyword: SELECT
+        - select_clause_element:
+            column_reference:
+              naked_identifier: hashed
+        - comma: ','
+        - select_clause_element:
+            column_reference:
+              naked_identifier: unlock
+        from_clause:
+          keyword: FROM
+          from_expression:
+            from_expression_element:
+              table_expression:
+                table_reference:
+                - naked_identifier: dbo
+                - dot: .
+                - naked_identifier: login_events
+  - statement_terminator: ;

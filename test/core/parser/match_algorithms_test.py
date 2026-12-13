@@ -195,6 +195,13 @@ def test__parser__algorithms__next_ex_bracket_match(
         (["a", "b", " ", "b"], ["b"], True, slice(0, 4)),
         (["a", "b", " ", "b"], ["b"], False, slice(0, 2)),
         (["a", "b", "c", " ", "b"], ["b"], False, slice(0, 3)),
+        # A closing quote counts as a boundary, like whitespace.
+        (["a", "'x'", "b"], ["b"], False, slice(0, 2)),
+        (["a", '"x"', "b"], ["b"], False, slice(0, 2)),
+        (["a", "`x`", "b"], ["b"], False, slice(0, 2)),
+        (["a", "'x'", "b", "c"], ["b"], True, slice(0, 3)),
+        # A word doesn't, so without whitespace "b" isn't a terminator.
+        (["a", "x", "b"], ["b"], False, slice(0, 3)),
     ],
 )
 def test__parser__algorithms__greedy_match(

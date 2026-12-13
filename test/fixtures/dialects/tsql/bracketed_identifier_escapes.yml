@@ -1,0 +1,117 @@
+# YML test files are auto-generated from SQL files and should not be edited by
+# hand. To help enforce this, the "hash" field in the file must match a hash
+# computed by SQLFluff when running the tests. Please run
+# `python test/generate_parse_fixture_yml.py`  to generate them after adding or
+# altering SQL files.
+_hash: 1b008bfba4dc555cb8f7bd28ded7d46cf5bffb5a6fe29480ab40f9963ad69dd3
+file:
+  batch:
+  - statement:
+      select_statement:
+        select_clause:
+          keyword: SELECT
+          select_clause_element:
+            column_reference:
+              quoted_identifier: '[abc[]]def]'
+        from_clause:
+          keyword: FROM
+          from_expression:
+            from_expression_element:
+              table_expression:
+                table_reference:
+                - naked_identifier: dbo
+                - dot: .
+                - naked_identifier: t
+  - statement_terminator: ;
+  - statement:
+      select_statement:
+        select_clause:
+          keyword: SELECT
+          select_clause_element:
+            column_reference:
+              quoted_identifier: '[a]]b]'
+            alias_expression:
+              alias_operator:
+                keyword: AS
+              quoted_identifier: '[x]]y]'
+        from_clause:
+          keyword: FROM
+          from_expression:
+            from_expression_element:
+              table_expression:
+                table_reference:
+                - quoted_identifier: '[dbo]'
+                - dot: .
+                - quoted_identifier: '[t]]1]'
+  - statement_terminator: ;
+  - statement:
+      select_statement:
+        select_clause:
+          keyword: SELECT
+          select_clause_element:
+            integer_literal: '1'
+            alias_expression:
+              alias_operator:
+                keyword: AS
+              quoted_identifier: '[]]]'
+  - statement_terminator: ;
+  - statement:
+      create_table_statement:
+      - keyword: CREATE
+      - keyword: TABLE
+      - table_reference:
+        - quoted_identifier: '[dbo]'
+        - dot: .
+        - quoted_identifier: '[tbl]]x]'
+      - bracketed:
+        - start_bracket: (
+        - column_definition:
+            quoted_identifier: '[col]]1]'
+            data_type:
+              keyword: INT
+        - comma: ','
+        - column_definition:
+            quoted_identifier: '[col[2]'
+            data_type:
+              keyword: INT
+        - end_bracket: )
+  - statement_terminator: ;
+  - statement:
+      execute_script_statement:
+        keyword: EXEC
+        object_reference:
+        - quoted_identifier: '[dbo]'
+        - dot: .
+        - quoted_identifier: '[sp]]run]'
+  - statement_terminator: ;
+  - statement:
+      if_then_statement:
+        if_clause:
+          keyword: IF
+          expression:
+          - keyword: NOT
+          - keyword: EXISTS
+          - bracketed:
+              start_bracket: (
+              select_statement:
+                select_clause:
+                  keyword: SELECT
+                  select_clause_element:
+                    integer_literal: '1'
+                from_clause:
+                  keyword: FROM
+                  from_expression:
+                    from_expression_element:
+                      table_expression:
+                        table_reference:
+                          quoted_identifier: "[##FRK'雪]]sp_BlitzCache]"
+              end_bracket: )
+        statement:
+          throw_statement:
+          - keyword: THROW
+          - numeric_literal: '51000'
+          - comma: ','
+          - quoted_literal: "'Missing table'"
+          - comma: ','
+          - numeric_literal: '1'
+        statement_terminator: ;

@@ -316,6 +316,50 @@ impl Token {
             )
         }
     }
+
+    /// Lightweight raw token for reparse validation — skips `python_repr`
+    /// suffix formatting, UUID minting, and `PositionMarker` construction.
+    #[allow(clippy::too_many_arguments)]
+    pub fn for_validation(
+        raw: String,
+        token_type: String,
+        class_types: Arc<HashSet<String>>,
+        instance_types: Vec<String>,
+        is_code: bool,
+        is_whitespace: bool,
+        is_comment: bool,
+    ) -> Self {
+        Self {
+            token_type: Cow::Owned(token_type),
+            class_name: Cow::Borrowed("RawSegment"),
+            instance_types,
+            class_types,
+            comment_separate: false,
+            is_meta: false,
+            allow_empty: false,
+            pos_marker: None,
+            raw: crate::token::RawString::new(raw, None, None, crate::token::CaseFold::None),
+            is_whitespace,
+            is_code,
+            is_comment,
+            _default_raw: Cow::Borrowed(""),
+            indent_value: 0,
+            is_templated: false,
+            block_uuid: None,
+            source_str: None,
+            block_type: None,
+            parent: None,
+            parent_idx: None,
+            segments: Vec::new(),
+            preface_modifier: Cow::Borrowed(""),
+            suffix: Cow::Borrowed(""),
+            uuid: 0,
+            source_fixes: None,
+            trim_start: None,
+            trim_chars: None,
+            matching_bracket_idx: None,
+        }
+    }
 }
 
 /// The class-type hierarchy is fully determined by a token's kind (the lexer

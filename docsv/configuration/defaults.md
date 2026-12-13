@@ -1,7 +1,7 @@
 # Default Configuration
 
-The default configuration is as follows, note the [Builtin Ninja Macros](templating/jinja#builtin-jinja-macro-blocks)
-in section `[sqlfluff:templater:jinja:macros]` as referred to above.
+The default configuration is as follows. Note the [Builtin Jinja Macros](templating/jinja#builtin-jinja-macro-blocks)
+in the `[sqlfluff:templater:jinja:macros]` section.
 
 ::: tip NOTE
 This shows the *entire* default config. **We do not recommend that users**
@@ -25,7 +25,7 @@ This is for two reasons:
     major versions.
 
 If you are starting a fresh project and are looking for a good *starter config*,
-check out the [New Project Configuration](../configuration/index#new-project-configuration) section above.
+check out the [New Project Configuration](../configuration/index#new-project-configuration) section.
 :::
 
 <<< @/../src/sqlfluff/core/default_config.cfg{ini}
