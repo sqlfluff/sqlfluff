@@ -76,14 +76,22 @@ class Rule_CV06(BaseRule):
 
     @staticmethod
     def _get_last_statement(file_segment: BaseSegment) -> Optional[BaseSegment]:
-        """Get the last statement from a file segment."""
+        """Get the last statement from a file segment.
+
+        A segment that isn't a statement but holds them, like a BigQuery
+        script block, stands in for one.
+        """
         for seg in reversed(file_segment.segments):
-            if seg.is_type("statement"):
-                return seg
             if seg.is_type("batch"):
                 for subseg in reversed(seg.segments):
                     if subseg.is_type("statement"):
                         return subseg
+            elif seg.is_type("statement") or (
+                seg.is_code
+                and not seg.is_type("unparsable")
+                and next(seg.recursive_crawl("statement"), None)
+            ):
+                return seg
         # If no direct statement found, look recursively (e.g., T-SQL batch structure)
         statements = list(file_segment.recursive_crawl("statement"))
         return statements[-1] if statements else None
@@ -418,7 +426,7 @@ class Rule_CV06(BaseRule):
         # (This could be the file itself or a batch segment in T-SQL)
         statement_container = None
         for seg in parent_segment.segments:
-            if seg.is_type("statement") and seg is last_statement:
+            if seg is last_statement:
                 statement_container = parent_segment
                 break
             elif seg.is_code:
