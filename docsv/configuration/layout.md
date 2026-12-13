@@ -935,9 +935,7 @@ available:
   * `any` accepts the existing spacing on the same line, including no space.
     Use it with `spacing_before` or `spacing_after` for the gap next to an
     element, or with `spacing_within` for gaps inside it, including inside
-    nested elements. If you omit the setting, the normal spacing constraints
-    still apply. Line breaks, indentation, and trailing whitespace are
-    handled separately.
+    nested elements.
 
     For example, use this `.sqlfluff` file to keep the spacing after commas
     while running only the spacing rule (`LT01`).
@@ -965,7 +963,7 @@ available:
     SELECT a,b,   c FROM t;
     ```
 
-    If you omit `spacing_after = any`, LT01 uses one space after each comma.
+    If you omit `spacing_after = any`, `LT01` uses one space after each comma.
 
 * **Line Position**: set using the `line_position` option. By default
   this is unset, which implies no particular line position requirements. The
