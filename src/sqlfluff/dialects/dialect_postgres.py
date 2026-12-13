@@ -6484,25 +6484,6 @@ class AliasExpressionSegment(ansi.AliasExpressionSegment):
     )
 
 
-class AsAliasExpressionSegment(BaseSegment):
-    """A reference to an object with an `AS` clause.
-
-    This is used in `InsertStatementSegment` in Postgres
-    since the `AS` is not optional in this context.
-
-    N.B. We keep as a separate segment since the `alias_expression`
-    type is required for rules to interpret the alias.
-    """
-
-    type = "alias_expression"
-    match_grammar = Sequence(
-        Indent,
-        Ref("AsAliasOperatorSegment", optional=False),
-        Ref("SingleIdentifierGrammar"),
-        Dedent,
-    )
-
-
 class OperationClassReferenceSegment(ansi.ObjectReferenceSegment):
     """A reference to an operation class."""
 
