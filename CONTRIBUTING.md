@@ -305,6 +305,13 @@ for development, and which parts of the test suite you may find most useful.
      called via `tox -e py310 -- test/cli`.
    - When working with the templaters (i.e. `sqlfluff.core.templaters`), the
      corresponding test suite is found via `tox -e py310 -- test/core/templaters`.
+   - To generate a Jinja test fixture's expected YAML, run
+     `python test/generate_jinja_fixture_yml.py test/fixtures/templater/jinja_a/jinja.sql`.
+     The command uses the fixture's configuration and writes a `.yml` file next
+     to the SQL file. Review its parse tree before committing it. Match the
+     options to the case in `test__templater_full`: the default is code only,
+     `--include-whitespace` keeps non-code segments, and `--include-meta` also
+     keeps placeholders, indents and dedents.
    - This rough guidance and may however not apply for all of the internals.
      For example, changes to the internals of the parsing module (`sqlfluff.core.parser`)
      are very likely to have knock-on implications across the rest of the test

@@ -5,100 +5,34 @@ use sqlfluffrs_parser::{Arena, NodeId};
 
 use super::config::ReflowConfig;
 use super::elements::{ReflowBlock, ReflowElement, ReflowPoint};
+use super::helpers::{
+    is_literal, pretty_segment_name, py_repr, EditPiece, FixKind, ReflowFix, ReflowLintResult,
+};
 use super::sequence::ReflowSequence;
 
 // LT01 respace
 // ---------------------------------------------------------------------------
 
-#[derive(Clone, Copy)]
-pub(crate) enum FixKind {
-    Delete,
-    Replace,
-    CreateAfter,
-    CreateBefore,
-}
-
-impl FixKind {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            FixKind::Delete => "delete",
-            FixKind::Replace => "replace",
-            FixKind::CreateAfter => "create_after",
-            FixKind::CreateBefore => "create_before",
-        }
-    }
-}
-
-/// One `LintResult` with its single `LintFix`. `edit` is the replacement
-/// whitespace for `Replace`; creations always insert one space.
-pub(crate) struct RespaceResult {
-    pub anchor: NodeId,
-    pub description: String,
-    pub kind: FixKind,
-    pub fix_anchor: NodeId,
-    pub edit: String,
-}
-
-/// Python's `repr()` of a str.
-pub(super) fn py_repr(s: &str) -> String {
-    let quote = if s.contains('\'') && !s.contains('"') {
-        '"'
-    } else {
-        '\''
-    };
-    let mut out = String::with_capacity(s.len() + 2);
-    out.push(quote);
-    for c in s.chars() {
-        match c {
-            '\\' => out.push_str("\\\\"),
-            '\n' => out.push_str("\\n"),
-            '\r' => out.push_str("\\r"),
-            '\t' => out.push_str("\\t"),
-            c if c == quote => {
-                out.push('\\');
-                out.push(c);
-            }
-            c if (c as u32) < 0x20 || c as u32 == 0x7f => {
-                out.push_str(&format!("\\x{:02x}", c as u32));
-            }
-            c if !c.is_ascii() && (c.is_whitespace() || c.is_control()) => {
-                let n = c as u32;
-                if n <= 0xff {
-                    out.push_str(&format!("\\x{n:02x}"));
-                } else if n <= 0xffff {
-                    out.push_str(&format!("\\u{n:04x}"));
-                } else {
-                    out.push_str(&format!("\\U{n:08x}"));
-                }
-            }
-            c => out.push(c),
-        }
-    }
-    out.push(quote);
-    out
-}
-
-/// `helpers.pretty_segment_name`.
-fn pretty_segment_name(arena: &Arena, seg: NodeId) -> String {
-    if arena.is_type(seg, "symbol") {
-        format!(
-            "{} {}",
-            arena.get_type(seg).replace('_', " "),
-            py_repr(&arena.raw(seg))
-        )
-    } else if arena.is_type(seg, "keyword") {
-        format!("{} keyword", py_repr(&arena.raw(seg)))
-    } else {
-        arena.get_type(seg).replace('_', " ")
+fn single_fix(
+    anchor: NodeId,
+    description: String,
+    kind: FixKind,
+    fix_anchor: NodeId,
+    edits: Vec<EditPiece>,
+) -> ReflowLintResult {
+    ReflowLintResult {
+        anchor,
+        description,
+        fixes: vec![ReflowFix {
+            kind,
+            fix_anchor,
+            edits,
+        }],
     }
 }
 
 fn is_word_char(c: char) -> bool {
     c.is_alphanumeric() || c == '_'
-}
-
-pub(super) fn is_literal(arena: &Arena, seg: NodeId) -> bool {
-    arena.pos_marker(seg).is_none_or(|pm| pm.is_literal())
 }
 
 const OPERATOR_CHARS: &str = "+-*/<>=~!@#%^&|`?";
@@ -551,14 +485,14 @@ fn aligned_spacing(
         .spacing(arena, ws, next, source, tab, &mut cache.visual_columns)
 }
 
-fn delete(seg: NodeId, description: &str) -> RespaceResult {
-    RespaceResult {
-        anchor: seg,
-        description: description.to_string(),
-        kind: FixKind::Delete,
-        fix_anchor: seg,
-        edit: String::new(),
-    }
+fn delete(seg: NodeId, description: &str) -> ReflowLintResult {
+    single_fix(
+        seg,
+        description.to_string(),
+        FixKind::Delete,
+        seg,
+        Vec::new(),
+    )
 }
 
 /// `ReflowReflowPoint.respace_point` for one point. `None` = leave it to Python.
@@ -569,7 +503,7 @@ fn respace_point(
     next: Option<&ReflowBlock>,
     tab: Option<usize>,
     alignment_cache: &mut AlignmentCache,
-    results: &mut Vec<RespaceResult>,
+    results: &mut Vec<ReflowLintResult>,
 ) -> Option<()> {
     let (pre, post, strip) = determine_constraints(arena, prev, next, false)?;
 
@@ -664,18 +598,18 @@ fn respace_point(
             let desired = aligned_spacing(arena, ws, n.segment, post, tab, alignment_cache)?;
             if raw != desired {
                 let seg_type = post.split(':').nth(1).unwrap_or("");
-                results.push(RespaceResult {
-                    anchor: ws,
-                    description: format!(
+                results.push(single_fix(
+                    ws,
+                    format!(
                         "{} elements are expected to be aligned. Found incorrect whitespace before {}: {}.",
                         py_repr(seg_type),
                         pretty_segment_name(arena, n.segment),
                         py_repr(&raw)
                     ),
-                    kind: FixKind::Replace,
-                    fix_anchor: ws,
-                    edit: desired,
-                });
+                    FixKind::Replace,
+                    ws,
+                    vec![EditPiece::EditTarget(desired)],
+                ));
             }
             return Some(());
         }
@@ -691,13 +625,13 @@ fn respace_point(
                 ),
                 None => format!("Expected only single space. Found {}.", py_repr(&raw)),
             };
-            results.push(RespaceResult {
-                anchor: ws,
+            results.push(single_fix(
+                ws,
                 description,
-                kind: FixKind::Replace,
-                fix_anchor: ws,
-                edit: " ".to_string(),
-            });
+                FixKind::Replace,
+                ws,
+                vec![EditPiece::EditTarget(" ".to_string())],
+            ));
         }
         return Some(());
     }
@@ -726,20 +660,20 @@ fn respace_point(
         _ => "Expected single whitespace.".to_string(),
     };
     match (prev, next) {
-        (Some(p), n) => results.push(RespaceResult {
-            anchor: n.map_or(p.segment, |n| n.segment),
+        (Some(p), n) => results.push(single_fix(
+            n.map_or(p.segment, |n| n.segment),
             description,
-            kind: FixKind::CreateAfter,
-            fix_anchor: p.segment,
-            edit: " ".to_string(),
-        }),
-        (None, Some(n)) => results.push(RespaceResult {
-            anchor: n.segment,
+            FixKind::CreateAfter,
+            p.segment,
+            vec![EditPiece::NewWhitespace(" ".to_string())],
+        )),
+        (None, Some(n)) => results.push(single_fix(
+            n.segment,
             description,
-            kind: FixKind::CreateBefore,
-            fix_anchor: n.segment,
-            edit: " ".to_string(),
-        }),
+            FixKind::CreateBefore,
+            n.segment,
+            vec![EditPiece::NewWhitespace(" ".to_string())],
+        )),
         (None, None) => {}
     }
     Some(())
@@ -750,24 +684,20 @@ pub(crate) fn respace(
     arena: &Arena,
     config: &ReflowConfig,
     seq: &ReflowSequence,
-) -> Option<Vec<RespaceResult>> {
+) -> Option<Vec<ReflowLintResult>> {
     // The tab size, when indenting (and so aligning) with tabs.
     let tab =
         (config.indent_unit == "tab" && config.tab_space_size > 0).then_some(config.tab_space_size);
     let mut results = Vec::new();
     let mut alignment_cache = AlignmentCache::default();
-    let block = |i: usize| match seq.elements.get(i) {
-        Some(ReflowElement::Block(b)) => Some(&**b),
-        _ => None,
-    };
     for (idx, elem) in seq.elements.iter().enumerate() {
         if let ReflowElement::Point(point) = elem {
-            let prev = if idx > 0 { block(idx - 1) } else { None };
+            let prev = if idx > 0 { seq.block(idx - 1) } else { None };
             respace_point(
                 arena,
                 point,
                 prev,
-                block(idx + 1),
+                seq.block(idx + 1),
                 tab,
                 &mut alignment_cache,
                 &mut results,

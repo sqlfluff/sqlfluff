@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: 7720e5af9a49fd5de47070829262d222cf621725f8ecb64ee96aa158c544eeb0
+_hash: f0a3a0fe737b39a576b16d7390c069ce9cfcc8028dd9676fa7651f01051dcf69
 file:
 - statement:
     create_statement:
@@ -31,8 +31,8 @@ file:
                   function_contents:
                     bracketed:
                       start_bracket: (
-                      snowflake_keyword_expression:
-                        parameter: TYPE
+                      named_argument:
+                        naked_identifier: TYPE
                         parameter_assigner: =>
                         quoted_literal: "'STREAMING'"
                       end_bracket: )
@@ -81,8 +81,8 @@ file:
                               function_contents:
                                 bracketed:
                                   start_bracket: (
-                                  snowflake_keyword_expression:
-                                    parameter: TYPE
+                                  named_argument:
+                                    naked_identifier: TYPE
                                     parameter_assigner: =>
                                     quoted_literal: "'STREAMING'"
                                   end_bracket: )

@@ -35,7 +35,8 @@ use super::arena::{Arena, NodeId};
 type ArenaRef = Arc<Mutex<Arena>>;
 
 /// Owner of an arena tree.  Dropping the last `RsTree`/`RsHandle` frees it.
-#[pyclass(name = "RsTree", module = "sqlfluffrs")]
+#[derive(Clone)]
+#[pyclass(name = "RsTree", module = "sqlfluffrs", skip_from_py_object)]
 pub struct PyTree {
     inner: ArenaRef,
 }

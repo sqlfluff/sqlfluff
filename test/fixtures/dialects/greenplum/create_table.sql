@@ -107,3 +107,11 @@ PARTITION BY RANGE (year)
 
 ( START (2009) END (2011) EVERY (1),
   DEFAULT PARTITION outlying_years);
+
+CREATE TABLE ao_column_orientation (a int, b text)
+WITH (appendoptimized=true, orientation=column)
+DISTRIBUTED BY (a);
+
+CREATE TABLE ao_column_compress (a int, b text)
+WITH (appendonly=true, orientation=column, compresstype=zstd, compresslevel=1)
+DISTRIBUTED BY (a);
