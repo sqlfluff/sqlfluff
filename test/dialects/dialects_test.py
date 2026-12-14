@@ -104,10 +104,32 @@ def test__dialect__function_query_argument_requires_parentheses(dialect, sql):
     NOTE: T-SQL is not included because its generic function path accepted
     these forms before this change and still does. T-SQL's reserved-keyword
     functions (COALESCE, NULLIF) are matched separately, so the rejection
-    cases above still apply to them.
+    cases above still apply to them. ClickHouse is not included either: its
+    table functions take a query in the function's own parentheses, as in
+    ``view(SELECT ...)``, so ``FunctionContentsGrammar`` accepts one there.
     """
     parsed = Linter(dialect=dialect).parse_string(sql)
     assert [v for v in parsed.violations if v.rule_code() == "PRS"]
+
+
+@pytest.mark.parametrize(
+    "sql",
+    [
+        "SELECT 1 AS x FROM view(SELECT 1 FROM system.one) AS v",
+        "SELECT 1 AS x FROM view((SELECT 1 FROM system.one)) AS v",
+    ],
+)
+def test__dialect__clickhouse_table_function_query_argument(sql):
+    """ClickHouse table functions take a query in their own parentheses."""
+    parsed = Linter(dialect="clickhouse").parse_string(sql)
+    assert not [v for v in parsed.violations if v.rule_code() == "PRS"]
+
+
+def test__dialect__clickhouse_bare_select_rejected_outside_function():
+    """Allowing a query argument does not re-open bare SELECT expressions."""
+    for sql in ["SELECT SELECT 1;", "SELECT 1 + SELECT 2;"]:
+        parsed = Linter(dialect="clickhouse").parse_string(sql)
+        assert [v for v in parsed.violations if v.rule_code() == "PRS"]
 
 
 def test__dialect__scalar_subquery_assignment_requires_parentheses():
