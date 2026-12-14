@@ -4,6 +4,7 @@ import contextvars
 import logging
 import os
 import pickle
+import threading
 from unittest.mock import patch
 
 import pytest
@@ -14,6 +15,7 @@ from sqlfluff.core import FluffConfig, Linter
 from sqlfluff.core.errors import (
     SQLBaseError,
     SQLFluffSkipFile,
+    SQLFluffUserError,
     SQLLexError,
     SQLLintError,
     SQLParseError,
@@ -166,6 +168,46 @@ def test__linter__large_file_skip_byte_limit__setting(byte_lim, raises):
 
 
 @pytest.mark.parametrize(
+    "byte_lim",
+    ["Not a Valid value", "20,000", "None", [1], float("inf"), 1e999, ""],
+)
+def test__linter__large_file_skip_byte_limit__invalid_raises_user_error(byte_lim):
+    """Invalid large_file_skip_byte_limit values raise a user error.
+
+    Previously these escaped as a raw ValueError/TypeError/OverflowError traceback.
+    https://github.com/sqlfluff/sqlfluff/issues/9069
+    """
+    config = FluffConfig(
+        overrides={"large_file_skip_byte_limit": byte_lim, "dialect": "ansi"}
+    )
+    with pytest.raises(SQLFluffUserError) as excinfo:
+        Linter.load_raw_file_and_config(
+            "test/fixtures/linter/indentation_errors.sql", config
+        )
+    assert "large_file_skip_byte_limit" in str(excinfo.value)
+    assert "integer" in str(excinfo.value)
+
+
+@pytest.mark.parametrize(
+    "char_lim",
+    ["Not a Valid value", [1], float("inf"), 1e999, ""],
+)
+def test__linter__large_file_skip_char_limit__invalid_raises_user_error(char_lim):
+    """Invalid large_file_skip_char_limit values raise a user error.
+
+    Previously these escaped as a raw TypeError/OverflowError traceback.
+    https://github.com/sqlfluff/sqlfluff/issues/9069
+    """
+    config = FluffConfig(
+        overrides={"large_file_skip_char_limit": char_lim, "dialect": "ansi"}
+    )
+    with pytest.raises(SQLFluffUserError) as excinfo:
+        Linter(config).render_string("SELECT 1;", "test.sql", config, "utf8")
+    assert "large_file_skip_char_limit" in str(excinfo.value)
+    assert "integer" in str(excinfo.value)
+
+
+@pytest.mark.parametrize(
     "rules,num_violations", [(None, 7), ("CP01", 2), (("LT01", "LT12"), 1)]
 )
 def test__linter__get_violations_filter_rules(rules, num_violations):
@@ -174,6 +216,55 @@ def test__linter__get_violations_filter_rules(rules, num_violations):
     lint_result = lntr.lint_string("select a, b FROM tbl c order BY d")
 
     assert len(lint_result.get_violations(rules=rules)) == num_violations
+
+
+@pytest.mark.parametrize(
+    "configs",
+    [
+        {"core": {"rules": "LT01"}},
+        {"core": {"exclude_rules": "LT01"}},
+        {"rules": {"capitalisation.keywords": {"capitalisation_policy": "upper"}}},
+    ],
+)
+def test__linter__get_rulepack_reuse(configs):
+    """A rule pack is reused until the config it is built from changes."""
+    lntr = Linter(dialect="ansi")
+    pack = lntr.get_rulepack()
+    assert lntr.get_rulepack(config=FluffConfig(overrides={"dialect": "ansi"})) is pack
+    changed = FluffConfig(configs=configs, overrides={"dialect": "ansi"})
+    assert lntr.get_rulepack(config=changed) is not pack
+
+
+@pytest.mark.parametrize(
+    "rules,sql,overrides",
+    [
+        (
+            "CP01",
+            "SELECT a {{ 'from' }} t\n",
+            [{"ignore_templated_areas": v} for v in (True, False, True)],
+        ),
+        (
+            "RF03",
+            "SELECT s.a, b FROM t\n",
+            [{"dialect": d} for d in ("bigquery", "ansi", "bigquery")],
+        ),
+    ],
+)
+def test__linter__reused_rulepack_matches_fresh(rules, sql, overrides):
+    """A reused pack lints like a fresh one when config outside the key differs."""
+    rule_config = {"rules": {"references.consistent": {"force_enable": True}}}
+    lntr = Linter(dialect="ansi")
+    packs = []
+    for override in overrides:
+        cfg = FluffConfig(
+            configs=rule_config,
+            overrides={"dialect": "ansi", "rules": rules, **override},
+        )
+        shared = lntr.lint_string(sql, config=cfg).check_tuples()
+        assert shared == Linter(config=cfg).lint_string(sql).check_tuples()
+        packs.append(lntr.get_rulepack(config=cfg))
+    # One pack served every config, so the comparison above tested reuse.
+    assert all(pack is packs[0] for pack in packs)
 
 
 def test__linter__linting_result__sum_dicts():
@@ -514,6 +605,93 @@ def test__parallel_runner__apply_skip_file():
     assert isinstance(result.ee, SQLFluffSkipFile)
 
 
+def test__parallel_runner__apply_unpicklable_base_exception():
+    """A BaseException which can't be pickled still reaches the main process.
+
+    If _apply lets one escape then the worker dies and the main process waits
+    for it forever.
+    """
+
+    class UnpicklableAbort(BaseException):
+        pass
+
+    def _task():
+        raise UnpicklableAbort("Out of budget")
+
+    result = _apply_in_worker(("a.sql", _task))
+    assert isinstance(result, runner.DelayedException)
+    unpickled = pickle.loads(pickle.dumps(result))
+    assert unpickled.fname == "a.sql"
+    assert isinstance(unpickled.ee, RuntimeError)
+    assert "UnpicklableAbort: Out of budget" in str(unpickled.ee)
+
+
+def test__parallel_runner__apply_unprintable_base_exception():
+    """A BaseException which can't be printed is still reported."""
+
+    class UnprintableAbort(BaseException):
+        def __str__(self):
+            raise SystemExit("Can't print this")
+
+    def _task():
+        raise UnprintableAbort()
+
+    result = _apply_in_worker(("a.sql", _task))
+    assert result.fname == "a.sql"
+    assert isinstance(result.ee, RuntimeError)
+    assert "UnprintableAbort" in str(result.ee)
+
+
+def test__parallel_runner__apply_leaves_system_exit():
+    """SystemExit ends the worker, as pool.terminate() may rely on that."""
+
+    def _task():
+        raise SystemExit("Stop")
+
+    with pytest.raises(SystemExit):
+        _apply_in_worker(("a.sql", _task))
+
+
+def test__parallel_runner__worker_base_exception_skips_file(monkeypatch):
+    """A BaseException in a worker is reported for its file, and the run goes on.
+
+    If it escaped the worker, the run would wait forever, so run it in a thread
+    which we can stop waiting for.
+    """
+
+    class Abort(BaseException):
+        pass
+
+    failing = "test/fixtures/linter/passing.sql"
+    other = "test/fixtures/linter/comma_errors.sql"
+    lint_rendered = Linter.lint_rendered
+
+    def _lint_rendered(rendered, *args, **kwargs):
+        if rendered.fname == failing:
+            raise Abort("Out of budget")
+        return lint_rendered(rendered, *args, **kwargs)
+
+    monkeypatch.setattr(Linter, "lint_rendered", staticmethod(_lint_rendered))
+    results = []
+
+    def _run():
+        results.extend(
+            runner.MultiThreadRunner(
+                Linter(), FluffConfig(overrides={"dialect": "ansi"}), processes=2
+            ).run([failing, other], fix=False)
+        )
+
+    with fluff_log_catcher(logging.WARNING, "sqlfluff.linter") as caplog:
+        thread = threading.Thread(target=_run, daemon=True)
+        thread.start()
+        thread.join(timeout=30)
+
+    assert not thread.is_alive(), "The run didn't end."
+    assert f"Unable to lint {failing} due to an internal error" in caplog.text
+    assert "Abort: Out of budget" in caplog.text
+    assert [linted_file.path for linted_file in results] == [other]
+
+
 def test__parallel_runner__apply_unpickles_root_config_once():
     """A worker unpickles the root config for its first file, then reuses it."""
     fname = "test/fixtures/linter/passing.sql"
@@ -725,17 +903,17 @@ def test__linter__lint_paths_closes_runner_iterator_on_early_break(monkeypatch):
 
 
 def test__parallel_runner__pool_join_called_on_cleanup(monkeypatch):
-    """Ensure ParallelRunner.run() calls pool.terminate() and pool.join().
+    """Normal ParallelRunner.run() completion closes and joins the pool.
 
-    Without pool.join(), worker processes may still be alive when Python's
-    resource_tracker runs at shutdown, causing "leaked semaphore" warnings
-    from the named POSIX semaphores used by the pool's internal queues.
+    Normal exit uses pool.close() + pool.join() so workers finish atexit
+    cleanup before exiting rather than being killed by SIGTERM.
     """
 
     class TrackingPool:
-        """Fake pool that records terminate/join calls."""
+        """Fake pool that records close/terminate/join calls."""
 
         def __init__(self):
+            self.closed = False
             self.terminated = False
             self.joined = False
 
@@ -744,6 +922,9 @@ def test__parallel_runner__pool_join_called_on_cleanup(monkeypatch):
 
         def imap(self, func, iterable):
             yield from ()
+
+        def close(self):
+            self.closed = True
 
         def terminate(self):
             self.terminated = True
@@ -764,17 +945,21 @@ def test__parallel_runner__pool_join_called_on_cleanup(monkeypatch):
     # Consume the generator to trigger the finally block.
     list(runner.MultiThreadRunner(lntr, config, processes=1).run([], fix=False))
 
-    assert tracking_pool.terminated, "pool.terminate() was not called"
+    assert tracking_pool.closed, "pool.close() was not called"
+    assert not tracking_pool.terminated, (
+        "pool.terminate() should not run on normal exit"
+    )
     assert tracking_pool.joined, "pool.join() was not called"
 
 
 def test__parallel_runner__pool_join_called_on_generator_close(monkeypatch):
-    """pool.join() is called even when the generator is closed early."""
+    """Early generator close terminates and joins the pool without draining."""
 
     class TrackingPool:
-        """Fake pool that records terminate/join calls."""
+        """Fake pool that records close/terminate/join calls."""
 
         def __init__(self):
+            self.closed = False
             self.terminated = False
             self.joined = False
             # Like a pool worker, run the initializer and the tasks in one context.
@@ -788,6 +973,9 @@ def test__parallel_runner__pool_join_called_on_generator_close(monkeypatch):
         def imap(self, func, iterable):
             for item in iterable:
                 yield self.ctx.run(func, item)
+
+        def close(self):
+            self.closed = True
 
         def terminate(self):
             self.terminated = True
@@ -814,8 +1002,74 @@ def test__parallel_runner__pool_join_called_on_generator_close(monkeypatch):
     assert isinstance(next(gen), runner.LintedFile)
     gen.close()
 
+    assert not tracking_pool.closed, "pool.close() should not run on early close"
     assert tracking_pool.terminated, "pool.terminate() was not called"
     assert tracking_pool.joined, "pool.join() was not called"
+
+
+def test__progress_bars_skipped_when_disabled_or_in_worker(monkeypatch):
+    """Progress bars skip tqdm when disabled or inside a worker process."""
+    from sqlfluff.core.config import progress_bar_configuration
+    from sqlfluff.core.parser.context import ParseContext
+    from sqlfluff.core.plugin.host import is_main_process
+
+    linter_tqdm_calls = 0
+    parser_tqdm_calls = 0
+    real_linter_tqdm = Linter.__module__
+    import importlib
+
+    linter_mod = importlib.import_module(real_linter_tqdm)
+    parser_ctx_mod = importlib.import_module(ParseContext.__module__)
+    orig_linter_tqdm = linter_mod.tqdm
+    orig_parser_tqdm = parser_ctx_mod.tqdm
+
+    def _spy_linter_tqdm(*args, **kwargs):
+        nonlocal linter_tqdm_calls
+        linter_tqdm_calls += 1
+        return orig_linter_tqdm(*args, **kwargs)
+
+    def _spy_parser_tqdm(*args, **kwargs):
+        nonlocal parser_tqdm_calls
+        parser_tqdm_calls += 1
+        return orig_parser_tqdm(*args, **kwargs)
+
+    monkeypatch.setattr(linter_mod, "tqdm", _spy_linter_tqdm)
+    monkeypatch.setattr(parser_ctx_mod, "tqdm", _spy_parser_tqdm)
+
+    config = FluffConfig(overrides={"dialect": "ansi"})
+    lntr = Linter(config=config)
+    rule_pack = lntr.get_rulepack()
+    parsed = lntr.parse_string("SELECT 1\n")
+    prev_disable = progress_bar_configuration._disable_progress_bar
+    try:
+        # 1. Disabled in main process: neither linter nor parser touches tqdm.
+        progress_bar_configuration._disable_progress_bar = True
+        lntr.lint_parsed(parsed, rule_pack)
+        with ParseContext.from_config(config).progress_bar(10) as ctx:
+            assert ctx._tqdm is None
+        assert linter_tqdm_calls == 0
+        assert parser_tqdm_calls == 0
+
+        # 2. Enabled in config, but inside a worker: still skip tqdm.
+        progress_bar_configuration._disable_progress_bar = False
+        token = is_main_process.set(False)
+        try:
+            lntr.lint_parsed(parsed, rule_pack)
+            with ParseContext.from_config(config).progress_bar(10) as ctx:
+                assert ctx._tqdm is None
+        finally:
+            is_main_process.reset(token)
+        assert linter_tqdm_calls == 0
+        assert parser_tqdm_calls == 0
+
+        # 3. Enabled in main process: both instantiate tqdm normally.
+        lntr.lint_parsed(parsed, rule_pack)
+        with ParseContext.from_config(config).progress_bar(10) as ctx:
+            assert ctx._tqdm is not None
+        assert linter_tqdm_calls > 0
+        assert parser_tqdm_calls == 1
+    finally:
+        progress_bar_configuration._disable_progress_bar = prev_disable
 
 
 def test__linter__empty_file():
@@ -1419,3 +1673,139 @@ def test__linter__large_file_skip_fail_config(
     # But if large_file_skip_fail is set, the CLI would bump this to 1.
     would_fail = bool(result.files_skipped and config.get("large_file_skip_fail"))
     assert would_fail == expected_would_fail
+
+
+@pytest.fixture
+def config_dirs(tmp_path):
+    """Two directories with different config, and files with inline config."""
+    for name, dialect, rules in (("a", "ansi", "LT01"), ("b", "tsql", "CP01")):
+        directory = tmp_path / name
+        directory.mkdir()
+        (directory / ".sqlfluff").write_text(
+            f"[sqlfluff]\ndialect = {dialect}\nrules = {rules}\n"
+        )
+        (directory / "one.sql").write_text("select 1\n")
+        (directory / "two.sql").write_text("select 2\n")
+    (tmp_path / "a" / "inline.sql").write_text(
+        "-- sqlfluff:dialect:postgres\nselect 1\n"
+    )
+    (tmp_path / "a" / "inline_no_space.sql").write_text(
+        "--sqlfluff:dialect:bigquery\nselect 1\n"
+    )
+    (tmp_path / "a" / "inline_nested.sql").write_text(
+        "-- sqlfluff:rules:capitalisation.keywords:capitalisation_policy:upper\n"
+        "select 1\n"
+    )
+    return tmp_path
+
+
+def test__linter__dir_config_shared(config_dirs):
+    """Files in one directory share a file config."""
+    root = FluffConfig(require_dialect=False)
+    lntr = Linter(config=root)
+
+    def file_config(*parts):
+        return lntr.render_file(str(config_dirs.joinpath(*parts)), root).config
+
+    a_one, a_two = file_config("a", "one.sql"), file_config("a", "two.sql")
+    b_one, b_two = file_config("b", "one.sql"), file_config("b", "two.sql")
+    assert a_one is a_two
+    assert b_one is b_two
+    assert a_one is not b_one
+    assert (a_one.get("dialect"), b_one.get("dialect")) == ("ansi", "tsql")
+
+    assert [r.code for r in lntr.get_rulepack(config=a_one).rules] == ["LT01"]
+    assert [r.code for r in lntr.get_rulepack(config=b_one).rules] == ["CP01"]
+
+    # A file with inline config gets a config of its own, in either spelling.
+    inline = file_config("a", "inline.sql")
+    inline_no_space = file_config("a", "inline_no_space.sql")
+    assert inline.get("dialect") == "postgres"
+    assert inline_no_space.get("dialect") == "bigquery"
+    assert inline is not a_one
+    # The same goes for a nested value.
+    policy = ("capitalisation_policy", ["rules", "capitalisation.keywords"])
+    inline_nested = file_config("a", "inline_nested.sql")
+    assert inline_nested.get(*policy) == "upper"
+    assert inline_nested is not a_one
+    # ...and all of them leave the shared one as it was.
+    assert file_config("a", "one.sql") is a_one
+    assert a_one.get("dialect") == "ansi"
+    assert a_one.get(*policy) == "consistent"
+
+    # Another root config (other overrides or `--config`) is resolved afresh.
+    other_root = FluffConfig(overrides={"dialect": "mysql"}, require_dialect=False)
+    other = lntr.render_file(str(config_dirs / "a" / "one.sql"), other_root).config
+    assert other is not a_one
+    assert other.get("dialect") == "mysql"
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "a/one.sql",
+        "a/two.sql",
+        "a/inline.sql",
+        "a/inline_no_space.sql",
+        "a/inline_nested.sql",
+        "b/one.sql",
+    ],
+)
+def test__linter__dir_config_matches_uncached(config_dirs, path):
+    """A file's config is the same with and without the shared config."""
+    root = FluffConfig(require_dialect=False)
+    lntr = Linter(config=root)
+    fname = str(config_dirs / path)
+    # Fill the cache from a sibling first, so `fname` gets the shared config.
+    lntr.render_file(str(config_dirs / os.path.dirname(path) / "two.sql"), root)
+    cached = lntr.render_file(fname, root).config
+    _, uncached, _ = Linter.load_raw_file_and_config(fname, root)
+    assert cached.diff_to(uncached) == {}
+    assert uncached.diff_to(cached) == {}
+
+
+def test__linter__dir_config_lint_paths(config_dirs):
+    """Linting a tree applies each directory's config and inline config."""
+    (config_dirs / "a" / "one.sql").write_text("select  1\n")
+    (config_dirs / "b" / "one.sql").write_text("SELECT a  from b\n")
+    result = Linter(config=FluffConfig(require_dialect=False)).lint_paths(
+        (str(config_dirs),)
+    )
+    codes = {
+        os.path.relpath(record["filepath"], config_dirs): [
+            violation["code"] for violation in record["violations"]
+        ]
+        for record in result.as_records()
+    }
+    assert codes[os.path.join("a", "one.sql")] == ["LT01"]
+    assert codes[os.path.join("b", "one.sql")] == ["CP01"]
+    assert codes[os.path.join("a", "inline.sql")] == []
+
+
+@pytest.mark.parametrize(
+    "order", [("plain.sql", "inline.sql"), ("inline.sql", "plain.sql")]
+)
+def test__linter__dir_config_align_not_shared(tmp_path, order):
+    """Linting a file doesn't change the layout config of its siblings."""
+    sql = "SELECT\n    a AS b,\n    cccccccc AS d\nFROM t;\n\nSELECT e AS f\nFROM t;\n"
+    (tmp_path / ".sqlfluff").write_text(
+        "[sqlfluff]\ndialect = ansi\nrules = LT01\n\n"
+        "[sqlfluff:layout:type:alias_expression]\n"
+        "spacing_before = align\nalign_within = select_clause\n"
+    )
+    (tmp_path / "plain.sql").write_text(sql)
+    (tmp_path / "inline.sql").write_text(
+        "-- sqlfluff:layout:type:alias_expression:align_within:file\n" + sql
+    )
+    result = Linter(config=FluffConfig(require_dialect=False)).lint_paths(
+        tuple(str(tmp_path / name) for name in order), fix=True
+    )
+    fixed = {
+        os.path.basename(file.path): file.fix_string()[0]
+        for path in result.paths
+        for file in path.files
+    }
+    # Aligned within each select clause, so the second select is left alone.
+    assert fixed["plain.sql"].endswith("SELECT e AS f\nFROM t;\n")
+    # Aligned within the file.
+    assert fixed["inline.sql"].endswith("SELECT e     AS f\nFROM t;\n")

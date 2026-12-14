@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 from collections.abc import Iterable
 from copy import copy, deepcopy
+from functools import cache
 from itertools import chain
 from typing import TYPE_CHECKING, Any, Optional
 
@@ -28,10 +29,29 @@ from sqlfluff.core.plugin.host import get_plugin_manager
 from sqlfluff.core.types import ConfigMappingType, ConfigValueOrListType
 
 if TYPE_CHECKING:  # pragma: no cover
+    from sqlfluff.core.dialects import Dialect
     from sqlfluff.core.templaters.base import RawTemplater
 
 # Instantiate the config logger
 config_logger = logging.getLogger("sqlfluff.config")
+
+
+@cache
+def _shared_dialect(label: str) -> Dialect:
+    """Expand a dialect for all configs in this process to share.
+
+    Expanding a dialect is expensive and a config is created for every
+    file, so the result is shared rather than rebuilt each time, and kept
+    for the life of the process. Configs treat the dialect as read-only.
+    Anything which mutates a dialect obtained this way would affect every
+    config using it. Calls which raise (e.g. for an unknown dialect) are
+    not cached. Threads which build their first configs at the same time
+    may each expand the dialect; the results are equivalent.
+    """
+    # NB: We import here to avoid a circular reference.
+    from sqlfluff.core.dialects import dialect_selector
+
+    return dialect_selector(label)
 
 
 class FluffConfig:
@@ -159,11 +179,8 @@ class FluffConfig:
     def _initialise_dialect(
         self, dialect: Optional[str], require_dialect: bool = True
     ) -> None:
-        # NB: We import here to avoid a circular references.
-        from sqlfluff.core.dialects import dialect_selector
-
         if dialect is not None:
-            self._configs["core"]["dialect_obj"] = dialect_selector(dialect)
+            self._configs["core"]["dialect_obj"] = _shared_dialect(dialect)
         elif require_dialect:
             self.verify_dialect_specified()
 
@@ -201,16 +218,7 @@ class FluffConfig:
         considered enabled for ``auto`` too (matching the linter's own logic).
         """
         core = self._configs["core"]
-        # Mirror the linter's parser-enable test (linter.py).
-        parser_enabled = core.get("use_rust_parser") in (
-            "auto",
-            "Auto",
-            "AUTO",
-            True,
-            "True",
-            "true",
-            1,
-        )
+        parser_enabled = self.rust_parser_enabled()
         rules_forced_on = core.get("use_rust_rules") in (True, "True", "true", 1)
         if rules_forced_on and not parser_enabled:
             raise SQLFluffUserError(
@@ -227,6 +235,7 @@ class FluffConfig:
         state = self.__dict__.copy()
         # Remove the unpicklable entries.
         del state["_plugin_manager"]
+        state.pop("_reflow_config", None)
         # The dbt templater doesn't pickle well, but isn't required
         # within threaded operations. If it was, it could easily be
         # rehydrated within the thread. For rules which want to determine
@@ -273,6 +282,9 @@ class FluffConfig:
 
         config_copy = copy(self)
         config_copy._configs = configs_attribute_copy
+        cached_reflow_config = self.__dict__.get("_reflow_config")
+        if cached_reflow_config is not None:
+            config_copy.__dict__["_reflow_config"] = cached_reflow_config
         return config_copy
 
     @classmethod
@@ -593,6 +605,35 @@ class FluffConfig:
 
         return section_dict.get(val, default)
 
+    def _rust_flag_enabled(self, key: str) -> bool:
+        """Check whether a ``core.use_rust_*`` config flag is enabled."""
+        return self.get_section(["core", key]) in (
+            "auto",
+            "Auto",
+            "AUTO",
+            True,
+            "True",
+            "true",
+            1,
+        )
+
+    def rust_parser_enabled(self) -> bool:
+        """Check whether the Rust parser is enabled in config."""
+        return self._rust_flag_enabled("use_rust_parser")
+
+    def rust_rules_enabled(self) -> bool:
+        """Check whether Rust-native rule detection is enabled.
+
+        The parser only builds the Rust arena tree when this is true, and the
+        rules only read the arena when it is true, so both use this method.
+
+        Returns:
+            bool: True if ``core.use_rust_rules`` is set to ``"auto"``,
+                ``"Auto"``, ``"AUTO"``, ``True``, ``"True"``, ``"true"`` or
+                ``1``, otherwise False.
+        """
+        return self._rust_flag_enabled("use_rust_rules")
+
     def get_section(self, section: str | Iterable[str]) -> Any:
         """Return a whole section of config as a dict.
 
@@ -626,7 +667,9 @@ class FluffConfig:
             config_path: An iterable of strings. Each should be
                 a one of the elements which is colon delimited in
                 a standard config file.
-            val: The value to set at the given path.
+            val: The value to set at the given path. Strings are coerced as in
+                an INI file. Built-in ``bool`` and ``float`` values and ``None``
+                are stored directly.
 
         >>> cfg = FluffConfig(overrides={"dialect": "ansi"})
         >>> cfg.set_value(["dialect"], "postgres")
@@ -640,8 +683,12 @@ class FluffConfig:
         """
         # Make the path a list so we can index on it
         config_path = list(config_path)
-        # Coerce the value into something more useful.
-        config_val = coerce_value(val)
+        value_type = type(val)
+        config_val = (
+            val
+            if val is None or value_type is bool or value_type is float
+            else coerce_value(val)
+        )
         # Sort out core if not there
         if len(config_path) == 1:  # pragma: no cover TODO?
             config_path = ["core"] + config_path
@@ -656,6 +703,7 @@ class FluffConfig:
             dict_elem = dict_buff.pop()
             dict_buff[-1][elem] = dict_elem
         self._configs = dict_buff[0]
+        self.__dict__.pop("_reflow_config", None)
 
     def iter_vals(
         self, cfg: Optional[ConfigMappingType] = None

@@ -3,14 +3,14 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: 2bab70cb3d96e59b198ec8bdc4355e0b9e1433b58324de800aec8457a62ee1f7
+_hash: fc1d48e5a4bdbe13ed7a312f8a822cc92c4be92ebd86c3d979c32e1ec9a04f92
 file:
 - statement:
     alter_aggregate_statement:
     - keyword: ALTER
     - keyword: AGGREGATE
-    - object_reference:
-        naked_identifier: range_agg_preserve_gaps
+    - function_name:
+        function_name_identifier: range_agg_preserve_gaps
     - bracketed:
         start_bracket: (
         word: TSTZRANGE
@@ -24,8 +24,8 @@ file:
     alter_aggregate_statement:
     - keyword: ALTER
     - keyword: AGGREGATE
-    - object_reference:
-        naked_identifier: my_agg
+    - function_name:
+        function_name_identifier: my_agg
     - bracketed:
         start_bracket: (
         word: TSTZRANGE
@@ -39,8 +39,8 @@ file:
     alter_aggregate_statement:
     - keyword: ALTER
     - keyword: AGGREGATE
-    - object_reference:
-        naked_identifier: my_agg
+    - function_name:
+        function_name_identifier: my_agg
     - bracketed:
         start_bracket: (
         word: TSTZRANGE
@@ -53,8 +53,8 @@ file:
     alter_aggregate_statement:
     - keyword: ALTER
     - keyword: AGGREGATE
-    - object_reference:
-        naked_identifier: my_agg
+    - function_name:
+        function_name_identifier: my_agg
     - bracketed:
         start_bracket: (
         word: TSTZRANGE
@@ -67,8 +67,8 @@ file:
     alter_aggregate_statement:
     - keyword: ALTER
     - keyword: AGGREGATE
-    - object_reference:
-        naked_identifier: my_agg
+    - function_name:
+        function_name_identifier: my_agg
     - bracketed:
         start_bracket: (
         word: TSTZRANGE
@@ -81,8 +81,8 @@ file:
     alter_aggregate_statement:
     - keyword: ALTER
     - keyword: AGGREGATE
-    - object_reference:
-        naked_identifier: my_agg
+    - function_name:
+        function_name_identifier: my_agg
     - bracketed:
         start_bracket: (
         star: '*'
@@ -96,8 +96,8 @@ file:
     alter_aggregate_statement:
     - keyword: ALTER
     - keyword: AGGREGATE
-    - object_reference:
-        naked_identifier: complex_agg_function
+    - function_name:
+        function_name_identifier: complex_agg_function
     - bracketed:
       - start_bracket: (
       - word: integer
@@ -110,4 +110,21 @@ file:
     - keyword: TO
     - function_name:
         function_name_identifier: renamed_agg_function
+- statement_terminator: ;
+- statement:
+    alter_aggregate_statement:
+    - keyword: ALTER
+    - keyword: AGGREGATE
+    - function_name:
+        naked_identifier: util
+        dot: .
+        quoted_identifier: '"MyAgg"'
+    - bracketed:
+        start_bracket: (
+        word: TSTZRANGE
+        end_bracket: )
+    - keyword: RENAME
+    - keyword: TO
+    - function_name:
+        function_name_identifier: my_agg
 - statement_terminator: ;

@@ -684,9 +684,41 @@ def test__templater_jinja_dbt_json(instr, expected):
     assert not violations
 
 
+@pytest.mark.parametrize(
+    "instr,expected",
+    [
+        (
+            "{% set columns = fromyaml('- a\\n- b') %}"
+            "SELECT {{ columns | join(', ') }} FROM my_table",
+            "SELECT a, b FROM my_table",
+        ),
+        (
+            "SELECT {{ fromyaml('[invalid', default=[1]) | join(', ') }}",
+            "SELECT 1",
+        ),
+        (
+            "SELECT '{{ toyaml({'b': 2, 'a': 1}, sort_keys=True) | trim }}'",
+            "SELECT 'a: 1\nb: 2'",
+        ),
+        (
+            "SELECT {{ fromyaml(toyaml([1, 2])) | join(', ') }}",
+            "SELECT 1, 2",
+        ),
+    ],
+)
+def test__templater_jinja_dbt_yaml(instr, expected):
+    """YAML helpers render SQL through the Jinja templater."""
+    config = FluffConfig(overrides={"dialect": "ansi"})
+    outstr, violations = JinjaTemplater().process(
+        in_str=instr, fname="test.sql", config=config
+    )
+    assert str(outstr) == expected
+    assert not violations
+
+
 @pytest.mark.parametrize("apply_dbt_builtins", [True, False])
-def test__templater_jinja_dbt_json_enabled(apply_dbt_builtins):
-    """JSON helpers respect the existing builtin configuration switch."""
+def test__templater_jinja_dbt_conversion_enabled(apply_dbt_builtins):
+    """Conversion helpers respect the existing builtin configuration switch."""
     config = FluffConfig(
         configs={
             "core": {"dialect": "ansi"},
@@ -696,11 +728,13 @@ def test__templater_jinja_dbt_json_enabled(apply_dbt_builtins):
     _, context, _ = JinjaTemplater().construct_render_func(config=config)
     assert ("fromjson" in context) is apply_dbt_builtins
     assert ("tojson" in context) is apply_dbt_builtins
+    assert ("fromyaml" in context) is apply_dbt_builtins
+    assert ("toyaml" in context) is apply_dbt_builtins
 
 
-@pytest.mark.parametrize("name", ["fromjson", "tojson"])
-def test__templater_jinja_dbt_json_override(name):
-    """Configured macros take precedence over JSON builtins."""
+@pytest.mark.parametrize("name", ["fromjson", "tojson", "fromyaml", "toyaml"])
+def test__templater_jinja_dbt_conversion_override(name):
+    """Configured macros take precedence over conversion builtins."""
     config = FluffConfig(
         configs={
             "core": {"dialect": "ansi"},
@@ -721,14 +755,14 @@ def test__templater_jinja_dbt_json_override(name):
     assert not violations
 
 
-@pytest.mark.parametrize("name", ["fromjson", "tojson"])
+@pytest.mark.parametrize("name", ["fromjson", "tojson", "fromyaml", "toyaml"])
 @pytest.mark.parametrize(
     "override,call",
     [(42, ""), (lambda value: 42, "('input')")],
     ids=["value", "callable"],
 )
-def test__templater_jinja_dbt_json_context_override(name, override, call):
-    """Context values and callables take precedence over JSON builtins."""
+def test__templater_jinja_dbt_conversion_context_override(name, override, call):
+    """Context values and callables take precedence over conversion builtins."""
     config = FluffConfig(
         configs={
             "core": {"dialect": "ansi"},
@@ -1287,6 +1321,7 @@ def assert_structure(yaml_loader, path, code_only=True, include_meta=False):
         ("jinja_c_dbt/dbt_builtins_is_incremental", True, False),
         ("jinja_c_dbt/dbt_builtins_ref", True, False),
         ("jinja_c_dbt/dbt_builtins_source", True, False),
+        ("jinja_c_dbt/dbt_builtins_source_hyphen", True, False),
         ("jinja_c_dbt/dbt_builtins_this", True, False),
         ("jinja_c_dbt/dbt_builtins_this_callable", True, False),
         ("jinja_c_dbt/dbt_builtins_var_default", True, False),
@@ -1351,6 +1386,36 @@ def test__templater_full(subpath, code_only, include_meta, yaml_loader, caplog):
         code_only=code_only,
         include_meta=include_meta,
     )
+
+
+def test__templater_jinja_library_path_none_overrides_project_config():
+    """A global ``library_path`` override of ``None`` disables project libraries.
+
+    Regression test for GHSA-g4w3-ff5h-3c7q. The documented ``--library-path
+    none`` safety flag is converted into an explicit ``None`` override on the
+    ``core`` section (mirrored here by ``overrides={"library_path": None}``).
+    Previously the templater resolved the effective path with truthiness
+    (``config.get("library_path") or config.get_section(...)``), so the falsy
+    ``None`` silently fell back to the project-controlled
+    ``[sqlfluff:templater:jinja] library_path`` — importing and executing
+    attacker-supplied Python despite the flag. The override must win and
+    disable library loading entirely.
+    """
+    templater = JinjaTemplater()
+    fixture = "test/fixtures/templater/jinja_j_libraries"
+
+    # Positive control: without any override, the project library loads.
+    config = FluffConfig.from_path(fixture, overrides={"dialect": "ansi"})
+    libraries = templater._extract_libraries_from_config(config)
+    assert "foo" in libraries
+    assert "bar" in libraries
+
+    # An explicit ``None`` override (as produced by ``--library-path none``)
+    # must take precedence over the project value and load nothing.
+    disabled_config = FluffConfig.from_path(
+        fixture, overrides={"dialect": "ansi", "library_path": None}
+    )
+    assert templater._extract_libraries_from_config(disabled_config) == {}
 
 
 def test__templater_jinja_block_matching(caplog):
@@ -2627,3 +2692,33 @@ def test__templater_jinja_custom_block_delimiters_variants():
     variant_outputs = {str(v[0]) for v in variants}
     assert "SELECT 1" in variant_outputs
     assert "SELECT 2" in variant_outputs
+
+
+@pytest.mark.parametrize("macro_source", ["config", "path"])
+def test__templater_jinja_library_available_in_macro(tmp_path, macro_source):
+    """Libraries must be available when macros are compiled, not only rendered."""
+    library_path = tmp_path / "libs"
+    library_path.mkdir()
+    (library_path / "helper.py").write_text(
+        "def answer():\n    return 42\n", encoding="utf-8"
+    )
+    macro = "{% macro answer_macro() %}{{ helper.answer() }}{% endmacro %}"
+    jinja_config = {"library_path": str(library_path)}
+    if macro_source == "path":
+        macro_path = tmp_path / "macros.sql"
+        macro_path.write_text(macro, encoding="utf-8")
+        jinja_config["load_macros_from_path"] = str(macro_path)
+    else:
+        jinja_config["macros"] = {"answer_macro": macro}
+    config = FluffConfig(
+        configs={"templater": {"jinja": jinja_config}},
+        overrides={"dialect": "ansi"},
+    )
+
+    templated, violations = JinjaTemplater().process(
+        in_str="SELECT {{ answer_macro() }} AS result;\n",
+        fname="test.sql",
+        config=config,
+    )
+    assert not violations
+    assert str(templated) == "SELECT 42 AS result;\n"

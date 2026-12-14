@@ -1,5 +1,6 @@
 """Implementation of Rule CP01."""
 
+import string
 from typing import Any, Callable, Optional
 
 import regex
@@ -17,11 +18,39 @@ except ImportError:  # pragma: no cover
     _HAS_SQLFLUFFRS = False
 
 
+# The capitalisation rules change the case of ASCII letters only. Databases
+# such as PostgreSQL, SQLite and DuckDB fold only ASCII letters in unquoted
+# names, so changing the case of any other letter would rename it: LÄNGE isn't
+# länge there, and Python's "ß".upper() is "SS".
+_TO_UPPER = str.maketrans(string.ascii_lowercase, string.ascii_uppercase)
+_TO_LOWER = str.maketrans(string.ascii_uppercase, string.ascii_lowercase)
+
+
 def is_capitalizable(character: str) -> bool:
-    """Does the character have differing lower and upper-case versions?"""
-    if character.lower() == character.upper():
-        return False
-    return True
+    """Is the character an ASCII letter, the only kind whose case changes?"""
+    return character in string.ascii_letters
+
+
+def _to_upper(raw: str) -> str:
+    """Upper-case the ASCII letters of ``raw``."""
+    return raw.translate(_TO_UPPER)
+
+
+def _to_lower(raw: str) -> str:
+    """Lower-case the ASCII letters of ``raw``."""
+    return raw.translate(_TO_LOWER)
+
+
+def _to_capitalised(raw: str) -> str:
+    """Upper-case the first character of ``raw`` and lower-case the rest."""
+    return _to_upper(raw[:1]) + _to_lower(raw[1:])
+
+
+def _is_upper(raw: str) -> bool:
+    """Does ``raw`` have an upper-case ASCII letter and no lower-case one?"""
+    return any(c in string.ascii_uppercase for c in raw) and not any(
+        c in string.ascii_lowercase for c in raw
+    )
 
 
 class Rule_CP01(BaseRule):
@@ -77,8 +106,9 @@ class Rule_CP01(BaseRule):
         """Rust-native CP01 detection over the arena.
 
         Runs the whole detection in Rust (`sqlfluffrs.cp01_violations` over
-        `root._rs_tree`) and maps each `(leaf_index, fixed_raw)` back to its
-        Python segment to emit a standard `LintFix`. Returns ``None`` (Python
+        `root._rs_tree`) and maps each `(leaf_index, fixed_raw,
+        concrete_policy)` back to its Python segment to emit a standard
+        `LintFix`, described with the concrete policy. Returns ``None`` (Python
         fallback) when the Rust extension/arena is unavailable, or for any
         config the native path doesn't implement (a non-keyword policy or a
         regex word-ignore). See ``BaseRule._eval_rust``.
@@ -86,10 +116,11 @@ class Rule_CP01(BaseRule):
         if not _HAS_SQLFLUFFRS:
             return None  # pragma: no cover
         # Only CP01 itself: this detection targets keyword/operator segments, so
-        # subclasses without their own _eval_rust (currently CP02/CP05) must not
-        # use it — they fall back to Python until they get their own Rust path.
-        # CP04 in particular shares `capitalisation_policy`, so a policy check
-        # alone wouldn't exclude it (it has its own override, see CP04.py).
+        # subclasses without their own _eval_rust must not use it — all built-in
+        # subclasses (CP02–CP05) now override _eval_rust, so this guards future
+        # or plugin subclasses. CP04 in particular shares `capitalisation_policy`,
+        # so a policy check alone wouldn't exclude it (it has its own override,
+        # see CP04.py).
         if self.name != "capitalisation.keywords":
             return None
         if getattr(self, "ignore_words_regex", None):
@@ -103,17 +134,19 @@ class Rule_CP01(BaseRule):
     def _eval_rust_capitalisation(
         self,
         context: RuleContext,
-        violations_fn: Callable[[Any, str, list[str], bool], list[tuple[int, str]]],
+        violations_fn: Callable[
+            [Any, str, list[str], bool], Optional[list[tuple[int, str, str]]]
+        ],
         policy: str,
     ) -> Optional[list[LintResult]]:
         """Shared Rust-dispatch plumbing for the capitalisation bundle.
 
-        Each rule with a Rust path (CP01/CP03/CP04) does its own guard checks
-        in its own ``_eval_rust`` (rule identity, arena presence via `None`
+        Each rule with a Rust path (CP01–CP05) does its own guard checks in its
+        own ``_eval_rust`` (rule identity, arena presence via `None`
         propagation, `ignore_words_regex`), then delegates here for the FFI
         call and leaf-index -> segment mapping shared by all of them, keyed on
         which native `*_violations` function and policy config key the rule
-        uses.
+        uses. If ``violations_fn`` returns ``None``, falls back to Python.
         """
         root = context.segment
         rs_tree = getattr(root, "_rs_tree", None)
@@ -122,41 +155,33 @@ class Rule_CP01(BaseRule):
             # has an arena), but guard in case _eval_rust is called directly.
             return None  # pragma: no cover
 
-        ignore_words_config = str(getattr(self, "ignore_words", None))
-        if ignore_words_config and ignore_words_config != "None":
-            ignore_words = self.split_comma_separated_string(
-                ignore_words_config.lower()
-            )
-        else:
-            ignore_words = []
+        ignore_words = self.ignore_words_list
         ignore_templated = bool(context.config.get("ignore_templated_areas"))
 
         violations = violations_fn(rs_tree, policy, ignore_words, ignore_templated)
+        if violations is None:
+            return None
         if not violations:
             return []
 
         raw_segments = root.raw_segments
-        policy_text = self._policy_description(policy)
+        consistency = "consistently " if policy == "consistent" else ""
         results: list[LintResult] = []
-        for leaf_idx, fixed_raw in violations:
+        for leaf_idx, fixed_raw, concrete in violations:
             segment = raw_segments[leaf_idx]
+            policy_text = (
+                "capitalised." if concrete == "capitalise" else f"{concrete} case."
+            )
             results.append(
                 LintResult(
                     anchor=segment,
                     fixes=[self._get_fix(segment, fixed_raw)],
-                    description=f"{self._description_elem} must be {policy_text}",
+                    description=(
+                        f"{self._description_elem} must be {consistency}{policy_text}"
+                    ),
                 )
             )
         return results
-
-    @staticmethod
-    def _policy_description(policy: str) -> str:
-        """Human-readable policy text for a Rust-path violation description."""
-        if policy == "capitalise":
-            return "capitalised."
-        if policy == "consistent":
-            return "consistent."
-        return f"{policy} case."
 
     def _eval(self, context: RuleContext) -> Optional[list[LintResult]]:
         """Inconsistent capitalisation of keywords.
@@ -173,6 +198,13 @@ class Rule_CP01(BaseRule):
         ):
             return [LintResult(memory=context.memory)]
 
+        # Only check single tokens, as the Rust version does. A segment of
+        # several, like Oracle's ``MULTISET UNION`` operator or DB2's
+        # ``CURRENT DATE`` register, can't be edited as one piece, and its
+        # keywords are each checked as keywords.
+        if not context.segment.is_raw():
+            return [LintResult(memory=context.memory)]
+
         # Used by CP03 (that inherits from this rule)
         # If it's a qualified function_name (i.e with more than one part to
         # function_name). Then it is likely an existing user defined function (UDF)
@@ -182,7 +214,18 @@ class Rule_CP01(BaseRule):
 
         return [self._handle_segment(context.segment, context)]
 
-    def _handle_segment(self, segment: BaseSegment, context: RuleContext) -> LintResult:
+    def _handle_segment(
+        self,
+        segment: BaseSegment,
+        context: RuleContext,
+        raw: Optional[str] = None,
+    ) -> LintResult:
+        """Check the capitalisation of a segment.
+
+        ``raw`` is the text to check. It defaults to ``segment.raw``. Subclasses
+        pass it to check only the part of a segment the user wrote, such as
+        the literal text of a partly templated identifier.
+        """
         # NOTE: this mutates the memory field.
         memory = context.memory
         self.logger.info("_handle_segment: %s, %s", segment, segment.get_type())
@@ -194,7 +237,8 @@ class Rule_CP01(BaseRule):
             cap_policy = self.cap_policy
             cap_policy_opts = self.cap_policy_opts
             ignore_words_list = self.ignore_words_list
-            ignore_templated_areas = self.ignore_templated_areas
+            # Not cached: it's core config, and a rule pack is shared by files.
+            ignore_templated_areas = context.config.get("ignore_templated_areas")
         except AttributeError:
             # First-time only, read the settings from configuration. This is
             # very slow.
@@ -205,33 +249,37 @@ class Rule_CP01(BaseRule):
                 ignore_templated_areas,
             ) = self._init_capitalisation_policy(context)
 
-        # Skip if in ignore list
-        if ignore_words_list and segment.raw.lower() in ignore_words_list:
+        check_raw = segment.raw if raw is None else raw
+
+        # Skip if in ignore list. The ignore settings are matched against the
+        # same text that is checked.
+        if ignore_words_list and check_raw.lower() in ignore_words_list:
             return LintResult(memory=memory)
 
         # Skip if matches ignore regex
-        if self.ignore_words_regex and regex.search(
-            self.ignore_words_regex, segment.raw
-        ):
+        if self.ignore_words_regex and regex.search(self.ignore_words_regex, check_raw):
             return LintResult(memory=memory)
 
         # Skip if templated.  If the user wants to ignore templated areas, we don't
         # even want to look at them to avoid affecting flagging non-template areas
-        # that are inconsistent with the template areas.
-        if segment.is_templated and ignore_templated_areas:
+        # that are inconsistent with the template areas. An explicit ``raw`` is
+        # literal text, so it is checked even when the segment is templated.
+        if segment.is_templated and ignore_templated_areas and raw is None:
             return LintResult(memory=memory)
 
-        # Skip if empty.
-        if not segment.raw:
+        # Skip if there's no ASCII letter, as in ``_1`` or ``москва``: it fits
+        # every case, so it says nothing about the case used, and there's
+        # nothing to change.
+        if not any(is_capitalizable(character) for character in check_raw):
             return LintResult(memory=memory)
 
         refuted_cases = memory.get("refuted_cases", set())
 
         # Which cases are definitely inconsistent with the segment?
         first_letter_is_lowercase = False
-        for character in segment.raw:
+        for character in check_raw:
             if is_capitalizable(character):
-                first_letter_is_lowercase = character != character.upper()
+                first_letter_is_lowercase = character in string.ascii_lowercase
                 break
 
         # We refute inference of camel, pascal, and snake case.
@@ -242,28 +290,26 @@ class Rule_CP01(BaseRule):
         refuted_cases.update(["camel", "pascal", "snake"])
         if first_letter_is_lowercase:
             refuted_cases.update(["upper", "capitalise"])
-            if segment.raw != segment.raw.lower():
+            if check_raw != _to_lower(check_raw):
                 refuted_cases.update(["lower"])
         else:
             refuted_cases.update(["lower"])
-            if segment.raw != segment.raw.upper():
+            if check_raw != _to_upper(check_raw):
                 refuted_cases.update(["upper"])
-            if segment.raw != segment.raw.capitalize():
+            if check_raw != _to_capitalised(check_raw):
                 refuted_cases.update(["capitalise"])
 
         # Update the memory
         memory["refuted_cases"] = refuted_cases
 
-        self.logger.debug(
-            f"Refuted cases after segment '{segment.raw}': {refuted_cases}"
-        )
+        self.logger.debug(f"Refuted cases after segment '{check_raw}': {refuted_cases}")
 
         # Skip if no inconsistencies, otherwise compute a concrete policy
         # to convert to.
         if cap_policy == "consistent":
             possible_cases = [c for c in cap_policy_opts if c not in refuted_cases]
             self.logger.debug(
-                f"Possible cases after segment '{segment.raw}': {possible_cases}"
+                f"Possible cases after segment '{check_raw}': {possible_cases}"
             )
             if possible_cases:
                 # Save the latest possible case and skip
@@ -292,15 +338,15 @@ class Rule_CP01(BaseRule):
                 )
 
         # Set the fixed to same as initial in case any of below don't match
-        fixed_raw = segment.raw
+        fixed_raw = check_raw
         # We need to change the segment to match the concrete policy
         if concrete_policy in ["upper", "lower", "capitalise"]:
             if concrete_policy == "upper":
-                fixed_raw = fixed_raw.upper()
+                fixed_raw = _to_upper(fixed_raw)
             elif concrete_policy == "lower":
-                fixed_raw = fixed_raw.lower()
+                fixed_raw = _to_lower(fixed_raw)
             elif concrete_policy == "capitalise":
-                fixed_raw = fixed_raw.capitalize()
+                fixed_raw = _to_capitalised(fixed_raw)
         elif concrete_policy == "pascal":
             # For Pascal we set the first letter in each "word" to uppercase
             # We do not lowercase other letters to allow for PascalCase style
@@ -310,7 +356,7 @@ class Rule_CP01(BaseRule):
             fixed_raw = regex.sub(
                 "([^a-zA-Z0-9]+|^)([a-zA-Z0-9])([a-zA-Z0-9]*)",
                 lambda match: match.group(1) + match.group(2).upper() + match.group(3),
-                segment.raw,
+                check_raw,
             )
         elif concrete_policy == "camel":
             # Similar to Pascal, for Camel, we can only do a best efforts approach.
@@ -318,22 +364,25 @@ class Rule_CP01(BaseRule):
             fixed_raw = regex.sub(
                 "([^a-zA-Z0-9]+|^)([a-zA-Z0-9])([a-zA-Z0-9]*)",
                 lambda match: match.group(1) + match.group(2).lower() + match.group(3),
-                segment.raw,
+                check_raw,
             )
         elif concrete_policy == "snake":
-            if segment.raw.isupper():
-                fixed_raw = segment.raw.lower()
+            if _is_upper(check_raw):
+                fixed_raw = _to_lower(check_raw)
             else:
-                fixed_raw = regex.sub(
-                    r"(?<=[a-z0-9])([A-Z])|(?<=[A-Za-z])([0-9])|(?<=[0-9])([A-Za-z])",
-                    lambda match: "_" + match.group(),
-                    segment.raw,
-                ).lower()
+                fixed_raw = _to_lower(
+                    regex.sub(
+                        r"(?<=[a-z0-9])([A-Z])|(?<=[A-Za-z])([0-9])"
+                        r"|(?<=[0-9])([A-Za-z])",
+                        lambda match: "_" + match.group(),
+                        check_raw,
+                    )
+                )
 
-        if fixed_raw == segment.raw:
+        if fixed_raw == check_raw:
             # No need to fix
             self.logger.debug(
-                f"Capitalisation of segment '{segment.raw}' already OK with "
+                f"Capitalisation of segment '{check_raw}' already OK with "
                 f"policy '{concrete_policy}', returning with memory {memory}"
             )
             return LintResult(memory=memory)
@@ -348,7 +397,7 @@ class Rule_CP01(BaseRule):
 
             # Return the fixed segment
             self.logger.debug(
-                f"INCONSISTENT Capitalisation of segment '{segment.raw}', "
+                f"INCONSISTENT Capitalisation of segment '{check_raw}', "
                 f"fixing to '{fixed_raw}' and returning with memory {memory}"
             )
             return LintResult(
@@ -374,15 +423,6 @@ class Rule_CP01(BaseRule):
         self.cap_policy = getattr(self, cap_policy_name)
         valid_options = get_config_info()[cap_policy_name]["validation"] or []
         self.cap_policy_opts = [opt for opt in valid_options if opt != "consistent"]
-        # Use str() as CP04 uses bools which might otherwise be read as bool
-        ignore_words_config = str(getattr(self, "ignore_words"))
-        if ignore_words_config and ignore_words_config != "None":
-            self.ignore_words_list = self.split_comma_separated_string(
-                ignore_words_config.lower()
-            )
-        else:
-            self.ignore_words_list = []
-        self.ignore_templated_areas = context.config.get("ignore_templated_areas")
         self.logger.debug(
             f"Selected '{cap_policy_name}': '{self.cap_policy}' from options "
             f"{self.cap_policy_opts}"
@@ -390,5 +430,5 @@ class Rule_CP01(BaseRule):
         cap_policy = self.cap_policy
         cap_policy_opts = self.cap_policy_opts
         ignore_words_list = self.ignore_words_list
-        ignore_templated_areas = self.ignore_templated_areas
+        ignore_templated_areas = context.config.get("ignore_templated_areas")
         return cap_policy, cap_policy_opts, ignore_words_list, ignore_templated_areas

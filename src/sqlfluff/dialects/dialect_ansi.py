@@ -347,7 +347,10 @@ ansi_dialect.add(
         r"\"?[A-Z][A-Z0-9_]*\"?", CodeSegment, type="parameter"
     ),
     FunctionNameIdentifierSegment=TypedParser(
-        "word", WordSegment, type="function_name_identifier"
+        "word",
+        WordSegment,
+        type="function_name_identifier",
+        casefold=str.upper,
     ),
     # Maybe data types should be more restrictive?
     DatatypeIdentifierSegment=SegmentGenerator(
@@ -725,6 +728,9 @@ ansi_dialect.add(
         Sequence("SET", "DEFAULT"),
     ),
     DropBehaviorGrammar=OneOf("RESTRICT", "CASCADE", optional=True),
+    # The options after `GRANT <role> TO <grantee>`. Dialects with more role
+    # options (e.g. PostgreSQL 16) override this.
+    GrantRoleOptionsGrammar=Sequence("WITH", "ADMIN", "OPTION"),
     ColumnConstraintDefaultGrammar=OneOf(
         Ref("ShorthandCastSegment"),
         Ref("LiteralGrammar"),
@@ -1383,6 +1389,21 @@ class AliasExpressionSegment(BaseSegment):
     )
 
 
+class AsAliasExpressionSegment(BaseSegment):
+    """An explicit `AS` alias without a column alias list.
+
+    In an INSERT target, a following column list belongs to the target table.
+    """
+
+    type = "alias_expression"
+    match_grammar = Sequence(
+        Indent,
+        Ref("AsAliasOperatorSegment"),
+        Ref("SingleIdentifierGrammar"),
+        Dedent,
+    )
+
+
 class AsAliasOperatorSegment(BaseSegment):
     """The as alias expression operator."""
 
@@ -1528,7 +1549,13 @@ class WindowSpecificationSegment(BaseSegment):
         Ref(
             "SingleIdentifierGrammar",
             optional=True,
-            exclude=OneOf(Ref.keyword("PARTITION"), Ref.keyword("ORDER")),
+            # ROWS, RANGE and GROUPS aren't reserved in every dialect, so don't take
+            # the unit of a frame clause as the base window name.
+            exclude=OneOf(
+                Ref.keyword("PARTITION"),
+                Ref.keyword("ORDER"),
+                Ref("FrameClauseSegment"),
+            ),
         ),  # "Base" window name
         Ref("PartitionClauseSegment", optional=True),
         Ref("OrderByClauseSegment", optional=True),
@@ -1554,6 +1581,7 @@ class FunctionNameSegment(BaseSegment):
         OneOf(
             Ref("FunctionNameIdentifierSegment"),
             Ref("QuotedIdentifierSegment"),
+            Ref("NakedIdentifierSegment"),
             terminators=[Ref("BracketedSegment")],
         ),
         allow_gaps=False,
@@ -1997,7 +2025,8 @@ class JoinClauseSegment(BaseSegment):
             Indent,
             Ref("JoinTargetGrammar"),
             AnyNumberOf(Ref("NestedJoinGrammar")),
-            Dedent,
+            # indented_using_on_newline keeps this indent open over ON/USING
+            Conditional(Dedent, indented_using_on_newline=False),
             Sequence(
                 # Using nested sequence here so we only get the indents
                 # if we also have content.
@@ -2015,6 +2044,7 @@ class JoinClauseSegment(BaseSegment):
                 Conditional(Dedent, indented_using_on=True),
                 optional=True,
             ),
+            Conditional(Dedent, indented_using_on_newline=True),
         ),
         # Note NATURAL joins do not support Join conditions
         Sequence(
@@ -2157,7 +2187,11 @@ class CaseExpressionSegment(BaseSegment):
         ),
         Sequence(
             "CASE",
-            Ref("ExpressionSegment"),
+            # Operand operators must not inherit the surrounding CASE terminators.
+            Ref(
+                "ExpressionSegment",
+                reset_terminators=True,
+            ),
             ImplicitIndent,
             AnyNumberOf(
                 Ref("WhenClauseSegment"),
@@ -2802,6 +2836,7 @@ class ValuesClauseSegment(BaseSegment):
     type = "values_clause"
     match_grammar: Matchable = Sequence(
         OneOf("VALUE", "VALUES"),
+        Indent,
         Delimited(
             Sequence(
                 # MySQL uses `ROW` in it's value statement.
@@ -2822,6 +2857,7 @@ class ValuesClauseSegment(BaseSegment):
                 ),
             ),
         ),
+        Dedent,
     )
 
 
@@ -3059,14 +3095,18 @@ class InsertStatementSegment(BaseSegment):
         # (It's also Hive but that has full insert grammar implementation)
         Ref.keyword("OVERWRITE", optional=True),
         "INTO",
+        Indent,
         Ref("TableReferenceSegment"),
+        Dedent,
         OneOf(
             # As SelectableGrammar can be bracketed too, the parse gets confused,
             # so we need slightly odd syntax here to allow those to parse (rather
             # than just add optional=True to BracketedColumnReferenceListGrammar).
             Ref("SelectableGrammar"),
             Sequence(
+                Indent,
                 Ref("BracketedColumnReferenceListGrammar"),
+                Dedent,
                 Ref("SelectableGrammar"),
             ),
             # This is part of ANSI SQL since SQL-92
@@ -3565,7 +3605,9 @@ class TruncateStatementSegment(BaseSegment):
     match_grammar: Matchable = Sequence(
         "TRUNCATE",
         Ref.keyword("TABLE", optional=True),
+        Indent,
         Ref("TableReferenceSegment"),
+        Dedent,
     )
 
 
@@ -3784,14 +3826,15 @@ class GrantStatementSegment(BaseSegment):
             Sequence("OWNERSHIP", "ON", "USER", Ref("UserReferenceSegment")),
             # In the case where a role is granted non-explicitly,
             # e.g. GRANT ROLE_NAME TO OTHER_ROLE_NAME
+            # The SQL standard allows a comma-separated list of roles.
             # See https://www.postgresql.org/docs/current/sql-grant.html
-            Ref("ObjectReferenceSegment"),
+            Delimited(Ref("ObjectReferenceSegment")),
         ),
         "TO",
         Ref("AccessTargetSegment"),
         OneOf(
             Sequence("WITH", "GRANT", "OPTION"),
-            Sequence("WITH", "ADMIN", "OPTION"),
+            Ref("GrantRoleOptionsGrammar"),
             Sequence("COPY", "CURRENT", "GRANTS"),
             optional=True,
         ),
@@ -3800,6 +3843,7 @@ class GrantStatementSegment(BaseSegment):
             "BY",
             OneOf(
                 "CURRENT_USER",
+                "CURRENT_ROLE",
                 "SESSION_USER",
                 Ref("UserReferenceSegment"),
             ),
@@ -4165,8 +4209,8 @@ class DropRoleStatementSegment(BaseSegment):
 class DropModelStatementSegment(BaseSegment):
     """A `DROP MODEL` statement."""
 
-    type = "drop_MODELstatement"
-    # DROP MODEL <Model name> [IF EXISTS}
+    type = "drop_model_statement"
+    # DROP MODEL [IF EXISTS] <Model name>
     # https://cloud.google.com/bigquery-ml/docs/reference/standard-sql/bigqueryml-syntax-drop-model
     match_grammar: Matchable = Sequence(
         "DROP",

@@ -9,3 +9,5 @@ ALTER AGGREGATE my_agg (*) SET SCHEMA api;
 
 ALTER AGGREGATE complex_agg_function(integer, text, numeric)
 RENAME TO renamed_agg_function;
+
+ALTER AGGREGATE util."MyAgg" (TSTZRANGE) RENAME TO my_agg;

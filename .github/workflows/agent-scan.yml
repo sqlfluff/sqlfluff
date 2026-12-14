@@ -26,7 +26,7 @@ jobs:
     steps:
       - name: Run AgentScan classification
         id: agentscan
-        uses: MatteoGabriele/agentscan-action@8112fb79b33fafb8506159df20129a34209ac410  # v2.5.0
+        uses: MatteoGabriele/agentscan-action@7ad606f1e21df2119da8be99b763f282a670a1c5  # v2.8.0
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           mode: "silent"
@@ -85,7 +85,7 @@ jobs:
 
             if (!alreadyCommented) {
               const closingNote = shouldClose
-                ? "We're closing this for now as the account looks automated. If we got that wrong, please just reopen the PR and we'll take another look."
+                ? "We're closing this for now as the account looks automated. If we got that wrong, please reply here and a maintainer will reopen this for you."
                 : "If this was flagged in error, we apologise! Just let us know.";
 
               await github.rest.issues.createComment({

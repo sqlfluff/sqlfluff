@@ -416,8 +416,10 @@ class DeleteStatementSegment(BaseSegment):
             Sequence(
                 "HISTORY",
                 "FROM",
+                Indent,
                 Ref("TableReferenceSegment"),
                 Ref("SelectPartitionClauseSegment", optional=True),
+                Dedent,
                 Sequence(
                     "BEFORE",
                     "SYSTEM_TIME",
@@ -434,18 +436,22 @@ class DeleteStatementSegment(BaseSegment):
                 OneOf(
                     Sequence(
                         "FROM",
+                        Indent,
                         Delimited(
                             Ref("DeleteTargetTableSegment"),
                             terminators=["USING"],
                         ),
+                        Dedent,
                         Ref("DeleteUsingClauseSegment"),
                         Ref("WhereClauseSegment", optional=True),
                     ),
                     Sequence(
+                        Indent,
                         Delimited(
                             Ref("DeleteTargetTableSegment"),
                             terminators=["FROM"],
                         ),
+                        Dedent,
                         Ref("FromClauseSegment"),
                         Ref("WhereClauseSegment", optional=True),
                     ),
@@ -582,6 +588,7 @@ class InsertStatementSegment(BaseSegment):
         ),
         Ref.keyword("IGNORE", optional=True),
         Ref.keyword("INTO", optional=True),
+        Indent,
         Ref("TableReferenceSegment"),
         Sequence(
             "PARTITION",
@@ -591,6 +598,7 @@ class InsertStatementSegment(BaseSegment):
             optional=True,
         ),
         Ref("BracketedColumnReferenceListGrammar", optional=True),
+        Dedent,
         OneOf(
             Ref("ValuesClauseSegment"),
             Ref("SetClauseListSegment"),
@@ -618,16 +626,22 @@ class ReplaceSegment(BaseSegment):
         "REPLACE",
         OneOf("LOW_PRIORITY", "DELAYED", optional=True),
         Sequence("INTO", optional=True),
+        Indent,
         Ref("TableReferenceSegment"),
         Ref("SelectPartitionClauseSegment", optional=True),
+        Dedent,
         OneOf(
             Sequence(
+                Indent,
                 Ref("BracketedColumnReferenceListGrammar", optional=True),
+                Dedent,
                 Ref("ValuesClauseSegment"),
             ),
             Ref("SetClauseListSegment"),
             Sequence(
+                Indent,
                 Ref("BracketedColumnReferenceListGrammar", optional=True),
+                Dedent,
                 Ref("SelectStatementSegment"),
             ),
         ),
@@ -674,6 +688,10 @@ class SelectStatementSegment(mysql.SelectStatementSegment):
             Ref("LimitClauseSegment", optional=True),
             Ref("NamedWindowSegment", optional=True),
             Ref("IntoClauseSegment", optional=True),
+            # The locking clause follows ORDER BY and LIMIT, e.g.
+            # `SELECT ... LIMIT 1 FOR UPDATE`, and INTO may follow it.
+            Ref("ForClauseSegment", optional=True),
+            Ref("IntoClauseSegment", optional=True),
         ],
         terminators=[
             Ref("SetOperatorSegment"),
@@ -684,6 +702,37 @@ class SelectStatementSegment(mysql.SelectStatementSegment):
         # Overwrite the terminators, because we want to remove some from the
         # expression above.
         replace_terminators=True,
+    )
+
+
+class ForClauseSegment(mysql.ForClauseSegment):
+    """A locking clause: `FOR UPDATE` or `LOCK IN SHARE MODE`.
+
+    MariaDB allows `WAIT n`, `NOWAIT` or `SKIP LOCKED` after either form.
+    https://mariadb.com/kb/en/select/
+    """
+
+    match_grammar = OneOf(
+        Sequence(
+            OneOf(
+                Sequence("FOR", OneOf("UPDATE", "SHARE")),
+                Sequence("LOCK", "IN", "SHARE", "MODE"),
+            ),
+            Sequence(
+                "OF",
+                Indent,
+                Delimited(Ref("NakedIdentifierSegment")),
+                Dedent,
+                optional=True,
+            ),
+            OneOf(
+                "NOWAIT",
+                Sequence("WAIT", Ref("NumericLiteralSegment")),
+                Sequence("SKIP", "LOCKED"),
+                optional=True,
+            ),
+        ),
+        optional=True,
     )
 
 
@@ -773,7 +822,12 @@ class LockOptionSegment(BaseSegment):
 
 
 class WaitOptionSegment(BaseSegment):
-    """Wait option: WAIT n | NOWAIT."""
+    """Wait option: WAIT n | NOWAIT. MariaDB only.
+
+    Overrides the ``Nothing()`` placeholder declared in the MySQL dialect.
+    Shared by ``CREATE INDEX`` and ``LOCK TABLES`` so both reuse the
+    ``wait_option`` parse-tree node.
+    """
 
     type = "wait_option"
 
@@ -1164,9 +1218,12 @@ class AlterTableStatementSegment(mysql.AlterTableStatementSegment):
             Sequence(
                 "WITH",
                 "TABLE",
-                Ref("TableReference"),
-                OneOf("WITH", "WITHOUT"),
-                "VALIDATION",
+                Ref("TableReferenceSegment"),
+                Sequence(
+                    OneOf("WITH", "WITHOUT"),
+                    "VALIDATION",
+                    optional=True,
+                ),
                 optional=True,
             ),
             Sequence(

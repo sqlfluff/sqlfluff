@@ -1,0 +1,35 @@
+# YML test files are auto-generated from SQL files and should not be edited by
+# hand. To help enforce this, the "hash" field in the file must match a hash
+# computed by SQLFluff when running the tests. Please run
+# `python test/generate_parse_fixture_yml.py`  to generate them after adding or
+# altering SQL files.
+_hash: 5d092df5005a094c757df953d6d236b91a0e89257376f077b2a603e55d0b8096
+file:
+- statement:
+    reset_replica_statement:
+    - keyword: RESET
+    - keyword: REPLICA
+- statement_terminator: ;
+- statement:
+    reset_replica_statement:
+    - keyword: RESET
+    - keyword: REPLICA
+    - keyword: ALL
+- statement_terminator: ;
+- statement:
+    reset_replica_statement:
+    - keyword: RESET
+    - keyword: REPLICA
+    - keyword: FOR
+    - keyword: CHANNEL
+    - quoted_literal: "'channel_1'"
+- statement_terminator: ;
+- statement:
+    reset_replica_statement:
+    - keyword: RESET
+    - keyword: REPLICA
+    - keyword: ALL
+    - keyword: FOR
+    - keyword: CHANNEL
+    - quoted_literal: "'channel_1'"
+- statement_terminator: ;

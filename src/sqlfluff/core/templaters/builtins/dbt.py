@@ -1,8 +1,10 @@
 """Defines the jinja builtins for dbt."""
 
 import json
+import re
 from typing import Any, Callable, Union
 
+import yaml
 from jinja2.runtime import Context, Macro
 from jinja2.sandbox import SandboxedEnvironment
 
@@ -22,7 +24,11 @@ class RelationEmulator:
     database = "this_database"
 
     def __init__(self, identifier: str = "this_model") -> None:
-        self.identifier = identifier
+        # dbt renders relations as quoted identifiers, so names such as
+        # `my-source` are valid there. The emulator renders a bare
+        # identifier instead, so replace anything which couldn't be part
+        # of one, otherwise the rendered SQL is unparsable.
+        self.identifier = re.sub(r"\W", "_", str(identifier), flags=re.ASCII)
 
     def __call__(self, *args: Any, **kwargs: Any) -> "RelationEmulator":
         """When relation(*) is called return self as another relation."""
@@ -83,6 +89,22 @@ def _builtin_tojson(value: Any, default: Any = None, sort_keys: bool = False) ->
     try:
         return json.dumps(value, sort_keys=sort_keys)
     except ValueError:
+        return default
+
+
+def _builtin_fromyaml(value: str, default: Any = None) -> Any:
+    """Deserialize YAML safely, returning the default on dbt's handled errors."""
+    try:
+        return yaml.safe_load(value)
+    except (AttributeError, ValueError, yaml.YAMLError):
+        return default
+
+
+def _builtin_toyaml(value: Any, default: Any = None, sort_keys: bool = False) -> Any:
+    """Serialize YAML safely with dbt's fallback and key-order behavior."""
+    try:
+        return yaml.safe_dump(value, sort_keys=sort_keys)
+    except (ValueError, yaml.YAMLError):
         return default
 
 
@@ -155,4 +177,6 @@ DBT_BUILTINS = {
     "return": FunctionWrapper("return", _builtin_return),
     "fromjson": FunctionWrapper("fromjson", _builtin_fromjson),
     "tojson": FunctionWrapper("tojson", _builtin_tojson),
+    "fromyaml": FunctionWrapper("fromyaml", _builtin_fromyaml),
+    "toyaml": FunctionWrapper("toyaml", _builtin_toyaml),
 }

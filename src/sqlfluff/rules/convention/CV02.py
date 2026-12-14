@@ -41,28 +41,30 @@ class Rule_CV02(BaseRule):
     name = "convention.coalesce"
     aliases = ("L060",)
     groups = ("all", "convention")
-    crawl_behaviour = SegmentSeekerCrawler({"function_name_identifier"})
+    # Only a call can be the builtin. Elsewhere, like in
+    # `CREATE FUNCTION ifnull(...)` or `DROP FUNCTION nvl(...)`, the name is a user
+    # defined function, and replacing it would name another function.
+    crawl_behaviour = SegmentSeekerCrawler({"function"})
     is_fix_compatible = True
 
     def _eval(self, context: RuleContext) -> Optional[LintResult]:
         """Use ``COALESCE`` instead of ``IFNULL`` or ``NVL``."""
-        # We only care about function names, and they should be the
-        # only things we get
-        assert context.segment.is_type("function_name_identifier")
-
-        # Only care if the function is ``IFNULL`` or ``NVL``.
-        if context.segment.raw_upper not in {"IFNULL", "NVL"}:
-            return None
-
+        function_name = context.segment.get_child("function_name")
         # A qualified function_name (i.e. with more than one part) is a user
         # defined function that merely shares the name, not the builtin.
-        parent = context.parent_stack[-1] if context.parent_stack else None
-        if parent and parent.is_type("function_name") and len(parent.segments) != 1:
+        if not function_name or len(function_name.segments) != 1:
+            return None
+        identifier = function_name.segments[0]
+
+        # Only care if the function is ``IFNULL`` or ``NVL``.
+        if not identifier.is_type(
+            "function_name_identifier"
+        ) or identifier.raw_upper not in {"IFNULL", "NVL"}:
             return None
 
         # Create fix to replace ``IFNULL`` or ``NVL`` with ``COALESCE``.
         fix = LintFix.replace(
-            context.segment,
+            identifier,
             [
                 WordSegment(
                     raw="COALESCE",
@@ -72,7 +74,7 @@ class Rule_CV02(BaseRule):
         )
 
         return LintResult(
-            anchor=context.segment,
+            anchor=identifier,
             fixes=[fix],
-            description=f"Use 'COALESCE' instead of '{context.segment.raw_upper}'.",
+            description=f"Use 'COALESCE' instead of '{identifier.raw_upper}'.",
         )

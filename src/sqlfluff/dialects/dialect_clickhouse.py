@@ -33,12 +33,10 @@ from sqlfluff.core.parser import (
     StringParser,
     SymbolSegment,
     TypedParser,
+    WordSegment,
 )
 from sqlfluff.dialects import dialect_ansi as ansi
-from sqlfluff.dialects.dialect_clickhouse_keywords import (
-    FORMAT_KEYWORDS,
-    UNRESERVED_KEYWORDS,
-)
+from sqlfluff.dialects.dialect_clickhouse_keywords import UNRESERVED_KEYWORDS
 
 ansi_dialect = load_raw_dialect("ansi")
 
@@ -217,6 +215,9 @@ clickhouse_dialect.replace(
 )
 
 clickhouse_dialect.replace(
+    FunctionNameIdentifierSegment=TypedParser(
+        "word", WordSegment, type="function_name_identifier"
+    ),
     LateralColumnAliasExpressionGrammar=Sequence(
         Ref("ExpressionSegment"),
         Ref("AliasExpressionSegment"),
@@ -727,14 +728,97 @@ class IntoOutfileClauseSegment(BaseSegment):
     )
 
 
+class FormatNameSegment(BaseSegment):
+    """The name of an input or output format, e.g. `CSV` or `JSONEachRow`.
+
+    A format name is a name, not a keyword. ClickHouse's parser reads an
+    identifier after `FORMAT` and does not check it. The name is looked up
+    outside the parser, when the query runs, case-insensitively since 24.3,
+    among the formats the server was built with. That list grows with each
+    release and has aliases such as `TSV`, so we accept any name, as the
+    parser does, rather than keep a copy of the list.
+
+    https://github.com/ClickHouse/ClickHouse/blob/master/src/Parsers/ParserQueryWithOutput.cpp
+    https://github.com/ClickHouse/ClickHouse/blob/master/src/Formats/FormatFactory.cpp
+    https://clickhouse.com/docs/interfaces/formats
+    """
+
+    type = "format_name"
+    match_grammar: Matchable = OneOf(
+        TypedParser("word", WordSegment, type="format_name_identifier"),
+        Ref("QuotedIdentifierSegment"),
+        Ref("BackQuotedIdentifierSegment"),
+        # Workaround, not grammar: fix validation re-matches the fixed leaves
+        # instead of reparsing the text. When RF06 unquotes a name it leaves a
+        # naked_identifier, which the parser above doesn't take, so the fix is
+        # refused as unparsable. Remove once validation reparses.
+        Ref("NakedIdentifierSegment"),
+    )
+
+
 class FormatClauseSegment(BaseSegment):
     """A `FORMAT` clause like in `SELECT`."""
 
     type = "format_clause"
     match_grammar: Matchable = Sequence(
         "FORMAT",
-        OneOf(*[Ref.keyword(allowed_format) for allowed_format in FORMAT_KEYWORDS]),
+        Ref("FormatNameSegment"),
         Ref("SettingsClauseSegment", optional=True),
+    )
+
+
+class InsertFormatClauseSegment(BaseSegment):
+    """The `FORMAT` clause that names the format of an `INSERT`'s row data.
+
+    Unlike the `SELECT` `FORMAT` clause, nothing can follow the format name:
+    ClickHouse reads everything after `FORMAT format_name` as data, so query
+    `SETTINGS` have to come before it.
+
+    https://clickhouse.com/docs/en/sql-reference/statements/insert-into
+    """
+
+    type = "format_clause"
+    match_grammar: Matchable = Sequence(
+        "FORMAT",
+        Ref("FormatNameSegment"),
+    )
+
+
+class InsertStatementSegment(ansi.InsertStatementSegment):
+    """An `INSERT` statement, with ClickHouse's `SETTINGS` and `FORMAT` forms.
+
+    `FORMAT format_name` stands in for the `VALUES`/`SELECT` source, with the
+    row data supplied after it (out of band, e.g. over client stdin). It does
+    not combine with `VALUES`, which is itself the `Values` format. Query
+    `SETTINGS` go after the column list and before the source.
+
+    https://clickhouse.com/docs/en/sql-reference/statements/insert-into
+    """
+
+    type = "insert_statement"
+    match_grammar: Matchable = Sequence(
+        "INSERT",
+        Ref.keyword("OVERWRITE", optional=True),
+        "INTO",
+        Ref("TableReferenceSegment"),
+        OneOf(
+            Sequence(
+                Ref("SettingsClauseSegment", optional=True),
+                OneOf(
+                    Ref("SelectableGrammar"),
+                    Ref("InsertFormatClauseSegment"),
+                ),
+            ),
+            Sequence(
+                Ref("BracketedColumnReferenceListGrammar"),
+                Ref("SettingsClauseSegment", optional=True),
+                OneOf(
+                    Ref("SelectableGrammar"),
+                    Ref("InsertFormatClauseSegment"),
+                ),
+            ),
+            Ref("DefaultValuesGrammar"),
+        ),
     )
 
 
@@ -2295,8 +2379,10 @@ class TruncateStatementSegment(ansi.TruncateStatementSegment):
         # TABLE keyword is optional, even though the documentation
         # doesn't state it
         Ref.keyword("TABLE", optional=True),
+        Indent,
         Ref("IfExistsGrammar", optional=True),
         Ref("TableReferenceSegment"),
+        Dedent,
         Ref("OnClusterClauseSegment", optional=True),
         Ref.keyword("SYNC", optional=True),
     )
@@ -2314,8 +2400,10 @@ class TruncateDatabaseStatementSegment(BaseSegment):
     match_grammar: Matchable = Sequence(
         "TRUNCATE",
         "DATABASE",
+        Indent,
         Ref("IfExistsGrammar", optional=True),
         Ref("DatabaseReferenceSegment"),
+        Dedent,
         Ref("OnClusterClauseSegment", optional=True),
     )
 
@@ -2334,8 +2422,10 @@ class TruncateTablesStatementSegment(BaseSegment):
         Ref.keyword("ALL", optional=True),
         "TABLES",
         "FROM",
+        Indent,
         Ref("IfExistsGrammar", optional=True),
         Ref("DatabaseReferenceSegment"),
+        Dedent,
         # We specifically do not use LikeExpressionGrammar here,
         # as it covers cases that TRUNCATE TABLES does not support.
         # For instance, something like
@@ -2880,6 +2970,7 @@ class ProjectionBodySegment(BaseSegment):
             OneOf(
                 Ref("OrderByClauseSegment"),
                 Ref("GroupByClauseSegment"),
+                optional=True,
             ),
         ),
         # Projection index
@@ -3036,284 +3127,334 @@ class AlterTableStatementSegment(BaseSegment):
         Ref("TableReferenceSegment"),
         Ref("OnClusterClauseSegment", optional=True),
         OneOf(
-            # ALTER TABLE ... DROP COLUMN [IF EXISTS] name
-            Sequence(
-                "DROP",
-                "COLUMN",
-                Ref("IfExistsGrammar", optional=True),
-                Ref("SingleIdentifierGrammar"),  # Column name
-            ),
-            # ALTER TABLE ... ADD COLUMN [IF NOT EXISTS] name [type]
-            Sequence(
-                "ADD",
-                "COLUMN",
-                Ref("IfNotExistsGrammar", optional=True),
-                Ref("SingleIdentifierGrammar"),  # Column name
+            Delimited(
                 OneOf(
-                    # Regular column with type
+                    # ALTER TABLE ... DROP COLUMN [IF EXISTS] name
                     Sequence(
-                        Ref("DatatypeSegment"),  # Data type
-                        Sequence(
-                            "DEFAULT",
-                            Ref("ExpressionSegment"),
-                            optional=True,
-                        ),
-                        Sequence(
-                            "MATERIALIZED",
-                            Ref("ExpressionSegment"),
-                            optional=True,
-                        ),
-                        Sequence(
-                            "CODEC",
-                            Bracketed(
-                                Delimited(
-                                    OneOf(
-                                        Ref("FunctionSegment"),
-                                        Ref("SingleIdentifierGrammar"),
-                                    ),
-                                ),
-                            ),
-                            optional=True,
-                        ),
+                        "DROP",
+                        "COLUMN",
+                        Ref("IfExistsGrammar", optional=True),
+                        Ref("SingleIdentifierGrammar"),  # Column name
                     ),
-                    # Alias column with type
+                    # ALTER TABLE ... ADD COLUMN [IF NOT EXISTS] name [type]
                     Sequence(
-                        Ref("DatatypeSegment"),  # Data type
-                        "ALIAS",
-                        Ref("ExpressionSegment"),
-                    ),
-                    # Alias column without type
-                    Sequence(
-                        "ALIAS",
-                        Ref("ExpressionSegment"),
-                    ),
-                    # Default could also be used without type
-                    Sequence(
-                        "DEFAULT",
-                        Ref("ExpressionSegment"),
-                    ),
-                    # Materialized could also be used without type
-                    Sequence(
-                        "MATERIALIZED",
-                        Ref("ExpressionSegment"),
-                    ),
-                ),
-                Ref("PositionalPlacementGrammar", optional=True),
-            ),
-            # ALTER TABLE ... ADD ALIAS name FOR column_name
-            Sequence(
-                "ADD",
-                "ALIAS",
-                Ref("IfNotExistsGrammar", optional=True),
-                Ref("SingleIdentifierGrammar"),  # Alias name
-                "FOR",
-                Ref("SingleIdentifierGrammar"),  # Column name
-            ),
-            # ALTER TABLE ... RENAME COLUMN [IF EXISTS] name to new_name
-            Sequence(
-                "RENAME",
-                "COLUMN",
-                Ref("IfExistsGrammar", optional=True),
-                Ref("SingleIdentifierGrammar"),  # Column name
-                "TO",
-                Ref("SingleIdentifierGrammar"),  # New column name
-            ),
-            # ALTER TABLE ... COMMENT COLUMN [IF EXISTS] name 'Text comment'
-            Sequence(
-                "COMMENT",
-                "COLUMN",
-                Ref("IfExistsGrammar", optional=True),
-                Ref("SingleIdentifierGrammar"),  # Column name
-                Ref("QuotedLiteralSegment"),  # Comment text
-            ),
-            # ALTER TABLE ... COMMENT 'Text comment'
-            Sequence(
-                "COMMENT",
-                Ref("QuotedLiteralSegment"),  # Comment text
-            ),
-            # ALTER TABLE ... MODIFY COMMENT 'Text comment'
-            Sequence(
-                "MODIFY",
-                "COMMENT",
-                Ref("QuotedLiteralSegment"),  # Comment text
-            ),
-            # ALTER TABLE ... MODIFY COLUMN [IF EXISTS] name [TYPE] [type]
-            Sequence(
-                "MODIFY",
-                "COLUMN",
-                Ref("IfExistsGrammar", optional=True),
-                Ref("SingleIdentifierGrammar"),  # Column name
-                OneOf(
-                    # Type modification with explicit TYPE keyword
-                    Sequence(
-                        "TYPE",
-                        Ref("DatatypeSegment"),  # Data type
-                        Sequence(
-                            "DEFAULT",
-                            Ref("ExpressionSegment"),
-                            optional=True,
-                        ),
-                        Sequence(
-                            "MATERIALIZED",
-                            Ref("ExpressionSegment"),
-                            optional=True,
-                        ),
-                        Sequence(
-                            "ALIAS",
-                            Ref("ExpressionSegment"),
-                            optional=True,
-                        ),
-                        Sequence(
-                            "CODEC",
-                            Bracketed(
-                                Delimited(
-                                    OneOf(
-                                        Ref("FunctionSegment"),
-                                        Ref("SingleIdentifierGrammar"),
-                                    ),
-                                    delimiter=Ref("CommaSegment"),
-                                ),
-                            ),
-                            optional=True,
-                        ),
-                    ),
-                    # Type modification without TYPE keyword
-                    Sequence(
-                        Ref("DatatypeSegment", optional=True),  # Data type
-                        Sequence(
-                            "DEFAULT",
-                            Ref("ExpressionSegment"),
-                            optional=True,
-                        ),
-                        Sequence(
-                            "MATERIALIZED",
-                            Ref("ExpressionSegment"),
-                            optional=True,
-                        ),
-                        Sequence(
-                            "ALIAS",
-                            Ref("ExpressionSegment"),
-                            optional=True,
-                        ),
-                        Sequence(
-                            "CODEC",
-                            Bracketed(
-                                Delimited(
-                                    OneOf(
-                                        Ref("FunctionSegment"),
-                                        Ref("SingleIdentifierGrammar"),
-                                    ),
-                                    delimiter=Ref("CommaSegment"),
-                                ),
-                            ),
-                            optional=True,
-                        ),
-                    ),
-                    # Alias modification
-                    Sequence(
-                        "ALIAS",
-                        Ref("ExpressionSegment"),
-                    ),
-                    # Remove alias
-                    Sequence(
-                        "REMOVE",
-                        "ALIAS",
-                    ),
-                    # Remove property
-                    Sequence(
-                        "REMOVE",
+                        "ADD",
+                        "COLUMN",
+                        Ref("IfNotExistsGrammar", optional=True),
+                        Ref("SingleIdentifierGrammar"),  # Column name
                         OneOf(
-                            "ALIAS",
-                            "DEFAULT",
-                            "MATERIALIZED",
-                            "CODEC",
-                            "COMMENT",
-                            "TTL",
+                            # Regular column with type
+                            Sequence(
+                                Ref("DatatypeSegment"),  # Data type
+                                Sequence(
+                                    "DEFAULT",
+                                    Ref("ExpressionSegment"),
+                                    optional=True,
+                                ),
+                                Sequence(
+                                    "MATERIALIZED",
+                                    Ref("ExpressionSegment"),
+                                    optional=True,
+                                ),
+                                Sequence(
+                                    "CODEC",
+                                    Bracketed(
+                                        Delimited(
+                                            OneOf(
+                                                Ref("FunctionSegment"),
+                                                Ref("SingleIdentifierGrammar"),
+                                            ),
+                                        ),
+                                    ),
+                                    optional=True,
+                                ),
+                            ),
+                            # Alias column with type
+                            Sequence(
+                                Ref("DatatypeSegment"),  # Data type
+                                "ALIAS",
+                                Ref("ExpressionSegment"),
+                            ),
+                            # Alias column without type
+                            Sequence(
+                                "ALIAS",
+                                Ref("ExpressionSegment"),
+                            ),
+                            # Default could also be used without type
+                            Sequence(
+                                "DEFAULT",
+                                Ref("ExpressionSegment"),
+                            ),
+                            # Materialized could also be used without type
+                            Sequence(
+                                "MATERIALIZED",
+                                Ref("ExpressionSegment"),
+                            ),
                         ),
+                        Ref("PositionalPlacementGrammar", optional=True),
                     ),
-                    # Modify setting
+                    # ALTER TABLE ... ADD ALIAS name FOR column_name
+                    Sequence(
+                        "ADD",
+                        "ALIAS",
+                        Ref("IfNotExistsGrammar", optional=True),
+                        Ref("SingleIdentifierGrammar"),  # Alias name
+                        "FOR",
+                        Ref("SingleIdentifierGrammar"),  # Column name
+                    ),
+                    # ALTER TABLE ... RENAME COLUMN [IF EXISTS] name to new_name
+                    Sequence(
+                        "RENAME",
+                        "COLUMN",
+                        Ref("IfExistsGrammar", optional=True),
+                        Ref("SingleIdentifierGrammar"),  # Column name
+                        "TO",
+                        Ref("SingleIdentifierGrammar"),  # New column name
+                    ),
+                    # ALTER TABLE ... COMMENT COLUMN [IF EXISTS] name 'Text comment'
+                    Sequence(
+                        "COMMENT",
+                        "COLUMN",
+                        Ref("IfExistsGrammar", optional=True),
+                        Ref("SingleIdentifierGrammar"),  # Column name
+                        Ref("QuotedLiteralSegment"),  # Comment text
+                    ),
+                    # ALTER TABLE ... COMMENT 'Text comment'
+                    Sequence(
+                        "COMMENT",
+                        Ref("QuotedLiteralSegment"),  # Comment text
+                    ),
+                    # ALTER TABLE ... MODIFY COMMENT 'Text comment'
                     Sequence(
                         "MODIFY",
-                        "SETTING",
-                        Ref("SingleIdentifierGrammar"),  # Setting name
-                        Ref("EqualsSegment"),
-                        Ref("LiteralGrammar"),  # Setting value
+                        "COMMENT",
+                        Ref("QuotedLiteralSegment"),  # Comment text
                     ),
-                    # Reset setting
+                    # ALTER TABLE ... MODIFY COLUMN [IF EXISTS] name [TYPE] [type]
                     Sequence(
-                        "RESET",
-                        "SETTING",
-                        Ref("SingleIdentifierGrammar"),  # Setting name
+                        "MODIFY",
+                        "COLUMN",
+                        Ref("IfExistsGrammar", optional=True),
+                        Ref("SingleIdentifierGrammar"),  # Column name
+                        OneOf(
+                            # Type modification with explicit TYPE keyword
+                            Sequence(
+                                "TYPE",
+                                Ref("DatatypeSegment"),  # Data type
+                                Sequence(
+                                    "DEFAULT",
+                                    Ref("ExpressionSegment"),
+                                    optional=True,
+                                ),
+                                Sequence(
+                                    "MATERIALIZED",
+                                    Ref("ExpressionSegment"),
+                                    optional=True,
+                                ),
+                                Sequence(
+                                    "ALIAS",
+                                    Ref("ExpressionSegment"),
+                                    optional=True,
+                                ),
+                                Sequence(
+                                    "CODEC",
+                                    Bracketed(
+                                        Delimited(
+                                            OneOf(
+                                                Ref("FunctionSegment"),
+                                                Ref("SingleIdentifierGrammar"),
+                                            ),
+                                            delimiter=Ref("CommaSegment"),
+                                        ),
+                                    ),
+                                    optional=True,
+                                ),
+                            ),
+                            # Type modification without TYPE keyword
+                            Sequence(
+                                Ref("DatatypeSegment", optional=True),  # Data type
+                                Sequence(
+                                    "DEFAULT",
+                                    Ref("ExpressionSegment"),
+                                    optional=True,
+                                ),
+                                Sequence(
+                                    "MATERIALIZED",
+                                    Ref("ExpressionSegment"),
+                                    optional=True,
+                                ),
+                                Sequence(
+                                    "ALIAS",
+                                    Ref("ExpressionSegment"),
+                                    optional=True,
+                                ),
+                                Sequence(
+                                    "CODEC",
+                                    Bracketed(
+                                        Delimited(
+                                            OneOf(
+                                                Ref("FunctionSegment"),
+                                                Ref("SingleIdentifierGrammar"),
+                                            ),
+                                            delimiter=Ref("CommaSegment"),
+                                        ),
+                                    ),
+                                    optional=True,
+                                ),
+                            ),
+                            # Alias modification
+                            Sequence(
+                                "ALIAS",
+                                Ref("ExpressionSegment"),
+                            ),
+                            # Remove alias
+                            Sequence(
+                                "REMOVE",
+                                "ALIAS",
+                            ),
+                            # Remove property
+                            Sequence(
+                                "REMOVE",
+                                OneOf(
+                                    "ALIAS",
+                                    "DEFAULT",
+                                    "MATERIALIZED",
+                                    "CODEC",
+                                    "COMMENT",
+                                    "TTL",
+                                ),
+                            ),
+                            # Modify setting
+                            Sequence(
+                                "MODIFY",
+                                "SETTING",
+                                Ref("SingleIdentifierGrammar"),  # Setting name
+                                Ref("EqualsSegment"),
+                                Ref("LiteralGrammar"),  # Setting value
+                            ),
+                            # Reset setting
+                            Sequence(
+                                "RESET",
+                                "SETTING",
+                                Ref("SingleIdentifierGrammar"),  # Setting name
+                            ),
+                            optional=True,
+                        ),
+                        Ref("PositionalPlacementGrammar", optional=True),
                     ),
-                    optional=True,
-                ),
-                Ref("PositionalPlacementGrammar", optional=True),
-            ),
-            # ALTER TABLE ... ALTER COLUMN name [TYPE] [type]
-            Sequence(
-                "ALTER",
-                "COLUMN",
-                Ref("IfExistsGrammar", optional=True),
-                Ref("SingleIdentifierGrammar"),  # Column name
-                OneOf(
-                    # With TYPE keyword
+                    # ALTER TABLE ... ALTER COLUMN name [TYPE] [type]
                     Sequence(
-                        "TYPE",
-                        Ref("DatatypeSegment"),  # Data type
+                        "ALTER",
+                        "COLUMN",
+                        Ref("IfExistsGrammar", optional=True),
+                        Ref("SingleIdentifierGrammar"),  # Column name
+                        OneOf(
+                            # With TYPE keyword
+                            Sequence(
+                                "TYPE",
+                                Ref("DatatypeSegment"),  # Data type
+                            ),
+                            # Without TYPE keyword
+                            Ref("DatatypeSegment"),  # Data type
+                        ),
+                        Ref("PositionalPlacementGrammar", optional=True),
                     ),
-                    # Without TYPE keyword
-                    Ref("DatatypeSegment"),  # Data type
+                    # ALTER TABLE ... REMOVE TTL
+                    Sequence(
+                        "REMOVE",
+                        "TTL",
+                    ),
+                    # ALTER TABLE ... MODIFY TTL expression
+                    Sequence(
+                        "MODIFY",
+                        "TTL",
+                        Ref("ExpressionSegment"),
+                    ),
+                    # ALTER TABLE ... MATERIALIZE COLUMN col
+                    Sequence(
+                        "MATERIALIZE",
+                        "COLUMN",
+                        Ref("SingleIdentifierGrammar"),  # Column name
+                        OneOf(
+                            Sequence(
+                                "IN",
+                                "PARTITION",
+                                Ref("SingleIdentifierGrammar"),
+                            ),
+                            Sequence(
+                                "IN",
+                                "PARTITION",
+                                "ID",
+                                Ref("QuotedLiteralSegment"),
+                            ),
+                            optional=True,
+                        ),
+                    ),
+                    # ALTER TABLE ... DROP PARTITION|PART partition_expr
+                    Sequence(
+                        "DROP",
+                        OneOf("PARTITION", "PART"),
+                        Ref("SingleIdentifierGrammar"),
+                    ),
+                    # ALTER TABLE ... REPLACE PARTITION partition_expr FROM table1
+                    Sequence(
+                        "REPLACE",
+                        "PARTITION",
+                        Ref("SingleIdentifierGrammar"),
+                        "FROM",
+                        Ref("TableReferenceSegment"),
+                    ),
+                    # ALTER TABLE ... ADD PROJECTION
+                    Sequence(
+                        "ADD",
+                        Ref("AlterTableAddProjectionDefinitionStatement"),
+                    ),
+                    # ALTER TABLE ... MODIFY PROJECTION
+                    Sequence(
+                        "MODIFY",
+                        Ref("AlterTableModifyProjectionDefinitionStatement"),
+                    ),
+                    # ALTER TABLE ... DROP PROJECTION
+                    Sequence(
+                        "DROP",
+                        "PROJECTION",
+                        Ref("IfExistsGrammar", optional=True),
+                        Ref("SingleIdentifierGrammar"),
+                    ),
+                    # ALTER TABLE ... MATERIALIZE PROJECTION
+                    Sequence(
+                        "MATERIALIZE",
+                        "PROJECTION",
+                        Ref("IfExistsGrammar", optional=True),
+                        Ref("SingleIdentifierGrammar"),
+                        Sequence(
+                            "IN",
+                            "PARTITION",
+                            Ref("PartitionExpressionGrammar"),
+                            optional=True,
+                        ),
+                    ),
+                    # ALTER TABLE ... CLEAR PROJECTION
+                    Sequence(
+                        "CLEAR",
+                        "PROJECTION",
+                        Ref("IfExistsGrammar", optional=True),
+                        Ref("SingleIdentifierGrammar"),
+                        Sequence(
+                            "IN",
+                            "PARTITION",
+                            Ref("PartitionExpressionGrammar"),
+                            optional=True,
+                        ),
+                    ),
                 ),
-                Ref("PositionalPlacementGrammar", optional=True),
-            ),
-            # ALTER TABLE ... REMOVE TTL
-            Sequence(
-                "REMOVE",
-                "TTL",
-            ),
-            # ALTER TABLE ... MODIFY TTL expression
-            Sequence(
-                "MODIFY",
-                "TTL",
-                Ref("ExpressionSegment"),
+                terminators=[Ref("SettingsClauseSegment")],
             ),
             # ALTER TABLE ... MODIFY QUERY select_statement
             Sequence(
                 "MODIFY",
                 "QUERY",
                 Ref("SelectStatementSegment"),
-            ),
-            # ALTER TABLE ... MATERIALIZE COLUMN col
-            Sequence(
-                "MATERIALIZE",
-                "COLUMN",
-                Ref("SingleIdentifierGrammar"),  # Column name
-                OneOf(
-                    Sequence(
-                        "IN",
-                        "PARTITION",
-                        Ref("SingleIdentifierGrammar"),
-                    ),
-                    Sequence(
-                        "IN",
-                        "PARTITION",
-                        "ID",
-                        Ref("QuotedLiteralSegment"),
-                    ),
-                    optional=True,
-                ),
-            ),
-            # ALTER TABLE ... DROP PARTITION|PART partition_expr
-            Sequence(
-                "DROP", OneOf("PARTITION", "PART"), Ref("SingleIdentifierGrammar")
-            ),
-            # ALTER TABLE ... REPLACE PARTITION partition_expr FROM table1
-            Sequence(
-                "REPLACE",
-                "PARTITION",
-                Ref("SingleIdentifierGrammar"),
-                "FROM",
-                Ref("TableReferenceSegment"),
             ),
             # ALTER TABLE ... UPDATE column = expr [, column = expr ...] WHERE condition
             Sequence(
@@ -3331,43 +3472,6 @@ class AlterTableStatementSegment(BaseSegment):
             Sequence(
                 "DELETE",
                 Ref("WhereClauseSegment"),
-            ),
-            # ALTER TABLE ... ADD PROJECTION
-            Sequence(
-                "ADD",
-                Ref("AlterTableAddProjectionDefinitionStatement"),
-            ),
-            # ALTER TABLE ... MODIFY PROJECTION
-            Sequence(
-                "MODIFY",
-                Ref("AlterTableModifyProjectionDefinitionStatement"),
-            ),
-            # ALTER TABLE ... DROP PROJECTION
-            Sequence(
-                "DROP",
-                "PROJECTION",
-                Ref("IfExistsGrammar", optional=True),
-                Ref("SingleIdentifierGrammar"),
-            ),
-            # ALTER TABLE ... MATERIALIZE PROJECTION
-            Sequence(
-                "MATERIALIZE",
-                "PROJECTION",
-                Ref("IfExistsGrammar", optional=True),
-                Ref("SingleIdentifierGrammar"),
-                Sequence(
-                    "IN", "PARTITION", Ref("PartitionExpressionGrammar"), optional=True
-                ),
-            ),
-            # ALTER TABLE ... CLEAR PROJECTION
-            Sequence(
-                "CLEAR",
-                "PROJECTION",
-                Ref("IfExistsGrammar", optional=True),
-                Ref("SingleIdentifierGrammar"),
-                Sequence(
-                    "IN", "PARTITION", Ref("PartitionExpressionGrammar"), optional=True
-                ),
             ),
         ),
         Ref("SettingsClauseSegment", optional=True),
