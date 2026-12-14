@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: 45a4958836a5cffe1ca01956cf45830ab661b3a01c060a2d89b6c7be6054badf
+_hash: 876890ea67c08a66b4c9cacbfa346b5098333aa6f1a4b787de9b7a69001089f2
 file:
 - statement:
     select_statement:
@@ -31,8 +31,9 @@ file:
       - keyword: OUTFILE
       - quoted_literal: "'/tmp/test'"
       - format_clause:
-        - keyword: FORMAT
-        - keyword: TabSeparated
+          keyword: FORMAT
+          format_name:
+            format_name_identifier: TabSeparated
 - statement_terminator: ;
 - statement:
     select_statement:
@@ -61,8 +62,9 @@ file:
       - keyword: OUTFILE
       - quoted_literal: "'/tmp/test'"
       - format_clause:
-        - keyword: FORMAT
-        - keyword: TabSeparated
+          keyword: FORMAT
+          format_name:
+            format_name_identifier: TabSeparated
 - statement_terminator: ;
 - statement:
     select_statement:
@@ -83,6 +85,7 @@ file:
       - keyword: OUTFILE
       - quoted_literal: "'/tmp/test'"
       - format_clause:
-        - keyword: FORMAT
-        - keyword: CSV
+          keyword: FORMAT
+          format_name:
+            format_name_identifier: CSV
 - statement_terminator: ;

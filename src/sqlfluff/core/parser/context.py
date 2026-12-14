@@ -19,6 +19,7 @@ from tqdm import tqdm
 
 from sqlfluff.core.config import progress_bar_configuration
 from sqlfluff.core.errors import SQLParseError
+from sqlfluff.core.plugin.host import is_main_process
 
 if TYPE_CHECKING:  # pragma: no cover
     from sqlfluff.core.config import FluffConfig
@@ -301,6 +302,16 @@ class ParseContext:
                 the file.
         """
         assert not self._tqdm, "Attempted to re-initialise progressbar."
+        # Skip tqdm when disabled or inside a worker: tqdm.__new__ creates a
+        # multiprocessing.RLock semaphore even when disable=True, which leaks
+        # if a worker is terminated.
+        if (
+            progress_bar_configuration.disable_progress_bar is True
+            or not is_main_process.get()
+        ):
+            yield self
+            return
+
         self._tqdm = tqdm(
             # Progress is character by character in the *templated* file.
             total=last_char,
@@ -315,6 +326,7 @@ class ParseContext:
             yield self
         finally:
             self._tqdm.close()
+            self._tqdm = None
 
     def update_progress(self, char_idx: int) -> None:
         """Update the progress bar if configured.

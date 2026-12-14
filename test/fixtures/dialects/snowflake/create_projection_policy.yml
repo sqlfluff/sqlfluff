@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: 2c4aca7de7681890f9b6204ca11bbfc662e37c7488f48ce2820e5bf338de445d
+_hash: bc59cc5d565675665e1f2800cf9e0a7487eb434754be4100830ea56354d7ee8b
 file:
 - statement:
     create_projection_policy_statement:
@@ -29,8 +29,8 @@ file:
           function_contents:
             bracketed:
               start_bracket: (
-              snowflake_keyword_expression:
-                parameter: ALLOW
+              named_argument:
+                naked_identifier: ALLOW
                 parameter_assigner: =>
                 boolean_literal: 'false'
               end_bracket: )
@@ -76,8 +76,8 @@ file:
                 function_contents:
                   bracketed:
                     start_bracket: (
-                    snowflake_keyword_expression:
-                      parameter: ALLOW
+                    named_argument:
+                      naked_identifier: ALLOW
                       parameter_assigner: =>
                       boolean_literal: 'true'
                     end_bracket: )
@@ -90,13 +90,13 @@ file:
                 function_contents:
                   bracketed:
                   - start_bracket: (
-                  - snowflake_keyword_expression:
-                      parameter: ALLOW
+                  - named_argument:
+                      naked_identifier: ALLOW
                       parameter_assigner: =>
                       boolean_literal: 'false'
                   - comma: ','
-                  - snowflake_keyword_expression:
-                      parameter: ENFORCEMENT
+                  - named_argument:
+                      naked_identifier: ENFORCEMENT
                       parameter_assigner: =>
                       quoted_literal: "'NULLIFY'"
                   - end_bracket: )
@@ -131,13 +131,13 @@ file:
           function_contents:
             bracketed:
             - start_bracket: (
-            - snowflake_keyword_expression:
-                parameter: ALLOW
+            - named_argument:
+                naked_identifier: ALLOW
                 parameter_assigner: =>
                 boolean_literal: 'false'
             - comma: ','
-            - snowflake_keyword_expression:
-                parameter: ENFORCEMENT
+            - named_argument:
+                naked_identifier: ENFORCEMENT
                 parameter_assigner: =>
                 quoted_literal: "'FAIL'"
             - end_bracket: )
