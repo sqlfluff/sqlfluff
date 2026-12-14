@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: b55b0ffab5110c32ef7d27589938f8834a0949d0aff56e0120fdad76322d6d84
+_hash: 180e0a7789bb753de4a36f5f42cec31b0b4adfc929bf894e815fc328d5bbaa6f
 file:
   batch:
   - statement:
@@ -16,7 +16,8 @@ file:
       - bracketed:
           start_bracket: (
           data_type:
-            keyword: INT
+            primitive_type:
+              data_type_identifier: INT
           end_bracket: )
       - keyword: AS
       - keyword: RANGE
@@ -42,13 +43,14 @@ file:
       - bracketed:
           start_bracket: (
           data_type:
-            keyword: CHAR
-            bracketed_arguments:
-              bracketed:
-                start_bracket: (
-                expression:
-                  integer_literal: '1'
-                end_bracket: )
+            primitive_type:
+              data_type_identifier: CHAR
+              bracketed_arguments:
+                bracketed:
+                  start_bracket: (
+                  expression:
+                    integer_literal: '1'
+                  end_bracket: )
           end_bracket: )
       - keyword: AS
       - keyword: RANGE
@@ -74,7 +76,8 @@ file:
       - bracketed:
           start_bracket: (
           data_type:
-            keyword: date
+            primitive_type:
+              data_type_identifier: date
           end_bracket: )
       - keyword: AS
       - keyword: RANGE
@@ -150,13 +153,14 @@ file:
       - bracketed:
           start_bracket: (
           data_type:
-            keyword: varbinary
-            bracketed_arguments:
-              bracketed:
-                start_bracket: (
-                expression:
-                  integer_literal: '128'
-                end_bracket: )
+            primitive_type:
+              data_type_identifier: varbinary
+              bracketed_arguments:
+                bracketed:
+                  start_bracket: (
+                  expression:
+                    integer_literal: '128'
+                  end_bracket: )
           end_bracket: )
       - keyword: AS
       - keyword: RANGE

@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: b7f7c60e693c476e5041bf0082bbdc7227e05bdf187835b1eb2ac38c06b7f88b
+_hash: c8b789240e885ff2984f272aa6f0a74e2e275882c7509982f29b0772a10cc47c
 file:
   batch:
   - statement:
@@ -72,7 +72,8 @@ file:
             bracketed:
             - start_bracket: (
             - data_type:
-                keyword: int
+                primitive_type:
+                  data_type_identifier: int
             - comma: ','
             - sign_indicator: '-'
             - numeric_literal: '1'
@@ -109,7 +110,8 @@ file:
             bracketed:
               start_bracket: (
               data_type:
-                keyword: int
+                primitive_type:
+                  data_type_identifier: int
               end_bracket: )
             alias_expression:
               naked_identifier: ID

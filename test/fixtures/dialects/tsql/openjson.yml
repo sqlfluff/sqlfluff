@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: e493927fad91f27f152b833f060319562b182c1ab26100982aa1691dd2655f89
+_hash: c34abedbb581515b50e636ba3077ebd4e8a6895439f95300b7a3d0af3783765c
 file:
 - batch:
   - statement:
@@ -79,21 +79,24 @@ file:
                     - start_bracket: (
                     - naked_identifier: month
                     - data_type:
-                        keyword: VARCHAR
-                        bracketed_arguments:
-                          bracketed:
-                            start_bracket: (
-                            expression:
-                              integer_literal: '3'
-                            end_bracket: )
+                        primitive_type:
+                          data_type_identifier: VARCHAR
+                          bracketed_arguments:
+                            bracketed:
+                              start_bracket: (
+                              expression:
+                                integer_literal: '3'
+                              end_bracket: )
                     - comma: ','
                     - naked_identifier: temp
                     - data_type:
-                        keyword: int
+                        primitive_type:
+                          data_type_identifier: int
                     - comma: ','
                     - naked_identifier: month_id
                     - data_type:
-                        keyword: tinyint
+                        primitive_type:
+                          data_type_identifier: tinyint
                     - quoted_literal: "'$.sql:identity()'"
                     - end_bracket: )
               alias_expression:
@@ -127,44 +130,49 @@ file:
                     - start_bracket: (
                     - naked_identifier: Number
                     - data_type:
-                        keyword: VARCHAR
-                        bracketed_arguments:
-                          bracketed:
-                            start_bracket: (
-                            expression:
-                              integer_literal: '200'
-                            end_bracket: )
+                        primitive_type:
+                          data_type_identifier: VARCHAR
+                          bracketed_arguments:
+                            bracketed:
+                              start_bracket: (
+                              expression:
+                                integer_literal: '200'
+                              end_bracket: )
                     - quoted_literal: "'$.Order.Number'"
                     - comma: ','
                     - naked_identifier: Date
                     - data_type:
-                        keyword: DATETIME
+                        primitive_type:
+                          data_type_identifier: DATETIME
                     - quoted_literal: "'$.Order.Date'"
                     - comma: ','
                     - naked_identifier: Customer
                     - data_type:
-                        keyword: VARCHAR
-                        bracketed_arguments:
-                          bracketed:
-                            start_bracket: (
-                            expression:
-                              integer_literal: '200'
-                            end_bracket: )
+                        primitive_type:
+                          data_type_identifier: VARCHAR
+                          bracketed_arguments:
+                            bracketed:
+                              start_bracket: (
+                              expression:
+                                integer_literal: '200'
+                              end_bracket: )
                     - quoted_literal: "'$.AccountNumber'"
                     - comma: ','
                     - naked_identifier: Quantity
                     - data_type:
-                        keyword: INT
+                        primitive_type:
+                          data_type_identifier: INT
                     - quoted_literal: "'$.Item.Quantity'"
                     - comma: ','
                     - quoted_identifier: '[Order]'
                     - data_type:
-                        keyword: NVARCHAR
-                        bracketed_arguments:
-                          bracketed:
-                            start_bracket: (
-                            keyword: MAX
-                            end_bracket: )
+                        primitive_type:
+                          data_type_identifier: NVARCHAR
+                          bracketed_arguments:
+                            bracketed:
+                              start_bracket: (
+                              keyword: MAX
+                              end_bracket: )
                     - keyword: AS
                     - keyword: JSON
                     - end_bracket: )
@@ -216,13 +224,14 @@ file:
                         start_bracket: (
                         naked_identifier: value
                         data_type:
-                          keyword: NVARCHAR
-                          bracketed_arguments:
-                            bracketed:
-                              start_bracket: (
-                              expression:
-                                integer_literal: '100'
-                              end_bracket: )
+                          primitive_type:
+                            data_type_identifier: NVARCHAR
+                            bracketed_arguments:
+                              bracketed:
+                                start_bracket: (
+                                expression:
+                                  integer_literal: '100'
+                                end_bracket: )
                         quoted_literal: "'$'"
                         end_bracket: )
   - statement_terminator: ;
@@ -284,33 +293,37 @@ file:
                       - start_bracket: (
                       - naked_identifier: street
                       - data_type:
-                          keyword: VARCHAR
-                          bracketed_arguments:
-                            bracketed:
-                              start_bracket: (
-                              expression:
-                                integer_literal: '500'
-                              end_bracket: )
+                          primitive_type:
+                            data_type_identifier: VARCHAR
+                            bracketed_arguments:
+                              bracketed:
+                                start_bracket: (
+                                expression:
+                                  integer_literal: '500'
+                                end_bracket: )
                       - comma: ','
                       - naked_identifier: postcode
                       - data_type:
-                          keyword: VARCHAR
-                          bracketed_arguments:
-                            bracketed:
-                              start_bracket: (
-                              expression:
-                                integer_literal: '500'
-                              end_bracket: )
+                          primitive_type:
+                            data_type_identifier: VARCHAR
+                            bracketed_arguments:
+                              bracketed:
+                                start_bracket: (
+                                expression:
+                                  integer_literal: '500'
+                                end_bracket: )
                       - quoted_literal: "'$.postcode'"
                       - comma: ','
                       - naked_identifier: lon
                       - data_type:
-                          keyword: int
+                          primitive_type:
+                            data_type_identifier: int
                       - quoted_literal: "'$.geo.longitude'"
                       - comma: ','
                       - naked_identifier: lat
                       - data_type:
-                          keyword: int
+                          primitive_type:
+                            data_type_identifier: int
                       - quoted_literal: "'$.geo.latitude'"
                       - end_bracket: )
                 alias_expression:
@@ -349,49 +362,56 @@ file:
                       - start_bracket: (
                       - naked_identifier: id
                       - data_type:
-                          keyword: INT
+                          primitive_type:
+                            data_type_identifier: INT
                       - comma: ','
                       - naked_identifier: firstName
                       - data_type:
-                          keyword: NVARCHAR
-                          bracketed_arguments:
-                            bracketed:
-                              start_bracket: (
-                              expression:
-                                integer_literal: '50'
-                              end_bracket: )
+                          primitive_type:
+                            data_type_identifier: NVARCHAR
+                            bracketed_arguments:
+                              bracketed:
+                                start_bracket: (
+                                expression:
+                                  integer_literal: '50'
+                                end_bracket: )
                       - comma: ','
                       - naked_identifier: lastName
                       - data_type:
-                          keyword: NVARCHAR
-                          bracketed_arguments:
-                            bracketed:
-                              start_bracket: (
-                              expression:
-                                integer_literal: '50'
-                              end_bracket: )
+                          primitive_type:
+                            data_type_identifier: NVARCHAR
+                            bracketed_arguments:
+                              bracketed:
+                                start_bracket: (
+                                expression:
+                                  integer_literal: '50'
+                                end_bracket: )
                       - comma: ','
                       - naked_identifier: isAlive
                       - data_type:
-                          keyword: BIT
+                          primitive_type:
+                            data_type_identifier: BIT
                       - comma: ','
                       - naked_identifier: age
                       - data_type:
-                          keyword: INT
+                          primitive_type:
+                            data_type_identifier: INT
                       - comma: ','
                       - naked_identifier: dateOfBirth
                       - data_type:
-                          keyword: DATETIME
+                          primitive_type:
+                            data_type_identifier: DATETIME
                       - comma: ','
                       - naked_identifier: spouse
                       - data_type:
-                          keyword: NVARCHAR
-                          bracketed_arguments:
-                            bracketed:
-                              start_bracket: (
-                              expression:
-                                integer_literal: '50'
-                              end_bracket: )
+                          primitive_type:
+                            data_type_identifier: NVARCHAR
+                            bracketed_arguments:
+                              bracketed:
+                                start_bracket: (
+                                expression:
+                                  integer_literal: '50'
+                                end_bracket: )
                       - end_bracket: )
   - statement_terminator: ;
   - statement:
@@ -467,21 +487,23 @@ file:
       - keyword: DECLARE
       - parameter: '@JSON'
       - data_type:
-          keyword: nvarchar
-          bracketed_arguments:
-            bracketed:
-              start_bracket: (
-              keyword: max
-              end_bracket: )
+          primitive_type:
+            data_type_identifier: nvarchar
+            bracketed_arguments:
+              bracketed:
+                start_bracket: (
+                keyword: max
+                end_bracket: )
       - comma: ','
       - parameter: '@Path'
       - data_type:
-          keyword: nvarchar
-          bracketed_arguments:
-            bracketed:
-              start_bracket: (
-              keyword: max
-              end_bracket: )
+          primitive_type:
+            data_type_identifier: nvarchar
+            bracketed_arguments:
+              bracketed:
+                start_bracket: (
+                keyword: max
+                end_bracket: )
   - statement_terminator: ;
   - statement:
       select_statement:
@@ -541,17 +563,19 @@ file:
                     - start_bracket: (
                     - naked_identifier: id
                     - data_type:
-                        keyword: int
+                        primitive_type:
+                          data_type_identifier: int
                     - comma: ','
                     - naked_identifier: name
                     - data_type:
-                        keyword: nvarchar
-                        bracketed_arguments:
-                          bracketed:
-                            start_bracket: (
-                            expression:
-                              integer_literal: '128'
-                            end_bracket: )
+                        primitive_type:
+                          data_type_identifier: nvarchar
+                          bracketed_arguments:
+                            bracketed:
+                              start_bracket: (
+                              expression:
+                                integer_literal: '128'
+                              end_bracket: )
                     - end_bracket: )
               alias_expression:
                 naked_identifier: d

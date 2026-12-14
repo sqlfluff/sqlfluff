@@ -42,6 +42,7 @@ from sqlfluff.core.parser import (
 )
 from sqlfluff.dialects import dialect_ansi as ansi
 from sqlfluff.dialects.dialect_tsql_keywords import (
+    BUILTIN_DATA_TYPES,
     DATATYPE_METHODS,
     FUTURE_RESERVED_KEYWORDS,
     RESERVED_KEYWORDS,
@@ -69,6 +70,7 @@ tsql_dialect.sets("reserved_keywords").update(RESERVED_KEYWORDS)
 tsql_dialect.sets("unreserved_keywords").update(UNRESERVED_KEYWORDS)
 tsql_dialect.sets("future_reserved_keywords").update(FUTURE_RESERVED_KEYWORDS)
 tsql_dialect.sets("datatype_methods").update(DATATYPE_METHODS)
+tsql_dialect.sets("builtin_data_types").update(BUILTIN_DATA_TYPES)
 
 # Set the datetime units
 tsql_dialect.sets("datetime_units").clear()
@@ -356,6 +358,26 @@ tsql_dialect.patch_lexer_matchers(
 )
 
 tsql_dialect.add(
+    # A built-in data type name, bare or bracketed: `int` and `[int]` are
+    # the same type. Names, not keywords; see BUILTIN_DATA_TYPES.
+    BuiltinDataTypeNameGrammar=SegmentGenerator(
+        lambda dialect: OneOf(
+            MultiStringParser(
+                dialect.sets("builtin_data_types"),
+                CodeSegment,
+                type="data_type_identifier",
+            ),
+            RegexParser(
+                r"\[(" + r"|".join(sorted(dialect.sets("builtin_data_types"))) + r")\]",
+                CodeSegment,
+                type="data_type_identifier",
+            ),
+        )
+    ),
+    BuiltinXmlTypeNameGrammar=OneOf(
+        StringParser("XML", CodeSegment, type="data_type_identifier"),
+        StringParser("[XML]", CodeSegment, type="data_type_identifier"),
+    ),
     PercentSegment=TypedParser(
         "percent",
         CodeSegment,
@@ -4190,6 +4212,45 @@ class BracketedArguments(ansi.BracketedArguments):
     )
 
 
+class PrimitiveTypeSegment(BaseSegment):
+    """A built-in T-SQL data type.
+
+    T-SQL reads a data type as a name and looks it up afterwards, so a
+    built-in type is matched as a data_type_identifier, bracketed or not,
+    and wrapped here to tell it apart from a user-defined one. The words
+    that do decide structure (DOUBLE PRECISION, NATIONAL, VARYING) stay
+    keywords, as they are in Microsoft's grammar.
+
+    Microsoft calls these system data types. The node is primitive_type
+    because that's sqlfluff's name for a dialect's own types in other
+    dialects too, and rules such as CP01 and CP05 look for it. Here it
+    means built in, not simple: TABLE and CURSOR are built in as well.
+    https://learn.microsoft.com/en-us/sql/t-sql/data-types/data-types-transact-sql
+    """
+
+    type = "primitive_type"
+    match_grammar = OneOf(
+        Sequence("DOUBLE", "PRECISION"),
+        # xml(DOCUMENT schema_collection) and xml(CONTENT schema_collection)
+        Sequence(
+            Ref("BuiltinXmlTypeNameGrammar"),
+            Bracketed(
+                OneOf("DOCUMENT", "CONTENT", optional=True),
+                Ref("ObjectReferenceSegment"),
+            ),
+        ),
+        Sequence(
+            Ref.keyword("NATIONAL", optional=True),
+            Ref("BuiltinDataTypeNameGrammar"),
+            Ref.keyword("VARYING", optional=True),
+            Ref("BracketedArguments", optional=True),
+        ),
+        # Reserved words, so never names.
+        "CURSOR",
+        "TABLE",
+    )
+
+
 class DatatypeSegment(BaseSegment):
     """A data type segment.
 
@@ -4208,90 +4269,7 @@ class DatatypeSegment(BaseSegment):
             optional=True,
         ),
         OneOf(
-            # Exact numeric types - no parameters
-            "TINYINT",
-            "SMALLINT",
-            "INT",
-            "BIGINT",
-            "BIT",
-            "MONEY",
-            "SMALLMONEY",
-            # Exact numeric types - with optional precision and scale
-            Sequence(
-                OneOf("DECIMAL", "NUMERIC", "DEC"),
-                Ref("BracketedArguments", optional=True),
-            ),
-            # Approximate numeric types
-            Sequence(
-                "FLOAT",
-                Ref("BracketedArguments", optional=True),
-            ),
-            Sequence(
-                "DOUBLE",
-                "PRECISION",
-            ),
-            "REAL",
-            # Date and time types
-            "DATE",
-            "SMALLDATETIME",
-            "DATETIME",
-            Sequence(
-                OneOf("TIME", "DATETIME2", "DATETIMEOFFSET"),
-                Ref("BracketedArguments", optional=True),
-            ),
-            # Character string types
-            Sequence(
-                OneOf("CHAR", "CHARACTER"),
-                Ref.keyword("VARYING", optional=True),
-                Ref("BracketedArguments", optional=True),
-            ),
-            Sequence(
-                "VARCHAR",
-                Ref("BracketedArguments", optional=True),
-            ),
-            "TEXT",
-            # Unicode character string types
-            Sequence(
-                OneOf("NCHAR", Sequence("NATIONAL", OneOf("CHAR", "CHARACTER"))),
-                Ref.keyword("VARYING", optional=True),
-                Ref("BracketedArguments", optional=True),
-            ),
-            Sequence(
-                OneOf("NVARCHAR", Sequence("NATIONAL", "CHARACTER", "VARYING")),
-                Ref("BracketedArguments", optional=True),
-            ),
-            "NTEXT",
-            # Binary string types
-            Sequence(
-                OneOf("BINARY", "VARBINARY"),
-                Ref("BracketedArguments", optional=True),
-            ),
-            "IMAGE",
-            # Other data types
-            "CURSOR",
-            "SQL_VARIANT",
-            "TABLE",
-            "TIMESTAMP",
-            "ROWVERSION",
-            "UNIQUEIDENTIFIER",
-            Sequence(
-                "XML",
-                Bracketed(
-                    OneOf("DOCUMENT", "CONTENT", optional=True),
-                    Ref("ObjectReferenceSegment"),
-                    optional=True,
-                ),
-            ),
-            "JSON",
-            # Spatial types
-            "GEOGRAPHY",
-            "GEOMETRY",
-            "HIERARCHYID",
-            # Vector type (Azure SQL Database)
-            Sequence(
-                "VECTOR",
-                Ref("BracketedArguments", optional=True),
-            ),
+            Ref("PrimitiveTypeSegment"),
             Sequence(
                 # User-defined data types & type identifiers (e.g., [sys].[sysname])
                 Ref("DatatypeIdentifierSegment"),

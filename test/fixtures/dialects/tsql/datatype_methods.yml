@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: 9104490326dbbd14e1313c426b22577fb58ef1ed3cfd49f3c3c5c84b7a6b1d58
+_hash: 7c2b8a28191072e86a489c13f96a5ec8446d19635ad9b939e602a7313f51ebb8
 file:
   batch:
   - statement:
@@ -114,7 +114,8 @@ file:
                   bracketed:
                     start_bracket: (
                     data_type:
-                      keyword: xml
+                      primitive_type:
+                        data_type_identifier: xml
                     comma: ','
                     expression:
                       quoted_literal: "N'<r></r>'"
@@ -152,7 +153,8 @@ file:
                             bracketed:
                               start_bracket: (
                               data_type:
-                                keyword: xml
+                                primitive_type:
+                                  data_type_identifier: xml
                               comma: ','
                               expression:
                                 quoted_literal: "N'<r></r>'"
@@ -229,7 +231,8 @@ file:
                   bracketed:
                     start_bracket: (
                     data_type:
-                      keyword: hierarchyid
+                      primitive_type:
+                        data_type_identifier: hierarchyid
                     comma: ','
                     expression:
                       quoted_literal: "'/1/1/2'"
@@ -276,7 +279,8 @@ file:
                   bracketed:
                     start_bracket: (
                     data_type:
-                      keyword: hierarchyid
+                      primitive_type:
+                        data_type_identifier: hierarchyid
                     comma: ','
                     expression:
                       quoted_literal: "'/1/1/2'"

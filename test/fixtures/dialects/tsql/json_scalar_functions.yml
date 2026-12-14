@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: 2243de46c4d9a8040a866130a6e407449b4fda7d751b0a460086b72d844dd44d
+_hash: 120e59988d6bf231bfa8331a66522785d75a911fa29b719c4a97b3df8539737f
 file:
   batch:
   - statement:
@@ -280,7 +280,8 @@ file:
                         bracketed:
                           start_bracket: (
                           data_type:
-                            keyword: JSON
+                            primitive_type:
+                              data_type_identifier: JSON
                           comma: ','
                           expression:
                             quoted_literal: "'{\"age\":30}'"
@@ -290,7 +291,8 @@ file:
                     quoted_literal: "'$.age'"
                 - keyword: RETURNING
                 - data_type:
-                    keyword: int
+                    primitive_type:
+                      data_type_identifier: int
                 - end_bracket: )
   - statement_terminator: ;
   - statement:
@@ -312,7 +314,8 @@ file:
                         bracketed:
                           start_bracket: (
                           data_type:
-                            keyword: JSON
+                            primitive_type:
+                              data_type_identifier: JSON
                           comma: ','
                           expression:
                             quoted_literal: "'{\"price\":99.99}'"
@@ -322,16 +325,17 @@ file:
                     quoted_literal: "'$.price'"
                 - keyword: RETURNING
                 - data_type:
-                    keyword: decimal
-                    bracketed_arguments:
-                      bracketed:
-                      - start_bracket: (
-                      - expression:
-                          integer_literal: '10'
-                      - comma: ','
-                      - expression:
-                          integer_literal: '2'
-                      - end_bracket: )
+                    primitive_type:
+                      data_type_identifier: decimal
+                      bracketed_arguments:
+                        bracketed:
+                        - start_bracket: (
+                        - expression:
+                            integer_literal: '10'
+                        - comma: ','
+                        - expression:
+                            integer_literal: '2'
+                        - end_bracket: )
                 - end_bracket: )
   - statement_terminator: ;
   - statement:
@@ -353,7 +357,8 @@ file:
                         bracketed:
                           start_bracket: (
                           data_type:
-                            keyword: JSON
+                            primitive_type:
+                              data_type_identifier: JSON
                           comma: ','
                           expression:
                             quoted_literal: "'{\"created\":\"2024-01-01\"}'"
@@ -363,7 +368,8 @@ file:
                     quoted_literal: "'$.created'"
                 - keyword: RETURNING
                 - data_type:
-                    keyword: datetime2
+                    primitive_type:
+                      data_type_identifier: datetime2
                 - end_bracket: )
   - statement_terminator: ;
   - statement:
@@ -1131,12 +1137,13 @@ file:
         keyword: DECLARE
         parameter: '@json_string'
         data_type:
-          keyword: nvarchar
-          bracketed_arguments:
-            bracketed:
-              start_bracket: (
-              keyword: max
-              end_bracket: )
+          primitive_type:
+            data_type_identifier: nvarchar
+            bracketed_arguments:
+              bracketed:
+                start_bracket: (
+                keyword: max
+                end_bracket: )
         comparison_operator:
           raw_comparison_operator: '='
         expression:
@@ -1147,13 +1154,14 @@ file:
         keyword: DECLARE
         parameter: '@path'
         data_type:
-          keyword: nvarchar
-          bracketed_arguments:
-            bracketed:
-              start_bracket: (
-              expression:
-                integer_literal: '100'
-              end_bracket: )
+          primitive_type:
+            data_type_identifier: nvarchar
+            bracketed_arguments:
+              bracketed:
+                start_bracket: (
+                expression:
+                  integer_literal: '100'
+                end_bracket: )
         comparison_operator:
           raw_comparison_operator: '='
         expression:

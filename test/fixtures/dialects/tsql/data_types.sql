@@ -200,3 +200,21 @@ AS
 BEGIN
     SELECT @param_bigint;
 END;
+GO
+
+-- T-SQL reads a data type as a name and looks it up, so a built-in type is
+-- the same type bare, bracketed or qualified with sys.
+DECLARE
+    @bare INT,
+    @bracketed [int],
+    @qualified sys.int,
+    @bracketed_qualified [sys].[int],
+    @bracketed_args [nvarchar](50),
+    @integer INTEGER,
+    @ncharacter NCHARACTER(10),
+    @xml_collection [xml](CONTENT dbo.MySchemaCollection),
+    @user_defined dbo.MyType;
+GO
+
+-- Built-in type names are names, not keywords, so they work as aliases.
+SELECT 1 AS int, 2 AS money, 3 AS datetime2;

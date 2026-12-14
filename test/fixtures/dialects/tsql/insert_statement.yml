@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: a9113b4f61a16017ba798f9635d2b9bb9ab7d7f27019e0e8324d35547248b279
+_hash: a364c0230f5c8f259ef7ce6276df7cfc7343abf0a046935610f3d76c825da57c
 file:
 - batch:
     statement:
@@ -79,7 +79,8 @@ file:
                         quoted_identifier: '[POPULATION]'
                     keyword: AS
                     data_type:
-                      keyword: BIGINT
+                      primitive_type:
+                        data_type_identifier: BIGINT
                     end_bracket: )
               alias_expression:
                 alias_operator:
@@ -102,7 +103,8 @@ file:
                         quoted_identifier: '[WEEKLY_COUNT]'
                     keyword: AS
                     data_type:
-                      keyword: BIGINT
+                      primitive_type:
+                        data_type_identifier: BIGINT
                     end_bracket: )
               alias_expression:
                 alias_operator:
@@ -161,7 +163,8 @@ file:
                           - end_bracket: )
                     keyword: AS
                     data_type:
-                      keyword: DATE
+                      primitive_type:
+                        data_type_identifier: DATE
                     end_bracket: )
               alias_expression:
                 alias_operator:
@@ -226,7 +229,8 @@ file:
                             end_bracket: )
                     keyword: AS
                     data_type:
-                      keyword: DATE
+                      primitive_type:
+                        data_type_identifier: DATE
                     end_bracket: )
               alias_expression:
                 alias_operator:
@@ -245,7 +249,8 @@ file:
                         quoted_identifier: '[RATE_14_DAY]'
                     keyword: AS
                     data_type:
-                      keyword: FLOAT
+                      primitive_type:
+                        data_type_identifier: FLOAT
                     end_bracket: )
               alias_expression:
                 alias_operator:
@@ -264,7 +269,8 @@ file:
                         quoted_identifier: '[CUMULATIVE_COUNT]'
                     keyword: AS
                     data_type:
-                      keyword: BIGINT
+                      primitive_type:
+                        data_type_identifier: BIGINT
                     end_bracket: )
               alias_expression:
                 alias_operator:

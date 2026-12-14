@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: 37c9f5022d46523c8d4d492b93fb8e843632dceac6763ba5ce619006a63eaaf7
+_hash: 483eae27808fdb9b219a67b5f0dffeac1c8081309accd5caad17cbfa68a3c277
 file:
 - batch:
     statement:
@@ -108,23 +108,25 @@ file:
       - keyword: DECLARE
       - parameter: '@LastName'
       - data_type:
-          keyword: VARCHAR
-          bracketed_arguments:
-            bracketed:
-              start_bracket: (
-              expression:
-                integer_literal: '50'
-              end_bracket: )
+          primitive_type:
+            data_type_identifier: VARCHAR
+            bracketed_arguments:
+              bracketed:
+                start_bracket: (
+                expression:
+                  integer_literal: '50'
+                end_bracket: )
       - comma: ','
       - parameter: '@FirstName'
       - data_type:
-          keyword: VARCHAR
-          bracketed_arguments:
-            bracketed:
-              start_bracket: (
-              expression:
-                integer_literal: '50'
-              end_bracket: )
+          primitive_type:
+            data_type_identifier: VARCHAR
+            bracketed_arguments:
+              bracketed:
+                start_bracket: (
+                expression:
+                  integer_literal: '50'
+                end_bracket: )
   - statement_terminator: ;
   - statement:
       declare_segment:

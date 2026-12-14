@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: ca0b5057e6b467ce4e49f533ac5c050b72ecd9a8094d0c708d4c804f286bb22b
+_hash: 266217c8c07cd382ca894367fc39927e38c6f3f7a83b0cb35b31ca460006cfc0
 file:
   batch:
     statement:
@@ -25,14 +25,16 @@ file:
                 - parameter: '@startdate'
                 - keyword: AS
                 - data_type:
-                    keyword: DATE
+                    primitive_type:
+                      data_type_identifier: DATE
             - statement_terminator: ;
             - statement:
                 declare_segment:
                   keyword: DECLARE
                   parameter: '@DateNow'
                   data_type:
-                    keyword: DATE
+                    primitive_type:
+                      data_type_identifier: DATE
                   comparison_operator:
                     raw_comparison_operator: '='
                   expression:
@@ -49,7 +51,8 @@ file:
                 - keyword: DECLARE
                 - parameter: '@DateStart'
                 - data_type:
-                    keyword: DATETIME2
+                    primitive_type:
+                      data_type_identifier: DATETIME2
                 - comparison_operator:
                     raw_comparison_operator: '='
                 - expression:
@@ -63,7 +66,8 @@ file:
                 - comma: ','
                 - parameter: '@DateEnd'
                 - data_type:
-                    keyword: DATETIME2
+                    primitive_type:
+                      data_type_identifier: DATETIME2
                 - comparison_operator:
                     raw_comparison_operator: '='
                 - expression:
@@ -79,7 +83,8 @@ file:
                   keyword: DECLARE
                   parameter: '@EOMONTH'
                   data_type:
-                    keyword: DATE
+                    primitive_type:
+                      data_type_identifier: DATE
                   comparison_operator:
                     raw_comparison_operator: '='
                   expression:
@@ -93,7 +98,8 @@ file:
                   keyword: DECLARE
                   parameter: '@USER'
                   data_type:
-                    keyword: DATE
+                    primitive_type:
+                      data_type_identifier: DATE
                   comparison_operator:
                     raw_comparison_operator: '='
                   expression:
@@ -104,7 +110,8 @@ file:
                   keyword: DECLARE
                   parameter: '@CURRENTTIME'
                   data_type:
-                    keyword: DATE
+                    primitive_type:
+                      data_type_identifier: DATE
                   comparison_operator:
                     raw_comparison_operator: '='
                   expression:

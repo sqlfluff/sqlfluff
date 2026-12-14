@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: ec8375e8b828f591d25eed8a97d8138974f2a6df6d451d443168a37c911b51f7
+_hash: 13415e2c97c9b0947f443189f142106b866bdee32ff5bee753fee0e3a58e3abf
 file:
 - batch:
     statement:
@@ -19,13 +19,14 @@ file:
         - column_definition:
             naked_identifier: SessionId
             data_type:
-              keyword: VARCHAR
-              bracketed_arguments:
-                bracketed:
-                  start_bracket: (
-                  expression:
-                    integer_literal: '50'
-                  end_bracket: )
+              primitive_type:
+                data_type_identifier: VARCHAR
+                bracketed_arguments:
+                  bracketed:
+                    start_bracket: (
+                    expression:
+                      integer_literal: '50'
+                    end_bracket: )
             column_constraint_segment:
             - keyword: NOT
             - keyword: 'NULL'
@@ -33,12 +34,13 @@ file:
         - column_definition:
             naked_identifier: Payload
             data_type:
-              keyword: NVARCHAR
-              bracketed_arguments:
-                bracketed:
-                  start_bracket: (
-                  keyword: MAX
-                  end_bracket: )
+              primitive_type:
+                data_type_identifier: NVARCHAR
+                bracketed_arguments:
+                  bracketed:
+                    start_bracket: (
+                    keyword: MAX
+                    end_bracket: )
             column_constraint_segment:
             - keyword: NOT
             - keyword: 'NULL'
@@ -98,13 +100,14 @@ file:
         - column_definition:
             naked_identifier: SessionId
             data_type:
-              keyword: VARCHAR
-              bracketed_arguments:
-                bracketed:
-                  start_bracket: (
-                  expression:
-                    integer_literal: '50'
-                  end_bracket: )
+              primitive_type:
+                data_type_identifier: VARCHAR
+                bracketed_arguments:
+                  bracketed:
+                    start_bracket: (
+                    expression:
+                      integer_literal: '50'
+                    end_bracket: )
             column_constraint_segment:
             - keyword: NOT
             - keyword: 'NULL'
@@ -112,12 +115,13 @@ file:
         - column_definition:
             naked_identifier: Payload
             data_type:
-              keyword: NVARCHAR
-              bracketed_arguments:
-                bracketed:
-                  start_bracket: (
-                  keyword: MAX
-                  end_bracket: )
+              primitive_type:
+                data_type_identifier: NVARCHAR
+                bracketed_arguments:
+                  bracketed:
+                    start_bracket: (
+                    keyword: MAX
+                    end_bracket: )
             column_constraint_segment:
             - keyword: NOT
             - keyword: 'NULL'
@@ -176,13 +180,14 @@ file:
         - column_definition:
             naked_identifier: SessionId
             data_type:
-              keyword: VARCHAR
-              bracketed_arguments:
-                bracketed:
-                  start_bracket: (
-                  expression:
-                    integer_literal: '50'
-                  end_bracket: )
+              primitive_type:
+                data_type_identifier: VARCHAR
+                bracketed_arguments:
+                  bracketed:
+                    start_bracket: (
+                    expression:
+                      integer_literal: '50'
+                    end_bracket: )
             column_constraint_segment:
             - keyword: NOT
             - keyword: 'NULL'
@@ -190,12 +195,13 @@ file:
         - column_definition:
             naked_identifier: Payload
             data_type:
-              keyword: NVARCHAR
-              bracketed_arguments:
-                bracketed:
-                  start_bracket: (
-                  keyword: MAX
-                  end_bracket: )
+              primitive_type:
+                data_type_identifier: NVARCHAR
+                bracketed_arguments:
+                  bracketed:
+                    start_bracket: (
+                    keyword: MAX
+                    end_bracket: )
             column_constraint_segment:
             - keyword: NOT
             - keyword: 'NULL'
@@ -253,13 +259,14 @@ file:
         - column_definition:
           - naked_identifier: SessionId
           - data_type:
-              keyword: VARCHAR
-              bracketed_arguments:
-                bracketed:
-                  start_bracket: (
-                  expression:
-                    integer_literal: '50'
-                  end_bracket: )
+              primitive_type:
+                data_type_identifier: VARCHAR
+                bracketed_arguments:
+                  bracketed:
+                    start_bracket: (
+                    expression:
+                      integer_literal: '50'
+                    end_bracket: )
           - column_constraint_segment:
             - keyword: NOT
             - keyword: 'NULL'
@@ -282,12 +289,13 @@ file:
         - column_definition:
             naked_identifier: Payload
             data_type:
-              keyword: NVARCHAR
-              bracketed_arguments:
-                bracketed:
-                  start_bracket: (
-                  keyword: MAX
-                  end_bracket: )
+              primitive_type:
+                data_type_identifier: NVARCHAR
+                bracketed_arguments:
+                  bracketed:
+                    start_bracket: (
+                    keyword: MAX
+                    end_bracket: )
             column_constraint_segment:
             - keyword: NOT
             - keyword: 'NULL'
@@ -323,13 +331,14 @@ file:
         - column_definition:
           - naked_identifier: SessionId
           - data_type:
-              keyword: VARCHAR
-              bracketed_arguments:
-                bracketed:
-                  start_bracket: (
-                  expression:
-                    integer_literal: '50'
-                  end_bracket: )
+              primitive_type:
+                data_type_identifier: VARCHAR
+                bracketed_arguments:
+                  bracketed:
+                    start_bracket: (
+                    expression:
+                      integer_literal: '50'
+                    end_bracket: )
           - column_constraint_segment:
             - keyword: NOT
             - keyword: 'NULL'
@@ -353,12 +362,13 @@ file:
         - column_definition:
             naked_identifier: Payload
             data_type:
-              keyword: NVARCHAR
-              bracketed_arguments:
-                bracketed:
-                  start_bracket: (
-                  keyword: MAX
-                  end_bracket: )
+              primitive_type:
+                data_type_identifier: NVARCHAR
+                bracketed_arguments:
+                  bracketed:
+                    start_bracket: (
+                    keyword: MAX
+                    end_bracket: )
             column_constraint_segment:
             - keyword: NOT
             - keyword: 'NULL'

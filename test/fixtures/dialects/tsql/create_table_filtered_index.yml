@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: 40e31c854574c33fdf977195bd19dc4a3980dab8b710c10a0157e24e372fcbdf
+_hash: 9bdbb012dc897b46b44ab698b3d27e1d4e9328f4a15e656fa7d127509fa7158e
 file:
   batch:
   - statement:
@@ -17,7 +17,8 @@ file:
           column_definition:
             naked_identifier: C
             data_type:
-              keyword: int
+              primitive_type:
+                data_type_identifier: int
           comma: ','
           table_index_segment:
           - keyword: INDEX
@@ -53,12 +54,14 @@ file:
         - column_definition:
             naked_identifier: C
             data_type:
-              keyword: int
+              primitive_type:
+                data_type_identifier: int
         - comma: ','
         - column_definition:
             naked_identifier: D
             data_type:
-              keyword: int
+              primitive_type:
+                data_type_identifier: int
         - comma: ','
         - table_index_segment:
           - keyword: INDEX
@@ -101,7 +104,8 @@ file:
           column_definition:
             naked_identifier: C
             data_type:
-              keyword: int
+              primitive_type:
+                data_type_identifier: int
           comma: ','
           table_index_segment:
           - keyword: INDEX

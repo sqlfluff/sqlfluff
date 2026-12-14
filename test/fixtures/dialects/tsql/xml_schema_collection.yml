@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: 704f1501b685e078765e1b850a8a32fe8fc25ac519a15e70738a6aad3a23c5be
+_hash: 79cda5f4cf58759c223b62b7ad6f0a10958ff498d47f7b5ab6453464fb2f4ebf
 file:
 - batch:
   - statement:
@@ -52,12 +52,13 @@ file:
       - parameter: '@MySchemaCollection'
       - keyword: AS
       - data_type:
-          keyword: NVARCHAR
-          bracketed_arguments:
-            bracketed:
-              start_bracket: (
-              keyword: MAX
-              end_bracket: )
+          primitive_type:
+            data_type_identifier: NVARCHAR
+            bracketed_arguments:
+              bracketed:
+                start_bracket: (
+                keyword: MAX
+                end_bracket: )
       - comparison_operator:
           raw_comparison_operator: '='
       - expression:
@@ -98,12 +99,13 @@ file:
       - parameter: '@NewItem'
       - keyword: AS
       - data_type:
-          keyword: NVARCHAR
-          bracketed_arguments:
-            bracketed:
-              start_bracket: (
-              keyword: MAX
-              end_bracket: )
+          primitive_type:
+            data_type_identifier: NVARCHAR
+            bracketed_arguments:
+              bracketed:
+                start_bracket: (
+                keyword: MAX
+                end_bracket: )
       - comparison_operator:
           raw_comparison_operator: '='
       - expression:
