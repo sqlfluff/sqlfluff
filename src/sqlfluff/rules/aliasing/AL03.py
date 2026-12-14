@@ -3,6 +3,7 @@
 from itertools import takewhile
 from typing import Optional
 
+from sqlfluff.core.parser import BaseSegment
 from sqlfluff.core.rules import BaseRule, LintResult, RuleContext
 from sqlfluff.core.rules.crawlers import SegmentSeekerCrawler
 from sqlfluff.utils.functional import FunctionalContext, Segments, sp
@@ -33,9 +34,10 @@ class Rule_AL03(BaseRule):
             sum(b) AS b_sum
         FROM foo
 
-    In a ``UNION``, ``UNION ALL``, or ``UNION DISTINCT`` query, output column
-    names come from the first query, so subsequent queries are not checked by
-    this rule.
+    In a positional ``UNION``, ``UNION ALL``, or ``UNION DISTINCT`` query,
+    output column names come from the first query, so subsequent queries are
+    not checked by this rule. Queries matched by name (``UNION BY NAME`` and
+    ``CORRESPONDING``) and subqueries inside later queries are still checked.
 
     .. code-block:: sql
 
@@ -99,7 +101,7 @@ class Rule_AL03(BaseRule):
 
         # Ignore later branches of a positional UNION: the first branch names
         # the output columns, so aliases in later branches are discarded.
-        if _is_later_union_branch(parent_stack):
+        if _is_later_union_branch(context.parent_stack):
             return None
 
         # Ignore if it is part of a CTE with column names
@@ -168,39 +170,37 @@ def _recursively_check_is_complex(select_clause_or_exp_children: Segments) -> bo
     return _recursively_check_is_complex(first_el.children())
 
 
-def _is_later_union_branch(parent_stack: Segments) -> bool:
+def _is_later_union_branch(parent_stack: tuple[BaseSegment, ...]) -> bool:
     """Return whether the select is a later branch of a positional UNION.
 
     Walks outward from the owning ``select_statement`` through ``bracketed``
     and ``set_expression`` ancestors only, so a subquery inside a later branch
     is still checked as its own query.
     """
-    stack = tuple(parent_stack)
-    idx = len(stack) - 1
-    while idx >= 0 and not stack[idx].is_type("select_statement"):
-        idx -= 1
-    if idx <= 0:  # pragma: no cover
-        return False
-
-    child = stack[idx]
-    idx -= 1
-    while idx >= 0 and stack[idx].is_type("bracketed", "set_expression"):
-        parent = stack[idx]
-        if parent.is_type("set_expression"):
-            operators = [
-                seg
-                for seg in takewhile(lambda s: s is not child, parent.segments)
-                if seg.is_type("set_operator")
-            ]
-            if operators:
-                keywords = {
-                    kw.raw_upper for kw in operators[-1].recursive_crawl("keyword")
-                }
-                if keywords & {"NAME", "CORRESPONDING"}:
-                    # Matched by name: column aliases in this branch still matter.
-                    return False
-                if "UNION" in keywords:
-                    return True
+    child: Optional[BaseSegment] = None
+    for parent in reversed(parent_stack):
+        if child is None:
+            if parent.is_type("select_statement"):
+                child = parent
+            continue
+        if parent.is_type("bracketed"):
+            child = parent
+            continue
+        if not parent.is_type("set_expression"):
+            return False
+        operators = [
+            seg
+            for seg in takewhile(lambda s: s is not child, parent.segments)
+            if seg.is_type("set_operator")
+        ]
+        if operators:
+            keywords = {
+                kw.raw_upper for kw in operators[-1].recursive_crawl("keyword")
+            }
+            if keywords & {"NAME", "CORRESPONDING"}:
+                # Matched by name: column aliases in this branch still matter.
+                return False
+            if "UNION" in keywords:
+                return True
         child = parent
-        idx -= 1
     return False

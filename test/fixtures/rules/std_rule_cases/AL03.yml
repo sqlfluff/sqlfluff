@@ -261,3 +261,56 @@ test_fail_except_later_branch_without_alias:
     SELECT a + 1 AS x, a + 2 AS y FROM t
     EXCEPT
     SELECT b + 1, b + 2 FROM u
+
+test_fail_union_then_except_checks_except_branch_only:
+  # https://github.com/sqlfluff/sqlfluff/issues/6480
+  # In A UNION ALL B EXCEPT C, B is skipped and C is checked.
+  fail_str: |
+    SELECT a + 1 AS x, a + 2 AS y FROM t
+    UNION ALL
+    SELECT b + 1, b + 2 FROM u
+    EXCEPT
+    SELECT c + 1, c + 2 FROM v
+  violations:
+    - code: AL03
+      description: Column expression without alias. Use explicit `AS` clause.
+      name: aliasing.expression
+      warning: false
+      fixes: []
+      start_line_no: 5
+      start_line_pos: 8
+      start_file_pos: 88
+      end_line_no: 5
+      end_line_pos: 13
+      end_file_pos: 93
+    - code: AL03
+      description: Column expression without alias. Use explicit `AS` clause.
+      name: aliasing.expression
+      warning: false
+      fixes: []
+      start_line_no: 5
+      start_line_pos: 15
+      start_file_pos: 95
+      end_line_no: 5
+      end_line_pos: 20
+      end_file_pos: 100
+
+test_fail_union_corresponding_later_branch_without_alias:
+  # https://github.com/sqlfluff/sqlfluff/issues/6480
+  # UNION CORRESPONDING matches columns by name, so later names still matter.
+  fail_str: |
+    SELECT a, b + 1 AS c FROM t
+    UNION ALL CORRESPONDING
+    SELECT b + 1, a FROM u
+  configs:
+    core:
+      dialect: bigquery
+
+test_fail_mariadb_delete_returning_without_alias:
+  # https://github.com/sqlfluff/sqlfluff/issues/6480
+  # select_clause_element without an enclosing select_statement stays checked.
+  fail_str: |
+    DELETE FROM a RETURNING a.b + 1, a.c + 1
+  configs:
+    core:
+      dialect: mariadb
