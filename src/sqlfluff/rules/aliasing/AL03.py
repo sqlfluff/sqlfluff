@@ -194,9 +194,7 @@ def _is_later_union_branch(parent_stack: tuple[BaseSegment, ...]) -> bool:
             if seg.is_type("set_operator")
         ]
         if operators:
-            keywords = {
-                kw.raw_upper for kw in operators[-1].recursive_crawl("keyword")
-            }
+            keywords = {kw.raw_upper for kw in operators[-1].recursive_crawl("keyword")}
             if keywords & {"NAME", "CORRESPONDING"}:
                 # Matched by name: column aliases in this branch still matter.
                 return False
