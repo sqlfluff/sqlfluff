@@ -452,3 +452,34 @@ test_pass_differently_cased_clickhouse_indexed_columns_no_else:
   configs:
     core:
       dialect: clickhouse
+
+test_pass_oracle_procedural_case_statement:
+  pass_str: |
+    FUNCTION thing() RETURN VARCHAR2
+    IS
+    BEGIN
+        CASE thing
+            WHEN 'green' THEN
+                CASE
+                    WHEN x = 'Y' THEN RETURN 'N1';
+                    ELSE RETURN 'GREEN';
+                END CASE;
+            ELSE RETURN 'NONE';
+        END CASE;
+    END thing;
+  configs:
+    core:
+      dialect: oracle
+
+test_pass_oracle_procedural_case_no_else:
+  pass_str: |
+    FUNCTION thing() RETURN VARCHAR2
+    IS
+    BEGIN
+        CASE
+            WHEN x IS NULL THEN RETURN 'N1';
+        END CASE;
+    END thing;
+  configs:
+    core:
+      dialect: oracle
