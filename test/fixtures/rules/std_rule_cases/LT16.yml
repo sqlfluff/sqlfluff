@@ -8,12 +8,13 @@ configs:
       force_enable: true
 
 test_pass_disabled_by_default:
+  # Setting only the dialect replaces the file-level config above, so no
+  # LT16 config is given and the rule's default (disabled) applies.
   pass_str: |
     select a, b from t group by a, b order by a, b
   configs:
-    rules:
-      layout.group_order_targets:
-        force_enable: false
+    core:
+      dialect: ansi
 
 test_fail_group_by_targets_on_same_line:
   # The example from issue #7842.
