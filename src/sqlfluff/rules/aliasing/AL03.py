@@ -1,5 +1,6 @@
 """Implementation of Rule AL03."""
 
+from itertools import takewhile
 from typing import Optional
 
 from sqlfluff.core.rules import BaseRule, LintResult, RuleContext
@@ -31,6 +32,22 @@ class Rule_AL03(BaseRule):
             sum(a) AS a_sum,
             sum(b) AS b_sum
         FROM foo
+
+    In a ``UNION``, ``UNION ALL``, or ``UNION DISTINCT`` query, output column
+    names come from the first query, so subsequent queries are not checked by
+    this rule.
+
+    .. code-block:: sql
+
+        SELECT
+            sum(a) AS a_sum,
+            sum(b) AS b_sum
+        FROM foo
+        UNION ALL
+        SELECT
+            sum(c),
+            sum(d)
+        FROM bar
 
     """
 
@@ -79,6 +96,11 @@ class Rule_AL03(BaseRule):
             return None
 
         parent_stack = functional_context.parent_stack
+
+        # Ignore later branches of a positional UNION: the first branch names
+        # the output columns, so aliases in later branches are discarded.
+        if _is_later_union_branch(parent_stack):
+            return None
 
         # Ignore if it is part of a CTE with column names
         if (
@@ -144,3 +166,41 @@ def _recursively_check_is_complex(select_clause_or_exp_children: Segments) -> bo
 
     # If we have just an expression check if it was simple
     return _recursively_check_is_complex(first_el.children())
+
+
+def _is_later_union_branch(parent_stack: Segments) -> bool:
+    """Return whether the select is a later branch of a positional UNION.
+
+    Walks outward from the owning ``select_statement`` through ``bracketed``
+    and ``set_expression`` ancestors only, so a subquery inside a later branch
+    is still checked as its own query.
+    """
+    stack = tuple(parent_stack)
+    idx = len(stack) - 1
+    while idx >= 0 and not stack[idx].is_type("select_statement"):
+        idx -= 1
+    if idx <= 0:  # pragma: no cover
+        return False
+
+    child = stack[idx]
+    idx -= 1
+    while idx >= 0 and stack[idx].is_type("bracketed", "set_expression"):
+        parent = stack[idx]
+        if parent.is_type("set_expression"):
+            operators = [
+                seg
+                for seg in takewhile(lambda s: s is not child, parent.segments)
+                if seg.is_type("set_operator")
+            ]
+            if operators:
+                keywords = {
+                    kw.raw_upper for kw in operators[-1].recursive_crawl("keyword")
+                }
+                if keywords & {"NAME", "CORRESPONDING"}:
+                    # Matched by name: column aliases in this branch still matter.
+                    return False
+                if "UNION" in keywords:
+                    return True
+        child = parent
+        idx -= 1
+    return False
