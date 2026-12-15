@@ -830,6 +830,31 @@ test_fail_require_final_semicolon_bigquery_script_block:
       convention.terminator:
         require_final_semicolon: true
 
+# A block on one line keeps its semicolon on that line.
+test_pass_newline_bigquery_one_line_script_block:
+  pass_str: |
+    BEGIN SELECT 1; END;
+  configs:
+    core:
+      dialect: bigquery
+    rules:
+      convention.terminator:
+        multiline_newline: true
+        require_final_semicolon: true
+
+test_fail_require_final_semicolon_newline_bigquery_one_line_script_block:
+  fail_str: |
+    IF TRUE THEN SELECT 1; END IF
+  fix_str: |
+    IF TRUE THEN SELECT 1; END IF;
+  configs:
+    core:
+      dialect: bigquery
+    rules:
+      convention.terminator:
+        multiline_newline: true
+        require_final_semicolon: true
+
 test_fail_require_final_semicolon_newline_bigquery_script_block:
   fail_str: |
     LOOP

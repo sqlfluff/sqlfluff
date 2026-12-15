@@ -179,13 +179,9 @@ class Rule_CV06(BaseRule):
         statement_segment = next(
             (seg for seg in path if seg.is_type("statement")), None
         )
-        if (
-            statement_segment is None
-            and path
-            and next(path[0].recursive_crawl("statement"), None) is None
-        ):
-            # A client command, like SOURCE in MySQL or SHOW in SQL*Plus, isn't a
-            # statement and has none in it, so the command stands in for one.
+        if statement_segment is None and path:
+            # A client command, like SOURCE in MySQL or SHOW in SQL*Plus, or a
+            # BigQuery script block isn't a statement, so it stands in for one.
             statement_segment = path[0]
         if statement_segment is None:  # pragma: no cover
             # If we can't find a parent statement segment then don't try anything
