@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: abb4e4e43040f49d364d49dc44ad380161a13d91057548d51ae0e14d98e1b1dc
+_hash: 513e4de694e3ec81ff8de517e312d6eb64c2f7c83f28d7703dce386b29352e71
 file:
 - statement:
     create_authentication_policy_segment:
@@ -207,6 +207,69 @@ file:
     - keyword: POLICY
     - table_reference:
         naked_identifier: my_policy
+    - keyword: MFA_ENROLLMENT
+    - comparison_operator:
+        raw_comparison_operator: '='
+    - quoted_literal: "'REQUIRED'"
+- statement_terminator: ;
+- statement:
+    create_authentication_policy_segment:
+    - keyword: CREATE
+    - keyword: AUTHENTICATION
+    - keyword: POLICY
+    - table_reference:
+        naked_identifier: my_policy
+    - keyword: CLIENT_TYPES
+    - comparison_operator:
+        raw_comparison_operator: '='
+    - bracketed:
+        start_bracket: (
+        quoted_literal: "'SNOWFLAKE_UI'"
+        end_bracket: )
+    - keyword: SECURITY_INTEGRATIONS
+    - comparison_operator:
+        raw_comparison_operator: '='
+    - bracketed:
+        start_bracket: (
+        quoted_literal: "'MY_INTEGRATION'"
+        end_bracket: )
+    - keyword: MFA_POLICY
+    - comparison_operator:
+        raw_comparison_operator: '='
+    - bracketed:
+        start_bracket: (
+        keyword: ENFORCE_MFA_ON_EXTERNAL_AUTHENTICATION
+        comparison_operator:
+          raw_comparison_operator: '='
+        quoted_literal: "'ALL'"
+        end_bracket: )
+- statement_terminator: ;
+- statement:
+    create_authentication_policy_segment:
+    - keyword: CREATE
+    - keyword: AUTHENTICATION
+    - keyword: POLICY
+    - table_reference:
+        naked_identifier: my_policy
+    - keyword: MFA_POLICY
+    - comparison_operator:
+        raw_comparison_operator: '='
+    - bracketed:
+      - start_bracket: (
+      - keyword: ALLOWED_METHODS
+      - comparison_operator:
+          raw_comparison_operator: '='
+      - bracketed:
+        - start_bracket: (
+        - quoted_literal: "'PASSKEY'"
+        - comma: ','
+        - quoted_literal: "'DUO'"
+        - end_bracket: )
+      - keyword: ENFORCE_MFA_ON_EXTERNAL_AUTHENTICATION
+      - comparison_operator:
+          raw_comparison_operator: '='
+      - quoted_literal: "'NONE'"
+      - end_bracket: )
     - keyword: MFA_ENROLLMENT
     - comparison_operator:
         raw_comparison_operator: '='

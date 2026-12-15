@@ -14044,70 +14044,50 @@ class CreateAuthenticationPolicySegment(BaseSegment):
             Sequence("DEFINE", "AUTHENTICATION", "POLICY"),
         ),
         Ref("TableReferenceSegment"),
-        Sequence(
-            "AUTHENTICATION_METHODS",
-            Ref("EqualsSegment"),
-            Bracketed(
-                Delimited(
-                    Ref("QuotedLiteralSegment"),
+        AnySetOf(
+            Sequence(
+                "AUTHENTICATION_METHODS",
+                Ref("EqualsSegment"),
+                Bracketed(Delimited(Ref("QuotedLiteralSegment"))),
+            ),
+            Sequence(
+                "MFA_AUTHENTICATION_METHODS",
+                Ref("EqualsSegment"),
+                Bracketed(Delimited(Ref("QuotedLiteralSegment"))),
+            ),
+            Sequence(
+                "MFA_ENROLLMENT",
+                Ref("EqualsSegment"),
+                OneOf("REQUIRED", "OPTIONAL", Ref("QuotedLiteralSegment")),
+            ),
+            Sequence(
+                "MFA_POLICY",
+                Ref("EqualsSegment"),
+                Bracketed(
+                    AnySetOf(
+                        Sequence(
+                            "ALLOWED_METHODS",
+                            Ref("EqualsSegment"),
+                            Bracketed(Delimited(Ref("QuotedLiteralSegment"))),
+                        ),
+                        Sequence(
+                            "ENFORCE_MFA_ON_EXTERNAL_AUTHENTICATION",
+                            Ref("EqualsSegment"),
+                            Ref("QuotedLiteralSegment"),
+                        ),
+                    ),
                 ),
             ),
-            optional=True,
-        ),
-        Sequence(
-            "MFA_AUTHENTICATION_METHODS",
-            Ref("EqualsSegment"),
-            Bracketed(
-                Delimited(
-                    Ref("QuotedLiteralSegment"),
-                ),
+            Sequence(
+                "CLIENT_TYPES",
+                Ref("EqualsSegment"),
+                Bracketed(Delimited(Ref("QuotedLiteralSegment"))),
             ),
-            optional=True,
-        ),
-        Sequence(
-            "MFA_ENROLLMENT",
-            Ref("EqualsSegment"),
-            OneOf(
-                "REQUIRED",
-                "OPTIONAL",
-                Ref("QuotedLiteralSegment"),
+            Sequence(
+                "SECURITY_INTEGRATIONS",
+                Ref("EqualsSegment"),
+                Bracketed(Delimited(Ref("QuotedLiteralSegment"))),
             ),
-            optional=True,
-        ),
-        Sequence(
-            "MFA_POLICY",
-            Ref("EqualsSegment"),
-            Bracketed(
-                Sequence(
-                    "ALLOWED_METHODS",
-                    Ref("EqualsSegment"),
-                    Bracketed(Delimited(Ref("QuotedLiteralSegment"))),
-                ),
-            ),
-            optional=True,
-        ),
-        Sequence(
-            "CLIENT_TYPES",
-            Ref("EqualsSegment"),
-            Bracketed(
-                Delimited(
-                    Ref("QuotedLiteralSegment"),
-                ),
-            ),
-            optional=True,
-        ),
-        Sequence(
-            "SECURITY_INTEGRATIONS",
-            Ref("EqualsSegment"),
-            Bracketed(
-                Delimited(
-                    Ref("QuotedLiteralSegment"),
-                ),
-            ),
-            optional=True,
-        ),
-        Ref(
-            "CommentEqualsClauseSegment",
-            optional=True,
+            Ref("CommentEqualsClauseSegment"),
         ),
     )
