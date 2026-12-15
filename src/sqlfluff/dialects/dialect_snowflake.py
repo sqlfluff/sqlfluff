@@ -14070,6 +14070,21 @@ class CreateAuthenticationPolicySegment(BaseSegment):
             OneOf(
                 "REQUIRED",
                 "OPTIONAL",
+                # The documented form is quoted, eg. 'REQUIRED_PASSWORD_ONLY'.
+                Ref("QuotedLiteralSegment"),
+            ),
+            optional=True,
+        ),
+        Sequence(
+            # eg. MFA_POLICY = (ALLOWED_METHODS = ('PASSKEY', 'TOTP'))
+            "MFA_POLICY",
+            Ref("EqualsSegment"),
+            Bracketed(
+                Sequence(
+                    "ALLOWED_METHODS",
+                    Ref("EqualsSegment"),
+                    Bracketed(Delimited(Ref("QuotedLiteralSegment"))),
+                ),
             ),
             optional=True,
         ),
