@@ -18,7 +18,7 @@ from typing import TYPE_CHECKING, Any, NoReturn, Optional
 from tqdm import tqdm
 
 from sqlfluff.core.config import progress_bar_configuration
-from sqlfluff.core.errors import SQLParseBudgetError, SQLParseError
+from sqlfluff.core.errors import SQLParseBudgetError
 from sqlfluff.core.plugin.host import is_main_process
 
 if TYPE_CHECKING:  # pragma: no cover

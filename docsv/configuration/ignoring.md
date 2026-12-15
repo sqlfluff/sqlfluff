@@ -108,6 +108,7 @@ The supported categories are:
 
 * `lexing`: errors splitting SQL into tokens.
 * `linting`: violations of linting rules.
+* `parse_budget`: parser safety-budget limits (`max_parse_nodes`, `max_parse_depth`, `rust_parser_max_iterations`); not hidden by `ignore = parsing`.
 * `parsing`: errors matching SQL to the selected dialect's grammar.
 * `templating`: errors rendering templated SQL.
 

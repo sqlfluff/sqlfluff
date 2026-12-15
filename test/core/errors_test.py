@@ -211,6 +211,10 @@ def test__linter_surfaces_parse_budget_error_with_ignore_parsing():
     cfg_norm = FluffConfig(overrides={"dialect": "ansi", "ignore": "parsing"})
     linter_norm = Linter(config=cfg_norm)
     res_norm = linter_norm.lint_string("SELECT FROM WHERE")
-    assert all(
-        v.ignore for v in res_norm.violations if isinstance(v, SQLParseError)
-    )
+    norm_parse_errors = [
+        v
+        for v in res_norm.violations
+        if isinstance(v, SQLParseError) and not isinstance(v, SQLParseBudgetError)
+    ]
+    assert norm_parse_errors
+    assert all(v.ignore for v in norm_parse_errors)
