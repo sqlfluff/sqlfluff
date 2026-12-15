@@ -4,7 +4,8 @@ import fnmatch
 import logging
 import os
 import time
-from collections.abc import Iterator, Sequence
+from collections.abc import Iterable, Iterator, Sequence
+from types import TracebackType
 from typing import TYPE_CHECKING, Optional, Union, cast
 
 import regex
@@ -42,6 +43,7 @@ from sqlfluff.core.linter.linting_result import LintingResult
 from sqlfluff.core.linter.patch import generate_source_patches, merge_source_patches
 from sqlfluff.core.parser import Lexer, Parser
 from sqlfluff.core.parser.segments.base import BaseSegment, SourceFix
+from sqlfluff.core.plugin.host import is_main_process
 from sqlfluff.core.rules import BaseRule, RulePack, get_ruleset
 from sqlfluff.core.rules.crawlers import forget_walk_index
 from sqlfluff.core.rules.fix import LintFix
@@ -106,6 +108,31 @@ class Linter:
         self._dir_configs: dict[str, tuple[FluffConfig, FluffConfig]] = {}
         # The last rule pack built, and the config it was built from.
         self._rulepack_cache: Optional[tuple[tuple[str, str, str], RulePack]] = None
+
+    def close(self) -> None:
+        """Release resources held by the linter, such as warm worker pools.
+
+        Safe to call multiple times. After closing, the linter can still be
+        used; subsequent parallel calls will start a fresh worker pool if
+        needed.
+        """
+        from sqlfluff.core.templaters.base import RawTemplater
+
+        if self.templater is not None:
+            RawTemplater._shutdown_warm_workers(self.templater)
+
+    def __enter__(self) -> "Linter":
+        """Enter context manager."""
+        return self
+
+    def __exit__(
+        self,
+        exc_type: Optional[type[BaseException]],
+        exc_val: Optional[BaseException],
+        exc_tb: Optional[TracebackType],
+    ) -> None:
+        """Exit context manager and release resources."""
+        self.close()
 
     def get_rulepack(self, config: Optional[FluffConfig] = None) -> RulePack:
         """Get hold of a set of rules."""
@@ -601,14 +628,25 @@ class Linter:
                     # In order to compute initial_linting_errors correctly, need
                     # to run all rules on the first loop of the main phase.
                     rules_this_phase = rule_pack.rules
-                progress_bar_crawler = tqdm(
-                    rules_this_phase,
-                    desc="lint by rules",
-                    leave=False,
-                    disable=progress_bar_configuration.disable_progress_bar,
-                )
+                # Skip tqdm when disabled or inside a worker: tqdm.__new__
+                # creates a multiprocessing.RLock semaphore even when
+                # disable=True, which leaks if a worker is terminated.
+                progress_bar_crawler: Optional[tqdm[BaseRule]] = None
+                if (
+                    progress_bar_configuration.disable_progress_bar is not True
+                    and is_main_process.get()
+                ):
+                    progress_bar_crawler = tqdm(
+                        rules_this_phase,
+                        desc="lint by rules",
+                        leave=False,
+                        disable=progress_bar_configuration.disable_progress_bar,
+                    )
+                    crawlers: Iterable[BaseRule] = progress_bar_crawler
+                else:
+                    crawlers = rules_this_phase
 
-                for crawler in progress_bar_crawler:
+                for crawler in crawlers:
                     # Performance: After first loop pass, skip rules that don't
                     # do fixes. Any results returned won't be seen by the user
                     # anyway (linting errors ADDED by rules changing SQL, are
@@ -621,7 +659,8 @@ class Linter:
                     ):
                         continue
 
-                    progress_bar_crawler.set_description(f"rule {crawler.code}")
+                    if progress_bar_crawler is not None:
+                        progress_bar_crawler.set_description(f"rule {crawler.code}")
                     t0 = time.monotonic()
 
                     # fixes should be a dict {} with keys edit, delete, create

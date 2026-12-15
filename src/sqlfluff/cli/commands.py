@@ -832,7 +832,7 @@ def lint(
             minimum_verbosity=1,
         )
 
-    with PathAndUserErrorHandler(formatter):
+    with lnt, PathAndUserErrorHandler(formatter):
         # add stdin if specified via lone '-'
         if ("-",) == paths:
             if stdin_filename:
@@ -1546,7 +1546,7 @@ def fix(
             err=True,
         )
 
-    with PathAndUserErrorHandler(formatter):
+    with lnt, PathAndUserErrorHandler(formatter):
         # handle stdin case. should output formatted sql to stdout and nothing else.
         if fixing_stdin:
             if stdin_filename:
@@ -1675,7 +1675,7 @@ def cli_format(
         stderr_output=fixing_stdin,
     )
 
-    with PathAndUserErrorHandler(formatter):
+    with lnt, PathAndUserErrorHandler(formatter):
         # handle stdin case. should output formatted sql to stdout and nothing else.
         if fixing_stdin:
             if stdin_filename:

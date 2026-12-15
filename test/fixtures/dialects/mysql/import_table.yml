@@ -1,0 +1,37 @@
+# YML test files are auto-generated from SQL files and should not be edited by
+# hand. To help enforce this, the "hash" field in the file must match a hash
+# computed by SQLFluff when running the tests. Please run
+# `python test/generate_parse_fixture_yml.py`  to generate them after adding or
+# altering SQL files.
+_hash: 6847c295e0bee7775cd31a1e171d77505fc7d7fc82c531f180d3efef2e2f2082
+file:
+- statement:
+    import_table_statement:
+    - keyword: IMPORT
+    - keyword: TABLE
+    - keyword: FROM
+    - quoted_literal: "'/tmp/mysql-files/employees.sdi'"
+- statement_terminator: ;
+- statement:
+    import_table_statement:
+    - keyword: IMPORT
+    - keyword: TABLE
+    - keyword: FROM
+    - quoted_literal: "'/tmp/mysql-files/employees.sdi'"
+    - comma: ','
+    - quoted_literal: "'/tmp/mysql-files/managers.sdi'"
+- statement_terminator: ;
+- statement:
+    import_table_statement:
+    - keyword: IMPORT
+    - keyword: TABLE
+    - keyword: FROM
+    - quoted_literal: "'/tmp/mysql-files/*.sdi'"
+- statement_terminator: ;
+- statement:
+    import_table_statement:
+    - keyword: IMPORT
+    - keyword: TABLE
+    - keyword: FROM
+    - quoted_literal: '"employees.sdi"'
+- statement_terminator: ;

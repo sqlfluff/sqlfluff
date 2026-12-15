@@ -3,6 +3,7 @@
 mod config;
 mod depthmap;
 mod elements;
+mod helpers;
 mod respace;
 mod sequence;
 
@@ -13,6 +14,8 @@ pub(crate) use depthmap::PositionType;
 #[cfg(feature = "python")]
 pub(crate) use elements::ReflowElement;
 #[cfg(feature = "python")]
+pub(crate) use helpers::{EditPiece, ReflowLintResult};
+#[cfg(feature = "python")]
 pub(crate) use respace::respace;
 #[cfg(feature = "python")]
-pub(crate) use sequence::build;
+pub(crate) use sequence::{build, ReflowSequence};
