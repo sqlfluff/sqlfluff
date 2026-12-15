@@ -13623,7 +13623,7 @@ class CreateRowAccessPolicyStatementSegment(BaseSegment):
 
     match_grammar = Sequence(
         "CREATE",
-        Ref("OrReplaceGrammar", optional=True),
+        Ref("AlterOrReplaceGrammar", optional=True),
         "ROW",
         "ACCESS",
         "POLICY",
