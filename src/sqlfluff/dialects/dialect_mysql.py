@@ -2229,6 +2229,8 @@ class StatementSegment(ansi.StatementSegment):
             Ref("FlushStatementSegment"),
             Ref("LockTablesStatementSegment"),
             Ref("UnlockTablesStatementSegment"),
+            Ref("LockInstanceStatementSegment"),
+            Ref("UnlockInstanceStatementSegment"),
             Ref("InstallPluginStatementSegment"),
             Ref("UninstallPluginStatementSegment"),
             Ref("InstallComponentStatementSegment"),
@@ -4389,6 +4391,26 @@ class UnlockTablesStatementSegment(BaseSegment):
 
     type = "unlock_tables_statement"
     match_grammar: Matchable = Sequence("UNLOCK", OneOf("TABLE", "TABLES"))
+
+
+class LockInstanceStatementSegment(BaseSegment):
+    """A `LOCK INSTANCE FOR BACKUP` statement.
+
+    https://dev.mysql.com/doc/refman/8.4/en/lock-instance-for-backup.html
+    """
+
+    type = "lock_instance_statement"
+    match_grammar: Matchable = Sequence("LOCK", "INSTANCE", "FOR", "BACKUP")
+
+
+class UnlockInstanceStatementSegment(BaseSegment):
+    """An `UNLOCK INSTANCE` statement.
+
+    https://dev.mysql.com/doc/refman/8.4/en/lock-instance-for-backup.html
+    """
+
+    type = "unlock_instance_statement"
+    match_grammar: Matchable = Sequence("UNLOCK", "INSTANCE")
 
 
 class FlushStatementSegment(BaseSegment):
