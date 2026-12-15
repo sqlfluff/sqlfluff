@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: 602fb2d0fb8e058c3c35bf2598db2f1b14e33a22ccb7ddd48b6274ebe14abcdf
+_hash: 513e4de694e3ec81ff8de517e312d6eb64c2f7c83f28d7703dce386b29352e71
 file:
 - statement:
     create_authentication_policy_segment:
@@ -161,4 +161,117 @@ file:
       - comma: ','
       - quoted_literal: "'SAML'"
       - end_bracket: )
+- statement_terminator: ;
+- statement:
+    create_authentication_policy_segment:
+    - keyword: CREATE
+    - keyword: OR
+    - keyword: ALTER
+    - keyword: AUTHENTICATION
+    - keyword: POLICY
+    - table_reference:
+      - naked_identifier: my_db
+      - dot: .
+      - naked_identifier: my_schema
+      - dot: .
+      - naked_identifier: require_mfa
+    - keyword: MFA_ENROLLMENT
+    - comparison_operator:
+        raw_comparison_operator: '='
+    - quoted_literal: "'REQUIRED_PASSWORD_ONLY'"
+    - keyword: MFA_POLICY
+    - comparison_operator:
+        raw_comparison_operator: '='
+    - bracketed:
+        start_bracket: (
+        keyword: ALLOWED_METHODS
+        comparison_operator:
+          raw_comparison_operator: '='
+        bracketed:
+        - start_bracket: (
+        - quoted_literal: "'PASSKEY'"
+        - comma: ','
+        - quoted_literal: "'TOTP'"
+        - end_bracket: )
+        end_bracket: )
+    - comment_equals_clause:
+        keyword: COMMENT
+        comparison_operator:
+          raw_comparison_operator: '='
+        quoted_literal: "'Password sign-ins need a second factor'"
+- statement_terminator: ;
+- statement:
+    create_authentication_policy_segment:
+    - keyword: CREATE
+    - keyword: AUTHENTICATION
+    - keyword: POLICY
+    - table_reference:
+        naked_identifier: my_policy
+    - keyword: MFA_ENROLLMENT
+    - comparison_operator:
+        raw_comparison_operator: '='
+    - quoted_literal: "'REQUIRED'"
+- statement_terminator: ;
+- statement:
+    create_authentication_policy_segment:
+    - keyword: CREATE
+    - keyword: AUTHENTICATION
+    - keyword: POLICY
+    - table_reference:
+        naked_identifier: my_policy
+    - keyword: CLIENT_TYPES
+    - comparison_operator:
+        raw_comparison_operator: '='
+    - bracketed:
+        start_bracket: (
+        quoted_literal: "'SNOWFLAKE_UI'"
+        end_bracket: )
+    - keyword: SECURITY_INTEGRATIONS
+    - comparison_operator:
+        raw_comparison_operator: '='
+    - bracketed:
+        start_bracket: (
+        quoted_literal: "'MY_INTEGRATION'"
+        end_bracket: )
+    - keyword: MFA_POLICY
+    - comparison_operator:
+        raw_comparison_operator: '='
+    - bracketed:
+        start_bracket: (
+        keyword: ENFORCE_MFA_ON_EXTERNAL_AUTHENTICATION
+        comparison_operator:
+          raw_comparison_operator: '='
+        quoted_literal: "'ALL'"
+        end_bracket: )
+- statement_terminator: ;
+- statement:
+    create_authentication_policy_segment:
+    - keyword: CREATE
+    - keyword: AUTHENTICATION
+    - keyword: POLICY
+    - table_reference:
+        naked_identifier: my_policy
+    - keyword: MFA_POLICY
+    - comparison_operator:
+        raw_comparison_operator: '='
+    - bracketed:
+      - start_bracket: (
+      - keyword: ALLOWED_METHODS
+      - comparison_operator:
+          raw_comparison_operator: '='
+      - bracketed:
+        - start_bracket: (
+        - quoted_literal: "'PASSKEY'"
+        - comma: ','
+        - quoted_literal: "'DUO'"
+        - end_bracket: )
+      - keyword: ENFORCE_MFA_ON_EXTERNAL_AUTHENTICATION
+      - comparison_operator:
+          raw_comparison_operator: '='
+      - quoted_literal: "'NONE'"
+      - end_bracket: )
+    - keyword: MFA_ENROLLMENT
+    - comparison_operator:
+        raw_comparison_operator: '='
+    - quoted_literal: "'REQUIRED'"
 - statement_terminator: ;
