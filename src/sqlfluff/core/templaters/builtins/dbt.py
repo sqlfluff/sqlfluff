@@ -1,13 +1,18 @@
 """Defines the jinja builtins for dbt."""
 
+import copy
 import json
+import os
 import re
+from collections.abc import Mapping
+from functools import lru_cache
 from typing import Any, Callable, Union
 
 import yaml
 from jinja2.runtime import Context, Macro
 from jinja2.sandbox import SandboxedEnvironment
 
+from sqlfluff.core.errors import SQLFluffUserError
 from sqlfluff.core.templaters.builtins.common import FunctionWrapper
 
 
@@ -139,6 +144,78 @@ class DbtMacroWrapper:
             return self.macro(*args, **kwargs)
         except MacroReturn as e:
             return e.value
+
+
+_UNSET = object()
+
+
+@lru_cache(maxsize=64)
+def _parse_dbt_project_vars_cached(
+    abs_path: str, mtime_ns: int, size: int
+) -> dict[str, Any]:
+    """Parse and resolve the `vars` mapping from a `dbt_project.yml` file."""
+    try:
+        with open(abs_path, encoding="utf-8") as f:
+            data = yaml.safe_load(f)
+    except (OSError, UnicodeDecodeError) as err:
+        raise SQLFluffUserError(
+            f"Unable to read dbt_project.yml at {abs_path!r}: {err}"
+        ) from err
+    except yaml.YAMLError as err:
+        raise SQLFluffUserError(
+            f"Unable to parse dbt_project.yml at {abs_path!r}: {err}"
+        ) from err
+
+    if data is None:
+        return {}
+    if not isinstance(data, dict):
+        raise SQLFluffUserError(
+            f"Expected a YAML mapping in {abs_path!r}, got {type(data).__name__}."
+        )
+
+    raw_vars = data.get("vars")
+    if raw_vars is None:
+        return {}
+    if not isinstance(raw_vars, dict):
+        raise SQLFluffUserError(
+            f"Expected `vars` in {abs_path!r} to be a YAML mapping, "
+            f"got {type(raw_vars).__name__}."
+        )
+
+    resolved: dict[str, Any] = dict(raw_vars)
+    project_name = data.get("name")
+    if isinstance(project_name, str) and isinstance(raw_vars.get(project_name), dict):
+        # Project-scoped vars under `vars.<project_name>` override global vars in dbt.
+        resolved.update(raw_vars[project_name])
+    return resolved
+
+
+def load_dbt_project_vars(project_yml_path: str) -> dict[str, Any]:
+    """Load dbt variables from a `dbt_project.yml` file, returning an isolated copy."""
+    abs_path = os.path.abspath(project_yml_path)
+    try:
+        stat = os.stat(abs_path)
+    except OSError as err:
+        raise SQLFluffUserError(
+            f"Unable to read dbt_project.yml at {abs_path!r}: {err}"
+        ) from err
+    cached = _parse_dbt_project_vars_cached(abs_path, stat.st_mtime_ns, stat.st_size)
+    return copy.deepcopy(cached)
+
+
+def make_dbt_var_builtin(dbt_vars: Mapping[str, Any]) -> FunctionWrapper:
+    """Create a dbt `var()` builtin backed by loaded `dbt_project.yml` variables."""
+
+    def _var(variable: str, default: Any = _UNSET) -> Any:
+        if variable in dbt_vars:
+            # Return a fresh copy so in-template mutations (e.g. `{% do ... %}`)
+            # cannot leak between JinjaTracer's trace render and final render.
+            return copy.deepcopy(dbt_vars[variable])
+        if default is not _UNSET:
+            return default
+        return VarEmulator()
+
+    return FunctionWrapper("var", _var)
 
 
 # NOTE: we use `FunctionWrapper` on all of the callable builtins here
