@@ -2144,6 +2144,7 @@ class StatementSegment(ansi.StatementSegment):
             Ref("CreateStatementSegment"),
             Ref("DefineStatementSegment"),
             Ref("CreateDbtProjectStatementSegment"),
+            Ref("AlterDbtProjectStatementSegment"),
             Ref("ExecuteDbtProjectStatementSegment"),
             Ref("CreateMcpServerStatementSegment"),
             Ref("CreateDcmProjectStatementSegment"),
@@ -7836,23 +7837,78 @@ class CreateDbtProjectStatementSegment(BaseSegment):
         Ref("ObjectReferenceSegment"),
         Sequence(
             "FROM",
-            Ref("QuotedLiteralSegment"),
+            # A stage path (eg. @my_db.my_schema.my_stage, as the Snowflake CLI
+            # sends it) or a quoted source location.
+            OneOf(Ref("StagePath"), Ref("QuotedLiteralSegment")),
             optional=True,
         ),
-        Ref("CommentEqualsClauseSegment", optional=True),
-        Sequence(
-            "DBT_VERSION",
-            Ref("EqualsSegment"),
-            Ref("NumericLiteralSegment"),
-            optional=True,
+        AnySetOf(
+            Ref("CommentEqualsClauseSegment"),
+            Sequence(
+                "DBT_VERSION",
+                Ref("EqualsSegment"),
+                OneOf(Ref("NumericLiteralSegment"), Ref("QuotedLiteralSegment")),
+            ),
+            Sequence(
+                "DEFAULT_TARGET",
+                Ref("EqualsSegment"),
+                OneOf(Ref("ObjectReferenceSegment"), Ref("QuotedLiteralSegment")),
+            ),
+            Ref("ExternalAccessIntegrationsEqualsSegment"),
+            Sequence("GIT_COMMIT", Ref("EqualsSegment"), Ref("QuotedLiteralSegment")),
+            Sequence("GIT_BRANCH", Ref("EqualsSegment"), Ref("QuotedLiteralSegment")),
+            Sequence("GIT_URL", Ref("EqualsSegment"), Ref("QuotedLiteralSegment")),
         ),
-        Sequence(
-            "DEFAULT_TARGET",
-            Ref("EqualsSegment"),
-            Ref("ObjectReferenceSegment"),
-            optional=True,
+    )
+
+
+class AlterDbtProjectStatementSegment(BaseSegment):
+    """A Snowflake `ALTER DBT PROJECT` statement.
+
+    https://docs.snowflake.com/en/sql-reference/sql/alter-dbt-project
+    """
+
+    type = "alter_dbt_project_statement"
+
+    match_grammar = Sequence(
+        "ALTER",
+        "DBT",
+        "PROJECT",
+        Ref("IfExistsGrammar", optional=True),
+        Ref("ObjectReferenceSegment"),
+        OneOf(
+            # eg. ADD VERSION FROM @my_stage GIT_COMMIT = '3f2a1c9'
+            Sequence(
+                "ADD",
+                "VERSION",
+                "FROM",
+                OneOf(Ref("StagePath"), Ref("QuotedLiteralSegment")),
+                AnySetOf(
+                    Sequence(
+                        "GIT_COMMIT",
+                        Ref("EqualsSegment"),
+                        Ref("QuotedLiteralSegment"),
+                    ),
+                    Sequence(
+                        "GIT_BRANCH",
+                        Ref("EqualsSegment"),
+                        Ref("QuotedLiteralSegment"),
+                    ),
+                    Sequence(
+                        "GIT_URL",
+                        Ref("EqualsSegment"),
+                        Ref("QuotedLiteralSegment"),
+                    ),
+                ),
+            ),
+            # eg. SET DBT_VERSION = '1.12.3'
+            Sequence(
+                "SET",
+                "DBT_VERSION",
+                Ref("EqualsSegment"),
+                OneOf(Ref("NumericLiteralSegment"), Ref("QuotedLiteralSegment")),
+            ),
         ),
-        Ref("ExternalAccessIntegrationsEqualsSegment", optional=True),
     )
 
 
