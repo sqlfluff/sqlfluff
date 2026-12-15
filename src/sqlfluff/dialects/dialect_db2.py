@@ -1697,7 +1697,7 @@ class OptimizeForClauseSegment(BaseSegment):
         "OPTIMIZE",
         "FOR",
         Ref("NumericLiteralSegment"),
-        "ROWS",
+        OneOf("ROW", "ROWS"),
     )
 
 
@@ -1862,10 +1862,8 @@ class MergeMatchSegment(ansi.MergeMatchSegment):
 
     match_grammar = Sequence(
         AnyNumberOf(
-            OneOf(
-                Ref("MergeMatchedClauseSegment"),
-                Ref("MergeNotMatchedClauseSegment"),
-            ),
+            Ref("MergeMatchedClauseSegment"),
+            Ref("MergeNotMatchedClauseSegment"),
             min_times=1,
         ),
         Sequence("ELSE", "IGNORE", optional=True),
