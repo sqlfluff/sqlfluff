@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: 070b6c55c6972e78612acdc351696b5930071f3582db0f92ddbfa083282596a9
+_hash: 8b80532159a52720ff941775e4132f8b9ecebc271103f9050c18b8d96309b87e
 file:
 - statement:
     alter_schema_statement:
@@ -128,4 +128,48 @@ file:
         naked_identifier: schema1
     - keyword: unset
     - keyword: row_timestamp_default
+- statement_terminator: ;
+- statement:
+    alter_schema_statement:
+    - keyword: alter
+    - keyword: schema
+    - schema_reference:
+        naked_identifier: schema1
+    - keyword: set
+    - log_level_equals:
+        keyword: log_level
+        comparison_operator:
+          raw_comparison_operator: '='
+        quoted_literal: "'INFO'"
+- statement_terminator: ;
+- statement:
+    alter_schema_statement:
+    - keyword: alter
+    - keyword: schema
+    - schema_reference:
+        naked_identifier: schema1
+    - keyword: set
+    - trace_level_equals:
+        keyword: trace_level
+        comparison_operator:
+          raw_comparison_operator: '='
+        quoted_literal: "'ALWAYS'"
+- statement_terminator: ;
+- statement:
+    alter_schema_statement:
+    - keyword: alter
+    - keyword: schema
+    - schema_reference:
+        naked_identifier: schema1
+    - keyword: set
+    - log_level_equals:
+      - keyword: log_level
+      - comparison_operator:
+          raw_comparison_operator: '='
+      - keyword: WARN
+    - trace_level_equals:
+      - keyword: trace_level
+      - comparison_operator:
+          raw_comparison_operator: '='
+      - keyword: ON_EVENT
 - statement_terminator: ;

@@ -8,3 +8,6 @@ alter schema schema1 unset data_retention_time_in_days, max_data_extension_time_
 alter schema schema1 unset tag foo, bar;
 alter schema schema1 set row_timestamp_default = true;
 alter schema schema1 unset row_timestamp_default;
+alter schema schema1 set log_level = 'INFO';
+alter schema schema1 set trace_level = 'ALWAYS';
+alter schema schema1 set log_level = WARN trace_level = ON_EVENT;

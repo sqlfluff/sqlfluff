@@ -6441,7 +6441,15 @@ class AlterSchemaStatementSegment(BaseSegment):
             ),
             Sequence(
                 "SET",
-                OneOf(Ref("SchemaObjectParamsSegment"), Ref("TagEqualsSegment")),
+                OneOf(
+                    Ref("SchemaObjectParamsSegment"),
+                    Ref("TagEqualsSegment"),
+                    # eg. SET LOG_LEVEL = 'INFO' TRACE_LEVEL = 'ALWAYS'
+                    AnySetOf(
+                        Ref("LogLevelEqualsSegment"),
+                        Ref("TraceLevelEqualsSegment"),
+                    ),
+                ),
             ),
             Sequence(
                 "UNSET",
