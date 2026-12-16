@@ -1178,6 +1178,9 @@ BUILTIN_DATA_TYPES = [
     "VARCHAR",
     # Unicode character string types
     "NCHAR",
+    # Not in Microsoft's docs, which only give NATIONAL CHARACTER, but
+    # Microsoft's parser accepts it as NCHAR, the way it takes INTEGER as INT
+    # (ParseDataType in SqlScriptDOM's TSql80ParserBaseInternal.cs).
     "NCHARACTER",
     "NTEXT",
     "NVARCHAR",
