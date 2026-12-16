@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: c3f153eec3f165f9f934741ca4b20b197d7323e2325c70394cd57a4345375c8d
+_hash: 29a7e39621fd39f2094401a3a4167196c676c315415705b7a5f3e5c75759c0b1
 file:
   batch:
   - statement:
@@ -156,9 +156,9 @@ file:
                   binary_operator: AND
                   function:
                     function_name:
-                      quoted_identifier: '[package0]'
-                      dot: .
-                      function_name_identifier: '[greater_than_uint64]'
+                    - quoted_identifier: '[package0]'
+                    - dot: .
+                    - quoted_identifier: '[greater_than_uint64]'
                     function_contents:
                       bracketed:
                       - start_bracket: (

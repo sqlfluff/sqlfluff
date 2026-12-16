@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: 8703a7702bd534a24e6cfcc33fd6f3d5d8bbb57035c8059273a830e3c7824256
+_hash: cd9d4d845fb1a6fb9a771778ef424f6d28ff373be99485ccfcee221a3657e338
 file:
   batch:
     statement:
@@ -156,9 +156,9 @@ file:
                           expression:
                             function:
                               function_name:
-                                quoted_identifier: '[dbo]'
-                                dot: .
-                                function_name_identifier: '[CONVERT_ISO_WEEK_TO_DATETIME]'
+                              - quoted_identifier: '[dbo]'
+                              - dot: .
+                              - quoted_identifier: '[CONVERT_ISO_WEEK_TO_DATETIME]'
                               function_contents:
                                 bracketed:
                                 - start_bracket: (
@@ -212,18 +212,18 @@ file:
                           expression:
                             function:
                               function_name:
-                                quoted_identifier: '[dbo]'
-                                dot: .
-                                function_name_identifier: '[WEEK_END]'
+                              - quoted_identifier: '[dbo]'
+                              - dot: .
+                              - quoted_identifier: '[WEEK_END]'
                               function_contents:
                                 bracketed:
                                   start_bracket: (
                                   expression:
                                     function:
                                       function_name:
-                                        quoted_identifier: '[dbo]'
-                                        dot: .
-                                        function_name_identifier: '[CONVERT_ISO_WEEK_TO_DATETIME]'
+                                      - quoted_identifier: '[dbo]'
+                                      - dot: .
+                                      - quoted_identifier: '[CONVERT_ISO_WEEK_TO_DATETIME]'
                                       function_contents:
                                         bracketed:
                                         - start_bracket: (

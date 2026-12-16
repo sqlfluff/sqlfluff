@@ -765,7 +765,7 @@ tsql_dialect.replace(
         # minus the function names that are reserved words.
         # T-SQL allows unreserved keywords as function names
         lambda dialect: RegexParser(
-            r"[A-Z][A-Z0-9_]*|\[[A-Z][A-Z0-9_]*\]",
+            r"[A-Z][A-Z0-9_]*",
             CodeSegment,
             type="function_name_identifier",
             anti_template=r"^("
@@ -2058,9 +2058,11 @@ class FunctionNameSegment(BaseSegment):
             ),
             terminators=[Ref("BracketedSegment")],
         ),
-        # Base function name
+        # Base function name. A quoted name, bracketed or double-quoted, is a
+        # quoted_identifier whatever characters it holds, as in other dialects.
         OneOf(
             Ref("FunctionNameIdentifierSegment"),
+            Ref("BracketedIdentifierSegment"),
             Ref("QuotedIdentifierSegment"),
             exclude=Ref("DatatypeMethodNameIdentifierSegment"),
             terminators=[Ref("BracketedSegment")],

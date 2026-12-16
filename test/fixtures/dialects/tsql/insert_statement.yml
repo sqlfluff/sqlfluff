@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: a364c0230f5c8f259ef7ce6276df7cfc7343abf0a046935610f3d76c825da57c
+_hash: 049fbe02b193f034990fe6372d8099b3f182bcee04538b7aca6bc9bc785ca22f
 file:
 - batch:
     statement:
@@ -125,9 +125,9 @@ file:
                     expression:
                       function:
                         function_name:
-                          quoted_identifier: '[dbo]'
-                          dot: .
-                          function_name_identifier: '[CONVERT_ISO_WEEK_TO_DATETIME]'
+                        - quoted_identifier: '[dbo]'
+                        - dot: .
+                        - quoted_identifier: '[CONVERT_ISO_WEEK_TO_DATETIME]'
                         function_contents:
                           bracketed:
                           - start_bracket: (
@@ -181,18 +181,18 @@ file:
                     expression:
                       function:
                         function_name:
-                          quoted_identifier: '[dbo]'
-                          dot: .
-                          function_name_identifier: '[WEEK_END]'
+                        - quoted_identifier: '[dbo]'
+                        - dot: .
+                        - quoted_identifier: '[WEEK_END]'
                         function_contents:
                           bracketed:
                             start_bracket: (
                             expression:
                               function:
                                 function_name:
-                                  quoted_identifier: '[dbo]'
-                                  dot: .
-                                  function_name_identifier: '[CONVERT_ISO_WEEK_TO_DATETIME]'
+                                - quoted_identifier: '[dbo]'
+                                - dot: .
+                                - quoted_identifier: '[CONVERT_ISO_WEEK_TO_DATETIME]'
                                 function_contents:
                                   bracketed:
                                   - start_bracket: (
