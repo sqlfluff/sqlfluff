@@ -42,7 +42,7 @@ from sqlfluff.core.linter.linted_file import (
 )
 from sqlfluff.core.linter.linting_result import LintingResult
 from sqlfluff.core.linter.patch import generate_source_patches, merge_source_patches
-from sqlfluff.core.parser import Lexer, Parser
+from sqlfluff.core.parser import Lexer, Parser, PyLexer
 from sqlfluff.core.parser.markers import PositionMarker
 from sqlfluff.core.parser.segments.base import BaseSegment, SourceFix
 from sqlfluff.core.plugin.host import is_main_process
@@ -1178,6 +1178,7 @@ class Linter:
                                     max_parse_depth=config.get("max_parse_depth"),
                                     max_parse_nodes=config.get("max_parse_nodes"),
                                     use_rust_parser=config.rust_parser_enabled(),
+                                    lexer=PyLexer(config=config),
                                 )
 
                                 # Check for infinite loops. We use a combination of the
