@@ -9,7 +9,7 @@ import sys
 import time
 from itertools import chain
 from logging import LogRecord
-from typing import Any, Callable, Dict, List, Optional, Union, cast
+from typing import TYPE_CHECKING, Any, Callable, Dict, List, Optional, Union, cast
 
 # Third-party imports
 import click
@@ -93,6 +93,20 @@ def apply_recursion_limit(
             )
 
 
+if TYPE_CHECKING:  # pragma: no cover
+    from mypy_extensions import mypyc_attr
+else:
+    # mypy_extensions isn't a runtime dependency, and the decorator only
+    # matters to mypyc, which reads it from the TYPE_CHECKING import above.
+    def mypyc_attr(*attrs: str, **kwattrs: object) -> Callable[[type], type]:
+        """Leave the class unchanged when running uncompiled."""
+        return lambda cls: cls
+
+
+# mypyc can't compile a native class that inherits from a class known only
+# from a stub (here logging.StreamHandler): it doesn't know the instance
+# layout. mypy 2.5 made that an error, and suggests this decorator.
+@mypyc_attr(native_class=False)
 class StreamHandlerTqdm(logging.StreamHandler):
     """Modified StreamHandler which takes care of writing within `tqdm` context.
 
