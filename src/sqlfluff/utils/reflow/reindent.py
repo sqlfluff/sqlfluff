@@ -152,6 +152,19 @@ class _IndentLine:
         """Is this line made up of just template elements?"""
         return all(block.is_all_unrendered() for block in self.iter_blocks(elements))
 
+    def is_unrendered_block(self, elements: ReflowSequenceType) -> bool:
+        """Is this line a whole template block which rendered nothing?"""
+        segments = list(self.iter_block_segments(elements))
+        if not segments or not all(seg.is_type("placeholder") for seg in segments):
+            return False
+        first = cast(TemplateSegment, segments[0])
+        last = cast(TemplateSegment, segments[-1])
+        return (
+            first.block_type == "block_start"
+            and last.block_type == "block_end"
+            and first.block_uuid == last.block_uuid
+        )
+
     def desired_indent_units(self, forced_indents: list[int]) -> int:
         """Calculate the desired indent units.
 
@@ -1439,6 +1452,22 @@ def _lint_line_starting_indent(
             )
             if len(current_indent) == len(last_indent):
                 reflow_logger.debug("    Indent matches previous line. OK.")
+                return []
+
+        # Edge case: Unrendered blocks after dedents. The hidden content could
+        # belong either side of the dedents, so also allow the indent from
+        # before them. Untaken indents don't count, as they never indented.
+        first_point = indent_points[0]
+        if first_point.indent_impulse < 0 and indent_line.is_unrendered_block(elements):
+            inner_indent = _calculate_desired_starting_indent(
+                desired_indent_units=first_point.initial_indent_balance
+                - len(first_point.untaken_indents)
+                + len(forced_indents),
+                single_indent=single_indent,
+                starting_indent_compensation_spaces=starting_indent_compensation_spaces,
+            )
+            if current_indent == inner_indent:
+                reflow_logger.debug("    Unrendered block keeps inner indent. OK.")
                 return []
 
         # Edge case: Multiline comments. If the previous line was a multiline
