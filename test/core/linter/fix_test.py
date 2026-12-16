@@ -15,6 +15,7 @@ from sqlfluff.core.linter.patch import (
     merge_source_patches,
 )
 from sqlfluff.core.parser.markers import PositionMarker
+from sqlfluff.core.parser.rust_parser import _HAS_RUST_PARSER
 from sqlfluff.core.parser.segments import (
     BaseSegment,
     RawSegment,
@@ -436,11 +437,22 @@ def test__fix__lt09_keeps_target_in_its_loop_iteration():
     assert linted_file.fix_string() == (sql, False)
 
 
-def test__fix__relex_format_name_preserves_template():
+@pytest.mark.parametrize("use_rust_parser", [False, True], ids=["python", "rust"])
+def test__fix__relex_format_name_preserves_template(use_rust_parser):
     """RF06 can unquote a format name without replacing the rendered SQL."""
-    linter = Linter(
-        config=FluffConfig(overrides={"dialect": "clickhouse", "rules": "RF06"})
+    if use_rust_parser and not _HAS_RUST_PARSER:
+        pytest.skip("Rust parser unavailable")
+
+    config = FluffConfig(
+        overrides={
+            "dialect": "clickhouse",
+            "rules": "RF06",
+            "use_rust_parser": use_rust_parser,
+            # Keep fix application in Python so both cases validate the re-lexed tokens.
+            "use_rust_rules": False,
+        }
     )
+    linter = Linter(config=config)
     sql = "SELECT {{ 1 + 1 }} FORMAT `JSONEachRow`"
     fixed_sql, changed = linter.lint_string(sql, fix=True).fix_string()
 
