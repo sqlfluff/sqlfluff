@@ -371,12 +371,28 @@ tsql_dialect.patch_lexer_matchers(
     ]
 )
 
+
+def _quoted_spellings(*names: str) -> list[str]:
+    """The bracketed and double-quoted spellings of each name.
+
+    T-SQL quotes a name with brackets or double quotes, so `int`, `[int]`
+    and `"int"` name the same thing. Only for names with no quote
+    character in them, where these are the only quoted spellings.
+
+    The names are separate arguments, not one iterable, so passing a
+    single name as a string can't split it into characters.
+    """
+    sorted_names = sorted(names)
+    bracketed = [f"[{name}]" for name in sorted_names]
+    double_quoted = [f'"{name}"' for name in sorted_names]
+    return bracketed + double_quoted
+
+
 tsql_dialect.add(
-    # A built-in data type name: `int`, `[int]` and `"int"` are the same
-    # type. Names, not keywords; see BUILTIN_DATA_TYPES. No type name holds
-    # a quote character, so these three spellings are all there are.
-    # A quoted spelling is an IdentifierSegment, so capitalisation rules
-    # leave it as written, as they do any quoted name.
+    # A built-in data type name: `int`, `[int]` or `"int"`. Names, not
+    # keywords; see BUILTIN_DATA_TYPES. A quoted spelling is an
+    # IdentifierSegment, so capitalisation rules leave it as written, as
+    # they do any quoted name.
     BuiltinDataTypeNameGrammar=SegmentGenerator(
         lambda dialect: OneOf(
             MultiStringParser(
@@ -385,12 +401,8 @@ tsql_dialect.add(
                 type="data_type_identifier",
                 casefold=str.upper,
             ),
-            RegexParser(
-                r"\[("
-                + r"|".join(sorted(dialect.sets("builtin_data_types")))
-                + r')\]|"('
-                + r"|".join(sorted(dialect.sets("builtin_data_types")))
-                + r')"',
+            MultiStringParser(
+                _quoted_spellings(*dialect.sets("builtin_data_types")),
                 IdentifierSegment,
                 type="data_type_identifier",
                 casefold=str.upper,
@@ -401,11 +413,11 @@ tsql_dialect.add(
         StringParser(
             "XML", CodeSegment, type="data_type_identifier", casefold=str.upper
         ),
-        StringParser(
-            "[XML]", IdentifierSegment, type="data_type_identifier", casefold=str.upper
-        ),
-        StringParser(
-            '"XML"', IdentifierSegment, type="data_type_identifier", casefold=str.upper
+        MultiStringParser(
+            _quoted_spellings("XML"),
+            IdentifierSegment,
+            type="data_type_identifier",
+            casefold=str.upper,
         ),
     ),
     # Built-in types live in the sys schema, so `sys.int` is the built-in
@@ -416,14 +428,8 @@ tsql_dialect.add(
             StringParser(
                 "SYS", IdentifierSegment, type="naked_identifier", casefold=str.upper
             ),
-            StringParser(
-                "[SYS]",
-                IdentifierSegment,
-                type="quoted_identifier",
-                casefold=str.upper,
-            ),
-            StringParser(
-                '"SYS"',
+            MultiStringParser(
+                _quoted_spellings("SYS"),
                 IdentifierSegment,
                 type="quoted_identifier",
                 casefold=str.upper,
