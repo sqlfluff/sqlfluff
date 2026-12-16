@@ -263,3 +263,13 @@ test_fail_qualified_wildcard_still_fixed:
   fix_str: |
     select a.*, b.* from a
     inner join b ON a.id = b.id
+
+test_fail_no_fix_when_using_has_alias:
+  # Postgres can alias the USING columns. An ON condition cannot carry
+  # that alias, so references to it would no longer resolve.
+  fail_str: |
+    select a.x, j.id from a
+    inner join b using (id) as j
+  configs:
+    core:
+      dialect: postgres

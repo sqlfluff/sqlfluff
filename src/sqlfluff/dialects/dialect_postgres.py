@@ -1198,6 +1198,18 @@ postgres_dialect.replace(
     PreTableFunctionKeywordsGrammar=OneOf("LATERAL"),
     ConditionalCrossJoinKeywordsGrammar=Nothing(),
     UnconditionalCrossJoinKeywordsGrammar=Ref.keyword("CROSS"),
+    # https://www.postgresql.org/docs/current/sql-select.html#SQL-FROM
+    JoinUsingConditionGrammar=Sequence(
+        "USING",
+        Indent,
+        Bracketed(
+            Delimited(Ref("SingleIdentifierGrammar")),
+            parse_mode=ParseMode.GREEDY,
+        ),
+        # Postgres 14+ allows the USING columns to be referenced by an alias.
+        Sequence("AS", Ref("SingleIdentifierGrammar"), optional=True),
+        Dedent,
+    ),
     SelectClauseTerminatorGrammar=OneOf(
         "INTO",
         Ref(

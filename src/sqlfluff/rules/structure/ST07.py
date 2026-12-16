@@ -114,6 +114,12 @@ class Rule_ST07(BaseRule):
         if len(table_aliases) < 2:
             return unfixable_result
 
+        # Postgres allows an alias for the USING columns (``USING (id) AS j``).
+        # An ON condition has nothing to carry that alias, and references such
+        # as ``j.id`` would no longer resolve, so leave the clause unfixable.
+        if segment.children().select(start_seg=anchor, select_if=sp.is_keyword("as")):
+            return unfixable_result
+
         using_col_segments = _extract_cols_from_using(segment, using_anchor)
         using_cols = [seg.raw for seg in using_col_segments]
 
