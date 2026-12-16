@@ -1137,9 +1137,11 @@ UNRESERVED_KEYWORDS = [
 # `DECLARE @x [int]` are both valid. Microsoft's own parser does the same
 # (scalarDataType in SqlScriptDOM's TSql170.g; the names are in
 # ParseDataType in TSql80ParserBaseInternal.cs, ParseDataType100 and
-# ParseDataType160). The spatial and hierarchyid types are CLR types
-# there, but Microsoft documents them as built-in data types, so they're
-# listed too.
+# ParseDataType160). Microsoft's docs call these system data types. The
+# spatial and hierarchyid types are CLR types in that parser, but the docs
+# list them as system data types, so they're listed too. CURSOR and TABLE
+# are built in as well, but they're reserved words, matched as keywords,
+# so they aren't here.
 # This list and the keyword lists above are not disjoint; they just
 # happen not to overlap that much. Being a type doesn't stop a word being a
 # keyword too: BINARY, JSON, TIME, TIMESTAMP, VECTOR and XML are keywords
