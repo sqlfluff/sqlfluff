@@ -263,7 +263,8 @@ section of `dbt_project.yml` into the `var()` builtin by enabling
 apply_dbt_builtins = True
 load_dbt_project_vars = True
 # Optional: specify a directory containing dbt_project.yml instead of searching upward
-# dbt_project_dir = .
+# dbt_project_dir = .  (resolved relative to the current working directory,
+# not the config file)
 ```
 
 When enabled, `var('name')` resolves global and project-scoped variables from

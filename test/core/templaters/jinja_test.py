@@ -26,6 +26,7 @@ from sqlfluff.core.errors import SQLFluffSkipFile, SQLFluffUserError, SQLTemplat
 from sqlfluff.core.parser import BaseSegment
 from sqlfluff.core.templaters import JinjaTemplater
 from sqlfluff.core.templaters.base import RawFileSlice, TemplatedFile
+from sqlfluff.core.templaters.builtins.dbt import load_dbt_project_vars
 from sqlfluff.core.templaters.jinja import DummyUndefined, UndefinedRecorder
 from sqlfluff.core.templaters.slicers.tracer import JinjaAnalyzer, JinjaTagConfiguration
 
@@ -3040,3 +3041,14 @@ def test__templater_jinja_load_dbt_project_vars_invalid_config(tmp_path):
         JinjaTemplater().process(
             in_str="SELECT {{ var('x') }}\n", fname="test.sql", config=blank_dir_cfg
         )
+
+
+def test__templater_jinja_load_dbt_project_vars_unreadable_file(tmp_path):
+    """Undecodable or vanished dbt_project.yml raises a user error."""
+    bad_file = tmp_path / "dbt_project.yml"
+    bad_file.write_bytes(b"name: \xff\xfe\n")
+    with pytest.raises(SQLFluffUserError, match="Unable to read dbt_project.yml"):
+        load_dbt_project_vars(str(bad_file))
+
+    with pytest.raises(SQLFluffUserError, match="Unable to read dbt_project.yml"):
+        load_dbt_project_vars(str(tmp_path / "missing.yml"))

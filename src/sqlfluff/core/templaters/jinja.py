@@ -701,21 +701,17 @@ class JinjaTemplater(PythonTemplater):
             return apply_dbt_builtins
         return False
 
-    def _load_dbt_project_vars_enabled(self, config: Optional[FluffConfig]) -> bool:
+    def _load_dbt_project_vars_enabled(self, config: FluffConfig) -> bool:
         """Return whether `load_dbt_project_vars` is enabled in Jinja config."""
-        if config:
-            load_vars = config.get_section(
-                (self.templater_selector, self.name, "load_dbt_project_vars")
+        load_vars = config.get_section(
+            (self.templater_selector, self.name, "load_dbt_project_vars")
+        )
+        if not isinstance(load_vars, bool):
+            raise SQLFluffUserError(
+                f"`load_dbt_project_vars` for {self.templater_selector}."
+                f"{self.name} must be True/False, not {load_vars!r}"
             )
-            if load_vars is None:
-                return False
-            if not isinstance(load_vars, bool):
-                raise SQLFluffUserError(
-                    f"`load_dbt_project_vars` for {self.templater_selector}."
-                    f"{self.name} must be True/False, not {load_vars!r}"
-                )
-            return load_vars
-        return False
+        return load_vars
 
     def _find_dbt_project_yml(
         self, fname: Optional[str], config: FluffConfig
