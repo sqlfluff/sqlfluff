@@ -14,9 +14,30 @@ Note: Changes are now automatically tracked in [GitHub](https://github.com/sqlfl
 
 ## Highlights
 
-> Maintainers: Copy and paste the commentary from the changelog here.
-> Check that the name and tag are correct before releasing.
-> Publishing a GitHub release will trigger the deploy to pypi and dockerhub.
+SQLFluff 4.6.1 expands dialect coverage, fixes several cases where autofix could change
+the meaning of a query or fail to finish, and improves performance for both Python and
+Rust users.
+
+* Dialect coverage. Flink 2.x gains support for model, connection and materialized
+  table statements, as well as more EXPLAIN options and process table function arguments.
+  PostgreSQL gains support for PostgreSQL 18’s extended NOT NULL constraints, the T-SQL
+  dialect accepts QUALIFY for Microsoft Fabric, and Snowflake gains ALTER DBT PROJECT
+  support and more CREATE DBT PROJECT options.
+* Safer, more reliable fixes. Capitalisation rules preserve the case of non-ASCII
+  letters to avoid renaming identifiers. CV11 preserves the meaning of casts followed
+  by a subscript, RF03 preserves table-name quoting when qualifying references, and
+  CV06 handles MySQL and MariaDB client delimiters without getting stuck. LT02 also
+  stops alternating between two indentation fixes across Jinja render variants.
+* Faster parsing and fixing. The experimental Rust parser builds Python tokens and
+  parse trees more efficiently, cutting parse time by around 60% on the dbt models
+  used in the PR benchmarks. Autofix also skips rebuilding unchanged parts of the
+  parse tree on both the Python and Rust paths.
+* Cleaner multiprocessing shutdown. SQLFluff cleans up worker resources when CLI
+  commands finish. Python callers who reuse a Linter can release those resources
+  explicitly with Linter.close() or by using it as a context manager.
+
+This release also includes first-time contributions from **twenty-six** new contributors.
+Thank you all for your contributions. 🏆
 
 ## What’s Changed
 
