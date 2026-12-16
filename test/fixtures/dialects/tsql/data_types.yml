@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: 0939e6970fc286b60f44dba4e933abe70a857cd5701210620d153cff6add1c60
+_hash: 473792a6bf1894a9e41ac2e65fb7f321f592f5357aec97bd2010fe285dd9ee78
 file:
 - batch:
   - statement:
@@ -860,9 +860,9 @@ file:
         keyword: DECLARE
         parameter: '@bracketed_type'
         data_type:
-          quoted_identifier: '[sys]'
-          dot: .
-          data_type_identifier: '[sysname]'
+        - quoted_identifier: '[sys]'
+        - dot: .
+        - quoted_identifier: '[sysname]'
   - statement_terminator: ;
   - statement:
       declare_segment:
@@ -1511,6 +1511,49 @@ file:
               - naked_identifier: MySchemaCollection
               end_bracket: )
       - comma: ','
+      - parameter: '@double_quoted'
+      - data_type:
+          primitive_type:
+            data_type_identifier: '"int"'
+      - comma: ','
+      - parameter: '@double_quoted_qualified'
+      - data_type:
+          primitive_type:
+            quoted_identifier: '"sys"'
+            dot: .
+            data_type_identifier: '"int"'
+      - comma: ','
+      - parameter: '@double_quoted_mixed'
+      - data_type:
+          primitive_type:
+            quoted_identifier: '"sys"'
+            dot: .
+            data_type_identifier: '[int]'
+      - comma: ','
+      - parameter: '@double_quoted_args'
+      - data_type:
+          primitive_type:
+            data_type_identifier: '"nvarchar"'
+            bracketed_arguments:
+              bracketed:
+                start_bracket: (
+                expression:
+                  integer_literal: '50'
+                end_bracket: )
+      - comma: ','
+      - parameter: '@double_quoted_xml'
+      - data_type:
+          primitive_type:
+            data_type_identifier: '"xml"'
+            bracketed:
+              start_bracket: (
+              keyword: CONTENT
+              object_reference:
+              - naked_identifier: dbo
+              - dot: .
+              - naked_identifier: MySchemaCollection
+              end_bracket: )
+      - comma: ','
       - parameter: '@user_defined'
       - data_type:
           naked_identifier: dbo
@@ -1531,9 +1574,9 @@ file:
       - comma: ','
       - parameter: '@user_bracketed_int'
       - data_type:
-          quoted_identifier: '[dbo]'
-          dot: .
-          data_type_identifier: '[int]'
+        - quoted_identifier: '[dbo]'
+        - dot: .
+        - quoted_identifier: '[int]'
     statement_terminator: ;
     go_statement:
       keyword: GO

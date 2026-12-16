@@ -218,6 +218,11 @@ DECLARE
     @ncharacter NCHARACTER(10),
     @xml_collection [xml](CONTENT dbo.MySchemaCollection),
     @xml_qualified sys.xml(CONTENT dbo.MySchemaCollection),
+    @double_quoted "int",
+    @double_quoted_qualified "sys"."int",
+    @double_quoted_mixed "sys".[int],
+    @double_quoted_args "nvarchar"(50),
+    @double_quoted_xml "xml"(CONTENT dbo.MySchemaCollection),
     @user_defined dbo.MyType;
 GO
 

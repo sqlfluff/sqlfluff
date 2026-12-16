@@ -303,6 +303,20 @@ tsql_dialect.patch_lexer_matchers(
                 "escape_replacements": [(r"''", "'")],
             },
         ),
+        # Patching double_quote the same way. A double-quoted identifier can
+        # hold any character, and a double quote in it is written twice:
+        # "t""1" names t"1. That's its only escape, so a backslash is an
+        # ordinary character and "a\" is a complete identifier.
+        # https://learn.microsoft.com/en-us/sql/relational-databases/databases/database-identifiers#double-quote-delimited-identifiers
+        RegexLexer(
+            "double_quote",
+            r'"([^"]|"")*"',
+            CodeSegment,
+            segment_kwargs={
+                "quoted_value": (r'"((?:[^"]|"")*)"', 1),
+                "escape_replacements": [(r'""', '"')],
+            },
+        ),
         # Patching comments to remove hash comments
         RegexLexer(
             "inline_comment",
@@ -358,25 +372,41 @@ tsql_dialect.patch_lexer_matchers(
 )
 
 tsql_dialect.add(
-    # A built-in data type name, bare or bracketed: `int` and `[int]` are
-    # the same type. Names, not keywords; see BUILTIN_DATA_TYPES.
+    # A built-in data type name: `int`, `[int]` and `"int"` are the same
+    # type. Names, not keywords; see BUILTIN_DATA_TYPES. No type name holds
+    # a quote character, so these three spellings are all there are.
+    # A quoted spelling is an IdentifierSegment, so capitalisation rules
+    # leave it as written, as they do any quoted name.
     BuiltinDataTypeNameGrammar=SegmentGenerator(
         lambda dialect: OneOf(
             MultiStringParser(
                 dialect.sets("builtin_data_types"),
                 CodeSegment,
                 type="data_type_identifier",
+                casefold=str.upper,
             ),
             RegexParser(
-                r"\[(" + r"|".join(sorted(dialect.sets("builtin_data_types"))) + r")\]",
-                CodeSegment,
+                r"\[("
+                + r"|".join(sorted(dialect.sets("builtin_data_types")))
+                + r')\]|"('
+                + r"|".join(sorted(dialect.sets("builtin_data_types")))
+                + r')"',
+                IdentifierSegment,
                 type="data_type_identifier",
+                casefold=str.upper,
             ),
         )
     ),
     BuiltinXmlTypeNameGrammar=OneOf(
-        StringParser("XML", CodeSegment, type="data_type_identifier"),
-        StringParser("[XML]", CodeSegment, type="data_type_identifier"),
+        StringParser(
+            "XML", CodeSegment, type="data_type_identifier", casefold=str.upper
+        ),
+        StringParser(
+            "[XML]", IdentifierSegment, type="data_type_identifier", casefold=str.upper
+        ),
+        StringParser(
+            '"XML"', IdentifierSegment, type="data_type_identifier", casefold=str.upper
+        ),
     ),
     # Built-in types live in the sys schema, so `sys.int` is the built-in
     # type and `dbo.int` is a user-defined type named int. Microsoft's
@@ -388,6 +418,12 @@ tsql_dialect.add(
             ),
             StringParser(
                 "[SYS]",
+                IdentifierSegment,
+                type="quoted_identifier",
+                casefold=str.upper,
+            ),
+            StringParser(
+                '"SYS"',
                 IdentifierSegment,
                 type="quoted_identifier",
                 casefold=str.upper,
@@ -739,7 +775,7 @@ tsql_dialect.replace(
         # T-SQL allows unreserved keywords as data type identifiers
         lambda dialect: OneOf(
             RegexParser(
-                r"[A-Z][A-Z0-9_]*|\[[A-Z][A-Z0-9_]*\]",
+                r"[A-Z][A-Z0-9_]*",
                 CodeSegment,
                 type="data_type_identifier",
                 # anti_template=r"^(NOT)$",
@@ -748,6 +784,9 @@ tsql_dialect.replace(
                 + r")$",
                 # TODO - this is a stopgap until we implement explicit data types
             ),
+            # Every quoted user-defined type name is a quoted_identifier,
+            # bracketed or double-quoted, whatever characters it holds, as in
+            # other dialects.
             Ref("SingleIdentifierGrammar", exclude=Ref("NakedIdentifierSegment")),
         ),
     ),
