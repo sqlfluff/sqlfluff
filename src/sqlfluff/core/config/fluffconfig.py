@@ -16,6 +16,7 @@ from sqlfluff.core.config.loader import load_config_string, load_config_up_to_pa
 from sqlfluff.core.config.validate import validate_config_dict
 from sqlfluff.core.errors import SQLFluffUserError
 from sqlfluff.core.helpers.dict import (
+    NestedStringDict,
     dict_diff,
     iter_records_from_nested_dict,
     nested_combine,
@@ -142,7 +143,12 @@ class FluffConfig:
             validate_config_dict(configs, "<provided configs>")
         empty_config: ConfigMappingType = {"core": {}}
         empty_overrides: ConfigMappingType = {}
-        self._configs = nested_combine(
+        # Declared, not inferred: the stored config holds more than config
+        # values (the dialect and templater objects, parsed rule lists), so
+        # it can't be ConfigMappingType. Inferring it from nested_combine()
+        # depends on how mypy combines the plugin hook's Any with the other
+        # arguments, which changed in mypy 2.5.
+        self._configs: NestedStringDict[Any] = nested_combine(
             defaults, configs or empty_config, overrides or empty_overrides
         )
         # Some configs require special treatment
