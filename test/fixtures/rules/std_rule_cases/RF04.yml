@@ -301,4 +301,3 @@ test_pass_tsql_builtin_type_names_as_aliases:
   configs:
     core:
       dialect: tsql
-
