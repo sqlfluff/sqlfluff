@@ -504,6 +504,8 @@ mysql_dialect.replace(
         )
     ),
     LikeGrammar=OneOf("LIKE", "RLIKE", "REGEXP"),
+    # https://dev.mysql.com/doc/refman/8.4/en/json-search-functions.html#operator_member-of
+    PatternMatchingGrammar=Sequence("MEMBER", "OF"),
     CollateGrammar=Sequence("COLLATE", Ref("CollationReferenceSegment")),
     ComparisonOperatorGrammar=ansi_dialect.get_grammar(
         "ComparisonOperatorGrammar"
