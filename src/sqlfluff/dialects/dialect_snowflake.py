@@ -10335,7 +10335,7 @@ class AlterCortexSearchServiceStatementSegment(BaseSegment):
         OneOf(
             Sequence(
                 OneOf("SUSPEND", "RESUME"),
-                OneOf("INDEXING", "SERVING"),
+                OneOf("INDEXING", "SERVING", optional=True),
             ),
             "REFRESH",
             Sequence(
