@@ -436,6 +436,19 @@ def test__fix__lt09_keeps_target_in_its_loop_iteration():
     assert linted_file.fix_string() == (sql, False)
 
 
+def test__fix__relex_format_name_preserves_template():
+    """RF06 can unquote a format name without replacing the rendered SQL."""
+    linter = Linter(
+        config=FluffConfig(overrides={"dialect": "clickhouse", "rules": "RF06"})
+    )
+    sql = "SELECT {{ 1 + 1 }} FORMAT `JSONEachRow`"
+    fixed_sql, changed = linter.lint_string(sql, fix=True).fix_string()
+
+    assert changed
+    assert fixed_sql == "SELECT {{ 1 + 1 }} FORMAT JSONEachRow"
+    assert not linter.parse_string(fixed_sql).violations
+
+
 def test__fix__jinja_dbt_var_subscript_allows_layout_fix():
     """Regression test for dbt `var()` placeholders used with subscripts."""
     sql = "select {{ var('123')['123'] }} ,1/2 as d from d\n"

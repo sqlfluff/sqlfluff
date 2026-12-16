@@ -5,7 +5,7 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Optional
 
-from sqlfluff.core.parser import BaseSegment, SourceFix
+from sqlfluff.core.parser import BaseSegment, PyLexer, SourceFix
 from sqlfluff.core.rules.fix import LintFix
 
 if TYPE_CHECKING:  # pragma: no cover
@@ -113,6 +113,7 @@ def apply_fixes(
     max_parse_nodes: int = 0,
     fix_even_unparsable: bool = False,
     use_rust_parser: bool = False,
+    lexer: Optional[PyLexer] = None,
 ) -> tuple["BaseSegment", list["BaseSegment"], list["BaseSegment"], bool]:
     """Apply a dictionary of fixes to this segment.
 
@@ -148,6 +149,9 @@ def apply_fixes(
     """
     if not fixes or segment.is_raw():
         return segment, [], [], True
+
+    if lexer is None:
+        lexer = PyLexer(dialect=dialect.name)
 
     seg_buffer = []
     before = []
@@ -257,6 +261,7 @@ def apply_fixes(
             max_parse_depth=max_parse_depth,
             max_parse_nodes=max_parse_nodes,
             use_rust_parser=use_rust_parser,
+            lexer=lexer,
         )
         if s is not seg or pre or post:
             child_changed = True
@@ -342,11 +347,16 @@ def apply_fixes(
         # Otherwise only validate if there's a match_grammar. Otherwise we may get
         # strange results (for example with the BracketedSegment).
         elif hasattr(new_seg, "match_grammar"):
-            validated = new_seg.validate_segment_with_reparse(
+            # A rule can build a valid identifier whose segment type differs
+            # from the word the dialect lexer would produce at this position.
+            # Only use fresh positions for validation, never for source patches.
+            tokens, violations = lexer.lex(new_seg.raw)
+            validated = not violations and new_seg.validate_segment_with_reparse(
                 dialect,
                 max_parse_depth=max_parse_depth,
                 max_parse_nodes=max_parse_nodes,
                 use_rust_parser=use_rust_parser,
+                lexed_segments=tokens,
             )
     else:
         validated = not requires_validate
