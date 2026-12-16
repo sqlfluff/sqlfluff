@@ -11,3 +11,5 @@ alter schema schema1 unset row_timestamp_default;
 alter schema schema1 set log_level = 'INFO';
 alter schema schema1 set trace_level = 'ALWAYS';
 alter schema schema1 set log_level = WARN trace_level = ON_EVENT;
+alter schema schema1 set data_retention_time_in_days = 1 log_level = 'ERROR' comment = 'x';
+alter schema schema1 unset log_level, trace_level;

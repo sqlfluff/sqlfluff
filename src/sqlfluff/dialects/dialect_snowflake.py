@@ -6441,15 +6441,7 @@ class AlterSchemaStatementSegment(BaseSegment):
             ),
             Sequence(
                 "SET",
-                OneOf(
-                    Ref("SchemaObjectParamsSegment"),
-                    Ref("TagEqualsSegment"),
-                    # eg. SET LOG_LEVEL = 'INFO' TRACE_LEVEL = 'ALWAYS'
-                    AnySetOf(
-                        Ref("LogLevelEqualsSegment"),
-                        Ref("TraceLevelEqualsSegment"),
-                    ),
-                ),
+                OneOf(Ref("SchemaObjectParamsSegment"), Ref("TagEqualsSegment")),
             ),
             Sequence(
                 "UNSET",
@@ -6460,6 +6452,8 @@ class AlterSchemaStatementSegment(BaseSegment):
                         "DEFAULT_DDL_COLLATION",
                         "COMMENT",
                         "ROW_TIMESTAMP_DEFAULT",
+                        "LOG_LEVEL",
+                        "TRACE_LEVEL",
                     ),
                     Sequence("TAG", Delimited(Ref("TagReferenceSegment"))),
                 ),
@@ -6499,6 +6493,8 @@ class SchemaObjectParamsSegment(BaseSegment):
             Ref("EqualsSegment"),
             Ref("BooleanLiteralGrammar"),
         ),
+        Ref("LogLevelEqualsSegment"),
+        Ref("TraceLevelEqualsSegment"),
         Ref("CommentEqualsClauseSegment"),
     )
 
