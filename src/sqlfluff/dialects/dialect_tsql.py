@@ -4316,6 +4316,13 @@ class DatatypeSegment(BaseSegment):
     Updated for Transact-SQL to comprehensively support all T-SQL data types.
     Based on:
     https://learn.microsoft.com/en-us/sql/t-sql/data-types/data-types-transact-sql
+
+    Every data type is either built in, wrapped in a primitive_type, or
+    user-defined. A user-defined type has no marker of its own: it's a
+    data_type with no primitive_type in it. That's because no other dialect
+    marks user-defined types, so T-SQL doesn't either, and they get the
+    same tree here as everywhere else. If a marker is ever wanted, it
+    belongs in every dialect, not only this one.
     """
 
     type = "data_type"
