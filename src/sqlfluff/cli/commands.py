@@ -93,7 +93,7 @@ def apply_recursion_limit(
             )
 
 
-if TYPE_CHECKING:
+if TYPE_CHECKING:  # pragma: no cover
     from mypy_extensions import mypyc_attr
 else:
     # mypy_extensions isn't a runtime dependency, and the decorator only
