@@ -214,6 +214,8 @@ DECLARE
     @bracketed_args [nvarchar](50),
     @bracketed_varying [char] VARYING(10),
     @national_qualified NATIONAL sys.CHAR(10),
+    @national_text NATIONAL TEXT,
+    @binary_varying BINARY VARYING(10),
     @integer INTEGER,
     @ncharacter NCHARACTER(10),
     @xml_collection [xml](CONTENT dbo.MySchemaCollection),

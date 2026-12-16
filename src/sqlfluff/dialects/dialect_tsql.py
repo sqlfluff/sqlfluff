@@ -4297,6 +4297,15 @@ class PrimitiveTypeSegment(BaseSegment):
                 Ref("ObjectReferenceSegment"),
             ),
         ),
+        # NATIONAL and VARYING are accepted around any built-in name, so this
+        # is looser than the server: `national int` parses here. Microsoft's
+        # grammar has the same shape (sqlDataTypeWithNational and
+        # sqlDataTypeWithoutNational in TSql170.g). Which pairs are valid
+        # (national char, char varying, binary varying...) is a check on the
+        # name afterwards, ProcessNationalAndVarying in
+        # TSql80ParserBaseInternal.cs, not grammar structure. Listing those
+        # pairs here would mean a second list of type names to keep in step
+        # with BUILTIN_DATA_TYPES.
         Sequence(
             Ref.keyword("NATIONAL", optional=True),
             Ref("BuiltinTypeSchemaGrammar", optional=True),

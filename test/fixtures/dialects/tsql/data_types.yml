@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: 473792a6bf1894a9e41ac2e65fb7f321f592f5357aec97bd2010fe285dd9ee78
+_hash: af968886333b90767d56e976c8f823cdab0e173c633b6a68d6430b1810fccf3f
 file:
 - batch:
   - statement:
@@ -1460,6 +1460,24 @@ file:
             naked_identifier: sys
             dot: .
             data_type_identifier: CHAR
+            bracketed_arguments:
+              bracketed:
+                start_bracket: (
+                expression:
+                  integer_literal: '10'
+                end_bracket: )
+      - comma: ','
+      - parameter: '@national_text'
+      - data_type:
+          primitive_type:
+            keyword: NATIONAL
+            data_type_identifier: TEXT
+      - comma: ','
+      - parameter: '@binary_varying'
+      - data_type:
+          primitive_type:
+            data_type_identifier: BINARY
+            keyword: VARYING
             bracketed_arguments:
               bracketed:
                 start_bracket: (
