@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: 4a00841b9f42e45566cbcf9a360db70cda5f2384ebb9f394a4f95591cbf55fa1
+_hash: 0939e6970fc286b60f44dba4e933abe70a857cd5701210620d153cff6add1c60
 file:
 - batch:
   - statement:
@@ -1404,16 +1404,30 @@ file:
       - comma: ','
       - parameter: '@qualified'
       - data_type:
-          naked_identifier: sys
-          dot: .
           primitive_type:
+            naked_identifier: sys
+            dot: .
             data_type_identifier: int
       - comma: ','
       - parameter: '@bracketed_qualified'
       - data_type:
-          quoted_identifier: '[sys]'
-          dot: .
           primitive_type:
+            quoted_identifier: '[sys]'
+            dot: .
+            data_type_identifier: '[int]'
+      - comma: ','
+      - parameter: '@bracketed_schema'
+      - data_type:
+          primitive_type:
+            quoted_identifier: '[sys]'
+            dot: .
+            data_type_identifier: int
+      - comma: ','
+      - parameter: '@bracketed_type'
+      - data_type:
+          primitive_type:
+            naked_identifier: sys
+            dot: .
             data_type_identifier: '[int]'
       - comma: ','
       - parameter: '@bracketed_args'
@@ -1425,6 +1439,32 @@ file:
                 start_bracket: (
                 expression:
                   integer_literal: '50'
+                end_bracket: )
+      - comma: ','
+      - parameter: '@bracketed_varying'
+      - data_type:
+          primitive_type:
+            data_type_identifier: '[char]'
+            keyword: VARYING
+            bracketed_arguments:
+              bracketed:
+                start_bracket: (
+                expression:
+                  integer_literal: '10'
+                end_bracket: )
+      - comma: ','
+      - parameter: '@national_qualified'
+      - data_type:
+          primitive_type:
+            keyword: NATIONAL
+            naked_identifier: sys
+            dot: .
+            data_type_identifier: CHAR
+            bracketed_arguments:
+              bracketed:
+                start_bracket: (
+                expression:
+                  integer_literal: '10'
                 end_bracket: )
       - comma: ','
       - parameter: '@integer'
@@ -1456,11 +1496,44 @@ file:
               - naked_identifier: MySchemaCollection
               end_bracket: )
       - comma: ','
+      - parameter: '@xml_qualified'
+      - data_type:
+          primitive_type:
+            naked_identifier: sys
+            dot: .
+            data_type_identifier: xml
+            bracketed:
+              start_bracket: (
+              keyword: CONTENT
+              object_reference:
+              - naked_identifier: dbo
+              - dot: .
+              - naked_identifier: MySchemaCollection
+              end_bracket: )
+      - comma: ','
       - parameter: '@user_defined'
       - data_type:
           naked_identifier: dbo
           dot: .
           data_type_identifier: MyType
+    statement_terminator: ;
+    go_statement:
+      keyword: GO
+- batch:
+    statement:
+      declare_segment:
+      - keyword: DECLARE
+      - parameter: '@user_int'
+      - data_type:
+          naked_identifier: dbo
+          dot: .
+          data_type_identifier: int
+      - comma: ','
+      - parameter: '@user_bracketed_int'
+      - data_type:
+          quoted_identifier: '[dbo]'
+          dot: .
+          data_type_identifier: '[int]'
     statement_terminator: ;
     go_statement:
       keyword: GO

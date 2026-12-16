@@ -209,11 +209,23 @@ DECLARE
     @bracketed [int],
     @qualified sys.int,
     @bracketed_qualified [sys].[int],
+    @bracketed_schema [sys].int,
+    @bracketed_type sys.[int],
     @bracketed_args [nvarchar](50),
+    @bracketed_varying [char] VARYING(10),
+    @national_qualified NATIONAL sys.CHAR(10),
     @integer INTEGER,
     @ncharacter NCHARACTER(10),
     @xml_collection [xml](CONTENT dbo.MySchemaCollection),
+    @xml_qualified sys.xml(CONTENT dbo.MySchemaCollection),
     @user_defined dbo.MyType;
+GO
+
+-- Only the sys schema holds built-in types. These are user-defined types
+-- that happen to be named int.
+DECLARE
+    @user_int dbo.int,
+    @user_bracketed_int [dbo].[int];
 GO
 
 -- Built-in type names are names, not keywords, so they work as aliases.

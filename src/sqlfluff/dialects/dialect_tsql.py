@@ -378,6 +378,24 @@ tsql_dialect.add(
         StringParser("XML", CodeSegment, type="data_type_identifier"),
         StringParser("[XML]", CodeSegment, type="data_type_identifier"),
     ),
+    # Built-in types live in the sys schema, so `sys.int` is the built-in
+    # type and `dbo.int` is a user-defined type named int. Microsoft's
+    # parser checks the schema the same way (IsSys in scalarDataType).
+    BuiltinTypeSchemaGrammar=Sequence(
+        OneOf(
+            StringParser(
+                "SYS", IdentifierSegment, type="naked_identifier", casefold=str.upper
+            ),
+            StringParser(
+                "[SYS]",
+                IdentifierSegment,
+                type="quoted_identifier",
+                casefold=str.upper,
+            ),
+        ),
+        Ref("DotSegment"),
+        allow_gaps=False,
+    ),
     PercentSegment=TypedParser(
         "percent",
         CodeSegment,
@@ -4233,6 +4251,7 @@ class PrimitiveTypeSegment(BaseSegment):
         Sequence("DOUBLE", "PRECISION"),
         # xml(DOCUMENT schema_collection) and xml(CONTENT schema_collection)
         Sequence(
+            Ref("BuiltinTypeSchemaGrammar", optional=True),
             Ref("BuiltinXmlTypeNameGrammar"),
             Bracketed(
                 OneOf("DOCUMENT", "CONTENT", optional=True),
@@ -4241,6 +4260,7 @@ class PrimitiveTypeSegment(BaseSegment):
         ),
         Sequence(
             Ref.keyword("NATIONAL", optional=True),
+            Ref("BuiltinTypeSchemaGrammar", optional=True),
             Ref("BuiltinDataTypeNameGrammar"),
             Ref.keyword("VARYING", optional=True),
             Ref("BracketedArguments", optional=True),
@@ -4261,17 +4281,17 @@ class DatatypeSegment(BaseSegment):
 
     type = "data_type"
     match_grammar = Sequence(
-        # Some dialects allow optional qualification of data types with schemas
-        Sequence(
-            Ref("SingleIdentifierGrammar"),
-            Ref("DotSegment"),
-            allow_gaps=False,
-            optional=True,
-        ),
         OneOf(
+            # Takes its own optional sys qualifier.
             Ref("PrimitiveTypeSegment"),
             Sequence(
                 # User-defined data types & type identifiers (e.g., [sys].[sysname])
+                Sequence(
+                    Ref("SingleIdentifierGrammar"),
+                    Ref("DotSegment"),
+                    allow_gaps=False,
+                    optional=True,
+                ),
                 Ref("DatatypeIdentifierSegment"),
                 Ref("BracketedArguments", optional=True),
             ),
