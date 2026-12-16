@@ -844,7 +844,8 @@ class ForInStatementsSegment(BaseSegment):
     match_grammar = AnyNumberOf(
         Sequence(
             OneOf(
-                Ref("StatementSegment"),
+                # The terminators of the block must not end a statement within it.
+                Ref("StatementSegment", reset_terminators=True),
                 Ref("MultiStatementSegment"),
             ),
             Ref("DelimiterGrammar"),
@@ -887,7 +888,8 @@ class RepeatStatementsSegment(BaseSegment):
     match_grammar = AnyNumberOf(
         Sequence(
             OneOf(
-                Ref("StatementSegment"),
+                # The terminators of the block must not end a statement within it.
+                Ref("StatementSegment", reset_terminators=True),
                 Ref("MultiStatementSegment"),
             ),
             Ref("DelimiterGrammar"),
@@ -926,7 +928,9 @@ class IfStatementsSegment(BaseSegment):
     match_grammar = AnyNumberOf(
         Sequence(
             OneOf(
-                Ref("StatementSegment"),
+                # The terminators of the block must not end a statement within it,
+                # e.g. at the ELSE of a CASE expression.
+                Ref("StatementSegment", reset_terminators=True),
                 Ref("MultiStatementSegment"),
             ),
             Ref("DelimiterGrammar"),
@@ -986,7 +990,8 @@ class LoopStatementsSegment(BaseSegment):
     match_grammar = AnyNumberOf(
         Sequence(
             OneOf(
-                Ref("StatementSegment"),
+                # The terminators of the block must not end a statement within it.
+                Ref("StatementSegment", reset_terminators=True),
                 Ref("MultiStatementSegment"),
             ),
             Ref("DelimiterGrammar"),
@@ -1023,7 +1028,8 @@ class WhileStatementsSegment(BaseSegment):
     match_grammar = AnyNumberOf(
         Sequence(
             OneOf(
-                Ref("StatementSegment"),
+                # The terminators of the block must not end a statement within it.
+                Ref("StatementSegment", reset_terminators=True),
                 Ref("MultiStatementSegment"),
             ),
             Ref("DelimiterGrammar"),
@@ -1717,7 +1723,12 @@ class BeginStatementSegment(BaseSegment):
             Indent,
             AnyNumberOf(
                 Sequence(
-                    OneOf(Ref("StatementSegment"), Ref("MultiStatementSegment")),
+                    OneOf(
+                        # The terminators of the block must not end a statement
+                        # within it, e.g. at a column named `exception`.
+                        Ref("StatementSegment", reset_terminators=True),
+                        Ref("MultiStatementSegment"),
+                    ),
                     Ref("DelimiterGrammar"),
                 ),
                 # We can't terminate on `END` due to possible nesting
