@@ -92,6 +92,45 @@ def test__dialect__base_file_parse(dialect, file):
         max_parse_depth=parsed.config.get("max_parse_depth"),
         max_parse_nodes=parsed.config.get("max_parse_nodes"),
     )
+    _assert_quoted_names_keep_their_quote_type(parsed)
+
+
+# The lexer token types that quote something, across all dialects.
+_QUOTE_TOKEN_TYPES = frozenset(
+    {
+        "back_quote",
+        "bytes_double_quote",
+        "bytes_single_quote",
+        "double_quote",
+        "raw_double_quote",
+        "raw_single_quote",
+        "single_quote",
+        "single_quote_with_n",
+        "square_quote",
+        "unicode_double_quote",
+        "unicode_single_quote",
+    }
+)
+
+
+def _assert_quoted_names_keep_their_quote_type(parsed: ParsedString) -> None:
+    """Check every quoted name carries the type of its quote token.
+
+    A quoted name matched by its token type keeps that type (square_quote,
+    back_quote, ...), so a rule can tell how it was quoted. One matched by
+    its text has to keep it too, or the same quoting reads differently in
+    different places.
+    """
+    for segment in parsed.tree.raw_segments:
+        if segment.is_type("quoted_identifier"):
+            assert segment.class_types & _QUOTE_TOKEN_TYPES, (
+                f"{segment.raw!r} at {segment.pos_marker} is a quoted_identifier "
+                "with no quote token type: it has "
+                f"{', '.join(sorted(segment.class_types))}. If grammar matched it "
+                "by its text, give it a raw class carrying the quote type, as "
+                "tsql's SquareQuotedIdentifierSegment does. If it's a new kind "
+                "of quote token, add it to _QUOTE_TOKEN_TYPES."
+            )
 
 
 @pytest.mark.integration

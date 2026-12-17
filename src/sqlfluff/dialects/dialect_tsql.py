@@ -372,20 +372,54 @@ tsql_dialect.patch_lexer_matchers(
 )
 
 
-def _quoted_spellings(*names: str) -> list[str]:
-    """The bracketed and double-quoted spellings of each name.
+class SquareQuotedIdentifierSegment(IdentifierSegment):
+    """A name in square brackets that grammar matched by its text.
+
+    A quoted name matched by its token type keeps the token's type, so it is
+    a square_quote as well as an identifier. Matched by its text, it would
+    lose that; this class puts it back, so `[int]` carries the same types as
+    any other bracketed name.
+    """
+
+    type = "square_quote"
+
+
+class DoubleQuotedIdentifierSegment(IdentifierSegment):
+    """A name in double quotes that grammar matched by its text.
+
+    The double_quote counterpart of SquareQuotedIdentifierSegment.
+    """
+
+    type = "double_quote"
+
+
+def _quoted_name_grammar(*names: str) -> OneOf:
+    """The bracketed and double-quoted spellings of each name, as quoted names.
 
     T-SQL quotes a name with brackets or double quotes, so `int`, `[int]`
     and `"int"` name the same thing. Only for names with no quote
-    character in them, where these are the only quoted spellings.
+    character in them, where these are the only quoted spellings. Each
+    spelling is a quoted_identifier that also carries its quote type, as a
+    quoted name matched by token type does.
 
     The names are separate arguments, not one iterable, so passing a
     single name as a string can't split it into characters.
     """
     sorted_names = sorted(names)
-    bracketed = [f"[{name}]" for name in sorted_names]
-    double_quoted = [f'"{name}"' for name in sorted_names]
-    return bracketed + double_quoted
+    return OneOf(
+        MultiStringParser(
+            [f"[{name}]" for name in sorted_names],
+            SquareQuotedIdentifierSegment,
+            type="quoted_identifier",
+            casefold=str.upper,
+        ),
+        MultiStringParser(
+            [f'"{name}"' for name in sorted_names],
+            DoubleQuotedIdentifierSegment,
+            type="quoted_identifier",
+            casefold=str.upper,
+        ),
+    )
 
 
 tsql_dialect.add(
@@ -401,24 +435,14 @@ tsql_dialect.add(
                 type="data_type_identifier",
                 casefold=str.upper,
             ),
-            MultiStringParser(
-                _quoted_spellings(*dialect.sets("builtin_data_types")),
-                IdentifierSegment,
-                type="quoted_identifier",
-                casefold=str.upper,
-            ),
+            _quoted_name_grammar(*dialect.sets("builtin_data_types")),
         )
     ),
     BuiltinXmlTypeNameGrammar=OneOf(
         StringParser(
             "XML", CodeSegment, type="data_type_identifier", casefold=str.upper
         ),
-        MultiStringParser(
-            _quoted_spellings("XML"),
-            IdentifierSegment,
-            type="quoted_identifier",
-            casefold=str.upper,
-        ),
+        _quoted_name_grammar("XML"),
     ),
     # Built-in types live in the sys schema, so `sys.int` is the built-in
     # type and `dbo.int` is a user-defined type named int. Microsoft's
@@ -428,12 +452,7 @@ tsql_dialect.add(
             StringParser(
                 "SYS", IdentifierSegment, type="naked_identifier", casefold=str.upper
             ),
-            MultiStringParser(
-                _quoted_spellings("SYS"),
-                IdentifierSegment,
-                type="quoted_identifier",
-                casefold=str.upper,
-            ),
+            _quoted_name_grammar("SYS"),
         ),
         Ref("DotSegment"),
         allow_gaps=False,
