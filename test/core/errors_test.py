@@ -154,9 +154,7 @@ def test__lint_error_pickle(ignore, error_class, defer_to_fix):
     """Test lint error pickling."""
     template = TemplatedFile.from_string("foobar")
     segment = RawSegment("foobar", PositionMarker(slice(0, 6), slice(0, 6), template))
-    err = error_class(
-        "Foo", segment=segment, rule=Rule_T078, defer_to_fix=defer_to_fix
-    )
+    err = error_class("Foo", segment=segment, rule=Rule_T078, defer_to_fix=defer_to_fix)
     # Set ignore to true if configured.
     # NOTE: This not copying was one of the reasons for this test.
     err.ignore = ignore
