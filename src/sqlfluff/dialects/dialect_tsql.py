@@ -705,6 +705,18 @@ tsql_dialect.add(
     ),
 )
 
+# A bare T-SQL name: the characters of Microsoft's Identifier token,
+# FirstLetter (Letter | Digit)* in ScriptDOM's TSql170.g. Every kind of name
+# is built from that one rule (identifier, multiPartIdentifier,
+# dataTypeSchemaObjectName), so table, column, function and type names all
+# use this pattern. Keep them on this one constant: each used to have its own
+# copy, and the function and type name copies froze at ANSI's 2022 pattern
+# while ANSI later allowed a leading underscore (#4377, #4959). Non-ASCII
+# letters are \p{L}: ScriptDOM's lexer takes any non-whitespace character
+# there, and its own comment says the engine uses Unicode letter classes.
+_BARE_NAME_PATTERN = r"[A-Z_\p{L}][A-Z0-9_@$#\p{L}]*"
+
+
 tsql_dialect.replace(
     # Overriding to cover TSQL allowed identifier name characters
     # https://docs.microsoft.com/en-us/sql/relational-databases/databases/database-identifiers
@@ -712,7 +724,7 @@ tsql_dialect.replace(
     NakedIdentifierSegment=SegmentGenerator(
         # Generate the anti template from the set of reserved keywords only
         lambda dialect: RegexParser(
-            r"[A-Z_\p{L}][A-Z0-9_@$#\p{L}]*",
+            _BARE_NAME_PATTERN,
             IdentifierSegment,
             type="naked_identifier",
             anti_template=r"^("
@@ -783,14 +795,11 @@ tsql_dialect.replace(
         # Generate the anti template from the set of reserved keywords
         # minus the function names that are reserved words.
         # T-SQL allows unreserved keywords as function names
-        # A function name is an ordinary name, with the same characters as
-        # NakedIdentifierSegment: Microsoft's parser builds it from the same
-        # identifier rule as table and column names (userFunctionCall takes a
-        # multiPartIdentifier of `identifier`, an Identifier token,
-        # FirstLetter (Letter | Digit)*, in ScriptDOM's TSql170.g). So
-        # dbo._f(1), dbo.f$x(1) and dbo.f#1(1) are function calls.
+        # A function name is an ordinary name (userFunctionCall takes a
+        # multiPartIdentifier), so dbo._f(1), dbo.f$x(1) and dbo.f#1(1) are
+        # function calls. See _BARE_NAME_PATTERN.
         lambda dialect: RegexParser(
-            r"[A-Z_\p{L}][A-Z0-9_@$#\p{L}]*",
+            _BARE_NAME_PATTERN,
             CodeSegment,
             type="function_name_identifier",
             anti_template=r"^("
@@ -804,16 +813,17 @@ tsql_dialect.replace(
     DatatypeIdentifierSegment=SegmentGenerator(
         # Generate the anti template reserved keywords
         # T-SQL allows unreserved keywords as data type identifiers
+        # A user-defined type name is an ordinary name
+        # (dataTypeSchemaObjectName), so _mytype and dbo.t$x are type names.
+        # See _BARE_NAME_PATTERN.
         lambda dialect: OneOf(
             RegexParser(
-                r"[A-Z][A-Z0-9_]*",
+                _BARE_NAME_PATTERN,
                 CodeSegment,
                 type="data_type_identifier",
-                # anti_template=r"^(NOT)$",
                 anti_template=r"^("
                 + r"|".join(sorted(dialect.sets("reserved_keywords")))
                 + r")$",
-                # TODO - this is a stopgap until we implement explicit data types
             ),
             # Every quoted user-defined type name is a quoted_identifier,
             # bracketed or double-quoted, whatever characters it holds, as in
