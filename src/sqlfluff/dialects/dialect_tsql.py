@@ -390,9 +390,9 @@ def _quoted_spellings(*names: str) -> list[str]:
 
 tsql_dialect.add(
     # A built-in data type name: `int`, `[int]` or `"int"`. Names, not
-    # keywords; see BUILTIN_DATA_TYPES. A quoted spelling is an
-    # IdentifierSegment, so capitalisation rules leave it as written, as
-    # they do any quoted name.
+    # keywords; see BUILTIN_DATA_TYPES. A quoted spelling is a
+    # quoted_identifier, like any other quoted name, and the primitive_type
+    # around it says it's a built-in type.
     BuiltinDataTypeNameGrammar=SegmentGenerator(
         lambda dialect: OneOf(
             MultiStringParser(
@@ -404,7 +404,7 @@ tsql_dialect.add(
             MultiStringParser(
                 _quoted_spellings(*dialect.sets("builtin_data_types")),
                 IdentifierSegment,
-                type="data_type_identifier",
+                type="quoted_identifier",
                 casefold=str.upper,
             ),
         )
@@ -416,7 +416,7 @@ tsql_dialect.add(
         MultiStringParser(
             _quoted_spellings("XML"),
             IdentifierSegment,
-            type="data_type_identifier",
+            type="quoted_identifier",
             casefold=str.upper,
         ),
     ),
@@ -4281,8 +4281,8 @@ class PrimitiveTypeSegment(BaseSegment):
     """A built-in T-SQL data type.
 
     T-SQL reads a data type as a name and looks it up afterwards, so a
-    built-in type is matched as a data_type_identifier, bracketed or not,
-    and wrapped here to tell it apart from a user-defined one. The words
+    built-in type is matched as a name, quoted or not, and wrapped here to
+    tell it apart from a user-defined one. The words
     that do decide structure (DOUBLE PRECISION, NATIONAL, VARYING) stay
     keywords, as they are in Microsoft's grammar.
 

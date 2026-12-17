@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: 06895aa5f1d18d37e94f089129168f5b13a481a7a09c3225abb55ce4465e38f7
+_hash: b27d54bfd020f7a81438e819bd6a0052181d8f697bcfec851a7b98e5059723a2
 file:
 - batch:
   - statement:
@@ -216,7 +216,7 @@ file:
             quoted_identifier: '[Column B]'
             data_type:
               primitive_type:
-                data_type_identifier: '[varchar]'
+                quoted_identifier: '[varchar]'
                 bracketed_arguments:
                   bracketed:
                     start_bracket: (
@@ -412,7 +412,7 @@ file:
             quoted_identifier: '[Column B]'
             data_type:
               primitive_type:
-                data_type_identifier: '[varchar]'
+                quoted_identifier: '[varchar]'
                 bracketed_arguments:
                   bracketed:
                     start_bracket: (
@@ -476,7 +476,7 @@ file:
             quoted_identifier: '[Column B]'
             data_type:
               primitive_type:
-                data_type_identifier: '[varchar]'
+                quoted_identifier: '[varchar]'
                 bracketed_arguments:
                   bracketed:
                     start_bracket: (
@@ -552,7 +552,7 @@ file:
             quoted_identifier: '[Column B]'
             data_type:
               primitive_type:
-                data_type_identifier: '[varchar]'
+                quoted_identifier: '[varchar]'
                 bracketed_arguments:
                   bracketed:
                     start_bracket: (
@@ -634,7 +634,7 @@ file:
             quoted_identifier: '[Column B]'
             data_type:
               primitive_type:
-                data_type_identifier: '[varchar]'
+                quoted_identifier: '[varchar]'
                 bracketed_arguments:
                   bracketed:
                     start_bracket: (
@@ -732,7 +732,7 @@ file:
             quoted_identifier: '[Column B]'
             data_type:
               primitive_type:
-                data_type_identifier: '[varchar]'
+                quoted_identifier: '[varchar]'
                 bracketed_arguments:
                   bracketed:
                     start_bracket: (
@@ -806,7 +806,7 @@ file:
             quoted_identifier: '[Column B]'
             data_type:
               primitive_type:
-                data_type_identifier: '[varchar]'
+                quoted_identifier: '[varchar]'
                 bracketed_arguments:
                   bracketed:
                     start_bracket: (
@@ -882,7 +882,7 @@ file:
             quoted_identifier: '[Column B]'
             data_type:
               primitive_type:
-                data_type_identifier: '[varchar]'
+                quoted_identifier: '[varchar]'
                 bracketed_arguments:
                   bracketed:
                     start_bracket: (
@@ -982,7 +982,7 @@ file:
             quoted_identifier: '[Column B]'
             data_type:
               primitive_type:
-                data_type_identifier: '[varchar]'
+                quoted_identifier: '[varchar]'
                 bracketed_arguments:
                   bracketed:
                     start_bracket: (

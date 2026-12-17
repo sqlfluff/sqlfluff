@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: af968886333b90767d56e976c8f823cdab0e173c633b6a68d6430b1810fccf3f
+_hash: 53d820b1095693e80e42ea96554b3306f96d4ede1849d7c78178fa4edd85c84e
 file:
 - batch:
   - statement:
@@ -870,7 +870,7 @@ file:
         parameter: '@bracketed_varchar'
         data_type:
           primitive_type:
-            data_type_identifier: '[varchar]'
+            quoted_identifier: '[varchar]'
             bracketed_arguments:
               bracketed:
                 start_bracket: (
@@ -1400,7 +1400,7 @@ file:
       - parameter: '@bracketed'
       - data_type:
           primitive_type:
-            data_type_identifier: '[int]'
+            quoted_identifier: '[int]'
       - comma: ','
       - parameter: '@qualified'
       - data_type:
@@ -1412,9 +1412,9 @@ file:
       - parameter: '@bracketed_qualified'
       - data_type:
           primitive_type:
-            quoted_identifier: '[sys]'
-            dot: .
-            data_type_identifier: '[int]'
+          - quoted_identifier: '[sys]'
+          - dot: .
+          - quoted_identifier: '[int]'
       - comma: ','
       - parameter: '@bracketed_schema'
       - data_type:
@@ -1428,12 +1428,12 @@ file:
           primitive_type:
             naked_identifier: sys
             dot: .
-            data_type_identifier: '[int]'
+            quoted_identifier: '[int]'
       - comma: ','
       - parameter: '@bracketed_args'
       - data_type:
           primitive_type:
-            data_type_identifier: '[nvarchar]'
+            quoted_identifier: '[nvarchar]'
             bracketed_arguments:
               bracketed:
                 start_bracket: (
@@ -1444,7 +1444,7 @@ file:
       - parameter: '@bracketed_varying'
       - data_type:
           primitive_type:
-            data_type_identifier: '[char]'
+            quoted_identifier: '[char]'
             keyword: VARYING
             bracketed_arguments:
               bracketed:
@@ -1504,7 +1504,7 @@ file:
       - parameter: '@xml_collection'
       - data_type:
           primitive_type:
-            data_type_identifier: '[xml]'
+            quoted_identifier: '[xml]'
             bracketed:
               start_bracket: (
               keyword: CONTENT
@@ -1532,26 +1532,26 @@ file:
       - parameter: '@double_quoted'
       - data_type:
           primitive_type:
-            data_type_identifier: '"int"'
+            quoted_identifier: '"int"'
       - comma: ','
       - parameter: '@double_quoted_qualified'
       - data_type:
           primitive_type:
-            quoted_identifier: '"sys"'
-            dot: .
-            data_type_identifier: '"int"'
+          - quoted_identifier: '"sys"'
+          - dot: .
+          - quoted_identifier: '"int"'
       - comma: ','
       - parameter: '@double_quoted_mixed'
       - data_type:
           primitive_type:
-            quoted_identifier: '"sys"'
-            dot: .
-            data_type_identifier: '[int]'
+          - quoted_identifier: '"sys"'
+          - dot: .
+          - quoted_identifier: '[int]'
       - comma: ','
       - parameter: '@double_quoted_args'
       - data_type:
           primitive_type:
-            data_type_identifier: '"nvarchar"'
+            quoted_identifier: '"nvarchar"'
             bracketed_arguments:
               bracketed:
                 start_bracket: (
@@ -1562,7 +1562,7 @@ file:
       - parameter: '@double_quoted_xml'
       - data_type:
           primitive_type:
-            data_type_identifier: '"xml"'
+            quoted_identifier: '"xml"'
             bracketed:
               start_bracket: (
               keyword: CONTENT

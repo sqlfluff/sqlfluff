@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: f01e646861c7e11c14266f57b715e426ccf89824f8dbc328537390d1f66c7d52
+_hash: 4e8f9e6606865bd6dddf3dcfa8ff79df40539ee0da6c98ebde117e14629ecd2f
 file:
 - batch:
     statement:
@@ -20,7 +20,7 @@ file:
             quoted_identifier: '[Column A]'
             data_type:
               primitive_type:
-                data_type_identifier: '[int]'
+                quoted_identifier: '[int]'
             column_constraint_segment:
               identity_grammar:
                 keyword: IDENTITY
@@ -29,7 +29,7 @@ file:
           - quoted_identifier: '[Column B]'
           - data_type:
               primitive_type:
-                data_type_identifier: '[int]'
+                quoted_identifier: '[int]'
           - column_constraint_segment:
               identity_grammar:
                 keyword: IDENTITY
@@ -235,7 +235,7 @@ file:
           - quoted_identifier: '[ColumnB]'
           - data_type:
               primitive_type:
-                data_type_identifier: '[varchar]'
+                quoted_identifier: '[varchar]'
                 bracketed_arguments:
                   bracketed:
                     start_bracket: (

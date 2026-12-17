@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: 6a6410d5c4327ae50895a976f1396e7f2b8efc7c262b0864313fe406049cb2d3
+_hash: 3c95057b48fc9c45b2b6683c4e343c17b6305c1d5b9941ff486627da5a45970a
 file:
 - batch:
     statement:
@@ -1097,7 +1097,7 @@ file:
             quoted_identifier: '[strUserId]'
             data_type:
               primitive_type:
-                data_type_identifier: '[char]'
+                quoted_identifier: '[char]'
                 bracketed_arguments:
                   bracketed:
                     start_bracket: (
@@ -1112,7 +1112,7 @@ file:
             quoted_identifier: '[strItem]'
             data_type:
               primitive_type:
-                data_type_identifier: '[binary]'
+                quoted_identifier: '[binary]'
                 bracketed_arguments:
                   bracketed:
                     start_bracket: (
@@ -1126,7 +1126,7 @@ file:
             quoted_identifier: '[strSkill]'
             data_type:
               primitive_type:
-                data_type_identifier: '[binary]'
+                quoted_identifier: '[binary]'
                 bracketed_arguments:
                   bracketed:
                     start_bracket: (
