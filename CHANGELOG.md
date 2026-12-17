@@ -10,7 +10,7 @@ Note: Changes are now automatically tracked in [GitHub](https://github.com/sqlfl
 -->
 <!--Start Of Releases (DO NOT DELETE THIS LINE)-->
 
-## [4.6.1] - 2026-12-16
+## [4.6.1] - 2026-12-17
 
 ## Highlights
 
@@ -41,6 +41,8 @@ Thank you all for your contributions. 🏆
 
 ## What’s Changed
 
+* docs: add interactive simulated demo to docs home page [#9484](https://github.com/sqlfluff/sqlfluff/pull/9484) [@peterbud](https://github.com/peterbud)
+* URGENT: Fix CI mypy 2.5 [#9518](https://github.com/sqlfluff/sqlfluff/pull/9518) [@rfanth](https://github.com/rfanth)
 * LT02: stop fixes flip-flopping on an untaken {% if %} after a clause [#9395](https://github.com/sqlfluff/sqlfluff/pull/9395) [@Apakottur](https://github.com/Apakottur)
 * Fix ST02 IndexError on procedural CASE statements [#9498](https://github.com/sqlfluff/sqlfluff/pull/9498) [@GenoJ83](https://github.com/GenoJ83)
 * Snowflake: CREATE DBT PROJECT options and ALTER DBT PROJECT [#9504](https://github.com/sqlfluff/sqlfluff/pull/9504) [@moreaupascal56](https://github.com/moreaupascal56), [@claude](https://github.com/claude)
