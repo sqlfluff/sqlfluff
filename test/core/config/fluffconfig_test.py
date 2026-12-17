@@ -566,6 +566,75 @@ def test_resolve_path_no_matches(tmp_path):
     assert len(matches) == 0
 
 
+def test_resolve_path_directory_with_glob_characters(tmp_path):
+    """Test that glob characters in the config directory are literal.
+
+    Regression test for #8970: a project directory named e.g.
+    ``project[1]`` was passed into the glob pattern, so ``[1]`` acted
+    as a character class. Resolution then missed the real directory
+    or, worse, matched an unrelated sibling such as ``project1``.
+    """
+    from sqlfluff.core.config.file import _resolve_path
+
+    project_dir = tmp_path / "project[1]"
+    macros_dir = project_dir / "macros"
+    macros_dir.mkdir(parents=True)
+    (macros_dir / "macro1.sql").touch()
+
+    # A sibling that the unescaped pattern would wrongly match.
+    sibling_macros = tmp_path / "project1" / "macros"
+    sibling_macros.mkdir(parents=True)
+    (sibling_macros / "sibling.sql").touch()
+
+    config_path = str(project_dir / ".sqlfluff")
+
+    # Exact paths resolve inside the literal directory.
+    exact_matches = _resolve_path(config_path, "macros")
+    assert exact_matches == [str(macros_dir)]
+
+    # Wildcards in the configured value still act as patterns, and
+    # only match inside the literal directory.
+    wildcard_matches = _resolve_path(config_path, "macros/*.sql")
+    assert wildcard_matches == [str(macros_dir / "macro1.sql")]
+
+
+@pytest.mark.parametrize("dirname", ["proj*ect", "proj?ect", "project[1]"])
+def test_resolve_path_directory_glob_characters_parametrized(tmp_path, dirname):
+    """Directories containing ``*``, ``?`` or ``[...]`` resolve literally."""
+    from sqlfluff.core.config.file import _resolve_path
+
+    project_dir = tmp_path / dirname
+    macros_dir = project_dir / "macros"
+    macros_dir.mkdir(parents=True)
+    (macros_dir / "macro1.sql").touch()
+
+    config_path = str(project_dir / ".sqlfluff")
+    assert _resolve_path(config_path, "macros/*.sql") == [
+        str(macros_dir / "macro1.sql")
+    ]
+
+
+def test_resolve_paths_in_config_directory_with_glob_characters(tmp_path):
+    """Comma-separated paths resolve under a bracketed directory (#8970)."""
+    from sqlfluff.core.config.file import _resolve_paths_in_config
+
+    project_dir = tmp_path / "project[1]"
+    macros_dir = project_dir / "macros"
+    macros_dir.mkdir(parents=True)
+    (macros_dir / "macro1.sql").touch()
+
+    test_config = {
+        "templater:jinja": {
+            "load_macros_from_path": "macros",
+        }
+    }
+
+    _resolve_paths_in_config(test_config, str(project_dir / ".sqlfluff"))
+
+    resolved_path = test_config["templater:jinja"]["load_macros_from_path"]
+    assert resolved_path == str(macros_dir)
+
+
 def test_resolve_paths_in_config_comma_separated(tmp_path):
     """Test that _resolve_paths_in_config handles comma-separated glob patterns."""
     from sqlfluff.core.config.file import _resolve_paths_in_config
