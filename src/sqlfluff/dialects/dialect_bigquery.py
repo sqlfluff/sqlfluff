@@ -2090,7 +2090,9 @@ class TableReferenceSegment(SplittableObjectReferenceGrammar):
             Ref("JoinLikeClauseGrammar"),
             BracketedSegment,
         ],
-        allow_gaps=False,
+        # Whitespace and comments may separate the dot-delimited path parts.
+        # Keep the sequences above gap-free so hyphenated names stay intact.
+        allow_gaps=True,
     )
 
     def iter_raw_references(self):
