@@ -60,3 +60,37 @@ def test__rules__std_LT04_LT05_leading_comma_long_line(alias, expected):
     assert result == expected
     assert sqlfluff.lint(result, config=config) == []
     assert sqlfluff.fix(result, config=config) == expected
+
+
+def test__rules__std_LT04_LT05_leading_comma_long_line_default_rules():
+    """Verify one fix run is also enough with the default rules.
+
+    ST06 also moves the calculated column to the end here.
+    """
+    sql = (
+        "SELECT\n"
+        "    a,\n"
+        "    first_long_column_name + second_long_column_name + third_one"
+        " AS total_price,\n"
+        "    b\n"
+        "FROM t\n"
+    )
+    expected = (
+        "SELECT\n"
+        "    a\n"
+        "    , b\n"
+        "    , first_long_column_name\n"
+        "    + second_long_column_name\n"
+        "    + third_one AS total_price\n"
+        "FROM t\n"
+    )
+    config = FluffConfig(
+        configs={
+            "core": {"dialect": "ansi"},
+            "layout": {"type": {"comma": {"line_position": "leading"}}},
+        }
+    )
+    result = sqlfluff.fix(sql, config=config)
+    assert result == expected
+    assert sqlfluff.lint(result, config=config) == []
+    assert sqlfluff.fix(result, config=config) == expected
