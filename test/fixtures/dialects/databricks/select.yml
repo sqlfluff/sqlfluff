@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: 0c05a9417f84ecd4fe750a9ee78aa80a34349d09d0d3451041d2abdde59cb255
+_hash: cd647f0e0403eec50f44bf081aeecc632709378d8ffdac4b76210f5e089511f7
 file:
 - statement:
     select_statement:
@@ -129,4 +129,137 @@ file:
               table_expression:
                 table_reference:
                   naked_identifier: my_source
+- statement_terminator: ;
+- statement:
+    select_statement:
+      select_clause:
+      - keyword: SELECT
+      - select_clause_element:
+          function:
+            function_name:
+              identifier_clause_segment:
+                keyword: IDENTIFIER
+                bracketed:
+                  start_bracket: (
+                  expression:
+                    quoted_literal: "'my_catalog.shared.my_function'"
+                  end_bracket: )
+            function_contents:
+              bracketed:
+                start_bracket: (
+                expression:
+                  column_reference:
+                    naked_identifier: column_name
+                end_bracket: )
+          alias_expression:
+            alias_operator:
+              keyword: AS
+            naked_identifier: alias_name
+      - comma: ','
+      - select_clause_element:
+          function:
+            function_name:
+              identifier_clause_segment:
+                keyword: IDENTIFIER
+                bracketed:
+                  start_bracket: (
+                  expression:
+                    quoted_literal: "'my_catalog.shared.my_function'"
+                  end_bracket: )
+            function_contents:
+              bracketed:
+                start_bracket: (
+                expression:
+                  column_reference:
+                    naked_identifier: column_name
+                end_bracket: )
+          alias_expression:
+            naked_identifier: implicit_alias
+      - comma: ','
+      - select_clause_element:
+          function:
+            function_name:
+              identifier_clause_segment:
+                keyword: IDENTIFIER
+                bracketed:
+                  start_bracket: (
+                  expression:
+                    parameterized_expression:
+                      colon_prefix: ':'
+                      naked_identifier: catalog
+                    binary_operator:
+                    - pipe: '|'
+                    - pipe: '|'
+                    quoted_literal: "'.shared.my_function'"
+                  end_bracket: )
+            function_contents:
+              bracketed:
+                start_bracket: (
+                expression:
+                  column_reference:
+                    naked_identifier: column_name
+                end_bracket: )
+          alias_expression:
+            alias_operator:
+              keyword: AS
+            naked_identifier: param_alias
+      - comma: ','
+      - select_clause_element:
+          function:
+            function_name:
+            - naked_identifier: my_catalog
+            - dot: .
+            - naked_identifier: shared
+            - dot: .
+            - identifier_clause_segment:
+                keyword: IDENTIFIER
+                bracketed:
+                  start_bracket: (
+                  expression:
+                    quoted_literal: "'my_function'"
+                  end_bracket: )
+            function_contents:
+              bracketed:
+                start_bracket: (
+                expression:
+                  column_reference:
+                    naked_identifier: column_name
+                end_bracket: )
+          alias_expression:
+            alias_operator:
+              keyword: AS
+            naked_identifier: qualified_base_alias
+      - comma: ','
+      - select_clause_element:
+          function:
+            function_name:
+            - identifier_clause_segment:
+                keyword: IDENTIFIER
+                bracketed:
+                  start_bracket: (
+                  expression:
+                    quoted_literal: "'my_catalog'"
+                  end_bracket: )
+            - dot: .
+            - naked_identifier: shared
+            - dot: .
+            - function_name_identifier: my_function
+            function_contents:
+              bracketed:
+                start_bracket: (
+                expression:
+                  column_reference:
+                    naked_identifier: column_name
+                end_bracket: )
+          alias_expression:
+            alias_operator:
+              keyword: AS
+            naked_identifier: qualified_prefix_alias
+      from_clause:
+        keyword: FROM
+        from_expression:
+          from_expression_element:
+            table_expression:
+              table_reference:
+                naked_identifier: my_table
 - statement_terminator: ;

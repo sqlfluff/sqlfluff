@@ -3,7 +3,7 @@
 import pytest
 
 from sqlfluff.core import Linter
-from sqlfluff.utils.reflow.depthmap import DepthMap, StackPosition
+from sqlfluff.utils.reflow.depthmap import DepthInfo, DepthMap, StackPosition
 
 
 def parse_ansi_string(sql, config):
@@ -49,6 +49,19 @@ def test_reflow_depthmap_from_parent(default_config):
     select_keyword_di = dm.depth_info[root.raw_segments[0].uuid]
     numeric_one_di = dm.depth_info[root.raw_segments[3].uuid]
     assert len(select_keyword_di.common_with(numeric_one_di)) == 4
+
+
+def test_reflow_depthinfo_common_with_empty_stacks_asserts():
+    """Empty stack_hashes must not bypass the no-common-ancestor assertion."""
+    empty = DepthInfo(
+        stack_depth=0,
+        stack_hashes=(),
+        stack_hash_set=frozenset(),
+        stack_class_types=(),
+        stack_positions={},
+    )
+    with pytest.raises(AssertionError, match="no common ancestor"):
+        empty.common_with(empty)
 
 
 @pytest.mark.parametrize(
@@ -123,3 +136,14 @@ def test_reflow_depthmap_order_by(default_config):
     # NOTE: Even though idx 7 is not the end, the _type_ of this location
     # is still an "end" because the following elements are non-code.
     assert desc_stack_pos == StackPosition(idx=7, len=9, type="end")
+
+
+def test_reflow_depthmap_from_parent_distinct_position_dicts(default_config):
+    """Each raw segment gets its own stack_positions dict despite last-child reuse."""
+    sql = "SELECT (a + b) AS c, COALESCE(d, e) FROM t WHERE x = 1\n"
+    root = parse_ansi_string(sql, default_config)
+    dm_parent = DepthMap.from_parent(root)
+    dm_raws = DepthMap.from_raws_and_root(root.raw_segments, root)
+    assert dm_parent.depth_info == dm_raws.depth_info
+    pos_dict_ids = [id(di.stack_positions) for di in dm_parent.depth_info.values()]
+    assert len(pos_dict_ids) == len(set(pos_dict_ids))

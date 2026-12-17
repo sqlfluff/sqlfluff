@@ -391,3 +391,12 @@ CREATE TABLE bare_generated (
     id bigint PRIMARY KEY,
     flag boolean GENERATED ALWAYS AS (id > 0)
 );
+
+-- PostgreSQL 18: NOT NULL constraints with NO INHERIT, NOT VALID, and table-level syntax
+CREATE TABLE not_null_constraints (
+    id bigint CONSTRAINT id_not_null NOT NULL NO INHERIT,
+    name text NOT NULL NOT VALID,
+    code text NOT NULL NO INHERIT NOT VALID,
+    email text,
+    CONSTRAINT email_not_null NOT NULL email NO INHERIT NOT VALID
+);

@@ -803,6 +803,16 @@ class StatementSegment(ansi.StatementSegment):
             Ref("DropTableFunctionStatementSegment"),
             Ref("CreateTableFunctionStatementSegment"),
         ],
+        remove=[
+            # BigQuery has no CREATE/DROP CAST or triggers. The inherited
+            # grammars also reference keywords (CONSTRUCTOR, REFERENCING, ...)
+            # that this dialect never registers, so reaching them raised an
+            # internal RuntimeError instead of parsing.
+            Ref("CreateCastStatementSegment"),
+            Ref("DropCastStatementSegment"),
+            Ref("CreateTriggerStatementSegment"),
+            Ref("DropTriggerStatementSegment"),
+        ],
     )
 
 
@@ -3039,44 +3049,27 @@ class FromUnpivotExpressionSegment(BaseSegment):
             "NULLS",
             optional=True,
         ),
-        OneOf(
-            # single column unpivot
-            Bracketed(
+        Bracketed(
+            # The value column set may be a single bare identifier or a
+            # parenthesised list of one or more identifiers.
+            OneOf(
                 Ref("SingleIdentifierGrammar"),
-                "FOR",
-                Ref("SingleIdentifierGrammar"),
-                "IN",
-                Bracketed(
-                    Delimited(
-                        Sequence(
-                            Delimited(Ref("SingleIdentifierGrammar")),
-                            Ref("UnpivotAliasExpressionSegment", optional=True),
-                        ),
-                    ),
-                ),
+                Bracketed(Delimited(Ref("SingleIdentifierGrammar"))),
             ),
-            # multi column unpivot
+            "FOR",
+            Ref("SingleIdentifierGrammar"),
+            "IN",
             Bracketed(
-                Bracketed(
-                    Delimited(
-                        Ref("SingleIdentifierGrammar"),
-                        min_delimiters=1,
-                    ),
-                ),
-                "FOR",
-                Ref("SingleIdentifierGrammar"),
-                "IN",
-                Bracketed(
-                    Delimited(
-                        Sequence(
-                            Bracketed(
-                                Delimited(
-                                    Ref("SingleIdentifierGrammar"),
-                                    min_delimiters=1,
-                                ),
-                            ),
-                            Ref("UnpivotAliasExpressionSegment", optional=True),
+                Delimited(
+                    Sequence(
+                        # Each column set may likewise be a single bare
+                        # identifier or a parenthesised list. The two forms
+                        # can be mixed freely within one UNPIVOT clause.
+                        OneOf(
+                            Ref("SingleIdentifierGrammar"),
+                            Bracketed(Delimited(Ref("SingleIdentifierGrammar"))),
                         ),
+                        Ref("UnpivotAliasExpressionSegment", optional=True),
                     ),
                 ),
             ),

@@ -6,3 +6,6 @@ ALTER EXTENSION repmgr UPDATE;
 ALTER EXTENSION hstore ADD OPERATOR public.=== (box, box);
 ALTER EXTENSION hstore ADD OPERATOR !! (NONE, integer);
 ALTER EXTENSION hstore DROP OPERATOR !! (NONE, integer);
+
+ALTER EXTENSION hstore ADD AGGREGATE util.my_agg (integer);
+ALTER EXTENSION hstore DROP AGGREGATE "MyAgg" (*);

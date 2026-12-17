@@ -1750,9 +1750,18 @@ class IntervalExpressionSegment(BaseSegment):
 
 mysql_dialect.add(
     AddDropSystemVersioningGrammar=Nothing(),
+    ReplicaChannelOptionGrammar=Sequence(
+        "FOR",
+        "CHANNEL",
+        OneOf(Ref("QuotedLiteralSegment"), Ref("ObjectReferenceSegment")),
+    ),
     TriggerOrReplaceGrammar=Nothing(),
     # A trailing LIMIT on GROUP_CONCAT; MariaDB only.
     AggregateLimitClauseGrammar=Nothing(),
+    # A trailing `WAIT n` / `NOWAIT` on LOCK TABLES; MariaDB only. Declared
+    # here as a no-op so the shared grammar can reference it, and replaced by
+    # WaitOptionSegment in dialect_mariadb.py.
+    WaitOptionSegment=Nothing(),
     OutputParameterSegment=StringParser(
         "OUT", SymbolSegment, type="parameter_direction"
     ),
@@ -1988,6 +1997,12 @@ class GrantStatementSegment(ansi.GrantStatementSegment):
                 "ON",
                 Ref("AccessObjectSegment"),
             ),
+            # Proxy grant: GRANT PROXY ON 'user'@'host' TO 'user'@'host'
+            Sequence(
+                "PROXY",
+                "ON",
+                Ref("RoleReferenceSegment"),
+            ),
             # Role grant: GRANT 'role'@'host' TO 'user'@'host'
             Delimited(Ref("RoleReferenceSegment")),
         ),
@@ -2180,6 +2195,7 @@ class StatementSegment(ansi.StatementSegment):
             Ref("LoopStatementSegment"),
             Ref("CallStoredProcedureSegment"),
             Ref("DoStatementSegment"),
+            Ref("ImportTableStatementSegment"),
             Ref("PrepareSegment"),
             Ref("ExecuteSegment"),
             Ref("DeallocateSegment"),
@@ -2192,8 +2208,15 @@ class StatementSegment(ansi.StatementSegment):
             Ref("AlterViewStatementSegment"),
             Ref("CreateViewStatementSegment"),
             Ref("RenameTableStatementSegment"),
+            Ref("RenameUserStatementSegment"),
+            Ref("ResetBinaryLogsAndGtidsStatementSegment"),
             Ref("ResetMasterStatementSegment"),
             Ref("ResetPersistStatementSegment"),
+            Ref("ResetReplicaStatementSegment"),
+            Ref("StartGroupReplicationStatementSegment"),
+            Ref("StartReplicaStatementSegment"),
+            Ref("StopGroupReplicationStatementSegment"),
+            Ref("StopReplicaStatementSegment"),
             Ref("PurgeBinaryLogsStatementSegment"),
             Ref("HelpStatementSegment"),
             Ref("CheckTableStatementSegment"),
@@ -2204,6 +2227,14 @@ class StatementSegment(ansi.StatementSegment):
             Ref("UpsertClauseListSegment"),
             Ref("InsertRowAliasSegment"),
             Ref("FlushStatementSegment"),
+            Ref("LockTablesStatementSegment"),
+            Ref("UnlockTablesStatementSegment"),
+            Ref("LockInstanceStatementSegment"),
+            Ref("UnlockInstanceStatementSegment"),
+            Ref("InstallPluginStatementSegment"),
+            Ref("UninstallPluginStatementSegment"),
+            Ref("InstallComponentStatementSegment"),
+            Ref("UninstallComponentStatementSegment"),
             Ref("KillStatementSegment"),
             Ref("LoadDataSegment"),
             Ref("ReplaceSegment"),
@@ -2939,6 +2970,12 @@ class SetAssignmentStatementSegment(BaseSegment):
                     "LOCAL",
                     optional=True,
                 ),
+                # A component system variable, as in `validate_password.length`.
+                Sequence(
+                    Ref("SingleIdentifierGrammar"),
+                    Ref("DotSegment"),
+                    optional=True,
+                ),
                 OneOf(
                     Ref("SessionVariableNameSegment"),
                     Ref("LocalVariableNameSegment"),
@@ -3281,6 +3318,10 @@ class SelectStatementSegment(ansi.SelectStatementSegment):
             Ref("OrderByClauseSegment", optional=True),
             Ref("LimitClauseSegment", optional=True),
             Ref("NamedWindowSegment", optional=True),
+            Ref("IntoClauseSegment", optional=True),
+            # The locking clause follows ORDER BY and LIMIT, e.g.
+            # `SELECT ... LIMIT 1 FOR UPDATE`, and INTO may follow it.
+            Ref("ForClauseSegment", optional=True),
             Ref("IntoClauseSegment", optional=True),
         ],
         terminators=[
@@ -3877,6 +3918,43 @@ class RenameTableStatementSegment(BaseSegment):
     )
 
 
+class RenameUserStatementSegment(BaseSegment):
+    """A `RENAME USER` statement.
+
+    https://dev.mysql.com/doc/refman/8.0/en/rename-user.html
+    """
+
+    type = "rename_user_statement"
+    match_grammar = Sequence(
+        "RENAME",
+        "USER",
+        Delimited(
+            Sequence(
+                Ref("RoleReferenceSegment"),
+                "TO",
+                Ref("RoleReferenceSegment"),
+            ),
+        ),
+    )
+
+
+class ResetBinaryLogsAndGtidsStatementSegment(BaseSegment):
+    """A `RESET BINARY LOGS AND GTIDS` statement.
+
+    https://dev.mysql.com/doc/refman/8.4/en/reset-binary-logs-and-gtids.html
+    """
+
+    type = "reset_binary_logs_and_gtids_statement"
+    match_grammar = Sequence(
+        "RESET",
+        "BINARY",
+        "LOGS",
+        "AND",
+        "GTIDS",
+        Sequence("TO", Ref("NumericLiteralSegment"), optional=True),
+    )
+
+
 class ResetMasterStatementSegment(BaseSegment):
     """A `RESET MASTER` statement.
 
@@ -3915,6 +3993,113 @@ class ResetPersistStatementSegment(BaseSegment):
             optional=True,
         ),
     )
+
+
+class ResetReplicaStatementSegment(BaseSegment):
+    """A `RESET REPLICA` statement.
+
+    https://dev.mysql.com/doc/refman/8.4/en/reset-replica.html
+    """
+
+    type = "reset_replica_statement"
+    match_grammar = Sequence(
+        "RESET",
+        "REPLICA",
+        Ref.keyword("ALL", optional=True),
+        Ref("ReplicaChannelOptionGrammar", optional=True),
+    )
+
+
+class StartReplicaStatementSegment(BaseSegment):
+    """A `START REPLICA` statement.
+
+    https://dev.mysql.com/doc/refman/8.4/en/start-replica.html
+    """
+
+    type = "start_replica_statement"
+    match_grammar = Sequence(
+        "START",
+        "REPLICA",
+        Delimited(OneOf("IO_THREAD", "SQL_THREAD"), optional=True),
+        Sequence(
+            "UNTIL",
+            OneOf(
+                "SQL_AFTER_MTS_GAPS",
+                Delimited(
+                    Sequence(
+                        OneOf(
+                            "SQL_BEFORE_GTIDS",
+                            "SQL_AFTER_GTIDS",
+                            "SOURCE_LOG_FILE",
+                            "SOURCE_LOG_POS",
+                            "RELAY_LOG_FILE",
+                            "RELAY_LOG_POS",
+                        ),
+                        Ref("EqualsSegment"),
+                        OneOf(
+                            Ref("QuotedLiteralSegment"),
+                            Ref("NumericLiteralSegment"),
+                        ),
+                    ),
+                ),
+            ),
+            optional=True,
+        ),
+        AnyNumberOf(
+            Sequence(
+                OneOf("USER", "PASSWORD", "DEFAULT_AUTH", "PLUGIN_DIR"),
+                Ref("EqualsSegment"),
+                Ref("QuotedLiteralSegment"),
+            ),
+        ),
+        Ref("ReplicaChannelOptionGrammar", optional=True),
+    )
+
+
+class StopReplicaStatementSegment(BaseSegment):
+    """A `STOP REPLICA` statement.
+
+    https://dev.mysql.com/doc/refman/8.4/en/stop-replica.html
+    """
+
+    type = "stop_replica_statement"
+    match_grammar = Sequence(
+        "STOP",
+        "REPLICA",
+        Delimited(OneOf("IO_THREAD", "SQL_THREAD"), optional=True),
+        Ref("ReplicaChannelOptionGrammar", optional=True),
+    )
+
+
+class StartGroupReplicationStatementSegment(BaseSegment):
+    """A `START GROUP_REPLICATION` statement.
+
+    https://dev.mysql.com/doc/refman/8.4/en/start-group-replication.html
+    """
+
+    type = "start_group_replication_statement"
+    match_grammar = Sequence(
+        "START",
+        "GROUP_REPLICATION",
+        Delimited(
+            Sequence(
+                OneOf("USER", "PASSWORD", "DEFAULT_AUTH"),
+                Ref("EqualsSegment"),
+                Ref("QuotedLiteralSegment"),
+            ),
+            optional=True,
+        ),
+    )
+
+
+class StopGroupReplicationStatementSegment(BaseSegment):
+    """A `STOP GROUP_REPLICATION` statement.
+
+    https://dev.mysql.com/doc/refman/8.4/en/stop-group-replication.html
+    """
+
+    type = "stop_group_replication_statement"
+    match_grammar = Sequence("STOP", "GROUP_REPLICATION")
 
 
 class PurgeBinaryLogsStatementSegment(BaseSegment):
@@ -4119,6 +4304,113 @@ class UpdateStatementSegment(BaseSegment):
         Ref("OrderByClauseSegment", optional=True),
         Ref("LimitClauseSegment", optional=True),
     )
+
+
+class InstallPluginStatementSegment(BaseSegment):
+    """An `INSTALL PLUGIN` statement."""
+
+    type = "install_plugin_statement"
+    match_grammar: Matchable = Sequence(
+        "INSTALL",
+        "PLUGIN",
+        Ref("SingleIdentifierGrammar"),
+        "SONAME",
+        Ref("QuotedLiteralSegment"),
+    )
+
+
+class UninstallPluginStatementSegment(BaseSegment):
+    """An `UNINSTALL PLUGIN` statement."""
+
+    type = "uninstall_plugin_statement"
+    match_grammar: Matchable = Sequence(
+        "UNINSTALL", "PLUGIN", Ref("SingleIdentifierGrammar")
+    )
+
+
+class InstallComponentStatementSegment(BaseSegment):
+    """An `INSTALL COMPONENT` statement.
+
+    https://dev.mysql.com/doc/refman/8.4/en/install-component.html
+    """
+
+    type = "install_component_statement"
+    match_grammar: Matchable = Sequence(
+        "INSTALL",
+        "COMPONENT",
+        Delimited(Ref("QuotedLiteralSegment")),
+        Ref("SetAssignmentStatementSegment", optional=True),
+    )
+
+
+class UninstallComponentStatementSegment(BaseSegment):
+    """An `UNINSTALL COMPONENT` statement.
+
+    https://dev.mysql.com/doc/refman/8.4/en/uninstall-component.html
+    """
+
+    type = "uninstall_component_statement"
+    match_grammar: Matchable = Sequence(
+        "UNINSTALL", "COMPONENT", Delimited(Ref("QuotedLiteralSegment"))
+    )
+
+
+class LockTablesStatementSegment(BaseSegment):
+    """A `LOCK TABLES` statement.
+
+    As per https://dev.mysql.com/doc/refman/8.0/en/lock-tables.html
+    MariaDB also supports a trailing `WAIT n` / `NOWAIT` clause, provided by
+    the `WaitOptionSegment` hook (a no-op in MySQL):
+    https://mariadb.com/kb/en/lock-tables/
+    """
+
+    type = "lock_tables_statement"
+    match_grammar: Matchable = Sequence(
+        "LOCK",
+        OneOf("TABLE", "TABLES"),
+        Delimited(
+            Sequence(
+                Ref("TableReferenceSegment"),
+                Ref("AliasExpressionSegment", optional=True),
+                OneOf(
+                    Sequence("READ", Ref.keyword("LOCAL", optional=True)),
+                    Sequence(Ref.keyword("LOW_PRIORITY", optional=True), "WRITE"),
+                ),
+            ),
+        ),
+        # MariaDB only: a no-op here, replaced by dialect_mariadb.py.
+        Ref("WaitOptionSegment", optional=True),
+    )
+
+
+class UnlockTablesStatementSegment(BaseSegment):
+    """An `UNLOCK TABLES` statement.
+
+    As per https://dev.mysql.com/doc/refman/8.0/en/lock-tables.html
+    """
+
+    type = "unlock_tables_statement"
+    match_grammar: Matchable = Sequence("UNLOCK", OneOf("TABLE", "TABLES"))
+
+
+class LockInstanceStatementSegment(BaseSegment):
+    """A `LOCK INSTANCE FOR BACKUP` statement.
+
+    https://dev.mysql.com/doc/refman/8.4/en/lock-instance-for-backup.html
+    """
+
+    type = "lock_instance_statement"
+    match_grammar: Matchable = Sequence("LOCK", "INSTANCE", "FOR", "BACKUP")
+
+
+class UnlockInstanceStatementSegment(BaseSegment):
+    """An `UNLOCK INSTANCE` statement.
+
+    https://dev.mysql.com/doc/refman/8.4/en/lock-instance-for-backup.html
+    """
+
+    type = "unlock_instance_statement"
+    match_grammar: Matchable = Sequence("UNLOCK", "INSTANCE")
 
 
 class FlushStatementSegment(BaseSegment):
@@ -4939,4 +5231,19 @@ class ShowStatementSegment(BaseSegment):
                 "WARNINGS",
             ),
         ),
+    )
+
+
+class ImportTableStatementSegment(BaseSegment):
+    """An IMPORT TABLE statement.
+
+    https://dev.mysql.com/doc/refman/8.4/en/import-table.html
+    """
+
+    type = "import_table_statement"
+    match_grammar = Sequence(
+        "IMPORT",
+        "TABLE",
+        "FROM",
+        Delimited(Ref("QuotedLiteralSegment")),
     )

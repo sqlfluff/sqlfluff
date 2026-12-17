@@ -3,14 +3,14 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: c558b7e99c57564a274aa6d3dde08cbc81b55855a124d4df7cc3531f991db2ed
+_hash: cb12a6ba26c9f875b6ca1bdb4e3e08fb2116b6d2de608fbbff5c02475acba546
 file:
 - statement:
     drop_function_statement:
     - keyword: DROP
     - keyword: FUNCTION
-    - object_reference:
-        naked_identifier: sqrt
+    - function_name:
+        function_name_identifier: sqrt
     - function_parameter_list:
         bracketed:
           start_bracket: (
@@ -22,8 +22,8 @@ file:
     drop_function_statement:
     - keyword: DROP
     - keyword: FUNCTION
-    - object_reference:
-        naked_identifier: sqrt
+    - function_name:
+        function_name_identifier: sqrt
     - function_parameter_list:
         bracketed:
           start_bracket: (
@@ -31,8 +31,8 @@ file:
             keyword: integer
           end_bracket: )
     - comma: ','
-    - object_reference:
-        naked_identifier: sqrt
+    - function_name:
+        function_name_identifier: sqrt
     - function_parameter_list:
         bracketed:
           start_bracket: (
@@ -44,15 +44,15 @@ file:
     drop_function_statement:
     - keyword: DROP
     - keyword: FUNCTION
-    - object_reference:
-        naked_identifier: update_employee_salaries
+    - function_name:
+        function_name_identifier: update_employee_salaries
 - statement_terminator: ;
 - statement:
     drop_function_statement:
     - keyword: DROP
     - keyword: FUNCTION
-    - object_reference:
-        naked_identifier: update_employee_salaries
+    - function_name:
+        function_name_identifier: update_employee_salaries
     - function_parameter_list:
         bracketed:
           start_bracket: (
@@ -64,8 +64,8 @@ file:
     - keyword: FUNCTION
     - keyword: IF
     - keyword: EXISTS
-    - object_reference:
-        naked_identifier: foo
+    - function_name:
+        function_name_identifier: foo
     - function_parameter_list:
         bracketed:
         - start_bracket: (
@@ -86,7 +86,31 @@ file:
     - keyword: FUNCTION
     - keyword: IF
     - keyword: EXISTS
-    - object_reference:
-        naked_identifier: f_name
+    - function_name:
+        function_name_identifier: f_name
     - keyword: CASCADE
+- statement_terminator: ;
+- statement:
+    drop_function_statement:
+    - keyword: DROP
+    - keyword: FUNCTION
+    - function_name:
+        naked_identifier: util
+        dot: .
+        function_name_identifier: sqrt
+    - function_parameter_list:
+        bracketed:
+          start_bracket: (
+          data_type:
+            keyword: integer
+          end_bracket: )
+    - comma: ','
+    - function_name:
+        quoted_identifier: '"Sqrt"'
+    - function_parameter_list:
+        bracketed:
+          start_bracket: (
+          data_type:
+            keyword: integer
+          end_bracket: )
 - statement_terminator: ;

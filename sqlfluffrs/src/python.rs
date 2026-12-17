@@ -1,7 +1,7 @@
 use pyo3::prelude::*;
 use sqlfluffrs_lexer::{PyLexer, PySQLLexError};
 use sqlfluffrs_parser::{
-    PyHandle, PyMatchResult, PyNode, PyParser, PyTree, RsParseError, MISSING_REF_PREFIX,
+    PyFixPlan, PyHandle, PyMatchResult, PyNode, PyParser, PyTree, RsParseError, MISSING_REF_PREFIX,
 };
 use sqlfluffrs_python::marker::PyPositionMarker;
 use sqlfluffrs_python::templater::{
@@ -13,7 +13,8 @@ use sqlfluffrs_python::token::{PyCaseFold, PyToken};
 /// A Python module implemented in Rust.
 #[pymodule(name = "sqlfluffrs", module = "sqlfluffrs")]
 fn sqlfluffrs(m: &Bound<'_, PyModule>) -> PyResult<()> {
-    sqlfluffrs_types::init_logging();
+    let env = env_logger::Env::default().filter_or("RUST_LOG", "warn");
+    let _ = env_logger::Builder::from_env(env).try_init();
     m.add_class::<PyCaseFold>()?;
     m.add_class::<PyToken>()?;
     m.add_class::<PyTemplatedFile>()?;
@@ -29,6 +30,7 @@ fn sqlfluffrs(m: &Bound<'_, PyModule>) -> PyResult<()> {
     // Arena tree (Rust-backed segment façade)
     m.add_class::<PyTree>()?;
     m.add_class::<PyHandle>()?;
+    m.add_class::<PyFixPlan>()?;
     // Experimental Rust-native lint rule bindings (owned by sqlfluffrs_rules)
     sqlfluffrs_rules::python::register(m)?;
     // Add custom exception

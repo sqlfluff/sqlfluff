@@ -3,6 +3,7 @@
 from collections.abc import Iterator
 from typing import Optional
 
+from sqlfluff.core.dialects.base import Dialect
 from sqlfluff.core.dialects.common import (
     AliasInfo,
     ColumnAliasInfo,
@@ -13,7 +14,8 @@ from sqlfluff.core.dialects.common import (
     iter_raw_references,
     qualification,
 )
-from sqlfluff.core.parser import IdentifierSegment
+from sqlfluff.core.parser import IdentifierSegment, RawSegment
+from sqlfluff.core.parser.context import ParseContext
 from sqlfluff.core.parser.segments import BaseSegment, SymbolSegment
 from sqlfluff.core.rules import (
     BaseRule,
@@ -90,7 +92,6 @@ class Rule_RF03(BaseRule):
     # If any of the parents would have also triggered the rule, don't fire
     # because they will more accurately process any internal references.
     crawl_behaviour = SegmentSeekerCrawler(set(_START_TYPES), allow_recurse=False)
-    _is_struct_dialect = False
     # Dialects with STRUCT-like data types accessed via dot syntax (e.g.
     # `col.field.subfield`), which can be misread as table-qualified column
     # references (`table.column`) in single table SELECTs.
@@ -112,9 +113,6 @@ class Rule_RF03(BaseRule):
             and not self.force_enable
         ):
             return LintResult()
-
-        if context.dialect.name in self._dialects_with_structs:
-            self._is_struct_dialect = True
 
         query: Query = Query.from_segment(context.segment, dialect=context.dialect)
         visited: set = set()
@@ -176,6 +174,26 @@ class Rule_RF03(BaseRule):
             child = child.parent
         return outer_aliases
 
+    def _outer_standalone_aliases(self, query: Query) -> list[BaseSegment]:
+        """Get the standalone aliases of all queries enclosing this subquery.
+
+        These are columns without a table, e.g. the alias of ``UNNEST(...) AS
+        k``. Follows the same chain of ancestors as ``_outer_visible_aliases``,
+        but skips the query whose FROM clause holds a plain derived table, as
+        the derived table can't see those columns.
+        """
+        outer_aliases: list[BaseSegment] = []
+        child = query
+        while child.parent:
+            if child.cte_definition_segment is None and _sees_parent_from(
+                child.selectables[0].selectable
+            ):
+                for selectable in child.parent.selectables:
+                    if selectable.select_info:
+                        outer_aliases += selectable.select_info.standalone_aliases
+            child = child.parent
+        return outer_aliases
+
     def _visit_queries(
         self, query: Query, visited: set, templater_name: str
     ) -> Iterator[LintResult]:
@@ -228,6 +246,15 @@ class Rule_RF03(BaseRule):
                     and _sees_outer_columns(query.selectables[0].selectable)
                 ):
                     possible_ref_tables += outer_aliases
+                # An unqualified column may also be a standalone alias of an
+                # enclosing query (e.g. `k` in `FROM UNNEST(...) AS k`), which
+                # can't be qualified with the inner table.
+                if (
+                    self._may_add_qualifiers
+                    and self._outer_standalone_aliases(query)
+                    and _sees_outer_columns(query.selectables[0].selectable)
+                ):
+                    fixable = False
                 if len(possible_ref_tables) > 1:
                     # If more than one table name is visible, check for and report
                     # potential lint warnings, but don't generate fixes, because
@@ -240,10 +267,10 @@ class Rule_RF03(BaseRule):
                     select_info.reference_buffer,
                     select_info.col_aliases,
                     self.single_table_references,
-                    self._is_struct_dialect,
+                    query.dialect.name in self._dialects_with_structs,
                     self._fix_inconsistent_to,
                     fixable,
-                    query.dialect.name,
+                    query.dialect,
                     templater_name,
                 )
         children = list(query.children)
@@ -370,6 +397,22 @@ def _sees_outer_columns(selectable: BaseSegment) -> bool:
     return False
 
 
+def _sees_parent_from(selectable: BaseSegment) -> bool:
+    """Check whether a selectable can see the FROM clause of its parent query.
+
+    Subqueries outside the FROM clause (e.g. in WHERE) can, and so can
+    LATERAL or APPLY subqueries. Plain derived tables can't.
+    """
+    parent = _parent_segment(selectable)
+    while parent:
+        if parent.is_type("select_statement"):
+            return True
+        if parent.is_type("from_expression_element"):
+            return _is_lateral_element(parent)
+        parent = _parent_segment(parent)
+    return False  # pragma: no cover
+
+
 def _parent_segment(segment: BaseSegment) -> Optional[BaseSegment]:
     """Get the parent of a segment, if it has one."""
     parent = segment.get_parent()
@@ -467,6 +510,49 @@ def _references_outer_table(
     return False
 
 
+def _unquoted(part: str, segment: Optional[BaseSegment]) -> str:
+    """Return a reference part without its quotes.
+
+    In some dialects a part keeps the quotes of its identifier (``"t"``), in
+    others it doesn't (MySQL's ``t`` for `` `t` ``).
+    """
+    if isinstance(segment, RawSegment) and part == segment.raw:
+        return segment.raw_normalized(casefold=False)
+    return part
+
+
+def _reusable_qualifier(
+    table_name: str, segment: Optional[BaseSegment], dialect: Dialect
+) -> Optional[RawSegment]:
+    """Return the table's quoted identifier if a fix can reuse it as the qualifier.
+
+    Building the qualifier as a naked identifier loses the table's quoting:
+    ``"t"`` then fails the reparse check after the fix, and MySQL's ``order``
+    loses its backticks. Reusing the table's own identifier keeps its quoting
+    and normalisation, but only if:
+
+    - it is just this table's name. BigQuery's ``project.dataset.t`` is one
+      identifier, and a dotted name would read as several parts.
+    - it isn't single quoted: most databases read ``'a'.c`` as a string.
+    - the dialect reads it as an identifier in a reference (a MySQL alias
+      ``"a"`` is a string there).
+    """
+    if (
+        not isinstance(segment, RawSegment)
+        or not segment.is_type("quoted_identifier")
+        or segment.is_type("single_quote")
+        or segment.raw_normalized(casefold=False) != table_name
+        or "." in table_name
+    ):
+        return None
+    # A single segment can't nest, so the parse depth needs no limit (0).
+    if not dialect.ref("SingleIdentifierGrammar").match(
+        (segment,), 0, ParseContext(dialect=dialect, max_parse_depth=0)
+    ):
+        return None
+    return segment
+
+
 def _check_references(
     table_aliases: list[AliasInfo],
     standalone_aliases: list[BaseSegment],
@@ -476,14 +562,18 @@ def _check_references(
     is_struct_dialect: bool,
     fix_inconsistent_to: Optional[str],
     fixable: bool,
-    dialect_name: str,
+    dialect: Dialect,
     templater_name: str,
 ) -> Iterator[LintResult]:
     """Iterate through references and check consistency."""
+    dialect_name = dialect.name
     # A buffer to keep any violations.
     col_alias_names: list[str] = [c.alias_identifier_name for c in col_aliases]
     table_ref_str: str = table_aliases[0].ref_str
     table_ref_str_source = table_aliases[0].segment
+    # Compare references with the table's name without its quotes.
+    table_name = _unquoted(table_ref_str, table_ref_str_source)
+    qualifier = _reusable_qualifier(table_name, table_ref_str_source, dialect)
     # Check all the references that we have.
     seen_ref_types: set[str] = set()
     for ref in references:
@@ -509,12 +599,13 @@ def _check_references(
         # it as ``tbl.tbl`` would be invalid.
         if (
             this_ref_type == "unqualified"
-            and ref.raw_normalized(casefold=False) == table_ref_str
+            and ref.raw_normalized(casefold=False) == table_name
         ):
             continue
         if this_ref_type == "qualified" and is_struct_dialect:
             # If this col appears "qualified" check if it is more logically a struct.
-            if next(iter_raw_references(ref, dialect_name)).part != table_ref_str:
+            first = next(iter_raw_references(ref, dialect_name))
+            if _unquoted(first.part, first.segments[0]) != table_name:
                 this_ref_type = "unqualified"
 
         lint_res = _validate_one_reference(
@@ -524,6 +615,7 @@ def _check_references(
             standalone_aliases,
             table_ref_str,
             table_ref_str_source,
+            qualifier,
             col_alias_names,
             seen_ref_types,
             fixable,
@@ -550,7 +642,7 @@ def _check_references(
                 is_struct_dialect=is_struct_dialect,
                 fix_inconsistent_to=None,
                 fixable=fixable,
-                dialect_name=dialect_name,
+                dialect=dialect,
                 templater_name=templater_name,
             )
 
@@ -564,6 +656,7 @@ def _validate_one_reference(
     standalone_aliases: list[BaseSegment],
     table_ref_str: str,
     table_ref_str_source: Optional[BaseSegment],
+    qualifier: Optional[RawSegment],
     col_alias_names: list[str],
     seen_ref_types: set[str],
     fixable: bool,
@@ -660,9 +753,13 @@ def _validate_one_reference(
                 ref.segments[0] if len(ref.segments) else ref,
                 source=[table_ref_str_source] if table_ref_str_source else None,
                 edit_segments=[
-                    IdentifierSegment(
-                        raw=table_ref_str,
-                        type="naked_identifier",
+                    (
+                        qualifier.edit()
+                        if qualifier
+                        else IdentifierSegment(
+                            raw=table_ref_str,
+                            type="naked_identifier",
+                        )
                     ),
                     SymbolSegment(raw=".", type="symbol"),
                 ],

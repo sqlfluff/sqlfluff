@@ -313,7 +313,11 @@ def next_match(
     type_simple_map: DefaultDict[str, list[int]] = defaultdict(list)
     for _idx, matcher in enumerate(matchers):
         simple = matcher.simple(parse_context=parse_context)
-        if not simple:  # pragma: no cover
+        # Only None means "no hint". An empty hint, from Nothing(), is a real
+        # hint that matches no token: it adds nothing to the maps below, so
+        # the matcher is never tried, which is right for grammar that can
+        # never match.
+        if simple is None:  # pragma: no cover
             # NOTE: For all bundled dialects, this clause is true, but until
             # the RegexMatcher is completely deprecated (and therefore that
             # `.simple()` must provide a result), it is still _possible_
@@ -625,6 +629,16 @@ def greedy_match(
                     # terminate. Only a word-like segment could absorb the
                     # keyword into the preceding token, so the whitespace
                     # requirement does not apply here.
+                    allowable_match = True
+                    break
+                elif segments[_idx - 1].is_code and segments[_idx - 1].raw[-1:] in (
+                    "'",
+                    '"',
+                    "`",
+                ):
+                    # So is a closing quote, after a quoted name or a string
+                    # (`"a"FROM t`, `'x'FROM t`): no word-like token ends in
+                    # one, so it can't absorb the keyword either.
                     allowable_match = True
                     break
                 else:

@@ -8,6 +8,13 @@ from sqlfluff.core.rules.crawlers import SegmentSeekerCrawler
 from sqlfluff.rules.capitalisation.CP01 import Rule_CP01
 from sqlfluff.utils.identifers import identifiers_policy_applicable
 
+try:
+    import sqlfluffrs
+
+    _HAS_SQLFLUFFRS = True
+except ImportError:  # pragma: no cover
+    _HAS_SQLFLUFFRS = False
+
 
 class Rule_CP02(Rule_CP01):
     """Inconsistent capitalisation of unquoted identifiers.
@@ -20,16 +27,25 @@ class Rule_CP02(Rule_CP01):
 
        In **most** dialects, unquoted identifiers are treated as case-insensitive
        and so the fixes proposed by this rule do not change the interpretation
-       of the query. **HOWEVER**, some databases (notably :ref:`bigquery_dialect_ref`,
-       :ref:`trino_dialect_ref` and :ref:`clickhouse_dialect_ref`) do take the casing
-       of *unquoted* identifiers into account when determining the casing of the column
-       heading in the *result*.
+       of the query. **HOWEVER**, some databases (notably :ref:`bigquery_dialect_ref`
+       and :ref:`trino_dialect_ref`) do take the casing of *unquoted* identifiers
+       into account when determining the casing of the column heading in the
+       *result*.
 
        As this feature is only present in a few dialects, and not widely understood
        by users, we regard it as *an antipattern*. It is more widely understood that
        if the case of an identifier *matters*, then it should be quoted. If you, or
        your organisation, do wish to rely on this feature, we recommend that you
        disabled this rule (see :ref:`ruleselection`).
+
+       This rule is disabled for :ref:`clickhouse_dialect_ref` because its
+       identifiers are case-sensitive, so changing their case changes what
+       they refer to.
+
+       Only ASCII letters change case. Databases such as PostgreSQL, SQLite
+       and DuckDB fold only ASCII letters in unquoted identifiers, so
+       ``länge`` and ``LÄNGE`` are different names there. Under ``upper``,
+       ``länge`` becomes ``LäNGE``.
 
     **Anti-pattern**
 
@@ -99,7 +115,51 @@ class Rule_CP02(Rule_CP01):
     ]
     _description_elem = "Unquoted identifiers"
 
+    def _eval_rust(self, context: RuleContext) -> Optional[list[LintResult]]:
+        """Rust-native CP02 detection over the arena.
+
+        Runs the whole detection in Rust (`sqlfluffrs.cp02_violations` over
+        `root._rs_tree`) and maps each `(leaf_index, fixed_raw,
+        concrete_policy)` back to its Python segment to emit a standard
+        `LintFix`, described with the concrete policy. Returns ``None`` (Python
+        fallback) when the Rust extension/arena is unavailable, for a regex
+        word-ignore, or when an applicable target identifier is templated (so
+        Python's `_literal_spans` / `SourceFix` logic handles it). See
+        ``BaseRule._eval_rust``/``Rule_CP01._eval_rust``.
+
+        Deliberately its own override (not shared dispatch through CP01's) so
+        there's nothing for a future capitalisation subclass to hijack, same as
+        CP03's, CP04's, and CP05's.
+        """
+        if context.dialect.name == "clickhouse":
+            return []
+        if not _HAS_SQLFLUFFRS:
+            return None  # pragma: no cover
+        if self.name != "capitalisation.identifiers":
+            # Defensive only: no rule currently subclasses CP02, so this is
+            # unreachable today — guards against a future subclass silently
+            # inheriting this override the way pre-fix CP04 inherited CP01's.
+            return None  # pragma: no cover
+        if getattr(self, "ignore_words_regex", None):
+            return None
+        raw_unquoted_policy = getattr(self, "unquoted_identifiers_policy")
+        if raw_unquoted_policy is None or raw_unquoted_policy == "none":
+            return []
+        unquoted_policy = str(raw_unquoted_policy)
+        policy = str(getattr(self, "extended_capitalisation_policy"))
+        dialect = context.dialect.name
+        return self._eval_rust_capitalisation(
+            context,
+            lambda tree, pol, ignore, _ignore_tmpl: sqlfluffrs.cp02_violations(
+                tree, pol, unquoted_policy, dialect, ignore
+            ),
+            policy,
+        )
+
     def _eval(self, context: RuleContext) -> Optional[list[LintResult]]:
+        if context.dialect.name == "clickhouse":
+            return None
+
         # Return None if identifier is case-sensitive property to enable Change
         # Data Feed
         # https://docs.delta.io/2.0.0/delta-change-data-feed.html#enable-change-data-feed

@@ -5,4 +5,4 @@ pub use parser::arena::{Arena, NodeId};
 pub use parser::MISSING_REF_PREFIX;
 
 #[cfg(feature = "python")]
-pub use parser::{PyHandle, PyMatchResult, PyNode, PyParser, PyTree, RsParseError};
+pub use parser::{PyFixPlan, PyHandle, PyMatchResult, PyNode, PyParser, PyTree, RsParseError};

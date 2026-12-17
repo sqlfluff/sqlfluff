@@ -93,16 +93,21 @@ class LintFix:
         Args:
         single_source_fix (:obj:`bool`): Check for a single source_fixes.
         """
-        if (
-            self.edit_type == "replace"
-            and self.edit is not None
-            and len(self.edit) == 1
-            and self.edit[0].raw == self.anchor.raw
-        ):
+        if self._replaces_anchor_with_same_raw():
+            assert self.edit
             if single_source_fix:
                 return len(self.edit[0].source_fixes) == 1
             return True
         return False
+
+    def _replaces_anchor_with_same_raw(self) -> bool:
+        """Return whether this replaces the anchor with one segment of the same raw."""
+        return (
+            self.edit_type == "replace"
+            and self.edit is not None
+            and len(self.edit) == 1
+            and self.edit[0].raw == self.anchor.raw
+        )
 
     def __repr__(self) -> str:
         if self.edit_type == "delete":

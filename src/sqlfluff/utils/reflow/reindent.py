@@ -152,6 +152,19 @@ class _IndentLine:
         """Is this line made up of just template elements?"""
         return all(block.is_all_unrendered() for block in self.iter_blocks(elements))
 
+    def is_unrendered_block(self, elements: ReflowSequenceType) -> bool:
+        """Is this line a whole template block which rendered nothing?"""
+        segments = list(self.iter_block_segments(elements))
+        if not segments or not all(seg.is_type("placeholder") for seg in segments):
+            return False
+        first = cast(TemplateSegment, segments[0])
+        last = cast(TemplateSegment, segments[-1])
+        return (
+            first.block_type == "block_start"
+            and last.block_type == "block_end"
+            and first.block_uuid == last.block_uuid
+        )
+
     def desired_indent_units(self, forced_indents: list[int]) -> int:
         """Calculate the desired indent units.
 
@@ -586,7 +599,7 @@ def _revise_templated_lines(
                     overlap,
                 )
                 # We've got more than one option. To help narrow down, see whether
-                # we we can net outside the lines immediately inside.
+                # we can net outside the lines immediately inside.
                 check_lines = [group_lines[0] + 1, group_lines[-1] - 1]
                 fallback = max(lines[idx].initial_indent_balance for idx in check_lines)
                 for idx in check_lines:
@@ -701,7 +714,7 @@ def _revise_skipped_source_lines(
             if not seg.is_type("placeholder"):
                 break
             template_seg = cast(TemplateSegment, seg)
-            # For now only deal with lines that that start with a block_start.
+            # For now only deal with lines that start with a block_start.
             if idx == 0:
                 # If we start with anything else, ignore this line for now.
                 if template_seg.block_type != "block_start":
@@ -1439,6 +1452,22 @@ def _lint_line_starting_indent(
             )
             if len(current_indent) == len(last_indent):
                 reflow_logger.debug("    Indent matches previous line. OK.")
+                return []
+
+        # Edge case: Unrendered blocks after dedents. The hidden content could
+        # belong either side of the dedents, so also allow the indent from
+        # before them. Untaken indents don't count, as they never indented.
+        first_point = indent_points[0]
+        if first_point.indent_impulse < 0 and indent_line.is_unrendered_block(elements):
+            inner_indent = _calculate_desired_starting_indent(
+                desired_indent_units=first_point.initial_indent_balance
+                - len(first_point.untaken_indents)
+                + len(forced_indents),
+                single_indent=single_indent,
+                starting_indent_compensation_spaces=starting_indent_compensation_spaces,
+            )
+            if current_indent == inner_indent:
+                reflow_logger.debug("    Unrendered block keeps inner indent. OK.")
                 return []
 
         # Edge case: Multiline comments. If the previous line was a multiline
@@ -2433,7 +2462,7 @@ def _fix_long_line_with_comment(
         reflow_logger.debug("    Unfixable because comment contains template tags.")
         return elements, []
 
-    # The simpler case if if we're moving the comment to the line
+    # The simpler case is if we're moving the comment to the line
     # _after_. In that case we just coerce the point before it to
     # be an indent.
     if trailing_comments == "after":

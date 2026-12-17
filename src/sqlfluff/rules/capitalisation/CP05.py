@@ -1,10 +1,19 @@
 """Implementation of Rule CP05."""
 
+from typing import Optional
+
 from sqlfluff.core.parser import BaseSegment
 from sqlfluff.core.rules.base import LintResult
 from sqlfluff.core.rules.context import RuleContext
 from sqlfluff.core.rules.crawlers import SegmentSeekerCrawler
 from sqlfluff.rules.capitalisation.CP01 import Rule_CP01
+
+try:
+    import sqlfluffrs
+
+    _HAS_SQLFLUFFRS = True
+except ImportError:  # pragma: no cover
+    _HAS_SQLFLUFFRS = False
 
 
 class Rule_CP05(Rule_CP01):
@@ -64,6 +73,36 @@ class Rule_CP05(Rule_CP01):
         "ignore_words_regex",
     ]
     _description_elem = "Datatypes"
+
+    def _eval_rust(self, context: RuleContext) -> Optional[list[LintResult]]:
+        """Rust-native CP05 detection over the arena.
+
+        Runs the whole detection in Rust (`sqlfluffrs.cp05_violations` over
+        `root._rs_tree`) and maps each `(leaf_index, fixed_raw,
+        concrete_policy)` back to its Python segment to emit a standard
+        `LintFix`, described with the concrete policy. Returns ``None`` (Python
+        fallback) when the Rust extension/arena is unavailable, or for a regex
+        word-ignore. See ``BaseRule._eval_rust``/``Rule_CP01._eval_rust``.
+
+        Deliberately its own override (not shared dispatch through CP01's) so
+        there's nothing for a future capitalisation subclass to hijack, same as
+        CP03's and CP04's.
+        """
+        if context.dialect.name == "clickhouse":
+            return []
+        if not _HAS_SQLFLUFFRS:
+            return None  # pragma: no cover
+        if self.name != "capitalisation.types":
+            # Defensive only: no rule currently subclasses CP05, so this is
+            # unreachable today — guards against a future subclass silently
+            # inheriting this override the way pre-fix CP04 inherited CP01's.
+            return None  # pragma: no cover
+        if getattr(self, "ignore_words_regex", None):
+            return None
+        policy = str(getattr(self, "extended_capitalisation_policy"))
+        return self._eval_rust_capitalisation(
+            context, sqlfluffrs.cp05_violations, policy
+        )
 
     def _eval(self, context: RuleContext) -> list[LintResult]:
         """Inconsistent capitalisation of datatypes.

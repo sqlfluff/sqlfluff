@@ -3,14 +3,14 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: c77c0136329c411640e7579e21a1f7f03ed3ae21b4943ba12ebb02d4b2bfcde7
+_hash: 4bf69b97326858d8523535da7e70f817d269080bd3c69c54eb9bc1eccd9a2db5
 file:
 - statement:
     create_aggregate_statement:
     - keyword: CREATE
     - keyword: AGGREGATE
-    - object_reference:
-        naked_identifier: agg_twocols
+    - function_name:
+        function_name_identifier: agg_twocols
     - bracketed:
       - start_bracket: (
       - word: numeric
@@ -56,8 +56,8 @@ file:
     create_aggregate_statement:
     - keyword: CREATE
     - keyword: AGGREGATE
-    - object_reference:
-        naked_identifier: agg_array_stype
+    - function_name:
+        function_name_identifier: agg_array_stype
     - bracketed:
         start_bracket: (
         word: numeric
@@ -84,5 +84,39 @@ file:
             array_type_suffix:
               start_square_bracket: '['
               end_square_bracket: ']'
+        - end_bracket: )
+- statement_terminator: ;
+- statement:
+    create_aggregate_statement:
+    - keyword: CREATE
+    - keyword: AGGREGATE
+    - function_name:
+        naked_identifier: util
+        dot: .
+        quoted_identifier: '"AggTwoCols"'
+    - bracketed:
+      - start_bracket: (
+      - word: numeric
+      - comma: ','
+      - word: numeric
+      - end_bracket: )
+    - function_parameter_list:
+        bracketed:
+        - start_bracket: (
+        - data_type:
+            data_type_identifier: SFUNC
+        - comparison_operator:
+            raw_comparison_operator: '='
+        - expression:
+            column_reference:
+              naked_identifier: mysfunc_accum
+        - comma: ','
+        - data_type:
+            data_type_identifier: STYPE
+        - comparison_operator:
+            raw_comparison_operator: '='
+        - expression:
+            column_reference:
+              naked_identifier: numeric
         - end_bracket: )
 - statement_terminator: ;

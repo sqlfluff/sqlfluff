@@ -52,3 +52,6 @@ COMMENT ON TEXT SEARCH TEMPLATE snowball IS 'Snowball stemmer';
 COMMENT ON TRIGGER my_trigger ON my_table IS 'Used for RI';
 COMMENT ON TYPE complex IS 'Complex number data type';
 COMMENT ON VIEW my_view IS 'View of departmental costs';
+
+COMMENT ON AGGREGATE util.my_aggregate (double precision) IS 'Computes sample variance';
+COMMENT ON PROCEDURE util."MyProc" (integer, integer) IS 'Runs a report';

@@ -49,6 +49,17 @@ class Rule_CV06(BaseRule):
         SELECT
             a
         FROM foo;
+
+    **Configuration example**
+
+    To keep the semi-colon on the last line of a multi-line statement and
+    require a semi-colon after the final statement, use:
+
+    .. code-block:: ini
+
+        [sqlfluff:rules:convention.terminator]
+        multiline_newline = False
+        require_final_semicolon = True
     """
 
     name = "convention.terminator"
@@ -152,14 +163,22 @@ class Rule_CV06(BaseRule):
     ) -> bool:
         """Check if the statement containing the provided segment is one line."""
         # Find statement segment containing the current segment.
+        path = [
+            ps.segment
+            for ps in parent_segment.path_to(segment) or []
+            if ps.segment is not parent_segment
+        ]
         statement_segment = next(
-            (
-                ps.segment
-                for ps in (parent_segment.path_to(segment) or [])
-                if ps.segment.is_type("statement")
-            ),
-            None,
+            (seg for seg in path if seg.is_type("statement")), None
         )
+        if (
+            statement_segment is None
+            and path
+            and next(path[0].recursive_crawl("statement"), None) is None
+        ):
+            # A client command, like SOURCE in MySQL or SHOW in SQL*Plus, isn't a
+            # statement and has none in it, so the command stands in for one.
+            statement_segment = path[0]
         if statement_segment is None:  # pragma: no cover
             # If we can't find a parent statement segment then don't try anything
             # special.
@@ -432,9 +451,10 @@ class Rule_CV06(BaseRule):
             if seg is last_statement:
                 found_last_statement = True
             elif found_last_statement:
-                if seg.is_type("statement_terminator") and self._is_segment_semicolon(
-                    seg
-                ):
+                # Any terminator ends the statement. In MySQL it can be the
+                # client's delimiter, set with DELIMITER, or `\g`, and a
+                # semicolon after either would start another statement.
+                if seg.is_type("statement_terminator"):
                     semi_colon_exist_flag = True
                     break
                 elif seg.is_code:  # pragma: no cover
