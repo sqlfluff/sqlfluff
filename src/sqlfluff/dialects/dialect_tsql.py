@@ -783,8 +783,14 @@ tsql_dialect.replace(
         # Generate the anti template from the set of reserved keywords
         # minus the function names that are reserved words.
         # T-SQL allows unreserved keywords as function names
+        # A function name is an ordinary name, with the same characters as
+        # NakedIdentifierSegment: Microsoft's parser builds it from the same
+        # identifier rule as table and column names (userFunctionCall takes a
+        # multiPartIdentifier of `identifier`, an Identifier token,
+        # FirstLetter (Letter | Digit)*, in ScriptDOM's TSql170.g). So
+        # dbo._f(1), dbo.f$x(1) and dbo.f#1(1) are function calls.
         lambda dialect: RegexParser(
-            r"[A-Z][A-Z0-9_]*",
+            r"[A-Z_\p{L}][A-Z0-9_@$#\p{L}]*",
             CodeSegment,
             type="function_name_identifier",
             anti_template=r"^("

@@ -1,0 +1,131 @@
+# YML test files are auto-generated from SQL files and should not be edited by
+# hand. To help enforce this, the "hash" field in the file must match a hash
+# computed by SQLFluff when running the tests. Please run
+# `python test/generate_parse_fixture_yml.py`  to generate them after adding or
+# altering SQL files.
+_hash: 6f09624929f14b5f93007a1bf836ec55114696df4ccb92dc53d0f593e579893d
+file:
+  batch:
+  - statement:
+      select_statement:
+        select_clause:
+        - keyword: SELECT
+        - select_clause_element:
+            function:
+              function_name:
+                naked_identifier: dbo
+                dot: .
+                function_name_identifier: _f
+              function_contents:
+                bracketed:
+                  start_bracket: (
+                  expression:
+                    integer_literal: '1'
+                  end_bracket: )
+        - comma: ','
+        - select_clause_element:
+            function:
+              function_name:
+                naked_identifier: dbo
+                dot: .
+                function_name_identifier: f$x
+              function_contents:
+                bracketed:
+                  start_bracket: (
+                  expression:
+                    integer_literal: '1'
+                  end_bracket: )
+        - comma: ','
+        - select_clause_element:
+            function:
+              function_name:
+                naked_identifier: dbo
+                dot: .
+                function_name_identifier: f#1
+              function_contents:
+                bracketed:
+                  start_bracket: (
+                  expression:
+                    integer_literal: '1'
+                  end_bracket: )
+        - comma: ','
+        - select_clause_element:
+            function:
+              function_name:
+                naked_identifier: dbo
+                dot: .
+                function_name_identifier: f@2
+              function_contents:
+                bracketed:
+                  start_bracket: (
+                  expression:
+                    integer_literal: '1'
+                  end_bracket: )
+        - comma: ','
+        - select_clause_element:
+            function:
+              function_name:
+                function_name_identifier: _g
+              function_contents:
+                bracketed:
+                  start_bracket: (
+                  expression:
+                    integer_literal: '1'
+                  end_bracket: )
+  - statement_terminator: ;
+  - statement:
+      select_statement:
+        select_clause:
+          keyword: SELECT
+          select_clause_element:
+            wildcard_expression:
+              wildcard_identifier:
+                star: '*'
+        from_clause:
+          keyword: FROM
+          from_expression:
+            from_expression_element:
+              table_expression:
+                function:
+                  function_name:
+                    naked_identifier: dbo
+                    dot: .
+                    function_name_identifier: _tvf
+                  function_contents:
+                    bracketed:
+                      start_bracket: (
+                      expression:
+                        integer_literal: '1'
+                      end_bracket: )
+  - statement_terminator: ;
+  - statement:
+      select_statement:
+        select_clause:
+          keyword: SELECT
+          select_clause_element:
+            column_reference:
+              naked_identifier: a
+        from_clause:
+          keyword: FROM
+          from_expression:
+            from_expression_element:
+              table_expression:
+                table_reference:
+                  naked_identifier: t
+        where_clause:
+          keyword: WHERE
+          expression:
+            function:
+              function_name:
+                function_name_identifier: _f
+              function_contents:
+                bracketed:
+                  start_bracket: (
+                  expression:
+                    column_reference:
+                      naked_identifier: a
+                  end_bracket: )
+            comparison_operator:
+              raw_comparison_operator: '='
+            integer_literal: '1'
+  - statement_terminator: ;
