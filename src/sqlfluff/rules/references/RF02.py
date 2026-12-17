@@ -1,5 +1,6 @@
 """Implementation of Rule RF02."""
 
+from collections.abc import Iterator
 from typing import Optional, Sequence
 
 import regex
@@ -401,9 +402,10 @@ class Rule_RF02(Rule_AL04):
         return self.ignore_words_list
 
     def _find_sql_variables(self, rule_context: RuleContext) -> set[str]:
-        """Get any `DECLARE`d variables in the whole of the linted file.
+        """Get the variables and parameters which the current query can use.
 
-        This assumes that the declare statement is going to be used before any reference
+        This includes any `DECLARE`d variables in the whole of the linted file. It
+        assumes that the declare statement is going to be used before any reference.
         """
         sql_variables: set[str] = set()
 
@@ -418,7 +420,37 @@ class Rule_RF02(Rule_AL04):
                 )
                 for identifier in declare.get_children("identifier")
             }
+            sql_variables |= {
+                name.raw.lower()
+                for name in self._iter_bigquery_parameters(rule_context.parent_stack)
+            }
 
         # TODO: Add any additional dialect specific variable names
 
         return sql_variables
+
+    @staticmethod
+    def _iter_bigquery_parameters(
+        parent_stack: tuple[BaseSegment, ...],
+    ) -> Iterator[BaseSegment]:
+        """Get the names of the parameters and loop variables visible in a query.
+
+        Parameters are only visible within the function or procedure which defines
+        them, and loop variables only within the body of the loop.
+        """
+        for idx, parent in enumerate(parent_stack):
+            if parent.is_type(
+                "create_function_statement", "create_procedure_statement"
+            ):
+                for parameter_list in parent.get_children(
+                    "function_parameter_list", "procedure_parameter_list"
+                ):
+                    for bracketed in parameter_list.get_children("bracketed"):
+                        yield from bracketed.get_children("parameter")
+            elif parent.is_type("create_table_function_statement"):
+                for bracketed in parent.get_children("bracketed"):
+                    for definition in bracketed.get_children("column_definition"):
+                        yield from definition.get_children("identifier")
+            elif parent.is_type("for_in_statements"):
+                # The loop itself is the parent of its body.
+                yield from parent_stack[idx - 1].get_children("identifier")

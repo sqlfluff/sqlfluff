@@ -682,6 +682,85 @@ test_pass_declared_bigquery_variable:
     core:
       dialect: bigquery
 
+test_pass_bigquery_function_parameter:
+  pass_str: |
+    CREATE FUNCTION mydataset.myfunction(min_value INT64) AS ((
+      SELECT MAX(a.x) FROM a
+      INNER JOIN b ON a.id = b.id
+      WHERE a.y > min_value
+    ));
+  configs:
+    core:
+      dialect: bigquery
+
+test_pass_bigquery_table_function_parameter:
+  pass_str: |
+    CREATE TABLE FUNCTION mydataset.myfunction(min_value INT64) AS
+    SELECT a.x FROM a
+    INNER JOIN b ON a.id = b.id
+    WHERE a.y > min_value;
+  configs:
+    core:
+      dialect: bigquery
+
+test_pass_bigquery_procedure_parameter:
+  pass_str: |
+    CREATE PROCEDURE mydataset.myprocedure(min_value INT64, OUT result INT64)
+    BEGIN
+      SET result = (
+        SELECT MAX(a.x) FROM a
+        INNER JOIN b ON a.id = b.id
+        WHERE a.y > min_value AND a.z IS DISTINCT FROM result
+      );
+    END;
+  configs:
+    core:
+      dialect: bigquery
+
+test_pass_bigquery_for_loop_variable:
+  pass_str: |
+    FOR record IN (SELECT c.x FROM c) DO
+      SELECT a.x, TO_JSON_STRING(record) AS record_json FROM a
+      INNER JOIN b ON a.id = b.id;
+    END FOR;
+  configs:
+    core:
+      dialect: bigquery
+
+test_fail_bigquery_for_loop_variable_in_loop_query:
+  # The loop variable is only visible within the body of the loop.
+  fail_str: |
+    FOR country IN (SELECT country FROM a INNER JOIN b ON a.id = b.id) DO
+      SELECT country.country;
+    END FOR;
+  configs:
+    core:
+      dialect: bigquery
+
+test_fail_bigquery_parameter_of_other_function:
+  # The parameter is only visible within the function which defines it.
+  fail_str: |
+    CREATE FUNCTION mydataset.myfunction(min_value INT64) AS (min_value + 1);
+
+    SELECT a.x FROM a
+    INNER JOIN b ON a.id = b.id
+    WHERE a.y > min_value;
+  configs:
+    core:
+      dialect: bigquery
+
+test_fail_bigquery_struct_field_of_parameter:
+  # The fields of a struct parameter are not parameters themselves.
+  fail_str: |
+    CREATE FUNCTION mydataset.myfunction(params STRUCT<min_value INT64>) AS ((
+      SELECT MAX(a.x) FROM a
+      INNER JOIN b ON a.id = b.id
+      WHERE a.y > min_value
+    ));
+  configs:
+    core:
+      dialect: bigquery
+
 test_pass_from_clause_subquery:
   pass_str: |
     SELECT
