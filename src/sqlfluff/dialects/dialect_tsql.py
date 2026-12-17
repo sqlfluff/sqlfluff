@@ -1099,8 +1099,10 @@ class StatementSegment(ansi.StatementSegment):
             Ref("DeclareStatementSegment"),
             Ref("ExecuteScriptSegment"),
             # Ref("PermissionStatementSegment"),
-            Ref("SetStatementSegment"),
+            # Before SetStatementSegment, which also accepts LANGUAGE, so the
+            # specific statement wins when both match.
             Ref("SetLanguageStatementSegment"),
+            Ref("SetStatementSegment"),
             # Ref("UseStatementSegment"),
             # Unsorted
             Ref("SetLocalVariableStatementSegment"),
@@ -7304,9 +7306,14 @@ class SetLanguageStatementSegment(BaseSegment):
     match_grammar = Sequence(
         "SET",
         "LANGUAGE",
+        # A language is given as a string, N'...' included, a variable, or a
+        # name in any spelling, as in Microsoft's parser (a general SET
+        # command whose value is a literal or an identifier).
         OneOf(
-            Ref("QuotedLiteralSegment"),
+            Ref("QuotedLiteralSegmentOptWithN"),
+            Ref("ParameterNameSegment"),
             Ref("BracketedIdentifierSegment"),
+            Ref("QuotedIdentifierSegment"),
             Ref("NakedIdentifierSegment"),
         ),
     )
