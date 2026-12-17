@@ -846,6 +846,96 @@ test_fail_bigquery_procedure_missing_semicolon:
       convention.terminator:
         require_final_semicolon: true
 
+# A script block at the top level isn't a statement, but its END ends the
+# script, so the semicolon after it is the final one.
+test_pass_require_final_semicolon_bigquery_script_block:
+  pass_str: |
+    IF TRUE THEN
+      SELECT 1;
+    END IF;
+  configs:
+    core:
+      dialect: bigquery
+    rules:
+      convention.terminator:
+        require_final_semicolon: true
+
+test_pass_require_final_semicolon_newline_bigquery_script_block:
+  pass_str: |
+    FOR x IN (SELECT 1)
+    DO
+      SELECT x;
+    END FOR
+    ;
+  configs:
+    core:
+      dialect: bigquery
+    rules:
+      convention.terminator:
+        multiline_newline: true
+        require_final_semicolon: true
+
+test_fail_require_final_semicolon_bigquery_script_block:
+  fail_str: |
+    SELECT 1;
+    BEGIN
+      SELECT 1;
+    END
+  fix_str: |
+    SELECT 1;
+    BEGIN
+      SELECT 1;
+    END;
+  configs:
+    core:
+      dialect: bigquery
+    rules:
+      convention.terminator:
+        require_final_semicolon: true
+
+# A block on one line keeps its semicolon on that line.
+test_pass_newline_bigquery_one_line_script_block:
+  pass_str: |
+    BEGIN SELECT 1; END;
+  configs:
+    core:
+      dialect: bigquery
+    rules:
+      convention.terminator:
+        multiline_newline: true
+        require_final_semicolon: true
+
+test_fail_require_final_semicolon_newline_bigquery_one_line_script_block:
+  fail_str: |
+    IF TRUE THEN SELECT 1; END IF
+  fix_str: |
+    IF TRUE THEN SELECT 1; END IF;
+  configs:
+    core:
+      dialect: bigquery
+    rules:
+      convention.terminator:
+        multiline_newline: true
+        require_final_semicolon: true
+
+test_fail_require_final_semicolon_newline_bigquery_script_block:
+  fail_str: |
+    LOOP
+      SELECT 1;
+    END LOOP
+  fix_str: |
+    LOOP
+      SELECT 1;
+    END LOOP
+    ;
+  configs:
+    core:
+      dialect: bigquery
+    rules:
+      convention.terminator:
+        multiline_newline: true
+        require_final_semicolon: true
+
 # The newline terminating a detached line comment must survive moving its
 # following semicolon. Otherwise code or another comment can be swallowed.
 test_fail_newline_detached_comment_followed_by_statement:
