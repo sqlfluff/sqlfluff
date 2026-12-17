@@ -311,9 +311,11 @@ impl Lexer {
         {
             return cached;
         }
-        let built = Arc::new(Self::for_dialect(dialect));
         let mut cache = DIALECT_LEXERS.write().unwrap_or_else(|e| e.into_inner());
-        cache.entry(dialect).or_insert(built).clone()
+        cache
+            .entry(dialect)
+            .or_insert_with(|| Arc::new(Self::for_dialect(dialect)))
+            .clone()
     }
 
     /// Override the bracket-pairs set used for `matching_bracket_idx`
