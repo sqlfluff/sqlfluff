@@ -187,10 +187,24 @@ class LintedFile(NamedTuple):
                 and patch_start != patch_stop
             ):
                 break
-            if patch_start < cursor or patch_stop > stop:
-                # Keep the report if patches overlap or cross the source line.
+            fixed_raw = patch.fixed_raw
+            # A patch can cross the line boundary and keep the text outside the
+            # line, for example a fix that starts on the previous line and keeps
+            # its newline. Trim that text so that only this line is checked.
+            if patch_start < start:
+                outside = source[patch_start:start]
+                if not fixed_raw.startswith(outside):
+                    return False
+                patch_start, fixed_raw = start, fixed_raw[len(outside) :]
+            if patch_stop > stop:
+                outside = source[stop:patch_stop]
+                if not fixed_raw.endswith(outside):
+                    return False
+                patch_stop, fixed_raw = stop, fixed_raw[: len(fixed_raw) - len(outside)]
+            if patch_start < cursor:
+                # Keep the report if patches overlap.
                 return False
-            parts.extend((source[cursor:patch_start], patch.fixed_raw))
+            parts.extend((source[cursor:patch_start], fixed_raw))
             cursor = patch_stop
         parts.append(source[cursor:stop])
         return all(len(line) <= max_line_length for line in "".join(parts).split("\n"))

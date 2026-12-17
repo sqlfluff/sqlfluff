@@ -1175,6 +1175,20 @@ def test__cli__fix_keeps_overlong_unrendered_macro(tmp_path):
     assert "Line is too long (99 > 80)." in result.stdout
 
 
+def test__cli__fix_resolves_line_with_patch_from_previous_line(tmp_path):
+    """A fix which starts on the previous line can still resolve the line."""
+    test_file = tmp_path / "cross_line_patch.sql"
+    test_file.write_text(
+        "select\n    a, b, c from tbl  -- trailing comment here"
+        "{% if false %} xxxxxxxxxxx{% endif %}\n",
+        encoding="utf8",
+    )
+    args = ["--disable-progress-bar", "--dialect=ansi", "--rules=LT05", str(test_file)]
+    result = invoke_assert_code(ret_code=0, args=[fix, args])
+    assert "unfixable" not in result.stdout
+    invoke_assert_code(ret_code=0, args=[lint, args])
+
+
 @pytest.mark.parametrize(
     ("command", "extra_args", "cli_input", "expected"),
     [

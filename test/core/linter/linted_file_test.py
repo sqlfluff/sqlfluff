@@ -35,6 +35,10 @@ from sqlfluff.core.templaters import RawFileSlice, TemplatedFile
         ("old\nABCD\nnext", 4, [(3, 4, ""), (6, 6, "\n")], 2, False),
         ("old\nABCD\nnext", 4, [(6, 6, "\n"), (8, 9, "")], 2, False),
         ("a\nABCDEFGHIJ\nk", 2, [(2, 7, "abcd"), (5, 5, "\n")], 6, False),
+        ("old\nABCD\nnext", 4, [(0, 6, "old\nAB\n")], 2, True),
+        ("old\nABCD\nnext", 4, [(6, 9, "\nCD\n")], 2, True),
+        ("old\nABCD\nnext", 4, [(0, 6, "OLD\nAB\n")], 2, False),
+        ("old\nABCD\nnext", 4, [(6, 9, "\nCD ")], 2, False),
     ],
     ids=[
         "no-final-newline",
@@ -43,6 +47,10 @@ from sqlfluff.core.templaters import RawFileSlice, TemplatedFile
         "joined-to-previous-line",
         "joined-to-next-line",
         "overlapping-insertion",
+        "crosses-previous-line-and-keeps-it",
+        "crosses-next-line-and-keeps-it",
+        "crosses-previous-line-and-changes-it",
+        "crosses-next-line-and-removes-newline",
     ],
 )
 def test__linted_file__fixed_source_line_fits(source, offset, edits, limit, fits):
