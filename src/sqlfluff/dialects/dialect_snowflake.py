@@ -6453,6 +6453,8 @@ class AlterSchemaStatementSegment(BaseSegment):
                         "DEFAULT_DDL_COLLATION",
                         "COMMENT",
                         "ROW_TIMESTAMP_DEFAULT",
+                        "LOG_LEVEL",
+                        "TRACE_LEVEL",
                     ),
                     Sequence("TAG", Delimited(Ref("TagReferenceSegment"))),
                 ),
@@ -6492,6 +6494,8 @@ class SchemaObjectParamsSegment(BaseSegment):
             Ref("EqualsSegment"),
             Ref("BooleanLiteralGrammar"),
         ),
+        Ref("LogLevelEqualsSegment"),
+        Ref("TraceLevelEqualsSegment"),
         Ref("CommentEqualsClauseSegment"),
     )
 
