@@ -180,6 +180,17 @@ def test__rust_apply_fixes__indent_before_segment_with_changed_start(
     CV11 (applied in Python) removes the start of the segment after the indent,
     then LT02 (applied in Rust) changes that indent.
     """
+    calls = 0
+    orig = rust_parser.apply_fixes_rust
+
+    def spy(*args, **kwargs):
+        nonlocal calls
+        res = orig(*args, **kwargs)
+        if res is not None:
+            calls += 1
+        return res
+
+    monkeypatch.setattr(rust_parser, "apply_fixes_rust", spy)
     rules = "CV11,LT01,LT02"
     rs_fixed, _, rs_leaves, rs_tree = _run_fix(
         monkeypatch, sql, rules, use_rust_apply=True, dialect="postgres"
@@ -188,6 +199,7 @@ def test__rust_apply_fixes__indent_before_segment_with_changed_start(
         monkeypatch, sql, rules, use_rust_apply=False, dialect="postgres"
     )
 
+    assert calls > 0
     assert rs_fixed == expected
     assert py_fixed == expected
     assert rs_leaves == py_leaves
