@@ -454,12 +454,18 @@ class Rule_CV06(BaseRule):
                 # Any terminator ends the statement. In MySQL it can be the
                 # client's delimiter, set with DELIMITER, or `\g`, and a
                 # semicolon after either would start another statement.
-                if seg.is_type("statement_terminator"):
+                # A slash ends it too: in Oracle's SQL*Plus it runs the
+                # statement, which a semicolon would run again, and in Exasol
+                # it ends a script, whose body a semicolon would change.
+                if seg.is_type(
+                    "statement_terminator",
+                    "slash_buffer_executor",
+                    "function_script_terminator",
+                ):
                     semi_colon_exist_flag = True
                     break
-                elif seg.is_code:  # pragma: no cover
-                    # Hit another code segment, no terminator found
-                    # Edge case: multiple statements without delimiters between them
+                elif seg.is_code:
+                    # Other code, like GO in T-SQL, isn't a terminator.
                     break
 
         if semi_colon_exist_flag:
@@ -470,14 +476,23 @@ class Rule_CV06(BaseRule):
         anchor_segment = statement_container.segments[-1]
         trigger_segment = statement_container.segments[-1]
         is_one_line = False
-        before_segment = []
+        before_segment: list[BaseSegment] = []
+        statement_is_child = any(
+            seg is last_statement for seg in statement_container.segments
+        )
         for segment in statement_container.segments[::-1]:
             anchor_segment = segment
-            if segment.is_code:
+            if segment.is_code and (
+                segment is last_statement or not statement_is_child
+            ):
                 is_one_line = self._is_one_line_statement(
                     parent_segment, last_statement
                 )
                 break
+            elif segment.is_code:
+                # The semicolon goes before code after the statement, like GO
+                # in T-SQL, which ends the batch.
+                before_segment.clear()
             elif not segment.is_meta:
                 before_segment.append(segment)
             trigger_segment = segment
