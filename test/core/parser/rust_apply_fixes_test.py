@@ -99,6 +99,21 @@ def _run_fix(monkeypatch, sql: str, rules: str, use_rust_apply: bool, **extra_co
             {},
             True,
         ),
+        # CV11 (applied in Python) removes the start of the segment after the
+        # indent, then LT02 (applied in Rust) changes that indent.
+        (
+            "SELECT\n  a::INT AS b,\n  CAST(c AS INT) + {{ 1 }} AS d\nFROM tbl\n",
+            "CV11,LT01,LT02",
+            {"dialect": "postgres"},
+            True,
+        ),
+        (
+            "SELECT\n    a::INT AS b,\n    {% for x in [1, 2] %}\n"
+            "    CAST(c AS INT) +\n    {% endfor %}\n    1 AS d\nFROM tbl\n",
+            "CV11,LT01,LT02",
+            {"dialect": "postgres"},
+            True,
+        ),
         # New-leaf fixes: AM05 (insert INNER KeywordSegment), RF06 (unquote
         # IdentifierSegment), RF03 (insert table qualifier + '.' SymbolSegment).
         (
