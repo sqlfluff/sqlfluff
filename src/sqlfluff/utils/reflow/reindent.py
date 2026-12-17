@@ -2171,8 +2171,12 @@ def _source_char_len(elements: ReflowSequenceType) -> int:
         # Is there a newline in the source string?
         # NOTE: An edited literal keeps the source slice of what it replaced
         # (e.g. a space which replaced a newline), so use its current text.
+        # A placeholder (e.g. an untaken jinja branch) has no text of its own,
+        # so always use its source.
         source_str = (
-            seg.raw if seg.pos_marker.is_literal() else seg.pos_marker.source_str()
+            seg.raw
+            if seg.pos_marker.is_literal() and not seg.is_type("placeholder")
+            else seg.pos_marker.source_str()
         )
         if "\n" in source_str:
             # There is. Stop here. It's probably a complicated
