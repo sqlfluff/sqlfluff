@@ -367,9 +367,10 @@ class TemplatedFile:
         """
         for slice_type, source_slice, templated_slice in self.sliced_file:
             if templated_slice.start <= templated_pos < templated_slice.stop:
-                if slice_type != "literal":
-                    return source_slice.start
-                return source_slice.start + templated_pos - templated_slice.start
+                source_pos: int = source_slice.start
+                if slice_type == "literal":
+                    source_pos += templated_pos - templated_slice.start
+                return source_pos
         # It's the end of the file.
         return len(self.source_str)
 

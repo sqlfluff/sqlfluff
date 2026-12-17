@@ -420,6 +420,22 @@ def test__fix__lt09_keeps_targets_in_their_jinja_block(sql, expected):
     assert fixed_sql == expected
 
 
+def test__fix__lt09_keeps_target_in_its_loop_iteration():
+    """LT09 doesn't move a target from one iteration of a loop to the one before.
+
+    The first iteration renders the target in a comment, so only the second one
+    has it as code.
+    """
+    sql = (
+        "SELECT{% for x in [1, 2] %}\n{{ '/*' if loop.first }}\na\n"
+        "{{ '*/' if loop.first }}{% endfor %} FROM t\n"
+    )
+    config = FluffConfig(overrides={"dialect": "ansi", "rules": "LT09"})
+    linted_file = Linter(config=config).lint_string(sql, fix=True)
+
+    assert linted_file.fix_string() == (sql, False)
+
+
 def test__fix__jinja_dbt_var_subscript_allows_layout_fix():
     """Regression test for dbt `var()` placeholders used with subscripts."""
     sql = "select {{ var('123')['123'] }} ,1/2 as d from d\n"

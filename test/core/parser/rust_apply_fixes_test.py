@@ -99,14 +99,8 @@ def _run_fix(monkeypatch, sql: str, rules: str, use_rust_apply: bool, **extra_co
             {},
             True,
         ),
-        # CV11 (applied in Python) removes the start of the segment after the
-        # indent, then LT02 (applied in Rust) changes that indent.
-        (
-            "SELECT\n  a::INT AS b,\n  CAST(c AS INT) + {{ 1 }} AS d\nFROM tbl\n",
-            "CV11,LT01,LT02",
-            {"dialect": "postgres"},
-            True,
-        ),
+        # An expression which spans a loop, and whose start CV11 removes. This
+        # only checks parity: CV11 alone leaves an extra cast in the file here.
         (
             "SELECT\n    a::INT AS b,\n    {% for x in [1, 2] %}\n"
             "    CAST(c AS INT) +\n    {% endfor %}\n    1 AS d\nFROM tbl\n",
@@ -161,6 +155,43 @@ def test__rust_apply_fixes__matches_python_parity(
         assert rs_tree is not None
     if rs_tree is not None:
         assert rs_tree.root.raw == rs_tree_raw
+
+
+@pytest.mark.parametrize(
+    "sql,expected",
+    [
+        (
+            "SELECT\n  a::INT AS b,\n  CAST(c AS INT) + {{ 1 }} AS d\nFROM tbl\n",
+            "SELECT\n    a::INT AS b,\n    c::INT + {{ 1 }} AS d\nFROM tbl\n",
+        ),
+        (
+            "SELECT\n    a::INT AS b,\n    {% for x in [1, 2] %}\n"
+            "    CAST(c AS INT) AS d{{ x }},\n    {% endfor %}\n    e\nFROM tbl\n",
+            "SELECT\n    a::INT AS b,\n    {% for x in [1, 2] %}\n"
+            "        c::INT AS d{{ x }},\n    {% endfor %}\n    e\nFROM tbl\n",
+        ),
+    ],
+)
+def test__rust_apply_fixes__indent_before_segment_with_changed_start(
+    monkeypatch, sql, expected
+):
+    """A new indent doesn't delete the code after it, in Rust or in Python.
+
+    CV11 (applied in Python) removes the start of the segment after the indent,
+    then LT02 (applied in Rust) changes that indent.
+    """
+    rules = "CV11,LT01,LT02"
+    rs_fixed, _, rs_leaves, rs_tree = _run_fix(
+        monkeypatch, sql, rules, use_rust_apply=True, dialect="postgres"
+    )
+    py_fixed, _, py_leaves, _ = _run_fix(
+        monkeypatch, sql, rules, use_rust_apply=False, dialect="postgres"
+    )
+
+    assert rs_fixed == expected
+    assert py_fixed == expected
+    assert rs_leaves == py_leaves
+    assert rs_tree is not None
 
 
 @pytest.mark.parametrize("fix_even_unparsable", [False, True])

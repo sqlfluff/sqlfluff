@@ -307,14 +307,16 @@ class Rule_LT09(BaseRule):
             return None
 
         if any(
-            getattr(seg, "block_type", "") in ("block_start", "block_mid", "block_end")
+            seg.is_type("template_loop")
+            or getattr(seg, "block_type", "")
+            in ("block_start", "block_mid", "block_end")
             for seg in select_children[
                 select_targets_info.first_new_line_idx : target_idx
             ]
         ):
             # The target would move past a templated block tag, e.g. out of an
             # `{% if %}`, and then a different target in the `{% else %}` would
-            # be lost.
+            # be lost. The same goes for the jump to a loop's next iteration.
             return LintResult(anchor=select_clause.get())
 
         if select_targets_info.comment_after_select_idx != -1:
