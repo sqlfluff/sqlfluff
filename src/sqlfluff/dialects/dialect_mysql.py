@@ -1758,6 +1758,20 @@ mysql_dialect.add(
     TriggerOrReplaceGrammar=Nothing(),
     # A trailing LIMIT on GROUP_CONCAT; MariaDB only.
     AggregateLimitClauseGrammar=Nothing(),
+    # Transaction characteristics, shared by `START TRANSACTION` and
+    # `SET TRANSACTION` so the accepted forms cannot drift apart. MySQL only
+    # allows the access mode (and WITH CONSISTENT SNAPSHOT) on START; the
+    # isolation level belongs to SET TRANSACTION (15.3.1 / 15.3.7).
+    TransactionAccessModeGrammar=Sequence("READ", OneOf("WRITE", "ONLY")),
+    TransactionIsolationLevelGrammar=Sequence(
+        "ISOLATION",
+        "LEVEL",
+        OneOf(
+            Sequence("READ", OneOf("COMMITTED", "UNCOMMITTED")),
+            Sequence("REPEATABLE", "READ"),
+            "SERIALIZABLE",
+        ),
+    ),
     # A trailing `WAIT n` / `NOWAIT` on LOCK TABLES; MariaDB only. Declared
     # here as a no-op so the shared grammar can reference it, and replaced by
     # WaitOptionSegment in dialect_mariadb.py.
@@ -3009,13 +3023,25 @@ class TransactionStatementSegment(BaseSegment):
     Transaction control only. `BEGIN ... END` blocks are handled by
     `CompoundStatementSegment`, and `LEAVE` by `LeaveStatementSegment`.
 
+    `START TRANSACTION` accepts only the characteristics documented for it
+    (`WITH CONSISTENT SNAPSHOT`, `READ WRITE`, `READ ONLY`). `ISOLATION LEVEL`
+    is a `SET TRANSACTION` characteristic and must not be accepted here.
+
     https://dev.mysql.com/doc/refman/8.0/en/commit.html
     """
 
     type = "transaction_statement"
 
     match_grammar = OneOf(
-        Sequence("START", "TRANSACTION"),
+        Sequence(
+            "START",
+            "TRANSACTION",
+            Delimited(
+                Sequence("WITH", "CONSISTENT", "SNAPSHOT"),
+                Ref("TransactionAccessModeGrammar"),
+                optional=True,
+            ),
+        ),
         Sequence(
             "BEGIN",
             Ref.keyword("WORK", optional=True),
@@ -4768,19 +4794,8 @@ class SetTransactionStatementSegment(BaseSegment):
         OneOf("GLOBAL", "SESSION", optional=True),
         "TRANSACTION",
         Delimited(
-            Sequence(
-                "ISOLATION",
-                "LEVEL",
-                OneOf(
-                    Sequence(
-                        "READ",
-                        OneOf("COMMITTED", "UNCOMMITTED"),
-                    ),
-                    Sequence("REPEATABLE", "READ"),
-                    "SERIALIZABLE",
-                ),
-            ),
-            Sequence("READ", OneOf("WRITE", "ONLY")),
+            Ref("TransactionIsolationLevelGrammar"),
+            Ref("TransactionAccessModeGrammar"),
         ),
     )
 
