@@ -928,6 +928,49 @@ test_fail_bigquery_variable_named_like_quoted_table_path:
       references.consistent:
         force_enable: true
 
+test_pass_bigquery_outer_table_reference:
+  # A reference to a table of the outer query is qualified, not a struct field.
+  pass_str: |
+    SELECT o.id
+    FROM orders AS o
+    WHERE EXISTS (
+      SELECT i.id FROM items AS i WHERE i.order_id = o.id
+    )
+  configs:
+    core:
+      dialect: bigquery
+    rules:
+      references.consistent:
+        force_enable: true
+
+test_fail_no_fix_bigquery_outer_table_reference_inconsistent:
+  # As in other dialects, an unqualified column next to a reference to the outer
+  # query is inconsistent.
+  fail_str: |
+    SELECT o.id
+    FROM orders AS o
+    WHERE EXISTS (
+      SELECT id FROM items AS i WHERE order_id = o.id
+    )
+  configs:
+    core:
+      dialect: bigquery
+    rules:
+      references.consistent:
+        force_enable: true
+
+test_pass_bigquery_derived_table_outer_reference_unqualified:
+  # Removing the qualifier would make `o.k` a column of `t`, so RF03 reports nothing.
+  pass_str: |
+    SELECT d.k FROM o, (SELECT o.k FROM t) AS d
+  configs:
+    core:
+      dialect: bigquery
+    rules:
+      references.consistent:
+        force_enable: true
+        single_table_references: unqualified
+
 test_pass_tsql_outer_apply_correlated_unqualified_8626:
   # The APPLY subquery can see the tables of the outer query, so removing
   # the qualifiers would change `l.order_id = o.order_id` into
