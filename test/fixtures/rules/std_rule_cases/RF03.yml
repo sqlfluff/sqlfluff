@@ -814,6 +814,120 @@ test_pass_bigquery_with_expression_variable_in_subquery:
       references.consistent:
         force_enable: true
 
+test_pass_bigquery_function_parameter:
+  # Parameters can't be qualified, so they don't count as unqualified references.
+  pass_str: |
+    CREATE FUNCTION mydataset.myfunction(min_value INT64) AS ((
+      SELECT MAX(t.x) FROM t WHERE t.y > min_value
+    ));
+  configs:
+    core:
+      dialect: bigquery
+    rules:
+      references.consistent:
+        force_enable: true
+
+test_pass_bigquery_procedure_parameter_and_struct_variable:
+  pass_str: |
+    CREATE PROCEDURE mydataset.myprocedure(min_value INT64)
+    BEGIN
+      DECLARE limits STRUCT<name STRING> DEFAULT STRUCT("a");
+      SELECT t.x FROM t WHERE t.y > min_value AND t.name = limits.name;
+    END;
+  configs:
+    core:
+      dialect: bigquery
+    rules:
+      references.consistent:
+        force_enable: true
+
+test_pass_bigquery_quoted_variable:
+  pass_str: |
+    DECLARE `v` INT64;
+    SELECT t.x FROM t WHERE t.y > v;
+  configs:
+    core:
+      dialect: bigquery
+    rules:
+      references.consistent:
+        force_enable: true
+
+test_pass_bigquery_for_loop_variable:
+  pass_str: |
+    FOR record IN (SELECT c.x FROM c) DO
+      SELECT t.x FROM t WHERE t.y = record.x;
+    END FOR;
+  configs:
+    core:
+      dialect: bigquery
+    rules:
+      references.consistent:
+        force_enable: true
+
+test_fail_bigquery_for_loop_variable_in_loop_query:
+  # The loop variable is only visible within the body of the loop.
+  fail_str: |
+    FOR country IN (SELECT c.id, country FROM c) DO
+      SELECT t.x FROM t WHERE t.y = country.country;
+    END FOR;
+  fix_str: |
+    FOR country IN (SELECT c.id, c.country FROM c) DO
+      SELECT t.x FROM t WHERE t.y = country.country;
+    END FOR;
+  configs:
+    core:
+      dialect: bigquery
+    rules:
+      references.consistent:
+        force_enable: true
+
+test_fail_bigquery_function_inconsistent_column:
+  # Columns still have to be qualified consistently.
+  fail_str: |
+    CREATE FUNCTION mydataset.myfunction(min_value INT64) AS ((
+      SELECT MAX(t.x) FROM t WHERE y > min_value
+    ));
+  fix_str: |
+    CREATE FUNCTION mydataset.myfunction(min_value INT64) AS ((
+      SELECT MAX(t.x) FROM t WHERE t.y > min_value
+    ));
+  configs:
+    core:
+      dialect: bigquery
+    rules:
+      references.consistent:
+        force_enable: true
+
+test_fail_bigquery_variable_named_like_table:
+  # A reference qualified with the table keeps counting, even if a variable has
+  # the same name as the table.
+  fail_str: |
+    DECLARE t STRUCT<x INT64> DEFAULT STRUCT(1);
+    SELECT t.x, y FROM t;
+  fix_str: |
+    DECLARE t STRUCT<x INT64> DEFAULT STRUCT(1);
+    SELECT t.x, t.y FROM t;
+  configs:
+    core:
+      dialect: bigquery
+    rules:
+      references.consistent:
+        force_enable: true
+
+test_fail_bigquery_variable_named_like_quoted_table_path:
+  fail_str: |
+    DECLARE t STRUCT<x INT64> DEFAULT STRUCT(1);
+    SELECT t.x, y FROM `proj.ds.t`;
+  fix_str: |
+    DECLARE t STRUCT<x INT64> DEFAULT STRUCT(1);
+    SELECT t.x, t.y FROM `proj.ds.t`;
+  configs:
+    core:
+      dialect: bigquery
+    rules:
+      references.consistent:
+        force_enable: true
+
 test_pass_tsql_outer_apply_correlated_unqualified_8626:
   # The APPLY subquery can see the tables of the outer query, so removing
   # the qualifiers would change `l.order_id = o.order_id` into
