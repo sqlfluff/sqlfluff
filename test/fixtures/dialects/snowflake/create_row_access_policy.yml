@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: 719695d9f72ec148ced2393d7f4ea80e835d1a9f9c2dc617b1d001e7ae46effc
+_hash: 3cdb260f7c68259dcd27221b070f15fdf14646b507be82f275d33969d49e497e
 file:
 - statement:
     create_row_access_policy_statement:
@@ -223,4 +223,41 @@ file:
               raw_comparison_operator: '='
             quoted_literal: "'allowed'"
           end_bracket: )
+- statement_terminator: ;
+- statement:
+    create_row_access_policy_statement:
+    - keyword: CREATE
+    - keyword: OR
+    - keyword: ALTER
+    - keyword: ROW
+    - keyword: ACCESS
+    - keyword: POLICY
+    - object_reference:
+      - naked_identifier: my_db
+      - dot: .
+      - naked_identifier: my_schema
+      - dot: .
+      - naked_identifier: my_access_policy
+    - keyword: AS
+    - function_parameter_list:
+        bracketed:
+          start_bracket: (
+          parameter: region
+          data_type:
+            data_type_identifier: VARCHAR
+          end_bracket: )
+    - keyword: RETURNS
+    - keyword: BOOLEAN
+    - function_assigner: ->
+    - expression:
+        function:
+          function_name:
+            function_name_identifier: CURRENT_ROLE
+          function_contents:
+            bracketed:
+              start_bracket: (
+              end_bracket: )
+        comparison_operator:
+          raw_comparison_operator: '='
+        quoted_literal: "'ADMIN'"
 - statement_terminator: ;
