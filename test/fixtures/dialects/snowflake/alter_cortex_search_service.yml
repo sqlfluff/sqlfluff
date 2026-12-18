@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: ef6da39bd80b4cc1b407e70434509e4549cc93b86efb9fb5c6bad2437811ec25
+_hash: 46b4940f43cb3b499852c7c4348aa9f57bbbb3e48cbefac313389f47a73cca1d
 file:
 - statement:
     alter_cortex_search_service_statement:
@@ -173,4 +173,26 @@ file:
     - keyword: IF
     - keyword: EXISTS
     - naked_identifier: myprofile
+- statement_terminator: ;
+- statement:
+    alter_cortex_search_service_statement:
+    - keyword: ALTER
+    - keyword: CORTEX
+    - keyword: SEARCH
+    - keyword: SERVICE
+    - object_reference:
+        naked_identifier: mysvc
+    - keyword: SUSPEND
+- statement_terminator: ;
+- statement:
+    alter_cortex_search_service_statement:
+    - keyword: ALTER
+    - keyword: CORTEX
+    - keyword: SEARCH
+    - keyword: SERVICE
+    - keyword: IF
+    - keyword: EXISTS
+    - object_reference:
+        naked_identifier: mysvc
+    - keyword: RESUME
 - statement_terminator: ;
