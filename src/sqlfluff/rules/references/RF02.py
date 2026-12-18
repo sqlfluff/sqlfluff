@@ -1,6 +1,5 @@
 """Implementation of Rule RF02."""
 
-from collections.abc import Iterator
 from typing import Optional
 
 import regex
@@ -9,7 +8,10 @@ from sqlfluff.core.dialects.common import AliasInfo, ColumnAliasInfo, qualificat
 from sqlfluff.core.parser import BaseSegment
 from sqlfluff.core.rules import LintResult, RuleContext
 from sqlfluff.rules.aliasing.AL04 import Rule_AL04
-from sqlfluff.utils.analysis.select import get_select_statement_info
+from sqlfluff.utils.analysis.select import (
+    get_select_statement_info,
+    get_variable_names,
+)
 
 
 class Rule_RF02(Rule_AL04):
@@ -119,7 +121,9 @@ class Rule_RF02(Rule_AL04):
         # Get the ignore_words_list configuration.
         ignore_words_list = self.ignore_words_list
 
-        sql_variables = self._find_sql_variables(rule_context)
+        sql_variables = get_variable_names(
+            rule_context.parent_stack, rule_context.dialect.name
+        )
         using_col_names = {using_col.raw_normalized() for using_col in using_cols}
         row_reference_aliases = (
             {alias.segment.raw_normalized() for alias in table_aliases if alias.segment}
@@ -197,60 +201,6 @@ class Rule_RF02(Rule_AL04):
             elif x.is_type("where_clause"):
                 break
         return is_from
-
-    def _find_sql_variables(self, rule_context: RuleContext) -> set[str]:
-        """Get the variables and parameters which the current query can use.
-
-        This includes any `DECLARE`d variables in the whole of the linted file. It
-        assumes that the declare statement is going to be used before any reference.
-        """
-        sql_variables: set[str] = set()
-
-        # Check for bigquery declared variables. These may only exists at the top of
-        # the file or at the beginning of a `BEGIN` block. The risk of collision
-        # _should_ be low and no `IF` chain searching should be required.
-        if rule_context.dialect.name == "bigquery":
-            sql_variables |= {
-                identifier.raw.lower()
-                for declare in rule_context.parent_stack[0].recursive_crawl(
-                    "declare_segment"
-                )
-                for identifier in declare.get_children("identifier")
-            }
-            sql_variables |= {
-                name.raw.lower()
-                for name in self._iter_bigquery_parameters(rule_context.parent_stack)
-            }
-
-        # TODO: Add any additional dialect specific variable names
-
-        return sql_variables
-
-    @staticmethod
-    def _iter_bigquery_parameters(
-        parent_stack: tuple[BaseSegment, ...],
-    ) -> Iterator[BaseSegment]:
-        """Get the names of the parameters and loop variables visible in a query.
-
-        Parameters are only visible within the function or procedure which defines
-        them, and loop variables only within the body of the loop.
-        """
-        for idx, parent in enumerate(parent_stack):
-            if parent.is_type(
-                "create_function_statement", "create_procedure_statement"
-            ):
-                for parameter_list in parent.get_children(
-                    "function_parameter_list", "procedure_parameter_list"
-                ):
-                    for bracketed in parameter_list.get_children("bracketed"):
-                        yield from bracketed.get_children("parameter")
-            elif parent.is_type("create_table_function_statement"):
-                for bracketed in parent.get_children("bracketed"):
-                    for definition in bracketed.get_children("column_definition"):
-                        yield from definition.get_children("identifier")
-            elif parent.is_type("for_in_statements"):
-                # The loop itself is the parent of its body.
-                yield from parent_stack[idx - 1].get_children("identifier")
 
     @staticmethod
     def _get_semi_anti_join_info(

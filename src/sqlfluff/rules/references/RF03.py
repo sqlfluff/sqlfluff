@@ -27,7 +27,10 @@ from sqlfluff.core.rules import (
 from sqlfluff.core.rules.crawlers import SegmentSeekerCrawler
 from sqlfluff.dialects.dialect_ansi import ObjectReferenceSegment
 from sqlfluff.utils.analysis.query import Query
-from sqlfluff.utils.analysis.select import SelectStatementColumnsAndTables
+from sqlfluff.utils.analysis.select import (
+    SelectStatementColumnsAndTables,
+    get_variable_names,
+)
 
 _DML_TYPES = ("update_statement", "delete_statement", "merge_statement")
 # DML statements are start types so that the queries inside them know about
@@ -117,8 +120,9 @@ class Rule_RF03(BaseRule):
         query: Query = Query.from_segment(context.segment, dialect=context.dialect)
         visited: set = set()
         templater_name = context.config.get("templater")
+        variables = get_variable_names(context.parent_stack, context.dialect.name)
         # Recursively visit and check each query in the tree.
-        return list(self._visit_queries(query, visited, templater_name))
+        return list(self._visit_queries(query, visited, templater_name, variables))
 
     def _iter_available_targets(
         self, query: Query, subquery: Optional[Query] = None
@@ -195,14 +199,16 @@ class Rule_RF03(BaseRule):
         return outer_aliases
 
     def _visit_queries(
-        self, query: Query, visited: set, templater_name: str
+        self, query: Query, visited: set, templater_name: str, variables: set[str]
     ) -> Iterator[LintResult]:
         select_info: Optional[SelectStatementColumnsAndTables] = None
         if query.selectables and query.selectables[0].selectable.is_type(*_DML_TYPES):
             # Only check the queries inside a DML statement. They can see the
             # tables of the statement, via _iter_available_targets().
             for child in query.children:
-                yield from self._visit_queries(child, visited, templater_name)
+                yield from self._visit_queries(
+                    child, visited, templater_name, variables
+                )
             return
         if query.selectables:
             select_info = query.selectables[0].select_info
@@ -264,7 +270,12 @@ class Rule_RF03(BaseRule):
                 yield from _check_references(
                     select_info.table_aliases,
                     select_info.standalone_aliases,
-                    select_info.reference_buffer,
+                    _without_variables(
+                        select_info.reference_buffer,
+                        select_info.table_aliases,
+                        variables,
+                        query.dialect.name,
+                    ),
                     select_info.col_aliases,
                     self.single_table_references,
                     query.dialect.name in self._dialects_with_structs,
@@ -290,7 +301,36 @@ class Rule_RF03(BaseRule):
                     visited.update(s.selectable for s in q.selectables)
                     children.append(q)
         for child in children:
-            yield from self._visit_queries(child, visited, templater_name)
+            yield from self._visit_queries(child, visited, templater_name, variables)
+
+
+def _without_variables(
+    references: list[ObjectReferenceSegment],
+    table_aliases: list[AliasInfo],
+    variables: set[str],
+    dialect_name: str,
+) -> list[ObjectReferenceSegment]:
+    """Remove the references to variables and parameters, which can't be qualified.
+
+    This covers a variable itself (``min_value``) and a field of a struct variable
+    (``record.name``). A reference qualified with a table keeps counting, even if a
+    variable has the same name as the table.
+    """
+    if not variables:
+        return references
+    # A variable may be declared with backticks, e.g. `min_value`.
+    variables = {name.strip("`") for name in variables}
+    table_names = {_unquoted(t.ref_str, t.segment).lower() for t in table_aliases}
+    kept = []
+    for ref in references:
+        first = next(iter_raw_references(ref, dialect_name), None)
+        name = _unquoted(first.part, first.segments[0]).lower() if first else ""
+        if name in variables and not (
+            is_qualified(ref, dialect_name) and name in table_names
+        ):
+            continue
+        kept.append(ref)
+    return kept
 
 
 def _dml_table_aliases(statement: BaseSegment, dialect_name: str) -> list[AliasInfo]:
