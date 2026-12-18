@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: f7c36058b67c25dc4e49d1d8bed5b0df265eeeb278c43108cb8ca1304cd93db8
+_hash: 8c86d521508556e68b9310f14ee52bf9b59fde7620233e78ff5a1059a6692bbf
 file:
 - statement:
     transaction_statement:
@@ -72,7 +72,7 @@ file:
     - keyword: TO
     - keyword: SAVEPOINT
     - object_reference:
-        naked_identifier: sp1
+        naked_identifier: sp2
 - statement_terminator: ;
 - statement:
     transaction_statement:
