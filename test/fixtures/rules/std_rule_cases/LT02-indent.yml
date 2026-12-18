@@ -3849,3 +3849,29 @@ test_fail_unrendered_block_after_clause:
     select * from legacy
     union all
     select * from new_events
+
+test_pass_sparksql_pipe_aggregate_multiline:
+  pass_str: |
+    FROM my_table
+    |> AGGREGATE
+        SUM(a) AS total_a,
+        SUM(b) AS total_b
+    GROUP BY c
+  configs:
+    core:
+      dialect: sparksql
+
+test_fail_sparksql_pipe_extend_multiline_fix:
+  fail_str: |
+    FROM my_table
+    |> EXTEND
+    a + 1 AS a1,
+    b + 1 AS b1
+  fix_str: |
+    FROM my_table
+    |> EXTEND
+        a + 1 AS a1,
+        b + 1 AS b1
+  configs:
+    core:
+      dialect: sparksql
