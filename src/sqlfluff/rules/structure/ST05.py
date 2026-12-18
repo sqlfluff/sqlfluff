@@ -90,6 +90,9 @@ class Rule_ST05(BaseRule):
         from a
         join c using(x)
 
+    A subquery whose alias has a column list, like ``s(x, w)``, is reported
+    but not fixed: the CTE wouldn't keep the column names.
+
     """
 
     name = "structure.subquery"
@@ -301,6 +304,12 @@ class Rule_ST05(BaseRule):
             # If we have duplicate CTE names just don't fix anything
             # Return the lint warnings anyway
             is_fixable = alias_name not in ctes.list_used_names()
+            # A column list like `s(x, w)` names the columns, which the CTE would lose.
+            alias_expression = nsq.table_alias.alias_expression
+            if alias_expression and next(
+                alias_expression.recursive_crawl("bracketed"), None
+            ):
+                is_fixable = False
 
             # if the subquery is table_expression, get the bracketed child instead.
             if anchor.is_type("table_expression"):
