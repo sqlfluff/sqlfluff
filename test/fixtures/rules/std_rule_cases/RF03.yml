@@ -980,6 +980,40 @@ test_pass_bigquery_derived_table_outer_reference_unqualified:
         force_enable: true
         single_table_references: unqualified
 
+test_pass_bigquery_variable_of_enclosing_block:
+  pass_str: |
+    BEGIN
+      DECLARE y INT64;
+      BEGIN
+        SELECT t.x FROM t WHERE t.z = y;
+      END;
+    END;
+  configs:
+    core:
+      dialect: bigquery
+    rules:
+      references.consistent:
+        force_enable: true
+
+test_fail_bigquery_variable_of_other_block:
+  # A variable declared in a block is not visible outside of it.
+  fail_str: |
+    BEGIN
+      DECLARE y INT64;
+    END;
+    SELECT t.x, y FROM t;
+  fix_str: |
+    BEGIN
+      DECLARE y INT64;
+    END;
+    SELECT t.x, t.y FROM t;
+  configs:
+    core:
+      dialect: bigquery
+    rules:
+      references.consistent:
+        force_enable: true
+
 test_pass_tsql_outer_apply_correlated_unqualified_8626:
   # The APPLY subquery can see the tables of the outer query, so removing
   # the qualifiers would change `l.order_id = o.order_id` into
