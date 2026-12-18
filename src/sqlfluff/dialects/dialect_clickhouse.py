@@ -821,10 +821,9 @@ class MergeTreesOrderByClauseSegment(BaseSegment):
         "ORDER",
         "BY",
         OneOf(
-            Sequence(
-                "TUPLE",
-                Bracketed(),  # tuple() not tuple
-            ),
+            # e.g. `tuple()` or `cityHash64(id)`. `tuple` is a function here,
+            # not the `Tuple` type, so it keeps its case.
+            Ref("FunctionSegment"),
             Bracketed(
                 Delimited(
                     Ref("ColumnReferenceSegment"),

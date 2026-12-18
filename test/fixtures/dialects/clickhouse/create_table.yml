@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: d02d06d8aeec176fcb32cde8b5f89c0e6de2495eab47c8e31da22e975f5e8fef
+_hash: c411b7dbd2b1f421ed60a06d173bbc2c4c0d6802d4735b40410aba5483b63a7c
 file:
 - statement:
     create_table_statement:
@@ -2433,4 +2433,56 @@ file:
         - keyword: BY
         - column_reference:
             naked_identifier: user_id
+- statement_terminator: ;
+- statement:
+    create_table_statement:
+    - keyword: CREATE
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t_order_by_function
+    - bracketed:
+      - start_bracket: (
+      - column_definition:
+          naked_identifier: id
+          data_type:
+            data_type_identifier: UInt64
+      - comma: ','
+      - column_definition:
+          naked_identifier: s
+          data_type:
+            data_type_identifier: String
+      - end_bracket: )
+    - engine:
+      - keyword: ENGINE
+      - comparison_operator:
+          raw_comparison_operator: '='
+      - table_engine_function:
+          function_name:
+            function_name_identifier: MergeTree
+      - merge_tree_order_by_clause:
+        - keyword: ORDER
+        - keyword: BY
+        - function:
+            function_name:
+              function_name_identifier: cityHash64
+            function_contents:
+              bracketed:
+                start_bracket: (
+                expression:
+                  column_reference:
+                    naked_identifier: id
+                end_bracket: )
+      - keyword: SAMPLE
+      - keyword: BY
+      - expression:
+          function:
+            function_name:
+              function_name_identifier: cityHash64
+            function_contents:
+              bracketed:
+                start_bracket: (
+                expression:
+                  column_reference:
+                    naked_identifier: id
+                end_bracket: )
 - statement_terminator: ;

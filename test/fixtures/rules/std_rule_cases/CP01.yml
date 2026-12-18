@@ -348,6 +348,20 @@ test_fail_clickhouse_format_name_keeps_its_case:
       capitalisation.keywords:
         capitalisation_policy: upper
 
+test_fail_clickhouse_order_by_tuple_keeps_its_case:
+  # In a MergeTree ORDER BY, tuple() is a function. Function names are case
+  # sensitive in ClickHouse, and TUPLE() doesn't exist.
+  fail_str: |
+    create table t (a Int) engine = MergeTree order by tuple()
+  fix_str: |
+    CREATE TABLE t (a Int) ENGINE = MergeTree ORDER BY tuple()
+  configs:
+    core:
+      dialect: clickhouse
+    rules:
+      capitalisation.keywords:
+        capitalisation_policy: upper
+
 test_fail_oracle_multiset_operators_upper:
   # An operator of several keywords isn't one token, so CP01 checks and fixes
   # each keyword on its own instead of crashing on the whole operator.

@@ -333,3 +333,8 @@ CREATE TABLE default.example_no_order
 )
 ENGINE = MergeTree
 ORDER BY user_id;
+
+CREATE TABLE t_order_by_function (id UInt64, s String)
+ENGINE = MergeTree
+ORDER BY cityHash64(id)
+SAMPLE BY cityHash64(id);
