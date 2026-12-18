@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: d336a57086af1b036998d9e1aae31737e664b91f79c6ae05fd4a46aee6e88884
+_hash: da1428305bad035ff7668a3104c3fdf209af204ec2fd1292be60657c41b736df
 file:
 - statement:
     create_function_statement:
@@ -322,7 +322,7 @@ file:
     - keyword: CREATE
     - keyword: TYPE
     - data_type:
-        data_type_identifier: dup_result
+        naked_identifier: dup_result
     - keyword: AS
     - bracketed:
       - start_bracket: (
@@ -347,7 +347,7 @@ file:
           end_bracket: )
     - keyword: RETURNS
     - data_type:
-        data_type_identifier: dup_result
+        naked_identifier: dup_result
     - function_definition:
         keyword: AS
         quoted_literal: "$$ SELECT $1, CAST($1 AS text) || ' is text' $$"
@@ -775,7 +775,7 @@ file:
     - keyword: RETURNS
     - keyword: SETOF
     - data_type:
-        data_type_identifier: data
+        naked_identifier: data
     - function_definition:
       - keyword: STABLE
       - keyword: PARALLEL
@@ -929,9 +929,9 @@ file:
         - end_bracket: )
     - keyword: returns
     - data_type:
-        naked_identifier: storage
-        dot: .
-        data_type_identifier: dimensions
+      - naked_identifier: storage
+      - dot: .
+      - naked_identifier: dimensions
     - function_definition:
       - language_clause:
           keyword: language
@@ -1547,7 +1547,7 @@ file:
                           naked_identifier: _pt
                         casting_operator: '::'
                         data_type:
-                          data_type_identifier: geometry
+                          naked_identifier: geometry
                     end_bracket: )
       - statement_terminator: ;
       - keyword: end

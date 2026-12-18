@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: 2a218f7e7010be1d5b0b0d5a19d89cf2ce0ae275624210b3d5860d8c82cde9ca
+_hash: 6f261e94f51ab901c99b8984b679f67dfef04a0149ad0085bdc9f3a18f2a9491
 file:
 - statement:
     create_table_statement:
@@ -16,9 +16,9 @@ file:
         column_definition:
           naked_identifier: my_type
           data_type:
-            naked_identifier: public
-            dot: .
-            data_type_identifier: MY_TYPE
+          - naked_identifier: public
+          - dot: .
+          - naked_identifier: MY_TYPE
         end_bracket: )
 - statement_terminator: ;
 - statement:
@@ -464,7 +464,7 @@ file:
     - keyword: CREATE
     - keyword: TYPE
     - data_type:
-        data_type_identifier: employee_type
+        naked_identifier: employee_type
     - keyword: AS
     - bracketed:
       - start_bracket: (
