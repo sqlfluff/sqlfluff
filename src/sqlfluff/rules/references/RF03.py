@@ -231,6 +231,12 @@ class Rule_RF03(BaseRule):
                         outer_aliases,
                         query.dialect.name,
                     )
+                    or _names_outer_table(
+                        select_info.reference_buffer,
+                        select_info.table_aliases,
+                        _table_name_set(outer_aliases),
+                        query.dialect.name,
+                    )
                 )
                 if query.parent and query.is_subquery:
                     if self._may_add_qualifiers or references_outer_table:
@@ -283,6 +289,7 @@ class Rule_RF03(BaseRule):
                     fixable,
                     query.dialect,
                     templater_name,
+                    _table_name_set(outer_aliases),
                 )
         children = list(query.children)
         # 'query.children' includes CTEs and "main" queries, but not queries in
@@ -320,7 +327,7 @@ def _without_variables(
         return references
     # A variable may be declared with backticks, e.g. `min_value`.
     variables = {name.strip("`") for name in variables}
-    table_names = {_unquoted(t.ref_str, t.segment).lower() for t in table_aliases}
+    table_names = _table_name_set(table_aliases)
     kept = []
     for ref in references:
         first = next(iter_raw_references(ref, dialect_name), None)
@@ -331,6 +338,34 @@ def _without_variables(
             continue
         kept.append(ref)
     return kept
+
+
+def _names_outer_table(
+    references: list[ObjectReferenceSegment],
+    inner_aliases: list[AliasInfo],
+    outer_table_names: set[str],
+    dialect_name: str,
+) -> bool:
+    """Check whether a qualified reference names a table of an outer query.
+
+    Unlike ``_references_outer_table()``, this compares the names in lower case and
+    uses the name which qualifies each table, so it catches BigQuery references that
+    function misses, e.g. ``orders.id`` for the table ``ds.orders``.
+    """
+    inner = _table_name_set(inner_aliases)
+    for ref in references:
+        if not is_qualified(ref, dialect_name):
+            continue
+        first = next(iter_raw_references(ref, dialect_name))
+        name = _unquoted(first.part, first.segments[0]).lower()
+        if name in outer_table_names and name not in inner:
+            return True
+    return False
+
+
+def _table_name_set(aliases: list[AliasInfo]) -> set[str]:
+    """Get the names which qualify references to the given tables, in lower case."""
+    return {_unquoted(a.ref_str, a.segment).lower() for a in aliases if a.ref_str}
 
 
 def _dml_table_aliases(statement: BaseSegment, dialect_name: str) -> list[AliasInfo]:
@@ -604,6 +639,7 @@ def _check_references(
     fixable: bool,
     dialect: Dialect,
     templater_name: str,
+    outer_table_names: set[str],
 ) -> Iterator[LintResult]:
     """Iterate through references and check consistency."""
     dialect_name = dialect.name
@@ -645,7 +681,10 @@ def _check_references(
         if this_ref_type == "qualified" and is_struct_dialect:
             # If this col appears "qualified" check if it is more logically a struct.
             first = next(iter_raw_references(ref, dialect_name))
-            if _unquoted(first.part, first.segments[0]) != table_name:
+            first_name = _unquoted(first.part, first.segments[0])
+            # A reference to a table of an outer query (e.g. in a correlated
+            # subquery) is qualified, not a struct field.
+            if first_name != table_name and first_name.lower() not in outer_table_names:
                 this_ref_type = "unqualified"
 
         lint_res = _validate_one_reference(
@@ -684,6 +723,7 @@ def _check_references(
                 fixable=fixable,
                 dialect=dialect,
                 templater_name=templater_name,
+                outer_table_names=outer_table_names,
             )
 
         yield lint_res
