@@ -2247,6 +2247,7 @@ class StatementSegment(ansi.StatementSegment):
             Ref("UnlockTablesStatementSegment"),
             Ref("LockInstanceStatementSegment"),
             Ref("UnlockInstanceStatementSegment"),
+            Ref("AlterInstanceStatementSegment"),
             Ref("RestartStatementSegment"),
             Ref("ShutdownStatementSegment"),
             Ref("InstallPluginStatementSegment"),
@@ -4441,6 +4442,30 @@ class UnlockInstanceStatementSegment(BaseSegment):
 
     type = "unlock_instance_statement"
     match_grammar: Matchable = Sequence("UNLOCK", "INSTANCE")
+
+
+class AlterInstanceStatementSegment(BaseSegment):
+    """An `ALTER INSTANCE` statement.
+
+    https://dev.mysql.com/doc/refman/8.4/en/alter-instance.html
+    """
+
+    type = "alter_instance_statement"
+    match_grammar: Matchable = Sequence(
+        "ALTER",
+        "INSTANCE",
+        OneOf(
+            Sequence(OneOf("ENABLE", "DISABLE"), "INNODB", "REDO_LOG"),
+            Sequence("ROTATE", OneOf("INNODB", "BINLOG"), "MASTER", "KEY"),
+            Sequence(
+                "RELOAD",
+                "TLS",
+                Ref("ReplicaChannelOptionGrammar", optional=True),
+                Sequence("NO", "ROLLBACK", "ON", "ERROR", optional=True),
+            ),
+            Sequence("RELOAD", "KEYRING"),
+        ),
+    )
 
 
 class RestartStatementSegment(BaseSegment):
