@@ -393,20 +393,35 @@ class DoubleQuotedIdentifierSegment(IdentifierSegment):
     type = "double_quote"
 
 
-def _quoted_name_grammar(*names: str) -> OneOf:
-    """The bracketed and double-quoted spellings of each name, as quoted names.
+def _optionally_quoted_name_in_set(
+    *names: str,
+    bare_type: str,
+    bare_class: type[CodeSegment] = CodeSegment,
+) -> OneOf:
+    """Match one of these names, bare, in brackets or in double quotes.
 
-    T-SQL quotes a name with brackets or double quotes, so `int`, `[int]`
-    and `"int"` name the same thing. Only for names with no quote
-    character in them, where these are the only quoted spellings. Each
-    spelling is a quoted_identifier that also carries its quote type, as a
-    quoted name matched by token type does.
+    T-SQL treats `int`, `[int]` and `"INT"` as the same name. `[int]` and
+    `"INT"` become quoted_identifier segments that keep their quote type,
+    like any other quoted name. `int` becomes whatever type the caller
+    asks for in bare_type.
 
-    The names are separate arguments, not one iterable, so passing a
-    single name as a string can't split it into characters.
+    Args:
+        names: The names to match.
+        bare_type: The type for a bare match, e.g. "data_type_identifier".
+        bare_class: The segment class for a bare match.
     """
+    if not names:
+        # An empty set, e.g. from a typo in a dialect.sets() label, would
+        # otherwise match nothing, silently.
+        raise ValueError("_optionally_quoted_name_in_set needs at least one name.")
     sorted_names = sorted(names)
     return OneOf(
+        MultiStringParser(
+            sorted_names,
+            bare_class,
+            type=bare_type,
+            casefold=str.upper,
+        ),
         MultiStringParser(
             [f"[{name}]" for name in sorted_names],
             SquareQuotedIdentifierSegment,
@@ -428,31 +443,19 @@ tsql_dialect.add(
     # quoted_identifier, like any other quoted name, and the primitive_type
     # around it says it's a built-in type.
     BuiltinDataTypeNameGrammar=SegmentGenerator(
-        lambda dialect: OneOf(
-            MultiStringParser(
-                dialect.sets("builtin_data_types"),
-                CodeSegment,
-                type="data_type_identifier",
-                casefold=str.upper,
-            ),
-            _quoted_name_grammar(*dialect.sets("builtin_data_types")),
+        lambda dialect: _optionally_quoted_name_in_set(
+            *dialect.sets("builtin_data_types"), bare_type="data_type_identifier"
         )
     ),
-    BuiltinXmlTypeNameGrammar=OneOf(
-        StringParser(
-            "XML", CodeSegment, type="data_type_identifier", casefold=str.upper
-        ),
-        _quoted_name_grammar("XML"),
+    BuiltinXmlTypeNameGrammar=_optionally_quoted_name_in_set(
+        "XML", bare_type="data_type_identifier"
     ),
     # Built-in types live in the sys schema, so `sys.int` is the built-in
     # type and `dbo.int` is a user-defined type named int. Microsoft's
     # parser checks the schema the same way (IsSys in scalarDataType).
     BuiltinTypeSchemaGrammar=Sequence(
-        OneOf(
-            StringParser(
-                "SYS", IdentifierSegment, type="naked_identifier", casefold=str.upper
-            ),
-            _quoted_name_grammar("SYS"),
+        _optionally_quoted_name_in_set(
+            "SYS", bare_type="naked_identifier", bare_class=IdentifierSegment
         ),
         Ref("DotSegment"),
         allow_gaps=False,
@@ -795,9 +798,10 @@ tsql_dialect.replace(
         # Generate the anti template from the set of reserved keywords
         # minus the function names that are reserved words.
         # T-SQL allows unreserved keywords as function names
-        # A function name is an ordinary name (userFunctionCall takes a
-        # multiPartIdentifier), so dbo._f(1), dbo.f$x(1) and dbo.f#1(1) are
-        # function calls. See _BARE_NAME_PATTERN.
+        # A function name is an ordinary name (see _BARE_NAME_PATTERN), so
+        # dbo._f(1) and dbo.f$x(1) are calls. UPDATE is the reserved word
+        # allowed: UPDATE(column) is a function in triggers (updateCall in
+        # ScriptDOM's TSql170.g).
         lambda dialect: RegexParser(
             _BARE_NAME_PATTERN,
             CodeSegment,
@@ -813,9 +817,8 @@ tsql_dialect.replace(
     DatatypeIdentifierSegment=SegmentGenerator(
         # Generate the anti template reserved keywords
         # T-SQL allows unreserved keywords as data type identifiers
-        # A user-defined type name is an ordinary name
-        # (dataTypeSchemaObjectName), so _mytype and dbo.t$x are type names.
-        # See _BARE_NAME_PATTERN.
+        # A user-defined type name is an ordinary name (see
+        # _BARE_NAME_PATTERN), so _mytype and dbo.t$x are type names.
         lambda dialect: OneOf(
             RegexParser(
                 _BARE_NAME_PATTERN,
