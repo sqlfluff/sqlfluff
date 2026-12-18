@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: 4557544264991ac97e142e8569b5e3ab79cd14bd6569eedf7db1e72d2ecfa01e
+_hash: 2b0dd14cc040c8ffa676a088cc225bc6282a52483066a9b6391de969b51938da
 file:
   batch:
   - statement:
@@ -134,6 +134,641 @@ file:
           keyword: TABLESPACE
           object_reference:
             naked_identifier: idx_ts
+  - statement_terminator: ;
+  - statement:
+      create_index_statement:
+      - keyword: CREATE
+      - keyword: INDEX
+      - index_reference:
+        - naked_identifier: s1
+        - dot: .
+        - naked_identifier: t_local_idx
+      - keyword: 'ON'
+      - table_reference:
+        - naked_identifier: s1
+        - dot: .
+        - naked_identifier: t
+      - bracketed:
+          start_bracket: (
+          index_column_definition:
+            naked_identifier: col1
+          end_bracket: )
+      - oracle_index_physical_attributes:
+          keyword: TABLESPACE
+          object_reference:
+            naked_identifier: idx_ts
+      - oracle_local_partitioned_index:
+          keyword: LOCAL
+  - statement_terminator: ;
+  - statement:
+      create_index_statement:
+      - keyword: CREATE
+      - keyword: INDEX
+      - index_reference:
+        - naked_identifier: s1
+        - dot: .
+        - naked_identifier: t_local_first_idx
+      - keyword: 'ON'
+      - table_reference:
+        - naked_identifier: s1
+        - dot: .
+        - naked_identifier: t
+      - bracketed:
+          start_bracket: (
+          index_column_definition:
+            naked_identifier: col1
+          end_bracket: )
+      - oracle_local_partitioned_index:
+          keyword: LOCAL
+      - oracle_index_physical_attributes:
+          keyword: TABLESPACE
+          object_reference:
+            naked_identifier: idx_ts
+  - statement_terminator: ;
+  - statement:
+      create_index_statement:
+      - keyword: CREATE
+      - keyword: INDEX
+      - index_reference:
+          naked_identifier: ix_local_default
+      - keyword: 'ON'
+      - table_reference:
+          naked_identifier: t
+      - bracketed:
+          start_bracket: (
+          index_column_definition:
+            naked_identifier: a
+          end_bracket: )
+      - oracle_local_partitioned_index:
+          keyword: LOCAL
+      - oracle_index_physical_attributes:
+        - keyword: TABLESPACE
+        - keyword: DEFAULT
+  - statement_terminator: ;
+  - statement:
+      create_index_statement:
+      - keyword: CREATE
+      - keyword: INDEX
+      - index_reference:
+          naked_identifier: ix_default_local
+      - keyword: 'ON'
+      - table_reference:
+          naked_identifier: t
+      - bracketed:
+          start_bracket: (
+          index_column_definition:
+            naked_identifier: a
+          end_bracket: )
+      - oracle_index_physical_attributes:
+        - keyword: TABLESPACE
+        - keyword: DEFAULT
+      - oracle_local_partitioned_index:
+          keyword: LOCAL
+  - statement_terminator: ;
+  - statement:
+      create_index_statement:
+      - keyword: CREATE
+      - keyword: INDEX
+      - index_reference:
+        - naked_identifier: s1
+        - dot: .
+        - naked_identifier: t_local_between_idx
+      - keyword: 'ON'
+      - table_reference:
+        - naked_identifier: s1
+        - dot: .
+        - naked_identifier: t
+      - bracketed:
+          start_bracket: (
+          index_column_definition:
+            naked_identifier: col1
+          end_bracket: )
+      - oracle_index_physical_attributes:
+          keyword: TABLESPACE
+          object_reference:
+            naked_identifier: idx_ts
+      - oracle_local_partitioned_index:
+          keyword: LOCAL
+      - oracle_index_physical_attributes:
+          keyword: NOLOGGING
+  - statement_terminator: ;
+  - statement:
+      create_index_statement:
+      - keyword: CREATE
+      - keyword: INDEX
+      - index_reference:
+        - naked_identifier: s1
+        - dot: .
+        - naked_identifier: t_local_store_idx
+      - keyword: 'ON'
+      - table_reference:
+        - naked_identifier: s1
+        - dot: .
+        - naked_identifier: t
+      - bracketed:
+          start_bracket: (
+          index_column_definition:
+            naked_identifier: col1
+          end_bracket: )
+      - oracle_local_partitioned_index:
+        - keyword: LOCAL
+        - keyword: STORE
+        - keyword: IN
+        - bracketed:
+          - start_bracket: (
+          - object_reference:
+              naked_identifier: tbs_01
+          - comma: ','
+          - object_reference:
+              naked_identifier: tbs_02
+          - end_bracket: )
+  - statement_terminator: ;
+  - statement:
+      create_index_statement:
+      - keyword: CREATE
+      - keyword: INDEX
+      - index_reference:
+        - naked_identifier: s1
+        - dot: .
+        - naked_identifier: t_local_partitions_idx
+      - keyword: 'ON'
+      - table_reference:
+        - naked_identifier: s1
+        - dot: .
+        - naked_identifier: t
+      - bracketed:
+          start_bracket: (
+          index_column_definition:
+            naked_identifier: col1
+          end_bracket: )
+      - oracle_local_partitioned_index:
+          keyword: LOCAL
+          bracketed:
+          - start_bracket: (
+          - keyword: PARTITION
+          - object_reference:
+              naked_identifier: p1
+          - oracle_index_physical_attributes:
+              keyword: TABLESPACE
+              object_reference:
+                naked_identifier: tbs_01
+          - comma: ','
+          - keyword: PARTITION
+          - object_reference:
+              naked_identifier: p2
+          - comma: ','
+          - keyword: PARTITION
+          - object_reference:
+              naked_identifier: p3
+          - oracle_index_physical_attributes:
+            - keyword: TABLESPACE
+            - object_reference:
+                naked_identifier: tbs_02
+            - keyword: NOLOGGING
+          - keyword: UNUSABLE
+          - comma: ','
+          - keyword: PARTITION
+          - object_reference:
+              naked_identifier: p4
+          - keyword: USABLE
+          - comma: ','
+          - keyword: PARTITION
+          - object_reference:
+              naked_identifier: parallel
+          - oracle_index_physical_attributes:
+              keyword: TABLESPACE
+              object_reference:
+                naked_identifier: tbs_01
+          - comma: ','
+          - keyword: PARTITION
+          - object_reference:
+              naked_identifier: noparallel
+          - comma: ','
+          - keyword: PARTITION
+          - object_reference:
+              naked_identifier: store
+          - oracle_index_physical_attributes:
+              keyword: TABLESPACE
+              object_reference:
+                naked_identifier: tbs_02
+          - comma: ','
+          - keyword: PARTITION
+          - object_reference:
+              naked_identifier: usable
+          - oracle_index_physical_attributes:
+              keyword: TABLESPACE
+              object_reference:
+                naked_identifier: tbs_03
+          - comma: ','
+          - keyword: PARTITION
+          - keyword: USABLE
+          - comma: ','
+          - keyword: PARTITION
+          - oracle_index_physical_attributes:
+              keyword: TABLESPACE
+              object_reference:
+                naked_identifier: tbs_03
+          - end_bracket: )
+  - statement_terminator: ;
+  - statement:
+      create_index_statement:
+      - keyword: CREATE
+      - keyword: BITMAP
+      - keyword: INDEX
+      - index_reference:
+        - naked_identifier: s1
+        - dot: .
+        - naked_identifier: t_local_bitmap_idx
+      - keyword: 'ON'
+      - table_reference:
+        - naked_identifier: s1
+        - dot: .
+        - naked_identifier: t
+      - bracketed:
+          start_bracket: (
+          index_column_definition:
+            naked_identifier: col1
+          end_bracket: )
+      - oracle_local_partitioned_index:
+          keyword: LOCAL
+          bracketed:
+          - start_bracket: (
+          - keyword: PARTITION
+          - object_reference:
+              naked_identifier: ix_p1
+          - oracle_index_physical_attributes:
+              keyword: TABLESPACE
+              object_reference:
+                naked_identifier: tbs_01
+          - comma: ','
+          - keyword: PARTITION
+          - object_reference:
+              naked_identifier: ix_p2
+          - comma: ','
+          - keyword: PARTITION
+          - object_reference:
+              naked_identifier: ix_p3
+          - oracle_index_physical_attributes:
+              keyword: TABLESPACE
+              object_reference:
+                naked_identifier: tbs_02
+          - end_bracket: )
+      - oracle_index_physical_attributes:
+          keyword: TABLESPACE
+          object_reference:
+            naked_identifier: tbs_04
+  - statement_terminator: ;
+  - statement:
+      create_index_statement:
+      - keyword: CREATE
+      - keyword: INDEX
+      - index_reference:
+        - naked_identifier: s1
+        - dot: .
+        - naked_identifier: t_local_composite_idx
+      - keyword: 'ON'
+      - table_reference:
+        - naked_identifier: s1
+        - dot: .
+        - naked_identifier: t
+      - bracketed:
+        - start_bracket: (
+        - index_column_definition:
+            naked_identifier: col1
+        - comma: ','
+        - index_column_definition:
+            naked_identifier: col2
+        - end_bracket: )
+      - oracle_index_physical_attributes:
+          storage_clause:
+            keyword: STORAGE
+            bracketed:
+              start_bracket: (
+              keyword: INITIAL
+              numeric_literal: '1'
+              size_prefix: M
+              end_bracket: )
+      - oracle_local_partitioned_index:
+          keyword: LOCAL
+          bracketed:
+          - start_bracket: (
+          - keyword: PARTITION
+          - object_reference:
+              naked_identifier: q1_1998
+          - comma: ','
+          - keyword: PARTITION
+          - object_reference:
+              naked_identifier: storage
+          - bracketed:
+            - start_bracket: (
+            - keyword: SUBPARTITION
+            - object_reference:
+                naked_identifier: sp1
+            - comma: ','
+            - keyword: SUBPARTITION
+            - object_reference:
+                naked_identifier: sp2
+            - end_bracket: )
+          - comma: ','
+          - keyword: PARTITION
+          - oracle_index_physical_attributes:
+              storage_clause:
+                keyword: STORAGE
+                bracketed:
+                  start_bracket: (
+                  keyword: INITIAL
+                  numeric_literal: '1'
+                  size_prefix: M
+                  end_bracket: )
+          - comma: ','
+          - keyword: PARTITION
+          - keyword: STORE
+          - keyword: IN
+          - bracketed:
+            - start_bracket: (
+            - object_reference:
+                naked_identifier: tbs_01
+            - comma: ','
+            - object_reference:
+                naked_identifier: tbs_02
+            - end_bracket: )
+          - comma: ','
+          - keyword: PARTITION
+          - object_reference:
+              naked_identifier: q2_1998
+          - bracketed:
+            - start_bracket: (
+            - keyword: SUBPARTITION
+            - object_reference:
+                naked_identifier: pq2001
+            - comma: ','
+            - keyword: SUBPARTITION
+            - object_reference:
+                naked_identifier: nosort
+            - oracle_index_physical_attributes:
+                keyword: TABLESPACE
+                object_reference:
+                  naked_identifier: tbs_02
+            - comma: ','
+            - keyword: SUBPARTITION
+            - object_reference:
+                naked_identifier: usable
+            - oracle_index_physical_attributes:
+                keyword: TABLESPACE
+                object_reference:
+                  naked_identifier: tbs_01
+            - comma: ','
+            - keyword: SUBPARTITION
+            - object_reference:
+                naked_identifier: pq2002
+            - oracle_index_physical_attributes:
+                keyword: TABLESPACE
+                object_reference:
+                  naked_identifier: tbs_02
+            - keyword: UNUSABLE
+            - end_bracket: )
+          - comma: ','
+          - keyword: PARTITION
+          - object_reference:
+              naked_identifier: q3_1998
+          - keyword: STORE
+          - keyword: IN
+          - bracketed:
+            - start_bracket: (
+            - object_reference:
+                naked_identifier: tbs_02
+            - comma: ','
+            - object_reference:
+                naked_identifier: tbs_03
+            - end_bracket: )
+          - end_bracket: )
+  - statement_terminator: ;
+  - statement:
+      create_index_statement:
+      - keyword: CREATE
+      - keyword: INDEX
+      - index_reference:
+          naked_identifier: ix_compression
+      - keyword: 'ON'
+      - table_reference:
+          naked_identifier: t
+      - bracketed:
+        - start_bracket: (
+        - index_column_definition:
+            naked_identifier: a
+        - comma: ','
+        - index_column_definition:
+            naked_identifier: b
+        - end_bracket: )
+      - oracle_local_partitioned_index:
+          keyword: LOCAL
+          bracketed:
+          - start_bracket: (
+          - keyword: PARTITION
+          - object_reference:
+              naked_identifier: p1
+          - oracle_index_physical_attributes:
+            - keyword: COMPRESS
+            - keyword: ADVANCED
+            - keyword: LOW
+          - comma: ','
+          - keyword: PARTITION
+          - object_reference:
+              naked_identifier: p2
+          - oracle_index_physical_attributes:
+            - keyword: COMPRESS
+            - keyword: ADVANCED
+          - comma: ','
+          - keyword: PARTITION
+          - object_reference:
+              naked_identifier: p3
+          - bracketed:
+              start_bracket: (
+              keyword: SUBPARTITION
+              object_reference:
+                naked_identifier: sp3
+              oracle_index_physical_attributes:
+              - keyword: COMPRESS
+              - keyword: ADVANCED
+              - keyword: HIGH
+              end_bracket: )
+          - end_bracket: )
+  - statement_terminator: ;
+  - statement:
+      create_index_statement:
+      - keyword: CREATE
+      - keyword: INDEX
+      - index_reference:
+          naked_identifier: ix_sharded
+      - keyword: 'ON'
+      - table_reference:
+          naked_identifier: t
+      - bracketed:
+          start_bracket: (
+          index_column_definition:
+            naked_identifier: id
+          end_bracket: )
+      - oracle_local_partitioned_index:
+          keyword: LOCAL
+          bracketed:
+            start_bracket: (
+            keyword: PARTITION
+            object_reference:
+              naked_identifier: p1
+            oracle_index_physical_attributes:
+            - keyword: TABLESPACE
+            - keyword: SET
+            - object_reference:
+                naked_identifier: ts
+            end_bracket: )
+  - statement_terminator: ;
+  - statement:
+      create_index_statement:
+      - keyword: CREATE
+      - keyword: INDEX
+      - index_reference:
+          naked_identifier: ix_status
+      - keyword: 'ON'
+      - table_reference:
+          naked_identifier: t
+      - bracketed:
+        - start_bracket: (
+        - index_column_definition:
+            naked_identifier: a
+        - comma: ','
+        - index_column_definition:
+            naked_identifier: b
+        - end_bracket: )
+      - oracle_local_partitioned_index:
+          keyword: LOCAL
+          bracketed:
+          - start_bracket: (
+          - keyword: PARTITION
+          - object_reference:
+              naked_identifier: unusable
+          - oracle_index_physical_attributes:
+              keyword: TABLESPACE
+              object_reference:
+                naked_identifier: ts
+          - comma: ','
+          - keyword: PARTITION
+          - object_reference:
+              naked_identifier: usable
+          - keyword: UNUSABLE
+          - comma: ','
+          - keyword: PARTITION
+          - keyword: UNUSABLE
+          - comma: ','
+          - keyword: PARTITION
+          - object_reference:
+              quoted_identifier: '"LOCAL"'
+          - bracketed:
+            - start_bracket: (
+            - keyword: SUBPARTITION
+            - object_reference:
+                naked_identifier: unusable
+            - keyword: USABLE
+            - comma: ','
+            - keyword: SUBPARTITION
+            - oracle_index_physical_attributes:
+                keyword: TABLESPACE
+                object_reference:
+                  naked_identifier: ts
+            - comma: ','
+            - keyword: SUBPARTITION
+            - object_reference:
+                quoted_identifier: '"USABLE"'
+            - keyword: UNUSABLE
+            - end_bracket: )
+          - end_bracket: )
+      - oracle_index_physical_attributes:
+          keyword: PARALLEL
+          numeric_literal: '4'
+  - statement_terminator: ;
+  - statement:
+      create_index_statement:
+      - keyword: CREATE
+      - keyword: INDEX
+      - index_reference:
+          naked_identifier: ix_local_prefix
+      - keyword: 'ON'
+      - table_reference:
+          naked_identifier: t
+      - bracketed:
+        - start_bracket: (
+        - index_column_definition:
+            naked_identifier: a
+        - comma: ','
+        - index_column_definition:
+            naked_identifier: b
+        - end_bracket: )
+      - oracle_index_physical_attributes:
+          keyword: NOPARALLEL
+      - oracle_local_partitioned_index:
+          keyword: LOCAL
+          bracketed:
+          - start_bracket: (
+          - keyword: PARTITION
+          - object_reference:
+              naked_identifier: p1
+          - oracle_index_physical_attributes:
+              keyword: COMPRESS
+              numeric_literal: '1'
+          - comma: ','
+          - keyword: PARTITION
+          - object_reference:
+              naked_identifier: p2
+          - oracle_index_physical_attributes:
+              keyword: NOCOMPRESS
+          - end_bracket: )
+  - statement_terminator: ;
+  - statement:
+      create_index_statement:
+      - keyword: CREATE
+      - keyword: INDEX
+      - index_reference:
+        - naked_identifier: s1
+        - dot: .
+        - naked_identifier: t_local_store_partitions_idx
+      - keyword: 'ON'
+      - table_reference:
+        - naked_identifier: s1
+        - dot: .
+        - naked_identifier: t
+      - bracketed:
+          start_bracket: (
+          index_column_definition:
+            naked_identifier: col1
+          end_bracket: )
+      - oracle_local_partitioned_index:
+        - keyword: LOCAL
+        - keyword: STORE
+        - keyword: IN
+        - bracketed:
+            start_bracket: (
+            object_reference:
+              naked_identifier: tbs_01
+            end_bracket: )
+        - bracketed:
+          - start_bracket: (
+          - keyword: PARTITION
+          - object_reference:
+              naked_identifier: p1
+          - keyword: STORE
+          - keyword: IN
+          - bracketed:
+            - start_bracket: (
+            - object_reference:
+                naked_identifier: tbs_01
+            - comma: ','
+            - object_reference:
+                naked_identifier: tbs_02
+            - end_bracket: )
+          - comma: ','
+          - keyword: PARTITION
+          - object_reference:
+              naked_identifier: p2
+          - end_bracket: )
   - statement_terminator: ;
   - statement:
       create_index_statement:
