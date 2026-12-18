@@ -372,18 +372,23 @@ def get_variable_names(
     """Get the names of the variables and parameters which a query can use.
 
     ``parent_stack`` holds the segments around the query, from the file down. In
-    BigQuery, the names include the variables of any ``DECLARE`` statement in the
-    whole of the file, assuming that a variable is declared before it is used.
+    BigQuery, the names include the variables of the ``DECLARE`` statements at the
+    top of the file and in the ``BEGIN`` blocks around the query, assuming that a
+    variable is declared before it is used.
     """
     sql_variables: set[str] = set()
 
     # Check for bigquery declared variables. These may only exist at the top of
-    # the file or at the beginning of a `BEGIN` block. The risk of collision
-    # _should_ be low and no `IF` chain searching should be required.
+    # the file or at the beginning of a `BEGIN` block, and are only visible within
+    # that block, including the blocks nested in it.
     if dialect_name == "bigquery":
         sql_variables |= {
             identifier.raw.lower()
-            for declare in parent_stack[0].recursive_crawl("declare_segment")
+            for block in parent_stack
+            if block is parent_stack[0] or block.is_type("begin_statement")
+            for declare in block.recursive_crawl(
+                "declare_segment", no_recursive_seg_type="begin_statement"
+            )
             for identifier in declare.get_children("identifier")
         }
         sql_variables |= {
