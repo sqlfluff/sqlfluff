@@ -2925,6 +2925,12 @@ class SystemStatementSegment(BaseSegment):
             Ref("SystemReplicationSegment"),
             Ref("SystemFetchesSegment"),
             Ref("SystemDistributedSegment"),
+            Sequence(
+                "FLUSH",
+                "LOGS",
+                Ref("OnClusterClauseSegment", optional=True),
+                Delimited(Ref("TableReferenceSegment"), optional=True),
+            ),
             Ref("SystemFileSegment"),
             Ref("SystemFilesystemSegment"),
             Ref("SystemUnfreezeSegment"),

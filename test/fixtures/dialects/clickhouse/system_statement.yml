@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: e253811b3c4090c78004856bbcc4ffce77899ea084e7fcd9a659c50f2657d856
+_hash: e37973f0bff9738807c3f7d25291e2f1b5b3562d9b1cc186dd219e604806ad8c
 file:
 - statement:
     select_statement:
@@ -725,4 +725,47 @@ file:
       - keyword: SYNC
       - keyword: FILE
       - keyword: CACHE
+- statement_terminator: ;
+- statement:
+    system_statement:
+    - keyword: SYSTEM
+    - keyword: FLUSH
+    - keyword: LOGS
+- statement_terminator: ;
+- statement:
+    system_statement:
+    - keyword: SYSTEM
+    - keyword: FLUSH
+    - keyword: LOGS
+    - table_reference:
+        naked_identifier: query_log
+    - comma: ','
+    - table_reference:
+      - naked_identifier: system
+      - dot: .
+      - naked_identifier: query_views_log
+- statement_terminator: ;
+- statement:
+    system_statement:
+    - keyword: SYSTEM
+    - keyword: FLUSH
+    - keyword: LOGS
+    - on_cluster_clause:
+      - keyword: 'ON'
+      - keyword: CLUSTER
+      - naked_identifier: cluster_name
+- statement_terminator: ;
+- statement:
+    system_statement:
+    - keyword: SYSTEM
+    - keyword: FLUSH
+    - keyword: LOGS
+    - on_cluster_clause:
+      - keyword: 'ON'
+      - keyword: CLUSTER
+      - quoted_identifier: "'my_cluster'"
+    - table_reference:
+      - naked_identifier: system
+      - dot: .
+      - naked_identifier: query_log
 - statement_terminator: ;
