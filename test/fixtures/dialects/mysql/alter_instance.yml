@@ -1,0 +1,92 @@
+# YML test files are auto-generated from SQL files and should not be edited by
+# hand. To help enforce this, the "hash" field in the file must match a hash
+# computed by SQLFluff when running the tests. Please run
+# `python test/generate_parse_fixture_yml.py`  to generate them after adding or
+# altering SQL files.
+_hash: 2e1ba404df076f89933d12878ecb2bd19949a89848786faef89c88f9187df244
+file:
+- statement:
+    alter_instance_statement:
+    - keyword: ALTER
+    - keyword: INSTANCE
+    - keyword: ENABLE
+    - keyword: INNODB
+    - keyword: REDO_LOG
+- statement_terminator: ;
+- statement:
+    alter_instance_statement:
+    - keyword: ALTER
+    - keyword: INSTANCE
+    - keyword: DISABLE
+    - keyword: INNODB
+    - keyword: REDO_LOG
+- statement_terminator: ;
+- statement:
+    alter_instance_statement:
+    - keyword: ALTER
+    - keyword: INSTANCE
+    - keyword: ROTATE
+    - keyword: INNODB
+    - keyword: MASTER
+    - keyword: KEY
+- statement_terminator: ;
+- statement:
+    alter_instance_statement:
+    - keyword: ALTER
+    - keyword: INSTANCE
+    - keyword: ROTATE
+    - keyword: BINLOG
+    - keyword: MASTER
+    - keyword: KEY
+- statement_terminator: ;
+- statement:
+    alter_instance_statement:
+    - keyword: ALTER
+    - keyword: INSTANCE
+    - keyword: RELOAD
+    - keyword: TLS
+- statement_terminator: ;
+- statement:
+    alter_instance_statement:
+    - keyword: ALTER
+    - keyword: INSTANCE
+    - keyword: RELOAD
+    - keyword: TLS
+    - keyword: FOR
+    - keyword: CHANNEL
+    - object_reference:
+        naked_identifier: mysql_main
+- statement_terminator: ;
+- statement:
+    alter_instance_statement:
+    - keyword: ALTER
+    - keyword: INSTANCE
+    - keyword: RELOAD
+    - keyword: TLS
+    - keyword: FOR
+    - keyword: CHANNEL
+    - object_reference:
+        naked_identifier: mysql_admin
+    - keyword: 'NO'
+    - keyword: ROLLBACK
+    - keyword: 'ON'
+    - keyword: ERROR
+- statement_terminator: ;
+- statement:
+    alter_instance_statement:
+    - keyword: ALTER
+    - keyword: INSTANCE
+    - keyword: RELOAD
+    - keyword: TLS
+    - keyword: 'NO'
+    - keyword: ROLLBACK
+    - keyword: 'ON'
+    - keyword: ERROR
+- statement_terminator: ;
+- statement:
+    alter_instance_statement:
+    - keyword: ALTER
+    - keyword: INSTANCE
+    - keyword: RELOAD
+    - keyword: KEYRING
+- statement_terminator: ;
