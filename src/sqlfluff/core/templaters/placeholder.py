@@ -45,10 +45,10 @@ KNOWN_STYLES = {
     #   ${name}, ${dotted.name} and $name for widgets,
     #   {{ name }} for dashboard parameters.
     # The braced widget form may be empty (`${}`).
-    "databricks": regex.compile(
-        r"(?<![:\w\x5c])(?:\$\{(?P<param_name>[A-Za-z_][A-Za-z0-9_.]*)?\}"
-        r"|\{\{\s*(?P<param_name>[A-Za-z_][A-Za-z0-9_.]*)\s*\}\}"
-        r"|\$(?P<param_name>[A-Za-z_][A-Za-z0-9_]*))",
+       "databricks": regex.compile(
+        r"(?<![:\x5c])(?:\$\{(?P<param_name>[A-Za-z_][A-Za-z0-9_.]*)?\}"
+        r"|(?<!\w)\{\{\s*(?P<param_name>[A-Za-z_][A-Za-z0-9_.]*)\s*\}\}"
+        r"|(?<!\w)\$(?P<param_name>[A-Za-z_][A-Za-z0-9_]*))",
         regex.UNICODE,
     ),
     # e.g. WHERE bla = $name$ (DbUp compatible)
