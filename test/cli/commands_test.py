@@ -23,6 +23,7 @@ import sqlfluff
 from sqlfluff.cli.commands import (
     cli_format,
     dialects,
+    dump_file_payload,
     fix,
     get_config,
     lint,
@@ -3835,3 +3836,11 @@ def test__cli__command_render_char_limit_skip_fail_inline_config(tmp_path, monke
         args=[render, ["query.sql"]],
     )
     assert "Skipping to avoid parser lock" in result.output
+
+
+@pytest.mark.parametrize("payload", ["- raw: '주문'\n", "- raw: 'é'\n"])
+def test__cli__dump_file_payload_utf8(tmp_path, cp949_locale, payload):
+    """Test that dump_file_payload writes UTF-8, whatever the locale."""
+    target = tmp_path / "out.yml"
+    dump_file_payload(str(target), payload)
+    assert target.read_text(encoding="utf-8") == payload

@@ -677,7 +677,7 @@ def dump_file_payload(filename: Optional[str], payload: str) -> None:
     """Write the output file content to stdout or file."""
     # If there's a file specified to write to, write to it.
     if filename:
-        with open(filename, "w") as out_file:
+        with open(filename, "w", encoding="utf-8") as out_file:
             out_file.write(payload)
     # Otherwise write to stdout
     else:

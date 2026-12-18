@@ -205,3 +205,15 @@ def test__cli__fix_no_corrupt_file_contents(sql, fix_args, expected, tmpdir):
 
     # Ensure no corruption in formatted file
     assert actual.strip() == expected.strip()
+
+
+@pytest.mark.parametrize("message", ["주문", "é"])
+def test__cli__file_output_utf8(tmp_path, cp949_locale, message):
+    """Test that FileOutput writes UTF-8, whatever the locale."""
+    target = tmp_path / "out.txt"
+    stream = FileOutput(FluffConfig(require_dialect=False), str(target))
+    try:
+        stream.write(message)
+    finally:
+        stream.close()
+    assert target.read_text(encoding="utf-8") == f"{message}\n"
