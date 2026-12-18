@@ -1539,6 +1539,22 @@ class ColumnConstraintSegment(ansi.ColumnConstraintSegment):
 
     match_grammar: Matchable = OneOf(
         ansi.ColumnConstraintSegment.match_grammar,
+        # [CONSTRAINT [symbol]] CHECK (expr) [[NOT] ENFORCED]
+        # https://dev.mysql.com/doc/refman/8.4/en/create-table-check-constraints.html
+        Sequence(
+            Sequence(
+                "CONSTRAINT",
+                Ref("ObjectReferenceSegment", optional=True),
+                optional=True,
+            ),
+            "CHECK",
+            Bracketed(Ref("ExpressionSegment")),
+            OneOf(
+                "ENFORCED",
+                Sequence("NOT", "ENFORCED"),
+                optional=True,
+            ),
+        ),
         Sequence(
             Ref("CharsetGrammar"),
             OneOf(
