@@ -2245,6 +2245,8 @@ class StatementSegment(ansi.StatementSegment):
             Ref("UnlockTablesStatementSegment"),
             Ref("LockInstanceStatementSegment"),
             Ref("UnlockInstanceStatementSegment"),
+            Ref("RestartStatementSegment"),
+            Ref("ShutdownStatementSegment"),
             Ref("InstallPluginStatementSegment"),
             Ref("UninstallPluginStatementSegment"),
             Ref("InstallComponentStatementSegment"),
@@ -4437,6 +4439,26 @@ class UnlockInstanceStatementSegment(BaseSegment):
 
     type = "unlock_instance_statement"
     match_grammar: Matchable = Sequence("UNLOCK", "INSTANCE")
+
+
+class RestartStatementSegment(BaseSegment):
+    """A `RESTART` statement.
+
+    https://dev.mysql.com/doc/refman/8.4/en/restart.html
+    """
+
+    type = "restart_statement"
+    match_grammar: Matchable = Sequence("RESTART")
+
+
+class ShutdownStatementSegment(BaseSegment):
+    """A `SHUTDOWN` statement.
+
+    https://dev.mysql.com/doc/refman/8.4/en/shutdown.html
+    """
+
+    type = "shutdown_statement"
+    match_grammar: Matchable = Sequence("SHUTDOWN")
 
 
 class FlushStatementSegment(BaseSegment):
