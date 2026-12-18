@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: e37973f0bff9738807c3f7d25291e2f1b5b3562d9b1cc186dd219e604806ad8c
+_hash: 22e1c490491207a3d77f3a40c2cdf743c0f6be53887c11a13fe0b30c6c3fe989
 file:
 - statement:
     select_statement:
@@ -728,44 +728,48 @@ file:
 - statement_terminator: ;
 - statement:
     system_statement:
-    - keyword: SYSTEM
-    - keyword: FLUSH
-    - keyword: LOGS
+      keyword: SYSTEM
+      system_flush_logs_segment:
+      - keyword: FLUSH
+      - keyword: LOGS
 - statement_terminator: ;
 - statement:
     system_statement:
-    - keyword: SYSTEM
-    - keyword: FLUSH
-    - keyword: LOGS
-    - table_reference:
-        naked_identifier: query_log
-    - comma: ','
-    - table_reference:
-      - naked_identifier: system
-      - dot: .
-      - naked_identifier: query_views_log
+      keyword: SYSTEM
+      system_flush_logs_segment:
+      - keyword: FLUSH
+      - keyword: LOGS
+      - table_reference:
+          naked_identifier: query_log
+      - comma: ','
+      - table_reference:
+        - naked_identifier: system
+        - dot: .
+        - naked_identifier: query_views_log
 - statement_terminator: ;
 - statement:
     system_statement:
-    - keyword: SYSTEM
-    - keyword: FLUSH
-    - keyword: LOGS
-    - on_cluster_clause:
-      - keyword: 'ON'
-      - keyword: CLUSTER
-      - naked_identifier: cluster_name
+      keyword: SYSTEM
+      system_flush_logs_segment:
+      - keyword: FLUSH
+      - keyword: LOGS
+      - on_cluster_clause:
+        - keyword: 'ON'
+        - keyword: CLUSTER
+        - naked_identifier: cluster_name
 - statement_terminator: ;
 - statement:
     system_statement:
-    - keyword: SYSTEM
-    - keyword: FLUSH
-    - keyword: LOGS
-    - on_cluster_clause:
-      - keyword: 'ON'
-      - keyword: CLUSTER
-      - quoted_identifier: "'my_cluster'"
-    - table_reference:
-      - naked_identifier: system
-      - dot: .
-      - naked_identifier: query_log
+      keyword: SYSTEM
+      system_flush_logs_segment:
+      - keyword: FLUSH
+      - keyword: LOGS
+      - on_cluster_clause:
+        - keyword: 'ON'
+        - keyword: CLUSTER
+        - quoted_identifier: "'my_cluster'"
+      - table_reference:
+        - naked_identifier: system
+        - dot: .
+        - naked_identifier: query_log
 - statement_terminator: ;
