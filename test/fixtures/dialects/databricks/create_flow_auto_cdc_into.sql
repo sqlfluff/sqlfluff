@@ -68,3 +68,11 @@ FROM stream(cdc_data.users)
   COLUMNS * EXCEPT (operation, sequenceNum)
   STORED AS SCD TYPE 2
   TRACK HISTORY ON * EXCEPT (city);
+
+-- Multi-column sequencing with STRUCT(...)
+CREATE FLOW orders_flow
+AS AUTO CDC INTO orders
+FROM stream(orders_raw)
+KEYS (order_id)
+SEQUENCE BY STRUCT(updated_at, event_id)
+STORED AS SCD TYPE 1;

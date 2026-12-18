@@ -4302,7 +4302,10 @@ class CDCSpecificationSegment(BaseSegment):
         Sequence(
             "SEQUENCE",
             "BY",
-            Ref("ColumnReferenceSegment"),
+            OneOf(
+                Ref("FunctionSegment"),
+                Ref("ColumnReferenceSegment"),
+            ),
         ),
         Sequence(
             "COLUMNS",
