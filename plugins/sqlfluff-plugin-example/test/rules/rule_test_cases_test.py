@@ -1,13 +1,17 @@
 """Runs the rule test cases."""
 
 import os
+import re
+import textwrap
 
 import pytest
 
+from sqlfluff import lint
 from sqlfluff.utils.testing.rules import (
     RuleTestCase,
     load_test_cases,
 )
+from sqlfluff_plugin_example.rules import Rule_Example_L001
 
 ids, test_cases = load_test_cases(
     test_cases_path=os.path.join(
@@ -30,3 +34,29 @@ def test__rule_test_case(test_case: RuleTestCase):
     SQLFluff core rules.
     """
     test_case.evaluate()
+
+
+def test__docstring_examples():
+    """Verify the docstring anti-pattern fails and best practice passes."""
+    doc = Rule_Example_L001.__doc__ or ""
+    anti_match = re.search(
+        r"\*\*Anti-pattern\*\*.*?\.\. code-block:: sql\n\n((?:[ \t]+[^\n]*\n?)+)",
+        doc,
+        re.DOTALL,
+    )
+    best_match = re.search(
+        r"\*\*Best practice\*\*.*?\.\. code-block:: sql\n\n((?:[ \t]+[^\n]*\n?)+)",
+        doc,
+        re.DOTALL,
+    )
+    assert anti_match is not None
+    assert best_match is not None
+
+    anti_sql = textwrap.dedent(anti_match.group(1)).strip() + "\n"
+    best_sql = textwrap.dedent(best_match.group(1)).strip() + "\n"
+
+    anti_violations = lint(anti_sql, dialect="ansi", rules=["Example_L001"])
+    best_violations = lint(best_sql, dialect="ansi", rules=["Example_L001"])
+
+    assert [v["code"] for v in anti_violations] == ["Example_L001"]
+    assert best_violations == []
