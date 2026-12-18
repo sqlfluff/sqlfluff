@@ -1,7 +1,7 @@
 """Implementation of Rule RF02."""
 
 from collections.abc import Iterator
-from typing import Optional, Sequence
+from typing import Optional
 
 import regex
 
@@ -231,7 +231,7 @@ class Rule_RF02(Rule_AL04):
 
     @staticmethod
     def _walk_join_chain(
-        segments: Sequence[BaseSegment],
+        segments: tuple[BaseSegment, ...],
         scopes: list[tuple[set[int], set[int]]],
         visible_cache: dict[int, set[int]],
     ) -> set[int]:
