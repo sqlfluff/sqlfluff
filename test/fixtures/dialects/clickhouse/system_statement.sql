@@ -100,3 +100,8 @@ SYSTEM RESTORE REPLICA db.replicated_merge_tree_family_table_name ON CLUSTER clu
 SYSTEM DROP FILESYSTEM CACHE;
 -- -- SYNC FILE CACHE
 SYSTEM SYNC FILE CACHE;
+-- FLUSH LOGS
+SYSTEM FLUSH LOGS;
+SYSTEM FLUSH LOGS query_log, system.query_views_log;
+SYSTEM FLUSH LOGS ON CLUSTER cluster_name;
+SYSTEM FLUSH LOGS ON CLUSTER 'my_cluster' system.query_log;
