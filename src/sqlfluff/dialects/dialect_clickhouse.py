@@ -739,11 +739,6 @@ class FormatNameSegment(BaseSegment):
         TypedParser("word", WordSegment, type="format_name_identifier"),
         Ref("QuotedIdentifierSegment"),
         Ref("BackQuotedIdentifierSegment"),
-        # Workaround, not grammar: fix validation re-matches the fixed leaves
-        # instead of reparsing the text. When RF06 unquotes a name it leaves a
-        # naked_identifier, which the parser above doesn't take, so the fix is
-        # refused as unparsable. Remove once validation reparses.
-        Ref("NakedIdentifierSegment"),
     )
 
 

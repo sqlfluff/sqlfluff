@@ -1477,12 +1477,14 @@ class BaseSegment(metaclass=SegmentMetaclass):
         max_parse_depth: int,
         max_parse_nodes: int = 0,
         use_rust_parser: bool = False,
+        lexed_segments: Optional[Sequence[BaseSegment]] = None,
     ) -> bool:
-        """Checks correctness of new segment by re-parsing it."""
+        """Check a segment against its leaves or freshly lexed fix text."""
         # We're going to check the rematch without any metas because the
         # matching routines will assume they haven't already been added.
         # We also strip any non-code from the ends which might have moved.
-        raw_content = tuple(s for s in self.raw_segments if not s.is_meta)
+        leaves = self.raw_segments if lexed_segments is None else lexed_segments
+        raw_content = tuple(s for s in leaves if not s.is_meta)
         _, trimmed_content, _ = trim_non_code_segments(raw_content)
         if not trimmed_content and self.can_start_end_non_code:
             # Edge case for empty segments which are allowed to be empty.
