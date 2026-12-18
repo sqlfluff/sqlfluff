@@ -674,6 +674,10 @@ def _check_references(
             and templater_name == "placeholder"
         ):
             continue
+        # We skip any unqualified wildcard references (i.e. *). They shouldn't
+        # count, also not towards the kinds of references seen so far.
+        if this_ref_type == "unqualified" and ref.is_type("wildcard_identifier"):
+            continue
         # Skip whole-row references: a bare reference matching the single table's
         # own alias/name (e.g. ``tbl ->> 'k'`` in postgres, or ``SELECT tbl FROM
         # tbl``) refers to the whole row, not a column. It neither needs
@@ -748,10 +752,6 @@ def _validate_one_reference(
     fixable: bool,
     dialect_name: str,
 ) -> Optional[LintResult]:
-    # We skip any unqualified wildcard references (i.e. *). They shouldn't
-    # count.
-    if not is_qualified(ref, dialect_name) and ref.is_type("wildcard_identifier"):
-        return None
     # Oddball case: Column aliases provided via function calls in by
     # FROM or JOIN. References to these don't need to be qualified.
     # Note there could be a table with a column by the same name as

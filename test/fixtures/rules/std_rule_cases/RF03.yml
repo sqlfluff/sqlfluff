@@ -814,6 +814,15 @@ test_pass_bigquery_with_expression_variable_in_subquery:
       references.consistent:
         force_enable: true
 
+test_pass_unqualified_wildcard_with_qualified_reference:
+  # An unqualified wildcard doesn't count as an unqualified reference.
+  pass_str: SELECT * FROM b WHERE b.z = 1
+
+test_fail_unqualified_reference_after_wildcard:
+  # A wildcard between them doesn't hide the inconsistency.
+  fail_str: SELECT b.x, *, y FROM b
+  fix_str: SELECT b.x, *, b.y FROM b
+
 test_pass_bigquery_function_parameter:
   # Parameters can't be qualified, so they don't count as unqualified references.
   pass_str: |
