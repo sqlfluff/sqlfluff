@@ -74,7 +74,8 @@ def load_test_cases(
     test_cases = []
 
     for path in sorted(glob(test_cases_path)):
-        with open(path) as f:
+        # The test cases are UTF-8, which isn't the default encoding on Windows.
+        with open(path, encoding="utf-8") as f:
             raw = f.read()
 
         y = yaml.safe_load(raw)

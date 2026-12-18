@@ -42,6 +42,11 @@ class Rule_CP02(Rule_CP01):
        identifiers are case-sensitive, so changing their case changes what
        they refer to.
 
+       Only ASCII letters change case. Databases such as PostgreSQL, SQLite
+       and DuckDB fold only ASCII letters in unquoted identifiers, so
+       ``länge`` and ``LÄNGE`` are different names there. Under ``upper``,
+       ``länge`` becomes ``LäNGE``.
+
     **Anti-pattern**
 
     In this example, unquoted identifier ``a`` is in lower-case but

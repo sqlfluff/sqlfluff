@@ -1382,6 +1382,21 @@ class AliasExpressionSegment(BaseSegment):
     )
 
 
+class AsAliasExpressionSegment(BaseSegment):
+    """An explicit `AS` alias without a column alias list.
+
+    In an INSERT target, a following column list belongs to the target table.
+    """
+
+    type = "alias_expression"
+    match_grammar = Sequence(
+        Indent,
+        Ref("AsAliasOperatorSegment"),
+        Ref("SingleIdentifierGrammar"),
+        Dedent,
+    )
+
+
 class AsAliasOperatorSegment(BaseSegment):
     """The as alias expression operator."""
 
