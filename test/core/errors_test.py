@@ -190,9 +190,7 @@ def test__linter_surfaces_parse_budget_error_with_ignore_parsing():
     linter = Linter(config=cfg)
     sql = "SELECT " + ", ".join(str(i) for i in range(40)) + " FROM tbl"
     result = linter.lint_string(sql)
-    budget_errors = [
-        v for v in result.violations if isinstance(v, SQLParseBudgetError)
-    ]
+    budget_errors = [v for v in result.violations if isinstance(v, SQLParseBudgetError)]
     assert budget_errors
     assert all(not v.ignore for v in budget_errors)
 
