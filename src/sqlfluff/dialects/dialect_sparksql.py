@@ -452,6 +452,12 @@ sparksql_dialect.replace(
     OrderByClauseTerminators=ansi_dialect.get_grammar("OrderByClauseTerminators").copy(
         insert=[Ref("PipeOperatorSegment")]
     ),
+    NonWithSelectableGrammar=ansi_dialect.get_grammar("NonWithSelectableGrammar").copy(
+        insert=[Ref("PipeStatementSegment")], at=0
+    ),
+    NonSetSelectableGrammar=ansi_dialect.get_grammar("NonSetSelectableGrammar").copy(
+        insert=[Bracketed(Ref("PipeStatementSegment"))]
+    ),
     ArithmeticBinaryOperatorGrammar=OneOf(
         Ref("PlusSegment"),
         Ref("MinusSegment"),
@@ -4044,16 +4050,6 @@ class PipeStatementSegment(BaseSegment):
             AnyNumberOf(Ref("PipeOperatorClauseSegment"), min_times=1),
         ),
     )
-
-
-sparksql_dialect.replace(
-    NonWithSelectableGrammar=ansi_dialect.get_grammar("NonWithSelectableGrammar").copy(
-        insert=[Ref("PipeStatementSegment")], at=0
-    ),
-    NonSetSelectableGrammar=ansi_dialect.get_grammar("NonSetSelectableGrammar").copy(
-        insert=[Bracketed(Ref("PipeStatementSegment"))]
-    ),
-)
 
 
 class PipeOperatorClauseSegment(BaseSegment):
