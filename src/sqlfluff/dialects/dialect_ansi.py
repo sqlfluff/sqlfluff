@@ -3222,16 +3222,22 @@ class TransactionStatementSegment(BaseSegment):
 
     type = "transaction_statement"
     match_grammar: Matchable = OneOf(
+        # COMMIT [ WORK ] [ AND [ NO ] CHAIN ]
+        # BEGIN | END TRANSACTION | WORK
         Sequence(
-            # COMMIT [ WORK ] [ AND [ NO ] CHAIN ]
-            # ROLLBACK [ WORK ] [ AND [ NO ] CHAIN ]
-            # BEGIN | END TRANSACTION | WORK
-            OneOf("START", "BEGIN", "COMMIT", "ROLLBACK", "END"),
+            OneOf("START", "BEGIN", "COMMIT", "END"),
+            OneOf("TRANSACTION", "WORK", optional=True),
+            Sequence("NAME", Ref("SingleIdentifierGrammar"), optional=True),
+            Sequence("AND", Ref.keyword("NO", optional=True), "CHAIN", optional=True),
+        ),
+        # ROLLBACK [ WORK ] [ AND [ NO ] CHAIN ]
+        # ROLLBACK [ WORK | TRANSACTION ] TO [ SAVEPOINT ] savepoint_name
+        Sequence(
+            "ROLLBACK",
             OneOf("TRANSACTION", "WORK", optional=True),
             Sequence("NAME", Ref("SingleIdentifierGrammar"), optional=True),
             OneOf(
                 Sequence("AND", Ref.keyword("NO", optional=True), "CHAIN"),
-                # ROLLBACK [ WORK | TRANSACTION ] TO [ SAVEPOINT ] savepoint_name
                 Sequence(
                     "TO",
                     Ref.keyword("SAVEPOINT", optional=True),
