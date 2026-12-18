@@ -3211,20 +3211,45 @@ class MergeDeleteClauseSegment(BaseSegment):
 
 
 class TransactionStatementSegment(BaseSegment):
-    """A `COMMIT`, `ROLLBACK` or `TRANSACTION` statement."""
+    """A `COMMIT`, `ROLLBACK`, `SAVEPOINT` or `TRANSACTION` statement.
+
+    https://docs.snowflake.com/en/sql-reference/sql/begin.html
+    https://www.postgresql.org/docs/current/sql-end.html
+    https://www.postgresql.org/docs/current/sql-savepoint.html
+    https://www.postgresql.org/docs/current/sql-rollback-to.html
+    https://www.postgresql.org/docs/current/sql-release-savepoint.html
+    """
 
     type = "transaction_statement"
-    match_grammar: Matchable = Sequence(
+    match_grammar: Matchable = OneOf(
         # COMMIT [ WORK ] [ AND [ NO ] CHAIN ]
-        # ROLLBACK [ WORK ] [ AND [ NO ] CHAIN ]
         # BEGIN | END TRANSACTION | WORK
-        # NOTE: "TO SAVEPOINT" is not yet supported
-        # https://docs.snowflake.com/en/sql-reference/sql/begin.html
-        # https://www.postgresql.org/docs/current/sql-end.html
-        OneOf("START", "BEGIN", "COMMIT", "ROLLBACK", "END"),
-        OneOf("TRANSACTION", "WORK", optional=True),
-        Sequence("NAME", Ref("SingleIdentifierGrammar"), optional=True),
-        Sequence("AND", Ref.keyword("NO", optional=True), "CHAIN", optional=True),
+        Sequence(
+            OneOf("START", "BEGIN", "COMMIT", "END"),
+            OneOf("TRANSACTION", "WORK", optional=True),
+            Sequence("NAME", Ref("SingleIdentifierGrammar"), optional=True),
+            Sequence("AND", Ref.keyword("NO", optional=True), "CHAIN", optional=True),
+        ),
+        # ROLLBACK [ WORK ] [ AND [ NO ] CHAIN ]
+        # ROLLBACK [ WORK | TRANSACTION ] TO [ SAVEPOINT ] savepoint_name
+        Sequence(
+            "ROLLBACK",
+            OneOf("TRANSACTION", "WORK", optional=True),
+            Sequence("NAME", Ref("SingleIdentifierGrammar"), optional=True),
+            OneOf(
+                Sequence("AND", Ref.keyword("NO", optional=True), "CHAIN"),
+                Sequence(
+                    "TO",
+                    Ref.keyword("SAVEPOINT", optional=True),
+                    Ref("ObjectReferenceSegment"),
+                ),
+                optional=True,
+            ),
+        ),
+        # SAVEPOINT savepoint_name
+        Sequence("SAVEPOINT", Ref("ObjectReferenceSegment")),
+        # RELEASE SAVEPOINT savepoint_name
+        Sequence("RELEASE", "SAVEPOINT", Ref("ObjectReferenceSegment")),
     )
 
 

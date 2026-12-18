@@ -504,6 +504,8 @@ mysql_dialect.replace(
         )
     ),
     LikeGrammar=OneOf("LIKE", "RLIKE", "REGEXP"),
+    # https://dev.mysql.com/doc/refman/8.4/en/json-search-functions.html#operator_member-of
+    PatternMatchingGrammar=Sequence("MEMBER", "OF"),
     CollateGrammar=Sequence("COLLATE", Ref("CollationReferenceSegment")),
     ComparisonOperatorGrammar=ansi_dialect.get_grammar(
         "ComparisonOperatorGrammar"
@@ -1537,6 +1539,22 @@ class ColumnConstraintSegment(ansi.ColumnConstraintSegment):
 
     match_grammar: Matchable = OneOf(
         ansi.ColumnConstraintSegment.match_grammar,
+        # [CONSTRAINT [symbol]] CHECK (expr) [[NOT] ENFORCED]
+        # https://dev.mysql.com/doc/refman/8.4/en/create-table-check-constraints.html
+        Sequence(
+            Sequence(
+                "CONSTRAINT",
+                Ref("ObjectReferenceSegment", optional=True),
+                optional=True,
+            ),
+            "CHECK",
+            Bracketed(Ref("ExpressionSegment")),
+            OneOf(
+                "ENFORCED",
+                Sequence("NOT", "ENFORCED"),
+                optional=True,
+            ),
+        ),
         Sequence(
             Ref("CharsetGrammar"),
             OneOf(
@@ -1758,6 +1776,20 @@ mysql_dialect.add(
     TriggerOrReplaceGrammar=Nothing(),
     # A trailing LIMIT on GROUP_CONCAT; MariaDB only.
     AggregateLimitClauseGrammar=Nothing(),
+    # Transaction characteristics, shared by `START TRANSACTION` and
+    # `SET TRANSACTION` so the accepted forms cannot drift apart. MySQL only
+    # allows the access mode (and WITH CONSISTENT SNAPSHOT) on START; the
+    # isolation level belongs to SET TRANSACTION (15.3.1 / 15.3.7).
+    TransactionAccessModeGrammar=Sequence("READ", OneOf("WRITE", "ONLY")),
+    TransactionIsolationLevelGrammar=Sequence(
+        "ISOLATION",
+        "LEVEL",
+        OneOf(
+            Sequence("READ", OneOf("COMMITTED", "UNCOMMITTED")),
+            Sequence("REPEATABLE", "READ"),
+            "SERIALIZABLE",
+        ),
+    ),
     # A trailing `WAIT n` / `NOWAIT` on LOCK TABLES; MariaDB only. Declared
     # here as a no-op so the shared grammar can reference it, and replaced by
     # WaitOptionSegment in dialect_mariadb.py.
@@ -2231,6 +2263,9 @@ class StatementSegment(ansi.StatementSegment):
             Ref("UnlockTablesStatementSegment"),
             Ref("LockInstanceStatementSegment"),
             Ref("UnlockInstanceStatementSegment"),
+            Ref("AlterInstanceStatementSegment"),
+            Ref("RestartStatementSegment"),
+            Ref("ShutdownStatementSegment"),
             Ref("InstallPluginStatementSegment"),
             Ref("UninstallPluginStatementSegment"),
             Ref("InstallComponentStatementSegment"),
@@ -3009,13 +3044,25 @@ class TransactionStatementSegment(BaseSegment):
     Transaction control only. `BEGIN ... END` blocks are handled by
     `CompoundStatementSegment`, and `LEAVE` by `LeaveStatementSegment`.
 
+    `START TRANSACTION` accepts only the characteristics documented for it
+    (`WITH CONSISTENT SNAPSHOT`, `READ WRITE`, `READ ONLY`). `ISOLATION LEVEL`
+    is a `SET TRANSACTION` characteristic and must not be accepted here.
+
     https://dev.mysql.com/doc/refman/8.0/en/commit.html
     """
 
     type = "transaction_statement"
 
     match_grammar = OneOf(
-        Sequence("START", "TRANSACTION"),
+        Sequence(
+            "START",
+            "TRANSACTION",
+            Delimited(
+                Sequence("WITH", "CONSISTENT", "SNAPSHOT"),
+                Ref("TransactionAccessModeGrammar"),
+                optional=True,
+            ),
+        ),
         Sequence(
             "BEGIN",
             Ref.keyword("WORK", optional=True),
@@ -4413,6 +4460,50 @@ class UnlockInstanceStatementSegment(BaseSegment):
     match_grammar: Matchable = Sequence("UNLOCK", "INSTANCE")
 
 
+class AlterInstanceStatementSegment(BaseSegment):
+    """An `ALTER INSTANCE` statement.
+
+    https://dev.mysql.com/doc/refman/8.4/en/alter-instance.html
+    """
+
+    type = "alter_instance_statement"
+    match_grammar: Matchable = Sequence(
+        "ALTER",
+        "INSTANCE",
+        OneOf(
+            Sequence(OneOf("ENABLE", "DISABLE"), "INNODB", "REDO_LOG"),
+            Sequence("ROTATE", OneOf("INNODB", "BINLOG"), "MASTER", "KEY"),
+            Sequence(
+                "RELOAD",
+                "TLS",
+                Ref("ReplicaChannelOptionGrammar", optional=True),
+                Sequence("NO", "ROLLBACK", "ON", "ERROR", optional=True),
+            ),
+            Sequence("RELOAD", "KEYRING"),
+        ),
+    )
+
+
+class RestartStatementSegment(BaseSegment):
+    """A `RESTART` statement.
+
+    https://dev.mysql.com/doc/refman/8.4/en/restart.html
+    """
+
+    type = "restart_statement"
+    match_grammar: Matchable = Sequence("RESTART")
+
+
+class ShutdownStatementSegment(BaseSegment):
+    """A `SHUTDOWN` statement.
+
+    https://dev.mysql.com/doc/refman/8.4/en/shutdown.html
+    """
+
+    type = "shutdown_statement"
+    match_grammar: Matchable = Sequence("SHUTDOWN")
+
+
 class FlushStatementSegment(BaseSegment):
     """A `Flush` statement.
 
@@ -4768,19 +4859,8 @@ class SetTransactionStatementSegment(BaseSegment):
         OneOf("GLOBAL", "SESSION", optional=True),
         "TRANSACTION",
         Delimited(
-            Sequence(
-                "ISOLATION",
-                "LEVEL",
-                OneOf(
-                    Sequence(
-                        "READ",
-                        OneOf("COMMITTED", "UNCOMMITTED"),
-                    ),
-                    Sequence("REPEATABLE", "READ"),
-                    "SERIALIZABLE",
-                ),
-            ),
-            Sequence("READ", OneOf("WRITE", "ONLY")),
+            Ref("TransactionIsolationLevelGrammar"),
+            Ref("TransactionAccessModeGrammar"),
         ),
     )
 

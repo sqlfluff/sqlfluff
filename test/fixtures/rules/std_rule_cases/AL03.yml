@@ -106,6 +106,56 @@ test_pass_duckdb_replace_expression:
     core:
       dialect: duckdb
 
+test_pass_bigquery_struct_expansion:
+  # A struct expansion cannot take an alias.
+  pass_str: |
+    SELECT
+        mydataset.myfunction(a).*,
+        mydataset.myfunction(a).* EXCEPT (b),
+        mydataset.myfunction(a).* REPLACE (1 AS b),
+        (SELECT AS STRUCT 1 AS b).*,
+        arr[OFFSET(0)].*
+    FROM tbl;
+  configs:
+    core:
+      dialect: bigquery
+
+test_pass_bigquery_struct_field_access:
+  # Field access takes the name of the field.
+  pass_str: |
+    SELECT
+        mydataset.myfunction(a).b,
+        mydataset.myfunction(a).b.c,
+        mydataset.myfunction(a).b[OFFSET(0)].c,
+        STRUCT(1 AS b).b,
+        arr[OFFSET(0)].b
+    FROM tbl;
+  configs:
+    core:
+      dialect: bigquery
+
+test_fail_bigquery_struct_field_access_expression:
+  # An array element or a calculation does not take the name of a field.
+  fail_str: |
+    SELECT
+        mydataset.myfunction(a).b[OFFSET(0)],
+        mydataset.myfunction(a).b + 1,
+        1 + arr[OFFSET(0)].b,
+        -STRUCT(1 AS b).b,
+        c = @param.b,
+        arr[OFFSET(0)]
+    FROM tbl;
+  configs:
+    core:
+      dialect: bigquery
+  line_numbers:
+    - 2
+    - 3
+    - 4
+    - 5
+    - 6
+    - 7
+
 test_fail_subquery_without_alias:
   fail_str: |
     SELECT
