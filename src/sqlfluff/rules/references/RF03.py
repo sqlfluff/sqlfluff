@@ -27,7 +27,10 @@ from sqlfluff.core.rules import (
 from sqlfluff.core.rules.crawlers import SegmentSeekerCrawler
 from sqlfluff.dialects.dialect_ansi import ObjectReferenceSegment
 from sqlfluff.utils.analysis.query import Query
-from sqlfluff.utils.analysis.select import SelectStatementColumnsAndTables
+from sqlfluff.utils.analysis.select import (
+    SelectStatementColumnsAndTables,
+    get_variable_names,
+)
 
 _DML_TYPES = ("update_statement", "delete_statement", "merge_statement")
 # DML statements are start types so that the queries inside them know about
@@ -117,8 +120,9 @@ class Rule_RF03(BaseRule):
         query: Query = Query.from_segment(context.segment, dialect=context.dialect)
         visited: set = set()
         templater_name = context.config.get("templater")
+        variables = get_variable_names(context.parent_stack, context.dialect.name)
         # Recursively visit and check each query in the tree.
-        return list(self._visit_queries(query, visited, templater_name))
+        return list(self._visit_queries(query, visited, templater_name, variables))
 
     def _iter_available_targets(
         self, query: Query, subquery: Optional[Query] = None
@@ -195,14 +199,16 @@ class Rule_RF03(BaseRule):
         return outer_aliases
 
     def _visit_queries(
-        self, query: Query, visited: set, templater_name: str
+        self, query: Query, visited: set, templater_name: str, variables: set[str]
     ) -> Iterator[LintResult]:
         select_info: Optional[SelectStatementColumnsAndTables] = None
         if query.selectables and query.selectables[0].selectable.is_type(*_DML_TYPES):
             # Only check the queries inside a DML statement. They can see the
             # tables of the statement, via _iter_available_targets().
             for child in query.children:
-                yield from self._visit_queries(child, visited, templater_name)
+                yield from self._visit_queries(
+                    child, visited, templater_name, variables
+                )
             return
         if query.selectables:
             select_info = query.selectables[0].select_info
@@ -223,6 +229,12 @@ class Rule_RF03(BaseRule):
                         select_info.reference_buffer,
                         select_info.table_aliases,
                         outer_aliases,
+                        query.dialect.name,
+                    )
+                    or _names_outer_table(
+                        select_info.reference_buffer,
+                        select_info.table_aliases,
+                        _table_name_set(outer_aliases),
                         query.dialect.name,
                     )
                 )
@@ -264,7 +276,12 @@ class Rule_RF03(BaseRule):
                 yield from _check_references(
                     select_info.table_aliases,
                     select_info.standalone_aliases,
-                    select_info.reference_buffer,
+                    _without_variables(
+                        select_info.reference_buffer,
+                        select_info.table_aliases,
+                        variables,
+                        query.dialect.name,
+                    ),
                     select_info.col_aliases,
                     self.single_table_references,
                     query.dialect.name in self._dialects_with_structs,
@@ -272,6 +289,7 @@ class Rule_RF03(BaseRule):
                     fixable,
                     query.dialect,
                     templater_name,
+                    _table_name_set(outer_aliases),
                 )
         children = list(query.children)
         # 'query.children' includes CTEs and "main" queries, but not queries in
@@ -290,7 +308,64 @@ class Rule_RF03(BaseRule):
                     visited.update(s.selectable for s in q.selectables)
                     children.append(q)
         for child in children:
-            yield from self._visit_queries(child, visited, templater_name)
+            yield from self._visit_queries(child, visited, templater_name, variables)
+
+
+def _without_variables(
+    references: list[ObjectReferenceSegment],
+    table_aliases: list[AliasInfo],
+    variables: set[str],
+    dialect_name: str,
+) -> list[ObjectReferenceSegment]:
+    """Remove the references to variables and parameters, which can't be qualified.
+
+    This covers a variable itself (``min_value``) and a field of a struct variable
+    (``record.name``). A reference qualified with a table keeps counting, even if a
+    variable has the same name as the table.
+    """
+    if not variables:
+        return references
+    # A variable may be declared with backticks, e.g. `min_value`.
+    variables = {name.strip("`") for name in variables}
+    table_names = _table_name_set(table_aliases)
+    kept = []
+    for ref in references:
+        first = next(iter_raw_references(ref, dialect_name), None)
+        name = _unquoted(first.part, first.segments[0]).lower() if first else ""
+        if name in variables and not (
+            is_qualified(ref, dialect_name) and name in table_names
+        ):
+            continue
+        kept.append(ref)
+    return kept
+
+
+def _names_outer_table(
+    references: list[ObjectReferenceSegment],
+    inner_aliases: list[AliasInfo],
+    outer_table_names: set[str],
+    dialect_name: str,
+) -> bool:
+    """Check whether a qualified reference names a table of an outer query.
+
+    Unlike ``_references_outer_table()``, this compares the names in lower case and
+    uses the name which qualifies each table, so it catches BigQuery references that
+    function misses, e.g. ``orders.id`` for the table ``ds.orders``.
+    """
+    inner = _table_name_set(inner_aliases)
+    for ref in references:
+        if not is_qualified(ref, dialect_name):
+            continue
+        first = next(iter_raw_references(ref, dialect_name))
+        name = _unquoted(first.part, first.segments[0]).lower()
+        if name in outer_table_names and name not in inner:
+            return True
+    return False
+
+
+def _table_name_set(aliases: list[AliasInfo]) -> set[str]:
+    """Get the names which qualify references to the given tables, in lower case."""
+    return {_unquoted(a.ref_str, a.segment).lower() for a in aliases if a.ref_str}
 
 
 def _dml_table_aliases(statement: BaseSegment, dialect_name: str) -> list[AliasInfo]:
@@ -564,6 +639,7 @@ def _check_references(
     fixable: bool,
     dialect: Dialect,
     templater_name: str,
+    outer_table_names: set[str],
 ) -> Iterator[LintResult]:
     """Iterate through references and check consistency."""
     dialect_name = dialect.name
@@ -592,6 +668,10 @@ def _check_references(
             and templater_name == "placeholder"
         ):
             continue
+        # We skip any unqualified wildcard references (i.e. *). They shouldn't
+        # count, also not towards the kinds of references seen so far.
+        if this_ref_type == "unqualified" and ref.is_type("wildcard_identifier"):
+            continue
         # Skip whole-row references: a bare reference matching the single table's
         # own alias/name (e.g. ``tbl ->> 'k'`` in postgres, or ``SELECT tbl FROM
         # tbl``) refers to the whole row, not a column. It neither needs
@@ -605,7 +685,10 @@ def _check_references(
         if this_ref_type == "qualified" and is_struct_dialect:
             # If this col appears "qualified" check if it is more logically a struct.
             first = next(iter_raw_references(ref, dialect_name))
-            if _unquoted(first.part, first.segments[0]) != table_name:
+            first_name = _unquoted(first.part, first.segments[0])
+            # A reference to a table of an outer query (e.g. in a correlated
+            # subquery) is qualified, not a struct field.
+            if first_name != table_name and first_name.lower() not in outer_table_names:
                 this_ref_type = "unqualified"
 
         lint_res = _validate_one_reference(
@@ -644,6 +727,7 @@ def _check_references(
                 fixable=fixable,
                 dialect=dialect,
                 templater_name=templater_name,
+                outer_table_names=outer_table_names,
             )
 
         yield lint_res
@@ -662,10 +746,6 @@ def _validate_one_reference(
     fixable: bool,
     dialect_name: str,
 ) -> Optional[LintResult]:
-    # We skip any unqualified wildcard references (i.e. *). They shouldn't
-    # count.
-    if not is_qualified(ref, dialect_name) and ref.is_type("wildcard_identifier"):
-        return None
     # Oddball case: Column aliases provided via function calls in by
     # FROM or JOIN. References to these don't need to be qualified.
     # Note there could be a table with a column by the same name as
