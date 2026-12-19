@@ -38,7 +38,7 @@ fn is_word_char(c: char) -> bool {
 const OPERATOR_CHARS: &str = "+-*/<>=~!@#%^&|`?";
 
 fn would_join_words(arena: &Arena, prev: &ReflowBlock, next: &ReflowBlock) -> bool {
-    let (p, n) = (arena.raw(prev.segment), arena.raw(next.segment));
+    let (p, n) = (arena.raw_cow(prev.segment), arena.raw_cow(next.segment));
     matches!((p.chars().last(), n.chars().next()), (Some(a), Some(b)) if is_word_char(a) && is_word_char(b))
 }
 
@@ -50,7 +50,7 @@ fn would_fuse_tokens(
     let (Some(prev), Some(next)) = (prev, next) else {
         return false;
     };
-    let (p, n) = (arena.raw(prev.segment), arena.raw(next.segment));
+    let (p, n) = (arena.raw_cow(prev.segment), arena.raw_cow(next.segment));
     let (Some(a), Some(b)) = (p.chars().last(), n.chars().next()) else {
         return false;
     };
@@ -168,7 +168,7 @@ type Location = (usize, usize);
 type VisualColumns = HashMap<(*const (), bool), Vec<usize>>;
 
 fn alignment_loc(arena: &Arena, id: NodeId, source: bool) -> Option<Location> {
-    let pm = arena.pos_marker(id)?;
+    let pm = arena.pos_marker_ref(id)?;
     Some(if source {
         pm.source_position()
     } else {
@@ -184,7 +184,7 @@ fn alignment_visual_column(
     end: bool,
     visual_columns: &mut VisualColumns,
 ) -> Option<usize> {
-    let pm = arena.pos_marker(id)?;
+    let pm = arena.pos_marker_ref(id)?;
     let file = &pm.templated_file;
     let (text, slice) = if source {
         (&file.source_str, &pm.source_slice)
@@ -225,12 +225,12 @@ fn alignment_col(
 }
 
 fn alignment_end(arena: &Arena, id: NodeId, source: bool) -> Option<Location> {
-    let pm = arena.pos_marker(id)?;
+    let pm = arena.pos_marker_ref(id)?;
     Some(if source {
         pm.templated_file
             .get_line_pos_of_char_pos(pm.source_slice.stop, true)
     } else {
-        pm.working_loc_after(&arena.raw(id))
+        pm.working_loc_after(&arena.raw_cow(id))
     })
 }
 
@@ -272,7 +272,7 @@ impl AlignmentGroup {
                 }
                 counts[index] += 1;
                 by_working
-                    .entry(arena.pos_marker(sibling)?.working_loc())
+                    .entry(arena.pos_marker_ref(sibling)?.working_loc())
                     .or_default()
                     .push((index, *line));
             }
@@ -283,7 +283,7 @@ impl AlignmentGroup {
         let mut code_by_line: HashMap<usize, Vec<(usize, NodeId)>> = HashMap::new();
         let mut last_code = None;
         for &raw in raws {
-            if let Some(pm) = arena.pos_marker(raw) {
+            if let Some(pm) = arena.pos_marker_ref(raw) {
                 if let Some(code) = last_code {
                     for &(index, line) in by_working.get(&pm.working_loc()).into_iter().flatten() {
                         if counts[index] <= 1 || maxima[index].is_none() {
@@ -451,7 +451,7 @@ fn aligned_spacing(
     let Some(parent) = parent else {
         return Some(" ".to_string());
     };
-    let next_pos = arena.pos_marker(next)?;
+    let next_pos = arena.pos_marker_ref(next)?;
     let contexts = cache.contexts.entry(parent).or_default();
     if !contexts.contains_key(constraint) {
         contexts.insert(
@@ -515,7 +515,7 @@ fn respace_point(
             last_ws.push(seg);
         } else if arena.is_type(seg, "newline") || arena.is_type(seg, "end_of_file") {
             let is_newline = arena.is_type(seg, "newline");
-            if arena.pos_marker(seg).is_some_and(|pm| !pm.is_literal()) {
+            if arena.pos_marker_ref(seg).is_some_and(|pm| !pm.is_literal()) {
                 has_newline |= is_newline;
                 last_ws.clear();
                 continue;
@@ -562,9 +562,9 @@ fn respace_point(
                 }
                 if arena.is_type(prev_seg, "newline") {
                     let end = arena
-                        .pos_marker(prev_seg)?
-                        .working_loc_after(&arena.raw(prev_seg));
-                    let start = arena.pos_marker(ws)?.working_loc();
+                        .pos_marker_ref(prev_seg)?
+                        .working_loc_after(&arena.raw_cow(prev_seg));
+                    let start = arena.pos_marker_ref(ws)?.working_loc();
                     if end < start {
                         return None;
                     }
@@ -593,10 +593,10 @@ fn respace_point(
             results.push(delete(ws, &description));
             return Some(());
         }
-        let raw = arena.raw(ws);
+        let raw = arena.raw_cow(ws);
         if let (true, Some(n)) = (post.starts_with("align"), next) {
             let desired = aligned_spacing(arena, ws, n.segment, post, tab, alignment_cache)?;
-            if raw != desired {
+            if raw.as_ref() != desired {
                 let seg_type = post.split(':').nth(1).unwrap_or("");
                 results.push(single_fix(
                     ws,
@@ -646,8 +646,8 @@ fn respace_point(
     }
     // A neighbour with no position is itself an insertion; Python folds the
     // new whitespace into that insertion's fix.
-    if prev.is_some_and(|b| arena.pos_marker(b.segment).is_none())
-        || next.is_some_and(|b| arena.pos_marker(b.segment).is_none())
+    if prev.is_some_and(|b| arena.pos_marker_ref(b.segment).is_none())
+        || next.is_some_and(|b| arena.pos_marker_ref(b.segment).is_none())
     {
         return None;
     }

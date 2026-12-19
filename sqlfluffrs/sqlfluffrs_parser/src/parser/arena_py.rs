@@ -273,12 +273,12 @@ impl PyHandle {
     #[getter]
     #[pyo3(name = "type")]
     fn get_type(&self) -> String {
-        self.inner.lock().unwrap().get_type(self.node)
+        self.inner.lock().unwrap().get_type(self.node).to_string()
     }
 
     /// Class-level type (Python `.type`); `type` above is `get_type()`.
     fn class_type(&self) -> String {
-        self.inner.lock().unwrap().class_type(self.node)
+        self.inner.lock().unwrap().class_type(self.node).to_string()
     }
 
     fn is_type(&self, seg_type: Vec<String>) -> bool {
@@ -349,7 +349,11 @@ impl PyHandle {
 
     #[getter]
     fn segment_class(&self) -> Option<String> {
-        self.inner.lock().unwrap().segment_class(self.node)
+        self.inner
+            .lock()
+            .unwrap()
+            .segment_class(self.node)
+            .map(str::to_owned)
     }
 
     fn descendant_type_set<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyList>> {
