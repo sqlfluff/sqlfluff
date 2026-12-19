@@ -28,7 +28,7 @@ from typing import (
     cast,
 )
 
-from sqlfluff.core.errors import SQLParseError
+from sqlfluff.core.errors import SQLParseBudgetError
 from sqlfluff.core.helpers.identity import get_next_id
 from sqlfluff.core.helpers.slice import is_zero_slice
 from sqlfluff.core.parser.context import ParseContext
@@ -1510,8 +1510,10 @@ class BaseSegment(metaclass=SegmentMetaclass):
                     has_opening_unparsables=has_opening_unparsables,
                 )
             except RsParseError as err:  # pragma: no cover
-                if "Maximum parse node count exceeded" in str(err):
-                    raise SQLParseError(str(err), segment=self) from err
+                if "Maximum parse node count exceeded" in str(
+                    err
+                ) or "Maximum parse depth exceeded" in str(err):
+                    raise SQLParseBudgetError(str(err), segment=self) from err
                 rs_valid = None
             if rs_valid is not None:
                 return rs_valid

@@ -5,15 +5,17 @@ import pickle
 
 import pytest
 
-from sqlfluff.core import Linter
+from sqlfluff.core import FluffConfig, Linter
 from sqlfluff.core.errors import (
     SQLBaseError,
     SQLLexError,
     SQLLintError,
+    SQLParseBudgetError,
     SQLParseError,
     _SQLRuleError,
 )
 from sqlfluff.core.parser import PositionMarker, RawSegment, WhitespaceSegment
+from sqlfluff.core.parser.context import ParseContext
 from sqlfluff.core.rules import BaseRule, LintFix
 from sqlfluff.core.templaters import TemplatedFile
 from sqlfluff.core.templaters.base import RawFileSlice, TemplatedFileSlice
@@ -155,3 +157,62 @@ def test__lint_error_pickle(ignore, error_class):
     # NOTE: This not copying was one of the reasons for this test.
     err.ignore = ignore
     assert_pickle_robust(err)
+
+
+def test__parse_budget_error_not_ignored_by_parsing():
+    """SQLParseBudgetError is a SQLParseError subclass not hidden by ignore=parsing."""
+    err = SQLParseBudgetError("Maximum parse node count exceeded (limit 10).")
+    assert isinstance(err, SQLParseError)
+    assert err._identifier == "parse_budget"
+    err.ignore_if_in(["parsing"])
+    assert err.ignore is False
+    assert_pickle_robust(err)
+
+
+def test__parse_budget_limits_raise_budget_error():
+    """ParseContext node and depth limits raise SQLParseBudgetError."""
+    ctx_nodes = ParseContext(dialect=None, max_parse_depth=0, max_parse_nodes=2)
+    with pytest.raises(SQLParseBudgetError):
+        ctx_nodes.increment_parse_nodes(3)
+
+    ctx_depth = ParseContext(dialect=None, max_parse_depth=1, max_parse_nodes=0)
+    with ctx_depth.deeper_match(name="outer"):
+        with pytest.raises(SQLParseBudgetError):
+            with ctx_depth.deeper_match(name="inner"):
+                pass
+
+
+def test__linter_surfaces_parse_budget_error_with_ignore_parsing():
+    """Linter surfaces SQLParseBudgetError even when ignore=parsing is configured."""
+    cfg = FluffConfig(
+        overrides={"dialect": "ansi", "ignore": "parsing", "max_parse_nodes": 5}
+    )
+    linter = Linter(config=cfg)
+    sql = "SELECT " + ", ".join(str(i) for i in range(40)) + " FROM tbl"
+    result = linter.lint_string(sql)
+    budget_errors = [v for v in result.violations if isinstance(v, SQLParseBudgetError)]
+    assert budget_errors
+    assert all(not v.ignore for v in budget_errors)
+
+    # Depth budget exhaustion also surfaces SQLParseBudgetError under ignore=parsing
+    cfg_depth = FluffConfig(
+        overrides={"dialect": "ansi", "ignore": "parsing", "max_parse_depth": 2}
+    )
+    res_depth = Linter(config=cfg_depth).lint_string("SELECT (((1)))")
+    depth_errors = [
+        v for v in res_depth.violations if isinstance(v, SQLParseBudgetError)
+    ]
+    assert depth_errors
+    assert all(not v.ignore for v in depth_errors)
+
+    # Normal syntax errors still respect ignore=parsing
+    cfg_norm = FluffConfig(overrides={"dialect": "ansi", "ignore": "parsing"})
+    linter_norm = Linter(config=cfg_norm)
+    res_norm = linter_norm.lint_string("SELECT FROM WHERE")
+    norm_parse_errors = [
+        v
+        for v in res_norm.violations
+        if isinstance(v, SQLParseError) and not isinstance(v, SQLParseBudgetError)
+    ]
+    assert norm_parse_errors
+    assert all(v.ignore for v in norm_parse_errors)

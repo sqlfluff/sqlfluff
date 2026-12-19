@@ -19,6 +19,7 @@ from sqlfluff.core.errors import (
     SQLFluffUserError,
     SQLLexError,
     SQLLintError,
+    SQLParseBudgetError,
     SQLParseError,
     SQLTemplaterError,
     _SQLRuleError,
@@ -612,7 +613,7 @@ class Linter:
         assert isinstance(max_parse_nodes, int)
         if max_parse_nodes > 0 and len(tokens) > max_parse_nodes:
             anchor = next((seg for seg in tokens if seg.is_code), None)
-            err = SQLParseError(
+            err = SQLParseBudgetError(
                 description=(
                     f"Maximum parse node count exceeded (limit {max_parse_nodes}). "
                     "This may indicate unusually large SQL or a malicious input."
@@ -672,7 +673,7 @@ class Linter:
             if err.segment is None:
                 anchor = next((seg for seg in tokens if seg.is_code), None)
                 if anchor is not None:
-                    err = SQLParseError(
+                    err = type(err)(
                         description=err.description,
                         segment=anchor,
                         ignore=err.ignore,

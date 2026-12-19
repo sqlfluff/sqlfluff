@@ -286,6 +286,18 @@ class SQLParseError(SQLBaseError):
         return _base_dict
 
 
+class SQLParseBudgetError(SQLParseError):
+    """An error raised when a parser safety budget is exceeded.
+
+    Used for ``max_parse_nodes``, ``max_parse_depth``, and
+    ``rust_parser_max_iterations`` limits so callers and ``ignore = parsing``
+    can distinguish budget exhaustion from ordinary SQL syntax errors.
+    """
+
+    _code = "PRS"
+    _identifier = "parse_budget"
+
+
 class SQLLintError(SQLBaseError):
     """An error which occurred during linting.
 
