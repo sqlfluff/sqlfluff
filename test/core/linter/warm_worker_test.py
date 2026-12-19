@@ -902,8 +902,8 @@ class TestErrorRecoveryAndDeadlocks:
         finally:
             WarmWorkerRunner._terminate_pool(lntr.templater)
 
-    def test_fixable_violations_keep_tree_without_retention(self):
-        """A fixable result preserves the tree and its violation data."""
+    def test_lint_drops_tree_without_retention_even_with_fixable_violations(self):
+        """Lint mode (fix=False) drops the tree while preserving counts & violations."""
         from multiprocessing.shared_memory import SharedMemory as SHM
 
         config = FluffConfig(overrides={"dialect": "ansi", "rules": "CP01"})
@@ -929,10 +929,12 @@ class TestErrorRecoveryAndDeadlocks:
             from sqlfluff.core.linter import LintedFile
 
             assert isinstance(result, LintedFile)
-            # The shared parallel-runner optimisation keeps fixable trees.
-            assert result.tree is not None
+            # In lint mode, the main process never writes fixes so the tree is omitted.
+            assert result.tree is None
+            assert result.segment_counts is not None
+            assert result.segment_counts[0] > 0
             assert result.templated_file is not None
-            # But violations are preserved.
+            # Violations are preserved.
             assert len(result.violations) > 0
             assert result.path == fname
             os.unlink(fname)

@@ -1,6 +1,6 @@
 """Implementation of Rule CP03."""
 
-from typing import Optional
+from typing import TYPE_CHECKING, Optional
 
 from sqlfluff.core.parser.segments.base import BaseSegment
 from sqlfluff.core.rules import LintFix, LintResult, RuleContext
@@ -13,6 +13,11 @@ try:
     _HAS_SQLFLUFFRS = True
 except ImportError:  # pragma: no cover
     _HAS_SQLFLUFFRS = False
+
+if TYPE_CHECKING:  # pragma: no cover
+    from sqlfluff.core.config import FluffConfig
+    from sqlfluff.core.dialects import Dialect
+    from sqlfluffrs import RsTree
 
 
 class Rule_CP03(Rule_CP01):
@@ -69,34 +74,23 @@ class Rule_CP03(Rule_CP01):
             return None
         return super()._eval(context)
 
-    def _eval_rust(self, context: RuleContext) -> Optional[list[LintResult]]:
-        """Rust-native CP03 detection over the arena.
-
-        Runs the whole detection in Rust (`sqlfluffrs.cp03_violations` over
-        `root._rs_tree`) and maps each `(leaf_index, fixed_raw,
-        concrete_policy)` back to its Python segment to emit a standard
-        `LintFix`, described with the concrete policy. Returns ``None`` (Python
-        fallback) when the Rust extension/arena is unavailable, or for a regex
-        word-ignore. See ``BaseRule._eval_rust``/``Rule_CP01._eval_rust``.
-
-        Deliberately its own override (not shared dispatch through CP01's) so
-        there's nothing for a future capitalisation subclass to hijack, same as
-        CP04's.
-        """
-        if context.dialect.name == "clickhouse":
+    def _eval_rust_leaf_edits(
+        self,
+        rs_tree: "RsTree",
+        dialect: "Dialect",
+        config: "FluffConfig",
+    ) -> Optional[list[tuple[int, str, str]]]:
+        if dialect.name == "clickhouse":
             return []
         if not _HAS_SQLFLUFFRS:
             return None  # pragma: no cover
         if self.name != "capitalisation.functions":
-            # Defensive only: no rule currently subclasses CP03, so this is
-            # unreachable today — guards against a future subclass silently
-            # inheriting this override the way pre-fix CP04 inherited CP01's.
             return None  # pragma: no cover
         if getattr(self, "ignore_words_regex", None):
             return None
         policy = str(getattr(self, "extended_capitalisation_policy"))
-        return self._eval_rust_capitalisation(
-            context, sqlfluffrs.cp03_violations, policy
+        return self._eval_rust_capitalisation_edits(
+            rs_tree, config, sqlfluffrs.cp03_violations, policy
         )
 
     def _get_fix(self, segment: BaseSegment, fixed_raw: str) -> LintFix:

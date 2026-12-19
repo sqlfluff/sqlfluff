@@ -36,7 +36,7 @@ class Rule_Example_L001(BaseRule):
 
         SELECT *
         FROM foo
-        ORDER BY bar
+        ORDER BY baz
     """
 
     groups = ("all",)

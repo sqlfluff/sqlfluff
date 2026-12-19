@@ -94,6 +94,7 @@ enum ArenaKind {
 
 /// A single node in the arena: payload, structural links, position, and lazily
 /// computed caches.
+#[derive(Clone)]
 struct ArenaNode {
     /// Lazily minted process-unique id (`0` until first requested via [`Arena::uuid`]).
     uuid: Cell<u128>,
@@ -114,6 +115,7 @@ struct ArenaNode {
 }
 
 /// A flattened, parent-linked, id-addressable parse tree.
+#[derive(Clone)]
 pub struct Arena {
     nodes: Vec<ArenaNode>,
     root: NodeId,
@@ -129,6 +131,18 @@ pub(crate) struct PathStep {
     pub(crate) idx: usize,
     pub(crate) len: usize,
     pub(crate) code_idxs: Vec<usize>,
+}
+
+/// Saved `(NodeId, old_raw)` entries for rollback of a leaf-text edit step;
+/// rollback also invalidates cached ancestors.
+pub(crate) type LeafEditUndo = Vec<(NodeId, String)>;
+
+/// Result of starting a same-length leaf-edit batch on an immutable [`Arena`].
+pub(crate) struct LeafEditBatchInit {
+    pub(crate) arena: Arena,
+    pub(crate) leaves: Vec<NodeId>,
+    pub(crate) raw: String,
+    pub(crate) undo: LeafEditUndo,
 }
 
 impl Arena {
@@ -1760,6 +1774,114 @@ impl Arena {
         }
         new_root
     }
+
+    fn invalidate_cached_raw(&self, id: NodeId) {
+        let mut cur = Some(id);
+        while let Some(cid) = cur {
+            let mut slot = self.nodes[cid.idx()].cached_raw.borrow_mut();
+            if slot.is_none() && cid != id {
+                break;
+            }
+            *slot = None;
+            drop(slot);
+            cur = self.nodes[cid.idx()].parent;
+        }
+    }
+
+    /// Validate that every `(leaf_idx, new_raw)` edit targets an in-bounds raw
+    /// leaf, preserves character length, and contains no newlines.
+    pub(crate) fn validate_leaf_text_edits(
+        &self,
+        leaves: &[NodeId],
+        edits: &[(usize, String)],
+    ) -> bool {
+        let mut seen: HashMap<usize, &str> = HashMap::with_capacity(edits.len());
+        for (leaf_idx, new_raw) in edits {
+            let Some(&id) = leaves.get(*leaf_idx) else {
+                return false;
+            };
+            let ArenaKind::Raw { raw: old_raw, .. } = &self.node(id).kind else {
+                return false;
+            };
+            let current_raw = seen.get(leaf_idx).copied().unwrap_or(old_raw.as_str());
+            if current_raw.chars().count() != new_raw.chars().count()
+                || current_raw.contains('\n')
+                || new_raw.contains('\n')
+            {
+                return false;
+            }
+            seen.insert(*leaf_idx, new_raw.as_str());
+        }
+        true
+    }
+
+    fn apply_leaf_text_edits_unchecked(
+        &mut self,
+        leaves: &[NodeId],
+        edits: Vec<(usize, String)>,
+    ) -> (String, LeafEditUndo) {
+        let mut undo = Vec::with_capacity(edits.len());
+        for (leaf_idx, new_raw) in edits {
+            let id = leaves[leaf_idx];
+            if let ArenaKind::Raw { raw, .. } = &mut self.nodes[id.idx()].kind {
+                let old_raw = std::mem::replace(raw, new_raw);
+                undo.push((id, old_raw));
+            }
+            self.invalidate_cached_raw(id);
+        }
+        (self.raw(self.root), undo)
+    }
+
+    /// Apply same-length, single-line raw text edits in place on a transaction
+    /// arena using a precomputed `leaves` index.
+    ///
+    /// Returns `(new_raw, undo)` where `undo` can be passed to
+    /// [`Self::rollback_leaf_text_edits`] to restore the pre-edit state and
+    /// invalidate cached ancestors without cloning the arena. Returns `None`
+    /// without mutating the arena if any edit fails validation.
+    pub(crate) fn apply_leaf_text_edits_with_undo(
+        &mut self,
+        leaves: &[NodeId],
+        edits: Vec<(usize, String)>,
+    ) -> Option<(String, LeafEditUndo)> {
+        if !self.validate_leaf_text_edits(leaves, &edits) {
+            return None;
+        }
+        Some(self.apply_leaf_text_edits_unchecked(leaves, edits))
+    }
+
+    /// Restore leaf raw text and invalidate cached ancestors from an undo log
+    /// returned by [`Self::apply_leaf_text_edits_with_undo`].
+    pub(crate) fn rollback_leaf_text_edits(&mut self, undo: LeafEditUndo) {
+        for (id, old_raw) in undo.into_iter().rev() {
+            if let ArenaKind::Raw { raw, .. } = &mut self.nodes[id.idx()].kind {
+                *raw = old_raw;
+            }
+            self.invalidate_cached_raw(id);
+        }
+    }
+
+    /// Validate edits first, then clone this arena once and apply them.
+    ///
+    /// Returns a [`LeafEditBatchInit`] so subsequent edits in the same
+    /// transaction reuse `leaves` and mutate `arena` in place.
+    pub(crate) fn start_leaf_edit_batch(
+        &self,
+        edits: Vec<(usize, String)>,
+    ) -> Option<LeafEditBatchInit> {
+        let leaves = self.raw_segments(self.root);
+        if !self.validate_leaf_text_edits(&leaves, &edits) {
+            return None;
+        }
+        let mut arena = self.clone();
+        let (raw, undo) = arena.apply_leaf_text_edits_unchecked(&leaves, edits);
+        Some(LeafEditBatchInit {
+            arena,
+            leaves,
+            raw,
+            undo,
+        })
+    }
 }
 
 fn meta_type_str(meta_type: &MetaType) -> &'static str {
@@ -2144,5 +2266,45 @@ mod tests {
             );
             assert_trees_eq(&actual, actual.root(), &expected, expected.root());
         }
+    }
+
+    #[test]
+    fn leaf_edit_batch_clones_once_mutates_in_place_and_rolls_back() {
+        let (arena, _ids) = metadata_arena();
+        // Prime cached_raw on root before editing.
+        assert_eq!(arena.raw(arena.root()), "1-- xa");
+
+        // Invalid edits decline before cloning.
+        assert!(arena
+            .start_leaf_edit_batch(vec![(2, "AA".to_string())])
+            .is_none());
+        assert!(arena
+            .start_leaf_edit_batch(vec![(2, "\n".to_string())])
+            .is_none());
+        assert!(arena
+            .start_leaf_edit_batch(vec![(99, "x".to_string())])
+            .is_none());
+
+        // Start a batch (1 clone) with first edit.
+        let mut init = arena
+            .start_leaf_edit_batch(vec![(2, "A".to_string())])
+            .expect("same-length edit should succeed");
+        assert_eq!(init.raw, "1-- xA");
+        assert_eq!(init.arena.raw(init.arena.root()), "1-- xA");
+        // Original arena is untouched.
+        assert_eq!(arena.raw(arena.root()), "1-- xa");
+
+        // Second edit mutates in place using cached leaves, and rollback undoes it.
+        let (raw2, undo2) = init
+            .arena
+            .apply_leaf_text_edits_with_undo(&init.leaves, vec![(0, "2".to_string())])
+            .expect("in-place batch edit should succeed");
+        assert_eq!(raw2, "2-- xA");
+        assert_eq!(init.arena.raw(init.arena.root()), "2-- xA");
+
+        init.arena.rollback_leaf_text_edits(undo2);
+        assert_eq!(init.arena.raw(init.arena.root()), "1-- xA");
+        // Original arena is still untouched.
+        assert_eq!(arena.raw(arena.root()), "1-- xa");
     }
 }

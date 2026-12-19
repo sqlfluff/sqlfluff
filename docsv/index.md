@@ -21,30 +21,19 @@ hero:
 features:
   - icon: 🔧
     title: Dialect Flexible
-    details: Supports 25+ SQL dialects including T-SQL, PostgreSQL, BigQuery, Snowflake, and more
+    details: Supports {{DIALECT_COUNT}} SQL dialects including T-SQL, PostgreSQL, BigQuery, Snowflake, and more
   - icon: ⚡
     title: Auto-Fix
     details: Automatically fix many linting violations with a single command
   - icon: 📏
-    title: 70+ Rules
+    title: '{{RULE_COUNT}} Rules'
     details: Comprehensive linting rules covering style, structure, and best practices
   - icon: 🎨
     title: Configurable
     details: Extensive configuration options to match your team's coding standards
 ---
 
-## Quick Example
-
-```sql
--- Before linting
-SELECT a,b  FROM my_table
-
--- After sqlfluff fix
-SELECT
-    a,
-    b
-FROM my_table
-```
+<SqlfluffDemo />
 
 ## Getting Started
 
