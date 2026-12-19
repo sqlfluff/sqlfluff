@@ -816,6 +816,24 @@ def test__templater_jinja_dbt_modules_optional_pytz(monkeypatch):
     assert render("{{ modules.datetime.date(2024, 2, 29) }}") == "2024-02-29"
 
 
+def test__templater_jinja_dbt_modules_broken_pytz(monkeypatch):
+    """Only suppress the absence of pytz itself, not broken dependencies."""
+    error = ModuleNotFoundError(name="pytz.tzinfo")
+
+    def broken_import(name):
+        assert name == "pytz"
+        raise error
+
+    monkeypatch.setattr(
+        "sqlfluff.core.templaters.builtins.dbt.import_module", broken_import
+    )
+    with pytest.raises(ModuleNotFoundError) as caught:
+        JinjaTemplater().construct_render_func(
+            config=FluffConfig(overrides={"dialect": "ansi"})
+        )
+    assert caught.value is error
+
+
 def test__templater_jinja_dbt_modules_timezone():
     """A project that installed pytz can use dbt timezone lookups."""
     pytest.importorskip("pytz")
