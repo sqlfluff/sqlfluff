@@ -1059,21 +1059,17 @@ impl Arena {
             ArenaKind::Meta { .. } => NodeFlags::IS_META | NodeFlags::IS_RAW,
             ArenaKind::Empty => NodeFlags::IS_RAW,
             ArenaKind::Segment { .. } | ArenaKind::Unparsable { .. } => {
-                // An unparsable segment counts as code regardless of children.
-                let unparsable = matches!(self.node(id).kind, ArenaKind::Unparsable { .. });
+                // Mirror Python's `BaseSegment.is_code` (which `UnparsableSegment`
+                // inherits without overriding): a container is code iff any child
+                // is code, whitespace iff all children are whitespace, etc.
                 let kids = self.children(id);
                 if kids.is_empty() {
-                    let mut flags = NodeFlags::IS_RAW;
-                    if unparsable {
-                        flags |= NodeFlags::IS_CODE;
-                    }
-                    flags
+                    NodeFlags::IS_RAW
                 } else {
                     let mut flags = NodeFlags::empty();
-                    if unparsable
-                        || kids
-                            .iter()
-                            .any(|&c| self.node(c).flags.contains(NodeFlags::IS_CODE))
+                    if kids
+                        .iter()
+                        .any(|&c| self.node(c).flags.contains(NodeFlags::IS_CODE))
                     {
                         flags |= NodeFlags::IS_CODE;
                     }
@@ -2301,13 +2297,13 @@ mod tests {
         assert!(arena.is_meta(meta));
         assert!(arena.is_raw(meta));
         assert!(!arena.is_code(meta));
-        // Unparsable counts as code regardless of children...
+        // Unparsable aggregates `is_code` from its children, matching Python's
+        // `UnparsableSegment` (which inherits `BaseSegment.is_code`): here it
+        // contains a keyword so it is code, and neither whitespace nor comment.
         assert!(arena.is_code(unparsable));
-        // ...and its whitespace/comment-ness still comes from its children:
-        // here the children are a keyword and whitespace, so neither holds.
         assert!(!arena.is_whitespace(unparsable));
         assert!(!arena.is_comment(unparsable));
-        // An unparsable that is all-whitespace is still code.
+        // A whitespace-only unparsable has no code children, so `is_code` is false.
         let ws_only = Node::Unparsable {
             expected: "x".to_string(),
             pos_marker: None,
@@ -2315,7 +2311,7 @@ mod tests {
         };
         let arena2 = Arena::from_node(&ws_only);
         let u = arena2.root();
-        assert!(arena2.is_code(u));
+        assert!(!arena2.is_code(u));
         assert!(arena2.is_whitespace(u));
         assert!(!arena2.is_raw(u));
     }
