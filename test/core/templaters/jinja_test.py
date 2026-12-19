@@ -3052,3 +3052,32 @@ def test__templater_jinja_load_dbt_project_vars_unreadable_file(tmp_path):
 
     with pytest.raises(SQLFluffUserError, match="Unable to read dbt_project.yml"):
         load_dbt_project_vars(str(tmp_path / "missing.yml"))
+
+
+def test__templater_jinja_load_dbt_project_vars_absent_in_plugin_subclass(tmp_path):
+    """Plugin templaters omitting load_dbt_project_vars default to disabled."""
+
+    class CustomJinjaTemplater(JinjaTemplater):
+        name = "custom_jinja"
+
+    (tmp_path / "dbt_project.yml").write_text(
+        "name: demo\nvars:\n  x: from_project\n", encoding="utf-8"
+    )
+    cfg = FluffConfig(
+        configs={
+            "core": {"dialect": "ansi"},
+            "templater": {
+                "custom_jinja": {
+                    "apply_dbt_builtins": True,
+                }
+            },
+        }
+    )
+    templater = CustomJinjaTemplater()
+    t, v = templater.process(
+        in_str="SELECT {{ var('x', 'fallback') }}\n",
+        fname=str(tmp_path / "q.sql"),
+        config=cfg,
+    )
+    assert not v
+    assert str(t) == "SELECT item\n"

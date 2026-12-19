@@ -706,6 +706,8 @@ class JinjaTemplater(PythonTemplater):
         load_vars = config.get_section(
             (self.templater_selector, self.name, "load_dbt_project_vars")
         )
+        if load_vars is None:
+            return False
         if not isinstance(load_vars, bool):
             raise SQLFluffUserError(
                 f"`load_dbt_project_vars` for {self.templater_selector}."
