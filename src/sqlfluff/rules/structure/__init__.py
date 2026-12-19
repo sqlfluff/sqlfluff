@@ -41,6 +41,7 @@ def get_rules() -> list[type[BaseRule]]:
     from sqlfluff.rules.structure.ST10 import Rule_ST10
     from sqlfluff.rules.structure.ST11 import Rule_ST11
     from sqlfluff.rules.structure.ST12 import Rule_ST12
+    from sqlfluff.rules.structure.ST13 import Rule_ST13
 
     return [
         Rule_ST01,
@@ -55,4 +56,5 @@ def get_rules() -> list[type[BaseRule]]:
         Rule_ST10,
         Rule_ST11,
         Rule_ST12,
+        Rule_ST13,
     ]
