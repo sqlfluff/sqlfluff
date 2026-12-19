@@ -1,17 +1,13 @@
 """Defines the jinja builtins for dbt."""
 
 import datetime
-import itertools
 import json
 import re
-from collections.abc import Iterator
-from contextvars import ContextVar
 from copy import deepcopy
-from functools import partial
+from importlib import import_module
 from types import BuiltinMethodType
 from typing import Any, Callable, Union
 
-import pytz
 import yaml
 from jinja2.runtime import Context, Macro
 from jinja2.sandbox import SandboxedEnvironment
@@ -21,42 +17,45 @@ from sqlfluff.core.templaters.builtins.common import FunctionWrapper
 
 
 class DbtModules(dict[str, dict[str, Any]]):
-    """Identify builtin namespaces separately from configured context overrides."""
+    """Distinguish builtin exports from a user-provided modules namespace."""
+
+    def __init__(self, modules: dict[str, dict[str, Any]]) -> None:
+        super().__init__(modules)
+        # Templates can mutate their namespaces. Only original exports count.
+        self._exports = tuple(v for ns in modules.values() for v in ns.values())
+        self._tz_type = modules.get("pytz", {}).get("BaseTzInfo")
+
+    def owns(self, obj: Any) -> bool:
+        """Check actual exports and their methods, only on the error path."""
+        owner = getattr(obj, "__self__", None)
+        # pytz creates a different subclass for each timezone.
+        if self._tz_type is not None and isinstance(owner, self._tz_type):
+            return True
+        cls = getattr(obj, "__objclass__", None)
+        return any(
+            obj is value or owner is value or cls is value or type(owner) is value
+            for value in self._exports
+        )
 
 
 def get_dbt_modules() -> DbtModules:
-    """Create a fresh namespace containing dbt's supported module exports."""
-    return DbtModules(
-        {
-            "datetime": {
-                name: getattr(datetime, name)
-                for name in ("date", "datetime", "time", "timedelta", "tzinfo")
-            },
-            # Include nested country timezone lists and preserve pytz's lazy,
-            # case-insensitive, callable country mappings.
-            "pytz": {name: deepcopy(getattr(pytz, name)) for name in pytz.__all__},
-            "re": {name: getattr(re, name) for name in re.__all__},
-            "itertools": {
-                name: getattr(itertools, name)
-                for name in (
-                    "count",
-                    "cycle",
-                    "repeat",
-                    "accumulate",
-                    "chain",
-                    "compress",
-                    "islice",
-                    "starmap",
-                    "tee",
-                    "zip_longest",
-                    "product",
-                    "permutations",
-                    "combinations",
-                    "combinations_with_replacement",
-                )
-            },
-        }
-    )
+    """Build fresh dbt module dictionaries only when builtins are enabled."""
+    modules = {
+        "datetime": {
+            name: getattr(datetime, name)
+            for name in ("date", "datetime", "time", "timedelta", "tzinfo")
+        },
+        "re": {name: getattr(re, name) for name in re.__all__},
+    }
+    try:
+        pytz = import_module("pytz")
+    except ModuleNotFoundError as exc:
+        if exc.name != "pytz":
+            raise
+    else:
+        # Country mappings contain mutable lists. Keep renders independent.
+        modules["pytz"] = {name: deepcopy(getattr(pytz, name)) for name in pytz.__all__}
+    return DbtModules(modules)
 
 
 class RelationEmulator:
@@ -156,162 +155,64 @@ def _builtin_toyaml(value: Any, default: Any = None, sort_keys: bool = False) ->
         return default
 
 
-_DBT_MODULE_ERRORS = (
-    re.error,
-    pytz.InvalidTimeError,
-    ArithmeticError,
-    LookupError,
-    TypeError,
-    ValueError,
-    RecursionError,
-    AttributeError,
-    OSError,
-)
-_DBT_CALLBACK_ERRORS: ContextVar[Union[list[Exception], None]] = ContextVar(
-    "dbt_callback_errors", default=None
-)
-
-
-def _is_dbt_module_callable(obj: Any) -> bool:
-    """Identify functions, bound methods, and unbound native descriptors."""
-    module_name = (
-        getattr(obj, "__module__", None)
-        or getattr(getattr(obj, "__self__", None), "__module__", None)
-        or getattr(getattr(obj, "__objclass__", None), "__module__", None)
-    )
-    return module_name in ("datetime", "itertools", "re", "pytz", "pytz.tzinfo")
-
-
-class _DbtModuleIterator(Iterator[Any]):
-    """Keep native iteration lazy while applying the same error boundary."""
-
-    def __init__(self, iterator: Iterator[Any], native_call: Callable[..., Any]):
-        self._iterator = iterator
-        self._native_call = native_call
-
-    def __next__(self) -> Any:
-        return self._native_call(next, self._iterator)
-
-    def __repr__(self) -> str:
-        return repr(self._iterator)
-
-
-class _DbtTeeIterator(_DbtModuleIterator):
-    """Mark branches whose native iterator can be shared by nested tee calls."""
-
-
 class DbtSandboxedEnvironment(SandboxedEnvironment):
-    """Preserve sandbox checks and dbt returns at native callback boundaries."""
+    """Handle dbt returns at every macro call, including same-file calls."""
 
     def call(self, context: Context, obj: Any, /, *args: Any, **kwargs: Any) -> Any:
-        """Route native callbacks through Jinja, catching returns at their macro."""
-        callback_pos = None
-        callback_name = None
-        if obj is itertools.tee and args and isinstance(args[0], _DbtTeeIterator):
-            # tee() must see the native branch to copy its position. Passing
-            # the wrapper would make the new branches consume the original.
-            args = (args[0]._iterator, *args[1:])
-        elif obj is itertools.starmap:
-            callback_pos = 0
-        elif obj is itertools.accumulate:
-            callback_pos, callback_name = 1, "func"
-        elif (
+        """Catch a return only at the macro boundary that owns it."""
+        # A native regex substitution otherwise invokes its replacement
+        # outside Jinja. Only these calls need to adapt a callback.
+        callback_error: Union[Exception, None] = None
+        pos = None
+        if (
             obj is re.sub
             or obj is re.subn
             or obj is re.Pattern.sub
             or obj is re.Pattern.subn
         ):
-            callback_pos, callback_name = 1, "repl"
+            pos = 1
         elif (
             isinstance(obj, BuiltinMethodType)
             and isinstance(obj.__self__, re.Pattern)
             and obj.__name__ in ("sub", "subn")
         ):
-            callback_pos, callback_name = 0, "repl"
+            pos = 0
+        if pos is not None:
+            repl = args[pos] if len(args) > pos else kwargs.get("repl")
+            if callable(repl):
+                for scope in ("_loop_vars", "_block_vars"):
+                    if kwargs.get(scope):
+                        context = context.derived(kwargs[scope])
 
-        # The native function may invoke its callback later (e.g. starmap).
-        # Check at invocation time to preserve laziness and context injection.
-        if callback_pos is not None:
-            # Match Context.call()'s scoped-variable injection. Native APIs are
-            # not context-aware, so Jinja otherwise discards these locals.
-            for scope in ("_loop_vars", "_block_vars"):
-                if kwargs.get(scope):
-                    context = context.derived(kwargs[scope])
-            if len(args) > callback_pos:
-                callback = args[callback_pos]
-            else:
-                callback = kwargs.get(callback_name) if callback_name else None
-            if callable(callback):
-
-                def call_callback(*callback_args: Any, **callback_kwargs: Any) -> Any:
+                def replace(match: Any) -> Any:
+                    nonlocal callback_error
                     try:
-                        return self.call(
-                            context, callback, *callback_args, **callback_kwargs
-                        )
-                    except _DBT_MODULE_ERRORS as exc:
-                        # Share provenance with nested native calls and lazy
-                        # iteration, including an eager consumer like product().
-                        callback_errors = _DBT_CALLBACK_ERRORS.get()
-                        if callback_errors is not None:
-                            callback_errors.append(exc)
+                        return self.call(context, repl, match)
+                    except Exception as err:
+                        callback_error = err
                         raise
 
-                if len(args) > callback_pos:
-                    args = (
-                        *args[:callback_pos],
-                        call_callback,
-                        *args[callback_pos + 1 :],
-                    )
-                elif callback_name is not None:
-                    kwargs[callback_name] = call_callback
+                if len(args) > pos:
+                    args = (*args[:pos], replace, *args[pos + 1 :])
+                else:
+                    kwargs["repl"] = replace
         try:
-            result = self._call_with_native_errors(
-                obj, super().call, context, obj, *args, **kwargs
-            )
-            if obj is itertools.tee:
-                return tuple(
-                    _DbtTeeIterator(
-                        iterator, partial(self._call_with_native_errors, obj)
-                    )
-                    for iterator in result
-                )
-            if isinstance(result, Iterator) and _is_dbt_module_callable(obj):
-                return _DbtModuleIterator(
-                    result, partial(self._call_with_native_errors, obj)
-                )
-            return result
+            return super().call(context, obj, *args, **kwargs)
         except MacroReturn as exc:
             if isinstance(obj, Macro):
                 return exc.value
             # The return() builtin must unwind until its enclosing macro call.
             raise
-
-    def _call_with_native_errors(
-        self, obj: Any, func: Callable[..., Any], /, *args: Any, **kwargs: Any
-    ) -> Any:
-        """Normalize native failures, sharing callback origin until unwound."""
-        callback_errors = _DBT_CALLBACK_ERRORS.get()
-        token = None
-        if callback_errors is None:
-            callback_errors = []
-            token = _DBT_CALLBACK_ERRORS.set(callback_errors)
-        try:
-            return func(*args, **kwargs)
-        except _DBT_MODULE_ERRORS as exc:
-            if any(exc is callback_error for callback_error in callback_errors):
+        except Exception as exc:
+            # Only inspect exports on failure. A user function can have the
+            # same module name as a builtin without being a dbt export.
+            if exc is callback_error or isinstance(exc, SQLTemplaterError):
                 raise
-            if _is_dbt_module_callable(obj):
-                # Native parsers can include input values in their exceptions.
-                # Suppress that context as well as the message; interrupts pass.
-                # Macros can execute while constructing the renderer, outside
-                # process()'s rendering handler, so raise the public error here.
-                raise SQLTemplaterError(
-                    "Invalid input to a dbt module function", line_no=1, line_pos=1
-                ) from None
+            modules = context.get("modules")
+            if isinstance(modules, DbtModules) and modules.owns(obj):
+                name = getattr(obj, "__qualname__", type(obj).__name__)
+                raise SQLTemplaterError(f"{name}: {exc}") from exc
             raise
-        finally:
-            if token is not None:
-                _DBT_CALLBACK_ERRORS.reset(token)
 
 
 class DbtMacroWrapper:

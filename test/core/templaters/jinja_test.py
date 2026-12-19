@@ -9,14 +9,13 @@ loops and placeholders.
 import logging
 import random
 import re
-import traceback
+import sys
 from collections import defaultdict
 from copy import deepcopy
 from pathlib import Path
 from typing import NamedTuple, Union
 
 import pytest
-import pytz
 from jinja2 import Environment, TemplateSyntaxError, Undefined, nodes, pass_context
 from jinja2.compiler import CodeGenerator
 from jinja2.defaults import DEFAULT_FILTERS, DEFAULT_POLICIES
@@ -794,22 +793,8 @@ def test__templater_jinja_dbt_conversion_context_override(name, override, call):
             "(modules.datetime.date(2024, 1, 2) - modules.datetime.timedelta(days=1)).isoformat()",
             "2024-01-01",
         ),
-        (
-            "modules.pytz.timezone('US/Eastern').localize(modules.datetime.datetime(2002, 10, 27, 6)).isoformat()",
-            "2002-10-27T06:00:00-05:00",
-        ),
         ("modules.re.sub('[0-9]+', 'x', 'abc123')", "abcx"),
         ("modules.re.match('ABC', 'abc', modules.re.IGNORECASE).group()", "abc"),
-        ("modules.itertools.chain([1], [2, 3]) | join(', ')", "1, 2, 3"),
-        ("modules.itertools.repeat('x', 2)", "repeat('x', 2)"),
-        (
-            "modules.itertools.tee([1, 2]) | map('list') | list",
-            "[[1, 2], [1, 2]]",
-        ),
-        (
-            "modules.itertools.islice(modules.itertools.count(2), 3) | join(', ')",
-            "2, 3, 4",
-        ),
     ],
 )
 def test__templater_jinja_dbt_modules(expression, expected):
@@ -822,20 +807,28 @@ def test__templater_jinja_dbt_modules(expression, expected):
     assert not violations
 
 
-def test__templater_jinja_dbt_nested_tee():
-    """Reading a new tee branch leaves the original at its current position."""
+def test__templater_jinja_dbt_modules_optional_pytz(monkeypatch):
+    """The other modules render even when pytz is unavailable."""
+    monkeypatch.setitem(sys.modules, "pytz", None)
     config = FluffConfig(overrides={"dialect": "ansi"})
-    outstr, violations = JinjaTemplater().process(
-        in_str=(
-            "{% set original = modules.itertools.tee([1, 2, 3])[0] %}"
-            "{% set branch = modules.itertools.tee(original)[1] %}"
-            "SELECT {{ branch | first }}, {{ original | first }}"
-        ),
-        fname="test.sql",
-        config=config,
+    _, context, render = JinjaTemplater().construct_render_func(config=config)
+    assert set(context["modules"]) == {"datetime", "re"}
+    assert render("{{ modules.datetime.date(2024, 2, 29) }}") == "2024-02-29"
+
+
+def test__templater_jinja_dbt_modules_timezone():
+    """A project that installed pytz can use dbt timezone lookups."""
+    pytest.importorskip("pytz")
+    _, _, render = JinjaTemplater().construct_render_func(
+        config=FluffConfig(overrides={"dialect": "ansi"})
     )
-    assert not violations
-    assert str(outstr) == "SELECT 1, 1"
+    assert (
+        render(
+            "{{ modules.pytz.timezone('US/Eastern').localize("
+            "modules.datetime.datetime(2002, 10, 27, 6)).isoformat() }}"
+        )
+        == "2002-10-27T06:00:00-05:00"
+    )
 
 
 @pytest.mark.parametrize("enabled", [True, False])
@@ -941,7 +934,8 @@ def test__templater_jinja_dbt_modules_isolated():
     _, second, _ = templater.construct_render_func(config=config)
     first["modules"]["datetime"].clear()
     first["modules"].clear()
-    assert set(second["modules"]) == {"datetime", "pytz", "re", "itertools"}
+    assert {"datetime", "re"} <= set(second["modules"])
+    assert "itertools" not in second["modules"]
     assert second["modules"]["datetime"]["date"](2024, 1, 2).isoformat() == "2024-01-02"
 
 
@@ -950,15 +944,6 @@ def test__templater_jinja_dbt_modules_isolated():
     "expression",
     [
         "callback()",
-        "modules.itertools.product(modules.itertools.starmap(callback, [()])) | list",
-        "modules.itertools.product(modules.itertools.accumulate([1, 2], callback)) | list",
-        "modules.itertools.product(modules.itertools.chain(modules.itertools.starmap(callback, [()]))) | list",
-        "modules.itertools.product(modules.itertools.tee(modules.itertools.starmap(callback, [()]))[0]) | list",
-        "modules.itertools.combinations(modules.itertools.starmap(callback, [()]), 1) | list",
-        "modules.itertools.permutations(modules.itertools.starmap(callback, [()]), 1) | list",
-        "modules.itertools.starmap(callback, [()]) | list",
-        "modules.itertools.accumulate([1, 2], callback) | list",
-        "modules.itertools.accumulate([1, 2], func=callback) | list",
         "modules.re.sub('.', callback, 'x')",
         "modules.re.subn(pattern='.', repl=callback, string='x')",
         "modules.re.compile('.').sub(callback, 'x')",
@@ -967,7 +952,6 @@ def test__templater_jinja_dbt_modules_isolated():
         "modules.re.Pattern.sub(modules.re.compile('.'), repl=callback, string='x')",
         "modules.re.Pattern.subn(modules.re.compile('.'), callback, 'x')",
         "modules.re.Pattern.subn(modules.re.compile('.'), repl=callback, string='x')",
-        "modules.itertools.starmap(callback, [()]) | first",
     ],
 )
 def test__templater_jinja_dbt_modules_unsafe_callbacks(flag, expression):
@@ -991,21 +975,6 @@ def test__templater_jinja_dbt_modules_unsafe_callbacks(flag, expression):
 @pytest.mark.parametrize(
     "expression,expected",
     [
-        ("modules.itertools.starmap(callback, [(1, 2), (3, 4)]) | list", "[3, 7]"),
-        ("modules.itertools.accumulate([1, 2, 3], func=callback) | list", "[1, 3, 6]"),
-        ("modules.itertools.accumulate([1, 2, 3]) | list", "[1, 3, 6]"),
-        (
-            "modules.itertools.product(modules.itertools.starmap(callback, [(1, 2)])) | list",
-            "[(3,)]",
-        ),
-        (
-            "modules.itertools.tee(modules.itertools.accumulate([1, 2], func=callback))[0] | list",
-            "[1, 3]",
-        ),
-        (
-            "modules.itertools.islice(modules.itertools.accumulate([1, none]), 1) | list",
-            "[1]",
-        ),
         ("modules.re.sub('.', callback, 'xy')", "zz"),
         ("modules.re.subn('.', callback, 'xy')", "('zz', 2)"),
         ("modules.re.compile('.').sub(repl=callback, string='xy')", "zz"),
@@ -1023,7 +992,7 @@ def test__templater_jinja_dbt_modules_context_callbacks(expression, expected):
     @pass_context
     def callback(context, *args):
         assert context["sentinel"] == "context available"
-        return sum(args) if isinstance(args[0], int) else "z"
+        return "z"
 
     outstr, violations = JinjaTemplater(
         override_context={"callback": callback, "sentinel": "context available"}
@@ -1037,53 +1006,16 @@ def test__templater_jinja_dbt_modules_context_callbacks(expression, expected):
 
 
 def test__templater_jinja_dbt_modules_macro_callbacks():
-    """Macro callbacks can return native values without ending their caller."""
+    """A replacement macro can return without unwinding the caller."""
     outstr, violations = JinjaTemplater().process(
         in_str=(
-            "{% macro add(a, b) %}{{ return(a + b) }}{% endmacro %}"
-            "SELECT {{ modules.itertools.starmap(add, [(1, 2)]) | list }}, "
-            "{{ modules.itertools.accumulate([1, 2, 3], add) | list }}"
+            "{% macro repl(m) %}{{ return(m.group() | upper) }}{% endmacro %}"
+            "SELECT {{ modules.re.sub('.', repl, 'ab') }}"
         ),
         fname="test.sql",
         config=FluffConfig(overrides={"dialect": "ansi"}),
     )
-    assert str(outstr) == "SELECT [3], [1, 3, 6]"
-    assert not violations
-
-
-@pytest.mark.parametrize(
-    "expression,expected",
-    [
-        ("modules.itertools.starmap(callback, []) | list", "[]"),
-        (
-            "modules.itertools.islice(modules.itertools.starmap(callback, [()]), 0) | list",
-            "[]",
-        ),
-        ("modules.itertools.accumulate([1], callback) | list", "[1]"),
-        ("modules.re.sub('.', callback, '')", ""),
-        ("modules.re.compile('.').sub(callback, '')", ""),
-        ("modules.re.Pattern.sub(modules.re.compile('.'), callback, '')", ""),
-        (
-            "modules.re.Pattern.subn(modules.re.compile('.'), callback, '')",
-            "('', 0)",
-        ),
-    ],
-)
-def test__templater_jinja_dbt_modules_callbacks_lazy(expression, expected):
-    """Unused callbacks remain uncalled, including unsafe callbacks."""
-
-    def callback(*args):
-        pytest.fail("An unused callback was invoked")
-
-    callback.unsafe_callable = True
-    outstr, violations = JinjaTemplater(
-        override_context={"callback": callback}
-    ).process(
-        in_str="SELECT {{ " + expression + " }}",
-        fname="test.sql",
-        config=FluffConfig(overrides={"dialect": "ansi"}),
-    )
-    assert str(outstr) == "SELECT " + expected
+    assert str(outstr) == "SELECT AB"
     assert not violations
 
 
@@ -1093,10 +1025,6 @@ def test__templater_jinja_dbt_modules_callbacks_lazy(expression, expected):
 @pytest.mark.parametrize(
     "expression",
     [
-        "modules.itertools.starmap(callback, [()]) | list",
-        "modules.itertools.accumulate([1, 2], callback) | list",
-        "modules.itertools.product(modules.itertools.starmap(callback, [()])) | list",
-        "modules.itertools.tee(modules.itertools.accumulate([1, 2], callback))[0] | list",
         "modules.re.sub('.', callback, 'x')",
         "modules.re.compile('.').sub(callback, 'x')",
         "modules.re.Pattern.sub(modules.re.compile('.'), callback, 'x')",
@@ -1124,21 +1052,11 @@ def test__templater_jinja_dbt_modules_callback_errors(error_type, expression):
         assert str(caught.value) == "callback failed"
 
 
-@pytest.mark.parametrize(
-    "error_type", [OverflowError, IndexError, re.error, pytz.UnknownTimeZoneError]
-)
+@pytest.mark.parametrize("error_type", [OverflowError, IndexError, re.error])
 @pytest.mark.parametrize(
     "expression",
     [
         "callback()",
-        "modules.itertools.product(modules.itertools.starmap(callback, [()])) | list",
-        "modules.itertools.product(modules.itertools.accumulate([1, 2], callback)) | list",
-        "modules.itertools.product(modules.itertools.chain(modules.itertools.starmap(callback, [()]))) | list",
-        "modules.itertools.product(modules.itertools.tee(modules.itertools.starmap(callback, [()]))[0]) | list",
-        "modules.itertools.combinations(modules.itertools.starmap(callback, [()]), 1) | list",
-        "modules.itertools.permutations(modules.itertools.starmap(callback, [()]), 1) | list",
-        "modules.itertools.starmap(callback, [()]) | list",
-        "modules.itertools.accumulate([1, 2], callback) | list",
         "modules.re.sub('.', callback, 'x')",
         "modules.re.subn('.', callback, 'x')",
         "modules.re.compile('.').sub(callback, 'x')",
@@ -1148,7 +1066,7 @@ def test__templater_jinja_dbt_modules_callback_errors(error_type, expression):
     ],
 )
 def test__templater_jinja_dbt_modules_callback_error_origin(error_type, expression):
-    """A callback's exception is preserved through eager and lazy native calls."""
+    """A callback's exception is preserved through native calls."""
 
     class CallbackError(error_type):
         pass
@@ -1171,8 +1089,6 @@ def test__templater_jinja_dbt_modules_callback_error_origin(error_type, expressi
 @pytest.mark.parametrize(
     "expression,expected",
     [
-        ("modules.itertools.starmap(callback, [()]) | list", "['local']"),
-        ("modules.itertools.accumulate([1, 2], callback) | list", "[1, 'local']"),
         ("modules.re.sub('.', callback, 'x')", "local"),
         ("modules.re.compile('.').sub(callback, 'x')", "local"),
         ("modules.re.Pattern.sub(modules.re.compile('.'), callback, 'x')", "local"),
@@ -1202,43 +1118,34 @@ def test__templater_jinja_dbt_modules_scoped_callbacks(scope, expression, expect
 
 
 @pytest.mark.parametrize(
-    "expression",
+    "expression, name, detail",
     [
-        "modules.re.compile('[private-sentinel')",
-        "modules.re.compile('private-sentinel' + '(' * 2000)",
-        "modules.re.compile('private-sentinel{999999999999999999999}')",
-        "modules.re.compile(123)",
-        "modules.re.compile(bad_encoding, modules.re.UNICODE)",
-        r"modules.re.sub('(x)', '\\g<private_sentinel>', 'x')",
-        r"modules.re.subn('(x)', '\\g<private_sentinel>', 'x')",
-        r"modules.re.compile('(x)').sub('\\g<private_sentinel>', 'x')",
-        r"modules.re.compile('(x)').subn('\\g<private_sentinel>', 'x')",
-        r"modules.re.Pattern.sub(modules.re.compile('(x)'), '\\g<private_sentinel>', 'x')",
-        r"modules.re.Pattern.subn(modules.re.compile('(x)'), '\\g<private_sentinel>', 'x')",
-        "modules.re.Pattern.sub('private-sentinel', 'x', 'x')",
-        "modules.datetime.date.replace(modules.datetime.date(2024, 1, 1), year=0)",
-        "modules.datetime.timedelta(days=1000000000)",
-        "modules.datetime.date.fromisoformat('private-sentinel')",
-        "modules.datetime.datetime.strptime('private-sentinel', '%Y')",
-        "modules.datetime.datetime.fromtimestamp(10 ** 100)",
-        "modules.pytz.timezone('private-sentinel')",
-        "modules.pytz.timezone(none)",
-        "modules.pytz.timezone(123)",
-        "modules.pytz.FixedOffset('private-sentinel')",
-        "modules.pytz.utc.localize('private-sentinel')",
-        "modules.itertools.combinations([], -1) | list",
-        "modules.itertools.accumulate([1, none]) | list",
-        "modules.itertools.accumulate([none, 1]) | list",
-        "modules.itertools.chain(modules.itertools.accumulate([1, none])) | list",
-        "modules.itertools.tee(modules.itertools.accumulate([1, none]))[0] | list",
-        "modules.itertools.product(modules.itertools.accumulate([1, none])) | list",
-        "modules.itertools.islice(modules.itertools.accumulate([1, none]), 2) | list",
-        "modules.itertools.cycle(modules.itertools.accumulate([1, none])) | list",
+        ("modules.re.compile('[')", "compile", "unterminated character set"),
+        ("modules.datetime.date(2024, 2, 31)", "date", "range"),
+        ("modules.datetime.date.fromisoformat('bad')", "fromisoformat", "bad"),
+        ("modules.datetime.timedelta(days=1000000000)", "timedelta", "magnitude"),
+        ("modules.pytz.timezone('No/Such')", "timezone", "No/Such"),
+        (
+            "modules.pytz.timezone('US/Eastern').localize("
+            "modules.datetime.datetime(2024, 11, 3, 1, 30), is_dst=none)",
+            "localize",
+            "2024-11-03 01:30:00",
+        ),
+        (
+            "modules.pytz.timezone('US/Eastern').localize("
+            "modules.datetime.datetime(2024, 3, 10, 2, 30), is_dst=none)",
+            "localize",
+            "2024-03-10 02:30:00",
+        ),
     ],
 )
 @pytest.mark.parametrize("source", ["inline", "config", "path"])
-def test__templater_jinja_dbt_modules_input_errors(expression, source, tmp_path):
-    """Module parsing failures use public errors without exposing input values."""
+def test__templater_jinja_dbt_modules_input_errors(
+    expression, name, detail, source, tmp_path
+):
+    """Report the failing function and the native error for SQL and macros."""
+    if "pytz" in expression:
+        pytest.importorskip("pytz")
     config = FluffConfig(overrides={"dialect": "ansi"})
     template = "SELECT {{ " + expression + " }}"
     if source != "inline":
@@ -1255,20 +1162,37 @@ def test__templater_jinja_dbt_modules_input_errors(expression, source, tmp_path)
             )
         template = "SELECT {{ example() }}"
     with pytest.raises(SQLTemplaterError) as caught:
-        JinjaTemplater(override_context={"bad_encoding": b"\xff"}).process(
+        JinjaTemplater().process(
             in_str=template,
             fname="test.sql",
             config=config,
         )
     assert caught.value.rule_code() == "TMP"
-    assert "Invalid input to a dbt module function" in caught.value.desc()
-    assert "private" not in "".join(traceback.format_exception(caught.value))
+    assert name in caught.value.desc()
+    assert detail in caught.value.desc()
+
+
+@pytest.mark.parametrize("setup", ["", "{% do modules.re.update({'extra': custom}) %}"])
+def test__templater_jinja_user_module_function(setup):
+    """A context function's module name does not change its error handling."""
+
+    def custom():
+        raise LookupError("context error")
+
+    custom.__module__ = "datetime"
+    with pytest.raises(LookupError, match="context error"):
+        JinjaTemplater(override_context={"custom": custom}).process(
+            in_str=setup + "{{ custom() }}",
+            fname="test.sql",
+            config=FluffConfig(overrides={"dialect": "ansi"}),
+        )
 
 
 @pytest.mark.parametrize("source", ["direct", "config", "path"])
 def test__templater_jinja_dbt_modules_renderer_lifecycle(source, tmp_path):
     """A renderer shares module aliases; other constructions remain independent."""
     config = FluffConfig(overrides={"dialect": "ansi"})
+    pytz = pytest.importorskip("pytz")
     if source != "direct":
         macro = (
             "{% set zones = modules.pytz.all_timezones %}"
@@ -1320,6 +1244,7 @@ def test__templater_jinja_dbt_modules_renderer_lifecycle(source, tmp_path):
 def test__templater_jinja_dbt_modules_pytz_isolated(monkeypatch, expression, name):
     """Mutations cannot affect another render or process-wide pytz data."""
     # Isolate the global export too, so the failing regression cannot pollute tests.
+    pytz = pytest.importorskip("pytz")
     original = getattr(pytz, name)
     if name.startswith("country_"):
         list(original)  # Exercise already-initialized lazy dictionaries as well.
