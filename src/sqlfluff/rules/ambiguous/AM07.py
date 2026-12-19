@@ -2,6 +2,7 @@
 
 from typing import Optional
 
+from sqlfluff.core.parser import BaseSegment
 from sqlfluff.core.rules import BaseRule, LintResult, RuleContext
 from sqlfluff.core.rules.crawlers import SegmentSeekerCrawler
 from sqlfluff.utils.analysis.query import Query, Selectable, WildcardInfo
@@ -49,12 +50,22 @@ class Rule_AM07(BaseRule):
             c,
             d
         FROM t
+
+    Set ``check_union_all_aliases = true`` to also report branches of
+    positional ``UNION ALL`` with different aliases in the same column
+    positions. This opt-in check only compares directly written SELECT
+    branches with the same number of columns, each with an unambiguous
+    alias. It does not infer wildcard columns, check name-based set
+    operators, or reorder columns.
+
     """
 
     name = "ambiguous.set_columns"
     aliases = ("L068",)
     groups: tuple[str, ...] = ("all", "ambiguous")
     crawl_behaviour = SegmentSeekerCrawler({"set_expression"})
+    config_keywords = ["check_union_all_aliases"]
+    check_union_all_aliases: bool
 
     def __resolve_wild_query(
         self,
@@ -217,6 +228,73 @@ class Rule_AM07(BaseRule):
 
         return select_target_counts, resolved_wildcard
 
+    @staticmethod
+    def _check_positional_union_aliases(context: RuleContext) -> Optional[LintResult]:
+        """Compare explicit column aliases in positional UNION ALL queries."""
+        operators = context.segment.get_children("set_operator")
+        branches = context.segment.get_children("select_statement")
+        if not operators or len(branches) != len(operators) + 1:
+            return None
+        if any(
+            tuple(part.raw_upper for part in operator.segments if part.is_code)
+            != ("UNION", "ALL")
+            for operator in operators
+        ):
+            return None
+
+        def alias_key(identifier: BaseSegment) -> str:
+            name = identifier.raw_normalized()
+            # MySQL preserves identifier case, but column aliases ignore it.
+            if context.dialect.name in ("mysql", "mariadb"):
+                return name.upper()
+            return name
+
+        aliases_by_branch = []
+        for branch in branches:
+            clause = branch.get_child("select_clause")
+            if clause is None:
+                return None
+            # BigQuery's SELECT AS VALUE discards the column alias.
+            modifier = clause.get_child("select_clause_modifier")
+            if (
+                context.dialect.name == "bigquery"
+                and modifier
+                and any(
+                    kw.raw_upper == "VALUE" for kw in modifier.get_children("keyword")
+                )
+            ):
+                return None
+            aliases = []
+            for target in clause.get_children("select_clause_element"):
+                if target.get_child("wildcard_expression"):
+                    return None
+                alias = target.get_child("alias_expression")
+                if alias is None:
+                    return None
+                identifier = alias.get_child("identifier")
+                if identifier is None:
+                    return None
+                aliases.append(identifier)
+            if not aliases or len({alias_key(a) for a in aliases}) != len(aliases):
+                return None
+            aliases_by_branch.append(aliases)
+
+        expected = aliases_by_branch[0]
+        for aliases in aliases_by_branch[1:]:
+            if len(aliases) != len(expected):
+                return None
+        for branch_number, aliases in enumerate(aliases_by_branch[1:], start=2):
+            for position, (left, right) in enumerate(zip(expected, aliases), start=1):
+                if alias_key(left) != alias_key(right):
+                    return LintResult(
+                        anchor=right,
+                        description=(
+                            f"UNION ALL branch {branch_number}, column {position} "
+                            f"has alias {right.raw!r}; first branch uses {left.raw!r}."
+                        ),
+                    )
+        return None
+
     def _eval(self, context: RuleContext) -> Optional[LintResult]:
         """All queries in set expression should return the same number of columns."""
         assert context.segment.is_type("set_expression")
@@ -244,4 +322,6 @@ class Rule_AM07(BaseRule):
         if len(set_segment_select_sizes) > 1 and resolve_wildcard:
             return LintResult(anchor=context.segment)
 
+        if self.check_union_all_aliases:
+            return self._check_positional_union_aliases(context)
         return LintResult()
