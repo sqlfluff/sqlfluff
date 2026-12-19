@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: ce758daa106109323d822d670f41b46292876e22991f3ce128ae080f0b0a9144
+_hash: 86d920f8bba95526f28ef969f39e676e90205f4de2fb435f2483e115266931c4
 file:
   batch:
   - statement:
@@ -179,13 +179,14 @@ file:
       - keyword: DECLARE
       - parameter: '@id_key'
       - data_type:
-          keyword: nvarchar
-          bracketed_arguments:
-            bracketed:
-              start_bracket: (
-              expression:
-                integer_literal: '10'
-              end_bracket: )
+          primitive_type:
+            data_type_identifier: nvarchar
+            bracketed_arguments:
+              bracketed:
+                start_bracket: (
+                expression:
+                  integer_literal: '10'
+                end_bracket: )
       - comparison_operator:
           raw_comparison_operator: '='
       - expression:
@@ -193,13 +194,14 @@ file:
       - comma: ','
       - parameter: '@id_value'
       - data_type:
-          keyword: nvarchar
-          bracketed_arguments:
-            bracketed:
-              start_bracket: (
-              expression:
-                integer_literal: '64'
-              end_bracket: )
+          primitive_type:
+            data_type_identifier: nvarchar
+            bracketed_arguments:
+              bracketed:
+                start_bracket: (
+                expression:
+                  integer_literal: '64'
+                end_bracket: )
       - comparison_operator:
           raw_comparison_operator: '='
       - expression:
@@ -398,13 +400,14 @@ file:
         keyword: DECLARE
         parameter: '@id_value'
         data_type:
-          keyword: nvarchar
-          bracketed_arguments:
-            bracketed:
-              start_bracket: (
-              expression:
-                integer_literal: '64'
-              end_bracket: )
+          primitive_type:
+            data_type_identifier: nvarchar
+            bracketed_arguments:
+              bracketed:
+                start_bracket: (
+                expression:
+                  integer_literal: '64'
+                end_bracket: )
         comparison_operator:
           raw_comparison_operator: '='
         expression:

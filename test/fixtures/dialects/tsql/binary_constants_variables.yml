@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: 07d982aef76fc0d86b442a1d0b63f04a4dee0f67e16c111d2b98bdef46d5d9c2
+_hash: a50570b3937332a62baff0520756aa6b6daacfe794b5c763f6ac36ff5ce7c8ec
 file:
   batch:
   - statement:
@@ -11,13 +11,14 @@ file:
         keyword: declare
         parameter: '@var1'
         data_type:
-          keyword: binary
-          bracketed_arguments:
-            bracketed:
-              start_bracket: (
-              expression:
-                integer_literal: '1'
-              end_bracket: )
+          primitive_type:
+            data_type_identifier: binary
+            bracketed_arguments:
+              bracketed:
+                start_bracket: (
+                expression:
+                  integer_literal: '1'
+                end_bracket: )
   - statement_terminator: ;
   - statement:
       set_local_variable_segment:
@@ -33,13 +34,14 @@ file:
         keyword: declare
         parameter: '@var2'
         data_type:
-          keyword: binary
-          bracketed_arguments:
-            bracketed:
-              start_bracket: (
-              expression:
-                integer_literal: '2'
-              end_bracket: )
+          primitive_type:
+            data_type_identifier: binary
+            bracketed_arguments:
+              bracketed:
+                start_bracket: (
+                expression:
+                  integer_literal: '2'
+                end_bracket: )
   - statement_terminator: ;
   - statement:
       set_local_variable_segment:
@@ -55,13 +57,14 @@ file:
         keyword: declare
         parameter: '@var3'
         data_type:
-          keyword: binary
-          bracketed_arguments:
-            bracketed:
-              start_bracket: (
-              expression:
-                integer_literal: '8'
-              end_bracket: )
+          primitive_type:
+            data_type_identifier: binary
+            bracketed_arguments:
+              bracketed:
+                start_bracket: (
+                expression:
+                  integer_literal: '8'
+                end_bracket: )
   - statement_terminator: ;
   - statement:
       set_local_variable_segment:
@@ -77,13 +80,14 @@ file:
         keyword: declare
         parameter: '@var4'
         data_type:
-          keyword: binary
-          bracketed_arguments:
-            bracketed:
-              start_bracket: (
-              expression:
-                integer_literal: '16'
-              end_bracket: )
+          primitive_type:
+            data_type_identifier: binary
+            bracketed_arguments:
+              bracketed:
+                start_bracket: (
+                expression:
+                  integer_literal: '16'
+                end_bracket: )
   - statement_terminator: ;
   - statement:
       set_local_variable_segment:

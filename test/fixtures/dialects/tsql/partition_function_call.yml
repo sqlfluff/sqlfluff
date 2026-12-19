@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: e73ce7cf6c16bf2d1ffdb26d32fa7e643a64010f9657743d6aedaeb7202c4d6b
+_hash: 39ab3f0e59b3814b41377f868771a183733380164a96b053994a0f2614d859f6
 file:
   batch:
   - statement:
@@ -141,7 +141,7 @@ file:
               - dot: .
               - partition_function_prefix: $PARTITION
               - dot: .
-              - function_name_identifier: '[pf_orders]'
+              - quoted_identifier: '[pf_orders]'
               function_contents:
                 bracketed:
                   start_bracket: (

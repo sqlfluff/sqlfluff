@@ -42,6 +42,7 @@ from sqlfluff.core.parser import (
 )
 from sqlfluff.dialects import dialect_ansi as ansi
 from sqlfluff.dialects.dialect_tsql_keywords import (
+    BUILTIN_DATA_TYPES,
     DATATYPE_METHODS,
     FUTURE_RESERVED_KEYWORDS,
     RESERVED_KEYWORDS,
@@ -69,6 +70,7 @@ tsql_dialect.sets("reserved_keywords").update(RESERVED_KEYWORDS)
 tsql_dialect.sets("unreserved_keywords").update(UNRESERVED_KEYWORDS)
 tsql_dialect.sets("future_reserved_keywords").update(FUTURE_RESERVED_KEYWORDS)
 tsql_dialect.sets("datatype_methods").update(DATATYPE_METHODS)
+tsql_dialect.sets("builtin_data_types").update(BUILTIN_DATA_TYPES)
 
 # Set the datetime units
 tsql_dialect.sets("datetime_units").clear()
@@ -301,6 +303,20 @@ tsql_dialect.patch_lexer_matchers(
                 "escape_replacements": [(r"''", "'")],
             },
         ),
+        # Patching double_quote the same way. A double-quoted identifier can
+        # hold any character, and a double quote in it is written twice:
+        # "t""1" names t"1. That's its only escape, so a backslash is an
+        # ordinary character and "a\" is a complete identifier.
+        # https://learn.microsoft.com/en-us/sql/relational-databases/databases/database-identifiers#double-quote-delimited-identifiers
+        RegexLexer(
+            "double_quote",
+            r'"([^"]|"")*"',
+            CodeSegment,
+            segment_kwargs={
+                "quoted_value": (r'"((?:[^"]|"")*)"', 1),
+                "escape_replacements": [(r'""', '"')],
+            },
+        ),
         # Patching comments to remove hash comments
         RegexLexer(
             "inline_comment",
@@ -355,7 +371,95 @@ tsql_dialect.patch_lexer_matchers(
     ]
 )
 
+
+class SquareQuotedIdentifierSegment(IdentifierSegment):
+    """A name in square brackets that grammar matched by its text.
+
+    A quoted name matched by its token type keeps the token's type, so it is
+    a square_quote as well as an identifier. Matched by its text, it would
+    lose that; this class puts it back, so `[int]` carries the same types as
+    any other bracketed name.
+    """
+
+    type = "square_quote"
+
+
+class DoubleQuotedIdentifierSegment(IdentifierSegment):
+    """A name in double quotes that grammar matched by its text.
+
+    The double_quote counterpart of SquareQuotedIdentifierSegment.
+    """
+
+    type = "double_quote"
+
+
+def _optionally_quoted_name_in_set(
+    *names: str,
+    bare_type: str,
+    bare_class: type[CodeSegment] = CodeSegment,
+) -> OneOf:
+    """Match one of these names, bare, in brackets or in double quotes.
+
+    T-SQL treats `int`, `[int]` and `"INT"` as the same name. `[int]` and
+    `"INT"` become quoted_identifier segments that keep their quote type,
+    like any other quoted name. `int` becomes whatever type the caller
+    asks for in bare_type.
+
+    Args:
+        names: The names to match.
+        bare_type: The type for a bare match, e.g. "data_type_identifier".
+        bare_class: The segment class for a bare match.
+    """
+    if not names:
+        # An empty set, e.g. from a typo in a dialect.sets() label, would
+        # otherwise match nothing, silently.
+        raise ValueError("_optionally_quoted_name_in_set needs at least one name.")
+    sorted_names = sorted(names)
+    return OneOf(
+        MultiStringParser(
+            sorted_names,
+            bare_class,
+            type=bare_type,
+            casefold=str.upper,
+        ),
+        MultiStringParser(
+            [f"[{name}]" for name in sorted_names],
+            SquareQuotedIdentifierSegment,
+            type="quoted_identifier",
+            casefold=str.upper,
+        ),
+        MultiStringParser(
+            [f'"{name}"' for name in sorted_names],
+            DoubleQuotedIdentifierSegment,
+            type="quoted_identifier",
+            casefold=str.upper,
+        ),
+    )
+
+
 tsql_dialect.add(
+    # A built-in data type name: `int`, `[int]` or `"int"`. Names, not
+    # keywords; see BUILTIN_DATA_TYPES. A quoted spelling is a
+    # quoted_identifier, like any other quoted name, and the primitive_type
+    # around it says it's a built-in type.
+    BuiltinDataTypeNameGrammar=SegmentGenerator(
+        lambda dialect: _optionally_quoted_name_in_set(
+            *dialect.sets("builtin_data_types"), bare_type="data_type_identifier"
+        )
+    ),
+    BuiltinXmlTypeNameGrammar=_optionally_quoted_name_in_set(
+        "XML", bare_type="data_type_identifier"
+    ),
+    # Built-in types live in the sys schema, so `sys.int` is the built-in
+    # type and `dbo.int` is a user-defined type named int. Microsoft's
+    # parser checks the schema the same way (IsSys in scalarDataType).
+    BuiltinTypeSchemaGrammar=Sequence(
+        _optionally_quoted_name_in_set(
+            "SYS", bare_type="naked_identifier", bare_class=IdentifierSegment
+        ),
+        Ref("DotSegment"),
+        allow_gaps=False,
+    ),
     PercentSegment=TypedParser(
         "percent",
         CodeSegment,
@@ -604,6 +708,18 @@ tsql_dialect.add(
     ),
 )
 
+# A bare T-SQL name: the characters of Microsoft's Identifier token,
+# FirstLetter (Letter | Digit)* in ScriptDOM's TSql170.g. Every kind of name
+# is built from that one rule (identifier, multiPartIdentifier,
+# dataTypeSchemaObjectName), so table, column, function and type names all
+# use this pattern. Keep them on this one constant: each used to have its own
+# copy, and the function and type name copies froze at ANSI's 2022 pattern
+# while ANSI later allowed a leading underscore (#4377, #4959). Non-ASCII
+# letters are \p{L}: ScriptDOM's lexer takes any non-whitespace character
+# there, and its own comment says the engine uses Unicode letter classes.
+_BARE_NAME_PATTERN = r"[A-Z_\p{L}][A-Z0-9_@$#\p{L}]*"
+
+
 tsql_dialect.replace(
     # Overriding to cover TSQL allowed identifier name characters
     # https://docs.microsoft.com/en-us/sql/relational-databases/databases/database-identifiers
@@ -611,7 +727,7 @@ tsql_dialect.replace(
     NakedIdentifierSegment=SegmentGenerator(
         # Generate the anti template from the set of reserved keywords only
         lambda dialect: RegexParser(
-            r"[A-Z_\p{L}][A-Z0-9_@$#\p{L}]*",
+            _BARE_NAME_PATTERN,
             IdentifierSegment,
             type="naked_identifier",
             anti_template=r"^("
@@ -682,8 +798,12 @@ tsql_dialect.replace(
         # Generate the anti template from the set of reserved keywords
         # minus the function names that are reserved words.
         # T-SQL allows unreserved keywords as function names
+        # A function name is an ordinary name (see _BARE_NAME_PATTERN), so
+        # dbo._f(1) and dbo.f$x(1) are calls. UPDATE is the reserved word
+        # allowed: UPDATE(column) is a function in triggers (updateCall in
+        # ScriptDOM's TSql170.g).
         lambda dialect: RegexParser(
-            r"[A-Z][A-Z0-9_]*|\[[A-Z][A-Z0-9_]*\]",
+            _BARE_NAME_PATTERN,
             CodeSegment,
             type="function_name_identifier",
             anti_template=r"^("
@@ -697,17 +817,20 @@ tsql_dialect.replace(
     DatatypeIdentifierSegment=SegmentGenerator(
         # Generate the anti template reserved keywords
         # T-SQL allows unreserved keywords as data type identifiers
+        # A user-defined type name is an ordinary name (see
+        # _BARE_NAME_PATTERN), so _mytype and dbo.t$x are type names.
         lambda dialect: OneOf(
             RegexParser(
-                r"[A-Z][A-Z0-9_]*|\[[A-Z][A-Z0-9_]*\]",
+                _BARE_NAME_PATTERN,
                 CodeSegment,
                 type="data_type_identifier",
-                # anti_template=r"^(NOT)$",
                 anti_template=r"^("
                 + r"|".join(sorted(dialect.sets("reserved_keywords")))
                 + r")$",
-                # TODO - this is a stopgap until we implement explicit data types
             ),
+            # Every quoted user-defined type name is a quoted_identifier,
+            # bracketed or double-quoted, whatever characters it holds, as in
+            # other dialects.
             Ref("SingleIdentifierGrammar", exclude=Ref("NakedIdentifierSegment")),
         ),
     ),
@@ -1014,8 +1137,10 @@ class StatementSegment(ansi.StatementSegment):
             Ref("DeclareStatementSegment"),
             Ref("ExecuteScriptSegment"),
             # Ref("PermissionStatementSegment"),
-            Ref("SetStatementSegment"),
+            # Before SetStatementSegment, which also accepts LANGUAGE, so the
+            # specific statement wins when both match.
             Ref("SetLanguageStatementSegment"),
+            Ref("SetStatementSegment"),
             # Ref("UseStatementSegment"),
             # Unsorted
             Ref("SetLocalVariableStatementSegment"),
@@ -1973,9 +2098,11 @@ class FunctionNameSegment(BaseSegment):
             ),
             terminators=[Ref("BracketedSegment")],
         ),
-        # Base function name
+        # Base function name. A quoted name, bracketed or double-quoted, is a
+        # quoted_identifier whatever characters it holds, as in other dialects.
         OneOf(
             Ref("FunctionNameIdentifierSegment"),
+            Ref("BracketedIdentifierSegment"),
             Ref("QuotedIdentifierSegment"),
             exclude=Ref("DatatypeMethodNameIdentifierSegment"),
             terminators=[Ref("BracketedSegment")],
@@ -4190,110 +4317,84 @@ class BracketedArguments(ansi.BracketedArguments):
     )
 
 
+class PrimitiveTypeSegment(BaseSegment):
+    """A built-in T-SQL data type.
+
+    T-SQL reads a data type as a name and looks it up afterwards, so a
+    built-in type is matched as a name, quoted or not, and wrapped here to
+    tell it apart from a user-defined one. The words
+    that do decide structure (DOUBLE PRECISION, NATIONAL, VARYING) stay
+    keywords, as they are in Microsoft's grammar.
+
+    Microsoft calls these system data types. The node is primitive_type
+    because that's sqlfluff's name for a dialect's own types in other
+    dialects too, and rules such as CP01 and CP05 look for it. Here it
+    means built in, not simple: TABLE and CURSOR are built in as well.
+    https://learn.microsoft.com/en-us/sql/t-sql/data-types/data-types-transact-sql
+    """
+
+    type = "primitive_type"
+    match_grammar = OneOf(
+        Sequence("DOUBLE", "PRECISION"),
+        # xml(DOCUMENT schema_collection) and xml(CONTENT schema_collection)
+        Sequence(
+            Ref("BuiltinTypeSchemaGrammar", optional=True),
+            Ref("BuiltinXmlTypeNameGrammar"),
+            Bracketed(
+                OneOf("DOCUMENT", "CONTENT", optional=True),
+                Ref("ObjectReferenceSegment"),
+            ),
+        ),
+        # NATIONAL and VARYING are accepted around any built-in name, so this
+        # is looser than the server: `national int` parses here. Microsoft's
+        # grammar has the same shape (sqlDataTypeWithNational and
+        # sqlDataTypeWithoutNational in TSql170.g). Which pairs are valid
+        # (national char, char varying, binary varying...) is a check on the
+        # name afterwards, ProcessNationalAndVarying in
+        # TSql80ParserBaseInternal.cs, not grammar structure. Listing those
+        # pairs here would mean a second list of type names to keep in step
+        # with BUILTIN_DATA_TYPES.
+        Sequence(
+            Ref.keyword("NATIONAL", optional=True),
+            Ref("BuiltinTypeSchemaGrammar", optional=True),
+            Ref("BuiltinDataTypeNameGrammar"),
+            Ref.keyword("VARYING", optional=True),
+            Ref("BracketedArguments", optional=True),
+        ),
+        # Reserved words, so never names.
+        "CURSOR",
+        "TABLE",
+    )
+
+
 class DatatypeSegment(BaseSegment):
     """A data type segment.
 
     Updated for Transact-SQL to comprehensively support all T-SQL data types.
     Based on:
     https://learn.microsoft.com/en-us/sql/t-sql/data-types/data-types-transact-sql
+
+    Every data type is either built in, wrapped in a primitive_type, or
+    user-defined. A user-defined type has no marker of its own: it's a
+    data_type with no primitive_type in it. That's because no other dialect
+    marks user-defined types, so T-SQL doesn't either, and they get the
+    same tree here as everywhere else. If a marker is ever wanted, it
+    belongs in every dialect, not only this one.
     """
 
     type = "data_type"
     match_grammar = Sequence(
-        # Some dialects allow optional qualification of data types with schemas
-        Sequence(
-            Ref("SingleIdentifierGrammar"),
-            Ref("DotSegment"),
-            allow_gaps=False,
-            optional=True,
-        ),
         OneOf(
-            # Exact numeric types - no parameters
-            "TINYINT",
-            "SMALLINT",
-            "INT",
-            "BIGINT",
-            "BIT",
-            "MONEY",
-            "SMALLMONEY",
-            # Exact numeric types - with optional precision and scale
-            Sequence(
-                OneOf("DECIMAL", "NUMERIC", "DEC"),
-                Ref("BracketedArguments", optional=True),
-            ),
-            # Approximate numeric types
-            Sequence(
-                "FLOAT",
-                Ref("BracketedArguments", optional=True),
-            ),
-            Sequence(
-                "DOUBLE",
-                "PRECISION",
-            ),
-            "REAL",
-            # Date and time types
-            "DATE",
-            "SMALLDATETIME",
-            "DATETIME",
-            Sequence(
-                OneOf("TIME", "DATETIME2", "DATETIMEOFFSET"),
-                Ref("BracketedArguments", optional=True),
-            ),
-            # Character string types
-            Sequence(
-                OneOf("CHAR", "CHARACTER"),
-                Ref.keyword("VARYING", optional=True),
-                Ref("BracketedArguments", optional=True),
-            ),
-            Sequence(
-                "VARCHAR",
-                Ref("BracketedArguments", optional=True),
-            ),
-            "TEXT",
-            # Unicode character string types
-            Sequence(
-                OneOf("NCHAR", Sequence("NATIONAL", OneOf("CHAR", "CHARACTER"))),
-                Ref.keyword("VARYING", optional=True),
-                Ref("BracketedArguments", optional=True),
-            ),
-            Sequence(
-                OneOf("NVARCHAR", Sequence("NATIONAL", "CHARACTER", "VARYING")),
-                Ref("BracketedArguments", optional=True),
-            ),
-            "NTEXT",
-            # Binary string types
-            Sequence(
-                OneOf("BINARY", "VARBINARY"),
-                Ref("BracketedArguments", optional=True),
-            ),
-            "IMAGE",
-            # Other data types
-            "CURSOR",
-            "SQL_VARIANT",
-            "TABLE",
-            "TIMESTAMP",
-            "ROWVERSION",
-            "UNIQUEIDENTIFIER",
-            Sequence(
-                "XML",
-                Bracketed(
-                    OneOf("DOCUMENT", "CONTENT", optional=True),
-                    Ref("ObjectReferenceSegment"),
-                    optional=True,
-                ),
-            ),
-            "JSON",
-            # Spatial types
-            "GEOGRAPHY",
-            "GEOMETRY",
-            "HIERARCHYID",
-            # Vector type (Azure SQL Database)
-            Sequence(
-                "VECTOR",
-                Ref("BracketedArguments", optional=True),
-            ),
+            # Takes its own optional sys qualifier.
+            Ref("PrimitiveTypeSegment"),
             Sequence(
                 # User-defined data types & type identifiers (e.g., [sys].[sysname])
+                Sequence(
+                    Ref("SingleIdentifierGrammar"),
+                    Ref("DotSegment"),
+                    allow_gaps=False,
+                    optional=True,
+                ),
                 Ref("DatatypeIdentifierSegment"),
                 Ref("BracketedArguments", optional=True),
             ),
@@ -7243,9 +7344,14 @@ class SetLanguageStatementSegment(BaseSegment):
     match_grammar = Sequence(
         "SET",
         "LANGUAGE",
+        # A language is given as a string, N'...' included, a variable, or a
+        # name in any spelling, as in Microsoft's parser (a general SET
+        # command whose value is a literal or an identifier).
         OneOf(
-            Ref("QuotedLiteralSegment"),
+            Ref("QuotedLiteralSegmentOptWithN"),
+            Ref("ParameterNameSegment"),
             Ref("BracketedIdentifierSegment"),
+            Ref("QuotedIdentifierSegment"),
             Ref("NakedIdentifierSegment"),
         ),
     )

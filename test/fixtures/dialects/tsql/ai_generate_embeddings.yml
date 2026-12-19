@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: 248603d7876bec323fd8db410b839feb019e2b22fd3ffe29a32e49ec2c277532
+_hash: 34b1ec13d4317db7b38bc104f12e413d6acbb89065705ba8093a0bc2ada1b96c
 file:
   batch:
   - statement:
@@ -73,7 +73,8 @@ file:
         keyword: DECLARE
         parameter: '@options'
         data_type:
-          keyword: JSON
+          primitive_type:
+            data_type_identifier: JSON
         comparison_operator:
           raw_comparison_operator: '='
         expression:
@@ -115,13 +116,14 @@ file:
         keyword: DECLARE
         parameter: '@v'
         data_type:
-          keyword: VECTOR
-          bracketed_arguments:
-            bracketed:
-              start_bracket: (
-              expression:
-                integer_literal: '1536'
-              end_bracket: )
+          primitive_type:
+            data_type_identifier: VECTOR
+            bracketed_arguments:
+              bracketed:
+                start_bracket: (
+                expression:
+                  integer_literal: '1536'
+                end_bracket: )
         comparison_operator:
           raw_comparison_operator: '='
         expression:
@@ -174,7 +176,8 @@ file:
                           bracketed:
                             start_bracket: (
                             data_type:
-                              keyword: JSON
+                              primitive_type:
+                                data_type_identifier: JSON
                             comma: ','
                             expression:
                               quoted_literal: "N'{\"dimensions\": 768}'"

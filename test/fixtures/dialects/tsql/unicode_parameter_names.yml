@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: c803dee1172dcccd14abdcfa6e77ff098a91d11536b621fbecaf0156a69f59b8
+_hash: 83d897c88fe6f3e16d902a68b052036ba6da15b3ce24ed87cbeae8698342e955
 file:
   batch:
   - statement:
@@ -11,7 +11,8 @@ file:
         keyword: DECLARE
         parameter: '@Дата'
         data_type:
-          keyword: DATETIME2
+          primitive_type:
+            data_type_identifier: DATETIME2
         comparison_operator:
           raw_comparison_operator: '='
         expression:
@@ -28,7 +29,8 @@ file:
         keyword: DECLARE
         parameter: '@正常'
         data_type:
-          keyword: INT
+          primitive_type:
+            data_type_identifier: INT
         comparison_operator:
           raw_comparison_operator: '='
         expression:
@@ -39,33 +41,36 @@ file:
         keyword: DECLARE
         parameter: '@Größe'
         data_type:
-          keyword: NVARCHAR
-          bracketed_arguments:
-            bracketed:
-              start_bracket: (
-              expression:
-                integer_literal: '50'
-              end_bracket: )
+          primitive_type:
+            data_type_identifier: NVARCHAR
+            bracketed_arguments:
+              bracketed:
+                start_bracket: (
+                expression:
+                  integer_literal: '50'
+                end_bracket: )
   - statement_terminator: ;
   - statement:
       declare_segment:
         keyword: DECLARE
         parameter: '@Παράμετρος'
         data_type:
-          keyword: INT
+          primitive_type:
+            data_type_identifier: INT
   - statement_terminator: ;
   - statement:
       declare_segment:
         keyword: DECLARE
         parameter: '@user_Имя'
         data_type:
-          keyword: NVARCHAR
-          bracketed_arguments:
-            bracketed:
-              start_bracket: (
-              expression:
-                integer_literal: '100'
-              end_bracket: )
+          primitive_type:
+            data_type_identifier: NVARCHAR
+            bracketed_arguments:
+              bracketed:
+                start_bracket: (
+                expression:
+                  integer_literal: '100'
+                end_bracket: )
   - statement_terminator: ;
   - statement:
       select_statement:
@@ -103,17 +108,19 @@ file:
       - procedure_parameter_list:
         - parameter: '@Дата'
         - data_type:
-            keyword: DATETIME2
+            primitive_type:
+              data_type_identifier: DATETIME2
         - comma: ','
         - parameter: '@user'
         - data_type:
-            keyword: NVARCHAR
-            bracketed_arguments:
-              bracketed:
-                start_bracket: (
-                expression:
-                  integer_literal: '50'
-                end_bracket: )
+            primitive_type:
+              data_type_identifier: NVARCHAR
+              bracketed_arguments:
+                bracketed:
+                  start_bracket: (
+                  expression:
+                    integer_literal: '50'
+                  end_bracket: )
       - keyword: AS
       - procedure_statement:
           statement:

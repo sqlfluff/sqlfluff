@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: 099f085951e15734dc04c35fb599218b1d8f7c32bc3b132cf7269bc4308a99e4
+_hash: af2f0cfde80b8fedb449a057701b481a0119b832f7be9890780e01c2b1ab7b0f
 file:
 - batch:
     statement:
@@ -19,11 +19,13 @@ file:
             start_bracket: (
             parameter: '@DATE'
             data_type:
-              keyword: datetime
+              primitive_type:
+                data_type_identifier: datetime
             end_bracket: )
       - keyword: RETURNS
       - data_type:
-          keyword: int
+          primitive_type:
+            data_type_identifier: int
       - function_option_segment:
           keyword: WITH
           execute_as_clause:
@@ -40,7 +42,8 @@ file:
                   keyword: DECLARE
                   parameter: '@ISOweek'
                   data_type:
-                    keyword: int
+                    primitive_type:
+                      data_type_identifier: int
             - statement_terminator: ;
             - statement:
                 set_local_variable_segment:
@@ -92,13 +95,14 @@ file:
                                           end_bracket: )
                                   keyword: as
                                   data_type:
-                                    keyword: CHAR
-                                    bracketed_arguments:
-                                      bracketed:
-                                        start_bracket: (
-                                        expression:
-                                          integer_literal: '4'
-                                        end_bracket: )
+                                    primitive_type:
+                                      data_type_identifier: CHAR
+                                      bracketed_arguments:
+                                        bracketed:
+                                          start_bracket: (
+                                          expression:
+                                            integer_literal: '4'
+                                          end_bracket: )
                                   end_bracket: )
                             binary_operator: +
                             quoted_literal: "'0104'"
@@ -155,13 +159,14 @@ file:
                                         integer_literal: '1'
                                       keyword: AS
                                       data_type:
-                                        keyword: CHAR
-                                        bracketed_arguments:
-                                          bracketed:
-                                            start_bracket: (
-                                            expression:
-                                              integer_literal: '4'
-                                            end_bracket: )
+                                        primitive_type:
+                                          data_type_identifier: CHAR
+                                          bracketed_arguments:
+                                            bracketed:
+                                              start_bracket: (
+                                              expression:
+                                                integer_literal: '4'
+                                              end_bracket: )
                                       end_bracket: )
                               - binary_operator: +
                               - quoted_literal: "'12'"
@@ -188,13 +193,14 @@ file:
                                               end_bracket: )
                                       keyword: AS
                                       data_type:
-                                        keyword: CHAR
-                                        bracketed_arguments:
-                                          bracketed:
-                                            start_bracket: (
-                                            expression:
-                                              integer_literal: '2'
-                                            end_bracket: )
+                                        primitive_type:
+                                          data_type_identifier: CHAR
+                                          bracketed_arguments:
+                                            bracketed:
+                                              start_bracket: (
+                                              expression:
+                                                integer_literal: '2'
+                                              end_bracket: )
                                       end_bracket: )
                               end_bracket: )
                         binary_operator: +
@@ -305,7 +311,8 @@ file:
           column_definition:
             naked_identifier: i
             data_type:
-              keyword: int
+              primitive_type:
+                data_type_identifier: int
           end_bracket: )
       - keyword: AS
       - procedure_statement:
@@ -347,11 +354,13 @@ file:
             parameter: '@DATE'
             keyword: as
             data_type:
-              keyword: datetime
+              primitive_type:
+                data_type_identifier: datetime
             end_bracket: )
       - keyword: RETURNS
       - data_type:
-          keyword: INT
+          primitive_type:
+            data_type_identifier: INT
       - keyword: AS
       - procedure_statement:
           statement:
@@ -379,11 +388,13 @@ file:
             parameter: '@DATE'
             keyword: as
             data_type:
-              keyword: datetime
+              primitive_type:
+                data_type_identifier: datetime
             end_bracket: )
       - keyword: RETURNS
       - data_type:
-          keyword: INT
+          primitive_type:
+            data_type_identifier: INT
       - keyword: AS
       - procedure_statement:
           statement:
@@ -417,12 +428,13 @@ file:
             end_bracket: )
       - keyword: RETURNS
       - data_type:
-          keyword: nvarchar
-          bracketed_arguments:
-            bracketed:
-              start_bracket: (
-              keyword: max
-              end_bracket: )
+          primitive_type:
+            data_type_identifier: nvarchar
+            bracketed_arguments:
+              bracketed:
+                start_bracket: (
+                keyword: max
+                end_bracket: )
       - keyword: AS
       - procedure_statement:
           statement:
@@ -433,12 +445,13 @@ file:
                   keyword: DECLARE
                   parameter: '@str'
                   data_type:
-                    keyword: nvarchar
-                    bracketed_arguments:
-                      bracketed:
-                        start_bracket: (
-                        keyword: max
-                        end_bracket: )
+                    primitive_type:
+                      data_type_identifier: nvarchar
+                      bracketed_arguments:
+                        bracketed:
+                          start_bracket: (
+                          keyword: max
+                          end_bracket: )
                   comparison_operator:
                     raw_comparison_operator: '='
                   expression:
@@ -513,11 +526,13 @@ file:
             start_bracket: (
             parameter: '@my_parameter'
             data_type:
-              keyword: int
+              primitive_type:
+                data_type_identifier: int
             end_bracket: )
       - keyword: returns
       - data_type:
-          keyword: int
+          primitive_type:
+            data_type_identifier: int
       - function_option_segment:
         - keyword: with
         - keyword: schemabinding
@@ -558,7 +573,8 @@ file:
           column_definition:
             naked_identifier: i
             data_type:
-              keyword: int
+              primitive_type:
+                data_type_identifier: int
             table_index_segment:
               keyword: index
               object_reference:
@@ -611,11 +627,13 @@ file:
             start_bracket: (
             parameter: '@Pennies'
             data_type:
-              keyword: bigint
+              primitive_type:
+                data_type_identifier: bigint
             end_bracket: )
       - keyword: RETURNS
       - data_type:
-          keyword: money
+          primitive_type:
+            data_type_identifier: money
       - function_option_segment:
         - keyword: WITH
         - keyword: NATIVE_COMPILATION

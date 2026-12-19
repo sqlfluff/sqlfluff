@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: 1aef47b0614cae13410a5c671d52bb1b34e1145cf1d6801e87c045dd4bfdf74b
+_hash: 5c3a3812a61573ef23557ff5e73222c85d34c9efc3a28d022d76e931263c748b
 file:
 - batch:
     statement:
@@ -34,16 +34,17 @@ file:
       - create_sequence_options_segment:
           keyword: AS
           data_type:
-            keyword: decimal
-            bracketed_arguments:
-              bracketed:
-              - start_bracket: (
-              - expression:
-                  integer_literal: '3'
-              - comma: ','
-              - expression:
-                  integer_literal: '0'
-              - end_bracket: )
+            primitive_type:
+              data_type_identifier: decimal
+              bracketed_arguments:
+                bracketed:
+                - start_bracket: (
+                - expression:
+                    integer_literal: '3'
+                - comma: ','
+                - expression:
+                    integer_literal: '0'
+                - end_bracket: )
       - create_sequence_options_segment:
         - keyword: START
         - keyword: WITH
@@ -75,7 +76,8 @@ file:
       - create_sequence_options_segment:
           keyword: AS
           data_type:
-            keyword: int
+            primitive_type:
+              data_type_identifier: int
       - create_sequence_options_segment:
         - keyword: START
         - keyword: WITH

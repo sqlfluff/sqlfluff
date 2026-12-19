@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: 4685bc0243bf25f65be037b19669e7d8fb001d63d847d98b92481310e992f3b5
+_hash: 2ce36f8b6b6f8f2b20fa1649e1a592cdc258c1d94299d7d524d90d7fd3aed99e
 file:
 - batch:
   - statement:
@@ -11,13 +11,14 @@ file:
         keyword: DECLARE
         parameter: '@myVar'
         data_type:
-          keyword: CHAR
-          bracketed_arguments:
-            bracketed:
-              start_bracket: (
-              expression:
-                integer_literal: '20'
-              end_bracket: )
+          primitive_type:
+            data_type_identifier: CHAR
+            bracketed_arguments:
+              bracketed:
+                start_bracket: (
+                expression:
+                  integer_literal: '20'
+                end_bracket: )
   - statement_terminator: ;
   - statement:
       set_local_variable_segment:
@@ -43,13 +44,14 @@ file:
         keyword: DECLARE
         parameter: '@state'
         data_type:
-          keyword: CHAR
-          bracketed_arguments:
-            bracketed:
-              start_bracket: (
-              expression:
-                integer_literal: '25'
-              end_bracket: )
+          primitive_type:
+            data_type_identifier: CHAR
+            bracketed_arguments:
+              bracketed:
+                start_bracket: (
+                expression:
+                  integer_literal: '25'
+                end_bracket: )
   - statement_terminator: ;
   - statement:
       set_local_variable_segment:
@@ -120,7 +122,8 @@ file:
         keyword: DECLARE
         parameter: '@NewBalance'
         data_type:
-          keyword: INT
+          primitive_type:
+            data_type_identifier: INT
   - statement_terminator: ;
   - statement:
       set_local_variable_segment:
@@ -180,7 +183,8 @@ file:
         keyword: DECLARE
         parameter: '@my_variable'
         data_type:
-          keyword: CURSOR
+          primitive_type:
+            keyword: CURSOR
   - statement_terminator: ;
   - statement:
       set_local_variable_segment:
@@ -205,7 +209,8 @@ file:
         keyword: DECLARE
         parameter: '@CursorVar'
         data_type:
-          keyword: CURSOR
+          primitive_type:
+            keyword: CURSOR
   - statement_terminator: ;
   - statement:
       set_local_variable_segment:
@@ -305,7 +310,8 @@ file:
         keyword: DECLARE
         parameter: '@rows'
         data_type:
-          keyword: INT
+          primitive_type:
+            data_type_identifier: INT
   - statement_terminator: ;
   - statement:
       set_local_variable_segment:

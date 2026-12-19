@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: d0d2ce58db0b2f9aa4b7469d93d52a0404f6517025b7e0d0239acfd888c01ab2
+_hash: ffe498eca06abb91212de3810b851e225fc7b9d9cf669d67f7c60314a6a7531f
 file:
   batch:
   - statement:
@@ -19,23 +19,26 @@ file:
         - column_definition:
             naked_identifier: name
             data_type:
-              keyword: nvarchar
-              bracketed_arguments:
-                bracketed:
-                  start_bracket: (
-                  expression:
-                    integer_literal: '10'
-                  end_bracket: )
+              primitive_type:
+                data_type_identifier: nvarchar
+                bracketed_arguments:
+                  bracketed:
+                    start_bracket: (
+                    expression:
+                      integer_literal: '10'
+                    end_bracket: )
         - comma: ','
         - column_definition:
             naked_identifier: height
             data_type:
-              keyword: int
+              primitive_type:
+                data_type_identifier: int
         - comma: ','
         - column_definition:
             naked_identifier: favorite_color
             data_type:
-              keyword: int
+              primitive_type:
+                data_type_identifier: int
         - end_bracket: )
   - statement_terminator: ;
   - statement:
@@ -46,7 +49,8 @@ file:
           naked_identifier: weird_int
       - keyword: FROM
       - data_type:
-          keyword: int
+          primitive_type:
+            data_type_identifier: int
   - statement_terminator: ;
   - statement:
       create_type_statement:
@@ -58,13 +62,14 @@ file:
         - quoted_identifier: '[ExampleType]'
       - keyword: FROM
       - data_type:
-          keyword: VARCHAR
-          bracketed_arguments:
-            bracketed:
-              start_bracket: (
-              expression:
-                integer_literal: '50'
-              end_bracket: )
+          primitive_type:
+            data_type_identifier: VARCHAR
+            bracketed_arguments:
+              bracketed:
+                start_bracket: (
+                expression:
+                  integer_literal: '50'
+                end_bracket: )
   - statement_terminator: ;
   - statement:
       create_type_statement:
@@ -76,16 +81,17 @@ file:
         - quoted_identifier: '[DecimalType]'
       - keyword: FROM
       - data_type:
-          keyword: DECIMAL
-          bracketed_arguments:
-            bracketed:
-            - start_bracket: (
-            - expression:
-                integer_literal: '38'
-            - comma: ','
-            - expression:
-                integer_literal: '10'
-            - end_bracket: )
+          primitive_type:
+            data_type_identifier: DECIMAL
+            bracketed_arguments:
+              bracketed:
+              - start_bracket: (
+              - expression:
+                  integer_literal: '38'
+              - comma: ','
+              - expression:
+                  integer_literal: '10'
+              - end_bracket: )
   - statement_terminator: ;
   - statement:
       create_type_statement:
@@ -97,13 +103,14 @@ file:
         - quoted_identifier: '[NonNullType]'
       - keyword: FROM
       - data_type:
-          keyword: VARCHAR
-          bracketed_arguments:
-            bracketed:
-              start_bracket: (
-              expression:
-                integer_literal: '100'
-              end_bracket: )
+          primitive_type:
+            data_type_identifier: VARCHAR
+            bracketed_arguments:
+              bracketed:
+                start_bracket: (
+                expression:
+                  integer_literal: '100'
+                end_bracket: )
       - keyword: NOT
       - keyword: 'NULL'
   - statement_terminator: ;

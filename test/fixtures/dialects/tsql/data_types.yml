@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: 93b834cfeb99f973aad0867a5968f256a9f85113d5454ed4c4cf18a0289566a6
+_hash: 53d820b1095693e80e42ea96554b3306f96d4ede1849d7c78178fa4edd85c84e
 file:
 - batch:
   - statement:
@@ -11,756 +11,833 @@ file:
         keyword: DECLARE
         parameter: '@tinyint_var'
         data_type:
-          keyword: TINYINT
+          primitive_type:
+            data_type_identifier: TINYINT
   - statement_terminator: ;
   - statement:
       declare_segment:
         keyword: DECLARE
         parameter: '@smallint_var'
         data_type:
-          keyword: SMALLINT
+          primitive_type:
+            data_type_identifier: SMALLINT
   - statement_terminator: ;
   - statement:
       declare_segment:
         keyword: DECLARE
         parameter: '@int_var'
         data_type:
-          keyword: INT
+          primitive_type:
+            data_type_identifier: INT
   - statement_terminator: ;
   - statement:
       declare_segment:
         keyword: DECLARE
         parameter: '@bigint_var'
         data_type:
-          keyword: BIGINT
+          primitive_type:
+            data_type_identifier: BIGINT
   - statement_terminator: ;
   - statement:
       declare_segment:
         keyword: DECLARE
         parameter: '@bit_var'
         data_type:
-          keyword: BIT
+          primitive_type:
+            data_type_identifier: BIT
   - statement_terminator: ;
   - statement:
       declare_segment:
         keyword: DECLARE
         parameter: '@money_var'
         data_type:
-          keyword: MONEY
+          primitive_type:
+            data_type_identifier: MONEY
   - statement_terminator: ;
   - statement:
       declare_segment:
         keyword: DECLARE
         parameter: '@smallmoney_var'
         data_type:
-          keyword: SMALLMONEY
+          primitive_type:
+            data_type_identifier: SMALLMONEY
   - statement_terminator: ;
   - statement:
       declare_segment:
         keyword: DECLARE
         parameter: '@decimal_var'
         data_type:
-          keyword: DECIMAL
+          primitive_type:
+            data_type_identifier: DECIMAL
   - statement_terminator: ;
   - statement:
       declare_segment:
         keyword: DECLARE
         parameter: '@decimal_p_var'
         data_type:
-          keyword: DECIMAL
-          bracketed_arguments:
-            bracketed:
-              start_bracket: (
-              expression:
-                integer_literal: '10'
-              end_bracket: )
+          primitive_type:
+            data_type_identifier: DECIMAL
+            bracketed_arguments:
+              bracketed:
+                start_bracket: (
+                expression:
+                  integer_literal: '10'
+                end_bracket: )
   - statement_terminator: ;
   - statement:
       declare_segment:
         keyword: DECLARE
         parameter: '@decimal_ps_var'
         data_type:
-          keyword: DECIMAL
-          bracketed_arguments:
-            bracketed:
-            - start_bracket: (
-            - expression:
-                integer_literal: '10'
-            - comma: ','
-            - expression:
-                integer_literal: '2'
-            - end_bracket: )
+          primitive_type:
+            data_type_identifier: DECIMAL
+            bracketed_arguments:
+              bracketed:
+              - start_bracket: (
+              - expression:
+                  integer_literal: '10'
+              - comma: ','
+              - expression:
+                  integer_literal: '2'
+              - end_bracket: )
   - statement_terminator: ;
   - statement:
       declare_segment:
         keyword: DECLARE
         parameter: '@numeric_var'
         data_type:
-          keyword: NUMERIC
+          primitive_type:
+            data_type_identifier: NUMERIC
   - statement_terminator: ;
   - statement:
       declare_segment:
         keyword: DECLARE
         parameter: '@numeric_p_var'
         data_type:
-          keyword: NUMERIC
-          bracketed_arguments:
-            bracketed:
-              start_bracket: (
-              expression:
-                integer_literal: '18'
-              end_bracket: )
+          primitive_type:
+            data_type_identifier: NUMERIC
+            bracketed_arguments:
+              bracketed:
+                start_bracket: (
+                expression:
+                  integer_literal: '18'
+                end_bracket: )
   - statement_terminator: ;
   - statement:
       declare_segment:
         keyword: DECLARE
         parameter: '@numeric_ps_var'
         data_type:
-          keyword: NUMERIC
-          bracketed_arguments:
-            bracketed:
-            - start_bracket: (
-            - expression:
-                integer_literal: '18'
-            - comma: ','
-            - expression:
-                integer_literal: '4'
-            - end_bracket: )
+          primitive_type:
+            data_type_identifier: NUMERIC
+            bracketed_arguments:
+              bracketed:
+              - start_bracket: (
+              - expression:
+                  integer_literal: '18'
+              - comma: ','
+              - expression:
+                  integer_literal: '4'
+              - end_bracket: )
   - statement_terminator: ;
   - statement:
       declare_segment:
         keyword: DECLARE
         parameter: '@dec_var'
         data_type:
-          keyword: DEC
+          primitive_type:
+            data_type_identifier: DEC
   - statement_terminator: ;
   - statement:
       declare_segment:
         keyword: DECLARE
         parameter: '@dec_p_var'
         data_type:
-          keyword: DEC
-          bracketed_arguments:
-            bracketed:
-              start_bracket: (
-              expression:
-                integer_literal: '15'
-              end_bracket: )
+          primitive_type:
+            data_type_identifier: DEC
+            bracketed_arguments:
+              bracketed:
+                start_bracket: (
+                expression:
+                  integer_literal: '15'
+                end_bracket: )
   - statement_terminator: ;
   - statement:
       declare_segment:
         keyword: DECLARE
         parameter: '@dec_ps_var'
         data_type:
-          keyword: DEC
-          bracketed_arguments:
-            bracketed:
-            - start_bracket: (
-            - expression:
-                integer_literal: '15'
-            - comma: ','
-            - expression:
-                integer_literal: '3'
-            - end_bracket: )
+          primitive_type:
+            data_type_identifier: DEC
+            bracketed_arguments:
+              bracketed:
+              - start_bracket: (
+              - expression:
+                  integer_literal: '15'
+              - comma: ','
+              - expression:
+                  integer_literal: '3'
+              - end_bracket: )
   - statement_terminator: ;
   - statement:
       declare_segment:
         keyword: DECLARE
         parameter: '@float_var'
         data_type:
-          keyword: FLOAT
+          primitive_type:
+            data_type_identifier: FLOAT
   - statement_terminator: ;
   - statement:
       declare_segment:
         keyword: DECLARE
         parameter: '@float_p_var'
         data_type:
-          keyword: FLOAT
-          bracketed_arguments:
-            bracketed:
-              start_bracket: (
-              expression:
-                integer_literal: '24'
-              end_bracket: )
+          primitive_type:
+            data_type_identifier: FLOAT
+            bracketed_arguments:
+              bracketed:
+                start_bracket: (
+                expression:
+                  integer_literal: '24'
+                end_bracket: )
   - statement_terminator: ;
   - statement:
       declare_segment:
         keyword: DECLARE
         parameter: '@real_var'
         data_type:
-          keyword: REAL
+          primitive_type:
+            data_type_identifier: REAL
   - statement_terminator: ;
   - statement:
       declare_segment:
         keyword: DECLARE
         parameter: '@double_precision_var'
         data_type:
-        - keyword: DOUBLE
-        - keyword: PRECISION
+          primitive_type:
+          - keyword: DOUBLE
+          - keyword: PRECISION
   - statement_terminator: ;
   - statement:
       declare_segment:
         keyword: DECLARE
         parameter: '@date_var'
         data_type:
-          keyword: DATE
+          primitive_type:
+            data_type_identifier: DATE
   - statement_terminator: ;
   - statement:
       declare_segment:
         keyword: DECLARE
         parameter: '@smalldatetime_var'
         data_type:
-          keyword: SMALLDATETIME
+          primitive_type:
+            data_type_identifier: SMALLDATETIME
   - statement_terminator: ;
   - statement:
       declare_segment:
         keyword: DECLARE
         parameter: '@datetime_var'
         data_type:
-          keyword: DATETIME
+          primitive_type:
+            data_type_identifier: DATETIME
   - statement_terminator: ;
   - statement:
       declare_segment:
         keyword: DECLARE
         parameter: '@time_var'
         data_type:
-          keyword: TIME
+          primitive_type:
+            data_type_identifier: TIME
   - statement_terminator: ;
   - statement:
       declare_segment:
         keyword: DECLARE
         parameter: '@time_p_var'
         data_type:
-          keyword: TIME
-          bracketed_arguments:
-            bracketed:
-              start_bracket: (
-              expression:
-                integer_literal: '7'
-              end_bracket: )
+          primitive_type:
+            data_type_identifier: TIME
+            bracketed_arguments:
+              bracketed:
+                start_bracket: (
+                expression:
+                  integer_literal: '7'
+                end_bracket: )
   - statement_terminator: ;
   - statement:
       declare_segment:
         keyword: DECLARE
         parameter: '@datetime2_var'
         data_type:
-          keyword: DATETIME2
+          primitive_type:
+            data_type_identifier: DATETIME2
   - statement_terminator: ;
   - statement:
       declare_segment:
         keyword: DECLARE
         parameter: '@datetime2_p_var'
         data_type:
-          keyword: DATETIME2
-          bracketed_arguments:
-            bracketed:
-              start_bracket: (
-              expression:
-                integer_literal: '7'
-              end_bracket: )
+          primitive_type:
+            data_type_identifier: DATETIME2
+            bracketed_arguments:
+              bracketed:
+                start_bracket: (
+                expression:
+                  integer_literal: '7'
+                end_bracket: )
   - statement_terminator: ;
   - statement:
       declare_segment:
         keyword: DECLARE
         parameter: '@datetimeoffset_var'
         data_type:
-          keyword: DATETIMEOFFSET
+          primitive_type:
+            data_type_identifier: DATETIMEOFFSET
   - statement_terminator: ;
   - statement:
       declare_segment:
         keyword: DECLARE
         parameter: '@datetimeoffset_p_var'
         data_type:
-          keyword: DATETIMEOFFSET
-          bracketed_arguments:
-            bracketed:
-              start_bracket: (
-              expression:
-                integer_literal: '7'
-              end_bracket: )
+          primitive_type:
+            data_type_identifier: DATETIMEOFFSET
+            bracketed_arguments:
+              bracketed:
+                start_bracket: (
+                expression:
+                  integer_literal: '7'
+                end_bracket: )
   - statement_terminator: ;
   - statement:
       declare_segment:
         keyword: DECLARE
         parameter: '@char_var'
         data_type:
-          keyword: CHAR
+          primitive_type:
+            data_type_identifier: CHAR
   - statement_terminator: ;
   - statement:
       declare_segment:
         keyword: DECLARE
         parameter: '@char_n_var'
         data_type:
-          keyword: CHAR
-          bracketed_arguments:
-            bracketed:
-              start_bracket: (
-              expression:
-                integer_literal: '10'
-              end_bracket: )
+          primitive_type:
+            data_type_identifier: CHAR
+            bracketed_arguments:
+              bracketed:
+                start_bracket: (
+                expression:
+                  integer_literal: '10'
+                end_bracket: )
   - statement_terminator: ;
   - statement:
       declare_segment:
         keyword: DECLARE
         parameter: '@character_var'
         data_type:
-          keyword: CHARACTER
+          primitive_type:
+            data_type_identifier: CHARACTER
   - statement_terminator: ;
   - statement:
       declare_segment:
         keyword: DECLARE
         parameter: '@character_n_var'
         data_type:
-          keyword: CHARACTER
-          bracketed_arguments:
-            bracketed:
-              start_bracket: (
-              expression:
-                integer_literal: '10'
-              end_bracket: )
+          primitive_type:
+            data_type_identifier: CHARACTER
+            bracketed_arguments:
+              bracketed:
+                start_bracket: (
+                expression:
+                  integer_literal: '10'
+                end_bracket: )
   - statement_terminator: ;
   - statement:
       declare_segment:
         keyword: DECLARE
         parameter: '@char_varying_var'
         data_type:
-        - keyword: CHAR
-        - keyword: VARYING
+          primitive_type:
+            data_type_identifier: CHAR
+            keyword: VARYING
   - statement_terminator: ;
   - statement:
       declare_segment:
         keyword: DECLARE
         parameter: '@char_varying_n_var'
         data_type:
-        - keyword: CHAR
-        - keyword: VARYING
-        - bracketed_arguments:
-            bracketed:
-              start_bracket: (
-              expression:
-                integer_literal: '100'
-              end_bracket: )
+          primitive_type:
+            data_type_identifier: CHAR
+            keyword: VARYING
+            bracketed_arguments:
+              bracketed:
+                start_bracket: (
+                expression:
+                  integer_literal: '100'
+                end_bracket: )
   - statement_terminator: ;
   - statement:
       declare_segment:
         keyword: DECLARE
         parameter: '@character_varying_var'
         data_type:
-        - keyword: CHARACTER
-        - keyword: VARYING
+          primitive_type:
+            data_type_identifier: CHARACTER
+            keyword: VARYING
   - statement_terminator: ;
   - statement:
       declare_segment:
         keyword: DECLARE
         parameter: '@character_varying_n_var'
         data_type:
-        - keyword: CHARACTER
-        - keyword: VARYING
-        - bracketed_arguments:
-            bracketed:
-              start_bracket: (
-              expression:
-                integer_literal: '100'
-              end_bracket: )
+          primitive_type:
+            data_type_identifier: CHARACTER
+            keyword: VARYING
+            bracketed_arguments:
+              bracketed:
+                start_bracket: (
+                expression:
+                  integer_literal: '100'
+                end_bracket: )
   - statement_terminator: ;
   - statement:
       declare_segment:
         keyword: DECLARE
         parameter: '@varchar_var'
         data_type:
-          keyword: VARCHAR
+          primitive_type:
+            data_type_identifier: VARCHAR
   - statement_terminator: ;
   - statement:
       declare_segment:
         keyword: DECLARE
         parameter: '@varchar_n_var'
         data_type:
-          keyword: VARCHAR
-          bracketed_arguments:
-            bracketed:
-              start_bracket: (
-              expression:
-                integer_literal: '50'
-              end_bracket: )
+          primitive_type:
+            data_type_identifier: VARCHAR
+            bracketed_arguments:
+              bracketed:
+                start_bracket: (
+                expression:
+                  integer_literal: '50'
+                end_bracket: )
   - statement_terminator: ;
   - statement:
       declare_segment:
         keyword: DECLARE
         parameter: '@varchar_max_var'
         data_type:
-          keyword: VARCHAR
-          bracketed_arguments:
-            bracketed:
-              start_bracket: (
-              keyword: MAX
-              end_bracket: )
+          primitive_type:
+            data_type_identifier: VARCHAR
+            bracketed_arguments:
+              bracketed:
+                start_bracket: (
+                keyword: MAX
+                end_bracket: )
   - statement_terminator: ;
   - statement:
       declare_segment:
         keyword: DECLARE
         parameter: '@text_var'
         data_type:
-          keyword: TEXT
+          primitive_type:
+            data_type_identifier: TEXT
   - statement_terminator: ;
   - statement:
       declare_segment:
         keyword: DECLARE
         parameter: '@nchar_var'
         data_type:
-          keyword: NCHAR
+          primitive_type:
+            data_type_identifier: NCHAR
   - statement_terminator: ;
   - statement:
       declare_segment:
         keyword: DECLARE
         parameter: '@nchar_n_var'
         data_type:
-          keyword: NCHAR
-          bracketed_arguments:
-            bracketed:
-              start_bracket: (
-              expression:
-                integer_literal: '10'
-              end_bracket: )
+          primitive_type:
+            data_type_identifier: NCHAR
+            bracketed_arguments:
+              bracketed:
+                start_bracket: (
+                expression:
+                  integer_literal: '10'
+                end_bracket: )
   - statement_terminator: ;
   - statement:
       declare_segment:
         keyword: DECLARE
         parameter: '@national_char_n_var'
         data_type:
-        - keyword: NATIONAL
-        - keyword: CHAR
-        - bracketed_arguments:
-            bracketed:
-              start_bracket: (
-              expression:
-                integer_literal: '10'
-              end_bracket: )
+          primitive_type:
+            keyword: NATIONAL
+            data_type_identifier: CHAR
+            bracketed_arguments:
+              bracketed:
+                start_bracket: (
+                expression:
+                  integer_literal: '10'
+                end_bracket: )
   - statement_terminator: ;
   - statement:
       declare_segment:
         keyword: DECLARE
         parameter: '@national_character_var'
         data_type:
-        - keyword: NATIONAL
-        - keyword: CHARACTER
+          primitive_type:
+            keyword: NATIONAL
+            data_type_identifier: CHARACTER
   - statement_terminator: ;
   - statement:
       declare_segment:
         keyword: DECLARE
         parameter: '@national_character_n_var'
         data_type:
-        - keyword: NATIONAL
-        - keyword: CHARACTER
-        - bracketed_arguments:
-            bracketed:
-              start_bracket: (
-              expression:
-                integer_literal: '10'
-              end_bracket: )
+          primitive_type:
+            keyword: NATIONAL
+            data_type_identifier: CHARACTER
+            bracketed_arguments:
+              bracketed:
+                start_bracket: (
+                expression:
+                  integer_literal: '10'
+                end_bracket: )
   - statement_terminator: ;
   - statement:
       declare_segment:
         keyword: DECLARE
         parameter: '@nchar_varying_var'
         data_type:
-        - keyword: NCHAR
-        - keyword: VARYING
+          primitive_type:
+            data_type_identifier: NCHAR
+            keyword: VARYING
   - statement_terminator: ;
   - statement:
       declare_segment:
         keyword: DECLARE
         parameter: '@nchar_varying_n_var'
         data_type:
-        - keyword: NCHAR
-        - keyword: VARYING
-        - bracketed_arguments:
-            bracketed:
-              start_bracket: (
-              expression:
-                integer_literal: '100'
-              end_bracket: )
+          primitive_type:
+            data_type_identifier: NCHAR
+            keyword: VARYING
+            bracketed_arguments:
+              bracketed:
+                start_bracket: (
+                expression:
+                  integer_literal: '100'
+                end_bracket: )
   - statement_terminator: ;
   - statement:
       declare_segment:
         keyword: DECLARE
         parameter: '@nvarchar_var'
         data_type:
-          keyword: NVARCHAR
+          primitive_type:
+            data_type_identifier: NVARCHAR
   - statement_terminator: ;
   - statement:
       declare_segment:
         keyword: DECLARE
         parameter: '@nvarchar_n_var'
         data_type:
-          keyword: NVARCHAR
-          bracketed_arguments:
-            bracketed:
-              start_bracket: (
-              expression:
-                integer_literal: '50'
-              end_bracket: )
+          primitive_type:
+            data_type_identifier: NVARCHAR
+            bracketed_arguments:
+              bracketed:
+                start_bracket: (
+                expression:
+                  integer_literal: '50'
+                end_bracket: )
   - statement_terminator: ;
   - statement:
       declare_segment:
         keyword: DECLARE
         parameter: '@nvarchar_max_var'
         data_type:
-          keyword: NVARCHAR
-          bracketed_arguments:
-            bracketed:
-              start_bracket: (
-              keyword: MAX
-              end_bracket: )
+          primitive_type:
+            data_type_identifier: NVARCHAR
+            bracketed_arguments:
+              bracketed:
+                start_bracket: (
+                keyword: MAX
+                end_bracket: )
   - statement_terminator: ;
   - statement:
       declare_segment:
         keyword: DECLARE
         parameter: '@national_char_varying_var'
         data_type:
-        - keyword: NATIONAL
-        - keyword: CHARACTER
-        - keyword: VARYING
+          primitive_type:
+          - keyword: NATIONAL
+          - data_type_identifier: CHARACTER
+          - keyword: VARYING
   - statement_terminator: ;
   - statement:
       declare_segment:
         keyword: DECLARE
         parameter: '@national_char_varying_n_var'
         data_type:
-        - keyword: NATIONAL
-        - keyword: CHARACTER
-        - keyword: VARYING
-        - bracketed_arguments:
-            bracketed:
-              start_bracket: (
-              expression:
-                integer_literal: '100'
-              end_bracket: )
+          primitive_type:
+          - keyword: NATIONAL
+          - data_type_identifier: CHARACTER
+          - keyword: VARYING
+          - bracketed_arguments:
+              bracketed:
+                start_bracket: (
+                expression:
+                  integer_literal: '100'
+                end_bracket: )
   - statement_terminator: ;
   - statement:
       declare_segment:
         keyword: DECLARE
         parameter: '@ntext_var'
         data_type:
-          keyword: NTEXT
+          primitive_type:
+            data_type_identifier: NTEXT
   - statement_terminator: ;
   - statement:
       declare_segment:
         keyword: DECLARE
         parameter: '@binary_var'
         data_type:
-          keyword: BINARY
+          primitive_type:
+            data_type_identifier: BINARY
   - statement_terminator: ;
   - statement:
       declare_segment:
         keyword: DECLARE
         parameter: '@binary_n_var'
         data_type:
-          keyword: BINARY
-          bracketed_arguments:
-            bracketed:
-              start_bracket: (
-              expression:
-                integer_literal: '10'
-              end_bracket: )
+          primitive_type:
+            data_type_identifier: BINARY
+            bracketed_arguments:
+              bracketed:
+                start_bracket: (
+                expression:
+                  integer_literal: '10'
+                end_bracket: )
   - statement_terminator: ;
   - statement:
       declare_segment:
         keyword: DECLARE
         parameter: '@varbinary_var'
         data_type:
-          keyword: VARBINARY
+          primitive_type:
+            data_type_identifier: VARBINARY
   - statement_terminator: ;
   - statement:
       declare_segment:
         keyword: DECLARE
         parameter: '@varbinary_n_var'
         data_type:
-          keyword: VARBINARY
-          bracketed_arguments:
-            bracketed:
-              start_bracket: (
-              expression:
-                integer_literal: '50'
-              end_bracket: )
+          primitive_type:
+            data_type_identifier: VARBINARY
+            bracketed_arguments:
+              bracketed:
+                start_bracket: (
+                expression:
+                  integer_literal: '50'
+                end_bracket: )
   - statement_terminator: ;
   - statement:
       declare_segment:
         keyword: DECLARE
         parameter: '@varbinary_max_var'
         data_type:
-          keyword: VARBINARY
-          bracketed_arguments:
-            bracketed:
-              start_bracket: (
-              keyword: MAX
-              end_bracket: )
+          primitive_type:
+            data_type_identifier: VARBINARY
+            bracketed_arguments:
+              bracketed:
+                start_bracket: (
+                keyword: MAX
+                end_bracket: )
   - statement_terminator: ;
   - statement:
       declare_segment:
         keyword: DECLARE
         parameter: '@image_var'
         data_type:
-          keyword: IMAGE
+          primitive_type:
+            data_type_identifier: IMAGE
   - statement_terminator: ;
   - statement:
       declare_segment:
         keyword: DECLARE
         parameter: '@cursor_var'
         data_type:
-          keyword: CURSOR
+          primitive_type:
+            keyword: CURSOR
   - statement_terminator: ;
   - statement:
       declare_segment:
         keyword: DECLARE
         parameter: '@sql_variant_var'
         data_type:
-          keyword: SQL_VARIANT
+          primitive_type:
+            data_type_identifier: SQL_VARIANT
   - statement_terminator: ;
   - statement:
       declare_segment:
         keyword: DECLARE
         parameter: '@timestamp_var'
         data_type:
-          keyword: TIMESTAMP
+          primitive_type:
+            data_type_identifier: TIMESTAMP
   - statement_terminator: ;
   - statement:
       declare_segment:
         keyword: DECLARE
         parameter: '@rowversion_var'
         data_type:
-          keyword: ROWVERSION
+          primitive_type:
+            data_type_identifier: ROWVERSION
   - statement_terminator: ;
   - statement:
       declare_segment:
         keyword: DECLARE
         parameter: '@uniqueidentifier_var'
         data_type:
-          keyword: UNIQUEIDENTIFIER
+          primitive_type:
+            data_type_identifier: UNIQUEIDENTIFIER
   - statement_terminator: ;
   - statement:
       declare_segment:
         keyword: DECLARE
         parameter: '@xml_var'
         data_type:
-          keyword: XML
+          primitive_type:
+            data_type_identifier: XML
   - statement_terminator: ;
   - statement:
       declare_segment:
         keyword: DECLARE
         parameter: '@json_var'
         data_type:
-          keyword: JSON
+          primitive_type:
+            data_type_identifier: JSON
   - statement_terminator: ;
   - statement:
       declare_segment:
         keyword: DECLARE
         parameter: '@typed_xml'
         data_type:
-          keyword: XML
-          bracketed:
-            start_bracket: (
-            object_reference:
-              naked_identifier: SomeSchemaCollection
-            end_bracket: )
+          primitive_type:
+            data_type_identifier: XML
+            bracketed:
+              start_bracket: (
+              object_reference:
+                naked_identifier: SomeSchemaCollection
+              end_bracket: )
   - statement_terminator: ;
   - statement:
       declare_segment:
         keyword: DECLARE
         parameter: '@typed_xml'
         data_type:
-          keyword: XML
-          bracketed:
-            start_bracket: (
-            object_reference:
-            - naked_identifier: dbo
-            - dot: .
-            - naked_identifier: SomeSchemaCollection
-            end_bracket: )
+          primitive_type:
+            data_type_identifier: XML
+            bracketed:
+              start_bracket: (
+              object_reference:
+              - naked_identifier: dbo
+              - dot: .
+              - naked_identifier: SomeSchemaCollection
+              end_bracket: )
   - statement_terminator: ;
   - statement:
       declare_segment:
         keyword: DECLARE
         parameter: '@typed_xml'
         data_type:
-          keyword: XML
-          bracketed:
-            start_bracket: (
-            object_reference:
-            - quoted_identifier: '[dbo]'
-            - dot: .
-            - quoted_identifier: '[SomeSchemaCollection]'
-            end_bracket: )
+          primitive_type:
+            data_type_identifier: XML
+            bracketed:
+              start_bracket: (
+              object_reference:
+              - quoted_identifier: '[dbo]'
+              - dot: .
+              - quoted_identifier: '[SomeSchemaCollection]'
+              end_bracket: )
   - statement_terminator: ;
   - statement:
       declare_segment:
         keyword: DECLARE
         parameter: '@typed_xml_document'
         data_type:
-          keyword: XML
-          bracketed:
-            start_bracket: (
-            keyword: DOCUMENT
-            object_reference:
-            - naked_identifier: dbo
-            - dot: .
-            - naked_identifier: SomeSchemaCollection
-            end_bracket: )
+          primitive_type:
+            data_type_identifier: XML
+            bracketed:
+              start_bracket: (
+              keyword: DOCUMENT
+              object_reference:
+              - naked_identifier: dbo
+              - dot: .
+              - naked_identifier: SomeSchemaCollection
+              end_bracket: )
   - statement_terminator: ;
   - statement:
       declare_segment:
         keyword: DECLARE
         parameter: '@typed_xml_cnt'
         data_type:
-          keyword: XML
-          bracketed:
-            start_bracket: (
-            keyword: CONTENT
-            object_reference:
-            - naked_identifier: dbo
-            - dot: .
-            - naked_identifier: SomeSchemaCollection
-            end_bracket: )
+          primitive_type:
+            data_type_identifier: XML
+            bracketed:
+              start_bracket: (
+              keyword: CONTENT
+              object_reference:
+              - naked_identifier: dbo
+              - dot: .
+              - naked_identifier: SomeSchemaCollection
+              end_bracket: )
   - statement_terminator: ;
   - statement:
       declare_segment:
         keyword: DECLARE
         parameter: '@geography_var'
         data_type:
-          keyword: GEOGRAPHY
+          primitive_type:
+            data_type_identifier: GEOGRAPHY
   - statement_terminator: ;
   - statement:
       declare_segment:
         keyword: DECLARE
         parameter: '@geometry_var'
         data_type:
-          keyword: GEOMETRY
+          primitive_type:
+            data_type_identifier: GEOMETRY
   - statement_terminator: ;
   - statement:
       declare_segment:
         keyword: DECLARE
         parameter: '@hierarchyid_var'
         data_type:
-          keyword: HIERARCHYID
+          primitive_type:
+            data_type_identifier: HIERARCHYID
   - statement_terminator: ;
   - statement:
       declare_segment:
         keyword: DECLARE
         parameter: '@vector_var'
         data_type:
-          keyword: VECTOR
+          primitive_type:
+            data_type_identifier: VECTOR
   - statement_terminator: ;
   - statement:
       declare_segment:
         keyword: DECLARE
         parameter: '@vector_n_var'
         data_type:
-          keyword: VECTOR
-          bracketed_arguments:
-            bracketed:
-              start_bracket: (
-              expression:
-                integer_literal: '1536'
-              end_bracket: )
+          primitive_type:
+            data_type_identifier: VECTOR
+            bracketed_arguments:
+              bracketed:
+                start_bracket: (
+                expression:
+                  integer_literal: '1536'
+                end_bracket: )
   - statement_terminator: ;
   - statement:
       declare_segment:
@@ -783,22 +860,23 @@ file:
         keyword: DECLARE
         parameter: '@bracketed_type'
         data_type:
-          quoted_identifier: '[sys]'
-          dot: .
-          data_type_identifier: '[sysname]'
+        - quoted_identifier: '[sys]'
+        - dot: .
+        - quoted_identifier: '[sysname]'
   - statement_terminator: ;
   - statement:
       declare_segment:
         keyword: DECLARE
         parameter: '@bracketed_varchar'
         data_type:
-          data_type_identifier: '[varchar]'
-          bracketed_arguments:
-            bracketed:
-              start_bracket: (
-              expression:
-                integer_literal: '32'
-              end_bracket: )
+          primitive_type:
+            quoted_identifier: '[varchar]'
+            bracketed_arguments:
+              bracketed:
+                start_bracket: (
+                expression:
+                  integer_literal: '32'
+                end_bracket: )
   - statement_terminator: ;
   - go_statement:
       keyword: GO
@@ -814,323 +892,365 @@ file:
         - column_definition:
             naked_identifier: col_tinyint
             data_type:
-              keyword: TINYINT
+              primitive_type:
+                data_type_identifier: TINYINT
         - comma: ','
         - column_definition:
             naked_identifier: col_smallint
             data_type:
-              keyword: SMALLINT
+              primitive_type:
+                data_type_identifier: SMALLINT
         - comma: ','
         - column_definition:
             naked_identifier: col_int
             data_type:
-              keyword: INT
+              primitive_type:
+                data_type_identifier: INT
         - comma: ','
         - column_definition:
             naked_identifier: col_bigint
             data_type:
-              keyword: BIGINT
+              primitive_type:
+                data_type_identifier: BIGINT
         - comma: ','
         - column_definition:
             naked_identifier: col_bit
             data_type:
-              keyword: BIT
+              primitive_type:
+                data_type_identifier: BIT
         - comma: ','
         - column_definition:
             naked_identifier: col_money
             data_type:
-              keyword: MONEY
+              primitive_type:
+                data_type_identifier: MONEY
         - comma: ','
         - column_definition:
             naked_identifier: col_smallmoney
             data_type:
-              keyword: SMALLMONEY
+              primitive_type:
+                data_type_identifier: SMALLMONEY
         - comma: ','
         - column_definition:
             naked_identifier: col_decimal
             data_type:
-              keyword: DECIMAL
-              bracketed_arguments:
-                bracketed:
-                - start_bracket: (
-                - expression:
-                    integer_literal: '18'
-                - comma: ','
-                - expression:
-                    integer_literal: '2'
-                - end_bracket: )
+              primitive_type:
+                data_type_identifier: DECIMAL
+                bracketed_arguments:
+                  bracketed:
+                  - start_bracket: (
+                  - expression:
+                      integer_literal: '18'
+                  - comma: ','
+                  - expression:
+                      integer_literal: '2'
+                  - end_bracket: )
         - comma: ','
         - column_definition:
             naked_identifier: col_numeric
             data_type:
-              keyword: NUMERIC
-              bracketed_arguments:
-                bracketed:
-                - start_bracket: (
-                - expression:
-                    integer_literal: '10'
-                - comma: ','
-                - expression:
-                    integer_literal: '5'
-                - end_bracket: )
+              primitive_type:
+                data_type_identifier: NUMERIC
+                bracketed_arguments:
+                  bracketed:
+                  - start_bracket: (
+                  - expression:
+                      integer_literal: '10'
+                  - comma: ','
+                  - expression:
+                      integer_literal: '5'
+                  - end_bracket: )
         - comma: ','
         - column_definition:
             naked_identifier: col_float
             data_type:
-              keyword: FLOAT
+              primitive_type:
+                data_type_identifier: FLOAT
         - comma: ','
         - column_definition:
             naked_identifier: col_real
             data_type:
-              keyword: REAL
+              primitive_type:
+                data_type_identifier: REAL
         - comma: ','
         - column_definition:
             naked_identifier: col_double_precision
             data_type:
-            - keyword: DOUBLE
-            - keyword: PRECISION
+              primitive_type:
+              - keyword: DOUBLE
+              - keyword: PRECISION
         - comma: ','
         - column_definition:
             naked_identifier: col_date
             data_type:
-              keyword: DATE
+              primitive_type:
+                data_type_identifier: DATE
         - comma: ','
         - column_definition:
             naked_identifier: col_time
             data_type:
-              keyword: TIME
-              bracketed_arguments:
-                bracketed:
-                  start_bracket: (
-                  expression:
-                    integer_literal: '7'
-                  end_bracket: )
+              primitive_type:
+                data_type_identifier: TIME
+                bracketed_arguments:
+                  bracketed:
+                    start_bracket: (
+                    expression:
+                      integer_literal: '7'
+                    end_bracket: )
         - comma: ','
         - column_definition:
             naked_identifier: col_datetime
             data_type:
-              keyword: DATETIME
+              primitive_type:
+                data_type_identifier: DATETIME
         - comma: ','
         - column_definition:
             naked_identifier: col_datetime2
             data_type:
-              keyword: DATETIME2
-              bracketed_arguments:
-                bracketed:
-                  start_bracket: (
-                  expression:
-                    integer_literal: '7'
-                  end_bracket: )
+              primitive_type:
+                data_type_identifier: DATETIME2
+                bracketed_arguments:
+                  bracketed:
+                    start_bracket: (
+                    expression:
+                      integer_literal: '7'
+                    end_bracket: )
         - comma: ','
         - column_definition:
             naked_identifier: col_datetimeoffset
             data_type:
-              keyword: DATETIMEOFFSET
-              bracketed_arguments:
-                bracketed:
-                  start_bracket: (
-                  expression:
-                    integer_literal: '7'
-                  end_bracket: )
+              primitive_type:
+                data_type_identifier: DATETIMEOFFSET
+                bracketed_arguments:
+                  bracketed:
+                    start_bracket: (
+                    expression:
+                      integer_literal: '7'
+                    end_bracket: )
         - comma: ','
         - column_definition:
             naked_identifier: col_smalldatetime
             data_type:
-              keyword: SMALLDATETIME
+              primitive_type:
+                data_type_identifier: SMALLDATETIME
         - comma: ','
         - column_definition:
             naked_identifier: col_char
             data_type:
-              keyword: CHAR
-              bracketed_arguments:
-                bracketed:
-                  start_bracket: (
-                  expression:
-                    integer_literal: '10'
-                  end_bracket: )
+              primitive_type:
+                data_type_identifier: CHAR
+                bracketed_arguments:
+                  bracketed:
+                    start_bracket: (
+                    expression:
+                      integer_literal: '10'
+                    end_bracket: )
         - comma: ','
         - column_definition:
             naked_identifier: col_varchar
             data_type:
-              keyword: VARCHAR
-              bracketed_arguments:
-                bracketed:
-                  start_bracket: (
-                  expression:
-                    integer_literal: '50'
-                  end_bracket: )
+              primitive_type:
+                data_type_identifier: VARCHAR
+                bracketed_arguments:
+                  bracketed:
+                    start_bracket: (
+                    expression:
+                      integer_literal: '50'
+                    end_bracket: )
         - comma: ','
         - column_definition:
             naked_identifier: col_varchar_max
             data_type:
-              keyword: VARCHAR
-              bracketed_arguments:
-                bracketed:
-                  start_bracket: (
-                  keyword: MAX
-                  end_bracket: )
+              primitive_type:
+                data_type_identifier: VARCHAR
+                bracketed_arguments:
+                  bracketed:
+                    start_bracket: (
+                    keyword: MAX
+                    end_bracket: )
         - comma: ','
         - column_definition:
             naked_identifier: col_text
             data_type:
-              keyword: TEXT
+              primitive_type:
+                data_type_identifier: TEXT
         - comma: ','
         - column_definition:
             naked_identifier: col_nchar
             data_type:
-              keyword: NCHAR
-              bracketed_arguments:
-                bracketed:
-                  start_bracket: (
-                  expression:
-                    integer_literal: '10'
-                  end_bracket: )
+              primitive_type:
+                data_type_identifier: NCHAR
+                bracketed_arguments:
+                  bracketed:
+                    start_bracket: (
+                    expression:
+                      integer_literal: '10'
+                    end_bracket: )
         - comma: ','
         - column_definition:
             naked_identifier: col_nvarchar
             data_type:
-              keyword: NVARCHAR
-              bracketed_arguments:
-                bracketed:
-                  start_bracket: (
-                  expression:
-                    integer_literal: '100'
-                  end_bracket: )
+              primitive_type:
+                data_type_identifier: NVARCHAR
+                bracketed_arguments:
+                  bracketed:
+                    start_bracket: (
+                    expression:
+                      integer_literal: '100'
+                    end_bracket: )
         - comma: ','
         - column_definition:
             naked_identifier: col_nvarchar_max
             data_type:
-              keyword: NVARCHAR
-              bracketed_arguments:
-                bracketed:
-                  start_bracket: (
-                  keyword: MAX
-                  end_bracket: )
+              primitive_type:
+                data_type_identifier: NVARCHAR
+                bracketed_arguments:
+                  bracketed:
+                    start_bracket: (
+                    keyword: MAX
+                    end_bracket: )
         - comma: ','
         - column_definition:
             naked_identifier: col_ntext
             data_type:
-              keyword: NTEXT
+              primitive_type:
+                data_type_identifier: NTEXT
         - comma: ','
         - column_definition:
             naked_identifier: col_binary
             data_type:
-              keyword: BINARY
-              bracketed_arguments:
-                bracketed:
-                  start_bracket: (
-                  expression:
-                    integer_literal: '10'
-                  end_bracket: )
+              primitive_type:
+                data_type_identifier: BINARY
+                bracketed_arguments:
+                  bracketed:
+                    start_bracket: (
+                    expression:
+                      integer_literal: '10'
+                    end_bracket: )
         - comma: ','
         - column_definition:
             naked_identifier: col_varbinary
             data_type:
-              keyword: VARBINARY
-              bracketed_arguments:
-                bracketed:
-                  start_bracket: (
-                  expression:
-                    integer_literal: '100'
-                  end_bracket: )
+              primitive_type:
+                data_type_identifier: VARBINARY
+                bracketed_arguments:
+                  bracketed:
+                    start_bracket: (
+                    expression:
+                      integer_literal: '100'
+                    end_bracket: )
         - comma: ','
         - column_definition:
             naked_identifier: col_varbinary_max
             data_type:
-              keyword: VARBINARY
-              bracketed_arguments:
-                bracketed:
-                  start_bracket: (
-                  keyword: MAX
-                  end_bracket: )
+              primitive_type:
+                data_type_identifier: VARBINARY
+                bracketed_arguments:
+                  bracketed:
+                    start_bracket: (
+                    keyword: MAX
+                    end_bracket: )
         - comma: ','
         - column_definition:
             naked_identifier: col_image
             data_type:
-              keyword: IMAGE
+              primitive_type:
+                data_type_identifier: IMAGE
         - comma: ','
         - column_definition:
             naked_identifier: col_uniqueidentifier
             data_type:
-              keyword: UNIQUEIDENTIFIER
+              primitive_type:
+                data_type_identifier: UNIQUEIDENTIFIER
         - comma: ','
         - column_definition:
             naked_identifier: col_xml
             data_type:
-              keyword: XML
+              primitive_type:
+                data_type_identifier: XML
         - comma: ','
         - column_definition:
             naked_identifier: col_json
             data_type:
-              keyword: JSON
+              primitive_type:
+                data_type_identifier: JSON
         - comma: ','
         - column_definition:
             naked_identifier: col_geography
             data_type:
-              keyword: GEOGRAPHY
+              primitive_type:
+                data_type_identifier: GEOGRAPHY
         - comma: ','
         - column_definition:
             naked_identifier: col_geometry
             data_type:
-              keyword: GEOMETRY
+              primitive_type:
+                data_type_identifier: GEOMETRY
         - comma: ','
         - column_definition:
             naked_identifier: col_hierarchyid
             data_type:
-              keyword: HIERARCHYID
+              primitive_type:
+                data_type_identifier: HIERARCHYID
         - comma: ','
         - column_definition:
             naked_identifier: col_sql_variant
             data_type:
-              keyword: SQL_VARIANT
+              primitive_type:
+                data_type_identifier: SQL_VARIANT
         - comma: ','
         - column_definition:
             naked_identifier: col_timestamp
             data_type:
-              keyword: TIMESTAMP
+              primitive_type:
+                data_type_identifier: TIMESTAMP
         - comma: ','
         - column_definition:
             naked_identifier: col_rowversion
             data_type:
-              keyword: ROWVERSION
+              primitive_type:
+                data_type_identifier: ROWVERSION
         - comma: ','
         - column_definition:
             naked_identifier: col_xml_typed
             data_type:
-              keyword: XML
-              bracketed:
-                start_bracket: (
-                object_reference:
-                - naked_identifier: dbo
-                - dot: .
-                - naked_identifier: SomeXMLSchemaCollection
-                end_bracket: )
+              primitive_type:
+                data_type_identifier: XML
+                bracketed:
+                  start_bracket: (
+                  object_reference:
+                  - naked_identifier: dbo
+                  - dot: .
+                  - naked_identifier: SomeXMLSchemaCollection
+                  end_bracket: )
         - comma: ','
         - column_definition:
             naked_identifier: col_xml_typed_doc
             data_type:
-              keyword: XML
-              bracketed:
-                start_bracket: (
-                keyword: DOCUMENT
-                object_reference:
-                - naked_identifier: dbo
-                - dot: .
-                - naked_identifier: SomeXMLSchemaCollection
-                end_bracket: )
+              primitive_type:
+                data_type_identifier: XML
+                bracketed:
+                  start_bracket: (
+                  keyword: DOCUMENT
+                  object_reference:
+                  - naked_identifier: dbo
+                  - dot: .
+                  - naked_identifier: SomeXMLSchemaCollection
+                  end_bracket: )
         - comma: ','
         - column_definition:
             naked_identifier: col_xml_typed_con
             data_type:
-              keyword: XML
-              bracketed:
-                start_bracket: (
-                keyword: CONTENT
-                object_reference:
-                - naked_identifier: dbo
-                - dot: .
-                - naked_identifier: SomeXMLSchemaCollection
-                end_bracket: )
+              primitive_type:
+                data_type_identifier: XML
+                bracketed:
+                  start_bracket: (
+                  keyword: CONTENT
+                  object_reference:
+                  - naked_identifier: dbo
+                  - dot: .
+                  - naked_identifier: SomeXMLSchemaCollection
+                  end_bracket: )
         - end_bracket: )
     statement_terminator: ;
     go_statement:
@@ -1147,47 +1267,53 @@ file:
           - start_bracket: (
           - parameter: '@param_int'
           - data_type:
-              keyword: INT
+              primitive_type:
+                data_type_identifier: INT
           - comma: ','
           - parameter: '@param_varchar'
           - data_type:
-              keyword: VARCHAR
-              bracketed_arguments:
-                bracketed:
-                  start_bracket: (
-                  expression:
-                    integer_literal: '100'
-                  end_bracket: )
+              primitive_type:
+                data_type_identifier: VARCHAR
+                bracketed_arguments:
+                  bracketed:
+                    start_bracket: (
+                    expression:
+                      integer_literal: '100'
+                    end_bracket: )
           - comma: ','
           - parameter: '@param_decimal'
           - data_type:
-              keyword: DECIMAL
-              bracketed_arguments:
-                bracketed:
-                - start_bracket: (
-                - expression:
-                    integer_literal: '10'
-                - comma: ','
-                - expression:
-                    integer_literal: '2'
-                - end_bracket: )
+              primitive_type:
+                data_type_identifier: DECIMAL
+                bracketed_arguments:
+                  bracketed:
+                  - start_bracket: (
+                  - expression:
+                      integer_literal: '10'
+                  - comma: ','
+                  - expression:
+                      integer_literal: '2'
+                  - end_bracket: )
           - comma: ','
           - parameter: '@param_datetime'
           - data_type:
-              keyword: DATETIME2
+              primitive_type:
+                data_type_identifier: DATETIME2
           - comma: ','
           - parameter: '@param_nvarchar'
           - data_type:
-              keyword: NVARCHAR
-              bracketed_arguments:
-                bracketed:
-                  start_bracket: (
-                  keyword: MAX
-                  end_bracket: )
+              primitive_type:
+                data_type_identifier: NVARCHAR
+                bracketed_arguments:
+                  bracketed:
+                    start_bracket: (
+                    keyword: MAX
+                    end_bracket: )
           - end_bracket: )
       - keyword: RETURNS
       - data_type:
-          keyword: INT
+          primitive_type:
+            data_type_identifier: INT
       - keyword: AS
       - procedure_statement:
           statement:
@@ -1213,34 +1339,39 @@ file:
       - procedure_parameter_list:
         - parameter: '@param_bigint'
         - data_type:
-            keyword: BIGINT
+            primitive_type:
+              data_type_identifier: BIGINT
         - comma: ','
         - parameter: '@param_nchar'
         - data_type:
-            keyword: NCHAR
-            bracketed_arguments:
-              bracketed:
-                start_bracket: (
-                expression:
-                  integer_literal: '50'
-                end_bracket: )
+            primitive_type:
+              data_type_identifier: NCHAR
+              bracketed_arguments:
+                bracketed:
+                  start_bracket: (
+                  expression:
+                    integer_literal: '50'
+                  end_bracket: )
         - comma: ','
         - parameter: '@param_varbinary'
         - data_type:
-            keyword: VARBINARY
-            bracketed_arguments:
-              bracketed:
-                start_bracket: (
-                keyword: MAX
-                end_bracket: )
+            primitive_type:
+              data_type_identifier: VARBINARY
+              bracketed_arguments:
+                bracketed:
+                  start_bracket: (
+                  keyword: MAX
+                  end_bracket: )
         - comma: ','
         - parameter: '@param_xml'
         - data_type:
-            keyword: XML
+            primitive_type:
+              data_type_identifier: XML
         - comma: ','
         - parameter: '@param_geography'
         - data_type:
-            keyword: GEOGRAPHY
+            primitive_type:
+              data_type_identifier: GEOGRAPHY
       - keyword: AS
       - procedure_statement:
           statement:
@@ -1255,3 +1386,241 @@ file:
             - statement_terminator: ;
             - keyword: END
           statement_terminator: ;
+    go_statement:
+      keyword: GO
+- batch:
+    statement:
+      declare_segment:
+      - keyword: DECLARE
+      - parameter: '@bare'
+      - data_type:
+          primitive_type:
+            data_type_identifier: INT
+      - comma: ','
+      - parameter: '@bracketed'
+      - data_type:
+          primitive_type:
+            quoted_identifier: '[int]'
+      - comma: ','
+      - parameter: '@qualified'
+      - data_type:
+          primitive_type:
+            naked_identifier: sys
+            dot: .
+            data_type_identifier: int
+      - comma: ','
+      - parameter: '@bracketed_qualified'
+      - data_type:
+          primitive_type:
+          - quoted_identifier: '[sys]'
+          - dot: .
+          - quoted_identifier: '[int]'
+      - comma: ','
+      - parameter: '@bracketed_schema'
+      - data_type:
+          primitive_type:
+            quoted_identifier: '[sys]'
+            dot: .
+            data_type_identifier: int
+      - comma: ','
+      - parameter: '@bracketed_type'
+      - data_type:
+          primitive_type:
+            naked_identifier: sys
+            dot: .
+            quoted_identifier: '[int]'
+      - comma: ','
+      - parameter: '@bracketed_args'
+      - data_type:
+          primitive_type:
+            quoted_identifier: '[nvarchar]'
+            bracketed_arguments:
+              bracketed:
+                start_bracket: (
+                expression:
+                  integer_literal: '50'
+                end_bracket: )
+      - comma: ','
+      - parameter: '@bracketed_varying'
+      - data_type:
+          primitive_type:
+            quoted_identifier: '[char]'
+            keyword: VARYING
+            bracketed_arguments:
+              bracketed:
+                start_bracket: (
+                expression:
+                  integer_literal: '10'
+                end_bracket: )
+      - comma: ','
+      - parameter: '@national_qualified'
+      - data_type:
+          primitive_type:
+            keyword: NATIONAL
+            naked_identifier: sys
+            dot: .
+            data_type_identifier: CHAR
+            bracketed_arguments:
+              bracketed:
+                start_bracket: (
+                expression:
+                  integer_literal: '10'
+                end_bracket: )
+      - comma: ','
+      - parameter: '@national_text'
+      - data_type:
+          primitive_type:
+            keyword: NATIONAL
+            data_type_identifier: TEXT
+      - comma: ','
+      - parameter: '@binary_varying'
+      - data_type:
+          primitive_type:
+            data_type_identifier: BINARY
+            keyword: VARYING
+            bracketed_arguments:
+              bracketed:
+                start_bracket: (
+                expression:
+                  integer_literal: '10'
+                end_bracket: )
+      - comma: ','
+      - parameter: '@integer'
+      - data_type:
+          primitive_type:
+            data_type_identifier: INTEGER
+      - comma: ','
+      - parameter: '@ncharacter'
+      - data_type:
+          primitive_type:
+            data_type_identifier: NCHARACTER
+            bracketed_arguments:
+              bracketed:
+                start_bracket: (
+                expression:
+                  integer_literal: '10'
+                end_bracket: )
+      - comma: ','
+      - parameter: '@xml_collection'
+      - data_type:
+          primitive_type:
+            quoted_identifier: '[xml]'
+            bracketed:
+              start_bracket: (
+              keyword: CONTENT
+              object_reference:
+              - naked_identifier: dbo
+              - dot: .
+              - naked_identifier: MySchemaCollection
+              end_bracket: )
+      - comma: ','
+      - parameter: '@xml_qualified'
+      - data_type:
+          primitive_type:
+            naked_identifier: sys
+            dot: .
+            data_type_identifier: xml
+            bracketed:
+              start_bracket: (
+              keyword: CONTENT
+              object_reference:
+              - naked_identifier: dbo
+              - dot: .
+              - naked_identifier: MySchemaCollection
+              end_bracket: )
+      - comma: ','
+      - parameter: '@double_quoted'
+      - data_type:
+          primitive_type:
+            quoted_identifier: '"int"'
+      - comma: ','
+      - parameter: '@double_quoted_qualified'
+      - data_type:
+          primitive_type:
+          - quoted_identifier: '"sys"'
+          - dot: .
+          - quoted_identifier: '"int"'
+      - comma: ','
+      - parameter: '@double_quoted_mixed'
+      - data_type:
+          primitive_type:
+          - quoted_identifier: '"sys"'
+          - dot: .
+          - quoted_identifier: '[int]'
+      - comma: ','
+      - parameter: '@double_quoted_args'
+      - data_type:
+          primitive_type:
+            quoted_identifier: '"nvarchar"'
+            bracketed_arguments:
+              bracketed:
+                start_bracket: (
+                expression:
+                  integer_literal: '50'
+                end_bracket: )
+      - comma: ','
+      - parameter: '@double_quoted_xml'
+      - data_type:
+          primitive_type:
+            quoted_identifier: '"xml"'
+            bracketed:
+              start_bracket: (
+              keyword: CONTENT
+              object_reference:
+              - naked_identifier: dbo
+              - dot: .
+              - naked_identifier: MySchemaCollection
+              end_bracket: )
+      - comma: ','
+      - parameter: '@user_defined'
+      - data_type:
+          naked_identifier: dbo
+          dot: .
+          data_type_identifier: MyType
+    statement_terminator: ;
+    go_statement:
+      keyword: GO
+- batch:
+    statement:
+      declare_segment:
+      - keyword: DECLARE
+      - parameter: '@user_int'
+      - data_type:
+          naked_identifier: dbo
+          dot: .
+          data_type_identifier: int
+      - comma: ','
+      - parameter: '@user_bracketed_int'
+      - data_type:
+        - quoted_identifier: '[dbo]'
+        - dot: .
+        - quoted_identifier: '[int]'
+    statement_terminator: ;
+    go_statement:
+      keyword: GO
+- batch:
+    statement:
+      select_statement:
+        select_clause:
+        - keyword: SELECT
+        - select_clause_element:
+            integer_literal: '1'
+            alias_expression:
+              alias_operator:
+                keyword: AS
+              naked_identifier: int
+        - comma: ','
+        - select_clause_element:
+            integer_literal: '2'
+            alias_expression:
+              alias_operator:
+                keyword: AS
+              naked_identifier: money
+        - comma: ','
+        - select_clause_element:
+            integer_literal: '3'
+            alias_expression:
+              alias_operator:
+                keyword: AS
+              naked_identifier: datetime2
+    statement_terminator: ;

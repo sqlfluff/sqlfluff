@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: 95b8a2363ce6021fb82caf9b2d2ddb6991ba86193e1b29da6860d5db71a4763d
+_hash: 6865242d27050102def285b9b531206d8fd6ab7cd685cd312136139ec18df45f
 file:
   batch:
     statement:
@@ -19,7 +19,8 @@ file:
         - column_definition:
           - quoted_identifier: '[ID]'
           - data_type:
-              keyword: INT
+              primitive_type:
+                data_type_identifier: INT
           - column_constraint_segment:
             - keyword: PRIMARY
             - keyword: KEY
@@ -40,28 +41,32 @@ file:
         - column_definition:
             quoted_identifier: '[DOWNLOADED_TOTAL]'
             data_type:
-              keyword: INT
+              primitive_type:
+                data_type_identifier: INT
             column_constraint_segment:
               keyword: 'NULL'
         - comma: ','
         - column_definition:
             quoted_identifier: '[WARNED_DAILY]'
             data_type:
-              keyword: INT
+              primitive_type:
+                data_type_identifier: INT
             column_constraint_segment:
               keyword: 'NULL'
         - comma: ','
         - column_definition:
             quoted_identifier: '[DATE_OF_REPORT]'
             data_type:
-              keyword: DATETIME
+              primitive_type:
+                data_type_identifier: DATETIME
             column_constraint_segment:
               keyword: 'NULL'
         - comma: ','
         - column_definition:
             naked_identifier: DATE_LAST_INSERTED
             data_type:
-              keyword: DATETIME
+              primitive_type:
+                data_type_identifier: DATETIME
             column_constraint_segment:
               keyword: DEFAULT
               function:

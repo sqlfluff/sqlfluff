@@ -294,3 +294,10 @@ test_pass_clickhouse_format_names_as_aliases:
   configs:
     core:
       dialect: clickhouse
+
+test_pass_tsql_builtin_type_names_as_aliases:
+  # T-SQL reads data types as names, so a type name isn't a keyword.
+  pass_str: SELECT 1 AS int, 2 AS money, 3 AS datetime2, 4 AS nvarchar
+  configs:
+    core:
+      dialect: tsql

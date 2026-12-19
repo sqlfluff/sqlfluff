@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: 0a08fa8ee3636a3364e6cbd7a691f4ea1f1625e13e8d50e8c040979372648bfc
+_hash: b8ecffcb6e63c79c6b6542c62bcb2ef7e89b0bbc60034f0a6dedc253677799a4
 file:
   batch:
     statement:
@@ -21,7 +21,8 @@ file:
               keyword: DECLARE
               parameter: '@DATEFUNCTION'
               data_type:
-                keyword: DATE
+                primitive_type:
+                  data_type_identifier: DATE
               comparison_operator:
                 raw_comparison_operator: '='
               expression:
@@ -46,13 +47,14 @@ file:
               keyword: DECLARE
               parameter: '@deadlock_var'
               data_type:
-                keyword: NCHAR
-                bracketed_arguments:
-                  bracketed:
-                    start_bracket: (
-                    expression:
-                      integer_literal: '3'
-                    end_bracket: )
+                primitive_type:
+                  data_type_identifier: NCHAR
+                  bracketed_arguments:
+                    bracketed:
+                      start_bracket: (
+                      expression:
+                        integer_literal: '3'
+                      end_bracket: )
         - statement_terminator: ;
         - statement:
             set_local_variable_segment:
