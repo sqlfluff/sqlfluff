@@ -23,6 +23,145 @@ def _segments_after(parent: BaseSegment, child: BaseSegment) -> Iterator[BaseSeg
     yield from segments
 
 
+# Comparisons that bind a subquery's output columns by position.
+_ROW_COMPARISON_OPERATORS = frozenset({"=", "<>", "!=", "<", "<=", ">", ">="})
+_ROW_QUANTIFIERS = frozenset({"ANY", "ALL", "SOME"})
+
+
+def _is_row_constructor(segment: BaseSegment) -> bool:
+    """Return whether ``segment`` is a multi-column row value.
+
+    Parenthesised tuples ``(a, b)``, extra parentheses around one, and
+    ``ROW(a, b)`` all bind a compared subquery by position.
+    """
+    if segment.is_type("function"):
+        name = segment.get_child("function_name")
+        contents = segment.get_child("function_contents")
+        bracket = None
+        if name is not None and contents is not None and name.raw_upper == "ROW":
+            bracket = contents.get_child("bracketed")
+        return bracket is not None and bracket.get_child("comma") is not None
+
+    if segment.is_type("bracketed") and segment.get_child("comma") is not None:
+        return True
+
+    if segment.is_type("bracketed", "expression"):
+        inner = [
+            child
+            for child in segment.segments
+            if child.is_code and not child.is_type("start_bracket", "end_bracket")
+        ]
+        return len(inner) == 1 and _is_row_constructor(inner[0])
+    return False
+
+
+def _trailing_row_operator_width(code: list[BaseSegment]) -> int:
+    """Return how many trailing segments form a positional row operator."""
+    last = code[-1]
+    if last.is_type("keyword") and last.raw_upper == "IN":
+        if (
+            len(code) >= 2
+            and code[-2].is_type("keyword")
+            and code[-2].raw_upper == "NOT"
+        ):
+            return 2
+        return 1
+    if (
+        last.is_type("comparison_operator")
+        and last.raw_upper in _ROW_COMPARISON_OPERATORS
+    ):
+        return 1
+    if (
+        len(code) >= 4
+        and code[-1].raw_upper == "FROM"
+        and code[-2].raw_upper == "DISTINCT"
+        and code[-3].raw_upper == "NOT"
+        and code[-4].raw_upper == "IS"
+    ):
+        return 4
+    if (
+        len(code) >= 3
+        and code[-1].raw_upper == "FROM"
+        and code[-2].raw_upper == "DISTINCT"
+        and code[-3].raw_upper == "IS"
+    ):
+        return 3
+    return 0
+
+
+def _leading_row_operator_width(code: list[BaseSegment]) -> int:
+    """Return how many leading segments form a positional row operator."""
+    first = code[0]
+    if (
+        first.is_type("comparison_operator")
+        and first.raw_upper in _ROW_COMPARISON_OPERATORS
+    ):
+        return 1
+    if (
+        len(code) >= 4
+        and code[0].raw_upper == "IS"
+        and code[1].raw_upper == "NOT"
+        and code[2].raw_upper == "DISTINCT"
+        and code[3].raw_upper == "FROM"
+    ):
+        return 4
+    if (
+        len(code) >= 3
+        and code[0].raw_upper == "IS"
+        and code[1].raw_upper == "DISTINCT"
+        and code[2].raw_upper == "FROM"
+    ):
+        return 3
+    return 0
+
+
+def _operand_before_row_operator(code: list[BaseSegment]) -> Optional[BaseSegment]:
+    """Return the value immediately left of a positional row operator."""
+    if code and code[-1].is_type("keyword") and code[-1].raw_upper in _ROW_QUANTIFIERS:
+        code = code[:-1]
+    if not code:
+        return None
+    width = _trailing_row_operator_width(code)
+    if width == 0:
+        return None
+    code = code[:-width]
+    return code[-1] if code else None
+
+
+def _operand_after_row_operator(code: list[BaseSegment]) -> Optional[BaseSegment]:
+    """Return the value immediately right of a positional row operator."""
+    if not code:
+        return None
+    width = _leading_row_operator_width(code)
+    if width == 0:
+        return None
+    code = code[width:]
+    return code[0] if code else None
+
+
+def _is_row_comparison_subquery(select: BaseSegment) -> bool:
+    """Return whether ``select`` is compared to a row value by position.
+
+    Walks out through parentheses and ``WITH`` to the expression that consumes
+    the query. Stops at any other owner, so a nested projection is still
+    ordered on its own.
+    """
+    while parent_info := select.get_parent():
+        parent, index = parent_info
+        if parent.is_type("expression"):
+            before = [seg for seg in parent.segments[:index] if seg.is_code]
+            operand = _operand_before_row_operator(before)
+            if operand is not None and _is_row_constructor(operand):
+                return True
+            after = [seg for seg in parent.segments[index + 1 :] if seg.is_code]
+            operand = _operand_after_row_operator(after)
+            return operand is not None and _is_row_constructor(operand)
+        if not parent.is_type("bracketed", "with_compound_statement"):
+            return False
+        select = parent
+    return False  # pragma: no cover
+
+
 class Rule_ST06(BaseRule):
     """Select wildcards then simple targets before calculations and aggregates.
 
@@ -323,6 +462,10 @@ class Rule_ST06(BaseRule):
 
         # Explicit output names bind directly to this query's target positions.
         if self._has_direct_column_list(context.parent_stack[-1]):
+            return None
+
+        # A row comparison binds this query's output columns by position.
+        if _is_row_comparison_subquery(context.parent_stack[-1]):
             return None
 
         select_clause_segment = context.segment
