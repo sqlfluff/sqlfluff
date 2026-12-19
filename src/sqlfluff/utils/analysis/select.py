@@ -391,6 +391,7 @@ def get_aliases_from_select(
     standalone_aliases += _get_pivot_table_aliases(segment, dialect)
     standalone_aliases += _get_lambda_argument_columns(segment, dialect)
     standalone_aliases += _get_unpivot_table_aliases(segment, dialect)
+    standalone_aliases += _get_join_using_aliases(fc)
 
     table_aliases = []
     for table_expr, alias_info in aliases:
@@ -440,6 +441,24 @@ def _get_pivot_table_aliases(
                 pivot_table_aliases.append(pivot_table_alias)
 
     return pivot_table_aliases
+
+
+def _get_join_using_aliases(from_clause: BaseSegment) -> list[BaseSegment]:
+    """Get the aliases of USING join columns, as in Postgres ``USING (id) AS j``.
+
+    Such an alias names only the join columns, not a table, and the joined
+    tables keep their own names, so it is a standalone alias.
+    """
+    join_using_aliases: list[BaseSegment] = []
+    for join_clause in from_clause.recursive_crawl(
+        "join_clause",
+        no_recursive_seg_type=["select_statement", "merge_statement"],
+    ):
+        for alias_expression in join_clause.get_children("alias_expression"):
+            alias = alias_expression.get_child("identifier")
+            if alias and alias.raw not in [a.raw for a in join_using_aliases]:
+                join_using_aliases.append(alias)
+    return join_using_aliases
 
 
 def _get_unpivot_table_aliases(

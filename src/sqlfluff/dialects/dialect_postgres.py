@@ -1224,6 +1224,9 @@ postgres_dialect.replace(
     PreTableFunctionKeywordsGrammar=OneOf("LATERAL"),
     ConditionalCrossJoinKeywordsGrammar=Nothing(),
     UnconditionalCrossJoinKeywordsGrammar=Ref.keyword("CROSS"),
+    # PostgreSQL 14+ can name the join columns: `USING (id) AS j`.
+    # https://www.postgresql.org/docs/current/sql-select.html
+    JoinUsingAliasGrammar=Ref("AsAliasExpressionSegment"),
     SelectClauseTerminatorGrammar=OneOf(
         "INTO",
         Ref(
