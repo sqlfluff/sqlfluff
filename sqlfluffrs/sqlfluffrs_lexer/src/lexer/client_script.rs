@@ -447,9 +447,12 @@ impl<'a> ClientScriptLexer<'a> {
     }
 
     fn match_text(&self, forward_string: &'a str) -> Vec<LexedElement<'a>> {
+        // `at_line_start=true` matches the current behavior here: no dialect
+        // with client_commands also carries a line-anchored dialect matcher,
+        // and ClientScriptLexer owns its own line-start semantics.
         let Some((elements, _)) = self
             .lexer
-            .lex_match(forward_string)
+            .lex_match(forward_string, true)
             .or_else(|| self.lexer.last_resort_lexer.scan_match(forward_string))
         else {
             panic!("Fatal. Unable to lex characters: {forward_string}");
