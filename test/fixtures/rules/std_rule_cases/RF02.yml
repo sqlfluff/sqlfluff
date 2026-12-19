@@ -1184,3 +1184,79 @@ test_allow_bigquery_nested_with_expression_variables_in_subquery:
   configs:
     core:
       dialect: bigquery
+
+test_pass_left_semi_join_unqualified_outside_on:
+  pass_str: |
+    SELECT id, amount
+    FROM orders AS o
+    LEFT SEMI JOIN packages AS p
+        ON o.id = p.id
+    WHERE amount > 0
+  configs:
+    core:
+      dialect: databricks
+
+test_pass_left_anti_join_unqualified_outside_on:
+  pass_str: |
+    SELECT id, amount
+    FROM orders AS o
+    LEFT ANTI JOIN packages AS p
+        ON o.id = p.id
+    WHERE amount > 0
+  configs:
+    core:
+      dialect: databricks
+
+test_pass_left_semi_join_using_unqualified:
+  pass_str: |
+    SELECT id, amount
+    FROM orders
+    LEFT SEMI JOIN packages USING (id)
+    WHERE amount > 0
+  configs:
+    core:
+      dialect: databricks
+
+test_pass_left_semi_join_star:
+  pass_str: |
+    SELECT *
+    FROM orders
+    LEFT SEMI JOIN packages USING (id)
+  configs:
+    core:
+      dialect: databricks
+
+test_pass_bare_semi_and_anti_joins_sparksql:
+  pass_str: |
+    SELECT id, amount
+    FROM orders AS o
+    SEMI JOIN packages AS p
+        ON o.id = p.id
+    ANTI JOIN returns AS r
+        ON o.id = r.id
+    WHERE amount > 0
+  configs:
+    core:
+      dialect: sparksql
+
+test_fail_left_semi_join_unqualified_inside_on:
+  fail_str: |
+    SELECT o.id, o.amount
+    FROM orders AS o
+    LEFT SEMI JOIN packages AS p
+        ON id = p.id
+  configs:
+    core:
+      dialect: databricks
+
+test_fail_left_semi_join_with_inner_join:
+  fail_str: |
+    SELECT id, amount
+    FROM orders AS o
+    INNER JOIN customers AS c
+        ON o.customer_id = c.id
+    LEFT SEMI JOIN packages AS p
+        ON o.id = p.id
+  configs:
+    core:
+      dialect: databricks
