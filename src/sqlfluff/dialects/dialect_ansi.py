@@ -696,8 +696,11 @@ ansi_dialect.add(
             Delimited(Ref("SingleIdentifierGrammar")),
             parse_mode=ParseMode.GREEDY,
         ),
+        Ref("JoinUsingAliasGrammar", optional=True),
         Dedent,
     ),
+    # An alias for the join columns, e.g. `USING (id) AS j` in Postgres.
+    JoinUsingAliasGrammar=Nothing(),
     # It's as a sequence to allow to parametrize that in Postgres dialect with LATERAL
     JoinKeywordsGrammar=Sequence("JOIN"),
     # NATURAL joins are not supported in all dialects (e.g. not in Bigquery
