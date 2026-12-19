@@ -1515,13 +1515,13 @@ impl Arena {
         self.node(id).flags.contains(NodeFlags::IS_META)
     }
 
-    /// Mirrors [`Node::is_code`]: O(1) check of the precomputed [`NodeFlags`].
+    /// Mirrors [`Node::is_code`]: O(1) check of the precomputed `NodeFlags`.
     pub fn is_code(&self, id: NodeId) -> bool {
         self.node(id).flags.contains(NodeFlags::IS_CODE)
     }
 
     /// Mirrors `BaseSegment.is_whitespace`: O(1) check of the precomputed
-    /// [`NodeFlags`]. Whitespace-ness of a raw is derived from its type
+    /// `NodeFlags`. Whitespace-ness of a raw is derived from its type
     /// metadata — including `segment_type`/`class_types`, because arenas
     /// rebuilt from Python via `from_flat_segments` can have empty
     /// `instance_types` (e.g. a `WhitespaceSegment` whose `.type` is
@@ -1531,7 +1531,7 @@ impl Arena {
     }
 
     /// Mirrors `BaseSegment.is_comment`: O(1) check of the precomputed
-    /// [`NodeFlags`].
+    /// `NodeFlags`.
     pub fn is_comment(&self, id: NodeId) -> bool {
         self.node(id).flags.contains(NodeFlags::IS_COMMENT)
     }
