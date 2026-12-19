@@ -1,14 +1,61 @@
 """Defines the jinja builtins for dbt."""
 
+import datetime
 import json
 import re
+from copy import deepcopy
+from importlib import import_module
+from types import BuiltinMethodType
 from typing import Any, Callable, Union
 
 import yaml
 from jinja2.runtime import Context, Macro
 from jinja2.sandbox import SandboxedEnvironment
 
+from sqlfluff.core.errors import SQLTemplaterError
 from sqlfluff.core.templaters.builtins.common import FunctionWrapper
+
+
+class DbtModules(dict[str, dict[str, Any]]):
+    """Distinguish builtin exports from a user-provided modules namespace."""
+
+    def __init__(self, modules: dict[str, dict[str, Any]]) -> None:
+        super().__init__(modules)
+        # Templates can mutate their namespaces. Only original exports count.
+        self._exports = tuple(v for ns in modules.values() for v in ns.values())
+        self._tz_type = modules.get("pytz", {}).get("BaseTzInfo")
+
+    def owns(self, obj: Any) -> bool:
+        """Check actual exports and their methods, only on the error path."""
+        owner = getattr(obj, "__self__", None)
+        # pytz creates a different subclass for each timezone.
+        if self._tz_type is not None and isinstance(owner, self._tz_type):
+            return True
+        cls = getattr(obj, "__objclass__", None)
+        return any(
+            obj is value or owner is value or cls is value or type(owner) is value
+            for value in self._exports
+        )
+
+
+def get_dbt_modules() -> DbtModules:
+    """Build fresh dbt module dictionaries only when builtins are enabled."""
+    modules = {
+        "datetime": {
+            name: getattr(datetime, name)
+            for name in ("date", "datetime", "time", "timedelta", "tzinfo")
+        },
+        "re": {name: getattr(re, name) for name in re.__all__},
+    }
+    try:
+        pytz = import_module("pytz")
+    except ModuleNotFoundError as exc:
+        if exc.name != "pytz":
+            raise
+    else:
+        # Country mappings contain mutable lists. Keep renders independent.
+        modules["pytz"] = {name: deepcopy(getattr(pytz, name)) for name in pytz.__all__}
+    return DbtModules(modules)
 
 
 class RelationEmulator:
@@ -113,12 +160,58 @@ class DbtSandboxedEnvironment(SandboxedEnvironment):
 
     def call(self, context: Context, obj: Any, /, *args: Any, **kwargs: Any) -> Any:
         """Catch a return only at the macro boundary that owns it."""
+        # A native regex substitution otherwise invokes its replacement
+        # outside Jinja. Only these calls need to adapt a callback.
+        callback_error: Union[Exception, None] = None
+        pos = None
+        if (
+            obj is re.sub
+            or obj is re.subn
+            or obj is re.Pattern.sub
+            or obj is re.Pattern.subn
+        ):
+            pos = 1
+        elif (
+            isinstance(obj, BuiltinMethodType)
+            and isinstance(obj.__self__, re.Pattern)
+            and obj.__name__ in ("sub", "subn")
+        ):
+            pos = 0
+        if pos is not None:
+            repl = args[pos] if len(args) > pos else kwargs.get("repl")
+            if callable(repl):
+                for scope in ("_loop_vars", "_block_vars"):
+                    if kwargs.get(scope):
+                        context = context.derived(kwargs[scope])
+
+                def replace(match: Any) -> Any:
+                    nonlocal callback_error
+                    try:
+                        return self.call(context, repl, match)
+                    except Exception as err:
+                        callback_error = err
+                        raise
+
+                if len(args) > pos:
+                    args = (*args[:pos], replace, *args[pos + 1 :])
+                else:
+                    kwargs["repl"] = replace
         try:
             return super().call(context, obj, *args, **kwargs)
         except MacroReturn as exc:
             if isinstance(obj, Macro):
                 return exc.value
             # The return() builtin must unwind until its enclosing macro call.
+            raise
+        except Exception as exc:
+            # Only inspect exports on failure. A user function can have the
+            # same module name as a builtin without being a dbt export.
+            if exc is callback_error or isinstance(exc, SQLTemplaterError):
+                raise
+            modules = context.get("modules")
+            if isinstance(modules, DbtModules) and modules.owns(obj):
+                name = getattr(obj, "__qualname__", type(obj).__name__)
+                raise SQLTemplaterError(f"{name}: {exc}") from exc
             raise
 
 
