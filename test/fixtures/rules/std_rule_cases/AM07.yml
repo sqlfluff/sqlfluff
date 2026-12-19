@@ -569,3 +569,19 @@ test_pass_self_referencing_cte_wildcard_no_recursion:
     select * from cte
     union
     select 1
+
+test_pass_bigquery_cte_as_table_argument:
+  desc: The columns of a CTE passed to a function are not the columns it returns.
+  pass_str: |
+    with cte as (
+      select 1 as a
+    )
+
+    select * from mydataset.mytvf(table cte)
+    union all
+    select
+      1 as a,
+      2 as b
+  configs:
+    core:
+      dialect: bigquery
