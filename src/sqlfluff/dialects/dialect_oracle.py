@@ -3034,6 +3034,10 @@ class UsingIndexClauseSegment(BaseSegment):
         "INDEX",
         OneOf(
             Ref("OracleLocalIndexPropertiesGrammar"),
+            Sequence(
+                "GLOBAL",
+                Ref("OracleIndexPhysicalAttributesSegment", optional=True),
+            ),
             Ref("IndexReferenceSegment"),
             Ref("OracleIndexPhysicalAttributesSegment"),
             Bracketed(Ref("CreateIndexStatementSegment")),

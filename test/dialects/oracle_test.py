@@ -161,3 +161,30 @@ def test_inmemory_subclauses_rejected(sql: str) -> None:
 def test_index_physical_attrs_rejected(sql: str) -> None:
     """Duplicate or mutually-exclusive index physical attributes must produce a parse violation."""
     assert _violations(sql) != [], f"Expected violations but got none for:\n{sql}"
+
+
+@pytest.mark.parametrize(
+    "sql",
+    [
+        pytest.param(
+            """CREATE TABLE example_log (
+    log_id NUMBER(18) NOT NULL
+        CONSTRAINT example_log_pk PRIMARY KEY
+        USING INDEX GLOBAL TABLESPACE example_tablespace,
+    source_id VARCHAR2(20) NOT NULL
+);""",
+            id="column_pk_using_index_global_tablespace",
+        ),
+        pytest.param(
+            "ALTER TABLE t ADD CONSTRAINT pk_t PRIMARY KEY (id) USING INDEX GLOBAL;",
+            id="table_pk_using_index_global",
+        ),
+        pytest.param(
+            "ALTER TABLE t ADD CONSTRAINT uq_t UNIQUE (code) USING INDEX GLOBAL PCTFREE 10 TABLESPACE idx_ts;",
+            id="table_unique_using_index_global_attrs",
+        ),
+    ],
+)
+def test_using_index_global_accepted(sql: str) -> None:
+    """USING INDEX GLOBAL (with or without physical attributes) must parse cleanly."""
+    assert _violations(sql) == [], f"Unexpected violations for:\n{sql}"
