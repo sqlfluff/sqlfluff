@@ -92,7 +92,7 @@ databricks_dialect.insert_lexer_matchers(
 databricks_dialect.insert_lexer_matchers(
     # Databricks Pipeline Parameters:
     # https://docs.databricks.com/en/delta-live-tables/parameters.html
-    # Must come before dollar_quote since both start with $
+    # Must come before spark_variable and dollar_quote since all start with $.
     [
         RegexLexer(
             "pipeline_parameter",
@@ -100,7 +100,7 @@ databricks_dialect.insert_lexer_matchers(
             CodeSegment,
         ),
     ],
-    before="dollar_quote",
+    before="spark_variable",
 )
 
 
