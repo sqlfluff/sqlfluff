@@ -317,6 +317,125 @@ def test__fix__token_spanning_jinja_tag(rules, sql, expected):
     assert fixed_sql == expected
 
 
+def _fix_casts_and_indents(sql):
+    """Fix with CV11 (to the `::` style), ST06 and LT02."""
+    config = FluffConfig.from_string(
+        "[sqlfluff]\ndialect = tsql\nrules = CV11,ST06,LT02\n"
+        "[sqlfluff:rules:convention.casting_style]\n"
+        "preferred_type_casting_style = shorthand\n"
+    )
+    return Linter(config=config).lint_string(sql, fix=True)
+
+
+@pytest.mark.parametrize(
+    "sql,expected",
+    [
+        (
+            "SELECT\n  CAST(a AS INT) + {{ 1 }} AS b\nFROM t\n",
+            "SELECT\n    a::INT + {{ 1 }} AS b\nFROM t\n",
+        ),
+        (
+            "SELECT\n  CONVERT(INT, a) + {{ 1 }} AS b\nFROM t\n",
+            "SELECT\n    a::INT + {{ 1 }} AS b\nFROM t\n",
+        ),
+        (
+            "SELECT\n    {% if true %}\n    CAST(a AS INT) AS b,\n    {% endif %}\n"
+            "    c\nFROM t\n",
+            "SELECT\n    {% if true %}\n        a::INT AS b,\n    {% endif %}\n"
+            "    c\nFROM t\n",
+        ),
+        (
+            "SELECT\n    {% for x in [1, 2] %}\n    CAST(a AS INT) AS b{{ x }},\n"
+            "    {% endfor %}\n    c\nFROM t\n",
+            "SELECT\n    {% for x in [1, 2] %}\n        a::INT AS b{{ x }},\n"
+            "    {% endfor %}\n    c\nFROM t\n",
+        ),
+        # ST06 moves the simple column up, so the first element starts with code
+        # from further down.
+        (
+            "SELECT\n    id,\n    {% if true %}\n    (a - b) AS c,\n    d\n"
+            "FROM t\n{% endif %}\n",
+            "SELECT\n    id,\n    {% if true %}\n        d,\n        (a - b) AS c\n"
+            "    FROM t\n    {% endif %}\n",
+        ),
+    ],
+)
+def test__fix__indent_before_segment_with_changed_start(sql, expected):
+    """A new indent doesn't delete the code after it.
+
+    CV11 or ST06 changes the start of the segment after the indent, then LT02
+    changes the indent.
+    """
+    fixed_sql, changed = _fix_casts_and_indents(sql).fix_string()
+
+    assert changed
+    assert fixed_sql == expected
+
+
+def test__fix__indent_position_in_loop():
+    """A new indent takes the position of the old one, also in a loop.
+
+    One expression spans the whole loop. It starts in the first iteration, but
+    the lowest source position it covers is in the second one.
+    """
+    linted_file = _fix_casts_and_indents(
+        "SELECT\n    {% for x in [1, 2] %}\n    CAST(a AS INT) +\n"
+        "    {% endfor %}\n    c AS d\nFROM t\n"
+    )
+    assert linted_file.tree
+    indents = [
+        seg.pos_marker.source_str()
+        for seg in linted_file.tree.raw_segments
+        if seg.pos_marker and seg.raw == " " * 8
+    ]
+    assert indents == [" " * 4] * 2
+
+
+@pytest.mark.parametrize(
+    "sql,expected",
+    [
+        (
+            "SELECT{# c #}{% if true %} a\nFROM t1{% else %} b\nFROM t2{% endif %}\n",
+            "SELECT\n    {# c #}{% if true %} a\n    FROM t1{% else %} b\n"
+            "    FROM t2{% endif %}\n",
+        ),
+        (
+            "SELECT{# c #}\n{% if true %}a\nFROM t1{% else %}b\nFROM t2{% endif %}\n",
+            "SELECT\n    {# c #}\n    {% if true %}a\n    FROM t1{% else %}b\n"
+            "    FROM t2{% endif %}\n",
+        ),
+        (
+            "{% if false %}SELECT{% else %}SELECT\n    DISTINCT {% endif %}a\nFROM t\n",
+            "{% if false %}\n    SELECT{% else %}SELECT DISTINCT\n{% endif %}a\nFROM t\n",
+        ),
+    ],
+)
+def test__fix__lt09_keeps_targets_in_their_jinja_block(sql, expected):
+    """LT09 doesn't move a target past a tag, as another branch would lose its own."""
+    config = FluffConfig(overrides={"dialect": "ansi", "rules": "LT02,LT09,LT10"})
+    linted_file = Linter(config=config).lint_string(sql, fix=True)
+    fixed_sql, changed = linted_file.fix_string()
+
+    assert changed
+    assert fixed_sql == expected
+
+
+def test__fix__lt09_keeps_target_in_its_loop_iteration():
+    """LT09 doesn't move a target from one iteration of a loop to the one before.
+
+    The first iteration renders the target in a comment, so only the second one
+    has it as code.
+    """
+    sql = (
+        "SELECT{% for x in [1, 2] %}\n{{ '/*' if loop.first }}\na\n"
+        "{{ '*/' if loop.first }}{% endfor %} FROM t\n"
+    )
+    config = FluffConfig(overrides={"dialect": "ansi", "rules": "LT09"})
+    linted_file = Linter(config=config).lint_string(sql, fix=True)
+
+    assert linted_file.fix_string() == (sql, False)
+
+
 def test__fix__jinja_dbt_var_subscript_allows_layout_fix():
     """Regression test for dbt `var()` placeholders used with subscripts."""
     sql = "select {{ var('123')['123'] }} ,1/2 as d from d\n"

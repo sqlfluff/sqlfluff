@@ -673,6 +673,19 @@ class BaseSegment(metaclass=SegmentMetaclass):
                         end_point = fwd_seg.raw_segments[
                             0
                         ].pos_marker.start_point_marker()
+                        # Unless an earlier fix changed the start of that segment,
+                        # e.g. from `CAST(a AS INT)` to `a::INT`, or by reordering
+                        # columns. Its first raw can then be from elsewhere in the
+                        # file, and the new position would cover other code. Use
+                        # the position where the segment started before that fix.
+                        fwd_start = fwd_seg.pos_marker.templated_slice.start
+                        if end_point.templated_slice.start != fwd_start:
+                            templated_file = fwd_seg.pos_marker.templated_file
+                            end_point = PositionMarker.from_point(
+                                templated_file.templated_pos_to_source_pos(fwd_start),
+                                fwd_start,
+                                templated_file,
+                            )
                         break
 
                 # The previous sibling can also be a zero-length segment
