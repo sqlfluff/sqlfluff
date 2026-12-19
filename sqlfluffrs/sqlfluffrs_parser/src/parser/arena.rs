@@ -92,6 +92,51 @@ enum ArenaKind {
     Empty,
 }
 
+/// Precomputed per-node classification flags, packed into a single byte.
+///
+/// Computed bottom-up whenever a node is allocated or its children change
+/// (leaves at allocation; containers when their children are attached), so
+/// [`Arena::is_code`], [`Arena::is_whitespace`], [`Arena::is_comment`],
+/// [`Arena::is_meta`] and [`Arena::is_raw`] are O(1) bit checks instead of
+/// recursive walks over the tree.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub(crate) struct NodeFlags(u8);
+
+impl NodeFlags {
+    /// Carries code (mirrors `BaseSegment.is_code`).
+    pub const IS_CODE: Self = Self(1 << 0);
+    /// Whitespace or a newline (mirrors `BaseSegment.is_whitespace`).
+    pub const IS_WHITESPACE: Self = Self(1 << 1);
+    /// A comment (mirrors `BaseSegment.is_comment`).
+    pub const IS_COMMENT: Self = Self(1 << 2);
+    /// An indentation/meta segment (mirrors `BaseSegment.is_meta`).
+    pub const IS_META: Self = Self(1 << 3);
+    /// A leaf with no children (mirrors `BaseSegment.is_raw`).
+    pub const IS_RAW: Self = Self(1 << 4);
+
+    pub const fn contains(self, other: Self) -> bool {
+        (self.0 & other.0) != 0
+    }
+
+    pub const fn empty() -> Self {
+        Self(0)
+    }
+}
+
+impl std::ops::BitOr for NodeFlags {
+    type Output = Self;
+
+    fn bitor(self, other: Self) -> Self {
+        Self(self.0 | other.0)
+    }
+}
+
+impl std::ops::BitOrAssign for NodeFlags {
+    fn bitor_assign(&mut self, other: Self) {
+        self.0 |= other.0;
+    }
+}
+
 /// A single node in the arena: payload, structural links, position, and lazily
 /// computed caches.
 #[derive(Clone)]
@@ -103,6 +148,9 @@ struct ArenaNode {
     children: Vec<NodeId>,
     pos_marker: Option<PositionMarker>,
     kind: ArenaKind,
+    /// [`NodeFlags`] classification, kept current by [`Arena::refresh_flags`]
+    /// at every structural change.
+    flags: NodeFlags,
     /// Cached joined raw for containers (mirrors `BaseSegment.raw`).  Reset on
     /// any structural mutation of this node or its descendants.
     cached_raw: RefCell<Option<String>>,
@@ -225,6 +273,7 @@ impl Arena {
         let root_pm = arena.span_marker(&root_children);
         arena.nodes[root_id.idx()].pos_marker = root_pm;
         arena.nodes[root_id.idx()].children = root_children;
+        arena.refresh_flags(root_id);
         arena.root = root_id;
         arena
     }
@@ -439,16 +488,21 @@ impl Arena {
                 arena.nodes[pid.idx()].children.push(id);
             }
 
-            // Pop any completed parent frames before pushing a new container.
-            while stack.last().is_some_and(|(_, rem)| *rem == 0) {
-                stack.pop();
-            }
+            // Push a new container onto the stack before popping completed
+            // ancestors, so an ancestor whose last child is itself a container
+            // is only refreshed after that child's entire subtree is finalized
+            // (true bottom-up order).
             if child_count > 0 {
                 if child_count > n - i - 1 {
                     return None;
                 }
                 arena.nodes[id.idx()].children.reserve_exact(child_count);
                 stack.push((id, child_count));
+            } else {
+                while let Some(&(pid, 0)) = stack.last() {
+                    stack.pop();
+                    arena.refresh_flags(pid);
+                }
             }
         }
 
@@ -804,10 +858,29 @@ impl Arena {
                 .is_some_and(|ct| ct.iter().any(|t| t == "raw"));
 
         if may_retype_single_raw {
+            // Pre-order: allocate the container before ingesting its children
+            // so the NodeId invariant (a parent's index precedes its
+            // children's) holds on the fallback path below, where the
+            // container wraps children that were already allocated.
+            let container_id = self.alloc(
+                ArenaKind::Segment {
+                    segment_class: match_class.class_name.clone(),
+                    segment_type: match_class.segment_type.clone(),
+                    class_types: match_class
+                        .segment_kwargs
+                        .class_types
+                        .clone()
+                        .unwrap_or_default(),
+                },
+                None,
+                parent,
+                0,
+            );
             let mut child_ids = Vec::new();
-            self.ingest_mr_children(mr, tokens, parent, &mut child_ids);
+            self.ingest_mr_children(mr, tokens, Some(container_id), &mut child_ids);
             if child_ids.len() == 1 {
                 let cid = child_ids[0];
+                let mut retyped = false;
                 if let ArenaKind::Raw {
                     ref mut segment_class,
                     ref mut segment_type,
@@ -844,31 +917,36 @@ impl Arena {
                     *class_types = new_ct;
                     kwargs.trim_chars = None;
                     kwargs.trim_start = None;
-                    self.nodes[cid.idx()].parent = parent;
-                    out.push(cid);
+                    retyped = true;
+                }
+                if retyped {
+                    // The container turned out to be unneeded: `cid` is the
+                    // only node allocated after it, so swap the two slots and
+                    // pop the container off the end. `cid` takes over
+                    // `container_id`'s index; nothing has recorded either id
+                    // yet (`out` is unpushed and no ancestor has attached
+                    // `children`).
+                    debug_assert_eq!(cid.idx(), container_id.idx() + 1);
+                    debug_assert_eq!(cid.idx() + 1, self.nodes.len());
+                    self.nodes.swap(container_id.idx(), cid.idx());
+                    self.nodes.pop();
+                    self.nodes[container_id.idx()].parent = parent;
+                    // The retype rewrote the node's classification metadata in
+                    // place, so recompute its flags.
+                    self.refresh_flags(container_id);
+                    out.push(container_id);
                     return;
                 }
             }
+            // Fallback: keep the container and adopt the already-allocated
+            // children (their parent was already set at ingestion).
             let pm = self.span_marker(&child_ids);
-            let container_id = self.alloc(
-                ArenaKind::Segment {
-                    segment_class: match_class.class_name.clone(),
-                    segment_type: match_class.segment_type.clone(),
-                    class_types: match_class
-                        .segment_kwargs
-                        .class_types
-                        .clone()
-                        .unwrap_or_default(),
-                },
-                pm,
-                parent,
-                0,
-            );
+            self.nodes[container_id.idx()].pos_marker = pm;
             for (i, &cid) in child_ids.iter().enumerate() {
-                self.nodes[cid.idx()].parent = Some(container_id);
                 self.nodes[cid.idx()].parent_idx = i;
             }
             self.nodes[container_id.idx()].children = child_ids;
+            self.refresh_flags(container_id);
             out.push(container_id);
             return;
         }
@@ -896,6 +974,7 @@ impl Arena {
         let pm = self.span_marker(&child_ids);
         self.nodes[container_id.idx()].pos_marker = pm;
         self.nodes[container_id.idx()].children = child_ids;
+        self.refresh_flags(container_id);
         out.push(container_id);
     }
 
@@ -914,11 +993,114 @@ impl Arena {
             children: Vec::new(),
             pos_marker,
             kind,
+            flags: NodeFlags::default(),
             cached_raw: RefCell::new(None),
             descendant_types: RefCell::new(None),
             class_types_cache: RefCell::new(None),
         });
+        self.refresh_flags(id);
         id
+    }
+
+    /// Classification flags for a raw leaf, derived from its type metadata.
+    /// Mirrors the `ArenaKind::Raw` arms of the (now O(1)) `is_code`,
+    /// `is_whitespace` and `is_comment` predicates.
+    fn raw_flags(
+        segment_type: &str,
+        instance_types: &[String],
+        class_types: &[String],
+    ) -> NodeFlags {
+        let mut flags = NodeFlags::IS_RAW;
+        let non_code_by_instance = instance_types.iter().any(|t| {
+            matches!(
+                t.as_str(),
+                "whitespace"
+                    | "newline"
+                    | "comment"
+                    | "inline_comment"
+                    | "block_comment"
+                    | "trailing_newline"
+            )
+        });
+        let non_code_by_type =
+            segment_type.contains("comment") || matches!(segment_type, "whitespace" | "newline");
+        let non_code_by_class = class_types
+            .iter()
+            .any(|t| matches!(t.as_str(), "comment" | "whitespace" | "newline"));
+        if !(non_code_by_instance || non_code_by_type || non_code_by_class) {
+            flags |= NodeFlags::IS_CODE;
+        }
+        let ws_by_instance = instance_types
+            .iter()
+            .any(|t| matches!(t.as_str(), "whitespace" | "newline"));
+        let ws_by_type = matches!(segment_type, "whitespace" | "newline");
+        let ws_by_class = class_types
+            .iter()
+            .any(|t| matches!(t.as_str(), "whitespace" | "newline"));
+        if ws_by_instance || ws_by_type || ws_by_class {
+            flags |= NodeFlags::IS_WHITESPACE;
+        }
+        if segment_type.contains("comment") || class_types.iter().any(|t| t == "comment") {
+            flags |= NodeFlags::IS_COMMENT;
+        }
+        flags
+    }
+
+    /// Compute [`NodeFlags`] for `id` from its kind and children. Callers must
+    /// have finalized the children's flags first (bottom-up order).
+    fn compute_flags(&self, id: NodeId) -> NodeFlags {
+        match &self.node(id).kind {
+            ArenaKind::Raw {
+                segment_type,
+                instance_types,
+                class_types,
+                ..
+            } => Self::raw_flags(segment_type, instance_types, class_types),
+            ArenaKind::Meta { .. } => NodeFlags::IS_META | NodeFlags::IS_RAW,
+            ArenaKind::Empty => NodeFlags::IS_RAW,
+            ArenaKind::Segment { .. } | ArenaKind::Unparsable { .. } => {
+                // An unparsable segment counts as code regardless of children.
+                let unparsable = matches!(self.node(id).kind, ArenaKind::Unparsable { .. });
+                let kids = self.children(id);
+                if kids.is_empty() {
+                    let mut flags = NodeFlags::IS_RAW;
+                    if unparsable {
+                        flags |= NodeFlags::IS_CODE;
+                    }
+                    flags
+                } else {
+                    let mut flags = NodeFlags::empty();
+                    if unparsable
+                        || kids
+                            .iter()
+                            .any(|&c| self.node(c).flags.contains(NodeFlags::IS_CODE))
+                    {
+                        flags |= NodeFlags::IS_CODE;
+                    }
+                    if kids
+                        .iter()
+                        .all(|&c| self.node(c).flags.contains(NodeFlags::IS_WHITESPACE))
+                    {
+                        flags |= NodeFlags::IS_WHITESPACE;
+                    }
+                    if kids
+                        .iter()
+                        .all(|&c| self.node(c).flags.contains(NodeFlags::IS_COMMENT))
+                    {
+                        flags |= NodeFlags::IS_COMMENT;
+                    }
+                    flags
+                }
+            }
+        }
+    }
+
+    /// Recompute and store `id`'s [`NodeFlags`]. Must be called after any
+    /// structural change to `id` (children attached/replaced) or to its
+    /// kind's classification metadata (raw retyping), and only once `id`'s
+    /// children's flags are themselves final.
+    fn refresh_flags(&mut self, id: NodeId) {
+        self.nodes[id.idx()].flags = self.compute_flags(id);
     }
 
     fn ingest(&mut self, node: &Node, parent: Option<NodeId>, parent_idx: usize) -> NodeId {
@@ -969,6 +1151,7 @@ impl Arena {
                     .map(|(i, c)| self.ingest(c, Some(id), i))
                     .collect();
                 self.nodes[id.idx()].children = child_ids;
+                self.refresh_flags(id);
                 id
             }
             Node::Unparsable {
@@ -990,6 +1173,7 @@ impl Arena {
                     .map(|(i, c)| self.ingest(c, Some(id), i))
                     .collect();
                 self.nodes[id.idx()].children = child_ids;
+                self.refresh_flags(id);
                 id
             }
             Node::Meta {
@@ -1324,72 +1508,32 @@ impl Arena {
     pub fn is_raw(&self, id: NodeId) -> bool {
         // Mirrors `BaseSegment.is_raw` (`len(self.segments) == 0`): any leaf,
         // including meta segments (which are RawSegment subclasses in Python).
-        self.children(id).is_empty()
+        self.node(id).flags.contains(NodeFlags::IS_RAW)
     }
 
     pub fn is_meta(&self, id: NodeId) -> bool {
-        matches!(self.node(id).kind, ArenaKind::Meta { .. })
+        self.node(id).flags.contains(NodeFlags::IS_META)
     }
 
-    /// Mirrors [`Node::is_code`].
+    /// Mirrors [`Node::is_code`]: O(1) check of the precomputed [`NodeFlags`].
     pub fn is_code(&self, id: NodeId) -> bool {
-        match &self.node(id).kind {
-            ArenaKind::Meta { .. } | ArenaKind::Empty => false,
-            ArenaKind::Raw {
-                segment_type,
-                instance_types,
-                class_types,
-                ..
-            } => {
-                let non_code_by_instance = instance_types.iter().any(|t| {
-                    matches!(
-                        t.as_str(),
-                        "whitespace"
-                            | "newline"
-                            | "comment"
-                            | "inline_comment"
-                            | "block_comment"
-                            | "trailing_newline"
-                    )
-                });
-                let non_code_by_type = segment_type.contains("comment")
-                    || matches!(segment_type.as_ref(), "whitespace" | "newline");
-                let non_code_by_class = class_types
-                    .iter()
-                    .any(|t| matches!(t.as_str(), "comment" | "whitespace" | "newline"));
-                !(non_code_by_instance || non_code_by_type || non_code_by_class)
-            }
-            ArenaKind::Segment { .. } => self.children(id).iter().any(|&c| self.is_code(c)),
-            ArenaKind::Unparsable { .. } => true,
-        }
+        self.node(id).flags.contains(NodeFlags::IS_CODE)
     }
 
+    /// Mirrors `BaseSegment.is_whitespace`: O(1) check of the precomputed
+    /// [`NodeFlags`]. Whitespace-ness of a raw is derived from its type
+    /// metadata — including `segment_type`/`class_types`, because arenas
+    /// rebuilt from Python via `from_flat_segments` can have empty
+    /// `instance_types` (e.g. a `WhitespaceSegment` whose `.type` is
+    /// "whitespace").
     pub fn is_whitespace(&self, id: NodeId) -> bool {
-        match &self.node(id).kind {
-            ArenaKind::Raw { instance_types, .. } => instance_types
-                .iter()
-                .any(|t| matches!(t.as_str(), "whitespace" | "newline")),
-            ArenaKind::Segment { .. } | ArenaKind::Unparsable { .. } => {
-                let kids = self.children(id);
-                !kids.is_empty() && kids.iter().all(|&c| self.is_whitespace(c))
-            }
-            _ => false,
-        }
+        self.node(id).flags.contains(NodeFlags::IS_WHITESPACE)
     }
 
+    /// Mirrors `BaseSegment.is_comment`: O(1) check of the precomputed
+    /// [`NodeFlags`].
     pub fn is_comment(&self, id: NodeId) -> bool {
-        match &self.node(id).kind {
-            ArenaKind::Raw {
-                segment_type,
-                class_types,
-                ..
-            } => segment_type.contains("comment") || class_types.iter().any(|t| t == "comment"),
-            ArenaKind::Segment { .. } | ArenaKind::Unparsable { .. } => {
-                let kids = self.children(id);
-                !kids.is_empty() && kids.iter().all(|&c| self.is_comment(c))
-            }
-            _ => false,
-        }
+        self.node(id).flags.contains(NodeFlags::IS_COMMENT)
     }
 
     /// Whether any descendant raw carries templated source (best-effort mirror
@@ -1593,6 +1737,7 @@ impl Arena {
 
     pub(crate) fn set_children(&mut self, id: NodeId, children: Vec<NodeId>) {
         self.nodes[id.idx()].children = children;
+        self.refresh_flags(id);
     }
 
     /// Allocate a single node copied from `src[id]` with an updated position
@@ -1734,6 +1879,7 @@ impl Arena {
             parent,
             parent_idx,
         );
+        self.nodes[new_root.idx()].flags = src.node(root_id).flags;
         self.copy_minted_uuid(src, root_id, new_root);
         // Stack of (old_container, new_container, next_child_idx).
         let mut stack: Vec<(NodeId, NodeId, usize)> = Vec::new();
@@ -1762,6 +1908,7 @@ impl Arena {
                 Some(parent_new),
                 idx,
             );
+            self.nodes[new_child.idx()].flags = src.node(old_child).flags;
             self.copy_minted_uuid(src, old_child, new_child);
             self.nodes[parent_new.idx()].children.push(new_child);
             let grandkids = src.children(old_child);
@@ -1891,6 +2038,27 @@ fn meta_type_str(meta_type: &MetaType) -> &'static str {
         MetaType::Template { .. } => "placeholder",
         MetaType::TemplateLoop => "template_loop",
         MetaType::EndOfFile => "end_of_file",
+    }
+}
+
+/// Assert the pre-order `NodeId` invariant: every node's index precedes all
+/// of its children's, i.e. `parent.index() < child.index()` for every
+/// parent/child pair in the arena. All arena constructors (`from_node`,
+/// `from_match_result`, `from_flat_segments`, and the `arena_fix` emitter)
+/// must maintain this, since `NodeId` is a bare index into `nodes` and
+/// consumers rely on index order matching tree order.
+#[cfg(test)]
+pub(crate) fn assert_pre_order_invariant(arena: &Arena) {
+    for i in 0..arena.len() {
+        let id = NodeId(i as u32);
+        for &kid in arena.children(id) {
+            assert!(
+                id.index() < kid.index(),
+                "pre-order invariant violated: parent idx {} has child idx {}",
+                id.index(),
+                kid.index()
+            );
+        }
     }
 }
 
@@ -2024,6 +2192,368 @@ mod tests {
         assert!(arena.is_code(raws[0]));
         assert!(!arena.is_code(raws[1]));
         assert!(arena.is_whitespace(raws[1]));
+    }
+
+    #[test]
+    fn node_flags_raw_kinds() {
+        let tree = Node::Segment {
+            segment_class: "FileSegment".into(),
+            segment_type: Some("file".into()),
+            pos_marker: None,
+            class_types: vec!["file".to_string()],
+            children: vec![
+                raw("KeywordSegment", "keyword", "SELECT", &["keyword"]),
+                raw("WhitespaceSegment", "whitespace", " ", &["whitespace"]),
+                raw("NewlineSegment", "newline", "\n", &["newline"]),
+                raw(
+                    "CommentSegment",
+                    "inline_comment",
+                    "-- x",
+                    &["inline_comment"],
+                ),
+            ],
+        };
+        let arena = Arena::from_node(&tree);
+        let root = arena.root();
+        let raws = arena.raw_segments(root);
+        // keyword: code only.
+        assert!(arena.is_code(raws[0]));
+        assert!(!arena.is_whitespace(raws[0]));
+        assert!(!arena.is_comment(raws[0]));
+        // whitespace and newline: whitespace only.
+        for &r in &raws[1..3] {
+            assert!(arena.is_whitespace(r));
+            assert!(!arena.is_code(r));
+        }
+        // comment: comment only, not code.
+        assert!(arena.is_comment(raws[3]));
+        assert!(!arena.is_code(raws[3]));
+        // every raw is a non-meta leaf.
+        for &r in &raws {
+            assert!(arena.is_raw(r));
+            assert!(!arena.is_meta(r));
+        }
+        // the container is code (has a code child) but not whitespace.
+        assert!(arena.is_code(root));
+        assert!(!arena.is_whitespace(root));
+        assert!(!arena.is_raw(root));
+    }
+
+    #[test]
+    fn node_flags_container_aggregation_and_set_children() {
+        let container = Node::Segment {
+            segment_class: "ColumnReferenceSegment".into(),
+            segment_type: Some("column_reference".into()),
+            pos_marker: None,
+            class_types: vec!["column_reference".to_string()],
+            children: vec![
+                raw("KeywordSegment", "keyword", "a", &["keyword"]),
+                raw("WhitespaceSegment", "whitespace", " ", &["whitespace"]),
+            ],
+        };
+        let mut arena = Arena::from_node(&container);
+        let root = arena.root();
+        // Mixed children: code, but not whitespace.
+        assert!(arena.is_code(root));
+        assert!(!arena.is_whitespace(root));
+        // Replace the children with only whitespace: flags must follow.
+        let ws_id = arena.raw_segments(root)[1];
+        arena.set_children(root, vec![ws_id]);
+        assert!(arena.is_whitespace(root));
+        assert!(!arena.is_code(root));
+        assert!(!arena.is_raw(root));
+        // No children at all: a leaf-like container.
+        arena.set_children(root, vec![]);
+        assert!(arena.is_raw(root));
+        assert!(!arena.is_code(root));
+        assert!(!arena.is_whitespace(root));
+        assert!(!arena.is_comment(root));
+    }
+
+    #[test]
+    fn node_flags_meta_and_unparsable() {
+        let indent = Node::Meta {
+            meta_type: MetaType::Indent { is_implicit: false },
+            pos_marker: None,
+            block_uuid: None,
+        };
+        let kw = raw("KeywordSegment", "keyword", "a", &["keyword"]);
+        let ws = raw("WhitespaceSegment", "whitespace", " ", &["whitespace"]);
+        let tree = Node::Segment {
+            segment_class: "FileSegment".into(),
+            segment_type: Some("file".into()),
+            pos_marker: None,
+            class_types: vec!["file".to_string()],
+            children: vec![
+                indent,
+                Node::Unparsable {
+                    expected: "something".to_string(),
+                    pos_marker: None,
+                    children: vec![kw, ws],
+                },
+            ],
+        };
+        let arena = Arena::from_node(&tree);
+        let root = arena.root();
+        let kids = arena.children(root);
+        let meta = kids[0];
+        let unparsable = kids[1];
+        assert!(arena.is_meta(meta));
+        assert!(arena.is_raw(meta));
+        assert!(!arena.is_code(meta));
+        // Unparsable counts as code regardless of children...
+        assert!(arena.is_code(unparsable));
+        // ...and its whitespace/comment-ness still comes from its children:
+        // here the children are a keyword and whitespace, so neither holds.
+        assert!(!arena.is_whitespace(unparsable));
+        assert!(!arena.is_comment(unparsable));
+        // An unparsable that is all-whitespace is still code.
+        let ws_only = Node::Unparsable {
+            expected: "x".to_string(),
+            pos_marker: None,
+            children: vec![raw("WhitespaceSegment", "whitespace", " ", &["whitespace"])],
+        };
+        let arena2 = Arena::from_node(&ws_only);
+        let u = arena2.root();
+        assert!(arena2.is_code(u));
+        assert!(arena2.is_whitespace(u));
+        assert!(!arena2.is_raw(u));
+    }
+
+    #[test]
+    fn retype_updates_flags() {
+        // Single raw child + a raw parent class => in-place retype. The
+        // retyped node's flags must reflect its *new* classification: an
+        // `inline_comment` is a comment and not code.
+        use crate::parser::match_result::SegmentKwargs;
+        use sqlfluffrs_dialects::Dialect;
+        use sqlfluffrs_lexer::{LexInput, Lexer};
+        use std::str::FromStr;
+        use std::sync::Arc;
+
+        let dialect = Dialect::from_str("ansi").unwrap();
+        let lexer = Lexer::new(None, dialect.get_lexers().to_vec());
+        let (tokens, _) = lexer.lex(LexInput::String(String::from("a")), false);
+
+        let child = Arc::new(MatchResult {
+            matched_slice: 0..1,
+            matched_class: Some(MatchedClass {
+                class_name: Cow::Borrowed("NakedIdentifierSegment"),
+                segment_type: Some(Cow::Borrowed("naked_identifier")),
+                class_type: None,
+                segment_kwargs: SegmentKwargs {
+                    class_types: Some(vec![
+                        "base".to_string(),
+                        "raw".to_string(),
+                        "naked_identifier".to_string(),
+                    ]),
+                    ..Default::default()
+                },
+            }),
+            ..Default::default()
+        });
+        let mr = MatchResult {
+            matched_slice: 0..1,
+            matched_class: Some(MatchedClass {
+                class_name: Cow::Borrowed("CommentSegment"),
+                segment_type: Some(Cow::Borrowed("inline_comment")),
+                class_type: None,
+                segment_kwargs: SegmentKwargs {
+                    class_types: Some(vec!["base".to_string(), "raw".to_string()]),
+                    ..Default::default()
+                },
+            }),
+            child_matches: vec![child],
+            ..Default::default()
+        };
+
+        // Only the matched token: no trailing tokens under the root.
+        let arena = Arena::from_match_result(&mr, &tokens[..1], &[], &[]);
+        let root = arena.root();
+        let root_kids = arena.children(root);
+        assert_eq!(root_kids.len(), 1);
+        let retyped = root_kids[0];
+        assert_eq!(arena.get_type(retyped), "inline_comment");
+        assert!(arena.is_comment(retyped));
+        assert!(!arena.is_code(retyped));
+        assert!(arena.is_raw(retyped));
+    }
+
+    #[test]
+    fn is_whitespace_from_flat_segments_without_instance_types() {
+        // Mirrors a tree rebuilt by Python via `rebuild_rs_tree`/
+        // `from_flat_segments`: raws whose `instance_types` is empty must
+        // still be classified via `segment_type`/`class_types`, the way a
+        // WhitespaceSegment (.type = "whitespace") is.
+        let tf = Arc::new(sqlfluffrs_types::TemplatedFile::from(String::from(" \n")));
+        let arena = Arena::from_flat_segments(
+            &tf,
+            // statement( whitespace " ", newline "\n" )
+            &[0, 1, 1],
+            // class table indices: statement, whitespace, newline
+            &[0, 1, 2],
+            // statement has 2 children; raws reference instance_types index 0
+            &[2, 0, 0],
+            &[
+                (
+                    "StatementSegment".to_string(),
+                    "statement".to_string(),
+                    vec![],
+                ),
+                (
+                    "WhitespaceSegment".to_string(),
+                    "whitespace".to_string(),
+                    vec![
+                        "base".to_string(),
+                        "raw".to_string(),
+                        "whitespace".to_string(),
+                    ],
+                ),
+                (
+                    "NewlineSegment".to_string(),
+                    "newline".to_string(),
+                    vec!["base".to_string(), "raw".to_string(), "newline".to_string()],
+                ),
+            ],
+            vec![Vec::new()],
+            &[" ".to_string(), "\n".to_string()],
+            &[
+                -1, -1, -1, -1, -1, -1, // statement
+                -1, -1, -1, -1, -1, -1, // whitespace " "
+                -1, -1, -1, -1, -1, -1, // newline "\n"
+            ],
+        )
+        .expect("flat segments arena built");
+        assert_pre_order_invariant(&arena);
+        let root = arena.root();
+        let raws = arena.raw_segments(root);
+        assert_eq!(raws.len(), 2);
+        assert!(arena.is_whitespace(raws[0]));
+        assert!(arena.is_whitespace(raws[1]));
+        // A whitespace-only statement is entirely whitespace.
+        assert!(arena.is_whitespace(root));
+        // And it is not code.
+        assert!(!arena.is_code(raws[0]));
+    }
+
+    #[test]
+    fn from_flat_segments_propagates_flags_through_nested_containers() {
+        // 3-level tree where the parent's last child is itself a container:
+        // file( statement( keyword "SELECT" ) ).
+        // Flags must propagate bottom-up after the inner container finishes.
+        let tf = Arc::new(sqlfluffrs_types::TemplatedFile::from(String::from(
+            "SELECT",
+        )));
+        let arena = Arena::from_flat_segments(
+            &tf,
+            &[0, 0, 1],
+            &[0, 1, 2],
+            &[1, 1, 0],
+            &[
+                ("FileSegment".to_string(), "file".to_string(), vec![]),
+                (
+                    "StatementSegment".to_string(),
+                    "statement".to_string(),
+                    vec![],
+                ),
+                (
+                    "KeywordSegment".to_string(),
+                    "keyword".to_string(),
+                    vec!["base".to_string(), "raw".to_string(), "keyword".to_string()],
+                ),
+            ],
+            vec![Vec::new()],
+            &["SELECT".to_string()],
+            &[-1; 18],
+        )
+        .expect("flat segments arena built");
+        assert_pre_order_invariant(&arena);
+        let root = arena.root();
+        let stmt = arena.children(root)[0];
+        let kw = arena.children(stmt)[0];
+        assert!(arena.is_code(kw));
+        assert!(arena.is_code(stmt));
+        assert!(arena.is_code(root));
+        assert!(!arena.is_raw(root));
+        assert!(!arena.is_raw(stmt));
+        assert!(arena.is_raw(kw));
+    }
+
+    #[test]
+    fn may_retype_single_raw_fallback_keeps_pre_order() {
+        // A raw class (class_types contains "raw") whose match spans more than
+        // one child: the in-place retype fails, so the container is kept and
+        // must be allocated *before* its children (pre-order NodeId invariant).
+        use crate::parser::match_result::SegmentKwargs;
+        use sqlfluffrs_dialects::Dialect;
+        use sqlfluffrs_lexer::{LexInput, Lexer};
+        use std::str::FromStr;
+        use std::sync::Arc;
+
+        let dialect = Dialect::from_str("ansi").unwrap();
+        let lexer = Lexer::new(None, dialect.get_lexers().to_vec());
+        let (tokens, _) = lexer.lex(LexInput::String(String::from("a b")), false);
+
+        let kw_class = MatchedClass {
+            class_name: Cow::Borrowed("NakedIdentifierSegment"),
+            segment_type: Some(Cow::Borrowed("naked_identifier")),
+            class_type: None,
+            segment_kwargs: SegmentKwargs {
+                class_types: Some(vec![
+                    "base".to_string(),
+                    "raw".to_string(),
+                    "naked_identifier".to_string(),
+                ]),
+                ..Default::default()
+            },
+        };
+        // Two single-token children: the retype path can't fire, so the
+        // fallback container path runs.
+        let child = |start: usize| {
+            Arc::new(MatchResult {
+                matched_slice: start..start + 1,
+                matched_class: Some(kw_class.clone()),
+                ..Default::default()
+            })
+        };
+        let mr = MatchResult {
+            matched_slice: 0..2,
+            matched_class: Some(MatchedClass {
+                class_name: Cow::Borrowed("DivBinaryOperatorSegment"),
+                segment_type: Some(Cow::Borrowed("binary_operator")),
+                class_type: None,
+                segment_kwargs: SegmentKwargs {
+                    class_types: Some(vec![
+                        "base".to_string(),
+                        "raw".to_string(),
+                        "binary_operator".to_string(),
+                    ]),
+                    ..Default::default()
+                },
+            }),
+            child_matches: vec![child(0), child(1)],
+            ..Default::default()
+        };
+
+        let arena = Arena::from_match_result(&mr, &tokens, &[], &[]);
+        assert_pre_order_invariant(&arena);
+
+        // root(file) -> [container(binary_operator), identifier "b", eof]
+        // (`a b` lexes to `a`, ` `, `b`, `end_of_file`; the match covers the
+        // first two, so `b` and the eof meta land directly under the root.)
+        let root = arena.root();
+        let root_kids = arena.children(root);
+        assert_eq!(root_kids.len(), 3);
+        let container_id = root_kids[0];
+        assert_eq!(arena.get_type(container_id), "binary_operator");
+
+        // The container is allocated before its children.
+        let kids = arena.children(container_id);
+        assert_eq!(kids.len(), 2);
+        for &kid in kids {
+            assert!(container_id.index() < kid.index());
+            assert_eq!(arena.parent(kid), Some(container_id));
+        }
     }
 
     #[test]
@@ -2264,6 +2794,8 @@ mod tests {
                 expected.len(),
                 "node count mismatch for {sql}"
             );
+            assert_pre_order_invariant(&actual);
+            assert_pre_order_invariant(&expected);
             assert_trees_eq(&actual, actual.root(), &expected, expected.root());
         }
     }

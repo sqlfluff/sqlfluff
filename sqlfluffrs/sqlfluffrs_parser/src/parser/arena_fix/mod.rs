@@ -685,6 +685,7 @@ impl Fixer<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::parser::arena::assert_pre_order_invariant;
     use crate::parser::types::{MetaType, Node, RawSegmentKwargs};
     use sqlfluffrs_types::PositionMarker;
 
@@ -822,6 +823,7 @@ mod tests {
         assert!(!validated_called);
         assert_eq!(plan.raw, "SELECT a");
         assert_eq!(new_arena.raw(new_arena.root()), "SELECT a");
+        assert_pre_order_invariant(&new_arena);
         let new_leaves = new_arena.raw_segments(new_arena.root());
         assert_eq!(
             new_arena.pos_marker(new_leaves[2]).unwrap().working_loc(),
@@ -905,6 +907,7 @@ mod tests {
 
         assert_eq!(plan.raw, "select  select a\n");
         assert_eq!(new_arena.raw(new_arena.root()), "select  select a\n");
+        assert_pre_order_invariant(&new_arena);
     }
 
     #[test]
@@ -993,6 +996,7 @@ mod tests {
         .expect("ejected whitespace should bubble to FileSegment");
 
         assert_eq!(plan.raw, "select  a\n");
+        assert_pre_order_invariant(&new_arena);
         let root_children = new_arena.children(new_arena.root());
         // FileSegment should now have: select, " ", ejected " ", ColumnReference(a), ejected "\n"
         assert_eq!(root_children.len(), 5);
