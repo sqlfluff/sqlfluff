@@ -93,6 +93,7 @@ class Rule_AL05(BaseRule):
     # behaviour stays opt-in per dialect to avoid masking genuinely unused
     # aliases (see test_ansi_function_not_table_parameter).
     _dialects_with_row_references = [
+        "duckdb",
         "postgres",
         "redshift",
     ]
