@@ -244,7 +244,7 @@ class BaseRunner(ABC):
             try:
                 yield fname, self.linter.render_file(fname, self.config)
             except SQLFluffSkipFile as s:
-                linter_logger.warning(str(s))
+                s.log(linter_logger)
                 self.skipped_file_count += 1
 
     def iter_partials(
@@ -532,10 +532,8 @@ class ParallelRunner(BaseRunner):
         """
         if isinstance(lint_result, DelayedException):
             if isinstance(lint_result.ee, SQLFluffSkipFile):
-                # A file was skipped (e.g. exceeded
-                # large_file_skip_byte_limit). Log a plain warning,
-                # not the "please report as bug" message.
-                linter_logger.warning(str(lint_result.ee))
+                # Report a skip separately from unexpected worker errors.
+                lint_result.ee.log(linter_logger)
                 self.skipped_file_count += 1
             else:
                 try:
