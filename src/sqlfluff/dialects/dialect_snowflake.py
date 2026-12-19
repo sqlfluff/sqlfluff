@@ -10217,8 +10217,7 @@ class CreateCortexSearchServiceStatementSegment(BaseSegment):
             Ref("ColumnReferenceSegment"),
         ),
         Sequence(
-            "PRIMARY",
-            "KEY",
+            Ref("PrimaryKeyGrammar"),
             Bracketed(Delimited(Ref("ColumnReferenceSegment"))),
             optional=True,
         ),
@@ -10419,8 +10418,7 @@ class AlterCortexSearchServiceStatementSegment(BaseSegment):
                         optional=True,
                     ),
                     Sequence(
-                        "PRIMARY",
-                        "KEY",
+                        Ref("PrimaryKeyGrammar"),
                         Ref("EqualsSegment"),
                         Bracketed(Delimited(Ref("ColumnReferenceSegment"))),
                         optional=True,
@@ -10428,7 +10426,7 @@ class AlterCortexSearchServiceStatementSegment(BaseSegment):
                     Ref("CommentEqualsClauseSegment", optional=True),
                 ),
             ),
-            Sequence("UNSET", "PRIMARY", "KEY"),
+            Sequence("UNSET", Ref("PrimaryKeyGrammar")),
             Sequence("RENAME", "TO", Ref("ObjectReferenceSegment")),
             Sequence(
                 "ADD",
