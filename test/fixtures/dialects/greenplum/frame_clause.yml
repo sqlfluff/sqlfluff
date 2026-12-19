@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: d10e5535650d36b0f0c9ec7d9881b5730cf03e6075f3d69f2e773ba7f762b322
+_hash: ea6261790102f8c81cc520d2e8012458f6cdf3dec0d67e7630b52e2fa8a61cfa
 file:
 - statement:
     select_statement:
@@ -40,9 +40,9 @@ file:
                   - keyword: RANGE
                   - keyword: BETWEEN
                   - interval_expression:
-                      keyword: INTERVAL
-                      quoted_literal: "'1'"
-                      date_part: MONTH
+                    - keyword: INTERVAL
+                    - quoted_literal: "'1'"
+                    - keyword: MONTH
                   - keyword: PRECEDING
                   - keyword: AND
                   - keyword: CURRENT
