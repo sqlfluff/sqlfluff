@@ -3084,19 +3084,48 @@ test_pass_from_values_separate_line_implicit_allow:
       implicit_indents: allow
 
 test_pass_from_values_bracketed_implicit_allow:
-  # FROM with bracketed VALUES should pass
+  # FROM with bracketed VALUES should pass. Rows align with VALUES:
+  # the brackets already provide the indent level (issue 7543).
   pass_str: |
     SELECT *
     FROM (
         VALUES
-            (1, 'something'),
-            (2, 'something')
+        (1, 'something'),
+        (2, 'something')
     );
   configs:
     core:
       dialect: snowflake
     indentation:
       implicit_indents: allow
+
+# Issue 7543: Rows of a VALUES clause used as a table expression align
+# with VALUES (the brackets already provide the indent level), unlike
+# INSERT ... VALUES where rows nest one level deeper.
+test_pass_from_values_rows_aligned_with_values:
+  pass_str: |
+    SELECT *
+    FROM (
+        VALUES
+        (1, 'something'),
+        (2, 'something')
+    );
+
+test_fail_from_values_rows_over_indented:
+  fail_str: |
+    SELECT *
+    FROM (
+        VALUES
+            (1, 'something'),
+            (2, 'something')
+    );
+  fix_str: |
+    SELECT *
+    FROM (
+        VALUES
+        (1, 'something'),
+        (2, 'something')
+    );
 
 test_pass_ansi_values_rows_indented:
   # VALUES rows nest one level under the VALUES keyword, like any clause.
