@@ -7361,16 +7361,12 @@ class CreateStatementSegment(BaseSegment):
             Sequence(
                 "API_ALLOWED_PREFIXES",
                 Ref("EqualsSegment"),
-                Bracketed(
-                    Ref("QuotedLiteralSegment"),
-                ),
+                Bracketed(Delimited(Ref("QuotedLiteralSegment"))),
             ),
             Sequence(
                 "API_BLOCKED_PREFIXES",
                 Ref("EqualsSegment"),
-                Bracketed(
-                    Ref("QuotedLiteralSegment"),
-                ),
+                Bracketed(Delimited(Ref("QuotedLiteralSegment"))),
             ),
             Sequence("API_KEY", Ref("EqualsSegment"), Ref("QuotedLiteralSegment")),
             Sequence("ENABLED", Ref("EqualsSegment"), Ref("BooleanLiteralGrammar")),
