@@ -546,11 +546,11 @@ def test__parallel_runner__root_config_for_workers(templates_in_worker, monkeypa
     assert config.get("dialect_obj") is not None
 
 
-def _apply_in_worker(partial_tuple, root_config=None, retain_files=True):
+def _apply_in_worker(partial_tuple, root_config=None, retain_files=True, fix=True):
     """Run ParallelRunner._apply as a pool worker does, after its initializer."""
     ctx = contextvars.copy_context()
     pickled = pickle.dumps(root_config) if root_config else None
-    ctx.run(runner.ParallelRunner._init_worker, pickled, retain_files)
+    ctx.run(runner.ParallelRunner._init_worker, pickled, retain_files, fix)
     return ctx.run(runner.ParallelRunner._apply, partial_tuple)
 
 
@@ -693,17 +693,24 @@ def test__parallel_runner__worker_base_exception_skips_file(monkeypatch):
 
 
 def test__parallel_runner__apply_unpickles_root_config_once():
-    """A worker unpickles the root config for its first file, then reuses it."""
+    """A worker unpickles root_config and builds its Linter once, then reuses both."""
     fname = "test/fixtures/linter/passing.sql"
     config = FluffConfig(overrides={"dialect": "ansi"})
     ctx = contextvars.copy_context()
     ctx.run(runner.ParallelRunner._init_worker, pickle.dumps(config), True)
     task = (fname, DeferredRenderTask(fname=fname, fix=False))
     assert isinstance(ctx.run(runner.ParallelRunner._apply, task), runner.LintedFile)
-    first = ctx[runner._worker_state].root_config
+    first_config = ctx[runner._worker_state].root_config
+    first_linter = ctx[runner._worker_state].linter
+    assert first_config is not None
+    assert first_linter is not None
+    assert first_linter._dir_configs
+    assert first_linter._rulepack_cache is not None
+    first_rulepack = first_linter._rulepack_cache
     assert isinstance(ctx.run(runner.ParallelRunner._apply, task), runner.LintedFile)
-    assert first is not None
-    assert ctx[runner._worker_state].root_config is first
+    assert ctx[runner._worker_state].root_config is first_config
+    assert ctx[runner._worker_state].linter is first_linter
+    assert first_linter._rulepack_cache is first_rulepack
 
 
 def test__parallel_runner__apply_bad_root_config():
@@ -718,22 +725,27 @@ def test__parallel_runner__apply_bad_root_config():
 
 
 @pytest.mark.parametrize(
-    "fname,retain_files,tree_sent",
+    "fname,retain_files,fix,tree_sent",
     [
         # The main process won't read the tree of a clean file it doesn't keep.
-        ("test/fixtures/linter/passing.sql", False, False),
-        # It reads the tree to write fixes.
-        ("test/fixtures/linter/comma_errors.sql", False, True),
+        ("test/fixtures/linter/passing.sql", False, True, False),
+        # In fix mode, it reads the tree to write fixes.
+        ("test/fixtures/linter/comma_errors.sql", False, True, True),
+        # In lint mode, it never writes fixes, so even fixable files drop the tree.
+        ("test/fixtures/linter/comma_errors.sql", False, False, False),
         # And it may read any tree of a file it keeps.
-        ("test/fixtures/linter/passing.sql", True, True),
+        ("test/fixtures/linter/passing.sql", True, True, True),
+        ("test/fixtures/linter/comma_errors.sql", True, False, True),
     ],
 )
-def test__parallel_runner__apply_leaves_out_unused_tree(fname, retain_files, tree_sent):
+def test__parallel_runner__apply_leaves_out_unused_tree(
+    fname, retain_files, fix, tree_sent
+):
     """Workers leave out parse trees which the main process won't read."""
     config = FluffConfig(overrides={"dialect": "ansi"})
-    expected = Linter(config=config).lint_paths((fname,), fix=True).paths[0].files[0]
-    task = DeferredRenderTask(fname=fname, fix=True)
-    result = _apply_in_worker((fname, task), config, retain_files)
+    expected = Linter(config=config).lint_paths((fname,), fix=fix).paths[0].files[0]
+    task = DeferredRenderTask(fname=fname, fix=fix)
+    result = _apply_in_worker((fname, task), config, retain_files, fix=fix)
     assert (result.tree is not None) == tree_sent
     if not tree_sent:
         assert result.segment_counts == (
@@ -742,7 +754,16 @@ def test__parallel_runner__apply_leaves_out_unused_tree(fname, retain_files, tre
         )
 
 
-def test__linter__parallel_records_without_trees(monkeypatch):
+@pytest.mark.parametrize(
+    "fix,expected_trees",
+    [
+        # In fix mode, the clean file drops its tree; the fixable one keeps it.
+        (True, {"passing.sql": False, "comma_errors.sql": True}),
+        # In lint mode, no fixes are written so both files drop their trees.
+        (False, {"passing.sql": False, "comma_errors.sql": False}),
+    ],
+)
+def test__linter__parallel_records_without_trees(monkeypatch, fix, expected_trees):
     """Parallel runs which leave out trees still report the same records."""
     monkeypatch.setattr(Linter, "allow_process_parallelism", False)
     paths = (
@@ -760,14 +781,13 @@ def test__linter__parallel_records_without_trees(monkeypatch):
 
     def records(processes):
         result = Linter(dialect="ansi").lint_paths(
-            paths, fix=True, processes=processes, retain_files=False
+            paths, fix=fix, processes=processes, retain_files=False
         )
         # Timings vary from run to run.
         return [{**record, "timings": {}} for record in result.as_records()]
 
     parallel = records(2)
-    # The clean file's tree stayed in the worker. The other has fixes to write.
-    assert trees_received == {"passing.sql": False, "comma_errors.sql": True}
+    assert trees_received == expected_trees
     assert parallel == records(1)
 
 
@@ -903,17 +923,17 @@ def test__linter__lint_paths_closes_runner_iterator_on_early_break(monkeypatch):
 
 
 def test__parallel_runner__pool_join_called_on_cleanup(monkeypatch):
-    """Ensure ParallelRunner.run() calls pool.terminate() and pool.join().
+    """Normal ParallelRunner.run() completion closes and joins the pool.
 
-    Without pool.join(), worker processes may still be alive when Python's
-    resource_tracker runs at shutdown, causing "leaked semaphore" warnings
-    from the named POSIX semaphores used by the pool's internal queues.
+    Normal exit uses pool.close() + pool.join() so workers finish atexit
+    cleanup before exiting rather than being killed by SIGTERM.
     """
 
     class TrackingPool:
-        """Fake pool that records terminate/join calls."""
+        """Fake pool that records close/terminate/join calls."""
 
         def __init__(self):
+            self.closed = False
             self.terminated = False
             self.joined = False
 
@@ -922,6 +942,9 @@ def test__parallel_runner__pool_join_called_on_cleanup(monkeypatch):
 
         def imap(self, func, iterable):
             yield from ()
+
+        def close(self):
+            self.closed = True
 
         def terminate(self):
             self.terminated = True
@@ -942,17 +965,21 @@ def test__parallel_runner__pool_join_called_on_cleanup(monkeypatch):
     # Consume the generator to trigger the finally block.
     list(runner.MultiThreadRunner(lntr, config, processes=1).run([], fix=False))
 
-    assert tracking_pool.terminated, "pool.terminate() was not called"
+    assert tracking_pool.closed, "pool.close() was not called"
+    assert not tracking_pool.terminated, (
+        "pool.terminate() should not run on normal exit"
+    )
     assert tracking_pool.joined, "pool.join() was not called"
 
 
 def test__parallel_runner__pool_join_called_on_generator_close(monkeypatch):
-    """pool.join() is called even when the generator is closed early."""
+    """Early generator close terminates and joins the pool without draining."""
 
     class TrackingPool:
-        """Fake pool that records terminate/join calls."""
+        """Fake pool that records close/terminate/join calls."""
 
         def __init__(self):
+            self.closed = False
             self.terminated = False
             self.joined = False
             # Like a pool worker, run the initializer and the tasks in one context.
@@ -966,6 +993,9 @@ def test__parallel_runner__pool_join_called_on_generator_close(monkeypatch):
         def imap(self, func, iterable):
             for item in iterable:
                 yield self.ctx.run(func, item)
+
+        def close(self):
+            self.closed = True
 
         def terminate(self):
             self.terminated = True
@@ -992,8 +1022,74 @@ def test__parallel_runner__pool_join_called_on_generator_close(monkeypatch):
     assert isinstance(next(gen), runner.LintedFile)
     gen.close()
 
+    assert not tracking_pool.closed, "pool.close() should not run on early close"
     assert tracking_pool.terminated, "pool.terminate() was not called"
     assert tracking_pool.joined, "pool.join() was not called"
+
+
+def test__progress_bars_skipped_when_disabled_or_in_worker(monkeypatch):
+    """Progress bars skip tqdm when disabled or inside a worker process."""
+    from sqlfluff.core.config import progress_bar_configuration
+    from sqlfluff.core.parser.context import ParseContext
+    from sqlfluff.core.plugin.host import is_main_process
+
+    linter_tqdm_calls = 0
+    parser_tqdm_calls = 0
+    real_linter_tqdm = Linter.__module__
+    import importlib
+
+    linter_mod = importlib.import_module(real_linter_tqdm)
+    parser_ctx_mod = importlib.import_module(ParseContext.__module__)
+    orig_linter_tqdm = linter_mod.tqdm
+    orig_parser_tqdm = parser_ctx_mod.tqdm
+
+    def _spy_linter_tqdm(*args, **kwargs):
+        nonlocal linter_tqdm_calls
+        linter_tqdm_calls += 1
+        return orig_linter_tqdm(*args, **kwargs)
+
+    def _spy_parser_tqdm(*args, **kwargs):
+        nonlocal parser_tqdm_calls
+        parser_tqdm_calls += 1
+        return orig_parser_tqdm(*args, **kwargs)
+
+    monkeypatch.setattr(linter_mod, "tqdm", _spy_linter_tqdm)
+    monkeypatch.setattr(parser_ctx_mod, "tqdm", _spy_parser_tqdm)
+
+    config = FluffConfig(overrides={"dialect": "ansi"})
+    lntr = Linter(config=config)
+    rule_pack = lntr.get_rulepack()
+    parsed = lntr.parse_string("SELECT 1\n")
+    prev_disable = progress_bar_configuration._disable_progress_bar
+    try:
+        # 1. Disabled in main process: neither linter nor parser touches tqdm.
+        progress_bar_configuration._disable_progress_bar = True
+        lntr.lint_parsed(parsed, rule_pack)
+        with ParseContext.from_config(config).progress_bar(10) as ctx:
+            assert ctx._tqdm is None
+        assert linter_tqdm_calls == 0
+        assert parser_tqdm_calls == 0
+
+        # 2. Enabled in config, but inside a worker: still skip tqdm.
+        progress_bar_configuration._disable_progress_bar = False
+        token = is_main_process.set(False)
+        try:
+            lntr.lint_parsed(parsed, rule_pack)
+            with ParseContext.from_config(config).progress_bar(10) as ctx:
+                assert ctx._tqdm is None
+        finally:
+            is_main_process.reset(token)
+        assert linter_tqdm_calls == 0
+        assert parser_tqdm_calls == 0
+
+        # 3. Enabled in main process: both instantiate tqdm normally.
+        lntr.lint_parsed(parsed, rule_pack)
+        with ParseContext.from_config(config).progress_bar(10) as ctx:
+            assert ctx._tqdm is not None
+        assert linter_tqdm_calls > 0
+        assert parser_tqdm_calls == 1
+    finally:
+        progress_bar_configuration._disable_progress_bar = prev_disable
 
 
 def test__linter__empty_file():

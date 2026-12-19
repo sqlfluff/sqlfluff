@@ -155,6 +155,15 @@ class RsLexer:
     def _lex(
         self, lex_input: Union[str, "TemplatedFile"]
     ) -> Tuple[List[RsToken], List[Any]]: ...
+    @staticmethod
+    def tokens_to_segments(
+        tokens: Any,
+        py_template: "TemplatedFile",
+        segment_type_entries: dict[str, tuple[Any, int]],
+        default_raw_cls: Any,
+        pos_marker_cls: Any,
+        obj_new: Any,
+    ) -> tuple[Any, ...]: ...
 
 class RsMatchResult:
     """Result of a Rust parser match operation."""
@@ -174,9 +183,28 @@ class RsMatchResult:
     def apply_as_tree(
         self,
         tokens: List[RsToken],
-        leading: List[RsToken],
-        trailing: List[RsToken],
+        leading: Optional[List[RsToken]] = None,
+        trailing: Optional[List[RsToken]] = None,
     ) -> "RsTree": ...
+    def apply_to_python(
+        self,
+        segments: Tuple[Any, ...],
+        tokens: List[RsToken],
+        py_template: Optional[Any],
+        pos_marker_cls: Any,
+        obj_new: Any,
+        class_cache: dict[str, Any],
+        resolve_class: Any,
+        indent_cls: Any,
+        implicit_indent_cls: Any,
+        dedent_cls: Any,
+        point_pos_fn: Any,
+        sql_parse_error_cls: Any,
+        str_upper: Any,
+        str_lower: Any,
+        max_parse_nodes: int = 0,
+        current_parse_nodes: int = 0,
+    ) -> Tuple[Tuple[Any, ...], int]: ...
 
 class RsHandle:
     """A lightweight cursor into an :class:`RsTree` arena node.
@@ -234,8 +262,33 @@ class RsTree:
 
     root: RsHandle
 
+    @staticmethod
+    def from_segments(
+        templated_file: "TemplatedFile",
+        kinds: List[int],
+        class_or_flag: List[int],
+        count_or_instance_idx: List[int],
+        classes: List[Tuple[str, str, List[str]]],
+        instance_types: List[List[str]],
+        texts: List[str],
+        positions: List[int],
+    ) -> Optional[RsTree]: ...
     def __len__(self) -> int: ...
     def node_by_uuid(self, uuid: int) -> Optional[RsHandle]: ...
+    def start_leaf_edit_batch(
+        self, edits: List[Tuple[int, str]]
+    ) -> Optional[Tuple["RsLeafEditBatch", str]]: ...
+
+class RsLeafEditBatch:
+    """Mutable transaction over a single cloned arena for leaf text edits."""
+
+    @property
+    def tree(self) -> RsTree:
+        """Live read-only view; reflects subsequent ``apply`` and ``rollback`` calls."""
+        ...
+    def apply(self, edits: List[Tuple[int, str]]) -> Optional[str]: ...
+    def rollback(self) -> None: ...
+    def finish(self) -> RsTree: ...
 
 class RsParseError(Exception):
     """Exception raised by Rust parser when parsing fails.
@@ -246,12 +299,46 @@ class RsParseError(Exception):
 
     pos: int
 
+class RsReflowConfig:
+    """Reusable Rust-native reflow layout configuration."""
+
+    def __init__(self, config: Any) -> None: ...
+
 MISSING_REF_PREFIX: str
 """Sentinel prefix on an ``RsParseError`` message for an unresolvable Ref.
 
 Shared with the Rust side (``ref_grammar.rs``) so both sides of the pyo3
 boundary read the same constant instead of duplicating the literal.
 """
+
+class RsFixPlan:
+    EDIT_TYPE_DELETE: int
+    EDIT_TYPE_REPLACE: int
+    EDIT_TYPE_CREATE_BEFORE: int
+    EDIT_TYPE_CREATE_AFTER: int
+    LEAF_SPEC_WHITESPACE: int
+    LEAF_SPEC_NEWLINE: int
+    LEAF_SPEC_EDIT_ANCHOR: int
+    LEAF_SPEC_COPY_NODE: int
+    LEAF_SPEC_NEW_LEAF: int
+    PLAN_OP_REUSE_SUBTREE: int
+    PLAN_OP_REPOSITION_LEAF: int
+    PLAN_OP_EDIT_LEAF: int
+    PLAN_OP_NEW_WHITESPACE: int
+    PLAN_OP_NEW_NEWLINE: int
+    PLAN_OP_REBUILD_CONTAINER: int
+    PLAN_OP_COPY_LEAF: int
+    PLAN_OP_NEW_LEAF: int
+    @property
+    def tree(self) -> RsTree: ...
+    @property
+    def raw(self) -> str: ...
+    @property
+    def ops(self) -> List[int]: ...
+    @property
+    def texts(self) -> List[str]: ...
+    @property
+    def slices(self) -> List[int]: ...
 
 class RsParser:
     """Rust-based SQL parser."""
@@ -268,6 +355,43 @@ class RsParser:
     def parse_match_result_from_tokens(
         self, tokens: List[RsToken]
     ) -> RsMatchResult: ...
+    @staticmethod
+    def validate_segment_with_reparse(
+        dialect_name: str,
+        segment_name: str,
+        segments: Tuple[Any, ...],
+        max_parse_depth: int = ...,
+        max_parse_nodes: int = ...,
+        has_opening_unparsables: bool = ...,
+    ) -> Optional[bool]: ...
+    @staticmethod
+    def apply_leaf_fixes(
+        tree: RsTree,
+        dialect_name: str,
+        templated_file: "TemplatedFile",
+        fixes: List[Tuple[int, int, List[Tuple[int, int, str]]]],
+        new_leaves: List[
+            Tuple[
+                str,
+                str,
+                str,
+                str,
+                List[str],
+                List[str],
+                bool,
+                bool,
+                bool,
+                int,
+            ]
+        ],
+        loose_ends: List[str],
+        no_match_grammar: List[str],
+        whitespace_class: Tuple[str, str, List[str]],
+        newline_class: Tuple[str, str, List[str]],
+        max_parse_depth: int,
+        max_parse_nodes: int,
+        indent_config: Optional[Dict[str, bool]] = None,
+    ) -> Optional[RsFixPlan]: ...
 
 def cp01_violations(
     tree: RsTree,
@@ -280,6 +404,22 @@ def cp01_violations(
     Returns ``(leaf_index, fixed_raw, concrete_policy)``; ``leaf_index`` is 1:1
     with the parse tree's ``raw_segments`` order, ``concrete_policy`` is what
     ``consistent`` resolved to (else the policy itself).
+    """
+    ...
+
+def cp02_violations(
+    tree: RsTree,
+    policy: str,
+    unquoted_identifiers_policy: str = ...,
+    dialect: str = ...,
+    ignore_words: List[str] = ...,
+) -> Optional[List[Tuple[int, str, str]]]:
+    """Detect CP02 (unquoted identifier capitalisation) violations natively over the arena.
+
+    Same contract as ``cp01_violations``; ``policy`` additionally accepts
+    ``pascal``/``camel``/``snake``. Returns ``None`` when an applicable target
+    identifier is templated so Python's ``_literal_spans`` / ``SourceFix``
+    logic handles it.
     """
     ...
 
@@ -308,15 +448,32 @@ def cp04_violations(
     """
     ...
 
+def cp05_violations(
+    tree: RsTree,
+    policy: str,
+    ignore_words: List[str] = ...,
+    ignore_templated: bool = ...,
+) -> List[Tuple[int, str, str]]:
+    """Detect CP05 (datatype capitalisation) violations natively over the arena.
+
+    Same contract as ``cp01_violations``; ``policy`` additionally accepts
+    ``pascal``/``camel``/``snake``.
+    """
+    ...
+
+def reflow_respace(
+    tree: RsTree,
+    config: RsReflowConfig,
+) -> Optional[
+    list[tuple[int, str, list[tuple[str, int, list[tuple[str, object]]]]]]
+]: ...
 def reflow_sequence(
     tree: RsTree,
-    layout: Dict[str, Dict[str, str]],
+    config: RsReflowConfig,
 ) -> List[Dict[str, Any]]:
     """Build the reflow sequence natively; one dict per block or point.
 
-    ``layout`` is derived from ``ReflowConfig._config_dict`` by removing
-    ``None`` values and converting all remaining values to strings. Segments
-    are indices into ``raw_segments``; ancestor configs are lists of
+    Segments are indices into ``raw_segments``; ancestor configs are lists of
     ``(stack_index, value)`` pairs.
     """
     ...

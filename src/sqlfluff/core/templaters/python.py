@@ -20,6 +20,48 @@ from sqlfluff.core.templaters.base import (
     templater_logger,
 )
 
+# Matches replacement fields whose name contains a ".", so that they can be
+# rewritten as lookups in the magic `sqlfluff` context dict (see
+# `PythonTemplater.process`). Escaped braces (`{{` and `}}`) are matched as
+# their own alternatives so they are passed through untouched, as
+# `str.format` would treat them.
+#
+# NOTE: This pattern is applied to untrusted input, so it must stay linear
+# time. Every quantified character class is bounded by a character it cannot
+# match (`{` and `}` are excluded throughout) and the name is split
+# unambiguously at its *first* ".", so no input can force backtracking.
+# Earlier versions used overlapping classes either side of the "." and an
+# unbounded `\S*` format spec, which were quadratic or worse on unclosed
+# fields (e.g. "{" followed by many "." characters).
+_DOT_NOTATION_FIELD_REGEX = re.compile(
+    r"{{|}}|"
+    # Field name: anything up to the first ".", then the rest of the name.
+    r"{([^{}:!.]*\.[^{}:!]*)"
+    # Optional conversion.
+    r"(![ars])?"
+    # Optional format spec, which may contain nested replacement fields
+    # (e.g. `{foo.bar:>{width}}`) but no whitespace.
+    r"(:[^{}\s]*(?:{[^{}\s]*}[^{}\s]*)*)?"
+    r"}"
+)
+
+
+def _dot_notation_replacement(match: "re.Match[str]") -> str:
+    """Rewrite a dotted replacement field as a `sqlfluff` dict lookup."""
+    field_name, conversion, format_spec = match.groups()
+    if field_name is None:
+        # An escaped brace: leave it as it is.
+        return match.group(0)
+    return f"{{sqlfluff[{field_name}]{conversion or ''}{format_spec or ''}}}"
+
+
+def _invalid_template_error(err: Exception) -> SQLTemplaterError:
+    """Build the error for a template which `str.format` cannot parse."""
+    return SQLTemplaterError(
+        f"Failure in Python templating: invalid template: {err}. "
+        "https://docs.sqlfluff.com/en/stable/perma/python_templating.html"
+    )
+
 
 class IntermediateFileSlice(NamedTuple):
     """An intermediate representation of a partially sliced File."""
@@ -247,9 +289,8 @@ class PythonTemplater(RawTemplater):
                 Example:  {foo.bar} => {sqlfluff[foo.bar]}
             """
             # Hack to allow template variables with dot notation (e.g. foo.bar)
-            raw_str_with_dot_notation_hack = re.sub(
-                r"{([^:!}]*\.[^:!}]*)(![ars])?(:\S*)?}",
-                r"{sqlfluff[\1]\2\3}",
+            raw_str_with_dot_notation_hack = _DOT_NOTATION_FIELD_REGEX.sub(
+                _dot_notation_replacement,
                 raw_str,
             )
             templater_logger.debug(
@@ -287,7 +328,9 @@ class PythonTemplater(RawTemplater):
 
                     def __getitem__(self, key: str) -> "_FallbackValue":
                         # Handles the dot-notation hack: {sqlfluff[foo.bar]}
-                        return _FallbackValue(key.replace(".", "_"))
+                        # NOTE: `str.format` passes integer keys for numeric
+                        # indexes (e.g. `{foo[0]}`), so coerce before replacing.
+                        return _FallbackValue(str(key).replace(".", "_"))
 
                 class _FallbackDict(dict[str, Any]):
                     @classmethod
@@ -319,10 +362,18 @@ class PythonTemplater(RawTemplater):
                         )
                     )
 
-                return raw_str_with_dot_notation_hack.format_map(fallback_context)
+                try:
+                    return raw_str_with_dot_notation_hack.format_map(fallback_context)
+                except (ValueError, IndexError) as err:
+                    raise _invalid_template_error(err) from err
 
             try:
                 rendered_str = raw_str_with_dot_notation_hack.format(**live_context)
+            except (ValueError, IndexError) as err:
+                # A malformed template (e.g. an unclosed or unmatched brace, a
+                # bad conversion, or a positional field). Report it as a
+                # templating error rather than letting it escape as a crash.
+                raise _invalid_template_error(err) from err
             except KeyError as err:
                 missing_key = err.args[0]
                 if missing_key == "sqlfluff":

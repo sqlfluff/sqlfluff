@@ -1,10 +1,24 @@
 """Implementation of Rule CP05."""
 
+from typing import TYPE_CHECKING, Optional
+
 from sqlfluff.core.parser import BaseSegment
 from sqlfluff.core.rules.base import LintResult
 from sqlfluff.core.rules.context import RuleContext
 from sqlfluff.core.rules.crawlers import SegmentSeekerCrawler
 from sqlfluff.rules.capitalisation.CP01 import Rule_CP01
+
+try:
+    import sqlfluffrs
+
+    _HAS_SQLFLUFFRS = True
+except ImportError:  # pragma: no cover
+    _HAS_SQLFLUFFRS = False
+
+if TYPE_CHECKING:  # pragma: no cover
+    from sqlfluff.core.config import FluffConfig
+    from sqlfluff.core.dialects import Dialect
+    from sqlfluffrs import RsTree
 
 
 class Rule_CP05(Rule_CP01):
@@ -64,6 +78,25 @@ class Rule_CP05(Rule_CP01):
         "ignore_words_regex",
     ]
     _description_elem = "Datatypes"
+
+    def _eval_rust_leaf_edits(
+        self,
+        rs_tree: "RsTree",
+        dialect: "Dialect",
+        config: "FluffConfig",
+    ) -> Optional[list[tuple[int, str, str]]]:
+        if dialect.name == "clickhouse":
+            return []
+        if not _HAS_SQLFLUFFRS:
+            return None  # pragma: no cover
+        if self.name != "capitalisation.types":
+            return None  # pragma: no cover
+        if getattr(self, "ignore_words_regex", None):
+            return None
+        policy = str(getattr(self, "extended_capitalisation_policy"))
+        return self._eval_rust_capitalisation_edits(
+            rs_tree, config, sqlfluffrs.cp05_violations, policy
+        )
 
     def _eval(self, context: RuleContext) -> list[LintResult]:
         """Inconsistent capitalisation of datatypes.

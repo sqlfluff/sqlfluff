@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: 536c376d383ce5a90248a512bb56cf7ceeb7a04b63abad55d0f337c0818e4fc0
+_hash: 0fad22db24683235b6fa96988492a493039f2d4a85c3fb17606325037abf2b70
 file:
 - statement:
     alter_database_statement:
@@ -331,6 +331,37 @@ file:
     - parameter: search_path
     - keyword: TO
     - quoted_identifier: '"my_schema"'
+- statement_terminator: ;
+- statement:
+    alter_database_statement:
+    - keyword: ALTER
+    - keyword: DATABASE
+    - database_reference:
+        naked_identifier: db
+    - keyword: SET
+    - parameter: search_path
+    - keyword: TO
+    - naked_identifier: my_schema
+    - comma: ','
+    - naked_identifier: public
+    - comma: ','
+    - quoted_identifier: '"other_schema"'
+- statement_terminator: ;
+- statement:
+    alter_database_statement:
+    - keyword: ALTER
+    - keyword: DATABASE
+    - database_reference:
+        naked_identifier: db
+    - keyword: SET
+    - parameter: search_path
+    - comparison_operator:
+        raw_comparison_operator: '='
+    - naked_identifier: my_schema
+    - comma: ','
+    - naked_identifier: public
+    - comma: ','
+    - quoted_identifier: '"other_schema"'
 - statement_terminator: ;
 - statement:
     alter_role_statement:

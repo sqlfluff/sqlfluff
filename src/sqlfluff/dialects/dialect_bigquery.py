@@ -323,6 +323,17 @@ bigquery_dialect.add(
         ),
         OneOf(Sequence("ANY", "TYPE"), Ref("DatatypeSegment")),
     ),
+    # A statement within a procedural block (e.g. BEGIN...END or IF...END IF) with
+    # its delimiter.
+    StatementAndDelimiterGrammar=Sequence(
+        OneOf(
+            # The terminators of the block must not end the statement, e.g. at the
+            # ELSE of a CASE expression or at a column named `exception`.
+            Ref("StatementSegment", reset_terminators=True),
+            Ref("MultiStatementSegment"),
+        ),
+        Ref("DelimiterGrammar"),
+    ),
 )
 
 
@@ -842,13 +853,7 @@ class ForInStatementsSegment(BaseSegment):
 
     type = "for_in_statements"
     match_grammar = AnyNumberOf(
-        Sequence(
-            OneOf(
-                Ref("StatementSegment"),
-                Ref("MultiStatementSegment"),
-            ),
-            Ref("DelimiterGrammar"),
-        ),
+        Ref("StatementAndDelimiterGrammar"),
         terminators=[Sequence("END", "FOR")],
         reset_terminators=True,
     )
@@ -885,13 +890,7 @@ class RepeatStatementsSegment(BaseSegment):
 
     type = "repeat_statements"
     match_grammar = AnyNumberOf(
-        Sequence(
-            OneOf(
-                Ref("StatementSegment"),
-                Ref("MultiStatementSegment"),
-            ),
-            Ref("DelimiterGrammar"),
-        ),
+        Ref("StatementAndDelimiterGrammar"),
         terminators=["UNTIL"],
         reset_terminators=True,
     )
@@ -924,13 +923,7 @@ class IfStatementsSegment(BaseSegment):
 
     type = "if_statements"
     match_grammar = AnyNumberOf(
-        Sequence(
-            OneOf(
-                Ref("StatementSegment"),
-                Ref("MultiStatementSegment"),
-            ),
-            Ref("DelimiterGrammar"),
-        ),
+        Ref("StatementAndDelimiterGrammar"),
         terminators=[
             "ELSE",
             "ELSEIF",
@@ -984,13 +977,7 @@ class LoopStatementsSegment(BaseSegment):
 
     type = "loop_statements"
     match_grammar = AnyNumberOf(
-        Sequence(
-            OneOf(
-                Ref("StatementSegment"),
-                Ref("MultiStatementSegment"),
-            ),
-            Ref("DelimiterGrammar"),
-        ),
+        Ref("StatementAndDelimiterGrammar"),
         terminators=[Sequence("END", "LOOP")],
         reset_terminators=True,
     )
@@ -1021,13 +1008,7 @@ class WhileStatementsSegment(BaseSegment):
 
     type = "while_statements"
     match_grammar = AnyNumberOf(
-        Sequence(
-            OneOf(
-                Ref("StatementSegment"),
-                Ref("MultiStatementSegment"),
-            ),
-            Ref("DelimiterGrammar"),
-        ),
+        Ref("StatementAndDelimiterGrammar"),
         terminators=[Sequence("END", "WHILE")],
         reset_terminators=True,
     )
@@ -1716,10 +1697,7 @@ class BeginStatementSegment(BaseSegment):
         Sequence(
             Indent,
             AnyNumberOf(
-                Sequence(
-                    OneOf(Ref("StatementSegment"), Ref("MultiStatementSegment")),
-                    Ref("DelimiterGrammar"),
-                ),
+                Ref("StatementAndDelimiterGrammar"),
                 # We can't terminate on `END` due to possible nesting
                 terminators=["EXCEPTION"],
                 reset_terminators=True,
@@ -1733,10 +1711,7 @@ class BeginStatementSegment(BaseSegment):
                 "THEN",
                 Indent,
                 AnyNumberOf(
-                    Sequence(
-                        OneOf(Ref("StatementSegment"), Ref("MultiStatementSegment")),
-                        Ref("DelimiterGrammar"),
-                    ),
+                    Ref("StatementAndDelimiterGrammar"),
                     min_times=1,
                     # We can't terminate on `END` due to possible nesting
                     reset_terminators=True,
@@ -3049,44 +3024,27 @@ class FromUnpivotExpressionSegment(BaseSegment):
             "NULLS",
             optional=True,
         ),
-        OneOf(
-            # single column unpivot
-            Bracketed(
+        Bracketed(
+            # The value column set may be a single bare identifier or a
+            # parenthesised list of one or more identifiers.
+            OneOf(
                 Ref("SingleIdentifierGrammar"),
-                "FOR",
-                Ref("SingleIdentifierGrammar"),
-                "IN",
-                Bracketed(
-                    Delimited(
-                        Sequence(
-                            Delimited(Ref("SingleIdentifierGrammar")),
-                            Ref("UnpivotAliasExpressionSegment", optional=True),
-                        ),
-                    ),
-                ),
+                Bracketed(Delimited(Ref("SingleIdentifierGrammar"))),
             ),
-            # multi column unpivot
+            "FOR",
+            Ref("SingleIdentifierGrammar"),
+            "IN",
             Bracketed(
-                Bracketed(
-                    Delimited(
-                        Ref("SingleIdentifierGrammar"),
-                        min_delimiters=1,
-                    ),
-                ),
-                "FOR",
-                Ref("SingleIdentifierGrammar"),
-                "IN",
-                Bracketed(
-                    Delimited(
-                        Sequence(
-                            Bracketed(
-                                Delimited(
-                                    Ref("SingleIdentifierGrammar"),
-                                    min_delimiters=1,
-                                ),
-                            ),
-                            Ref("UnpivotAliasExpressionSegment", optional=True),
+                Delimited(
+                    Sequence(
+                        # Each column set may likewise be a single bare
+                        # identifier or a parenthesised list. The two forms
+                        # can be mixed freely within one UNPIVOT clause.
+                        OneOf(
+                            Ref("SingleIdentifierGrammar"),
+                            Bracketed(Delimited(Ref("SingleIdentifierGrammar"))),
                         ),
+                        Ref("UnpivotAliasExpressionSegment", optional=True),
                     ),
                 ),
             ),

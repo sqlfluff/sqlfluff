@@ -36,10 +36,7 @@ from sqlfluff.core.parser import (
     WordSegment,
 )
 from sqlfluff.dialects import dialect_ansi as ansi
-from sqlfluff.dialects.dialect_clickhouse_keywords import (
-    FORMAT_KEYWORDS,
-    UNRESERVED_KEYWORDS,
-)
+from sqlfluff.dialects.dialect_clickhouse_keywords import UNRESERVED_KEYWORDS
 
 ansi_dialect = load_raw_dialect("ansi")
 
@@ -722,13 +719,41 @@ class IntoOutfileClauseSegment(BaseSegment):
     )
 
 
+class FormatNameSegment(BaseSegment):
+    """The name of an input or output format, e.g. `CSV` or `JSONEachRow`.
+
+    A format name is a name, not a keyword. ClickHouse's parser reads an
+    identifier after `FORMAT` and does not check it. The name is looked up
+    outside the parser, when the query runs, case-insensitively since 24.3,
+    among the formats the server was built with. That list grows with each
+    release and has aliases such as `TSV`, so we accept any name, as the
+    parser does, rather than keep a copy of the list.
+
+    https://github.com/ClickHouse/ClickHouse/blob/master/src/Parsers/ParserQueryWithOutput.cpp
+    https://github.com/ClickHouse/ClickHouse/blob/master/src/Formats/FormatFactory.cpp
+    https://clickhouse.com/docs/interfaces/formats
+    """
+
+    type = "format_name"
+    match_grammar: Matchable = OneOf(
+        TypedParser("word", WordSegment, type="format_name_identifier"),
+        Ref("QuotedIdentifierSegment"),
+        Ref("BackQuotedIdentifierSegment"),
+        # Workaround, not grammar: fix validation re-matches the fixed leaves
+        # instead of reparsing the text. When RF06 unquotes a name it leaves a
+        # naked_identifier, which the parser above doesn't take, so the fix is
+        # refused as unparsable. Remove once validation reparses.
+        Ref("NakedIdentifierSegment"),
+    )
+
+
 class FormatClauseSegment(BaseSegment):
     """A `FORMAT` clause like in `SELECT`."""
 
     type = "format_clause"
     match_grammar: Matchable = Sequence(
         "FORMAT",
-        OneOf(*[Ref.keyword(allowed_format) for allowed_format in FORMAT_KEYWORDS]),
+        Ref("FormatNameSegment"),
         Ref("SettingsClauseSegment", optional=True),
     )
 
@@ -746,7 +771,7 @@ class InsertFormatClauseSegment(BaseSegment):
     type = "format_clause"
     match_grammar: Matchable = Sequence(
         "FORMAT",
-        OneOf(*[Ref.keyword(allowed_format) for allowed_format in FORMAT_KEYWORDS]),
+        Ref("FormatNameSegment"),
     )
 
 
@@ -2824,6 +2849,22 @@ class SystemDistributedSegment(BaseSegment):
     )
 
 
+class SystemFlushLogsSegment(BaseSegment):
+    """A `SYSTEM FLUSH LOGS` statement.
+
+    https://clickhouse.com/docs/en/sql-reference/statements/system#flush-logs
+    """
+
+    type = "system_flush_logs_segment"
+
+    match_grammar = Sequence(
+        "FLUSH",
+        "LOGS",
+        Ref("OnClusterClauseSegment", optional=True),
+        Delimited(Ref("TableReferenceSegment"), optional=True),
+    )
+
+
 class SystemModelSegment(BaseSegment):
     """A `SYSTEM ... MODEL` statement.
 
@@ -2900,6 +2941,7 @@ class SystemStatementSegment(BaseSegment):
             Ref("SystemReplicationSegment"),
             Ref("SystemFetchesSegment"),
             Ref("SystemDistributedSegment"),
+            Ref("SystemFlushLogsSegment"),
             Ref("SystemFileSegment"),
             Ref("SystemFilesystemSegment"),
             Ref("SystemUnfreezeSegment"),

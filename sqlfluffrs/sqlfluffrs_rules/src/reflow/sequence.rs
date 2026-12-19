@@ -14,6 +14,24 @@ pub(crate) struct ReflowSequence {
     pub(crate) depth_map: Vec<(NodeId, DepthInfo)>,
 }
 
+impl ReflowSequence {
+    /// Map each leaf `NodeId` to its 0-based index in `raw_segments`.
+    pub(crate) fn leaf_index_map(&self) -> HashMap<NodeId, usize> {
+        self.depth_map
+            .iter()
+            .enumerate()
+            .map(|(i, (id, _))| (*id, i))
+            .collect()
+    }
+
+    pub(crate) fn block(&self, idx: usize) -> Option<&ReflowBlock> {
+        match self.elements.get(idx) {
+            Some(ReflowElement::Block(b)) => Some(b),
+            _ => None,
+        }
+    }
+}
+
 struct ReflowBuilder<'a> {
     arena: &'a Arena,
     config: &'a ReflowConfig,
@@ -253,7 +271,7 @@ impl<'a> ReflowBuilder<'a> {
 }
 
 /// `ReflowPoint._generate_indent_stats`.
-fn point(arena: &Arena, segments: Vec<NodeId>) -> ReflowPoint {
+pub(super) fn point(arena: &Arena, segments: Vec<NodeId>) -> ReflowPoint {
     let (mut trough, mut sum, mut implicit) = (0, 0, Vec::new());
     for &seg in &segments {
         if let Some(is_implicit) = arena.is_implicit(seg) {

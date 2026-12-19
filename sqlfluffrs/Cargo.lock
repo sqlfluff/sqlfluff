@@ -1014,7 +1014,7 @@ checksum = "67b1b7a3b5fe4f1376887184045fcf45c69e92af734b7aaddc05fb777b6fbd03"
 
 [[package]]
 name = "sqlfluffrs"
-version = "4.6.0"
+version = "4.6.1"
 dependencies = [
  "blake2",
  "criterion",
@@ -1033,9 +1033,10 @@ dependencies = [
 
 [[package]]
 name = "sqlfluffrs_benchmarks"
-version = "4.6.0"
+version = "4.6.1"
 dependencies = [
  "criterion",
+ "env_logger",
  "hashbrown 0.16.1",
  "sqlfluffrs_dialects",
  "sqlfluffrs_lexer",
@@ -1046,34 +1047,30 @@ dependencies = [
 
 [[package]]
 name = "sqlfluffrs_cli"
-version = "4.6.0"
+version = "4.6.1"
 dependencies = [
  "anyhow",
  "clap",
- "hashbrown 0.16.1",
  "pyo3",
  "serde",
  "serde_json",
  "serde_yaml_ng",
- "sqlfluffrs_dialects",
  "sqlfluffrs_engine",
- "sqlfluffrs_lexer",
  "sqlfluffrs_parser",
  "sqlfluffrs_python",
  "sqlfluffrs_types",
- "toml",
 ]
 
 [[package]]
 name = "sqlfluffrs_dialects"
-version = "4.6.0"
+version = "4.6.1"
 dependencies = [
  "sqlfluffrs_types",
 ]
 
 [[package]]
 name = "sqlfluffrs_engine"
-version = "4.6.0"
+version = "4.6.1"
 dependencies = [
  "anyhow",
  "regex",
@@ -1087,7 +1084,7 @@ dependencies = [
 
 [[package]]
 name = "sqlfluffrs_lexer"
-version = "4.6.0"
+version = "4.6.1"
 dependencies = [
  "hashbrown 0.16.1",
  "itertools 0.14.0",
@@ -1101,7 +1098,7 @@ dependencies = [
 
 [[package]]
 name = "sqlfluffrs_parser"
-version = "4.6.0"
+version = "4.6.1"
 dependencies = [
  "env_logger",
  "hashbrown 0.16.1",
@@ -1118,7 +1115,7 @@ dependencies = [
 
 [[package]]
 name = "sqlfluffrs_python"
-version = "4.6.0"
+version = "4.6.1"
 dependencies = [
  "hashbrown 0.16.1",
  "log",
@@ -1129,17 +1126,17 @@ dependencies = [
 
 [[package]]
 name = "sqlfluffrs_rules"
-version = "4.6.0"
+version = "4.6.1"
 dependencies = [
  "pyo3",
  "sqlfluffrs_parser",
+ "sqlfluffrs_types",
 ]
 
 [[package]]
 name = "sqlfluffrs_types"
-version = "4.6.0"
+version = "4.6.1"
 dependencies = [
- "env_logger",
  "fancy-regex",
  "hashbrown 0.16.1",
  "log",

@@ -1023,3 +1023,11 @@ test_fail_unquoted_identifier_kept_apart_from_dialect_name_characters:
     rules:
       references.quoting:
         case_sensitive: false
+
+test_fail_clickhouse_quoted_format_name:
+  # The quotes are unnecessary, and the unquoted name must still parse.
+  fail_str: SELECT 1 FORMAT `JSONEachRow`
+  fix_str: SELECT 1 FORMAT JSONEachRow
+  configs:
+    core:
+      dialect: clickhouse

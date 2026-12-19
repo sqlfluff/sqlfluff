@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: 07d672c7dc8db1642be43749fe784f1c3257843cf79edafdacc52792e1d38dca
+_hash: c6f2c7dd3515632f68f6cc8ec6c57d555a2fc7c407b48ffd36965264e6afcc6b
 file:
 - statement:
     set_expression:
@@ -141,8 +141,9 @@ file:
                 table_reference:
                   naked_identifier: test2
     - format_clause:
-      - keyword: FORMAT
-      - keyword: CSV
+        keyword: FORMAT
+        format_name:
+          format_name_identifier: CSV
 - statement_terminator: ;
 - statement:
     set_expression:
@@ -182,8 +183,9 @@ file:
       - keyword: OUTFILE
       - quoted_literal: "'output.csv'"
       - format_clause:
-        - keyword: FORMAT
-        - keyword: CSV
+          keyword: FORMAT
+          format_name:
+            format_name_identifier: CSV
 - statement_terminator: ;
 - statement:
     set_expression:

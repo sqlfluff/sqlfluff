@@ -738,3 +738,25 @@ def test__parser__base_segments_structural_simplify_with_position():
     assert result_nested["start_line_no"] == 1
     assert result_nested["parent"]["child"] == "val"
     assert result_nested["parent"]["start_line_no"] == 1
+
+
+def test__parser__base_segments_pos_marker_from_children():
+    """BaseSegment infers pos_marker across non-monotonic children or None."""
+    template = TemplatedFile.from_string("abcdef")
+    late = RawSegment("de", PositionMarker(slice(3, 5), slice(4, 6), template))
+    early = RawSegment("ab", PositionMarker(slice(1, 6), slice(1, 3), template))
+    seg = BaseSegment((late, early))
+    assert seg.pos_marker is not None
+    assert seg.pos_marker.source_slice == slice(1, 6)
+    assert seg.pos_marker.templated_slice == slice(1, 6)
+    assert late.get_parent() == (seg, 0)
+    assert early.get_parent() == (seg, 1)
+
+    # If any child lacks a pos_marker, the parent pos_marker remains None.
+    unpositioned = RawSegment("x")
+    seg_no_pos = BaseSegment((late, unpositioned))
+    assert seg_no_pos.pos_marker is None
+
+    # Direct set_parent still updates weakref and index.
+    late.set_parent(seg_no_pos, 0)
+    assert late.get_parent() == (seg_no_pos, 0)

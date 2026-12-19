@@ -158,8 +158,9 @@ impl Parser<'_> {
     /// Edge case: if the terminator is at the very start of the search range
     /// (`_start_idx == working_idx`), Python allows it without whitespace.
     ///
-    /// A closing bracket also counts: a keyword glued to one (`(a)FROM t`) is
-    /// still a terminator, because no word-like token can absorb it.
+    /// A closing bracket or quote also counts: a keyword glued to one
+    /// (`(a)FROM t`, `"a"FROM t`) is still a terminator, because no word-like
+    /// token can absorb it.
     pub(crate) fn is_preceded_by_whitespace(
         &self,
         tokens: &[Token],
@@ -192,7 +193,12 @@ impl Parser<'_> {
                 // the raw bracket rather than the segment type.
                 // PYTHON PARITY: `greedy_match()` in `match_algorithms.py`.
                 || (tok.is_code()
-                    && (token_raw == ")" || token_raw == "]" || token_raw == "}"));
+                    && (token_raw == ")" || token_raw == "]" || token_raw == "}"))
+                // So is a closing quote, after a quoted name or a string
+                // (`"a"FROM t`, `'x'FROM t`): no word-like token ends in one,
+                // so it can't absorb the keyword either.
+                // PYTHON PARITY: `greedy_match()` in `match_algorithms.py`.
+                || (tok.is_code() && token_raw.ends_with(['\'', '"', '`']));
         }
         // Went all the way back to start_idx — allow it (first element)
         true

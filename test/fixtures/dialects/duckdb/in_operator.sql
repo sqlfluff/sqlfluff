@@ -9,3 +9,5 @@ SELECT x NOT IN y;
 select 17 in (x,y,z,) from t;
 -- https://duckdb.org/docs/stable/sql/data_types/map
 SELECT 'key1' IN MAP {'key1': 50, 'key2': 75};
+SELECT id FROM a WHERE (id, x) IN (SELECT max(w), x FROM b GROUP BY x);
+SELECT id FROM a WHERE (id, x) NOT IN (SELECT max(w), x FROM b GROUP BY x);

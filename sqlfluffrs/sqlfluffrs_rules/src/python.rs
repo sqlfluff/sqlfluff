@@ -7,8 +7,84 @@
 use std::collections::{HashMap, HashSet};
 
 use pyo3::prelude::*;
-use pyo3::types::PyDict;
+use pyo3::types::{PyDict, PyList};
 use sqlfluffrs_parser::PyTree;
+
+/// Reusable Rust representation of Python's reflow configuration.
+#[pyclass(name = "RsReflowConfig", module = "sqlfluffrs", frozen)]
+pub struct PyReflowConfig {
+    config: crate::reflow::ReflowConfig,
+}
+
+fn extract_str(value: &Bound<'_, PyAny>) -> PyResult<Option<String>> {
+    if value.is_none() {
+        return Ok(None);
+    }
+    let s = value.str()?.to_string();
+    Ok((!s.is_empty()).then_some(s))
+}
+
+fn extract_exclusions(value: &Bound<'_, PyAny>) -> PyResult<Option<Vec<String>>> {
+    if value.is_none() {
+        return Ok(None);
+    }
+    if let Ok(list) = value.cast::<PyList>() {
+        return list
+            .iter()
+            .map(|item| Ok(item.str()?.to_string()))
+            .collect::<PyResult<Vec<_>>>()
+            .map(Some);
+    }
+    let s = value.str()?.to_string();
+    Ok((!s.is_empty()).then(|| {
+        s.split(',')
+            .map(|part| part.trim().to_string())
+            .filter(|part| !part.is_empty())
+            .collect()
+    }))
+}
+
+#[pymethods]
+impl PyReflowConfig {
+    #[new]
+    fn new(reflow_config: &Bound<'_, PyAny>) -> PyResult<Self> {
+        let layout = reflow_config.getattr("_config_dict")?;
+        let layout = layout.cast::<PyDict>()?;
+        let mut types = HashMap::with_capacity(layout.len());
+        for (segment_type, values) in layout {
+            let segment_type: String = segment_type.extract()?;
+            let values = values.cast::<PyDict>()?;
+            let mut tc = crate::reflow::ReflowTypeConfig::default();
+            for (key, value) in values {
+                match key.extract::<&str>()? {
+                    "spacing_before" => tc.spacing_before = extract_str(&value)?,
+                    "spacing_after" => tc.spacing_after = extract_str(&value)?,
+                    "spacing_within" => tc.spacing_within = extract_str(&value)?,
+                    "line_position" => tc.line_position = extract_str(&value)?,
+                    "keyword_line_position" => tc.keyword_line_position = extract_str(&value)?,
+                    "keyword_line_position_exclusions" => {
+                        tc.keyword_line_position_exclusions = extract_exclusions(&value)?;
+                    }
+                    _ => {}
+                }
+            }
+            types.insert(segment_type, tc);
+        }
+        Ok(Self {
+            config: crate::reflow::ReflowConfig {
+                types,
+                tab_space_size: reflow_config.getattr("tab_space_size")?.extract()?,
+                indent_unit: reflow_config.getattr("indent_unit")?.extract()?,
+                implicit_indents: reflow_config.getattr("implicit_indents")?.extract()?,
+                ignore_comment_lines: reflow_config.getattr("ignore_comment_lines")?.extract()?,
+                skip_indentation_in: reflow_config.getattr("skip_indentation_in")?.extract()?,
+                skip_implicit_indents_in: reflow_config
+                    .getattr("skip_implicit_indents_in")?
+                    .extract()?,
+            },
+        })
+    }
+}
 
 /// Experimental: detect CP01 (keyword capitalisation) violations natively.
 ///
@@ -29,6 +105,29 @@ fn cp01_violations(
 ) -> Vec<(usize, String, String)> {
     let ignore: HashSet<String> = ignore_words.into_iter().collect();
     tree.with_arena(|arena| crate::cp01::cp01_violations(arena, policy, &ignore, ignore_templated))
+}
+
+/// Experimental: detect CP02 (unquoted identifier capitalisation) violations
+/// natively.
+///
+/// Same `(leaf_index, fixed_raw, concrete_policy)` contract as
+/// [`cp01_violations`]; `policy` additionally accepts `pascal`/`camel`/`snake`
+/// (CP02 reads `extended_capitalisation_policy`). Returns `None` if an
+/// applicable target identifier is templated so the Python rule handles
+/// `_literal_spans` / `SourceFix`.
+#[pyfunction]
+#[pyo3(signature = (tree, policy, unquoted_identifiers_policy="all", dialect="ansi", ignore_words=vec![]))]
+fn cp02_violations(
+    tree: &PyTree,
+    policy: &str,
+    unquoted_identifiers_policy: &str,
+    dialect: &str,
+    ignore_words: Vec<String>,
+) -> Option<Vec<(usize, String, String)>> {
+    let ignore: HashSet<String> = ignore_words.into_iter().collect();
+    tree.with_arena(|arena| {
+        crate::cp02::cp02_violations(arena, policy, unquoted_identifiers_policy, dialect, &ignore)
+    })
 }
 
 /// Experimental: detect CP03 (function-name capitalisation) violations
@@ -60,31 +159,38 @@ fn cp04_violations(
     tree.with_arena(|arena| crate::cp04::cp04_violations(arena, policy, &ignore, ignore_templated))
 }
 
+/// Experimental: detect CP05 (datatype capitalisation) violations natively.
+/// Same contract as [`cp01_violations`]; `policy` additionally accepts
+/// `pascal`/`camel`/`snake` (CP05 reads `extended_capitalisation_policy`).
+#[pyfunction]
+#[pyo3(signature = (tree, policy, ignore_words=vec![], ignore_templated=false))]
+fn cp05_violations(
+    tree: &PyTree,
+    policy: &str,
+    ignore_words: Vec<String>,
+    ignore_templated: bool,
+) -> Vec<(usize, String, String)> {
+    let ignore: HashSet<String> = ignore_words.into_iter().collect();
+    tree.with_arena(|arena| crate::cp05::cp05_violations(arena, policy, &ignore, ignore_templated))
+}
+
 /// Build the reflow sequence natively and describe each element as a dict,
 /// so tests can compare it with Python's `ReflowSequence.from_root`.
 ///
-/// `layout` maps each layout type to string values. Align keys must already be
-/// expanded. `None` values must be dropped and other values stringified before
-/// calling because Python's `ReflowConfig._config_dict` can contain `None`.
-/// Segments are leaf indices into `raw_segments`; ancestors are stack indices.
+/// `config` is the reusable Rust representation of Python's expanded reflow
+/// configuration. Segments are leaf indices into `raw_segments`; ancestors
+/// are stack indices.
 #[pyfunction]
 fn reflow_sequence<'py>(
     py: Python<'py>,
     tree: &PyTree,
-    layout: HashMap<String, HashMap<String, String>>,
+    config: &PyReflowConfig,
 ) -> PyResult<Vec<Bound<'py, PyDict>>> {
-    use crate::reflow::{build, PositionType, ReflowConfig, ReflowElement};
+    use crate::reflow::{build, PositionType, ReflowElement};
 
-    let config = ReflowConfig::from_layout(layout);
     tree.with_arena(|arena| {
-        let seq = build(arena, &config);
-        let leaf_idx: HashMap<_, _> = seq
-            .depth_map
-            .iter()
-            .map(|(id, _)| *id)
-            .enumerate()
-            .map(|(i, id)| (id, i))
-            .collect();
+        let seq = build(arena, &config.config);
+        let leaf_idx = seq.leaf_index_map();
         seq.elements
             .iter()
             .map(|e| {
@@ -147,11 +253,79 @@ fn reflow_sequence<'py>(
     })
 }
 
+#[allow(clippy::type_complexity)]
+type PyReflowResult = (
+    usize,
+    String,
+    Vec<(&'static str, usize, Vec<(&'static str, Py<PyAny>)>)>,
+);
+
+/// Encode Rust reflow results into the shared leaf-indexed Python wire format:
+/// `[(anchor_leaf_idx, description, [(kind, fix_anchor_leaf_idx, [(edit_kind, value)])])]`.
+fn encode_reflow_results(
+    py: Python<'_>,
+    seq: &crate::reflow::ReflowSequence,
+    results: Vec<crate::reflow::ReflowLintResult>,
+) -> PyResult<Vec<PyReflowResult>> {
+    use crate::reflow::EditPiece;
+
+    if results.is_empty() {
+        return Ok(Vec::new());
+    }
+    let leaf = seq.leaf_index_map();
+    results
+        .into_iter()
+        .map(|r| {
+            let fixes = r
+                .fixes
+                .into_iter()
+                .map(|f| {
+                    let edits = f
+                        .edits
+                        .into_iter()
+                        .map(|e| match e {
+                            EditPiece::EditTarget(raw) => {
+                                Ok(("edit_target", raw.into_pyobject(py)?.into_any().unbind()))
+                            }
+                            EditPiece::NewWhitespace(raw) => {
+                                Ok(("whitespace", raw.into_pyobject(py)?.into_any().unbind()))
+                            }
+                        })
+                        .collect::<PyResult<Vec<_>>>()?;
+                    Ok((f.kind.as_str(), leaf[&f.fix_anchor], edits))
+                })
+                .collect::<PyResult<Vec<_>>>()?;
+            Ok((leaf[&r.anchor], r.description, fixes))
+        })
+        .collect()
+}
+
+/// Run LT01 over the arena, returning leaf-indexed fixes, or decline cases
+/// that require Python's full reflow implementation.
+#[pyfunction]
+fn reflow_respace(
+    py: Python<'_>,
+    tree: &PyTree,
+    config: &PyReflowConfig,
+) -> PyResult<Option<Vec<PyReflowResult>>> {
+    tree.with_arena(|arena| {
+        let seq = crate::reflow::build(arena, &config.config);
+        let Some(results) = crate::reflow::respace(arena, &config.config, &seq) else {
+            return Ok(None);
+        };
+        encode_reflow_results(py, &seq, results).map(Some)
+    })
+}
+
 /// Register this crate's rule bindings on the extension module.
 pub fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
+    m.add_class::<PyReflowConfig>()?;
     m.add_function(wrap_pyfunction!(reflow_sequence, m)?)?;
+    m.add_function(wrap_pyfunction!(reflow_respace, m)?)?;
     m.add_function(wrap_pyfunction!(cp01_violations, m)?)?;
+    m.add_function(wrap_pyfunction!(cp02_violations, m)?)?;
     m.add_function(wrap_pyfunction!(cp03_violations, m)?)?;
     m.add_function(wrap_pyfunction!(cp04_violations, m)?)?;
+    m.add_function(wrap_pyfunction!(cp05_violations, m)?)?;
     Ok(())
 }

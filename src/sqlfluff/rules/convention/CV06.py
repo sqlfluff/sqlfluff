@@ -50,6 +50,17 @@ class Rule_CV06(BaseRule):
         SELECT
             a
         FROM foo;
+
+    **Configuration example**
+
+    To keep the semi-colon on the last line of a multi-line statement and
+    require a semi-colon after the final statement, use:
+
+    .. code-block:: ini
+
+        [sqlfluff:rules:convention.terminator]
+        multiline_newline = False
+        require_final_semicolon = True
     """
 
     name = "convention.terminator"
@@ -66,14 +77,22 @@ class Rule_CV06(BaseRule):
 
     @staticmethod
     def _get_last_statement(file_segment: BaseSegment) -> Optional[BaseSegment]:
-        """Get the last statement from a file segment."""
+        """Get the last statement from a file segment.
+
+        A segment that isn't a statement but holds them, like a BigQuery
+        script block, stands in for one.
+        """
         for seg in reversed(file_segment.segments):
-            if seg.is_type("statement"):
-                return seg
             if seg.is_type("batch"):
                 for subseg in reversed(seg.segments):
                     if subseg.is_type("statement"):
                         return subseg
+            elif seg.is_type("statement") or (
+                seg.is_code
+                and not seg.is_type("unparsable")
+                and next(seg.recursive_crawl("statement"), None)
+            ):
+                return seg
         # If no direct statement found, look recursively (e.g., T-SQL batch structure)
         statements = list(file_segment.recursive_crawl("statement"))
         return statements[-1] if statements else None
@@ -153,14 +172,18 @@ class Rule_CV06(BaseRule):
     ) -> bool:
         """Check if the statement containing the provided segment is one line."""
         # Find statement segment containing the current segment.
+        path = [
+            ps.segment
+            for ps in parent_segment.path_to(segment) or []
+            if ps.segment is not parent_segment
+        ]
         statement_segment = next(
-            (
-                ps.segment
-                for ps in (parent_segment.path_to(segment) or [])
-                if ps.segment.is_type("statement")
-            ),
-            None,
+            (seg for seg in path if seg.is_type("statement")), None
         )
+        if statement_segment is None and path:
+            # A client command, like SOURCE in MySQL or SHOW in SQL*Plus, or a
+            # BigQuery script block isn't a statement, so it stands in for one.
+            statement_segment = path[0]
         if statement_segment is None:  # pragma: no cover
             # If we can't find a parent statement segment then don't try anything
             # special.
@@ -400,7 +423,7 @@ class Rule_CV06(BaseRule):
         # (This could be the file itself or a batch segment in T-SQL)
         statement_container = None
         for seg in parent_segment.segments:
-            if seg.is_type("statement") and seg is last_statement:
+            if seg is last_statement:
                 statement_container = parent_segment
                 break
             elif seg.is_code:
@@ -433,14 +456,21 @@ class Rule_CV06(BaseRule):
             if seg is last_statement:
                 found_last_statement = True
             elif found_last_statement:
-                if seg.is_type("statement_terminator") and self._is_segment_semicolon(
-                    seg
+                # Any terminator ends the statement. In MySQL it can be the
+                # client's delimiter, set with DELIMITER, or `\g`, and a
+                # semicolon after either would start another statement.
+                # A slash ends it too: in Oracle's SQL*Plus it runs the
+                # statement, which a semicolon would run again, and in Exasol
+                # it ends a script, whose body a semicolon would change.
+                if seg.is_type(
+                    "statement_terminator",
+                    "slash_buffer_executor",
+                    "function_script_terminator",
                 ):
                     semi_colon_exist_flag = True
                     break
-                elif seg.is_code:  # pragma: no cover
-                    # Hit another code segment, no terminator found
-                    # Edge case: multiple statements without delimiters between them
+                elif seg.is_code:
+                    # Other code, like GO in T-SQL, isn't a terminator.
                     break
 
         if semi_colon_exist_flag:
@@ -451,14 +481,23 @@ class Rule_CV06(BaseRule):
         anchor_segment = statement_container.segments[-1]
         trigger_segment = statement_container.segments[-1]
         is_one_line = False
-        before_segment = []
+        before_segment: list[BaseSegment] = []
+        statement_is_child = any(
+            seg is last_statement for seg in statement_container.segments
+        )
         for segment in statement_container.segments[::-1]:
             anchor_segment = segment
-            if segment.is_code:
+            if segment.is_code and (
+                segment is last_statement or not statement_is_child
+            ):
                 is_one_line = self._is_one_line_statement(
                     parent_segment, last_statement
                 )
                 break
+            elif segment.is_code:
+                # The semicolon goes before code after the statement, like GO
+                # in T-SQL, which ends the batch.
+                before_segment.clear()
             elif not segment.is_meta:
                 before_segment.append(segment)
             trigger_segment = segment

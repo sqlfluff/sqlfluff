@@ -370,9 +370,15 @@ class Rule_RF06(BaseRule):
                 or regex.fullmatch(template, merged, regex.IGNORECASE)
             )
 
+        after = sql[stop] if stop < len(sql) else ""
+        if pos_marker.is_point() and context.siblings_post:
+            # An earlier fix in this loop inserted the identifier (e.g. RF03's
+            # qualifier before `.`), so the file doesn't show what follows it.
+            after = context.siblings_post[0].raw[:1]
+
         if start > 0 and joins(sql[start - 1] + raw, sql[start - 1]):
             segments.insert(0, WhitespaceSegment())
-        if stop < len(sql) and joins(raw + sql[stop], sql[stop]):
+        if after and joins(raw + after, after):
             segments.append(WhitespaceSegment())
         return segments
 

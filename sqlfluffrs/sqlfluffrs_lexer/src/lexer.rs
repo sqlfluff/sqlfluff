@@ -1,4 +1,4 @@
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock, RwLock};
 
 use log::debug;
 
@@ -25,6 +25,8 @@ use itertools::multipeek;
 
 mod client_script;
 use client_script::ClientScriptLexer;
+#[cfg(feature = "python")]
+mod python_materialize;
 
 pub struct BlockTracker {
     stack: Vec<Uuid>,
@@ -261,19 +263,25 @@ pub struct Lexer {
     client_commands: Option<&'static ClientCommandRules>,
 }
 
+static DEFAULT_LAST_RESORT_LEXER: LazyLock<LexMatcher> = LazyLock::new(|| {
+    LexMatcher::regex_lexer(
+        // dialect,
+        "<unlexable>",
+        r#"[^\t\n\ ]*"#,
+        Token::unlexable_token,
+        None,
+        |_| true,
+        LexMatcherConfig::default(),
+    )
+});
+
+static DIALECT_LEXERS: LazyLock<RwLock<HashMap<Dialect, Arc<Lexer>>>> =
+    LazyLock::new(|| RwLock::new(HashMap::new()));
+
 impl Lexer {
     pub fn new(last_resort_lexer: Option<LexMatcher>, matchers: Vec<LexMatcher>) -> Self {
-        let last_resort_lexer = last_resort_lexer.unwrap_or_else(|| {
-            LexMatcher::regex_lexer(
-                // dialect,
-                "<unlexable>",
-                r#"[^\t\n\ ]*"#,
-                Token::unlexable_token,
-                None,
-                |_| true,
-                LexMatcherConfig::default(),
-            )
-        });
+        let last_resort_lexer =
+            last_resort_lexer.unwrap_or_else(|| DEFAULT_LAST_RESORT_LEXER.clone());
         Self {
             last_resort_lexer,
             matchers,
@@ -289,6 +297,25 @@ impl Lexer {
         Self::new(None, dialect.get_lexers().clone())
             .with_bracket_pairs(dialect.get_bracket_pairs().clone())
             .with_client_commands(dialect.get_client_commands())
+    }
+
+    /// Return a process-wide cached `Arc<Lexer>` for `dialect`, avoiding
+    /// per-file cloning of the dialect matcher table.
+    #[must_use]
+    pub fn cached_for_dialect(dialect: Dialect) -> Arc<Self> {
+        if let Some(cached) = DIALECT_LEXERS
+            .read()
+            .unwrap_or_else(|e| e.into_inner())
+            .get(&dialect)
+            .cloned()
+        {
+            return cached;
+        }
+        let mut cache = DIALECT_LEXERS.write().unwrap_or_else(|e| e.into_inner());
+        cache
+            .entry(dialect)
+            .or_insert_with(|| Arc::new(Self::for_dialect(dialect)))
+            .clone()
     }
 
     /// Override the bracket-pairs set used for `matching_bracket_idx`
@@ -810,6 +837,7 @@ pub enum LexInput {
 #[cfg(feature = "python")]
 pub mod python {
     use std::str::FromStr;
+    use std::sync::Arc;
 
     use super::{LexInput, Lexer, SQLLexError};
     use pyo3::{
@@ -950,7 +978,7 @@ pub mod python {
     #[pyclass(name = "RsLexer", subclass, module = "sqlfluffrs", from_py_object)]
     #[repr(transparent)]
     #[derive(Clone)]
-    pub struct PyLexer(pub Lexer);
+    pub struct PyLexer(pub Arc<Lexer>);
 
     #[pymethods]
     impl PyLexer {
@@ -970,7 +998,7 @@ pub mod python {
                 panic!("Lexer does not support setting both `config` and `dialect`.")
             }
             let dialect = cfg_dialect.unwrap_or_else(|| in_dialect.expect("Dialect not defined"));
-            Self(Lexer::for_dialect(dialect))
+            Self(Lexer::cached_for_dialect(dialect))
         }
 
         #[pyo3(signature = (input, template_blocks_indent = true))]
@@ -996,6 +1024,27 @@ pub mod python {
 
             let obj = (token_tuple, violation_list);
             obj.into_pyobject(py)
+        }
+
+        #[staticmethod]
+        pub fn tokens_to_segments<'py>(
+            py: Python<'py>,
+            tokens: &Bound<'py, PyAny>,
+            py_template: &Bound<'py, PyAny>,
+            segment_type_entries: &Bound<'py, PyDict>,
+            default_raw_cls: &Bound<'py, PyAny>,
+            pos_marker_cls: &Bound<'py, PyAny>,
+            obj_new: &Bound<'py, PyAny>,
+        ) -> PyResult<Py<PyTuple>> {
+            super::python_materialize::tokens_to_segments_impl(
+                py,
+                tokens,
+                py_template,
+                segment_type_entries,
+                default_raw_cls,
+                pos_marker_cls,
+                obj_new,
+            )
         }
     }
 }

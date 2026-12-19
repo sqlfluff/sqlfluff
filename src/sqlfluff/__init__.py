@@ -3,11 +3,6 @@
 import sys
 from importlib import metadata
 
-try:
-    import pytest  # isort: skip
-except ImportError:  # pragma: no cover
-    pytest = None  # type: ignore[assignment]
-
 # Expose the public API.
 from sqlfluff.api import fix, lint, list_dialects, list_rules, parse
 
@@ -33,5 +28,7 @@ elif sys.version_info[1] < 10:
     )
 
 # Register helper functions to support variable introspection on failure.
-if pytest is not None:
+if sys.modules.get("pytest") is not None:
+    import pytest
+
     pytest.register_assert_rewrite("sqlfluff.utils.testing")

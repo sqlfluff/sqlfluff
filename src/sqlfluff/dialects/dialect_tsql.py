@@ -731,6 +731,7 @@ tsql_dialect.replace(
         Sequence("GROUP", "BY"),
         Sequence("ORDER", "BY"),
         "HAVING",
+        "QUALIFY",
         Ref("SetOperatorSegment"),
         Ref("WithNoSchemaBindingClauseSegment"),
         Ref("DelimiterGrammar"),
@@ -739,6 +740,7 @@ tsql_dialect.replace(
     GroupByClauseTerminatorGrammar=OneOf(
         Sequence("ORDER", "BY"),
         "HAVING",
+        "QUALIFY",
         "WINDOW",
         "OPTION",
         "FOR",
@@ -2473,6 +2475,7 @@ class UnorderedSelectStatementSegment(BaseSegment):
         Ref("WhereClauseSegment", optional=True),
         Ref("GroupByClauseSegment", optional=True),
         Ref("HavingClauseSegment", optional=True),
+        Ref("QualifyClauseSegment", optional=True),
         Ref("NamedWindowSegment", optional=True),
         Ref("OrderByClauseSegment", optional=True),
     )
@@ -7007,6 +7010,7 @@ class GroupByClauseSegment(BaseSegment):
             terminators=[
                 # Clauses that can follow GROUP BY
                 "HAVING",
+                "QUALIFY",
                 "WINDOW",
                 Sequence("ORDER", "BY"),
                 "OPTION",
@@ -7055,6 +7059,24 @@ class HavingClauseSegment(BaseSegment):
     type = "having_clause"
     match_grammar = Sequence(
         "HAVING",
+        Indent,
+        OptionallyBracketed(Ref("ExpressionSegment")),
+        Dedent,
+    )
+
+
+class QualifyClauseSegment(BaseSegment):
+    """A `QUALIFY` clause like in `SELECT`.
+
+    Microsoft Fabric Data Warehouse supports this clause between `HAVING`
+    and `ORDER BY`.
+
+    https://learn.microsoft.com/en-us/sql/t-sql/queries/select-qualify-clause-transact-sql
+    """
+
+    type = "qualify_clause"
+    match_grammar = Sequence(
+        "QUALIFY",
         Indent,
         OptionallyBracketed(Ref("ExpressionSegment")),
         Dedent,

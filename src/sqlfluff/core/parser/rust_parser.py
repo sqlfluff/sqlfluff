@@ -5,28 +5,33 @@ that uses the Rust implementation under the hood but returns Python BaseSegment
 objects for compatibility with the linter infrastructure.
 
 The Rust parser returns a MatchResult that describes what was matched (slices,
-classes, inserts) without building the AST. Python's MatchResult.apply() then
-constructs the BaseSegment tree, leveraging proven logic and avoiding
-double-counting issues.
+classes, inserts) without building the AST. By default,
+RsMatchResult.apply_to_python() materializes the Python BaseSegment tree in a
+single Rust-driven pass (with SQLFLUFF_RS_NATIVE_AST=0 preserving the legacy
+Python convert + MatchResult.apply() path).
 """
 
 import functools
 import logging
 import os
 import time
-from collections import defaultdict
-from typing import TYPE_CHECKING, Any, Optional, Union
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from typing import TYPE_CHECKING, Any, Optional
 
 from sqlfluff.core.config import FluffConfig
 from sqlfluff.core.errors import SQLParseError
 from sqlfluff.core.parser.context import ParseContext
+from sqlfluff.core.parser.markers import PositionMarker
 from sqlfluff.core.parser.match_result import MatchResult, _get_point_pos_at_idx
 from sqlfluff.core.parser.segments import (
     BaseFileSegment,
     BaseSegment,
+    BracketedSegment,
     Dedent,
     ImplicitIndent,
     Indent,
+    RawSegment,
     TemplateSegment,
     UnparsableSegment,
 )
@@ -36,6 +41,488 @@ if TYPE_CHECKING:  # pragma: no cover
 
 # Instantiate the parser logger
 parser_logger = logging.getLogger("sqlfluff.parser")
+
+
+@dataclass(slots=True)
+class _OpenContainer:
+    """In-progress container frame used while replaying an ``RsFixPlan``."""
+
+    old_segment: BaseSegment
+    line_no: int
+    line_pos: int
+    remaining: int
+    children: list[BaseSegment] = field(default_factory=list)
+
+
+def _can_edit_anchor(anchor_seg: BaseSegment, edit_seg: BaseSegment) -> bool:
+    """Return True if ``edit_seg`` can be materialized via ``anchor_seg.edit(raw)``."""
+    if type(edit_seg) is not type(anchor_seg):
+        return False
+    if edit_seg.class_types != anchor_seg.class_types:
+        return False
+    if isinstance(anchor_seg, RawSegment) and isinstance(edit_seg, RawSegment):
+        return (
+            edit_seg.instance_types == anchor_seg.instance_types
+            and edit_seg.trim_start == anchor_seg.trim_start
+            and edit_seg.trim_chars == anchor_seg.trim_chars
+            and edit_seg.quoted_value == anchor_seg.quoted_value
+            and edit_seg.escape_replacements == anchor_seg.escape_replacements
+            and edit_seg.casefold == anchor_seg.casefold
+        )
+    return True
+
+
+def apply_fixes_rust(
+    tree: BaseSegment,
+    anchor_info: dict[int, Any],
+    templated_file: Any,
+    config: FluffConfig,
+) -> Optional[tuple[str, Callable[[], BaseSegment]]]:
+    """Apply leaf-anchored fixes on ``tree._rs_tree`` in Rust.
+
+    Returns ``(new_raw, materialize)`` on success, where ``materialize()``
+    builds the new Python ``BaseSegment`` tree (reusing unchanged subtrees
+    and attaching the new ``_rs_tree``). Returns ``None`` if any fix is
+    outside the supported leaf-edit subset, fails validation, or ``tree`` has
+    no Rust arena — callers should fall back to Python ``apply_fixes()``.
+    """
+    rs_tree = tree._rs_tree
+    if rs_tree is None or not config.rust_parser_enabled() or templated_file is None:
+        return None
+    try:
+        from sqlfluffrs import RsFixPlan, RsParseError, RsParser
+    except ImportError:  # pragma: no cover
+        return None
+    if not hasattr(RsParser, "apply_leaf_fixes"):
+        return None  # pragma: no cover
+
+    from sqlfluff.core.parser.segments import NewlineSegment, WhitespaceSegment
+
+    edit_type_codes = {
+        "delete": RsFixPlan.EDIT_TYPE_DELETE,
+        "replace": RsFixPlan.EDIT_TYPE_REPLACE,
+        "create_before": RsFixPlan.EDIT_TYPE_CREATE_BEFORE,
+        "create_after": RsFixPlan.EDIT_TYPE_CREATE_AFTER,
+    }
+
+    # Index the Python tree in pre-order (matching Arena NodeId indices 1:1).
+    segs: list[BaseSegment] = []
+    uuid_to_idx: dict[int, int] = {}
+    loose_ends: set[str] = set()
+    no_match_grammar: set[str] = set()
+    seen_classes: set[type[BaseSegment]] = set()
+    stack: list[BaseSegment] = [tree]
+    while stack:
+        seg = stack.pop()
+        idx = len(segs)
+        segs.append(seg)
+        uuid_to_idx[seg.uuid] = idx
+        seg_cls = type(seg)
+        if seg_cls not in seen_classes:
+            seen_classes.add(seg_cls)
+            if seg_cls.can_start_end_non_code:
+                loose_ends.add(seg_cls.__name__)
+            if seg.segments and not hasattr(seg_cls, "match_grammar"):
+                no_match_grammar.add(seg_cls.__name__)
+        if seg.segments:
+            stack.extend(reversed(seg.segments))
+
+    if len(segs) != len(rs_tree):
+        return None
+    # The Rust arena's root node uses `segment_class = "Root"` (MatchedClass::root).
+    if tree.can_start_end_non_code:
+        loose_ends.add("Root")
+
+    # Translate standard AnchorEditInfo / LintFix objects into the wire format.
+    wire_fixes: list[tuple[int, int, list[tuple[int, int, str]]]] = []
+    new_leaves: list[RawSegment] = []
+    wire_new_leaves: list[
+        tuple[str, str, str, str, list[str], list[str], bool, bool, bool, int]
+    ] = []
+    for anchor_uuid, info in anchor_info.items():
+        anchor_idx = uuid_to_idx.get(anchor_uuid)
+        if anchor_idx is None:
+            return None
+        anchor_seg = segs[anchor_idx]
+        for fix in info.fixes:
+            if fix.is_just_source_edit():
+                return None
+            edit_code = edit_type_codes.get(fix.edit_type)
+            if edit_code is None:
+                return None
+            specs: list[tuple[int, int, str]] = []
+            if fix.edit_type != "delete":
+                if not fix.edit:
+                    return None
+                for edit_seg in fix.edit:
+                    if edit_seg.source_fixes:
+                        return None
+                    edit_cls = type(edit_seg)
+                    if not edit_seg.segments:
+                        if edit_cls is WhitespaceSegment:
+                            specs.append(
+                                (RsFixPlan.LEAF_SPEC_WHITESPACE, 0, edit_seg.raw)
+                            )
+                            continue
+                        if edit_cls is NewlineSegment and edit_seg.raw == "\n":
+                            specs.append((RsFixPlan.LEAF_SPEC_NEWLINE, 0, ""))
+                            continue
+                    existing_idx = uuid_to_idx.get(edit_seg.uuid)
+                    if existing_idx is not None:
+                        existing_seg = segs[existing_idx]
+                        # Existing unmodified leaf or container subtree from the source tree.
+                        # `seg.copy()` (ST06/ST09) preserves `uuid` and children;
+                        # `seg.copy(segments=...)` (TQ02/TQ04) preserves `uuid` but
+                        # replaces children, so verify subtree identity/equality.
+                        if edit_seg is existing_seg or (
+                            type(edit_seg) is type(existing_seg)
+                            and edit_seg.raw == existing_seg.raw
+                            and edit_seg.segments == existing_seg.segments
+                        ):
+                            specs.append(
+                                (
+                                    RsFixPlan.LEAF_SPEC_COPY_NODE,
+                                    existing_idx,
+                                    "",
+                                )
+                            )
+                            continue
+                    if edit_seg.segments:
+                        # Brand-new container ASTs fall back to Python.
+                        return None
+                    if not anchor_seg.segments and _can_edit_anchor(
+                        anchor_seg, edit_seg
+                    ):
+                        specs.append(
+                            (RsFixPlan.LEAF_SPEC_EDIT_ANCHOR, anchor_idx, edit_seg.raw)
+                        )
+                    elif isinstance(edit_seg, RawSegment) and not edit_seg.is_meta:
+                        # Any other freshly constructed RawSegment (e.g.
+                        # KeywordSegment, IdentifierSegment, LiteralSegment,
+                        # SymbolSegment).
+                        if (
+                            edit_seg.quoted_value is not None
+                            or edit_seg.escape_replacements is not None
+                            or edit_seg.trim_start is not None
+                            or edit_seg.trim_chars is not None
+                        ):
+                            return None
+                        if edit_seg.casefold is None:
+                            cf_code = 0
+                        elif edit_seg.casefold is str.upper:
+                            cf_code = 1
+                        elif edit_seg.casefold is str.lower:
+                            cf_code = 2
+                        else:
+                            return None
+                        leaf_idx = len(new_leaves)
+                        new_leaves.append(edit_seg)
+                        wire_new_leaves.append(
+                            (
+                                edit_cls.__name__,
+                                edit_seg.get_type(),
+                                edit_seg.type,
+                                edit_seg.raw,
+                                list(edit_seg.instance_types),
+                                list(edit_seg.class_types),
+                                edit_seg.is_code,
+                                edit_seg.is_whitespace,
+                                edit_seg.is_comment,
+                                cf_code,
+                            )
+                        )
+                        specs.append((RsFixPlan.LEAF_SPEC_NEW_LEAF, leaf_idx, ""))
+                    else:
+                        return None
+            wire_fixes.append((anchor_idx, edit_code, specs))
+
+    if not wire_fixes:
+        return None
+
+    ws_cls = (
+        WhitespaceSegment.__name__,
+        WhitespaceSegment.type,
+        list(WhitespaceSegment._class_types),
+    )
+    nl_cls = (
+        NewlineSegment.__name__,
+        NewlineSegment.type,
+        list(NewlineSegment._class_types),
+    )
+    dialect_name = config.get("dialect_obj").name
+    raw_indent_config = config.get_section("indentation") or {}
+    indent_config = (
+        {k: bool(v) for k, v in raw_indent_config.items()}
+        if raw_indent_config
+        else None
+    )
+    try:
+        plan = RsParser.apply_leaf_fixes(
+            rs_tree,
+            dialect_name,
+            templated_file,
+            wire_fixes,
+            wire_new_leaves,
+            list(loose_ends),
+            list(no_match_grammar),
+            ws_cls,
+            nl_cls,
+            config.get("max_parse_depth"),
+            config.get("max_parse_nodes"),
+            indent_config,
+        )
+    except RsParseError as err:
+        if "Maximum parse node count exceeded" in str(err):
+            raise SQLParseError(str(err), segment=tree) from err
+        return None
+    if plan is None:
+        return None
+
+    new_arena = plan.tree
+    new_raw = plan.raw
+    ops = plan.ops
+    texts = plan.texts
+    slices = plan.slices
+    marker_file = tree.pos_marker.templated_file if tree.pos_marker else templated_file
+
+    op_reuse_subtree = RsFixPlan.PLAN_OP_REUSE_SUBTREE
+    op_reposition_leaf = RsFixPlan.PLAN_OP_REPOSITION_LEAF
+    op_edit_leaf = RsFixPlan.PLAN_OP_EDIT_LEAF
+    op_new_whitespace = RsFixPlan.PLAN_OP_NEW_WHITESPACE
+    op_new_newline = RsFixPlan.PLAN_OP_NEW_NEWLINE
+    op_rebuild_container = RsFixPlan.PLAN_OP_REBUILD_CONTAINER
+    op_copy_leaf = RsFixPlan.PLAN_OP_COPY_LEAF
+    op_new_leaf = RsFixPlan.PLAN_OP_NEW_LEAF
+
+    def materialize() -> BaseSegment:
+        open_containers: list[_OpenContainer] = []
+        result: Optional[BaseSegment] = None
+        text_idx = 0
+        slice_idx = 0
+        ops_it = iter(ops)
+
+        for op, node_idx, child_count, line_no, line_pos in zip(
+            ops_it, ops_it, ops_it, ops_it, ops_it
+        ):
+            if op == op_reuse_subtree:
+                new: BaseSegment = segs[node_idx]
+            elif op == op_rebuild_container:
+                open_containers.append(
+                    _OpenContainer(
+                        old_segment=segs[node_idx],
+                        line_no=line_no,
+                        line_pos=line_pos,
+                        remaining=child_count,
+                    )
+                )
+                continue
+            elif op == op_reposition_leaf:
+                old = segs[node_idx]
+                assert old.pos_marker
+                new = old.copy()
+                # Only working_line_no/working_line_pos changed (source and
+                # templated slices are unchanged), so bypass RawSegment.__setattr__
+                # cache invalidation.
+                new.__dict__["pos_marker"] = old.pos_marker.with_working_position(
+                    line_no, line_pos
+                )
+            else:
+                pos = PositionMarker(
+                    slice(slices[slice_idx], slices[slice_idx + 1]),
+                    slice(slices[slice_idx + 2], slices[slice_idx + 3]),
+                    marker_file,
+                    line_no,
+                    line_pos,
+                )
+                slice_idx += 4
+                if op == op_new_whitespace:
+                    new = WhitespaceSegment(texts[text_idx], pos_marker=pos)
+                    text_idx += 1
+                elif op == op_new_newline:
+                    new = NewlineSegment(pos_marker=pos)
+                elif op == op_edit_leaf:
+                    new = segs[node_idx].edit(texts[text_idx])
+                    text_idx += 1
+                    new.pos_marker = pos
+                elif op == op_copy_leaf:
+                    new = segs[node_idx].copy()
+                    new.pos_marker = pos
+                elif op == op_new_leaf:
+                    new = new_leaves[node_idx].copy()
+                    new.pos_marker = pos
+                else:  # pragma: no cover
+                    raise ValueError(f"Unknown arena fix plan opcode: {op}")
+
+            while open_containers:
+                top = open_containers[-1]
+                top.children.append(new)
+                top.remaining -= 1
+                if top.remaining:
+                    break
+                open_containers.pop()
+                old_cont = top.old_segment
+                assert old_cont.pos_marker
+                new_pos = old_cont.pos_marker.with_working_position(
+                    top.line_no, top.line_pos
+                )
+                extra_keys = old_cont.additional_kwargs
+                if extra_keys:
+                    new = old_cont.__class__(
+                        segments=tuple(top.children),
+                        pos_marker=new_pos,
+                        **{k: getattr(old_cont, k) for k in extra_keys},
+                    )
+                else:
+                    new = old_cont.__class__(
+                        segments=tuple(top.children),
+                        pos_marker=new_pos,
+                    )
+            else:
+                result = new
+
+        assert result is not None
+        result._rs_tree = new_arena
+        return result
+
+    return new_raw, materialize
+
+
+_NO_POSITION = (-1, -1, -1, -1, -1, -1)
+# Wire kind codes mirrored by `Arena::from_flat_segments` in `arena.rs`.
+_FLAT_KIND_SEGMENT = 0
+_FLAT_KIND_RAW = 1
+_FLAT_KIND_INDENT = 2
+_FLAT_KIND_DEDENT = 3
+_FLAT_KIND_PLACEHOLDER = 4
+_FLAT_KIND_TEMPLATE_LOOP = 5
+_FLAT_KIND_END_OF_FILE = 6
+_FLAT_KIND_UNPARSABLE = 7
+_META_KINDS = {
+    "indent": _FLAT_KIND_INDENT,
+    "dedent": _FLAT_KIND_DEDENT,
+    "placeholder": _FLAT_KIND_PLACEHOLDER,
+    "template_loop": _FLAT_KIND_TEMPLATE_LOOP,
+}
+
+
+def rebuild_rs_tree(tree: BaseSegment, templated_file: Any) -> Any:
+    """Build a Rust arena (``RsTree``) from a Python segment tree.
+
+    The Rust parser attaches an arena to the tree it builds, but applying a fix
+    replaces that tree with a new Python ``BaseSegment`` tree that has none.
+    This flattens ``tree`` in pre-order (with leaves in the exact order of
+    ``raw_segments``) and has Rust rebuild an arena directly from it.
+
+    Note: ``RawSegmentKwargs`` (trim/quote/casefold metadata) and
+    ``Meta::block_uuid`` are defaulted on rebuilt arenas since current
+    Rust-native rules do not read them.
+
+    Returns ``None`` if ``sqlfluffrs`` is unavailable or the tree contains a
+    node shape that cannot be represented faithfully.
+    """
+    try:
+        from sqlfluffrs import RsTree
+    except ImportError:  # pragma: no cover
+        return None
+    if not hasattr(RsTree, "from_segments"):
+        return None  # pragma: no cover
+
+    kinds: list[int] = []
+    # Per node: class table index for container/raw, is_implicit (0/1) for
+    # indent/dedent, 0 otherwise.
+    class_or_flag: list[int] = []
+    # Per node: child count for container/unparsable, instance_types table
+    # index for raw, 0 otherwise.
+    count_or_instance_idx: list[int] = []
+    classes: list[tuple[str, str, list[str]]] = []
+    class_idx: dict[type, int] = {}
+    instance_types: list[list[str]] = [[]]
+    instance_idx: dict[tuple[str, ...], int] = {(): 0}
+    texts: list[str] = []
+    positions: list[int] = []
+    stack: list[BaseSegment] = [tree]
+
+    while stack:
+        seg = stack.pop()
+        children = seg.segments
+        cls = type(seg)
+        pos_marker = seg.pos_marker
+        if pos_marker is None:
+            positions.extend(_NO_POSITION)
+        else:
+            source, templated = pos_marker.source_slice, pos_marker.templated_slice
+            positions.extend(
+                (
+                    source.start,
+                    source.stop,
+                    templated.start,
+                    templated.stop,
+                    pos_marker.working_line_no,
+                    pos_marker.working_line_pos,
+                )
+            )
+        if children:
+            if isinstance(seg, UnparsableSegment):
+                kinds.append(_FLAT_KIND_UNPARSABLE)
+                class_or_flag.append(0)
+                count_or_instance_idx.append(len(children))
+                texts.append(seg._expected)
+            else:
+                idx = class_idx.get(cls)
+                if idx is None:
+                    idx = class_idx[cls] = len(classes)
+                    classes.append((cls.__name__, cls.type, list(cls._class_types)))
+                kinds.append(_FLAT_KIND_SEGMENT)
+                class_or_flag.append(idx)
+                count_or_instance_idx.append(len(children))
+            stack.extend(reversed(children))
+            continue
+        if seg.is_meta:
+            seg_type = seg.type
+            if seg_type == "end_of_file":
+                kinds.append(_FLAT_KIND_END_OF_FILE)
+                class_or_flag.append(0)
+            elif seg_type in _META_KINDS:
+                kinds.append(_META_KINDS[seg_type])
+                class_or_flag.append(1 if getattr(seg, "is_implicit", False) else 0)
+                if seg_type == "placeholder":
+                    texts.append(seg.source_str)  # type: ignore[attr-defined]
+                    texts.append(seg.block_type)  # type: ignore[attr-defined]
+            else:
+                return None
+            count_or_instance_idx.append(0)
+        elif not seg.is_type("raw"):
+            # A container with no children isn't in `raw_segments`, so the
+            # arena's leaves would no longer align 1:1 with Python's.
+            return None
+        else:
+            idx = class_idx.get(cls)
+            if idx is None:
+                idx = class_idx[cls] = len(classes)
+                classes.append((cls.__name__, cls.type, list(cls._class_types)))
+            types = tuple(seg.instance_types)  # type: ignore[attr-defined]
+            type_idx = instance_idx.get(types)
+            if type_idx is None:
+                type_idx = instance_idx[types] = len(instance_types)
+                instance_types.append(list(types))
+            kinds.append(_FLAT_KIND_RAW)
+            class_or_flag.append(idx)
+            count_or_instance_idx.append(type_idx)
+            texts.append(seg.raw)
+
+    try:
+        return RsTree.from_segments(
+            templated_file,
+            kinds,
+            class_or_flag,
+            count_or_instance_idx,
+            classes,
+            instance_types,
+            texts,
+            positions,
+        )
+    except (TypeError, ValueError):  # pragma: no cover
+        return None
 
 
 # --- Sub-stage parse profiling -------------------------------------------------
@@ -79,25 +566,111 @@ def get_parse_profile() -> dict[str, float]:
     profiling is enabled (see set_profiling / the SQLFLUFF_RS_PROFILE env var).
     Keys, in execution order:
         rust_core      - the Rust parse (parse_match_result_from_tokens)
-        convert        - Python rebuild of the tree as a MatchResult
-        apply          - building the BaseSegment tree (MatchResult.apply)
+        convert        - Python rebuild of the tree as a MatchResult (only
+                         present when native AST construction is disabled)
+        apply          - building the BaseSegment tree (apply_to_python or
+                         MatchResult.apply)
         apply_as_tree  - building the Rust arena tree (_rs_tree); only built (and
                          timed) when core.use_rust_rules is enabled
     """
     return dict(_PARSE_PROFILE)
 
 
-# --- Native AST construction (experimental) ------------------------------------
-# Today parse() rebuilds the Rust match tree as Python MatchResult objects
-# (_convert_rs_match_result) and then walks that again to build the BaseSegment
-# tree (MatchResult.apply) - two full traversals plus a throwaway intermediate
-# tree. The "native AST" path fuses these into a single pass that instantiates
-# BaseSegments directly from the RsMatchResult (_apply_rs_match_result),
-# eliminating the intermediate MatchResult tree (the profiler's "convert" stage).
+_KIND_BASE = 0
+_KIND_RAW = 1
+_KIND_BRACKETED = 2
+_KIND_UNPARSABLE = 3
+_KIND_CUSTOM = 4
+
+_BASE_FROM_RESULT_FN: Any = getattr(BaseSegment.from_result_segments, "__func__")
+_RAW_FROM_RESULT_FN: Any = getattr(RawSegment.from_result_segments, "__func__")
+_BRACKETED_FROM_RESULT_FN: Any = getattr(
+    BracketedSegment.from_result_segments, "__func__"
+)
+_BASE_INIT_FN: Any = BaseSegment.__init__
+_RAW_INIT_FN: Any = RawSegment.__init__
+_BRACKETED_INIT_FN: Any = BracketedSegment.__init__
+_OBJ_NEW = object.__new__
+
+
+_RS_RAW_SEGMENT_KWARGS: frozenset[str] = frozenset(
+    (
+        "instance_types",
+        "trim_chars",
+        "casefold",
+        "quoted_value",
+        "escape_replacements",
+    )
+)
+
+
+def _classify_segment_class(cls: type[BaseSegment]) -> int:
+    """Classify a segment class for Rust apply_to_python dispatch."""
+    if cls is UnparsableSegment:
+        return _KIND_UNPARSABLE
+    if cls.__new__ is not _OBJ_NEW:
+        return _KIND_CUSTOM
+    from_res: Any = getattr(cls.from_result_segments, "__func__", None)
+    init_fn: Any = cls.__init__
+    if (
+        from_res is _BRACKETED_FROM_RESULT_FN
+        and init_fn is _BRACKETED_INIT_FN
+        and cls.__setattr__ is BaseSegment.__setattr__
+        and cls.validate_non_code_ends is BaseSegment.validate_non_code_ends
+        and cls.set_as_parent is BaseSegment.set_as_parent
+        and cls.is_code is BaseSegment.is_code
+        and cls._is_code_or_meta is BaseSegment._is_code_or_meta
+        and not hasattr(cls, "parse_grammar")
+    ):
+        return _KIND_BRACKETED
+    if (
+        from_res is _RAW_FROM_RESULT_FN
+        and (
+            init_fn is _RAW_INIT_FN
+            or (
+                init_fn is getattr(cls, "_base_raw_init_fn", None)
+                and _RS_RAW_SEGMENT_KWARGS
+                <= getattr(cls, "_base_raw_init_kwargs", frozenset())
+            )
+        )
+        and cls.__setattr__ is RawSegment.__setattr__
+        and cls.is_code is RawSegment.is_code
+        and getattr(cls, "normalize", None) is RawSegment.normalize
+        and getattr(cls, "raw", None) is RawSegment.raw
+        and getattr(cls, "_get_raw_segment_kwargs", None)
+        is RawSegment._get_raw_segment_kwargs
+    ):
+        return _KIND_RAW
+    if (
+        from_res is _BASE_FROM_RESULT_FN
+        and init_fn is _BASE_INIT_FN
+        and cls.__setattr__ is BaseSegment.__setattr__
+        and cls.validate_non_code_ends is BaseSegment.validate_non_code_ends
+        and cls.set_as_parent is BaseSegment.set_as_parent
+        and cls.is_code is BaseSegment.is_code
+        and cls._is_code_or_meta is BaseSegment._is_code_or_meta
+        and not hasattr(cls, "parse_grammar")
+    ):
+        return _KIND_BASE
+    return _KIND_CUSTOM
+
+
+# --- Native AST construction --------------------------------------------------
+# Materialize BaseSegments directly from RsMatchResult in a single Rust-driven
+# pass (RsMatchResult.apply_to_python), skipping the throwaway Python
+# MatchResult tree and per-node PyO3 getter crossings.
 #
-# OFF by default while we validate parity against the proven convert+apply path.
-# Toggle via the SQLFLUFF_RS_NATIVE_AST env var or set_native_ast(True).
-_NATIVE_AST_ENABLED = bool(os.environ.get("SQLFLUFF_RS_NATIVE_AST"))
+# ON by default. Opt out via SQLFLUFF_RS_NATIVE_AST=0 or set_native_ast(False)
+# to fall back to the legacy Python convert + MatchResult.apply path.
+_NATIVE_AST_ENABLED = os.environ.get(
+    "SQLFLUFF_RS_NATIVE_AST", "1"
+).strip().lower() not in (
+    "0",
+    "false",
+    "no",
+    "off",
+    "",
+)
 
 
 def set_native_ast(enabled: bool) -> None:
@@ -188,6 +761,9 @@ try:
                 max_parse_depth=max_parse_depth,
                 max_parse_nodes=max_parse_nodes,
             )
+            self._segment_class_cache: dict[
+                str, Optional[tuple[type[BaseSegment], int, bool, bool, bool]]
+            ] = {}
 
         def parse(
             self,
@@ -197,8 +773,9 @@ try:
         ) -> Optional["BaseSegment"]:
             """Parse a series of lexed tokens using the Rust parser.
 
-            This method now uses the MatchResult-based approach where Rust returns
-            a MatchResult and Python's apply() builds the AST, avoiding double-counting.
+            Materializes the Rust MatchResult tree directly into Python
+            BaseSegment instances via apply_to_python() by default, with the
+            legacy MatchResult.apply() path available via SQLFLUFF_RS_NATIVE_AST=0.
 
             Args:
                 segments: Tuple of RawSegment objects from the lexer
@@ -307,13 +884,35 @@ try:
                 # is passed, since match-result indices are relative to it.
                 code_segments = segments[_start_idx:_end_idx]
                 if _NATIVE_AST_ENABLED:
-                    # Fused path: instantiate segments directly from rs_match in a
-                    # single pass (no intermediate Python MatchResult tree).
+                    # Fused path: materialize BaseSegments directly from rs_match
+                    # in a single Rust-driven pass (no intermediate Python
+                    # MatchResult tree and no per-node PyO3 getter crossings).
                     if _prof is not None:
                         _ts = time.perf_counter()
-                    _matched = self._apply_rs_match_result(
-                        rs_match, code_segments, parse_context
+                    _first_pm = code_segments[0].pos_marker if code_segments else None
+                    _py_template = (
+                        _first_pm.templated_file if _first_pm is not None else None
                     )
+                    _matched, _nodes_added = rs_match.apply_to_python(
+                        code_segments,
+                        tokens,
+                        _py_template,
+                        PositionMarker,
+                        _OBJ_NEW,
+                        self._segment_class_cache,
+                        self._resolve_segment_class,
+                        Indent,
+                        ImplicitIndent,
+                        Dedent,
+                        _get_point_pos_at_idx,
+                        SQLParseError,
+                        str.upper,
+                        str.lower,
+                        parse_context.max_parse_nodes,
+                        parse_context.current_parse_nodes,
+                    )
+                    if _nodes_added:
+                        parse_context.current_parse_nodes += _nodes_added
                     if _prof is not None:
                         _prof["apply"] = time.perf_counter() - _ts
                 else:
@@ -453,6 +1052,25 @@ try:
                         )
                 raise err
 
+        def _resolve_segment_class(
+            self, segment_name: str
+        ) -> Optional[tuple[type[BaseSegment], int, bool, bool, bool]]:
+            """Resolve and classify a segment class by name, caching in dict."""
+            cls = self._get_segment_class_by_name(segment_name)
+            entry = (
+                (
+                    cls,
+                    _classify_segment_class(cls),
+                    bool(cls.can_start_end_non_code),
+                    bool(getattr(cls, "_is_code", True)),
+                    bool(getattr(cls, "is_meta", False)),
+                )
+                if cls is not None
+                else None
+            )
+            self._segment_class_cache[segment_name] = entry
+            return entry
+
         @functools.lru_cache(maxsize=128)
         def _get_segment_class_by_name(
             self, segment_name: str
@@ -495,8 +1113,7 @@ try:
         ]:
             """Extract (matched_class, segment_kwargs, insert_segments) from a match.
 
-            Shared by both tree-building paths: _convert_rs_match_result (the
-            MatchResult-based path) and _apply_rs_match_result (the fused path).
+            Used by the legacy _convert_rs_match_result (MatchResult) path.
             """
             # Determine matched_class. The Rust parser includes the actual Python
             # class names (from codegen) in matched_class, so we use them directly.
@@ -581,8 +1198,6 @@ try:
             # NOTE: Keep this a plain loop rather than a generator expression:
             # a genexpr would add its own stack frame per nesting level on top
             # of this recursive call, which halves the safe recursion depth.
-            # Matches _apply_rs_match_result's plain for loop below, so both
-            # AST-building paths tolerate the same nesting depth.
             child_matches_list = []
             for child in rs_match.child_matches:
                 child_matches_list.append(
@@ -597,107 +1212,6 @@ try:
                 segment_kwargs=segment_kwargs,
                 insert_segments=insert_segments,
             )
-
-        def _apply_rs_match_result(
-            self,
-            rs_match: "RsMatchResult",
-            segments: tuple["BaseSegment", ...],
-            parse_context: ParseContext,
-        ) -> tuple["BaseSegment", ...]:
-            """Build BaseSegments directly from an RsMatchResult in a single pass.
-
-            This fuses _convert_rs_match_result and MatchResult.apply: instead of
-            rebuilding the whole match tree as Python MatchResult objects and then
-            walking it again, it walks the RsMatchResult once and instantiates the
-            BaseSegment tree directly.
-
-            The algorithm mirrors MatchResult.apply() exactly (including the
-            parse-node accounting), so it produces an identical tree.
-            """
-            start, stop = rs_match.matched_slice
-            matched_class, segment_kwargs, insert_segments = self._rs_match_fields(
-                rs_match
-            )
-
-            # NOTE: Accumulate into a list and build the tuple once at the end.
-            # `tuple += ...` looks equivalent but isn't: tuples are immutable,
-            # so each `+=` allocates a new tuple and copies everything
-            # accumulated so far, making a loop of N appends O(N^2). A list
-            # amortises appends/extends to O(N), which matters here since this
-            # runs at every level of a potentially large tree (e.g. long
-            # column/UNION/IN lists produce nodes with many trigger locations).
-            result_segments_list: list[BaseSegment] = []
-
-            # Zero-length match: only meta inserts are valid (mirrors apply()).
-            # NOTE: Unreachable in practice since the Rust parser stopped
-            # emitting zero-length meta child matches (Bracketed now drops
-            # direct-child metas for Python parity). Kept as the defensive
-            # mirror of apply()'s zero-length branch, including its
-            # parse-node accounting.
-            if start == stop:  # pragma: no cover
-                for idx, seg in insert_segments:
-                    assert idx == start, (
-                        f"Tried to insert @{idx} outside of matched "
-                        f"slice {(start, stop)}"
-                    )
-                    _pos = _get_point_pos_at_idx(segments, idx)
-                    parse_context.increment_parse_nodes()
-                    result_segments_list.append(seg(pos_marker=_pos))
-                return tuple(result_segments_list)
-
-            # Merge inserts (added first) and child matches into trigger locations.
-            trigger_locs: defaultdict[int, list[Union["RsMatchResult", type]]] = (
-                defaultdict(list)
-            )
-            for idx, seg in insert_segments:
-                trigger_locs[idx].append(seg)
-            for child in rs_match.child_matches:
-                trigger_locs[child.matched_slice[0]].append(child)
-
-            max_idx = start
-            for idx in sorted(trigger_locs):
-                # Include any untouched segments before this trigger.
-                if idx > max_idx:
-                    result_segments_list.extend(segments[max_idx:idx])
-                    max_idx = idx
-                elif idx < max_idx:  # pragma: no cover
-                    # An outer match contains overlapping child matches: the
-                    # Rust parser emitted inconsistent ranges (mirrors apply()).
-                    raise ValueError(
-                        "Segment skip ahead error. An outer match contains "
-                        "overlapping child matches. This MatchResult was "
-                        "wrongly constructed."
-                    )
-                for trigger in trigger_locs[idx]:
-                    if isinstance(trigger, type):
-                        # A meta segment class (Indent/Dedent/ImplicitIndent).
-                        # NOTE: apply() does not count meta inserts here (only in
-                        # the zero-length branch above), so neither do we.
-                        _pos = _get_point_pos_at_idx(segments, idx)
-                        result_segments_list.append(trigger(pos_marker=_pos))
-                    else:
-                        # A child match - recurse and advance past it.
-                        result_segments_list.extend(
-                            self._apply_rs_match_result(
-                                trigger, segments, parse_context
-                            )
-                        )
-                        max_idx = trigger.matched_slice[1]
-
-            # Anything left after the last trigger.
-            if max_idx < stop:
-                result_segments_list.extend(segments[max_idx:stop])
-
-            result_segments = tuple(result_segments_list)
-
-            if not matched_class:
-                return result_segments
-
-            new_seg = matched_class.from_result_segments(
-                result_segments, segment_kwargs
-            )
-            parse_context.increment_parse_nodes()
-            return (new_seg,)
 
         @staticmethod
         def _template_segment_to_rstoken(segment: TemplateSegment) -> "RsToken":

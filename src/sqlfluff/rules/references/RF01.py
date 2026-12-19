@@ -12,7 +12,8 @@ from sqlfluff.core.dialects.common import (
     extract_possible_references,
     iter_raw_references,
 )
-from sqlfluff.core.parser import BaseSegment
+from sqlfluff.core.parser import BaseSegment, RawSegment
+from sqlfluff.core.parser.parsers import BaseParser
 from sqlfluff.core.rules import BaseRule, LintResult, RuleContext
 from sqlfluff.core.rules.crawlers import SegmentSeekerCrawler
 from sqlfluff.core.rules.reference import object_ref_matches_table
@@ -88,6 +89,7 @@ class Rule_RF01(BaseRule):
         violations: list[LintResult] = []
         dml_target_table: Optional[list[tuple[str, ...]]] = None
         self.logger.debug("Trigger on: %s", context.segment)
+        dml_target_table_canonical: Optional[list[tuple[str, ...]]] = None
         if not context.segment.is_type("select_statement"):
             # Extract first table reference. This will be the target
             # table in a DML statement.
@@ -97,6 +99,11 @@ class Rule_RF01(BaseRule):
             if table_reference:
                 dml_target_table = self._table_ref_as_tuple(
                     cast(ObjectReferenceSegment, table_reference), context.dialect
+                )
+                dml_target_table_canonical = self._table_ref_as_tuple(
+                    cast(ObjectReferenceSegment, table_reference),
+                    context.dialect,
+                    canonical=True,
                 )
 
         self.logger.debug("DML Reference Table: %s", dml_target_table)
@@ -109,19 +116,54 @@ class Rule_RF01(BaseRule):
             and context.config.get("templater") == "dbt"
         )
         self._analyze_table_references(
-            query, dml_target_table, context.dialect, violations
+            query,
+            dml_target_table,
+            dml_target_table_canonical,
+            context.dialect,
+            violations,
         )
         return violations
 
+    @staticmethod
+    def _casefold_part(segment: RawSegment, part: str) -> str:
+        """Unquote a reference part and apply the segment's own casefold.
+
+        Dialects attach ``casefold`` to the identifier segments which the
+        engine treats as case-insensitive (and omit it where case is
+        significant, e.g. most quoted identifiers), so this yields the
+        same canonical form as ``RawSegment.raw_normalized()``.
+        """
+        normalized = segment.normalize(part)
+        if segment.casefold:
+            normalized = segment.casefold(normalized)
+        return normalized
+
+    @staticmethod
+    def _maybe_casefold_literals(
+        names: list[tuple[str, ...]], query: RF01Query, canonical: bool
+    ) -> list[tuple[str, ...]]:
+        """In the canonical pass, fold synthesized names like naked identifiers."""
+        if not canonical:
+            return names
+        naked = cast(BaseParser, query.dialect.ref("NakedIdentifierSegment"))
+        if not naked.casefold:
+            return names  # pragma: no cover
+        return [tuple(naked.casefold(part) for part in name) for name in names]
+
     def _alias_info_as_tuples(
-        self, alias_info: AliasInfo, dialect: Dialect
+        self, alias_info: AliasInfo, dialect: Dialect, *, canonical: bool = False
     ) -> list[tuple[str, ...]]:
         result: list[tuple[str, ...]] = []
         if alias_info.aliased:
-            result.append((alias_info.ref_str,))
+            if canonical and alias_info.segment:
+                result.append((alias_info.segment.raw_normalized(),))
+            else:
+                result.append((alias_info.ref_str,))
         if alias_info.object_reference:
             result += self._table_ref_as_tuple(
-                cast(ObjectReferenceSegment, alias_info.object_reference), dialect
+                cast(ObjectReferenceSegment, alias_info.object_reference),
+                dialect,
+                canonical=canonical,
             )
         return result
 
@@ -129,8 +171,17 @@ class Rule_RF01(BaseRule):
         self,
         table_reference: ObjectReferenceSegment,
         dialect: Dialect,
+        *,
+        canonical: bool = False,
     ) -> list[tuple[str, ...]]:
         raw_references = list(iter_raw_references(table_reference, dialect.name))
+        if canonical:
+            return [
+                tuple(
+                    self._casefold_part(ref.segments[0], ref.part)
+                    for ref in raw_references
+                ),
+            ]
         return [
             tuple(ref.part for ref in raw_references),
             tuple(ref.segments[0].normalize(ref.part) for ref in raw_references),
@@ -140,6 +191,7 @@ class Rule_RF01(BaseRule):
         self,
         query: RF01Query,
         dml_target_table: Optional[list[tuple[str, ...]]],
+        dml_target_table_canonical: Optional[list[tuple[str, ...]]],
         dialect: Dialect,
         violations: list[LintResult],
     ) -> None:
@@ -169,13 +221,34 @@ class Rule_RF01(BaseRule):
                             r, self._get_table_refs(r, dialect), dml_target_table, query
                         )
                         if violation:
+                            # The reference did not resolve as written. Retry
+                            # with every name in its dialect-canonical form
+                            # (unquoted and casefolded), so that identifiers
+                            # the dialect itself treats as equivalent, e.g.
+                            # `CI` vs `ci` on ansi, still resolve. The two
+                            # comparison passes stay separate: mixing folded
+                            # and unfolded forms in one pool would let a
+                            # quoted (case-sensitive) name match the folded
+                            # form of an unquoted one.
+                            violation = self._resolve_reference(
+                                r,
+                                self._get_table_refs(r, dialect, canonical=True),
+                                dml_target_table_canonical,
+                                query,
+                                canonical=True,
+                            )
+                        if violation:
                             violations.append(violation)
 
         # Visit children.
         for child in query.children:
             cast(RF01Query, child).is_dbt_bigquery = query.is_dbt_bigquery
             self._analyze_table_references(
-                cast(RF01Query, child), dml_target_table, dialect, violations
+                cast(RF01Query, child),
+                dml_target_table,
+                dml_target_table_canonical,
+                dialect,
+                violations,
             )
 
     def _should_ignore_reference(
@@ -239,7 +312,7 @@ class Rule_RF01(BaseRule):
         return False
 
     def _get_table_refs(
-        self, ref: ObjectReferenceSegment, dialect: Dialect
+        self, ref: ObjectReferenceSegment, dialect: Dialect, *, canonical: bool = False
     ) -> list[tuple[ObjectReferencePart, tuple[str, ...]]]:
         """Given ObjectReferenceSegment, determine possible table references."""
         tbl_refs: list[tuple[ObjectReferencePart, tuple[str, ...]]] = []
@@ -252,6 +325,17 @@ class Rule_RF01(BaseRule):
             ],
             dialect_name=dialect.name,
         ):
+            if canonical:
+                tbl_refs.append(
+                    (
+                        tr,
+                        (
+                            self._casefold_part(sr.segments[0], sr.part),
+                            self._casefold_part(tr.segments[0], tr.part),
+                        ),
+                    )
+                )
+                continue
             tbl_refs.append((tr, (sr.part, tr.part)))
             tbl_refs.append(
                 (
@@ -277,6 +361,11 @@ class Rule_RF01(BaseRule):
             for tr in extract_possible_references(
                 ref, level=ObjectReferenceLevel.TABLE, dialect_name=dialect.name
             ):
+                if canonical:
+                    tbl_refs.append(
+                        (tr, (self._casefold_part(tr.segments[0], tr.part),))
+                    )
+                    continue
                 tbl_refs.append((tr, (tr.part,)))
                 tbl_refs.append((tr, (tr.segments[0].normalize(tr.part),)))
         return tbl_refs
@@ -289,15 +378,21 @@ class Rule_RF01(BaseRule):
         query: RF01Query,
         *,
         is_parent_lookup: bool = False,
+        canonical: bool = False,
     ) -> Optional[LintResult]:
         # Does this query define the referenced table?
         possible_references = [tbl_ref[1] for tbl_ref in tbl_refs]
         targets: list[tuple[str, ...]] = []
         for alias in query.aliases:
-            targets += self._alias_info_as_tuples(alias, query.dialect)
+            targets += self._alias_info_as_tuples(
+                alias, query.dialect, canonical=canonical
+            )
         for standalone_alias in query.standalone_aliases:
-            targets.append((standalone_alias.raw,))
-            targets.append((standalone_alias.raw_normalized(False),))
+            if canonical:
+                targets.append((standalone_alias.raw_normalized(),))
+            else:
+                targets.append((standalone_alias.raw,))
+                targets.append((standalone_alias.raw_normalized(False),))
         distinct_targets = set(tuple(s.upper() for s in t) for t in targets)
         supports_struct_access = query.dialect.name in (
             "athena",
@@ -337,9 +432,11 @@ class Rule_RF01(BaseRule):
                 else:
                     return None
 
-        is_unqualified = len(self._table_ref_as_tuple(r, query.dialect)[0]) == 1
+        is_unqualified = (
+            len(self._table_ref_as_tuple(r, query.dialect, canonical=canonical)[0]) == 1
+        )
         if not query.is_dbt_bigquery or is_unqualified:
-            targets += self._get_implicit_targets(query)
+            targets += self._get_implicit_targets(query, canonical=canonical)
         if query.is_dbt_bigquery and is_unqualified:
             # BigQuery scripting variables are case insensitive. normalize()
             # unquotes identifiers but does not fold their case.
@@ -352,7 +449,9 @@ class Rule_RF01(BaseRule):
         if supports_struct_access and not self.force_enable:
             # ROW/struct access starts with a visible table or alias, followed by a
             # column and its fields. Do not match an alias in the field suffix.
-            for reference in self._table_ref_as_tuple(r, query.dialect):
+            for reference in self._table_ref_as_tuple(
+                r, query.dialect, canonical=canonical
+            ):
                 for end in range(1, len(reference) - 1):
                     if any(reference[:end] == target[-end:] for target in targets):
                         return None
@@ -366,6 +465,7 @@ class Rule_RF01(BaseRule):
                     dml_target_table,
                     cast(RF01Query, query.parent),
                     is_parent_lookup=True,
+                    canonical=canonical,
                 )
             # No parent query. If there's a DML statement at the root, check its
             # target table or alias.
@@ -382,7 +482,9 @@ class Rule_RF01(BaseRule):
 
         return None
 
-    def _get_implicit_targets(self, query: RF01Query) -> list[tuple[str, ...]]:
+    def _get_implicit_targets(
+        self, query: RF01Query, *, canonical: bool = False
+    ) -> list[tuple[str, ...]]:
         # dbt supplies this scripting variable for BigQuery incremental models.
         # It is not an implicit target in other templaters or dialects.
         if query.is_dbt_bigquery:
@@ -401,11 +503,13 @@ class Rule_RF01(BaseRule):
                 return []
             for seg in maybe_create_trigger.segments:
                 if seg.is_type("keyword") and seg.raw_upper == "INSERT":
-                    return [("new",)]
+                    return self._maybe_casefold_literals([("new",)], query, canonical)
                 elif seg.is_type("keyword") and seg.raw_upper == "UPDATE":
-                    return [("new",), ("old",)]
+                    return self._maybe_casefold_literals(
+                        [("new",), ("old",)], query, canonical
+                    )
                 elif seg.is_type("keyword") and seg.raw_upper == "DELETE":
-                    return [("old",)]
+                    return self._maybe_casefold_literals([("old",)], query, canonical)
                 else:
                     pass  # pragma: no cover
 
@@ -419,6 +523,7 @@ class Rule_RF01(BaseRule):
                         return self._table_ref_as_tuple(
                             cast(ObjectReferenceSegment, table_reference),
                             query.dialect,
+                            canonical=canonical,
                         )
 
         return []

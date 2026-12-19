@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: 39baeccc3d86e61326499a01aa93acf835cdfa06aebbd4c82f5fa13a7136d9b7
+_hash: 3ba6571d4b91c7848d441d0444dd7a54a0635f95ecc424f0d00404466e57b255
 file:
 - statement:
     alter_table_statement:
@@ -406,4 +406,65 @@ file:
       - quoted_identifier: '"old name"'
       - keyword: TO
       - quoted_identifier: '"new name"'
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - search_optimization_action:
+      - keyword: ADD
+      - keyword: SEARCH
+      - keyword: OPTIMIZATION
+      - keyword: 'ON'
+      - keyword: FULL_TEXT
+      - bracketed:
+        - start_bracket: (
+        - column_reference:
+            naked_identifier: c1
+        - comma: ','
+        - column_reference:
+            naked_identifier: c2
+        - end_bracket: )
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - search_optimization_action:
+      - keyword: ADD
+      - keyword: SEARCH
+      - keyword: OPTIMIZATION
+      - keyword: 'ON'
+      - keyword: FULL_TEXT
+      - bracketed:
+          start_bracket: (
+          column_reference:
+            naked_identifier: c1
+          comma: ','
+          keyword: ANALYZER
+          parameter_assigner: =>
+          quoted_literal: "'ENTITY_ANALYZER'"
+          end_bracket: )
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - search_optimization_action:
+      - keyword: DROP
+      - keyword: SEARCH
+      - keyword: OPTIMIZATION
+      - keyword: 'ON'
+      - keyword: FULL_TEXT
+      - bracketed:
+          start_bracket: (
+          column_reference:
+            naked_identifier: c1
+          end_bracket: )
 - statement_terminator: ;
