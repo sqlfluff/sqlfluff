@@ -1645,14 +1645,28 @@ def test__linter__no_skip__files_skipped_zero():
     assert result.get_violations()
 
 
-def test__parallel_runner__skip_file_tracked_in_runner():
-    """Verify skipped_file_count is incremented on the runner for parallel runs."""
-    config = FluffConfig(overrides={"large_file_skip_byte_limit": 5, "dialect": "ansi"})
+@pytest.mark.parametrize(
+    "warn,level", [(True, logging.WARNING), (False, logging.DEBUG)]
+)
+def test__parallel_runner__skip_file_tracked_in_runner(warn, level):
+    """A deferred skip retains its log level and is always counted."""
+    config = FluffConfig(
+        overrides={
+            "large_file_skip_byte_limit": 5,
+            "large_file_skip_warn": warn,
+            "dialect": "ansi",
+        }
+    )
     lntr = Linter(config=config)
     r = runner.MultiThreadRunner(lntr, config, processes=1)
-    # Consume the iterator so the skip logic fires.
-    list(r.run(["test/fixtures/linter/passing.sql"], fix=False))
+    with fluff_log_catcher(logging.DEBUG, "sqlfluff.linter") as caplog:
+        list(r.run(["test/fixtures/linter/passing.sql"], fix=False))
     assert r.skipped_file_count == 1
+    assert [
+        record.levelno
+        for record in caplog.records
+        if "Skipping to avoid parser lock" in record.getMessage()
+    ] == [level]
 
 
 @pytest.mark.parametrize(
