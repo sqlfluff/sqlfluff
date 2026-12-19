@@ -10217,6 +10217,12 @@ class CreateCortexSearchServiceStatementSegment(BaseSegment):
             Ref("ColumnReferenceSegment"),
         ),
         Sequence(
+            "PRIMARY",
+            "KEY",
+            Bracketed(Delimited(Ref("ColumnReferenceSegment"))),
+            optional=True,
+        ),
+        Sequence(
             "ATTRIBUTES",
             Delimited(Ref("ColumnReferenceSegment")),
             optional=True,
@@ -10412,9 +10418,17 @@ class AlterCortexSearchServiceStatementSegment(BaseSegment):
                         Ref("DynamicTableTargetLagSegment"),
                         optional=True,
                     ),
+                    Sequence(
+                        "PRIMARY",
+                        "KEY",
+                        Ref("EqualsSegment"),
+                        Bracketed(Delimited(Ref("ColumnReferenceSegment"))),
+                        optional=True,
+                    ),
                     Ref("CommentEqualsClauseSegment", optional=True),
                 ),
             ),
+            Sequence("UNSET", "PRIMARY", "KEY"),
             Sequence("RENAME", "TO", Ref("ObjectReferenceSegment")),
             Sequence(
                 "ADD",
