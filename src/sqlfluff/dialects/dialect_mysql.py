@@ -16,6 +16,7 @@ from sqlfluff.core.parser import (
     CodeSegment,
     CommentSegment,
     CompositeComparisonOperatorSegment,
+    Conditional,
     Dedent,
     Delimited,
     IdentifierSegment,
@@ -3222,6 +3223,33 @@ class DefinerSegment(BaseSegment):
         "DEFINER",
         Ref("EqualsSegment"),
         Ref("RoleReferenceSegment"),
+    )
+
+
+class JoinClauseSegment(ansi.JoinClauseSegment):
+    """Any number of join clauses, including `JOIN` and `STRAIGHT_JOIN`.
+
+    https://dev.mysql.com/doc/refman/8.4/en/join.html
+    """
+
+    match_grammar: Matchable = ansi.JoinClauseSegment.match_grammar.copy(
+        insert=[
+            Sequence(
+                "STRAIGHT_JOIN",
+                Indent,
+                Ref("JoinTargetGrammar"),
+                AnyNumberOf(Ref("NestedJoinGrammar")),
+                # indented_using_on_newline keeps this indent open over ON
+                Conditional(Dedent, indented_using_on_newline=False),
+                Sequence(
+                    Conditional(Indent, indented_using_on=True),
+                    Ref("JoinOnConditionSegment"),
+                    Conditional(Dedent, indented_using_on=True),
+                    optional=True,
+                ),
+                Conditional(Dedent, indented_using_on_newline=True),
+            ),
+        ]
     )
 
 

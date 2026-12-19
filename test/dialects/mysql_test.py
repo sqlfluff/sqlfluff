@@ -367,3 +367,40 @@ def test_mysql_dollar_quote_opener_is_not_a_name(raw: str) -> None:
     lexing_errors = [v for v in parsed.violations if v.rule_code() == "LXR"]
 
     assert lexing_errors
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [
+        "SELECT * FROM a STRAIGHT_JOIN b ON a.id = b.id;\n",
+        "SELECT * FROM a STRAIGHT_JOIN b;\n",
+        (
+            "SELECT * FROM a STRAIGHT_JOIN b ON a.id = b.id "
+            "STRAIGHT_JOIN c ON b.id = c.id;\n"
+        ),
+        "SELECT * FROM a STRAIGHT_JOIN (SELECT 1 AS id) AS b ON a.id = b.id;\n",
+    ],
+)
+def test_mysql_straight_join_parses(raw: str) -> None:
+    """Test that MySQL STRAIGHT_JOIN join operator parses cleanly."""
+    parsed = Linter(dialect="mysql").parse_string(raw)
+    parsing_errors = [v for v in parsed.violations if v.rule_code() == "PRS"]
+
+    assert not parsing_errors
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [
+        "SELECT * FROM a LEFT STRAIGHT_JOIN b ON a.id = b.id;\n",
+        "SELECT * FROM a INNER STRAIGHT_JOIN b ON a.id = b.id;\n",
+        "SELECT * FROM a NATURAL STRAIGHT_JOIN b;\n",
+        "SELECT * FROM a STRAIGHT_JOIN b USING (id);\n",
+    ],
+)
+def test_mysql_straight_join_rejects_invalid_syntax(raw: str) -> None:
+    """Test that invalid STRAIGHT_JOIN qualifiers or USING are rejected."""
+    parsed = Linter(dialect="mysql").parse_string(raw)
+    parsing_errors = [v for v in parsed.violations if v.rule_code() == "PRS"]
+
+    assert parsing_errors
