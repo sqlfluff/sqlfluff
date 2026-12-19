@@ -206,6 +206,15 @@ clickhouse_dialect.add(
 )
 
 clickhouse_dialect.replace(
+    # A table function's argument can be a query, as in view(SELECT ...). Those
+    # parentheses belong to the function, so the generic expression grammar
+    # (which requires parentheses around a subquery) needs an alternative here.
+    FunctionContentsGrammar=ansi_dialect.get_grammar("FunctionContentsGrammar").copy(
+        insert=[Ref("SelectStatementSegment")], at=0
+    ),
+)
+
+clickhouse_dialect.replace(
     FunctionNameIdentifierSegment=TypedParser(
         "word", WordSegment, type="function_name_identifier"
     ),
