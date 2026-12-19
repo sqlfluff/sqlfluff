@@ -75,12 +75,8 @@ class Rule_RF02(Rule_AL04):
                 parent_select, rule_context.dialect
             )
             if parent_select_info:
-                parent_semi_anti_elements, parent_semi_anti_on_conditions = (
-                    self._get_semi_anti_join_info(parent_select)
-                )
-                in_parent_semi_anti_on = any(
-                    on_cond.path_to(rule_context.segment)
-                    for on_cond in parent_semi_anti_on_conditions
+                parent_semi_anti_elements, _ = self._get_semi_anti_join_info(
+                    parent_select
                 )
                 # If we are looking at a subquery, include any table references
                 for table_alias in parent_select_info.table_aliases:
@@ -91,12 +87,9 @@ class Rule_RF02(Rule_AL04):
                         )
                         or is_from
                         or self.subqueries_ignore_external_references
-                        or (
-                            not in_parent_semi_anti_on
-                            and any(
-                                table_alias.from_expression_element is elem
-                                for elem in parent_semi_anti_elements
-                            )
+                        or any(
+                            table_alias.from_expression_element is elem
+                            for elem in parent_semi_anti_elements
                         )
                     ):
                         # Skip the subquery alias itself or if the subquery is inside
@@ -266,24 +259,22 @@ class Rule_RF02(Rule_AL04):
         """Return right-hand elements and ON conditions for SEMI/ANTI joins."""
         semi_anti_elements: list[BaseSegment] = []
         semi_anti_on_conditions: list[BaseSegment] = []
-        from_clause = select_statement.get_child("from_clause")
-        if not from_clause:
-            return semi_anti_elements, semi_anti_on_conditions
-
-        for from_expression in from_clause.get_children("from_expression"):
-            for join_clause in from_expression.get_children("join_clause"):
-                join_keywords = {
-                    keyword.raw_upper for keyword in join_clause.get_children("keyword")
-                }
-                if (
-                    join_keywords.intersection({"SEMI", "ANTI"})
-                    and "RIGHT" not in join_keywords
-                ):
-                    semi_anti_elements.extend(
-                        join_clause.get_children("from_expression_element")
-                    )
-                    semi_anti_on_conditions.extend(
-                        join_clause.get_children("join_on_condition")
-                    )
+        for from_clause in select_statement.get_children("from_clause"):
+            for from_expression in from_clause.get_children("from_expression"):
+                for join_clause in from_expression.get_children("join_clause"):
+                    join_keywords = {
+                        keyword.raw_upper
+                        for keyword in join_clause.get_children("keyword")
+                    }
+                    if (
+                        join_keywords.intersection({"SEMI", "ANTI"})
+                        and "RIGHT" not in join_keywords
+                    ):
+                        semi_anti_elements.extend(
+                            join_clause.get_children("from_expression_element")
+                        )
+                        semi_anti_on_conditions.extend(
+                            join_clause.get_children("join_on_condition")
+                        )
 
         return semi_anti_elements, semi_anti_on_conditions

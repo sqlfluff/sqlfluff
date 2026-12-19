@@ -1260,3 +1260,13 @@ test_fail_left_semi_join_with_inner_join:
   configs:
     core:
       dialect: databricks
+
+test_pass_left_semi_join_subquery_outside_on:
+  pass_str: |
+    SELECT (SELECT MAX(s.amount) FROM shipments AS s) AS amt
+    FROM orders AS o
+    LEFT SEMI JOIN packages AS p
+        ON o.id = p.id
+  configs:
+    core:
+      dialect: databricks
