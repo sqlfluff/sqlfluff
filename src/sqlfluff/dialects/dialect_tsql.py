@@ -61,12 +61,12 @@ variables, ordinary string literals, or Unicode (``N'...'``) string literals.
 .. _`T-SQL`: https://docs.microsoft.com/en-us/sql/t-sql/language-reference""",
 )
 
-tsql_dialect.sets("reserved_keywords").clear()
-tsql_dialect.sets("unreserved_keywords").clear()
+tsql_dialect.set_keywords(
+    reserved=RESERVED_KEYWORDS,
+    unreserved=UNRESERVED_KEYWORDS,
+)
 tsql_dialect.sets("future_reserved_keywords").clear()
 tsql_dialect.sets("datatype_methods").clear()
-tsql_dialect.sets("reserved_keywords").update(RESERVED_KEYWORDS)
-tsql_dialect.sets("unreserved_keywords").update(UNRESERVED_KEYWORDS)
 tsql_dialect.sets("future_reserved_keywords").update(FUTURE_RESERVED_KEYWORDS)
 tsql_dialect.sets("datatype_methods").update(DATATYPE_METHODS)
 
@@ -614,9 +614,7 @@ tsql_dialect.replace(
             r"[A-Z_\p{L}][A-Z0-9_@$#\p{L}]*",
             IdentifierSegment,
             type="naked_identifier",
-            anti_template=r"^("
-            + r"|".join(sorted(dialect.sets("reserved_keywords")))
-            + r")$",
+            anti_template=r"^(" + r"|".join(sorted(dialect.keywords.reserved)) + r")$",
             casefold=str.upper,
         )
     ),
@@ -687,9 +685,7 @@ tsql_dialect.replace(
             CodeSegment,
             type="function_name_identifier",
             anti_template=r"^("
-            + r"|".join(
-                sorted(dialect.sets("reserved_keywords").difference({"UPDATE"}))
-            )
+            + r"|".join(sorted(dialect.keywords.reserved.difference({"UPDATE"})))
             + r")$",
         )
     ),
@@ -704,7 +700,7 @@ tsql_dialect.replace(
                 type="data_type_identifier",
                 # anti_template=r"^(NOT)$",
                 anti_template=r"^("
-                + r"|".join(sorted(dialect.sets("reserved_keywords")))
+                + r"|".join(sorted(dialect.keywords.reserved))
                 + r")$",
                 # TODO - this is a stopgap until we implement explicit data types
             ),

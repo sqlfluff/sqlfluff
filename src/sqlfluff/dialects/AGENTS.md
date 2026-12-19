@@ -68,10 +68,11 @@ ansi_dialect = load_raw_dialect("ansi")
 # Create new dialect as copy
 tsql_dialect = ansi_dialect.copy_as("tsql")
 
-# Set keywords from separate file
-tsql_dialect.sets("reserved_keywords").update([
-    "CLUSTERED", "NONCLUSTERED", "ROWGUIDCOL", "TOP"
-])
+# Set keywords (usually from a separate keywords file)
+tsql_dialect.extend_keywords(
+    reserved=["CLUSTERED", "NONCLUSTERED", "ROWGUIDCOL", "TOP"],
+    unreserved=[],
+)
 
 # Define new segments specific to T-SQL
 class TopClauseSegment(BaseSegment):
@@ -320,9 +321,34 @@ from sqlfluff.dialects.dialect_tsql_keywords import (
     RESERVED_KEYWORDS, UNRESERVED_KEYWORDS
 )
 
-tsql_dialect.sets("reserved_keywords").update(RESERVED_KEYWORDS)
-tsql_dialect.sets("unreserved_keywords").update(UNRESERVED_KEYWORDS)
+tsql_dialect.extend_keywords(
+    reserved=RESERVED_KEYWORDS,
+    replace_reserved=True,
+    unreserved=UNRESERVED_KEYWORDS,
+)
 ```
+
+### Keyword Statuses and the Audit
+
+Each keyword is reserved, unreserved, or excluded (the dialect's server
+doesn't have it), and a dialect sets them with one call to
+`set_keywords()` or `extend_keywords()`. Keywords aren't sets: read them with
+`dialect.keywords.reserved` or `.unreserved`. `sets("reserved_keywords")`
+and `sets("unreserved_keywords")` raise an error saying so.
+
+How to set up a dialect's keywords, and how far to take reconciling them with
+the server, is in the docstring at the top of `utils/keyword_audit.py`. The
+same file audits every dialect, and its checks run in CI through
+`test/dialects/keyword_reference_test.py`. After changing any dialect's grammar
+or keywords, run:
+
+```bash
+python utils/keyword_audit.py <dialect>
+```
+
+It reports problems for that dialect and every dialect that inherits from it.
+`--level notice` shows grammar switched off implicitly by `set_keywords()`;
+`--level info` also shows grammar switched off explicitly with `exclude=`.
 
 ## Common Dialect Patterns
 

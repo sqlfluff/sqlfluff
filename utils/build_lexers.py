@@ -150,7 +150,7 @@ def generate_reserved_keyword_list(dialect: str):
         " LazyLock<Vec<String>> = LazyLock::new(|| {"
         " vec!["
     )
-    for kw in sorted(loaded_dialect.sets("reserved_keywords")):
+    for kw in sorted(loaded_dialect.keywords.reserved):
         print(f'    "{kw}".to_string(),')
     print("]});")
 

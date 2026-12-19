@@ -52,11 +52,11 @@ exasol_dialect = ansi_dialect.copy_as(
     docstring="The dialect for `Exasol <https://www.exasol.com/>`_.",
 )
 
-# Clear ANSI Keywords and add all EXASOL keywords
-exasol_dialect.sets("unreserved_keywords").clear()
-exasol_dialect.sets("unreserved_keywords").update(UNRESERVED_KEYWORDS)
-exasol_dialect.sets("reserved_keywords").clear()
-exasol_dialect.sets("reserved_keywords").update(RESERVED_KEYWORDS)
+# EXASOL's keywords. Its lists are complete, so it uses set_keywords().
+exasol_dialect.set_keywords(
+    reserved=RESERVED_KEYWORDS,
+    unreserved=UNRESERVED_KEYWORDS,
+)
 exasol_dialect.sets("bare_functions").clear()
 exasol_dialect.sets("bare_functions").update(BARE_FUNCTIONS)
 exasol_dialect.sets("session_parameters").clear()
