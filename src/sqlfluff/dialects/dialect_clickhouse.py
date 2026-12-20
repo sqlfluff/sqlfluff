@@ -2891,6 +2891,44 @@ class SystemModelSegment(BaseSegment):
     )
 
 
+class SystemDictionarySegment(BaseSegment):
+    """A `SYSTEM RELOAD DICTIONARY` / `SYSTEM RELOAD DICTIONARIES` statement.
+
+    https://clickhouse.com/docs/sql-reference/statements/system#reload-dictionary
+    """
+
+    type = "system_dictionary_segment"
+
+    match_grammar = Sequence(
+        "RELOAD",
+        OneOf(
+            Sequence(
+                "DICTIONARIES",
+                Ref("OnClusterClauseSegment", optional=True),
+            ),
+            Sequence(
+                "DICTIONARY",
+                OneOf(
+                    Sequence(
+                        Ref("OnClusterClauseSegment"),
+                        OneOf(
+                            Ref("TableReferenceSegment"),
+                            Ref("QuotedLiteralSegment"),
+                        ),
+                    ),
+                    Sequence(
+                        OneOf(
+                            Ref("TableReferenceSegment"),
+                            Ref("QuotedLiteralSegment"),
+                        ),
+                        Ref("OnClusterClauseSegment", optional=True),
+                    ),
+                ),
+            ),
+        ),
+    )
+
+
 class SystemFileSegment(BaseSegment):
     """A `SYSTEM ... FILE` statement.
 
@@ -2946,6 +2984,7 @@ class SystemStatementSegment(BaseSegment):
             Ref("SystemFilesystemSegment"),
             Ref("SystemUnfreezeSegment"),
             Ref("SystemModelSegment"),
+            Ref("SystemDictionarySegment"),
         ),
     )
 
