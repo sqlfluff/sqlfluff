@@ -75,6 +75,9 @@ class Rule_RF02(Rule_AL04):
                 parent_select, rule_context.dialect
             )
             if parent_select_info:
+                parent_semi_anti_elements, _ = self._get_semi_anti_join_info(
+                    parent_select
+                )
                 # If we are looking at a subquery, include any table references
                 for table_alias in parent_select_info.table_aliases:
                     is_from = self._is_root_from_clause(rule_context)
@@ -84,6 +87,10 @@ class Rule_RF02(Rule_AL04):
                         )
                         or is_from
                         or self.subqueries_ignore_external_references
+                        or any(
+                            table_alias.from_expression_element is elem
+                            for elem in parent_semi_anti_elements
+                        )
                     ):
                         # Skip the subquery alias itself or if the subquery is inside
                         # of a `from` or `join`` clause that isn't a nested where clause
@@ -93,6 +100,21 @@ class Rule_RF02(Rule_AL04):
         # Do we have more than one? If so, all references should be qualified.
         if len(table_aliases) <= 1:
             return None
+
+        # SEMI and ANTI joins only project columns from the left-hand side.
+        # Their right-hand table is only in scope inside its own ON condition,
+        # so outside those ON conditions it should not count toward making
+        # unqualified references ambiguous.
+        semi_anti_elements, semi_anti_on_conditions = self._get_semi_anti_join_info(
+            rule_context.segment
+        )
+        non_semi_anti_aliases = [
+            alias
+            for alias in table_aliases
+            if not any(
+                alias.from_expression_element is elem for elem in semi_anti_elements
+            )
+        ]
 
         # Get the ignore_words_list configuration.
         ignore_words_list = self.ignore_words_list
@@ -109,6 +131,13 @@ class Rule_RF02(Rule_AL04):
         violation_buff = []
         # Check all the references that we have.
         for r in references:
+            # Outside a SEMI/ANTI join's ON condition, its right-hand table is not
+            # in scope; skip if at most one non-SEMI/ANTI table remains.
+            if len(non_semi_anti_aliases) <= 1 and not any(
+                on_cond.path_to(r) for on_cond in semi_anti_on_conditions
+            ):
+                continue
+
             # Skip if in ignore list
             if ignore_words_list and r.raw.lower() in ignore_words_list:
                 continue
@@ -222,3 +251,30 @@ class Rule_RF02(Rule_AL04):
             elif parent.is_type("for_in_statements"):
                 # The loop itself is the parent of its body.
                 yield from parent_stack[idx - 1].get_children("identifier")
+
+    @staticmethod
+    def _get_semi_anti_join_info(
+        select_statement: BaseSegment,
+    ) -> tuple[list[BaseSegment], list[BaseSegment]]:
+        """Return right-hand elements and ON conditions for SEMI/ANTI joins."""
+        semi_anti_elements: list[BaseSegment] = []
+        semi_anti_on_conditions: list[BaseSegment] = []
+        for from_clause in select_statement.get_children("from_clause"):
+            for from_expression in from_clause.get_children("from_expression"):
+                for join_clause in from_expression.get_children("join_clause"):
+                    join_keywords = {
+                        keyword.raw_upper
+                        for keyword in join_clause.get_children("keyword")
+                    }
+                    if (
+                        join_keywords.intersection({"SEMI", "ANTI"})
+                        and "RIGHT" not in join_keywords
+                    ):
+                        semi_anti_elements.extend(
+                            join_clause.get_children("from_expression_element")
+                        )
+                        semi_anti_on_conditions.extend(
+                            join_clause.get_children("join_on_condition")
+                        )
+
+        return semi_anti_elements, semi_anti_on_conditions
