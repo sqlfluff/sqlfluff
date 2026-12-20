@@ -1031,3 +1031,59 @@ test_fail_clickhouse_quoted_format_name:
   configs:
     core:
       dialect: clickhouse
+
+test_fail_mysql_names_starting_with_dollar_remain_quoted:
+  # MySQL rejects an unquoted name that starts with `$` and has another `$` in
+  # it, and deprecates a leading `$` in any other.
+  fail_str: |
+    SELECT `$id`, `$$`, `$`, `a$b`, `col` FROM t;
+  fix_str: |
+    SELECT `$id`, `$$`, `$`, a$b, col FROM t;
+  configs:
+    core:
+      dialect: mysql
+
+test_fail_names_with_the_client_delimiter_remain_quoted:
+  # The client ends a statement at its delimiter, even inside a name, so
+  # unquoted, `a$$b` would end the statement after `a`. The name keeps its
+  # quotes wherever it is in a file that sets the delimiter.
+  fail_str: |
+    DELIMITER $$
+    SELECT `a$$b`, `$$`, `col` FROM t $$
+    DELIMITER ;
+    SELECT `a$$b`, `col` FROM t;
+  fix_str: |
+    DELIMITER $$
+    SELECT `a$$b`, `$$`, col FROM t $$
+    DELIMITER ;
+    SELECT `a$$b`, col FROM t;
+  configs:
+    core:
+      dialect: mariadb
+
+test_fail_names_with_a_quoted_or_escaped_client_delimiter_remain_quoted:
+  # The delimiter is the argument's value, without its quotes or escapes.
+  fail_str: |
+    DELIMITER '$$'
+    SELECT `a$$b`, `col` FROM t $$
+    DELIMITER \$\$
+    SELECT `b$$c`, `col` FROM t $$
+  fix_str: |
+    DELIMITER '$$'
+    SELECT `a$$b`, col FROM t $$
+    DELIMITER \$\$
+    SELECT `b$$c`, col FROM t $$
+  configs:
+    core:
+      dialect: mariadb
+
+test_fail_names_with_a_word_client_delimiter_remain_quoted:
+  fail_str: |
+    DELIMITER qq
+    SELECT `aqqb`, `col` FROM t qq
+  fix_str: |
+    DELIMITER qq
+    SELECT `aqqb`, col FROM t qq
+  configs:
+    core:
+      dialect: mysql
