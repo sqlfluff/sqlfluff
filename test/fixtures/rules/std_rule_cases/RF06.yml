@@ -1061,6 +1061,29 @@ test_fail_names_with_the_client_delimiter_remain_quoted:
     core:
       dialect: mariadb
 
+test_fail_starrocks_names_with_the_client_delimiter_remain_quoted:
+  # StarRocks and Doris scripts are run through the same client.
+  fail_str: |
+    DELIMITER $$
+    SELECT `a$$b`, `$$`, `col` FROM t $$
+  fix_str: |
+    DELIMITER $$
+    SELECT `a$$b`, `$$`, col FROM t $$
+  configs:
+    core:
+      dialect: starrocks
+
+test_fail_doris_names_with_the_client_delimiter_remain_quoted:
+  fail_str: |
+    DELIMITER $$
+    SELECT `a$$b`, `$$`, `col` FROM t $$
+  fix_str: |
+    DELIMITER $$
+    SELECT `a$$b`, `$$`, col FROM t $$
+  configs:
+    core:
+      dialect: doris
+
 test_fail_names_with_a_quoted_or_escaped_client_delimiter_remain_quoted:
   # The delimiter is the argument's value, without its quotes or escapes.
   fail_str: |
