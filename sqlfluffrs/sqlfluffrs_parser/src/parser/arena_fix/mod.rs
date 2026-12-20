@@ -637,9 +637,7 @@ impl Fixer<'_> {
         };
         let mut validated = true;
         if requires_validate {
-            if arena.descendant_type_set(id).contains("unparsable")
-                || arena.is_type(id, "unparsable")
-            {
+            if arena.is_type(id, "unparsable") || arena.has_descendant_type(id, "unparsable") {
                 // Leave unparsable-section policy (`fix_even_unparsable`) to Python.
                 return Err(FallbackReason::UnparsableRegion);
             }

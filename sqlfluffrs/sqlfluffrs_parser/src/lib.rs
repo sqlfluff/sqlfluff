@@ -6,5 +6,5 @@ pub use parser::MISSING_REF_PREFIX;
 
 #[cfg(feature = "python")]
 pub use parser::{
-    PyFixPlan, PyHandle, PyLeafEditBatch, PyMatchResult, PyNode, PyParser, PyTree, RsParseError,
+    PyFixPlan, PyLeafEditBatch, PyMatchResult, PyNode, PyParser, PyTree, RsParseError,
 };

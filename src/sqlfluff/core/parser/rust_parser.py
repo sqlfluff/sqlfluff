@@ -976,10 +976,9 @@ try:
                     segments[:_start_idx] + content + segments[_end_idx:], fname=fname
                 )
 
-                # Build the mutable Rust arena tree (RsTree) from the MatchResult.
-                # This is the id-addressable façade tree (RsTree/RsHandle) used by
-                # Rust-side linting/fixing to avoid round-tripping through Python's
-                # segment tree. It is only built when core.use_rust_rules is enabled.
+                # Build the immutable, lock-free Rust arena tree (RsTree) from the
+                # MatchResult for Rust-side linting/fixing. Only built when
+                # core.use_rust_rules is enabled.
                 if self.config.rust_rules_enabled():
                     try:
                         # Extract leading non-code tokens (segments before _start_idx:

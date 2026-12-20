@@ -77,13 +77,16 @@ def test__cp01_arena__matches_stock(policy, sql):
 
 @pytest.mark.skipif(not _HAS_RUST_PARSER, reason="Rust parser not available")
 def test__cp01_arena__leaf_index_aligns_with_raw_segments():
-    """The arena's leaf order is 1:1 with Python raw_segments (anchor contract)."""
+    """The arena's leaf indices align 1:1 with Python raw_segments (anchor contract)."""
     cfg = _cfg("upper", use_rust_rules=True)
     tree = Linter(config=cfg).parse_string("select a from t").tree
-    arena_leaves = tree._rs_tree.root.raw_segments()
-    assert len(arena_leaves) == len(tree.raw_segments)
-    for leaf, seg in zip(arena_leaves, tree.raw_segments):
-        assert leaf.raw == seg.raw
+    assert tree._rs_tree is not None
+    assert tree._rs_tree.raw == tree.raw
+    violations = sqlfluffrs.cp01_violations(tree._rs_tree, "upper", [], False)
+    assert [(tree.raw_segments[idx].raw, fixed) for idx, fixed, _ in violations] == [
+        ("select", "SELECT"),
+        ("from", "FROM"),
+    ]
 
 
 @pytest.mark.skipif(not _HAS_RUST_PARSER, reason="Rust parser not available")

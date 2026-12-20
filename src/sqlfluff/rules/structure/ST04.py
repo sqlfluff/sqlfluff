@@ -201,8 +201,7 @@ class Rule_ST04(BaseRule):
             and segment_indent.is_type("indent")
         ):
             # is_type("indent") matches both Indent and Dedent (Dedent subclasses
-            # Indent); the cast is for typing only — `indent_val` exists on both
-            # `Indent` and the RsSegment façade at runtime.
+            # Indent); cast for typing.
             indent_level = cast(Indent, segment_indent).indent_val + 1
         indent_str = (
             "".join(seg.raw for seg in leading_whitespace)

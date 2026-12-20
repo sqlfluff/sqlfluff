@@ -301,6 +301,9 @@ class _RustLeafEditBatcher:
             started = active_rs_tree.start_leaf_edit_batch(leaf_edits)
             new_batch, new_raw = started if started is not None else (None, None)
         else:
+            # Drop the temporary RsTree snapshot so Arc::make_mut inside
+            # RsLeafEditBatch.apply() mutates the arena in place without cloning.
+            del active_rs_tree
             new_raw = self._batch.apply(leaf_edits)
         if new_raw is None:
             return None
