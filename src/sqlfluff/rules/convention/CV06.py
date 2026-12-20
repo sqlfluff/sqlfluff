@@ -300,8 +300,7 @@ class Rule_CV06(BaseRule):
                 SymbolSegment(raw=";", type="statement_terminator"),
             ],
         )
-        if not fixes:
-            return None
+        # With no safe place for the semicolon, report it without a fix.
         return LintResult(
             anchor=info.anchor_segment,
             fixes=fixes,

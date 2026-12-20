@@ -1147,9 +1147,10 @@ test_fail_multiline_newline_oracle_sqlplus_command:
       convention.terminator:
         multiline_newline: true
 
-test_pass_stray_semicolons_after_a_line_comment:
-  # A semicolon moved after the comment would comment out the SELECT.
-  pass_str: |
+test_fail_stray_semicolons_after_a_line_comment_without_a_fix:
+  # A semicolon moved after the comment would comment out the SELECT, so this
+  # is reported without a fix.
+  fail_str: |
     -- note
     ;;SELECT 1;
 
@@ -1161,6 +1162,19 @@ test_fail_stray_semicolons_after_a_line_comment_stay_out_of_it:
   fix_str: |
     SELECT 0;;-- note
     ;SELECT 1;
+  # The last semicolon can't move up after the comment, so it's still reported.
+  violations_after_fix:
+  - code: CV06
+    description: Semi-colon should be immediately after the statement.
+    name: convention.terminator
+    warning: false
+    fixes: []
+    start_line_no: 1
+    start_line_pos: 11
+    start_file_pos: 10
+    end_line_no: 1
+    end_line_pos: 18
+    end_file_pos: 17
 
 test_fail_semicolon_before_a_block_comment_after_a_line_comment:
   # Keep the newline ending the line comment, or the block comment joins it.
