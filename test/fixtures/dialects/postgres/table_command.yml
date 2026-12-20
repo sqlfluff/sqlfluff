@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: 42e55a78b5f3de4a6d4ad0798125fb7024f235a90870d9d56f53a591dc708b04
+_hash: c18e37f955631c1e42652041fae1f551b497fe7f48b003c9595a436f5a07350a
 file:
 - statement:
     explicit_table:
@@ -147,6 +147,71 @@ file:
               alias_operator:
                 keyword: AS
               naked_identifier: sub
+- statement_terminator: ;
+- statement:
+    select_statement:
+      select_clause:
+        keyword: SELECT
+        select_clause_element:
+          wildcard_expression:
+            wildcard_identifier:
+              star: '*'
+      from_clause:
+        keyword: FROM
+        from_expression:
+          from_expression_element:
+            table_expression:
+              bracketed:
+                start_bracket: (
+                explicit_table:
+                  keyword: TABLE
+                  table_reference:
+                    naked_identifier: t
+                end_bracket: )
+- statement_terminator: ;
+- statement:
+    select_statement:
+      select_clause:
+        keyword: SELECT
+        select_clause_element:
+          wildcard_expression:
+            wildcard_identifier:
+              star: '*'
+      from_clause:
+        keyword: FROM
+        from_expression:
+          from_expression_element:
+            table_expression:
+              bracketed:
+                start_bracket: (
+                explicit_table:
+                - keyword: TABLE
+                - keyword: ONLY
+                - table_reference:
+                  - naked_identifier: s
+                  - dot: .
+                  - naked_identifier: t
+                end_bracket: )
+          join_clause:
+          - keyword: JOIN
+          - from_expression_element:
+              table_expression:
+                bracketed:
+                  start_bracket: (
+                  explicit_table:
+                    keyword: TABLE
+                    table_reference:
+                      naked_identifier: u
+                  end_bracket: )
+              alias_expression:
+                alias_operator:
+                  keyword: AS
+                naked_identifier: u
+          - keyword: USING
+          - bracketed:
+              start_bracket: (
+              naked_identifier: id
+              end_bracket: )
 - statement_terminator: ;
 - statement:
     insert_statement:
