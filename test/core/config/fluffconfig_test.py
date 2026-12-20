@@ -604,7 +604,7 @@ def test_resolve_path_directory_with_glob_characters(tmp_path):
     [
         # ``*`` and ``?`` are not valid in Windows folder names.
         pytest.param(
-            "proj*ect",
+            "pro*ject",
             "project",
             marks=pytest.mark.skipif(
                 sys.platform == "win32",
@@ -612,8 +612,8 @@ def test_resolve_path_directory_with_glob_characters(tmp_path):
             ),
         ),
         pytest.param(
-            "proj?ect",
-            "projxect",
+            "pro?ject",
+            "proxject",
             marks=pytest.mark.skipif(
                 sys.platform == "win32",
                 reason="? is not valid in Windows folder names",
