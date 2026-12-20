@@ -1774,6 +1774,25 @@ mysql_dialect.add(
         "CHANNEL",
         OneOf(Ref("QuotedLiteralSegment"), Ref("ObjectReferenceSegment")),
     ),
+    ServerOptionsGrammar=Sequence(
+        "OPTIONS",
+        Bracketed(
+            Delimited(
+                Sequence(
+                    OneOf(
+                        "HOST",
+                        "DATABASE",
+                        "USER",
+                        "PASSWORD",
+                        "SOCKET",
+                        "OWNER",
+                        "PORT",
+                    ),
+                    OneOf(Ref("QuotedLiteralSegment"), Ref("NumericLiteralSegment")),
+                )
+            )
+        ),
+    ),
     TriggerOrReplaceGrammar=Nothing(),
     # A trailing LIMIT on GROUP_CONCAT; MariaDB only.
     AggregateLimitClauseGrammar=Nothing(),
@@ -2269,6 +2288,9 @@ class StatementSegment(ansi.StatementSegment):
             Ref("AlterInstanceStatementSegment"),
             Ref("RestartStatementSegment"),
             Ref("ShutdownStatementSegment"),
+            Ref("CreateServerStatementSegment"),
+            Ref("AlterServerStatementSegment"),
+            Ref("DropServerStatementSegment"),
             Ref("InstallPluginStatementSegment"),
             Ref("UninstallPluginStatementSegment"),
             Ref("InstallComponentStatementSegment"),
@@ -4543,6 +4565,61 @@ class ShutdownStatementSegment(BaseSegment):
 
     type = "shutdown_statement"
     match_grammar: Matchable = Sequence("SHUTDOWN")
+
+
+class ServerReferenceSegment(ansi.ObjectReferenceSegment):
+    """A reference to a server."""
+
+    type = "server_reference"
+
+
+class CreateServerStatementSegment(BaseSegment):
+    """A `CREATE SERVER` statement.
+
+    https://dev.mysql.com/doc/refman/8.4/en/create-server.html
+    """
+
+    type = "create_server_statement"
+    match_grammar: Matchable = Sequence(
+        "CREATE",
+        "SERVER",
+        OneOf(Ref("ServerReferenceSegment"), Ref("QuotedLiteralSegment")),
+        "FOREIGN",
+        "DATA",
+        "WRAPPER",
+        OneOf(Ref("ObjectReferenceSegment"), Ref("QuotedLiteralSegment")),
+        Ref("ServerOptionsGrammar"),
+    )
+
+
+class AlterServerStatementSegment(BaseSegment):
+    """An `ALTER SERVER` statement.
+
+    https://dev.mysql.com/doc/refman/8.4/en/alter-server.html
+    """
+
+    type = "alter_server_statement"
+    match_grammar: Matchable = Sequence(
+        "ALTER",
+        "SERVER",
+        OneOf(Ref("ServerReferenceSegment"), Ref("QuotedLiteralSegment")),
+        Ref("ServerOptionsGrammar"),
+    )
+
+
+class DropServerStatementSegment(BaseSegment):
+    """A `DROP SERVER` statement.
+
+    https://dev.mysql.com/doc/refman/8.4/en/drop-server.html
+    """
+
+    type = "drop_server_statement"
+    match_grammar: Matchable = Sequence(
+        "DROP",
+        "SERVER",
+        Ref("IfExistsGrammar", optional=True),
+        OneOf(Ref("ServerReferenceSegment"), Ref("QuotedLiteralSegment")),
+    )
 
 
 class FlushStatementSegment(BaseSegment):
