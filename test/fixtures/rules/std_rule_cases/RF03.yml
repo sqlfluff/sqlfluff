@@ -2084,3 +2084,28 @@ test_fail_qualify_with_single_quoted_alias_databricks_8956:
     rules:
       references.consistent:
         single_table_references: qualified
+
+test_pass_snowflake_unaliased_stage_qualified:
+  # Only an alias can qualify the columns of a stage. `@my_stage.$1` would be
+  # read as one longer stage path, so with no alias there's nothing to add.
+  pass_str: |
+    SELECT $1, $2 FROM @my_stage;
+
+    COPY INTO my_table (a, b)
+    FROM (SELECT $1, current_timestamp() AS b FROM @my_db.my_schema.my_stage/folder);
+  configs:
+    core:
+      dialect: snowflake
+    rules:
+      references.consistent:
+        single_table_references: qualified
+
+test_fail_snowflake_aliased_stage_qualified:
+  fail_str: SELECT $1, $2 FROM @my_stage AS s
+  fix_str: SELECT s.$1, s.$2 FROM @my_stage AS s
+  configs:
+    core:
+      dialect: snowflake
+    rules:
+      references.consistent:
+        single_table_references: qualified
