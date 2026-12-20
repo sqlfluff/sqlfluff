@@ -571,6 +571,12 @@ def _check_references(
     col_alias_names: list[str] = [c.alias_identifier_name for c in col_aliases]
     table_ref_str: str = table_aliases[0].ref_str
     table_ref_str_source = table_aliases[0].segment
+    # A Snowflake stage, like `@my_stage/path`, can't qualify a column: only an
+    # alias can, as in `SELECT s.$1 FROM @my_stage AS s`. `@my_stage.$1` would
+    # be read as one longer stage path. So like an unaliased T-SQL table
+    # variable, an unaliased stage has no name to qualify references with.
+    if table_ref_str_source and table_ref_str_source.is_type("stage_path"):
+        table_ref_str = ""
     # Compare references with the table's name without its quotes.
     table_name = _unquoted(table_ref_str, table_ref_str_source)
     qualifier = _reusable_qualifier(table_name, table_ref_str_source, dialect)
