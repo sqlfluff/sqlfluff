@@ -2157,18 +2157,16 @@ def _source_char_len(elements: ReflowSequenceType) -> int:
     # the placeholder is yielded first. Counting both slices in full
     # would count the tag twice, so only the parts of each slice not
     # already covered are added.
-    covered_slices: list[slice] = []
+    counted_slices: set[tuple[int, int]] = set()
+    counted_positions: set[int] = set()
 
     def _uncovered_len(source_slice: slice) -> int:
         """Length of the parts of a slice not already counted."""
-        overlap = 0
-        for covered in covered_slices:
-            overlap += max(
-                min(source_slice.stop, covered.stop)
-                - max(source_slice.start, covered.start),
-                0,
-            )
-        return max(slice_length(source_slice) - overlap, 0)
+        return sum(
+            1
+            for position in range(source_slice.start, source_slice.stop)
+            if position not in counted_positions
+        )
 
     for seg in chain.from_iterable(elem.segments for elem in elements):
         # Indent tokens occasionally have strange position markers.
@@ -2201,7 +2199,7 @@ def _source_char_len(elements: ReflowSequenceType) -> int:
             break
         slice_len = slice_length(source_slice)
         # Only update the length if it's a new slice.
-        if source_slice not in covered_slices:
+        if (source_slice.start, source_slice.stop) not in counted_slices:
             # If it's got size in the template but not in the source, it's
             # probably an insertion.
             if seg.raw and not slice_len:
@@ -2219,11 +2217,13 @@ def _source_char_len(elements: ReflowSequenceType) -> int:
                 char_len += max(
                     len(seg.raw) - (slice_len - _uncovered_len(source_slice)), 0
                 )
-                covered_slices.append(source_slice)
+                counted_slices.add((source_slice.start, source_slice.stop))
+                counted_positions.update(range(source_slice.start, source_slice.stop))
             # Otherwise assume it's templated code.
             else:
                 char_len += _uncovered_len(source_slice)
-                covered_slices.append(source_slice)
+                counted_slices.add((source_slice.start, source_slice.stop))
+                counted_positions.update(range(source_slice.start, source_slice.stop))
 
     return char_len
 
