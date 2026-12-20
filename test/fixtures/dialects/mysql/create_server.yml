@@ -1,0 +1,101 @@
+# YML test files are auto-generated from SQL files and should not be edited by
+# hand. To help enforce this, the "hash" field in the file must match a hash
+# computed by SQLFluff when running the tests. Please run
+# `python test/generate_parse_fixture_yml.py`  to generate them after adding or
+# altering SQL files.
+_hash: d3449322ac345d22356a2ff730ac419b24a6b2f7c3c61999480ac850d7160e5e
+file:
+- statement:
+    create_server_statement:
+    - keyword: CREATE
+    - keyword: SERVER
+    - server_reference:
+        naked_identifier: s
+    - keyword: FOREIGN
+    - keyword: DATA
+    - keyword: WRAPPER
+    - object_reference:
+        naked_identifier: mysql
+    - keyword: OPTIONS
+    - bracketed:
+      - start_bracket: (
+      - keyword: USER
+      - quoted_literal: "'Remote'"
+      - comma: ','
+      - keyword: HOST
+      - quoted_literal: "'198.51.100.106'"
+      - comma: ','
+      - keyword: DATABASE
+      - quoted_literal: "'test'"
+      - end_bracket: )
+- statement_terminator: ;
+- statement:
+    create_server_statement:
+    - keyword: CREATE
+    - keyword: SERVER
+    - server_reference:
+        naked_identifier: fedlink
+    - keyword: FOREIGN
+    - keyword: DATA
+    - keyword: WRAPPER
+    - object_reference:
+        naked_identifier: mysql
+    - keyword: OPTIONS
+    - bracketed:
+      - start_bracket: (
+      - keyword: HOST
+      - quoted_literal: "'remote_host'"
+      - comma: ','
+      - keyword: DATABASE
+      - quoted_literal: "'federated'"
+      - comma: ','
+      - keyword: USER
+      - quoted_literal: "'fed_user'"
+      - comma: ','
+      - keyword: PASSWORD
+      - quoted_literal: "'secret'"
+      - comma: ','
+      - keyword: SOCKET
+      - quoted_literal: "'/tmp/mysql.sock'"
+      - comma: ','
+      - keyword: OWNER
+      - quoted_literal: "'root'"
+      - comma: ','
+      - keyword: PORT
+      - numeric_literal: '9306'
+      - end_bracket: )
+- statement_terminator: ;
+- statement:
+    create_server_statement:
+    - keyword: CREATE
+    - keyword: SERVER
+    - server_reference:
+        quoted_identifier: '`my server`'
+    - keyword: FOREIGN
+    - keyword: DATA
+    - keyword: WRAPPER
+    - object_reference:
+        quoted_identifier: '`mysql`'
+    - keyword: OPTIONS
+    - bracketed:
+        start_bracket: (
+        keyword: HOST
+        quoted_literal: "'h'"
+        end_bracket: )
+- statement_terminator: ;
+- statement:
+    create_server_statement:
+    - keyword: CREATE
+    - keyword: SERVER
+    - quoted_literal: "'s'"
+    - keyword: FOREIGN
+    - keyword: DATA
+    - keyword: WRAPPER
+    - quoted_literal: "'mysql'"
+    - keyword: OPTIONS
+    - bracketed:
+        start_bracket: (
+        keyword: PORT
+        numeric_literal: '3306'
+        end_bracket: )
+- statement_terminator: ;
