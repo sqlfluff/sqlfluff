@@ -1622,6 +1622,38 @@ def test_unparsable_fix_output(fix_even_unparsable):
             open(predicted_fix_path, "r")
 
 
+@pytest.mark.parametrize(
+    "fix_even_unparsable,should_change",
+    [
+        (False, False),
+        (True, True),
+    ],
+)
+def test__linter__lint_string_fix_unparsable(fix_even_unparsable, should_change):
+    """Fixing a string with unparsable sections should respect `fix_even_unparsable`.
+
+    NOTE: The unparsable section in this query is the `PIVOT (...)` clause, while
+    the `PIVOT` keyword itself is (wrongly) parsed as an alias for `t`. Without
+    this guard, AL05 deletes the keyword from an otherwise unparsable file, which
+    is exactly what the CLI refuses to persist.
+    """
+    sql = "SELECT * FROM t PIVOT (SUM(a) FOR b IN ('x','y'))"
+    config = FluffConfig(
+        overrides={"fix_even_unparsable": fix_even_unparsable, "dialect": "ansi"}
+    )
+    linter = Linter(config=config)
+    linted_file = linter.lint_string(sql, fix=True)
+    # The parse error is still reported either way.
+    assert linted_file.num_violations(types=SQLParseError) == 1
+    fixed_sql, success = linted_file.fix_string()
+    if should_change:
+        assert "PIVOT" not in fixed_sql
+        assert success
+    else:
+        assert fixed_sql == sql
+        assert not success
+
+
 def test__linter__skip_large_bytes__files_skipped_count():
     """Verify that files_skipped is tracked in LintingResult when files are skipped."""
     # Use a very low byte limit so the file is always skipped.

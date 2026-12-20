@@ -1574,6 +1574,25 @@ class Linter:
         )
         # Get rules as appropriate
         rule_pack = self.get_rulepack(config=config)
+        # Match the behaviour of the CLI (see `_handle_unparsable()`): if the
+        # string contains unparsable sections, don't attempt any fixes unless
+        # the user has explicitly opted in with `fix_even_unparsable`. Fixes in
+        # the parsable parts of an otherwise unparsable file aren't safe to
+        # apply, because the parse tree of the surrounding file is unreliable
+        # (e.g. a keyword can be interpreted as an alias and then removed by a
+        # fix). The CLI already refuses to persist such fixes, so without this
+        # guard the string API silently returns a corrupted file.
+        if fix and not config.get("fix_even_unparsable"):
+            if any(
+                isinstance(v, SQLParseError) and not v.ignore
+                for v in parsed.violations
+            ):
+                linter_logger.info(
+                    "Skipping fixes for %s: it contains parsing errors. Set "
+                    "`fix_even_unparsable` to fix it anyway.",
+                    fname,
+                )
+                fix = False
         # Lint the file and return the LintedFile
         return self.lint_parsed(
             parsed,
