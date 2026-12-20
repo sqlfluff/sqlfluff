@@ -2,6 +2,7 @@
 
 import logging
 import os
+import sys
 
 import pytest
 
@@ -598,8 +599,32 @@ def test_resolve_path_directory_with_glob_characters(tmp_path):
     assert wildcard_matches == [str(macros_dir / "macro1.sql")]
 
 
-@pytest.mark.parametrize("dirname", ["proj*ect", "proj?ect", "project[1]"])
-def test_resolve_path_directory_glob_characters_parametrized(tmp_path, dirname):
+@pytest.mark.parametrize(
+    "dirname,sibling",
+    [
+        # ``*`` and ``?`` are not valid in Windows folder names.
+        pytest.param(
+            "proj*ect",
+            "project",
+            marks=pytest.mark.skipif(
+                sys.platform == "win32",
+                reason="* is not valid in Windows folder names",
+            ),
+        ),
+        pytest.param(
+            "proj?ect",
+            "projxect",
+            marks=pytest.mark.skipif(
+                sys.platform == "win32",
+                reason="? is not valid in Windows folder names",
+            ),
+        ),
+        ("project[1]", "project1"),
+    ],
+)
+def test_resolve_path_directory_glob_characters_parametrized(
+    tmp_path, dirname, sibling
+):
     """Directories containing ``*``, ``?`` or ``[...]`` resolve literally."""
     from sqlfluff.core.config.file import _resolve_path
 
@@ -607,6 +632,12 @@ def test_resolve_path_directory_glob_characters_parametrized(tmp_path, dirname):
     macros_dir = project_dir / "macros"
     macros_dir.mkdir(parents=True)
     (macros_dir / "macro1.sql").touch()
+
+    # A sibling that the directory name would wrongly match if it
+    # were treated as a glob pattern rather than a literal path.
+    sibling_macros = tmp_path / sibling / "macros"
+    sibling_macros.mkdir(parents=True)
+    (sibling_macros / "sibling.sql").touch()
 
     config_path = str(project_dir / ".sqlfluff")
     assert _resolve_path(config_path, "macros/*.sql") == [
