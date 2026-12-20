@@ -155,6 +155,20 @@ bigquery_dialect.add(
         ),
         Ref("TableReferenceSegment"),
     ),
+    # Whole tables and models as function arguments, e.g.:
+    #   CHANGES(TABLE mydataset.mytable, NULL, NULL)
+    #   ML.PREDICT(MODEL mydataset.mymodel, TABLE mydataset.mytable)
+    # TABLE can also be followed by a call to a table function.
+    TableOrModelArgumentGrammar=OneOf(
+        Sequence(
+            "TABLE",
+            OneOf(
+                Ref("FunctionSegment"),
+                Ref("TableReferenceSegment"),
+            ),
+        ),
+        Sequence("MODEL", Ref("ObjectReferenceSegment")),
+    ),
     DoubleQuotedLiteralSegment=TypedParser(
         "double_quote",
         LiteralSegment,
@@ -394,6 +408,7 @@ bigquery_dialect.replace(
         ),
         Sequence(Ref("ExpressionSegment"), "HAVING", OneOf("MIN", "MAX")),
         Ref("NamedArgumentSegment"),
+        Ref("TableOrModelArgumentGrammar"),
     ),
     # Extend the ANSI FunctionContentsGrammar to allow a FORMAT clause
     # after the CAST-style "AS <datatype>" pattern, e.g.:
@@ -1890,7 +1905,10 @@ class NamedArgumentSegment(BaseSegment):
     match_grammar = Sequence(
         Ref("NakedIdentifierSegment"),
         Ref("RightArrowSegment"),
-        Ref("ExpressionSegment"),
+        OneOf(
+            Ref("ExpressionSegment"),
+            Ref("TableOrModelArgumentGrammar"),
+        ),
     )
 
 
