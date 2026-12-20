@@ -760,3 +760,157 @@ def test__parser__base_segments_pos_marker_from_children():
     # Direct set_parent still updates weakref and index.
     late.set_parent(seg_no_pos, 0)
     assert late.get_parent() == (seg_no_pos, 0)
+
+
+def test__parser__base_segments_cached_property_behavior():
+    """Lock-free _cached_property preserves descriptor, del, and subclass semantics."""
+    from functools import cached_property
+
+    # Class access returns descriptor with docstring preserved.
+    assert BaseSegment.raw.__doc__ is not None
+
+    template = TemplatedFile.from_string("foo")
+    rs = RawSegment("foo", PositionMarker(slice(0, 3), slice(0, 3), template))
+    bs = BaseSegment((rs,))
+
+    assert bs.raw == "foo"
+    assert "raw" in bs.__dict__
+    del bs.raw
+    assert "raw" not in bs.__dict__
+    assert bs.raw == "foo"
+
+    # Subclass using stdlib functools.cached_property is auto-detected and
+    # invalidated on both segments and pos_marker reassignment.
+    class CustomCachedSegment(BaseSegment):
+        type = "custom_cached"
+
+        @cached_property
+        def custom_pos_val(self) -> int:
+            return self.pos_marker.working_line_no if self.pos_marker else -1
+
+    assert "custom_pos_val" in CustomCachedSegment._cached_property_names
+    assert "custom_pos_val" in CustomCachedSegment._pos_cached_property_names
+
+    cs = CustomCachedSegment((rs,))
+    assert cs.custom_pos_val == 1
+    cs.pos_marker = PositionMarker(slice(0, 3), slice(0, 3), template, 7, 1)
+    assert "custom_pos_val" not in cs.__dict__
+    assert cs.custom_pos_val == 7
+
+
+def test__parser__base_segments_is_type_fast_path_and_override(DummySegment):
+    """is_type handles 0/1/N args and subclasses overriding class_is_type."""
+    template = TemplatedFile.from_string("foo")
+    rs = RawSegment("foo", PositionMarker(slice(0, 3), slice(0, 3), template))
+    seg = DummySegment((rs,))
+
+    assert not seg.is_type()
+    assert seg.is_type("dummy")
+    assert seg.is_type("base")
+    assert not seg.is_type("other")
+    assert seg.is_type("other", "dummy")
+    assert not seg.is_type("other", "nope")
+
+    class CustomTypeSegment(BaseSegment):
+        type = "custom_type"
+
+        @classmethod
+        def class_is_type(cls, *seg_type: str) -> bool:
+            return "magic" in seg_type or super().class_is_type(*seg_type)
+
+    class ChildCustomTypeSegment(CustomTypeSegment):
+        type = "child_custom_type"
+
+    assert CustomTypeSegment._custom_class_is_type is True
+    assert ChildCustomTypeSegment._custom_class_is_type is True
+    cseg = ChildCustomTypeSegment((rs,))
+    assert cseg.is_type("magic")
+    assert cseg.is_type("nope", "magic")
+    assert cseg.is_type("custom_type")
+    assert not cseg.is_type("other")
+
+
+def test__parser__base_segments_recursive_crawl_edge_cases(
+    generate_test_segments, DummyAuxSegment
+):
+    """recursive_crawl handles empty args, empty no_recursive list, and deep trees."""
+    leaves = generate_test_segments(["foo"])
+    seg = DummyAuxSegment(leaves)
+    assert list(seg.recursive_crawl()) == []
+    assert list(seg.recursive_crawl("raw", no_recursive_seg_type=[])) == list(leaves)
+    assert list(seg.recursive_crawl("raw", no_recursive_seg_type=["raw"])) == []
+    assert (
+        list(seg.recursive_crawl("raw", no_recursive_seg_type=["other", "raw"])) == []
+    )
+    # no_recursive_seg_type does not exclude self when allow_self=True.
+    assert list(
+        seg.recursive_crawl("dummy_aux", no_recursive_seg_type="dummy_aux")
+    ) == [seg]
+
+    # Iterative stack survives depth exceeding Python's default recursion limit
+    # (descendant_type_set is warmed bottom-up so only recursive_crawl is tested).
+    node = DummyAuxSegment(leaves)
+    _ = node.descendant_type_set
+    for _ in range(1200):
+        node = DummyAuxSegment((node,))
+        _ = node.descendant_type_set
+    assert list(node.recursive_crawl("raw")) == list(leaves)
+
+
+def test__parser__base_segments_selective_invalidation_and_copy_caches(DummySegment):
+    """pos_marker invalidation and deep copy preserve safe caches and clear unsafe."""
+    template = TemplatedFile.from_string("foobar")
+    rs1 = RawSegment("foo", PositionMarker(slice(0, 3), slice(0, 3), template))
+    rs2 = RawSegment("bar", PositionMarker(slice(3, 6), slice(3, 6), template))
+    seg = DummySegment((rs1, rs2))
+
+    # Populate both segment-only and child-ref/pos caches.
+    dts = seg.descendant_type_set
+    raw_str = seg.raw
+    orig_hash = seg._hash
+    orig_raws = seg.raw_segments
+    orig_anc = seg.raw_segments_with_ancestors
+    assert orig_raws == [rs1, rs2]
+    assert len(orig_anc) == 2
+
+    # Reassigning pos_marker clears _hash/is_templated, preserves descendant_type_set.
+    seg.pos_marker = PositionMarker(slice(3, 6), slice(3, 6), template, 2, 1)
+    assert "_hash" not in seg.__dict__
+    assert seg._hash != orig_hash
+    assert seg.__dict__["descendant_type_set"] is dts
+    assert seg.__dict__["raw"] is raw_str
+
+    # Deep copy preserves immutable value caches but clears child-reference caches.
+    copied = seg.copy()
+    assert copied.__dict__["descendant_type_set"] is dts
+    assert copied.__dict__["raw"] is raw_str
+    assert "raw_segments" not in copied.__dict__
+    assert "raw_segments_with_ancestors" not in copied.__dict__
+    assert copied.raw_segments[0] is not seg.raw_segments[0]
+    assert copied.raw_segments[0].get_parent() == (copied, 0)
+
+    # _position_segments repositioning preserves descendant_type_set and clears _hash.
+    shifted_parent = PositionMarker(slice(0, 6), slice(0, 6), template, 5, 1)
+    repositioned = BaseSegment._position_segments((seg,), parent_pos=shifted_parent)
+    rep_seg = repositioned[0]
+    assert rep_seg is not seg
+    assert rep_seg.pos_marker.working_loc == (5, 1)
+    assert rep_seg.__dict__["descendant_type_set"] is dts
+    assert "raw_segments" not in rep_seg.__dict__
+    assert rep_seg.raw_segments[0].pos_marker.working_loc == (5, 1)
+
+    # _position_segments falls back to custom copy() when overridden.
+    class CustomCopySegment(DummySegment):
+        copy_calls = 0
+
+        def copy(self, segments=None, parent=None, parent_idx=None):
+            CustomCopySegment.copy_calls += 1
+            return super().copy(segments=segments, parent=parent, parent_idx=parent_idx)
+
+    custom_seg = CustomCopySegment((rs1, rs2))
+    rep_custom = BaseSegment._position_segments(
+        (custom_seg,), parent_pos=shifted_parent
+    )[0]
+    assert CustomCopySegment.copy_calls == 1
+    assert isinstance(rep_custom, CustomCopySegment)
+    assert rep_custom.pos_marker.working_loc == (5, 1)
