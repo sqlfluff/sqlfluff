@@ -2215,7 +2215,7 @@ def _source_char_len(elements: ReflowSequenceType) -> int:
             # not counted again.
             elif seg.pos_marker.is_literal():
                 char_len += max(
-                    len(seg.raw) - (slice_len - _uncovered_len(source_slice)), 0
+                    len(seg.raw) - (max(slice_len, 0) - _uncovered_len(source_slice)), 0
                 )
                 counted_slices.add((source_slice.start, source_slice.stop))
                 counted_positions.update(range(source_slice.start, source_slice.stop))
