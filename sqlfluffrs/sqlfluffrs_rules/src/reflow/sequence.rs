@@ -201,7 +201,7 @@ impl<'a> ReflowBuilder<'a> {
                 }
             }
         }
-        for t in self.arena.class_types(seg).iter() {
+        for t in self.arena.class_types_slice(seg) {
             if let Some(tc) = types.get(t) {
                 config.incorporate(tc);
             }
