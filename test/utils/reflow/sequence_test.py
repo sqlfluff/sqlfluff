@@ -362,12 +362,96 @@ def test_reflow_sequence_from_root_forgets_freed_tree(
     default_config, empty_from_root_cache
 ):
     """Nothing kept from a tree stays in memory once the tree is freed."""
+    from sqlfluff.utils.reflow import sequence as seq_mod
+
     root = parse_ansi_string("select 1 +2", default_config)
+    root_id = id(root)
     ReflowSequence.from_root(root, config=default_config)
+    assert seq_mod._from_root_cache is not None
+    assert root_id in seq_mod._from_root_cache
     raw_segment = weakref.ref(root.raw_segments[0])
     del root
     gc.collect()
     assert raw_segment() is None
+    assert root_id not in seq_mod._from_root_cache
+
+
+def test_reflow_sequence_from_root_multi_tree_cache_and_gc(
+    default_config, empty_from_root_cache
+):
+    """Multiple live trees stay cached independently and evict cleanly on GC."""
+    from sqlfluff.utils.reflow import sequence as seq_mod
+
+    root_a = parse_ansi_string("SELECT 1 + 2", default_config)
+    root_b = parse_ansi_string("SELECT 1 + 2", default_config)
+    # Value-equal but distinct trees must not collide in the cache.
+    assert root_a == root_b
+    assert root_a is not root_b
+
+    seq_a1 = ReflowSequence.from_root(root_a, config=default_config)
+    seq_b1 = ReflowSequence.from_root(root_b, config=default_config)
+    seq_a2 = ReflowSequence.from_root(root_a, config=default_config)
+    seq_b2 = ReflowSequence.from_root(root_b, config=default_config)
+
+    assert all(a is b for a, b in zip(seq_a1.elements, seq_a2.elements))
+    assert all(a is b for a, b in zip(seq_b1.elements, seq_b2.elements))
+    assert not any(a is b for a, b in zip(seq_a1.elements, seq_b1.elements))
+
+    raw_a = weakref.ref(root_a.raw_segments[0])
+    id_a = id(root_a)
+    id_b = id(root_b)
+    del root_a, seq_a1, seq_a2
+    gc.collect()
+    assert raw_a() is None
+    assert seq_mod._from_root_cache is not None
+    assert id_a not in seq_mod._from_root_cache
+    assert id_b in seq_mod._from_root_cache
+
+    # root_b still hits cache cleanly after root_a is evicted.
+    seq_b3 = ReflowSequence.from_root(root_b, config=default_config)
+    assert all(a is b for a, b in zip(seq_b1.elements, seq_b3.elements))
+
+
+def test_reflow_sequence_from_around_target_reuses_cached_depth_map(
+    default_config, empty_from_root_cache
+):
+    """from_around_target reuses cached DepthMap without calling path_to."""
+    root = parse_ansi_string("SELECT a + b FROM tbl WHERE c = 1\n", default_config)
+    full_seq = ReflowSequence.from_root(root, config=default_config)
+    target = next(seg for seg in root.raw_segments if seg.raw == "+")
+
+    with patch.object(
+        root, "path_to", side_effect=AssertionError("path_to should not be called")
+    ):
+        around = ReflowSequence.from_around_target(target, root, config=default_config)
+
+    assert [seg.raw for elem in around.elements for seg in elem.segments] == [
+        "a",
+        " ",
+        "+",
+        " ",
+        "b",
+    ]
+    # Mutating the returned sequence's depth_map must not pollute the cached one.
+    extra = WhitespaceSegment(" ")
+    around.depth_map.copy_depth_info(target, extra)
+    assert extra.uuid in around.depth_map.depth_info
+    assert extra.uuid not in full_seq.depth_map.depth_info
+    fresh = ReflowSequence.from_root(root, config=default_config)
+    assert extra.uuid not in fresh.depth_map.depth_info
+
+
+def test_reflow_element_class_types_frozenset_cached(default_config):
+    """ReflowElement.class_types returns an immutable cached frozenset."""
+    root = parse_ansi_string("SELECT\n    1\n", default_config)
+    seq = ReflowSequence.from_root(root, config=default_config)
+    for elem in seq.elements:
+        ct1 = elem.class_types
+        ct2 = elem.class_types
+        assert isinstance(ct1, frozenset)
+        assert ct1 is ct2
+        expected = frozenset().union(*(seg.class_types for seg in elem.segments))
+        assert ct1 == expected
 
 
 def test_reflow_elements_parent_config_cache_matches_uncached(default_config):

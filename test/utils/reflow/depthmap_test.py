@@ -147,3 +147,38 @@ def test_reflow_depthmap_from_parent_distinct_position_dicts(default_config):
     assert dm_parent.depth_info == dm_raws.depth_info
     pos_dict_ids = [id(di.stack_positions) for di in dm_parent.depth_info.values()]
     assert len(pos_dict_ids) == len(set(pos_dict_ids))
+
+
+def test_reflow_depthmap_from_parent_complex_parity(default_config):
+    """Verify 1:1 DepthInfo parity across CTEs, brackets, comments, metas, and Jinja."""
+    sql = (
+        "-- leading comment\n"
+        "WITH cte_a AS (\n"
+        "    SELECT\n"
+        "        /* inline comment */\n"
+        "        a.id,\n"
+        "        COALESCE(a.x, (1 + 2)) AS x,\n"
+        "        {{ 'lit' }} AS t\n"
+        "    FROM tbl_a AS a\n"
+        "    {% if true %}\n"
+        "    WHERE a.flag = TRUE\n"
+        "    {% endif %}\n"
+        ")\n"
+        "SELECT * FROM cte_a ORDER BY 1 DESC;\n"
+    )
+    root = parse_ansi_string(sql, default_config)
+    # Run DepthMap.from_parent BEFORE touching _code_indices on any node
+    # (cold tree) and AFTER from_raws_and_root populates _code_indices (warm).
+    dm_cold = DepthMap.from_parent(root)
+    dm_ref = DepthMap.from_raws_and_root(root.raw_segments, root)
+    dm_warm = DepthMap.from_parent(root)
+
+    assert dm_cold.depth_info == dm_ref.depth_info
+    assert dm_warm.depth_info == dm_ref.depth_info
+    for uuid, expected in dm_ref.depth_info.items():
+        assert list(dm_cold.depth_info[uuid].stack_positions.items()) == list(
+            expected.stack_positions.items()
+        )
+        assert list(dm_warm.depth_info[uuid].stack_positions.items()) == list(
+            expected.stack_positions.items()
+        )
