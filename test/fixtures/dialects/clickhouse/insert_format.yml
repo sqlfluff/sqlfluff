@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: 9f92cd0bb15d736273d4ff733c43abb059243cc04208de3eee8bd79db92581d6
+_hash: 6ac534dc5a7065bf2691849c5e03a0f711dc79b410fbaeaf198b8481c2e19ec8
 file:
 - statement:
     insert_statement:
@@ -12,8 +12,9 @@ file:
     - table_reference:
         naked_identifier: x
     - format_clause:
-      - keyword: FORMAT
-      - keyword: CSV
+        keyword: FORMAT
+        format_name:
+          format_name_identifier: CSV
 - statement_terminator: ;
 - statement:
     insert_statement:
@@ -30,8 +31,9 @@ file:
           naked_identifier: b
       - end_bracket: )
     - format_clause:
-      - keyword: FORMAT
-      - keyword: CSV
+        keyword: FORMAT
+        format_name:
+          format_name_identifier: CSV
 - statement_terminator: ;
 - statement:
     insert_statement:
@@ -46,8 +48,9 @@ file:
           raw_comparison_operator: '='
         numeric_literal: '1'
     - format_clause:
-      - keyword: FORMAT
-      - keyword: JSONEachRow
+        keyword: FORMAT
+        format_name:
+          format_name_identifier: JSONEachRow
 - statement_terminator: ;
 - statement:
     insert_statement:
@@ -75,8 +78,9 @@ file:
           raw_comparison_operator: '='
       - numeric_literal: '0'
     - format_clause:
-      - keyword: FORMAT
-      - keyword: CSV
+        keyword: FORMAT
+        format_name:
+          format_name_identifier: CSV
 - statement_terminator: ;
 - statement:
     insert_statement:
@@ -127,6 +131,18 @@ file:
                 table_reference:
                   naked_identifier: b
         format_clause:
-        - keyword: FORMAT
-        - keyword: TabSeparated
+          keyword: FORMAT
+          format_name:
+            format_name_identifier: TabSeparated
+- statement_terminator: ;
+- statement:
+    insert_statement:
+    - keyword: INSERT
+    - keyword: INTO
+    - table_reference:
+        naked_identifier: t
+    - format_clause:
+        keyword: FORMAT
+        format_name:
+          format_name_identifier: TSVWithNames
 - statement_terminator: ;

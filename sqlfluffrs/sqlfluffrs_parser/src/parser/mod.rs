@@ -14,6 +14,7 @@ macro_rules! vdebug {
 }
 
 pub(crate) mod arena;
+pub mod arena_fix;
 mod cache;
 mod core;
 mod frame;
@@ -44,6 +45,6 @@ pub(crate) use frame::{
 
 // Re-export Python bindings when feature is enabled
 #[cfg(feature = "python")]
-pub use arena_py::{PyHandle, PyTree};
+pub use arena_py::{PyHandle, PyLeafEditBatch, PyTree};
 #[cfg(feature = "python")]
-pub use python::{PyMatchResult, PyNode, PyParser, RsParseError};
+pub use python::{PyFixPlan, PyMatchResult, PyNode, PyParser, RsParseError};

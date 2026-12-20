@@ -645,3 +645,22 @@ test_pass_bigquery_pipe_operator_where:
   configs:
     core:
       dialect: bigquery
+
+test_pass_sparksql_pipe_operator_where:
+  pass_str: |
+    FROM my_database.my_table
+    |> WHERE some_condition
+    |> ORDER BY my_column
+  configs:
+    core:
+      dialect: sparksql
+
+test_pass_sparksql_pipe_aggregate_group_by_inline:
+  # `GROUP BY` belongs to the `AGGREGATE` pipe operation, so it may stay
+  # on the same line rather than being forced onto a new one.
+  pass_str: |
+    FROM my_table
+    |> AGGREGATE COUNT(*) AS n GROUP BY c
+  configs:
+    core:
+      dialect: sparksql

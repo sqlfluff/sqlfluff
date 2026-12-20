@@ -333,3 +333,64 @@ test_fail_sparksql_div_operator:
     rules:
       capitalisation.keywords:
         capitalisation_policy: upper
+
+test_fail_clickhouse_format_name_keeps_its_case:
+  # Format names are names, not keywords, so CP01 must leave them alone.
+  # ClickHouse before 24.3 matched them case-sensitively: JSONEACHROW failed.
+  fail_str: |
+    select 1 format JSONEachRow
+  fix_str: |
+    SELECT 1 FORMAT JSONEachRow
+  configs:
+    core:
+      dialect: clickhouse
+    rules:
+      capitalisation.keywords:
+        capitalisation_policy: upper
+
+test_fail_oracle_multiset_operators_upper:
+  # An operator of several keywords isn't one token, so CP01 checks and fixes
+  # each keyword on its own instead of crashing on the whole operator.
+  fail_str: |
+    select
+        customer_id,
+        cust_address_ntab multiset except all cust_address2_ntab as e,
+        cust_address_ntab multiset intersect distinct cust_address2_ntab as i,
+        cust_address_ntab multiset union cust_address2_ntab as u
+    from customers_demo
+    order by customer_id;
+  fix_str: |
+    SELECT
+        customer_id,
+        cust_address_ntab MULTISET EXCEPT ALL cust_address2_ntab AS e,
+        cust_address_ntab MULTISET INTERSECT DISTINCT cust_address2_ntab AS i,
+        cust_address_ntab MULTISET UNION cust_address2_ntab AS u
+    FROM customers_demo
+    ORDER BY customer_id;
+  configs:
+    core:
+      dialect: oracle
+    rules:
+      capitalisation.keywords:
+        capitalisation_policy: upper
+
+test_fail_oracle_multiset_operator_consistent:
+  fail_str: |
+    SELECT cust_address_ntab multiset union cust_address2_ntab AS u
+    FROM customers_demo
+    WHERE customer_id = 1;
+  fix_str: |
+    SELECT cust_address_ntab MULTISET UNION cust_address2_ntab AS u
+    FROM customers_demo
+    WHERE customer_id = 1;
+  configs:
+    core:
+      dialect: oracle
+
+test_pass_oracle_multiset_operator:
+  pass_str: |
+    select cust_address_ntab multiset except cust_address2_ntab as e
+    from customers_demo;
+  configs:
+    core:
+      dialect: oracle

@@ -274,6 +274,39 @@ def test__templater_raw():
             {"test.nrows": "100"},
         ),
         (
+            "SELECT * FROM sales.orders${suffix};",
+            "databricks",
+            "SELECT * FROM sales.orders_2026;",
+            {"suffix": "_2026"},
+        ),
+        (
+            "SELECT * FROM orders_${year}, orders${env.name};",
+            "databricks",
+            "SELECT * FROM orders_2026, orders_prod;",
+            {"year": "2026", "env.name": "_prod"},
+        ),
+        (
+            "SELECT orders$year, orders{{ year }}, $year, {{ year }};",
+            "databricks",
+            "SELECT orders$year, orders{{ year }}, 2026, 2026;",
+            {"year": "2026"},
+        ),
+        (
+            # Unset braced widget after a word character falls back to its name.
+            "CREATE OR REFRESH MATERIALIZED VIEW orders${suffix} AS SELECT 1;",
+            "databricks",
+            "CREATE OR REFRESH MATERIALIZED VIEW orderssuffix AS SELECT 1;",
+            {},
+        ),
+        (
+            # Backslash-escaped Databricks placeholders remain literal,
+            # including after word characters.
+            r"SELECT \${a}, \{{ b }}, \$c FROM sales.orders\${suffix};",
+            "databricks",
+            r"SELECT \${a}, \{{ b }}, \$c FROM sales.orders\${suffix};",
+            {"a": "1", "b": "2", "c": "3", "suffix": "_2026"},
+        ),
+        (
             """
             SELECT user_mail, city_id
             FROM users_data
@@ -429,6 +462,11 @@ def test__templater_raw():
         "dollar",
         "databricks_widgets_and_dashboard",
         "databricks_unset_and_empty",
+        "databricks_identifier_suffix",
+        "databricks_adjacent_dotted_widget",
+        "databricks_preserve_unbraced_boundaries",
+        "databricks_unset_braced_after_word_char",
+        "databricks_escaped_placeholders",
         "numeric_dollar",
         "numeric_dollar_with_braces",
         "numeric_dollar_with_braces_and_string",

@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: ec654959f527c9ee2f1db3e5faf08b82428c4e683872c6f102e374f0e089e2bf
+_hash: e034a89cc255ce92be99d1028b3519983450b12462c94aa8688eb80174513169
 file:
 - statement:
     with_compound_statement:
@@ -508,5 +508,69 @@ file:
                     keyword: AS
                   numeric_literal: '3'
               - end_bracket: )
+            - end_bracket: )
+- statement_terminator: ;
+- statement:
+    select_statement:
+      select_clause:
+        keyword: SELECT
+        select_clause_element:
+          wildcard_expression:
+            wildcard_identifier:
+              star: '*'
+      from_clause:
+        keyword: FROM
+        from_expression:
+          from_expression_element:
+            table_expression:
+              table_reference:
+                naked_identifier: Produce
+          from_unpivot_expression:
+            keyword: UNPIVOT
+            bracketed:
+            - start_bracket: (
+            - bracketed:
+                start_bracket: (
+                naked_identifier: a
+                end_bracket: )
+            - keyword: FOR
+            - naked_identifier: y
+            - keyword: IN
+            - bracketed:
+                start_bracket: (
+                naked_identifier: b
+                end_bracket: )
+            - end_bracket: )
+- statement_terminator: ;
+- statement:
+    select_statement:
+      select_clause:
+        keyword: SELECT
+        select_clause_element:
+          wildcard_expression:
+            wildcard_identifier:
+              star: '*'
+      from_clause:
+        keyword: FROM
+        from_expression:
+          from_expression_element:
+            table_expression:
+              table_reference:
+                naked_identifier: Produce
+          from_unpivot_expression:
+            keyword: UNPIVOT
+            bracketed:
+            - start_bracket: (
+            - naked_identifier: a
+            - keyword: FOR
+            - naked_identifier: y
+            - keyword: IN
+            - bracketed:
+                start_bracket: (
+                bracketed:
+                  start_bracket: (
+                  naked_identifier: b
+                  end_bracket: )
+                end_bracket: )
             - end_bracket: )
 - statement_terminator: ;

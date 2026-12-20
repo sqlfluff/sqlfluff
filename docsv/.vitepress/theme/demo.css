@@ -1,0 +1,190 @@
+/*
+ * Styles shared by the home page demo components: the monospace code block,
+ * its lines, the syntax colours and the terminal tones. Anything used by a single component lives
+ * in that component's scoped style block. Colours come from the shared
+ * `--sqlfluff-*` tokens only.
+ */
+
+/* `scroll`, not `auto`: a scrollbar that only appears on some tabs would make those tabs taller. */
+.demo-editor-code,
+.demo-terminal-body {
+  flex: 1;
+  padding: 1.25rem;
+  overflow-x: scroll;
+  scrollbar-width: thin;
+  scrollbar-color: var(--sqlfluff-color-border-strong) transparent;
+  font-family: var(--sqlfluff-font-mono);
+  font-size: var(--demo-code-size);
+  line-height: 1.5;
+}
+
+:root {
+  --demo-code-size: 0.78rem;
+}
+
+/* The terminal stays dark in both themes, so its scrollbar uses the terminal's own muted tone. */
+.demo-terminal-body {
+  scrollbar-color: var(--sqlfluff-color-code-muted) transparent;
+}
+
+/* The panes scroll sideways, so a keyboard user can focus them to scroll. */
+.demo-editor-code:focus-visible,
+.demo-config-code:focus-visible,
+.demo-terminal-body:focus-visible {
+  outline: 2px solid var(--sqlfluff-color-focus);
+  outline-offset: -2px;
+}
+
+/* Rule codes keep the tone of the surrounding output. The focus ring uses the code blue, because
+   the terminal is dark in both themes and the page focus colour is too dark on it. */
+.demo-rule-link {
+  text-decoration: underline;
+  text-decoration-style: dotted;
+  text-underline-offset: 0.2em;
+}
+
+.demo-rule-link:hover {
+  text-decoration-style: solid;
+}
+
+.demo-rule-link:focus-visible {
+  outline: 2px solid var(--sqlfluff-color-code-blue);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+
+/* Title bar shared by the SQL pane and the config pane. */
+.demo-pane-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  box-sizing: border-box;
+  height: 2.75rem;
+  padding: 0 1rem;
+  color: var(--sqlfluff-color-text-muted);
+  font-family: var(--sqlfluff-font-mono);
+  font-size: 0.76rem;
+  border-bottom: 1px solid var(--sqlfluff-color-border);
+}
+
+/* Build-time syntax colours. Without a token colour the text inherits. */
+.demo-tok {
+  color: var(--tok-light);
+}
+
+:root.dark .demo-tok {
+  color: var(--tok-dark);
+}
+
+/* Jinja tags are template, not SQL: de-emphasised, never hidden, so the source stays readable. */
+.demo-jinja {
+  font-style: italic;
+  opacity: 0.6;
+}
+
+.demo-line {
+  min-height: 1.5em;
+  white-space: pre;
+}
+
+/* Not yet played: keeps its space so the layout never shifts during playback. */
+.demo-pending {
+  visibility: hidden;
+}
+
+.demo-bold {
+  font-weight: 700;
+}
+
+.demo-tone-base {
+  color: var(--sqlfluff-color-code-text);
+}
+
+.demo-tone-muted {
+  color: var(--sqlfluff-color-code-muted);
+}
+
+.demo-tone-brand,
+.demo-tone-warning {
+  color: var(--sqlfluff-color-code-yellow);
+}
+
+.demo-tone-accent,
+.demo-tone-success {
+  color: var(--sqlfluff-color-code-blue);
+}
+
+.demo-tone-error {
+  color: var(--sqlfluff-color-code-red);
+}
+
+/* Space for the longest view of any scenario, so tabs never change the height. The 3.5rem is the
+   padding plus room for the scrollbar. */
+.demo-editor-code,
+.demo-terminal-body {
+  min-height: calc(var(--demo-min-rows, 0) * 1.5em + 3.5rem);
+}
+
+/* Lines fade in one after another when a fix replaces the code. */
+.demo-line--enter {
+  animation: demo-line-in 0.35s ease-out both;
+  animation-delay: calc(var(--i, 0) * 70ms);
+}
+
+@keyframes demo-line-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .demo-line--enter {
+    animation: none;
+  }
+}
+
+/* Diff view and unparsable spans. Red and green have no shared token, so they are defined here.
+   Each stays at 4.5:1 or more on its own tinted background in the theme it belongs to. The
+   tints are light so the syntax colours on top of them keep 4.5:1 too. */
+:root {
+  --demo-diff-del: #a40e26;
+  --demo-diff-add: #116329;
+  --demo-unparsable: #a40e26;
+}
+
+:root.dark {
+  --demo-diff-del: #ff7b72;
+  --demo-diff-add: #3fb950;
+  --demo-unparsable: #ff7b72;
+}
+
+.demo-diff-del {
+  background: color-mix(in srgb, var(--demo-diff-del) 8%, transparent);
+}
+
+.demo-diff-add {
+  background: color-mix(in srgb, var(--demo-diff-add) 8%, transparent);
+}
+
+.demo-line.demo-diff-del > .demo-editor-gutter {
+  color: var(--demo-diff-del);
+}
+
+.demo-line.demo-diff-add > .demo-editor-gutter {
+  color: var(--demo-diff-add);
+}
+
+/* Stacked, the terminal no longer has to match the height of the SQL column. */
+@media (max-width: 959px) {
+  .demo-terminal-body {
+    min-height: calc(var(--demo-stacked-rows, var(--demo-min-rows, 0)) * 1.5em + 3.5rem);
+  }
+}
+
+@media (max-width: 639px) {
+  :root {
+    --demo-code-size: 0.72rem;
+  }
+}

@@ -10,6 +10,7 @@ import os
 import pytest
 
 from sqlfluff.core import Linter
+from sqlfluff.core.config import FluffConfig
 from sqlfluff.utils.reflow.config import ReflowConfig
 from sqlfluff.utils.reflow.elements import ReflowBlock
 from sqlfluff.utils.reflow.sequence import ReflowSequence
@@ -83,11 +84,8 @@ def _py_sequence(tree, config):
 
 
 def _rs_sequence(tree, config):
-    layout = {
-        seg_type: {k: str(v) for k, v in cfg.items() if v is not None}
-        for seg_type, cfg in ReflowConfig.from_fluff_config(config)._config_dict.items()
-    }
-    out = sqlfluffrs.reflow_sequence(tree._rs_tree, layout)
+    rust_config = ReflowConfig.from_fluff_config(config).get_rust_config()
+    out = sqlfluffrs.reflow_sequence(tree._rs_tree, rust_config)
     for e in out:
         if e["block"]:
             e["stack_class_types"] = [set(c) for c in e["stack_class_types"]]
@@ -121,3 +119,32 @@ def test__reflow_sequence_rust_matches_python(test_case):
         checked += 1
     if not checked:
         pytest.skip("no arena for this case")
+
+
+def test__reflow_sequence_rust_handles_list_valued_exclusions():
+    """Rust reflow preserves list-valued keyword-position exclusions."""
+    if not _HAS_RUST_PARSER:
+        if _is_rust_tox_environment():
+            pytest.fail("sqlfluffrs is not installed in a Rust tox environment")
+        pytest.skip("Rust parser not available")
+
+    config = FluffConfig(
+        overrides={"dialect": "ansi"},
+        configs={
+            "core": {"use_rust_parser": True, "use_rust_rules": True},
+            "layout": {
+                "type": {
+                    "from_clause": {
+                        "keyword_line_position": "alone",
+                        "keyword_line_position_exclusions": ["where_clause"],
+                    },
+                    "where_clause": {"keyword_line_position": "leading"},
+                }
+            },
+        },
+    )
+    tree = Linter(config=config).parse_string("SELECT a FROM t WHERE b = 1\n").tree
+
+    assert tree is not None
+    assert tree._rs_tree is not None
+    assert _rs_sequence(tree, config) == _py_sequence(tree, config)

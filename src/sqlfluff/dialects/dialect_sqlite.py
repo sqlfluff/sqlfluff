@@ -842,6 +842,7 @@ class InsertStatementSegment(BaseSegment):
         "INTO",
         Indent,
         Ref("TableReferenceSegment"),
+        Ref("AsAliasExpressionSegment", optional=True),
         Ref("BracketedColumnReferenceListGrammar", optional=True),
         Dedent,
         OneOf(

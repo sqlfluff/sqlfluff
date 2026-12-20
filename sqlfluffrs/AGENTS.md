@@ -49,8 +49,9 @@ sqlfluffrs/
 ├── src/                    # Root crate — aggregation only
 │   ├── lib.rs              #   Library root
 │   ├── python.rs           #   #[pymodule] — registers all PyO3 classes
-│   └── test_harness.rs     #   Fixture-comparison test helpers
 ├── tests/                  # Integration tests (YAML/fixture parity vs Python)
+│   └── common/             # Shared integration-test helpers
+│       └── test_harness.rs
 ├── benches/                # Criterion benchmarks (parser_bench, …)
 │
 ├── sqlfluffrs_types/       # LEAF crate — core data types (no internal deps):

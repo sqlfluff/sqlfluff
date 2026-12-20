@@ -19,34 +19,23 @@ use sqlfluffrs_parser::{Arena, NodeId};
 /// reachable via an explicit (non-"consistent") policy.
 const POLICY_OPTS: [&str; 3] = ["upper", "lower", "capitalise"];
 
+// The capitalisation rules change the case of ASCII letters only, like
+// `Rule_CP01` in Python. Databases such as PostgreSQL, SQLite and DuckDB fold
+// only ASCII letters in unquoted names, so changing the case of any other
+// letter would rename it: LÄNGE isn't länge there, and "ß" upper-cases to "SS".
+
 fn is_capitalizable(c: char) -> bool {
-    c.to_lowercase().to_string() != c.to_uppercase().to_string()
+    c.is_ascii_alphabetic()
 }
 
-/// The four Unicode digraph letters (Dz, Dž, Lj, Nj) whose titlecase mapping
-/// differs from their simple uppercase mapping — e.g. lowercase "dž" (U+01C6)
-/// uppercases to "DŽ" (U+01C4) but title-cases to "Dž" (U+01C5). Python's
-/// `str.capitalize()` uses the Unicode titlecase mapping for the first
-/// character; Rust's `char::to_uppercase()` only exposes the uppercase one.
-/// This table bridges that gap for exact parity on these (exceedingly rare in
-/// practice) code points.
-fn to_titlecase_char(c: char) -> String {
-    let title = match c {
-        '\u{01C4}' | '\u{01C6}' => '\u{01C5}',
-        '\u{01C7}' | '\u{01C9}' => '\u{01C8}',
-        '\u{01CA}' | '\u{01CC}' => '\u{01CB}',
-        '\u{01F1}' | '\u{01F3}' => '\u{01F2}',
-        _ => return c.to_uppercase().collect::<String>(),
-    };
-    title.to_string()
-}
-
-/// Python's `str.capitalize`: first char title-cased, the rest lower.
+/// Upper-case the first character and lower-case the rest (ASCII letters only).
 fn to_capitalise(raw: &str) -> String {
     let mut chars = raw.chars();
     match chars.next() {
         None => String::new(),
-        Some(first) => to_titlecase_char(first) + &chars.as_str().to_lowercase(),
+        Some(first) => {
+            first.to_ascii_uppercase().to_string() + &chars.as_str().to_ascii_lowercase()
+        }
     }
 }
 
@@ -74,24 +63,15 @@ fn to_word_case(raw: &str, upper_first: bool) -> String {
     out
 }
 
-/// Python's `str.isupper()`: true only if there's at least one cased char and
-/// none of them are lowercase (so e.g. "123" is *not* upper).
-fn python_isupper(raw: &str) -> bool {
-    let mut has_cased = false;
-    for c in raw.chars() {
-        if c.is_lowercase() {
-            return false;
-        }
-        if c.is_uppercase() {
-            has_cased = true;
-        }
-    }
-    has_cased
+/// True only if there's at least one upper-case ASCII letter and no lower-case
+/// one (so e.g. "123" is *not* upper).
+fn is_upper(raw: &str) -> bool {
+    raw.chars().any(|c| c.is_ascii_uppercase()) && !raw.chars().any(|c| c.is_ascii_lowercase())
 }
 
 fn to_snake(raw: &str) -> String {
-    if python_isupper(raw) {
-        return raw.to_lowercase();
+    if is_upper(raw) {
+        return raw.to_ascii_lowercase();
     }
     let chars: Vec<char> = raw.chars().collect();
     let mut out = String::with_capacity(raw.len() + 4);
@@ -108,13 +88,13 @@ fn to_snake(raw: &str) -> String {
         }
         out.push(c);
     }
-    out.to_lowercase()
+    out.to_ascii_lowercase()
 }
 
 fn apply_policy(raw: &str, policy: &str) -> String {
     match policy {
-        "upper" => raw.to_uppercase(),
-        "lower" => raw.to_lowercase(),
+        "upper" => raw.to_ascii_uppercase(),
+        "lower" => raw.to_ascii_lowercase(),
         "capitalise" => to_capitalise(raw),
         "pascal" => to_word_case(raw, true),
         "camel" => to_word_case(raw, false),
@@ -140,20 +120,24 @@ fn evaluate(
     refuted: &mut HashSet<&'static str>,
     latest_possible: &mut Option<&'static str>,
 ) -> Option<(String, String)> {
+    // A name with no ASCII letter, like `_1` or `москва`, fits every case, so
+    // it says nothing about the case used, and there's nothing to change.
+    if !raw.chars().any(is_capitalizable) {
+        return None;
+    }
     let first_lower = raw
         .chars()
         .find(|c| is_capitalizable(*c))
-        .map(|c| c.to_string() != c.to_uppercase().to_string())
-        .unwrap_or(false);
+        .is_some_and(|c| c.is_ascii_lowercase());
     if first_lower {
         refuted.insert("upper");
         refuted.insert("capitalise");
-        if raw != raw.to_lowercase() {
+        if raw != raw.to_ascii_lowercase() {
             refuted.insert("lower");
         }
     } else {
         refuted.insert("lower");
-        if raw != raw.to_uppercase() {
+        if raw != raw.to_ascii_uppercase() {
             refuted.insert("upper");
         }
         if raw != to_capitalise(raw) {
