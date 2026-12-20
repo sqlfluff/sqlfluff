@@ -1436,19 +1436,6 @@ class AnalyzeStatementSegment(BaseSegment):
     )
 
 
-class ExplainStatementSegment(ansi.ExplainStatementSegment):
-    """An `EXPLAIN` statement, optionally with `QUERY PLAN`.
-
-    https://www.sqlite.org/lang_explain.html
-    """
-
-    match_grammar = Sequence(
-        "EXPLAIN",
-        Sequence("QUERY", "PLAN", optional=True),
-        ansi.ExplainStatementSegment.explainable_stmt,
-    )
-
-
 class StatementSegment(ansi.StatementSegment):
     """Overriding StatementSegment to allow for additional segment parsing."""
 
@@ -1476,6 +1463,22 @@ class StatementSegment(ansi.StatementSegment):
         Ref("UpdateStatementSegment"),
         Ref("VacuumStatementSegment"),
         Bracketed(Ref("StatementSegment")),
+    )
+
+
+class ExplainStatementSegment(ansi.ExplainStatementSegment):
+    """SQLite allows `EXPLAIN [QUERY PLAN]` before any SQL statement.
+
+    https://www.sqlite.org/lang_explain.html
+    """
+
+    explainable_stmt = StatementSegment.match_grammar.copy(
+        remove=[Ref("ExplainStatementSegment")],
+    )
+    match_grammar = Sequence(
+        "EXPLAIN",
+        Sequence("QUERY", "PLAN", optional=True),
+        explainable_stmt,
     )
 
 

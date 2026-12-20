@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: 87e6c44cf1a9d2a404e2839982c2c405d42c22978d6e81891ec61b615a7df122
+_hash: 9fa823e1ec432a37dc1f59b826ed75a902d6e8eec1a02ffe8488be1554bdec0f
 file:
 - statement:
     explain_statement:
@@ -72,4 +72,33 @@ file:
             comparison_operator:
               raw_comparison_operator: '='
             numeric_literal: '1'
+- statement_terminator: ;
+- statement:
+    explain_statement:
+      keyword: EXPLAIN
+      pragma_statement:
+        keyword: PRAGMA
+        pragma_reference:
+          naked_identifier: user_version
+- statement_terminator: ;
+- statement:
+    explain_statement:
+    - keyword: EXPLAIN
+    - keyword: QUERY
+    - keyword: PLAN
+    - create_table_statement:
+      - keyword: CREATE
+      - keyword: TABLE
+      - table_reference:
+          naked_identifier: t_new
+      - keyword: AS
+      - select_statement:
+          select_clause:
+            keyword: SELECT
+            select_clause_element:
+              numeric_literal: '1'
+              alias_expression:
+                alias_operator:
+                  keyword: AS
+                naked_identifier: id
 - statement_terminator: ;
