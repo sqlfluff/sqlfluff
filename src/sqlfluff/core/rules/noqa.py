@@ -3,8 +3,9 @@
 import fnmatch
 import logging
 from dataclasses import dataclass
-from typing import Any, Optional, Union, cast
+from typing import Optional, Union, cast
 
+from sqlfluff.core.dialects import Dialect
 from sqlfluff.core.errors import SQLBaseError, SQLParseError, SQLUnusedNoQaWarning
 from sqlfluff.core.parser import BaseSegment, RawSegment, RegexLexer
 from sqlfluff.core.parser.segments import TemplateSegment
@@ -174,9 +175,9 @@ class IgnoreMask:
         return result
 
     @staticmethod
-    def _get_inline_comment_matcher(dialect: Any) -> Optional[RegexLexer]:
+    def _get_inline_comment_matcher(dialect: Optional[Dialect]) -> Optional[RegexLexer]:
         """Return the dialect's inline_comment lexer matcher if defined."""
-        if dialect is None:
+        if dialect is None or not dialect.lexer_matchers:
             return None
         return next(
             (
@@ -192,7 +193,7 @@ class IgnoreMask:
         cls,
         tree: BaseSegment,
         reference_map: dict[str, set[str]],
-        dialect: Any = None,
+        dialect: Optional[Dialect] = None,
     ) -> tuple["IgnoreMask", list[SQLBaseError]]:
         """Look for inline ignore comments and return NoQaDirectives."""
         ignore_buff: list[NoQaDirective] = []
@@ -221,8 +222,12 @@ class IgnoreMask:
                 if match and match[0] == 0:
                     line_no, start_pos = template_seg.pos_marker.source_position()
                     line_pos = start_pos + (len(first_line) - len(stripped))
+                    # Trim the dialect's comment marker just like a parsed comment.
+                    inline_comment = inline_comment_regex.construct_segment(
+                        stripped[: match[1]], template_seg.pos_marker
+                    )
                     ignore_entry = cls._parse_noqa(
-                        stripped[match[0] : match[1]],
+                        inline_comment.raw_trimmed(),
                         line_no,
                         line_pos,
                         reference_map,
@@ -269,7 +274,7 @@ class IgnoreMask:
     def from_source_with_dialect(
         cls,
         source: str,
-        dialect: Any,
+        dialect: Dialect,
         reference_map: dict[str, set[str]],
     ) -> tuple["IgnoreMask", list[SQLBaseError]]:
         """Parse noqa directives from raw source using a dialect's comment matcher.

@@ -780,12 +780,15 @@ def test_linter_noqa_macro_endmacro_placeholder():
     assert lntr.lint_string(sql_with_noqa).get_violations() == []
 
 
-def test_linter_noqa_skipped_source_if_block():
+@pytest.mark.parametrize(
+    "dialect,marker", [("bigquery", "--"), ("bigquery", "#"), ("snowflake", "//")]
+)
+def test_linter_noqa_skipped_source_if_block(dialect, marker):
     """Inline noqa after skipped block_start works without leaking from skipped body."""
     lntr = Linter(
         config=FluffConfig(
             overrides={
-                "dialect": "bigquery",
+                "dialect": dialect,
                 "templater": "jinja",
                 "rules": "LT02",
             }
@@ -793,9 +796,9 @@ def test_linter_noqa_skipped_source_if_block():
     )
     sql_suppressed = (
         "SELECT 1;\n"
-        "        {% if False %} -- noqa\n"
+        f"        {{% if False %}} {marker} noqa\n"
         "    SELECT 2\n"
-        "        {% endif %} -- noqa\n"
+        f"        {{% endif %}} {marker} noqa\n"
         "SELECT 3\n"
     )
     assert lntr.lint_string(sql_suppressed).get_violations() == []
@@ -803,7 +806,7 @@ def test_linter_noqa_skipped_source_if_block():
     sql_no_leak = (
         "SELECT 1;\n"
         "{% if False %}\n"
-        "    SELECT 2 -- noqa: disable=all\n"
+        f"    SELECT 2 {marker} noqa: disable=all\n"
         "{% endif %}\n"
         "        SELECT 3\n"
     )
