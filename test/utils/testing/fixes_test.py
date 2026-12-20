@@ -1,0 +1,121 @@
+"""Tests for the checks that a fix keeps what the SQL says."""
+
+import pytest
+from _pytest.outcomes import Failed
+
+from sqlfluff.core import FluffConfig
+from sqlfluff.utils.testing import rules
+from sqlfluff.utils.testing.fixes import _string_value, check_fix
+
+
+def _config(dialect: str = "ansi") -> FluffConfig:
+    return FluffConfig(overrides={"dialect": dialect})
+
+
+@pytest.mark.parametrize(
+    "before,after",
+    [
+        # No change.
+        ("SELECT 1\n", "SELECT 1\n"),
+        # A fix that changes the layout and case.
+        ("select a,b -- note\nfrom t\n", "SELECT\n    a,\n    b -- note\nFROM t\n"),
+        # A fix that removes a duplicated string.
+        (
+            "SELECT CASE WHEN a = 'x' THEN 'x' ELSE 'x' END\n",
+            "SELECT 'x'\n",
+        ),
+        # There's nothing to compare a fix with if the SQL didn't parse.
+        ("SELECT FROM FROM\n", "SELECT 1 FROM FROM\n"),
+    ],
+)
+def test__check_fix__keeps(before, after):
+    """Fixes which keep what the SQL says pass."""
+    assert check_fix(before, after, _config()) == []
+
+
+@pytest.mark.parametrize(
+    "dialect,before,after,rule_groups,problem",
+    [
+        ("ansi", "SELECT 1\n", "SELECT FROM FROM\n", (), "doesn't parse"),
+        (
+            "ansi",
+            "SELECT 1; SELECT 2;\n",
+            "SELECT 1; -- SELECT 2;\n",
+            (),
+            "number of statements from 2 to 1",
+        ),
+        (
+            "ansi",
+            "SELECT 1 -- one\n",
+            "SELECT 1 -- two\n",
+            (),
+            "removed '-- one'; added '-- two'",
+        ),
+        ("ansi", "SELECT 1 -- one\n", "SELECT 1\n", (), "removed '-- one'."),
+        ("ansi", "SELECT 'a'\n", "SELECT 'b'\n", (), "strings: ':b'"),
+        # In MySQL, '''a''' is 'a' in doubled quotes, not a in three quotes.
+        ("mysql", 'SELECT """a"""\n', "SELECT '''a'''\n", (), "strings: \":'a'\""),
+        ("ansi", "SELECT a\n", "SELECT b\n", ("all", "layout"), "layout rule"),
+        (
+            "ansi",
+            "SELECT a\n",
+            "SELECT b\n",
+            ("all", "capitalisation"),
+            "capitalisation rule",
+        ),
+        (
+            "ansi",
+            'SELECT "a"\n',
+            'SELECT "A"\n',
+            ("all", "capitalisation"),
+            "capitalisation rule",
+        ),
+    ],
+)
+def test__check_fix__breaks(dialect, before, after, rule_groups, problem):
+    """Fixes which change what the SQL says are reported."""
+    problems = check_fix(before, after, _config(dialect), rule_groups)
+    assert any(problem in found for found in problems), problems
+
+
+@pytest.mark.parametrize(
+    "dialect,before,after",
+    [
+        # Quotes, prefixes and escapes.
+        ("bigquery", "SELECT 'it\\'s'\n", 'SELECT "it\'s"\n'),
+        ("bigquery", "SELECT '''a'''\n", "SELECT 'a'\n"),
+        ("bigquery", "SELECT 'a\\\\\\\\\\'b'\n", 'SELECT "a\\\\\\\\\'b"\n'),
+        ("mysql", "SELECT 'it''s'\n", 'SELECT "it\'s"\n'),
+        ("mysql", 'SELECT """a"""\n', "SELECT '\"a\"'\n"),
+        ("postgres", "SELECT $$a''b$$\n", "SELECT $$a''b$$ AS c\n"),
+    ],
+)
+def test__check_fix__same_strings(dialect, before, after):
+    """Strings written differently with the same value pass."""
+    assert check_fix(before, after, _config(dialect)) == []
+
+
+def test__check_fix__capitalisation():
+    """Capitalisation rules may change the case of words, and underscores."""
+    assert (
+        check_fix(
+            "select testColumn1, 'a'\n",
+            "SELECT test_column_1, 'a'\n",
+            _config(),
+            ("all", "capitalisation"),
+        )
+        == []
+    )
+
+
+def test__check_fix__unknown_string():
+    """Something which isn't a string in quotes is taken as it is."""
+    assert _string_value("abc", triple_quoted=False) == "abc"
+
+
+def test__assert_rule_fail_in_sql__fix_breaks(monkeypatch):
+    """The rule tests fail when a fix breaks what the SQL says."""
+    monkeypatch.setattr(rules, "check_fix", lambda *args: ["The fix broke it."])
+    with pytest.raises(Failed) as failed_test:
+        rules.assert_rule_fail_in_sql("LT01", "SELECT a , b FROM t\n")
+    failed_test.match("The fix broke it.")

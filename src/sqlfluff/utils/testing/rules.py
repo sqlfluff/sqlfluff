@@ -22,6 +22,7 @@ from sqlfluff.core.errors import (
 from sqlfluff.core.helpers.string import split_comma_separated_string
 from sqlfluff.core.rules import BaseRule, get_ruleset
 from sqlfluff.core.types import ConfigMappingType
+from sqlfluff.utils.testing.fixes import check_fix
 
 FixDictType = dict[str, Union[str, int]]
 ViolationDictType = dict[str, Union[str, int, bool, list[FixDictType]]]
@@ -184,6 +185,19 @@ def assert_rule_fail_in_sql(
             f"Rule {code} returned fixes but does not specify "
             "'is_fix_compatible = True'."
         )
+        # Check the fix kept what the SQL says.
+        rule_groups = set.intersection(
+            *(
+                set(get_rule_from_set(rule, config=cfg).groups)
+                for rule in split_comma_separated_string(code)
+            )
+        )
+        problems = check_fix(sql, fixed_sql, cfg, rule_groups)
+        if problems:
+            pytest.fail(
+                "\n".join(problems) + f"\nBefore:\n{sql}\nAfter:\n{fixed_sql}",
+                pytrace=False,
+            )
 
     return fixed_sql, linted.violations
 
