@@ -53,6 +53,18 @@ CREATE TABLE t_pk_tablespace_local (
         USING INDEX TABLESPACE idx_ts LOCAL
 );
 
+CREATE TABLE t_pk_global_tablespace (
+    id NUMBER,
+    CONSTRAINT pk_t_pk_global_tablespace PRIMARY KEY (id)
+        USING INDEX GLOBAL TABLESPACE idx_ts
+);
+
+CREATE TABLE t_pk_global_bare (
+    id NUMBER,
+    CONSTRAINT pk_t_pk_global_bare PRIMARY KEY (id)
+        USING INDEX GLOBAL
+);
+
 CREATE TABLE t_uq_local_partitions (
     code VARCHAR2(10),
     CONSTRAINT uq_t_uq_local_partitions UNIQUE (code)
@@ -266,6 +278,12 @@ CREATE TABLE t_col_pk_tablespace_local (
     id NUMBER
         CONSTRAINT pk_t_col_tablespace_local PRIMARY KEY
         USING INDEX TABLESPACE idx_ts LOCAL
+);
+
+CREATE TABLE t_col_pk_global_tablespace (
+    id NUMBER NOT NULL
+        CONSTRAINT pk_t_col_global_tablespace PRIMARY KEY
+        USING INDEX GLOBAL TABLESPACE idx_ts
 );
 
 CREATE TABLE t_col_pk_multi_attrs (

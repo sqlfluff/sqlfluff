@@ -3034,6 +3034,15 @@ class UsingIndexClauseSegment(BaseSegment):
         "INDEX",
         OneOf(
             Ref("OracleLocalIndexPropertiesGrammar"),
+            # A non-partitioned index is global by default, and Oracle accepts an
+            # explicit GLOBAL modifier here (optionally followed by index
+            # attributes such as TABLESPACE), mirroring the standalone LOCAL form.
+            # Placed before IndexReferenceSegment so GLOBAL is read as a keyword
+            # rather than an index name, as LOCAL already is.
+            Sequence(
+                "GLOBAL",
+                Ref("OracleIndexPhysicalAttributesSegment", optional=True),
+            ),
             Ref("IndexReferenceSegment"),
             Ref("OracleIndexPhysicalAttributesSegment"),
             Bracketed(Ref("CreateIndexStatementSegment")),
