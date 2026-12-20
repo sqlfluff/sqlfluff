@@ -98,7 +98,7 @@ def _run_fix(monkeypatch, sql: str, rules: str, use_rust_apply: bool, **extra_co
         (
             "SELECT {% for col in ['a', 'b', 'c'] %}{{col}}, {% endfor %} FROM tbl\n",
             "CV03,LT01,LT02,LT05,LT14",
-            {},
+            {"max_line_length": 60},
             True,
         ),
         # New-leaf fixes: AM05 (insert INNER KeywordSegment), RF06 (unquote
