@@ -7,7 +7,7 @@ import os
 import time
 from collections.abc import Callable, Iterable, Iterator, Sequence
 from types import TracebackType
-from typing import TYPE_CHECKING, Optional, Union, cast
+from typing import TYPE_CHECKING, Any, Optional, Union, cast
 
 import regex
 from tqdm import tqdm
@@ -758,6 +758,89 @@ class Linter:
     # These compose the base static methods into useful recipes.
 
     @classmethod
+    def _parse_tokens_lazy(
+        cls,
+        tokens: Sequence[BaseSegment],
+        config: FluffConfig,
+        fname: Optional[str] = None,
+        parse_statistics: bool = False,
+    ) -> tuple[
+        Optional[BaseSegment],
+        list[SQLParseError],
+        Optional[Any],
+        Optional[Callable[[Any], BaseSegment]],
+    ]:
+        """Parse tokens, deferring Python ``BaseSegment`` creation when possible."""
+        if (
+            config.rust_rules_enabled()
+            and config.rust_parser_enabled()
+            and not parse_statistics
+            and not linter_logger.isEnabledFor(logging.INFO)
+        ):
+            max_parse_nodes = config.get("max_parse_nodes")
+            assert isinstance(max_parse_nodes, int)
+            if max_parse_nodes > 0 and len(tokens) > max_parse_nodes:
+                anchor = next((seg for seg in tokens if seg.is_code), None)
+                err = SQLParseError(
+                    description=(
+                        f"Maximum parse node count exceeded (limit {max_parse_nodes}). "
+                        "This may indicate unusually large SQL or a malicious input."
+                    ),
+                    segment=anchor,
+                )
+                linter_logger.info("PARSING SKIPPED! : %s", err)
+                return None, [err], None, None
+
+            from sqlfluff.core.parser.rust_parser import RustParser
+
+            if RustParser is not None:
+                parser = RustParser(config=config)
+                try:
+                    tree, rs_tree, materializer = parser.parse_lazy(
+                        tuple(tokens), fname=fname, parse_statistics=parse_statistics
+                    )
+                except SQLParseError as err:
+                    if err.segment is None:
+                        anchor = next((seg for seg in tokens if seg.is_code), None)
+                        if anchor is not None:
+                            err = SQLParseError(
+                                description=err.description,
+                                segment=anchor,
+                                ignore=err.ignore,
+                                fatal=err.fatal,
+                                warning=err.warning,
+                            )
+                    linter_logger.info("PARSING FAILED! : %s", err)
+                    return None, [err], None, None
+                if tree is None and rs_tree is not None and materializer is not None:
+                    return None, [], rs_tree, materializer
+                if tree is not None:
+                    # Extract unparsable violations (same as _parse_tokens).
+                    violations: list[SQLParseError] = []
+                    for unparsable in tree.iter_unparsables():
+                        assert unparsable.pos_marker
+                        _raw = unparsable.raw
+                        if len(_raw) > 80:
+                            _raw = _raw[:80] + "..."
+                        _description = "Line {0[0]}, Position {0[1]}: Found unparsable section: {1!r}".format(
+                            unparsable.pos_marker.working_loc, _raw
+                        )
+                        if unparsable._expected:
+                            _description += ". Expected: {0}".format(
+                                curtail_string(unparsable._expected, 80)
+                            )
+                        violations.append(
+                            SQLParseError(_description, segment=unparsable)
+                        )
+                    return tree, violations, rs_tree, None
+                return None, [], None, None
+
+        parsed, parse_errors = cls._parse_tokens(
+            tokens, config, fname=fname, parse_statistics=parse_statistics
+        )
+        return parsed, parse_errors, None, None
+
+    @classmethod
     def parse_rendered(
         cls,
         rendered: RenderedFile,
@@ -775,12 +858,16 @@ class Linter:
             tokens, lex_errors = cls._lex_templated_file(variant, rendered.config)
             t1 = time.monotonic()
             linter_logger.info("Parse Rendered. Parsing Variant %s", idx)
+            rs_tree: Optional[Any] = None
+            materialize_tree: Optional[Callable[[Any], BaseSegment]] = None
             if tokens:
-                parsed, parse_errors = cls._parse_tokens(
-                    tokens,
-                    rendered.config,
-                    fname=rendered.fname,
-                    parse_statistics=parse_statistics,
+                parsed, parse_errors, rs_tree, materialize_tree = (
+                    cls._parse_tokens_lazy(
+                        tokens,
+                        rendered.config,
+                        fname=rendered.fname,
+                        parse_statistics=parse_statistics,
+                    )
                 )
             else:  # pragma: no cover
                 parsed = None
@@ -796,6 +883,8 @@ class Linter:
                     parsed,
                     lex_errors,
                     parse_errors,
+                    rs_tree=rs_tree,
+                    materialize_tree=materialize_tree,
                 )
             )
             _lexing_time += _lt
@@ -1191,6 +1280,52 @@ class Linter:
         return tree, initial_linting_errors, ignore_mask, rule_timings
 
     @classmethod
+    def _try_lint_unmaterialized(
+        cls,
+        variant: ParsedVariant,
+        config: FluffConfig,
+        rule_pack: RulePack,
+        fname: Optional[str],
+        formatter: Optional[FormatterInterface],
+    ) -> Optional[tuple[list[SQLBaseError], Optional[IgnoreMask], RuleTimingsType]]:
+        """Run all rules directly on an unmaterialized ``RsTree`` if possible.
+
+        Returns ``([], ignore_mask, rule_timings)`` when every rule runs
+        natively on the arena with zero violations (avoiding Python
+        ``BaseSegment`` construction altogether). Returns ``None`` to trigger
+        lazy materialization and fall back to ``lint_fix_parsed``.
+        """
+        rs_tree = variant._rs_tree
+        if (
+            variant._tree is not None
+            or rs_tree is None
+            or not config.rust_rules_enabled()
+            or linter_logger.isEnabledFor(logging.INFO)
+        ):
+            return None
+
+        disable_noqa_except: Optional[str] = config.get("disable_noqa_except")
+        noqa_enabled = not config.get("disable_noqa") or bool(disable_noqa_except)
+        if noqa_enabled and rs_tree.has_comments:
+            return None
+
+        ignore_mask: Optional[IgnoreMask] = IgnoreMask([]) if noqa_enabled else None
+        dialect_obj = config.get("dialect_obj")
+        rule_timings: RuleTimingsType = []
+        for crawler in rule_pack.rules:
+            t0 = time.monotonic()
+            outcome = crawler._eval_rust_unmaterialized(rs_tree, dialect_obj, config)
+            if outcome is not True:
+                return None
+            rule_timings.append((crawler.code, crawler.name, time.monotonic() - t0))
+
+        if formatter:
+            formatter.dispatch_lint_header(
+                fname or "<filename>", sorted(rule_pack.codes())
+            )
+        return [], ignore_mask, rule_timings
+
+    @classmethod
     def lint_parsed(
         cls,
         parsed: ParsedString,
@@ -1202,6 +1337,8 @@ class Linter:
         """Lint a ParsedString and return a LintedFile."""
         time_dict = parsed.time_dict
         tree: Optional[BaseSegment] = None
+        lazy_rs_tree: Optional[Any] = None
+        lazy_materialize: Optional[Callable[[Any], BaseSegment]] = None
         templated_file: Optional[TemplatedFile] = None
         merged_source_patches = None
         t0 = time.monotonic()
@@ -1229,30 +1366,46 @@ class Linter:
         # If there is a root variant, handle that first.
         if root_variant:
             linter_logger.info("lint_parsed - linting root variant (%s)", parsed.fname)
-            assert root_variant.tree  # We just checked this.
-            variant_source_patches = []
-            (
-                fixed_tree,
-                initial_linting_errors,
-                ignore_mask,
-                rule_timings,
-            ) = cls.lint_fix_parsed(
-                root_variant.tree,
+            variant_source_patches: list[list[Any]] = []
+            unmat = cls._try_lint_unmaterialized(
+                root_variant,
                 config=parsed.config,
                 rule_pack=rule_pack,
-                fix=fix,
                 fname=parsed.fname,
-                templated_file=root_variant.templated_file,
                 formatter=formatter,
             )
-
-            # Set legacy variables for the return payload.
-            templated_file = root_variant.templated_file
-            tree = fixed_tree
-            if fix:
-                variant_source_patches.append(
-                    generate_source_patches(fixed_tree, root_variant.templated_file)
+            if unmat is not None:
+                initial_linting_errors, ignore_mask, rule_timings = unmat
+                templated_file = root_variant.templated_file
+                tree = None
+                lazy_rs_tree = root_variant._rs_tree
+                lazy_materialize = root_variant._materialize_tree
+                if fix:
+                    variant_source_patches.append([])
+            else:
+                assert root_variant.tree  # We just checked this.
+                (
+                    fixed_tree,
+                    initial_linting_errors,
+                    ignore_mask,
+                    rule_timings,
+                ) = cls.lint_fix_parsed(
+                    root_variant.tree,
+                    config=parsed.config,
+                    rule_pack=rule_pack,
+                    fix=fix,
+                    fname=parsed.fname,
+                    templated_file=root_variant.templated_file,
+                    formatter=formatter,
                 )
+
+                # Set legacy variables for the return payload.
+                templated_file = root_variant.templated_file
+                tree = fixed_tree
+                if fix:
+                    variant_source_patches.append(
+                        generate_source_patches(fixed_tree, root_variant.templated_file)
+                    )
 
             # We're only going to return the *initial* errors, rather
             # than any generated during the fixing cycle.
@@ -1261,9 +1414,26 @@ class Linter:
             # Lint alternate variants (if they exist) so branch-specific violations from
             # templated code are surfaced in the final deduplicated result set.
             for idx, alternate_variant in enumerate(parsed.parsed_variants):
-                if alternate_variant is root_variant or not alternate_variant.tree:
+                if (
+                    alternate_variant is root_variant
+                    or not alternate_variant.has_tree()
+                ):
                     continue
                 linter_logger.info("lint_parsed - linting alt variant (%s)", idx)
+                alt_unmat = cls._try_lint_unmaterialized(
+                    alternate_variant,
+                    config=parsed.config,
+                    rule_pack=rule_pack,
+                    fname=parsed.fname,
+                    formatter=formatter,
+                )
+                if alt_unmat is not None:
+                    alt_linting_errors, _, _ = alt_unmat
+                    violations += alt_linting_errors
+                    if fix:
+                        variant_source_patches.append([])
+                    continue
+                assert alternate_variant.tree
                 (
                     alt_fixed_tree,
                     alt_linting_errors,
@@ -1335,6 +1505,8 @@ class Linter:
             templated_file=templated_file,
             encoding=encoding,
             source_patches=merged_source_patches,
+            rs_tree=lazy_rs_tree,
+            materialize_tree=lazy_materialize,
         )
 
         # This is the main command line output from linting.

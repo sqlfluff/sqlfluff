@@ -18,6 +18,7 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Optional
+from uuid import UUID
 
 from sqlfluff.core.config import FluffConfig
 from sqlfluff.core.errors import SQLParseError
@@ -29,9 +30,11 @@ from sqlfluff.core.parser.segments import (
     BaseSegment,
     BracketedSegment,
     Dedent,
+    EndOfFile,
     ImplicitIndent,
     Indent,
     RawSegment,
+    TemplateLoop,
     TemplateSegment,
     UnparsableSegment,
 )
@@ -1051,6 +1054,179 @@ try:
                         )
                 raise err
 
+        def materialize_rs_tree(
+            self,
+            rs_tree: Any,
+            py_template: Optional[Any],
+            fname: Optional[str] = None,
+        ) -> BaseSegment:
+            """Materialize a full Python ``BaseSegment`` tree from an ``RsTree``."""
+            tree: BaseSegment = rs_tree.to_python_segments(
+                py_template,
+                PositionMarker,
+                _OBJ_NEW,
+                self._segment_class_cache,
+                self._resolve_segment_class,
+                Indent,
+                ImplicitIndent,
+                Dedent,
+                EndOfFile,
+                TemplateSegment,
+                TemplateLoop,
+                UnparsableSegment,
+                UUID,
+                str.upper,
+                str.lower,
+                fname,
+            )
+            tree._rs_tree = rs_tree
+            return tree
+
+        def parse_lazy(
+            self,
+            segments: tuple[BaseSegment, ...],
+            fname: Optional[str] = None,
+            parse_statistics: bool = False,
+        ) -> tuple[
+            Optional[BaseSegment],
+            Optional[Any],
+            Optional[Callable[[Any], BaseSegment]],
+        ]:
+            """Parse into an ``RsTree``, deferring Python ``BaseSegment`` creation.
+
+            When ``core.use_rust_rules`` is enabled and the parse succeeds cleanly
+            with no unmatched/unparsable segments, returns
+            ``(None, rs_tree, materializer)`` so pure-Rust rules can run without
+            paying the Python ``BaseSegment`` construction cost. Otherwise falls
+            back to eager :meth:`parse` and returns ``(tree, tree._rs_tree, None)``.
+            """
+            if (
+                not segments
+                or not self.config.rust_rules_enabled()
+                or not _NATIVE_AST_ENABLED
+                or parse_statistics
+            ):
+                tree = self.parse(
+                    segments, fname=fname, parse_statistics=parse_statistics
+                )
+                rs_tree = getattr(tree, "_rs_tree", None) if tree is not None else None
+                return tree, rs_tree, None
+
+            parse_context = ParseContext.from_config(config=self.config)
+            parse_context.seed_parse_nodes(len(segments))
+            _prof: Optional[dict[str, float]] = {} if _PROFILE_ENABLED else None
+            _ts = 0.0
+
+            _start_idx = 0
+            for _start_idx in range(len(segments)):
+                if segments[_start_idx].is_code:
+                    break
+
+            _end_idx = len(segments)
+            for _end_idx in range(len(segments), _start_idx - 1, -1):
+                if segments[_end_idx - 1].is_code:
+                    break
+
+            if _start_idx == _end_idx:
+                parse_context.increment_parse_nodes()
+                tree = self.RootSegment(segments=segments, fname=fname)
+                tree._rs_tree = None
+                return tree, None, None
+
+            tokens = self._extract_tokens_from_segments(segments[_start_idx:_end_idx])
+
+            panic: Optional[str] = None
+            try:
+                if _prof is not None:
+                    _ts = time.perf_counter()
+                rs_match = self._rs_parser.parse_match_result_from_tokens(tokens)
+                if _prof is not None:
+                    _prof["rust_core"] = time.perf_counter() - _ts
+            except RsParseError as e:
+                _rs_desc = str(e)
+                if _rs_desc.startswith(MISSING_REF_PREFIX):
+                    ref_name = _rs_desc[len(MISSING_REF_PREFIX) :]
+                    dialect_obj = self.config.get("dialect_obj")
+                    dialect_obj.ref(ref_name)
+                    raise RuntimeError(  # pragma: no cover
+                        "Grammar refers to {!r} which is registered in "
+                        "the {} dialect's Python library but missing "
+                        "from its Rust parser tables. This is an "
+                        "internal sqlfluff bug; please raise an issue "
+                        "on GitHub.".format(ref_name, dialect_obj.name)
+                    ) from e
+                raise SQLParseError.from_rs_parse_error(
+                    e, segments[_start_idx:_end_idx]
+                ) from e
+            except (Exception, KeyboardInterrupt, SystemExit):
+                raise
+            except BaseException as e:  # noqa: BLE001
+                panic = str(e)
+            if panic is not None:
+                raise SQLParseError(panic)
+
+            _m_start, _m_stop = rs_match.matched_slice
+            _match_truthy = _m_stop > _m_start or bool(rs_match.insert_segments)
+            matched_stop = _start_idx + _m_stop
+
+            # Only defer BaseSegment construction on clean full-file parses.
+            if _match_truthy and matched_stop == _end_idx:
+                leading_tokens = (
+                    self._extract_tokens_from_segments(segments[:_start_idx])
+                    if _start_idx
+                    else []
+                )
+                trailing_tokens = (
+                    self._extract_tokens_from_segments(segments[_end_idx:])
+                    if _end_idx < len(segments)
+                    else []
+                )
+                try:
+                    if _prof is not None:
+                        _ts = time.perf_counter()
+                    rs_tree = rs_match.apply_as_tree(
+                        tokens,
+                        leading=leading_tokens,
+                        trailing=trailing_tokens,
+                    )
+                    if _prof is not None:
+                        _prof["apply_as_tree"] = time.perf_counter() - _ts
+                except (KeyboardInterrupt, SystemExit):  # pragma: no cover
+                    raise
+                except BaseException:  # noqa: BLE001  # pragma: no cover
+                    rs_tree = None
+
+                if rs_tree is not None and not rs_tree.has_unparsable:
+                    max_nodes = parse_context.max_parse_nodes
+                    if max_nodes > 0 and len(rs_tree) > max_nodes:
+                        anchor = next((seg for seg in segments if seg.is_code), None)
+                        raise SQLParseError(
+                            f"Maximum parse node count exceeded (limit {max_nodes}). "
+                            "This may indicate unusually large SQL or a malicious input.",
+                            segment=anchor,
+                        )
+                    if _prof is not None:
+                        for _stage, _dur in _prof.items():
+                            _PARSE_PROFILE[_stage] = (
+                                _PARSE_PROFILE.get(_stage, 0.0) + _dur
+                            )
+                    _first_pm = segments[0].pos_marker if segments else None
+                    _py_template = (
+                        _first_pm.templated_file if _first_pm is not None else None
+                    )
+
+                    def _materialize(cur_rs_tree: Any) -> BaseSegment:
+                        return self.materialize_rs_tree(
+                            cur_rs_tree, _py_template, fname=fname
+                        )
+
+                    return None, rs_tree, _materialize
+
+            # Fallback to eager Python materialization.
+            tree = self.parse(segments, fname=fname, parse_statistics=parse_statistics)
+            rs_tree = getattr(tree, "_rs_tree", None) if tree is not None else None
+            return tree, rs_tree, None
+
         def _resolve_segment_class(
             self, segment_name: str
         ) -> Optional[tuple[type[BaseSegment], int, bool, bool, bool]]:
@@ -1085,6 +1261,8 @@ try:
             Note:
                 Results are cached per parser instance since dialect is fixed.
             """
+            if segment_name == "Root":
+                return self.RootSegment
             if segment_name == "UnparsableSegment":
                 return UnparsableSegment
 

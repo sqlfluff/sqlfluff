@@ -210,6 +210,9 @@ class RsTree:
     """Owner of an immutable, lock-free arena parse tree."""
 
     raw: str
+    has_unparsable: bool
+    has_comments: bool
+    segment_counts: Tuple[int, int]
 
     @staticmethod
     def from_segments(
@@ -240,6 +243,25 @@ class RsTree:
     def start_leaf_edit_batch(
         self, edits: List[Tuple[int, str]]
     ) -> Optional[Tuple["RsLeafEditBatch", str]]: ...
+    def to_python_segments(
+        self,
+        py_template: Optional[Any],
+        pos_marker_cls: Any,
+        obj_new: Any,
+        class_cache: Dict[str, Any],
+        resolve_class: Any,
+        indent_cls: Any,
+        implicit_indent_cls: Any,
+        dedent_cls: Any,
+        end_of_file_cls: Any,
+        template_seg_cls: Any,
+        template_loop_cls: Any,
+        unparsable_cls: Any,
+        uuid_cls: Any,
+        str_upper: Any,
+        str_lower: Any,
+        fname: Optional[str] = None,
+    ) -> Any: ...
 
 class RsLeafEditBatch:
     """Mutable transaction over a single cloned arena for leaf text edits."""

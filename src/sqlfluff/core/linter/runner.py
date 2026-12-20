@@ -509,6 +509,14 @@ class ParallelRunner(BaseRunner):
         a file that has fixable violations, and otherwise send the counts
         instead.
         """
+        if linted_file.has_unmaterialized_rs_tree() and not (
+            fix and linted_file.num_violations(fixable=True, filter_warning=False)
+        ):
+            assert linted_file._rs_tree is not None
+            return linted_file._replace(
+                tree=None,
+                segment_counts=linted_file._rs_tree.segment_counts,
+            )
         if not linted_file.tree or (
             fix and linted_file.num_violations(fixable=True, filter_warning=False)
         ):
