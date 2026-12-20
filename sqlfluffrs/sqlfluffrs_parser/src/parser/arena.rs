@@ -132,6 +132,13 @@ fn hash_class_key<'a>(
     fnv_str_unordered(h, source_ct_len, source_class_types)
 }
 
+#[inline]
+fn str_slices_eq_unordered(a: &[String], b: &[String]) -> bool {
+    a.len() == b.len()
+        && a.iter().all(|x| b.iter().any(|y| x == y))
+        && b.iter().all(|x| a.iter().any(|y| x == y))
+}
+
 fn build_full_class_types(
     base: &[String],
     segment_type: Option<&str>,
@@ -248,12 +255,14 @@ impl ClassTable {
                 && d.segment_type.as_deref() == Some(segment_type.as_ref())
                 && d.class_type.as_ref() == class_type.as_ref()
                 && d.instance_types.as_slice() == instance_types
-                && d.source_class_types.as_slice() == raw_class_types
+                && str_slices_eq_unordered(d.source_class_types.as_slice(), raw_class_types)
         }) {
             return id;
         }
+        let mut canonical_source = raw_class_types.to_vec();
+        canonical_source.sort();
         let merged =
-            Node::build_class_types(segment_type.as_ref(), instance_types, raw_class_types);
+            Node::build_class_types(segment_type.as_ref(), instance_types, &canonical_source);
         let raw_flags = Arena::raw_flags(segment_type.as_ref(), instance_types, &merged);
         let class_types =
             build_full_class_types(&merged, Some(segment_type.as_ref()), &["raw", "base"]);
@@ -271,7 +280,7 @@ impl ClassTable {
             segment_type: Some(segment_type),
             class_type,
             instance_types: inst_arc,
-            source_class_types: raw_class_types.to_vec(),
+            source_class_types: canonical_source,
             class_types,
             raw_flags,
         });
@@ -922,6 +931,11 @@ impl Arena {
 
     #[inline]
     fn attach_children(&mut self, id: NodeId, children: &[NodeId]) {
+        debug_assert_eq!(
+            self.nodes[id.idx()].children_len,
+            0,
+            "attach_children is write-once during arena construction"
+        );
         if children.is_empty() {
             let n = &mut self.nodes[id.idx()];
             n.children_start = 0;
@@ -2166,6 +2180,8 @@ impl Arena {
         self.root = root;
     }
 
+    /// Attach children to a newly allocated (empty) container node and refresh
+    /// its cached flags. Intended for single-pass arena construction.
     pub(crate) fn set_children(&mut self, id: NodeId, children: Vec<NodeId>) {
         self.attach_children(id, &children);
         self.refresh_flags(id);
@@ -2703,23 +2719,30 @@ mod tests {
                 raw("WhitespaceSegment", "whitespace", " ", &["whitespace"]),
             ],
         };
-        let mut arena = Arena::from_node(&container);
-        let root = arena.root();
+        let src = Arena::from_node(&container);
+        let src_root = src.root();
         // Mixed children: code, but not whitespace.
-        assert!(arena.is_code(root));
-        assert!(!arena.is_whitespace(root));
-        // Replace the children with only whitespace: flags must follow.
-        let ws_id = arena.raw_segments(root)[1];
-        arena.set_children(root, vec![ws_id]);
-        assert!(arena.is_whitespace(root));
-        assert!(!arena.is_code(root));
-        assert!(!arena.is_raw(root));
-        // No children at all: a leaf-like container.
-        arena.set_children(root, vec![]);
-        assert!(arena.is_raw(root));
-        assert!(!arena.is_code(root));
-        assert!(!arena.is_whitespace(root));
-        assert!(!arena.is_comment(root));
+        assert!(src.is_code(src_root));
+        assert!(!src.is_whitespace(src_root));
+
+        // Build a fresh destination arena with only whitespace: flags must follow.
+        let mut ws_arena = Arena::with_capacity_from(&src, 2);
+        let ws_root = ws_arena.alloc_from_existing(&src, src_root, None, None, None, 0);
+        let src_ws = src.raw_segments(src_root)[1];
+        let ws_id = ws_arena.alloc_from_existing(&src, src_ws, None, None, Some(ws_root), 0);
+        ws_arena.set_children(ws_root, vec![ws_id]);
+        assert!(ws_arena.is_whitespace(ws_root));
+        assert!(!ws_arena.is_code(ws_root));
+        assert!(!ws_arena.is_raw(ws_root));
+
+        // Build a fresh destination arena with no children: a leaf-like container.
+        let mut empty_arena = Arena::with_capacity_from(&src, 1);
+        let empty_root = empty_arena.alloc_from_existing(&src, src_root, None, None, None, 0);
+        empty_arena.set_children(empty_root, vec![]);
+        assert!(empty_arena.is_raw(empty_root));
+        assert!(!empty_arena.is_code(empty_root));
+        assert!(!empty_arena.is_whitespace(empty_root));
+        assert!(!empty_arena.is_comment(empty_root));
     }
 
     #[test]
@@ -3322,5 +3345,58 @@ mod tests {
             node_size <= 224,
             "ArenaNode grew unexpectedly to {node_size} bytes"
         );
+    }
+
+    #[test]
+    fn class_table_intern_raw_set_and_slice_order_independent() {
+        let mut table = ClassTable::default();
+        let set: HashSet<String> = ["code", "keyword", "word"]
+            .into_iter()
+            .map(String::from)
+            .collect();
+        let id_from_set = table.intern_raw_from_set(
+            Cow::Borrowed("KeywordSegment"),
+            Cow::Borrowed("keyword"),
+            Cow::Borrowed("keyword"),
+            &[],
+            &set,
+        );
+        let slice_fwd = vec![
+            "code".to_string(),
+            "keyword".to_string(),
+            "word".to_string(),
+        ];
+        let slice_rev = vec![
+            "word".to_string(),
+            "keyword".to_string(),
+            "code".to_string(),
+        ];
+        let id_from_fwd = table.intern_raw(
+            Cow::Borrowed("KeywordSegment"),
+            Cow::Borrowed("keyword"),
+            Cow::Borrowed("keyword"),
+            &[],
+            &slice_fwd,
+            None,
+        );
+        let id_from_rev = table.intern_raw(
+            Cow::Borrowed("KeywordSegment"),
+            Cow::Borrowed("keyword"),
+            Cow::Borrowed("keyword"),
+            &[],
+            &slice_rev,
+            None,
+        );
+        let id_from_set_again = table.intern_raw_from_set(
+            Cow::Borrowed("KeywordSegment"),
+            Cow::Borrowed("keyword"),
+            Cow::Borrowed("keyword"),
+            &[],
+            &set,
+        );
+        assert_eq!(id_from_set, id_from_fwd);
+        assert_eq!(id_from_set, id_from_rev);
+        assert_eq!(id_from_set, id_from_set_again);
+        assert_eq!(table.entries.len(), 1);
     }
 }
