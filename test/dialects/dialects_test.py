@@ -136,7 +136,7 @@ def test__dialect__base_broad_fix(
     )
     # Check the fixes kept what the SQL says.
     fixed, _ = linted.fix_string()
-    assert not check_fix(raw, fixed, config)
+    assert not check_fix(raw, fixed, config, before_tree=parsed.tree)
 
 
 @pytest.mark.integration

@@ -101,6 +101,7 @@ def check_fix(
     after: str,
     config: FluffConfig,
     rule_groups: Collection[str] = (),
+    before_tree: Optional[BaseSegment] = None,
 ) -> list[str]:
     """Say what a fix from ``before`` to ``after`` broke.
 
@@ -112,13 +113,15 @@ def check_fix(
             the rules that made the fix belong to. If they're all ``layout``
             rules, or all ``capitalisation`` rules, the fix is checked to
             have changed only what those rules should.
+        before_tree (:obj:`BaseSegment`, optional): The parse tree of
+            ``before``, if you have it, to save parsing it again.
 
     Returns:
         :obj:`list` of :obj:`str`: What the fix broke, if anything.
     """
     if before == after:
         return []
-    old = _parse(before, config)
+    old = before_tree or _parse(before, config)
     if old is None:
         # There's nothing to compare with.
         return []

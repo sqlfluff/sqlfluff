@@ -3,7 +3,7 @@
 import pytest
 from _pytest.outcomes import Failed
 
-from sqlfluff.core import FluffConfig
+from sqlfluff.core import FluffConfig, Linter
 from sqlfluff.utils.testing import rules
 from sqlfluff.utils.testing.fixes import _string_value, check_fix
 
@@ -106,6 +106,15 @@ def test__check_fix__capitalisation():
         )
         == []
     )
+
+
+def test__check_fix__before_tree():
+    """The parse tree of the SQL before the fix can be given."""
+    config = _config()
+    tree = Linter(config=config).parse_string("SELECT 'a'\n").tree
+    assert check_fix("unused", "SELECT 'b'\n", config, before_tree=tree) == [
+        "The fix changed or added strings: ':b'."
+    ]
 
 
 def test__check_fix__unknown_string():
