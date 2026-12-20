@@ -265,12 +265,24 @@ class Rule_CV06(BaseRule):
         whitespace_deletions = info.whitespace_deletions
         if info.before_segment[len(whitespace_deletions) :].first().any(
             sp.is_type("inline_comment")
-        ) and Segments(*parent_segment.raw_segments).select(
-            sp.is_code(),
-            loop_while=sp.not_(sp.is_type("newline")),
-            start_seg=target_segment,
+        ) and (
+            Segments(*parent_segment.raw_segments).select(
+                sp.not_(sp.or_(sp.is_whitespace(), sp.is_meta())),
+                loop_while=sp.not_(sp.is_type("newline")),
+                start_seg=target_segment,
+            )
+            # Another semicolon after this one moves too, maybe to where this
+            # one was, so it would follow the comment.
+            or Segments(*parent_segment.raw_segments)
+            .select(
+                sp.not_(sp.or_(sp.is_whitespace(), sp.is_meta())),
+                start_seg=target_segment,
+            )
+            .first()
+            .any(sp.is_type("statement_terminator"))
         ):
-            # Keep the newline ending the comment so following code stays executable.
+            # Keep the newline ending the comment, so that what follows the old
+            # semicolon on its line, code or a comment, stays out of it.
             comment_newline = whitespace_deletions.last(sp.is_type("newline"))
             whitespace_deletions = whitespace_deletions.select(
                 lambda seg: seg not in comment_newline
@@ -288,6 +300,8 @@ class Rule_CV06(BaseRule):
                 SymbolSegment(raw=";", type="statement_terminator"),
             ],
         )
+        if not fixes:
+            return None
         return LintResult(
             anchor=info.anchor_segment,
             fixes=fixes,
@@ -389,6 +403,14 @@ class Rule_CV06(BaseRule):
         anchor_segment = self._choose_anchor_segment(
             parent_segment, "create_after", anchor_segment, filter_meta=True
         )
+        if (
+            anchor_segment.is_comment
+            and not anchor_segment.is_type("block_comment")
+            and not create_segments[0].is_type("newline")
+        ):
+            # A semicolon right after a line comment would be part of the comment,
+            # and would take any code after it on that line into the comment.
+            return []
         lintfix_fn = LintFix.create_after
         whitespace_deletion_set = set(whitespace_deletions)
         if anchor_segment in whitespace_deletion_set:

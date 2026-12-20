@@ -1146,3 +1146,27 @@ test_fail_multiline_newline_oracle_sqlplus_command:
     rules:
       convention.terminator:
         multiline_newline: true
+
+test_pass_stray_semicolons_after_a_line_comment:
+  # A semicolon moved after the comment would comment out the SELECT.
+  pass_str: |
+    -- note
+    ;;SELECT 1;
+
+test_fail_stray_semicolons_after_a_line_comment_stay_out_of_it:
+  fail_str: |
+    SELECT 0;
+    -- note
+    ; ;SELECT 1;
+  fix_str: |
+    SELECT 0;;-- note
+    ;SELECT 1;
+
+test_fail_semicolon_before_a_block_comment_after_a_line_comment:
+  # Keep the newline ending the line comment, or the block comment joins it.
+  fail_str: |
+    SELECT 1 -- note
+    ;/* next */
+  fix_str: |
+    SELECT 1; -- note
+    /* next */
