@@ -1314,7 +1314,14 @@ class Linter:
         rule_timings: RuleTimingsType = []
         for crawler in rule_pack.rules:
             t0 = time.monotonic()
-            outcome = crawler._eval_rust_unmaterialized(rs_tree, dialect_obj, config)
+            try:
+                outcome = crawler._eval_rust_unmaterialized(
+                    rs_tree, dialect_obj, config
+                )
+            except Exception:
+                # Fall back to materialized lint_fix_parsed so BaseRule.crawl()
+                # records any unexpected exception as a recoverable violation.
+                return None
             if outcome is not True:
                 return None
             rule_timings.append((crawler.code, crawler.name, time.monotonic() - t0))
