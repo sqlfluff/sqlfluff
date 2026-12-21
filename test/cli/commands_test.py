@@ -3517,8 +3517,7 @@ def test__cli__fix_multiple_errors_show_errors():
         "select with" in result.stdout
     )
     assert (
-        "                       | more than one referenced table/view."
-        in result.stdout
+        "                       | more than one referenced table/view." in result.stdout
     )
     assert (
         "L:  42 | P:  45 | RF02 | Unqualified reference 'owner_id' found in "
