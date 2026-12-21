@@ -570,91 +570,6 @@ def test__rust_parser__trailing_non_code_segments():
 
 
 @pytest.mark.skipif(not _HAS_RUST_PARSER, reason="Rust parser not available")
-def test__rust_parser__rs_node_class_types_match_python():
-    """Regression: arena leaf class_types must mirror Python's class_types.
-
-    A quoted-string MultiStringParser match (snowflake's quoted compression
-    value, e.g. ``'GZIP'``) previously lost its keyword class hierarchy in the
-    Rust node because aux_end was derived from the next grammar's offset, which
-    can be 0 and wrongly truncated the count-prefixed class_types read.
-    """
-    from sqlfluff.core import FluffConfig
-    from sqlfluff.core.parser import Lexer
-
-    config = FluffConfig(
-        overrides={
-            "dialect": "snowflake",
-            "use_rust_parser": True,
-            "use_rust_rules": True,
-        }
-    )
-    sql = (
-        "alter file format if exists my_avro_format set "
-        "type = AVRO compression = 'GZIP'"
-    )
-    segments, _ = Lexer(config=config).lex(sql)
-    tree = RustParser(config=config).parse(segments, fname="t.sql")
-
-    # Flatten the Rust arena to its leaves (1:1 with raw_segments).
-    leaves = []
-
-    def _flatten(handle):
-        children = handle.children
-        if not children:
-            leaves.append(handle)
-        else:
-            for child in children:
-                _flatten(child)
-
-    _flatten(tree._rs_tree.root)
-    raws = tree.raw_segments
-    assert len(leaves) == len(raws)
-
-    # The quoted compression value carries the full keyword hierarchy and
-    # matches Python's class_types exactly.
-    checked_gzip = False
-    for leaf, raw_seg in zip(leaves, raws):
-        if raw_seg.raw.upper() == "'GZIP'":
-            checked_gzip = True
-            assert set(leaf.class_types() or []) == set(raw_seg.class_types)
-            assert "keyword" in (leaf.class_types() or [])
-    assert checked_gzip, "expected a quoted 'GZIP' compression value in the parse"
-
-
-@pytest.mark.skipif(not _HAS_RUST_PARSER, reason="Rust parser not available")
-def test__rust_parser__rs_handle_metadata_matches_python():
-    """Arena leaves carry Python's ``.type``, casefold, trim_start and block info."""
-    from sqlfluff.core import FluffConfig, Linter
-
-    config = FluffConfig(
-        overrides={"dialect": "ansi", "use_rust_parser": True, "use_rust_rules": True}
-    )
-    tree = (
-        Linter(config=config)
-        .parse_string("{% if true %}SELECT 1, a -- note\n{% endif %}\n")
-        .tree
-    )
-    raws, leaves = tree.raw_segments, tree._rs_tree.root.raw_segments()
-    assert len(leaves) == len(raws)
-
-    fold_names = {None: None, str.upper: "upper", str.lower: "lower"}
-    for leaf, seg in zip(leaves, raws):
-        assert leaf.class_type() == seg.type, seg
-        assert leaf.casefold() == fold_names[getattr(seg, "casefold", None)], seg
-        assert leaf.trim_start() == getattr(seg, "trim_start", None), seg
-        assert leaf.block_type() == getattr(seg, "block_type", None), seg
-        uuid = getattr(seg, "block_uuid", None)
-        assert leaf.block_uuid() == (uuid.int if uuid else None), seg
-
-    # The SQL exercises every field with a non-default value.
-    assert any(leaf.class_type() != leaf.type for leaf in leaves)
-    assert any(leaf.casefold() == "upper" for leaf in leaves)
-    assert any(leaf.trim_start() for leaf in leaves)
-    assert any(leaf.block_type() for leaf in leaves)
-    assert any(leaf.block_uuid() for leaf in leaves)
-
-
-@pytest.mark.skipif(not _HAS_RUST_PARSER, reason="Rust parser not available")
 def test__rust_parser__rs_token_getters_return_expected_container_types():
     """RsToken collection getters return the expected Python container types.
 
@@ -681,27 +596,6 @@ def test__rust_parser__rs_token_getters_return_expected_container_types():
     quoted_token = tokens["'it''s'"]
     assert isinstance(quoted_token.escape_replacements, list)
     assert quoted_token.escape_replacements
-
-
-@pytest.mark.skipif(not _HAS_RUST_PARSER, reason="Rust parser not available")
-def test__rust_parser__rs_handle_getters_return_expected_container_types():
-    """RsHandle collection getters return the expected Python container types.
-
-    Covers `descendant_type_set` and `class_types`, both cached behind an `Arc`,
-    and two `RsHandle` getters which now use the shared helpers.
-    """
-    from sqlfluff.core import FluffConfig
-    from sqlfluff.core.parser import Lexer
-
-    config = FluffConfig(
-        overrides={"dialect": "ansi", "use_rust_parser": True, "use_rust_rules": True}
-    )
-    segments, _ = Lexer(config=config).lex("SELECT a FROM my_table\n")
-    tree = RustParser(config=config).parse(segments, fname="t.sql")
-
-    root = tree._rs_tree.root
-    assert isinstance(root.descendant_type_set(), list)
-    assert isinstance(root.class_types(), list)
 
 
 @pytest.mark.skipif(not _HAS_RUST_PARSER, reason="Rust parser not available")
@@ -1417,14 +1311,8 @@ def test__rust_parser__native_ast_profile_has_no_convert_stage():
 
 
 @pytest.mark.skipif(not _HAS_RUST_PARSER, reason="Rust parser not available")
-def test__rust_parser__rs_tree_arena_navigation():
-    """The Rust arena (``_rs_tree``) mirrors the Python tree for navigation.
-
-    Smoke test for the RsTree/RsHandle façade substrate: the arena is ingested
-    from the same node as the BaseSegment tree, so walking it to its leaves is
-    1:1 with ``raw_segments``, handle accessors return the expected scalars, and
-    parent/child links are consistent.
-    """
+def test__rust_parser__rs_tree_smoke():
+    """The Rust arena (``_rs_tree``) mirrors the Python tree's raw text."""
     from sqlfluff.core import FluffConfig
     from sqlfluff.core.parser import Lexer
 
@@ -1437,45 +1325,8 @@ def test__rust_parser__rs_tree_arena_navigation():
 
     rs_tree = tree._rs_tree
     assert rs_tree is not None
-    root = rs_tree.root
-
-    # Root handle basics.
-    assert root.type == "file"
-    assert root.parent is None
-    assert root.raw == tree.raw
-
-    # Flatten the arena to its leaves (nodes with no children).
-    leaves = []
-
-    def _flatten(handle):
-        children = handle.children
-        if not children:
-            leaves.append(handle)
-        else:
-            for child in children:
-                # Parent links round-trip with child links.
-                assert child.parent == handle
-                _flatten(child)
-
-    _flatten(root)
-
-    raws = tree.raw_segments
-    assert len(leaves) == len(raws)
-
-    # Leaf scalars line up with the Python raw_segments, position by position.
-    # NOTE: class_types is a subset, not equality — the arena faithfully carries
-    # whatever the node tree has, but the full keyword hierarchy enrichment
-    # (e.g. the inherited ``word`` type) is a separate fidelity fix not assumed
-    # by this substrate test.
-    for leaf, raw_seg in zip(leaves, raws):
-        assert leaf.raw == raw_seg.raw
-        assert leaf.type == raw_seg.get_type()
-        assert set(leaf.class_types() or []) <= set(raw_seg.class_types)
-
-    # The "FROM" keyword is reachable and typed.
-    assert any(
-        leaf.raw.upper() == "FROM" and leaf.is_type(["keyword"]) for leaf in leaves
-    )
+    assert rs_tree.raw == tree.raw
+    assert len(rs_tree) > len(tree.raw_segments)
 
 
 @pytest.mark.skipif(not _HAS_RUST_PARSER, reason="Rust parser not available")
@@ -1515,24 +1366,6 @@ def test__rust_parser__tsql_datatype_method_case_sensitive(method, is_datatype_m
     native_ids = method_ids(False)
     assert rust_ids == native_ids  # parity with native
     assert (method in rust_ids) is is_datatype_method
-
-
-@pytest.mark.skipif(not _HAS_RUST_PARSER, reason="Rust parser not available")
-def test__rust_parser__arena_class_types_match_python_tree():
-    """Arena leaves carry the same class types as the Python tree.
-
-    Doris closing brackets used to lose ``symbol`` in the arena.
-    """
-    from sqlfluff.core import FluffConfig, Linter
-
-    config = FluffConfig(
-        overrides={"dialect": "doris", "use_rust_parser": True, "use_rust_rules": True}
-    )
-    tree = Linter(config=config).parse_string("SELECT (1)\n").tree
-    segs, handles = tree.raw_segments, tree._rs_tree.root.raw_segments()
-    assert segs and len(handles) == len(segs)
-    for seg, handle in zip(segs, handles):
-        assert set(handle.class_types()) == set(seg.class_types), seg.raw
 
 
 @pytest.mark.skipif(not _HAS_RUST_PARSER, reason="Rust parser not available")
@@ -2156,26 +1989,29 @@ def test__rust_parser__rebuild_rs_tree_matches_parsed_arena(dialect, sql):
     rebuilt = rebuild_rs_tree(tree, templated_file)
     assert rebuilt is not None
     assert len(rebuilt) == len(orig_arena)
+    assert rebuilt.raw == orig_arena.raw == tree.raw
 
-    orig_leaves = orig_arena.root.raw_segments()
-    rebuilt_leaves = rebuilt.root.raw_segments()
+    orig_leaves = orig_arena._debug_leaves()
+    rebuilt_leaves = rebuilt._debug_leaves()
     assert len(rebuilt_leaves) == len(orig_leaves) == len(tree.raw_segments)
 
     for orig, new in zip(orig_leaves, rebuilt_leaves):
-        assert new.raw == orig.raw
-        assert new.type == orig.type
-        assert new.class_type() == orig.class_type()
-        assert set(new.class_types()) == set(orig.class_types())
-        assert new.is_code == orig.is_code
-        assert new.is_meta == orig.is_meta
-        assert new.is_templated == orig.is_templated
-        if orig.pos_marker is None:
-            assert new.pos_marker is None
-        else:
-            assert new.pos_marker is not None
-            assert new.pos_marker.source_slice == orig.pos_marker.source_slice
-            assert new.pos_marker.templated_slice == orig.pos_marker.templated_slice
-            assert new.pos_marker.working_loc == orig.pos_marker.working_loc
+        # (raw, type, class_type, class_types, is_code, is_meta, is_templated, pos)
+        assert new[0] == orig[0]
+        assert new[1] == orig[1]
+        assert new[2] == orig[2]
+        assert set(new[3]) == set(orig[3])
+        assert new[4:] == orig[4:]
+
+    # Running Rust rules over the rebuilt arena matches the parser-built arena.
+    import sqlfluffrs
+
+    assert sqlfluffrs.cp01_violations(
+        rebuilt, "lower", [], False
+    ) == sqlfluffrs.cp01_violations(orig_arena, "lower", [], False)
+    assert sqlfluffrs.cp02_violations(
+        rebuilt, "lower", "all", dialect, []
+    ) == sqlfluffrs.cp02_violations(orig_arena, "lower", "all", dialect, [])
 
 
 @pytest.mark.skipif(not _HAS_RUST_PARSER, reason="Rust parser not available")
@@ -2227,8 +2063,8 @@ def test__rust_parser__rebuild_rs_tree_edge_cases():
     unpositioned = BaseSegment(segments=(RawSegment("SELECT", pos_marker=None),))
     rebuilt = rebuild_rs_tree(unpositioned, tf)
     assert rebuilt is not None
-    assert rebuilt.root.pos_marker is None
-    assert rebuilt.root.raw == "SELECT"
+    assert len(rebuilt) == 2
+    assert rebuilt.raw == "SELECT"
 
     # Empty non-raw container is declined so leaf alignment is preserved.
     class _EmptyContainer(BaseSegment):

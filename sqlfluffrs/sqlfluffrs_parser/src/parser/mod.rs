@@ -45,6 +45,6 @@ pub(crate) use frame::{
 
 // Re-export Python bindings when feature is enabled
 #[cfg(feature = "python")]
-pub use arena_py::{PyHandle, PyLeafEditBatch, PyTree};
+pub use arena_py::{PyLeafEditBatch, PyTree};
 #[cfg(feature = "python")]
 pub use python::{PyFixPlan, PyMatchResult, PyNode, PyParser, RsParseError};

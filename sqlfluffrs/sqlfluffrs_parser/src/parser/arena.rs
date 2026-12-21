@@ -1,22 +1,14 @@
-//! Mutable, id-addressable arena tree for Rust-side linting & fixing.
+//! Immutable-after-build, lock-free arena tree for Rust-side linting & fixing.
 //!
-//! Today the Rust parser produces an immutable [`Node`] tree (see
-//! [`super::types`]) which Python materialises into a pure-Python
-//! `BaseSegment` tree where all linting and fixing happens.  The arena here is
-//! the foundation for moving that work onto the Rust side: it is a flattened,
-//! parent-linked tree addressed by stable [`NodeId`]s, so navigation
-//! (`recursive_crawl`, `path_to`, ancestor walks) and — in later milestones —
-//! edits become cheap, and Python only ever holds lightweight handles
-//! (`(tree, node_id)`) rather than cloned subtrees.
+//! The Rust parser produces a [`MatchResult`] (or [`Node`] in tests) which this
+//! module ingests into a flat, parent-linked arena addressed by pre-order
+//! [`NodeId`]s.  Because the arena carries no per-node interior mutability,
+//! `Arena` is `Send + Sync` and can be shared lock-free behind `Arc<Arena>`
+//! across Rust rules and FFI calls without per-node Python proxy handles.
 //!
-//! ## Milestone 1 scope (read-only navigation)
-//!
-//! This module currently implements direct ingest from [`MatchResult`] (and
-//! [`Node`] for tests) plus the read-only navigation/accessor surface that the
-//! Python rule API depends on.  uuids are minted lazily on first access
-//! (sufficient for read-only linting); threading a stable uuid through
-//! `apply_as_root` is deferred to the fixing milestone where cross-reingest
-//! identity matters for `LintFix` anchoring.
+//! Structural edits produce a fresh [`Arena`] via [`super::arena_fix`], while
+//! consecutive same-length leaf text edits (`CP01`–`CP05`) mutate a single
+//! cloned transaction arena in place via `RsLeafEditBatch` with O(K) rollback.
 
 // Milestone 1 scaffolding: `ArenaKind`, `PathStep`, `Arena::from_node`, `Arena::path_to`,
 // and their construction helpers aren't wired up outside this module's own tests yet
@@ -24,7 +16,6 @@
 #![allow(dead_code)]
 
 use std::borrow::{Borrow, Cow};
-use std::cell::{Cell, RefCell};
 use std::sync::{Arc, OnceLock};
 
 use hashbrown::{HashMap, HashSet, HashTable};
@@ -34,9 +25,7 @@ use sqlfluffrs_types::{PositionMarker, Token};
 use super::match_result::{quoted_value_str, MatchResult, MatchedClass, MetaSegment};
 use super::types::{MetaType, Node, RawSegmentKwargs};
 
-/// Stable, arena-local identity for a node.  A plain index for milestone 1
-/// (read-only); generational keys will be introduced alongside deletion in the
-/// fixing milestone so that stale ids fail loudly instead of aliasing.
+/// Stable, arena-local pre-order index for a node within an immutable [`Arena`].
 #[derive(Copy, Clone, PartialEq, Eq, Hash, Debug)]
 pub struct NodeId(u32);
 
@@ -468,12 +457,10 @@ impl std::ops::BitOrAssign for NodeFlags {
     }
 }
 
-/// A single node in the arena: payload, structural links, position, and lazily
-/// computed caches.
+/// A single node in the arena: payload, structural links, position, and
+/// precomputed classification flags.
 #[derive(Clone)]
 struct ArenaNode {
-    /// Lazily minted process-unique id (`0` until first requested via [`Arena::uuid`]).
-    uuid: Cell<u128>,
     /// Parent `NodeId` index, or [`NO_PARENT`] for the root.
     parent: u32,
     parent_idx: u32,
@@ -482,18 +469,15 @@ struct ArenaNode {
     children_len: u32,
     pos_marker: Option<PositionMarker>,
     kind: ArenaKind,
-    /// [`NodeFlags`] classification, kept current by [`Arena::refresh_flags`]
+    /// `NodeFlags` classification, kept current by `Arena::refresh_flags`
     /// at every structural change.
     flags: NodeFlags,
-    /// Cached joined raw for containers (mirrors `BaseSegment.raw`).  Reset on
-    /// any structural mutation of this node or its descendants.
-    cached_raw: RefCell<Option<String>>,
-    /// Cached `descendant_type_set` (mirrors `BaseSegment.descendant_type_set`),
-    /// used by the crawler to prune subtrees.
-    descendant_types: RefCell<Option<Arc<HashSet<String>>>>,
 }
 
-/// A flattened, parent-linked, id-addressable parse tree.
+/// A flattened, parent-linked, id-addressable, immutable-after-build parse tree.
+///
+/// Contains no interior mutability (`Send + Sync`), so `Arc<Arena>` can be
+/// shared freely across threads and FFI calls without locking.
 #[derive(Clone)]
 pub struct Arena {
     nodes: Vec<ArenaNode>,
@@ -504,8 +488,6 @@ pub struct Arena {
     /// and `arena_fix` rebuilds.
     classes: Arc<ClassTable>,
     root: NodeId,
-    /// Lazily populated whenever [`Arena::uuid`] mints an id for a node.
-    by_uuid: RefCell<HashMap<u128, NodeId>>,
 }
 
 /// A single step on a path between two nodes — mirrors Python's `PathStep`
@@ -518,8 +500,7 @@ pub(crate) struct PathStep {
     pub(crate) code_idxs: Vec<usize>,
 }
 
-/// Saved `(NodeId, old_raw)` entries for rollback of a leaf-text edit step;
-/// rollback also invalidates cached ancestors.
+/// Saved `(NodeId, old_raw)` entries for rollback of a leaf-text edit step.
 pub(crate) type LeafEditUndo = Vec<(NodeId, String)>;
 
 /// Result of starting a same-length leaf-edit batch on an immutable [`Arena`].
@@ -540,7 +521,6 @@ impl Arena {
             children_pool: Arc::new(Vec::new()),
             classes: Arc::new(ClassTable::default()),
             root: NodeId(0),
-            by_uuid: RefCell::new(HashMap::new()),
         };
         let root = arena.ingest(node, None, 0);
         arena.root = root;
@@ -564,7 +544,6 @@ impl Arena {
             children_pool: Arc::new(Vec::with_capacity(est_nodes)),
             classes: Arc::new(ClassTable::default()),
             root: NodeId(0),
-            by_uuid: RefCell::new(HashMap::new()),
         };
 
         let root_class = MatchedClass::root();
@@ -698,7 +677,6 @@ impl Arena {
             children_pool: Arc::new(Vec::with_capacity(n)),
             classes: Arc::new(ClassTable::default()),
             root: NodeId(0),
-            by_uuid: RefCell::new(HashMap::new()),
         };
         let mut seg_class_cache: Vec<Option<ClassId>> = vec![None; classes.len()];
 
@@ -1402,7 +1380,6 @@ impl Arena {
             }
         };
         self.nodes.push(ArenaNode {
-            uuid: Cell::new(0),
             parent: parent.map_or(NO_PARENT, |p| p.0),
             parent_idx: parent_idx as u32,
             children_start: 0,
@@ -1410,8 +1387,6 @@ impl Arena {
             pos_marker,
             kind,
             flags,
-            cached_raw: RefCell::new(None),
-            descendant_types: RefCell::new(None),
         });
         id
     }
@@ -1631,10 +1606,6 @@ impl Arena {
         self.nodes.is_empty()
     }
 
-    pub fn node_by_uuid(&self, uuid: u128) -> Option<NodeId> {
-        self.by_uuid.borrow().get(&uuid).copied()
-    }
-
     #[inline]
     pub fn children(&self, id: NodeId) -> &[NodeId] {
         let n = &self.nodes[id.idx()];
@@ -1646,22 +1617,6 @@ impl Arena {
     pub fn parent(&self, id: NodeId) -> Option<NodeId> {
         let p = self.nodes[id.idx()].parent;
         (p != NO_PARENT).then_some(NodeId(p))
-    }
-
-    #[inline]
-    pub fn uuid(&self, id: NodeId) -> u128 {
-        let cell = &self.nodes[id.idx()].uuid;
-        let existing = cell.get();
-        if existing != 0 {
-            return existing;
-        }
-        let minted = sqlfluffrs_types::identity::next_id();
-        cell.set(minted);
-        // Invariant: once node detachment/tombstoning lands, `uuid()` must
-        // still mint into `cell` but skip inserting into `by_uuid` for
-        // detached nodes so `node_by_uuid()` never resolves a tombstone.
-        self.by_uuid.borrow_mut().insert(minted, id);
-        minted
     }
 
     #[inline]
@@ -1685,24 +1640,45 @@ impl Arena {
 
     // -- payload accessors (mirror Node / BaseSegment) -----------------------
 
-    /// Joined raw text (cached for containers).
+    /// Joined raw text for any node (single allocation for containers).
     pub fn raw(&self, id: NodeId) -> String {
-        let n = self.node(id);
-        match &n.kind {
+        match &self.node(id).kind {
             ArenaKind::Raw { raw, .. } => raw.clone(),
             ArenaKind::Meta { .. } | ArenaKind::Empty => String::new(),
             ArenaKind::Segment { .. } | ArenaKind::Unparsable { .. } => {
-                if let Some(cached) = n.cached_raw.borrow().as_ref() {
-                    return cached.clone();
-                }
-                let mut s = String::new();
-                for &c in self.children(id) {
-                    s.push_str(&self.raw(c));
-                }
-                *n.cached_raw.borrow_mut() = Some(s.clone());
-                s
+                let mut out = String::new();
+                self.append_raw(id, &mut out);
+                out
             }
         }
+    }
+
+    /// Visit the raw text of every leaf in subtree `id` in document order
+    /// without allocating a joined container `String`.
+    pub(crate) fn for_each_leaf_raw(&self, id: NodeId, f: &mut impl FnMut(&str)) {
+        let mut stack: Vec<NodeId> = match &self.node(id).kind {
+            ArenaKind::Raw { raw, .. } => {
+                f(raw.as_str());
+                return;
+            }
+            ArenaKind::Meta { .. } | ArenaKind::Empty => return,
+            ArenaKind::Segment { .. } | ArenaKind::Unparsable { .. } => {
+                self.children(id).iter().rev().copied().collect()
+            }
+        };
+        while let Some(cur) = stack.pop() {
+            match &self.node(cur).kind {
+                ArenaKind::Raw { raw, .. } => f(raw.as_str()),
+                ArenaKind::Meta { .. } | ArenaKind::Empty => {}
+                ArenaKind::Segment { .. } | ArenaKind::Unparsable { .. } => {
+                    stack.extend(self.children(cur).iter().rev().copied());
+                }
+            }
+        }
+    }
+
+    fn append_raw(&self, id: NodeId, out: &mut String) {
+        self.for_each_leaf_raw(id, &mut |raw| out.push_str(raw));
     }
 
     /// Zero-copy raw text for leaves/metas; owned joined string for containers.
@@ -2047,12 +2023,6 @@ impl Arena {
         if matches {
             out.push(id);
         }
-        // Early-exit if no target type is reachable below here (mirrors Python's
-        // `descendant_type_set.intersection(seg_type)` check on *self*).
-        let dts = self.descendant_type_set(id);
-        if !seg_type.iter().any(|t| dts.contains(t)) {
-            return;
-        }
         if recurse_into || !matches {
             for &c in self.children(id) {
                 // `no_recursive_seg_type` is applied to each CHILD before
@@ -2087,24 +2057,34 @@ impl Arena {
         }
     }
 
+    /// Zero-allocation check for whether any strict descendant of `id` has
+    /// type `seg_type`, short-circuiting on the first match.
+    pub fn has_descendant_type(&self, id: NodeId, seg_type: &str) -> bool {
+        for &c in self.children(id) {
+            if self.is_type(c, seg_type) || self.has_descendant_type(c, seg_type) {
+                return true;
+            }
+        }
+        false
+    }
+
     /// Mirrors `BaseSegment.descendant_type_set` — the union over direct
     /// children of `(child.class_types ∪ child.descendant_type_set)`.
-    pub fn descendant_type_set(&self, id: NodeId) -> Arc<HashSet<String>> {
-        if let Some(cached) = self.node(id).descendant_types.borrow().as_ref() {
-            return cached.clone();
-        }
+    pub fn descendant_type_set(&self, id: NodeId) -> HashSet<String> {
         let mut set: HashSet<String> = HashSet::new();
+        self.collect_descendant_types(id, &mut set);
+        set
+    }
+
+    fn collect_descendant_types(&self, id: NodeId, out: &mut HashSet<String>) {
         for &c in self.children(id) {
             for t in self.class_types_slice(c) {
-                set.insert(t.clone());
+                if !out.contains(t) {
+                    out.insert(t.clone());
+                }
             }
-            for t in self.descendant_type_set(c).iter() {
-                set.insert(t.clone());
-            }
+            self.collect_descendant_types(c, out);
         }
-        let rc = Arc::new(set);
-        *self.node(id).descendant_types.borrow_mut() = Some(rc.clone());
-        rc
     }
 
     /// Parent and the index of `id` within it (mirrors `get_parent`).
@@ -2159,11 +2139,10 @@ impl Arena {
             children_pool: Arc::new(Vec::with_capacity(cap)),
             classes: Arc::new(ClassTable::default()),
             root: NodeId(0),
-            by_uuid: RefCell::new(HashMap::new()),
         }
     }
 
-    /// Pre-allocate a destination arena that shares `src`'s [`ClassTable`],
+    /// Pre-allocate a destination arena that shares `src`'s `ClassTable`,
     /// so [`Self::alloc_from_existing`] copies `ClassId` in O(1) without
     /// re-interning.
     pub(crate) fn with_capacity_from(src: &Arena, cap: usize) -> Self {
@@ -2172,7 +2151,6 @@ impl Arena {
             children_pool: Arc::new(Vec::with_capacity(cap)),
             classes: Arc::clone(&src.classes),
             root: NodeId(0),
-            by_uuid: RefCell::new(HashMap::new()),
         }
     }
 
@@ -2326,14 +2304,6 @@ impl Arena {
         )
     }
 
-    fn copy_minted_uuid(&self, src: &Arena, old_id: NodeId, new_id: NodeId) {
-        let u = src.node(old_id).uuid.get();
-        if u != 0 {
-            self.nodes[new_id.idx()].uuid.set(u);
-            self.by_uuid.borrow_mut().insert(u, new_id);
-        }
-    }
-
     /// Iteratively copy an unchanged subtree from `src[root_id]` into `self`
     /// in pre-order (preserving the invariant that `NodeId` indices match
     /// pre-order traversal).
@@ -2353,7 +2323,6 @@ impl Arena {
             parent_idx,
         );
         self.nodes[new_root.idx()].flags = src.node(root_id).flags;
-        self.copy_minted_uuid(src, root_id, new_root);
         // Stack of (old_container, new_container, next_child_idx, new_children).
         let mut stack: Vec<(NodeId, NodeId, usize, Vec<NodeId>)> = Vec::new();
         let root_kids = src.children(root_id);
@@ -2380,7 +2349,6 @@ impl Arena {
                 idx,
             );
             self.nodes[new_child.idx()].flags = src.node(old_child).flags;
-            self.copy_minted_uuid(src, old_child, new_child);
             stack.last_mut().unwrap().3.push(new_child);
             let grandkids = src.children(old_child);
             if !grandkids.is_empty() {
@@ -2388,19 +2356,6 @@ impl Arena {
             }
         }
         new_root
-    }
-
-    fn invalidate_cached_raw(&self, id: NodeId) {
-        let mut cur = Some(id);
-        while let Some(cid) = cur {
-            let mut slot = self.nodes[cid.idx()].cached_raw.borrow_mut();
-            if slot.is_none() && cid != id {
-                break;
-            }
-            *slot = None;
-            drop(slot);
-            cur = self.parent(cid);
-        }
     }
 
     /// Validate that every `(leaf_idx, new_raw)` edit targets an in-bounds raw
@@ -2430,7 +2385,7 @@ impl Arena {
         true
     }
 
-    fn apply_leaf_text_edits_unchecked(
+    pub(crate) fn apply_leaf_text_edits_unchecked(
         &mut self,
         leaves: &[NodeId],
         edits: Vec<(usize, String)>,
@@ -2442,7 +2397,6 @@ impl Arena {
                 let old_raw = std::mem::replace(raw, new_raw);
                 undo.push((id, old_raw));
             }
-            self.invalidate_cached_raw(id);
         }
         (self.raw(self.root), undo)
     }
@@ -2451,9 +2405,9 @@ impl Arena {
     /// arena using a precomputed `leaves` index.
     ///
     /// Returns `(new_raw, undo)` where `undo` can be passed to
-    /// [`Self::rollback_leaf_text_edits`] to restore the pre-edit state and
-    /// invalidate cached ancestors without cloning the arena. Returns `None`
-    /// without mutating the arena if any edit fails validation.
+    /// [`Self::rollback_leaf_text_edits`] to restore the pre-edit state
+    /// without cloning the arena. Returns `None` without mutating the arena if
+    /// any edit fails validation.
     pub(crate) fn apply_leaf_text_edits_with_undo(
         &mut self,
         leaves: &[NodeId],
@@ -2465,14 +2419,13 @@ impl Arena {
         Some(self.apply_leaf_text_edits_unchecked(leaves, edits))
     }
 
-    /// Restore leaf raw text and invalidate cached ancestors from an undo log
-    /// returned by [`Self::apply_leaf_text_edits_with_undo`].
+    /// Restore leaf raw text from an undo log returned by
+    /// [`Self::apply_leaf_text_edits_with_undo`].
     pub(crate) fn rollback_leaf_text_edits(&mut self, undo: LeafEditUndo) {
         for (id, old_raw) in undo.into_iter().rev() {
             if let ArenaKind::Raw { raw, .. } = &mut self.nodes[id.idx()].kind {
                 *raw = old_raw;
             }
-            self.invalidate_cached_raw(id);
         }
     }
 
@@ -3174,25 +3127,9 @@ mod tests {
     }
 
     #[test]
-    fn lazy_uuid_minting_and_lookup() {
-        let (arena, ids) = metadata_arena();
-        // No uuids minted until requested.
-        assert!(arena.by_uuid.borrow().is_empty());
-        assert_eq!(arena.node_by_uuid(0), None);
-        assert_eq!(arena.node_by_uuid(999_999), None);
-
-        let u0 = arena.uuid(ids[0]);
-        let u1 = arena.uuid(ids[1]);
-        assert_ne!(u0, 0);
-        assert_ne!(u1, 0);
-        assert_ne!(u0, u1);
-        // Repeated calls return the exact same uuid.
-        assert_eq!(arena.uuid(ids[0]), u0);
-        assert_eq!(arena.uuid(ids[1]), u1);
-        // Lookup resolves minted uuids only.
-        assert_eq!(arena.node_by_uuid(u0), Some(ids[0]));
-        assert_eq!(arena.node_by_uuid(u1), Some(ids[1]));
-        assert_eq!(arena.by_uuid.borrow().len(), 2);
+    fn arena_is_send_and_sync() {
+        fn assert_send_sync<T: Send + Sync>() {}
+        assert_send_sync::<Arena>();
     }
 
     #[test]
@@ -3339,10 +3276,10 @@ mod tests {
         assert!(Arc::ptr_eq(&arena.classes, &cloned.classes));
         assert!(Arc::ptr_eq(&arena.children_pool, &cloned.children_pool));
 
-        // Guard against accidental ArenaNode bloat (was 400 B before Phase 2).
+        // Guard against accidental ArenaNode bloat (400 B -> 192 B -> 120 B).
         let node_size = std::mem::size_of::<ArenaNode>();
         assert!(
-            node_size <= 224,
+            node_size <= 128,
             "ArenaNode grew unexpectedly to {node_size} bytes"
         );
     }
@@ -3398,5 +3335,55 @@ mod tests {
         assert_eq!(id_from_set, id_from_rev);
         assert_eq!(id_from_set, id_from_set_again);
         assert_eq!(table.entries.len(), 1);
+    }
+
+    #[test]
+    fn dialect_leaf_class_types_regressions() {
+        use sqlfluffrs_dialects::Dialect;
+        use sqlfluffrs_lexer::{LexInput, Lexer};
+        use std::str::FromStr;
+
+        let parse_arena = |dialect_name: &str, sql: &str| {
+            let dialect = Dialect::from_str(dialect_name).unwrap();
+            let lexer = Lexer::new(None, dialect.get_lexers().to_vec());
+            let (tokens, _) = lexer.lex(LexInput::String(sql.to_string()), false);
+            let first_code = tokens
+                .iter()
+                .position(|t| t.is_code())
+                .unwrap_or(tokens.len());
+            let last_code = tokens
+                .iter()
+                .rposition(|t| t.is_code())
+                .map(|i| i + 1)
+                .unwrap_or(first_code);
+            let mut code_vec = tokens[first_code..last_code].to_vec();
+            dialect
+                .get_bracket_pairs()
+                .compute_matching_indices(&mut code_vec);
+            let mut parser = crate::parser::Parser::new(&code_vec, dialect, HashMap::new());
+            let mr = parser.call_rule_as_root().unwrap();
+            Arena::from_match_result(&mr, &code_vec, &tokens[..first_code], &tokens[last_code..])
+        };
+
+        // Snowflake quoted compression value ('GZIP') retains its keyword hierarchy.
+        let sf = parse_arena(
+            "snowflake",
+            "alter file format if exists my_avro_format set type = AVRO compression = 'GZIP'",
+        );
+        let gzip = sf
+            .raw_segments(sf.root())
+            .into_iter()
+            .find(|&id| sf.leaf_raw(id).eq_ignore_ascii_case("'GZIP'"))
+            .expect("expected 'GZIP' leaf");
+        assert!(sf.is_type(gzip, "keyword"));
+
+        // Doris closing bracket retains `symbol` in class_types.
+        let doris = parse_arena("doris", "SELECT (1)\n");
+        let close_paren = doris
+            .raw_segments(doris.root())
+            .into_iter()
+            .find(|&id| doris.leaf_raw(id) == ")")
+            .expect("expected ')' leaf");
+        assert!(doris.is_type(close_paren, "symbol"));
     }
 }

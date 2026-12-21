@@ -1,7 +1,7 @@
 use pyo3::prelude::*;
 use sqlfluffrs_lexer::{PyLexer, PySQLLexError};
 use sqlfluffrs_parser::{
-    PyFixPlan, PyHandle, PyLeafEditBatch, PyMatchResult, PyNode, PyParser, PyTree, RsParseError,
+    PyFixPlan, PyLeafEditBatch, PyMatchResult, PyNode, PyParser, PyTree, RsParseError,
     MISSING_REF_PREFIX,
 };
 use sqlfluffrs_python::marker::PyPositionMarker;
@@ -30,7 +30,6 @@ fn sqlfluffrs(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<PyParser>()?;
     // Arena tree (Rust-backed segment façade)
     m.add_class::<PyTree>()?;
-    m.add_class::<PyHandle>()?;
     m.add_class::<PyLeafEditBatch>()?;
     m.add_class::<PyFixPlan>()?;
     // Experimental Rust-native lint rule bindings (owned by sqlfluffrs_rules)
