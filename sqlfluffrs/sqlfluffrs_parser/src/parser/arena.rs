@@ -1656,12 +1656,22 @@ impl Arena {
     /// Visit the raw text of every leaf in subtree `id` in document order
     /// without allocating a joined container `String`.
     pub(crate) fn for_each_leaf_raw(&self, id: NodeId, f: &mut impl FnMut(&str)) {
-        match &self.node(id).kind {
-            ArenaKind::Raw { raw, .. } => f(raw.as_str()),
-            ArenaKind::Meta { .. } | ArenaKind::Empty => {}
+        let mut stack: Vec<NodeId> = match &self.node(id).kind {
+            ArenaKind::Raw { raw, .. } => {
+                f(raw.as_str());
+                return;
+            }
+            ArenaKind::Meta { .. } | ArenaKind::Empty => return,
             ArenaKind::Segment { .. } | ArenaKind::Unparsable { .. } => {
-                for &c in self.children(id) {
-                    self.for_each_leaf_raw(c, f);
+                self.children(id).iter().rev().copied().collect()
+            }
+        };
+        while let Some(cur) = stack.pop() {
+            match &self.node(cur).kind {
+                ArenaKind::Raw { raw, .. } => f(raw.as_str()),
+                ArenaKind::Meta { .. } | ArenaKind::Empty => {}
+                ArenaKind::Segment { .. } | ArenaKind::Unparsable { .. } => {
+                    stack.extend(self.children(cur).iter().rev().copied());
                 }
             }
         }
