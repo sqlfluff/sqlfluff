@@ -3442,6 +3442,45 @@ class TableExpressionSegment(ansi.TableExpressionSegment):
     )
 
 
+class ObjectReferenceSegment(ansi.ObjectReferenceSegment):
+    """A reference to an object.
+
+    Spark skips whitespace between tokens, so whitespace and newlines are
+    allowed around the dots of a qualified name, e.g. `cat . sch . tbl`.
+    """
+
+    match_grammar: Matchable = Delimited(
+        Ref("SingleIdentifierGrammar"),
+        delimiter=Ref("ObjectReferenceDelimiterGrammar"),
+        terminators=[Ref("ObjectReferenceTerminatorGrammar")],
+        allow_gaps=True,
+    )
+
+
+class ColumnReferenceSegment(ObjectReferenceSegment):
+    """A reference to a column, field or alias."""
+
+    type = "column_reference"
+
+
+class TableReferenceSegment(ObjectReferenceSegment):
+    """A reference to an table, CTE, subquery or alias."""
+
+    type = "table_reference"
+
+
+class SchemaReferenceSegment(ObjectReferenceSegment):
+    """A reference to a schema."""
+
+    type = "schema_reference"
+
+
+class DatabaseReferenceSegment(ObjectReferenceSegment):
+    """A reference to a database."""
+
+    type = "database_reference"
+
+
 class FileReferenceSegment(BaseSegment):
     """A reference to a file for direct query.
 

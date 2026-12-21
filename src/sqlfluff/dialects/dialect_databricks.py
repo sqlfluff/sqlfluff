@@ -849,12 +849,12 @@ class IdentifierClauseSegment(BaseSegment):
 class ObjectReferenceSegment(ansi.ObjectReferenceSegment):
     """A reference to an object."""
 
-    # Allow whitespace
+    # Allow whitespace around the dots, e.g. `cat . sch . tbl`
     match_grammar: Matchable = Delimited(
         OneOf(Ref("SingleIdentifierGrammar"), Ref("IdentifierClauseSegment")),
         delimiter=Ref("ObjectReferenceDelimiterGrammar"),
         terminators=[Ref("ObjectReferenceTerminatorGrammar")],
-        allow_gaps=False,
+        allow_gaps=True,
     )
 
 
@@ -942,7 +942,7 @@ class CatalogReferenceSegment(ansi.ObjectReferenceSegment):
             OneOf(Ref("SingleIdentifierGrammar"), Ref("IdentifierClauseSegment")),
             delimiter=Ref("ObjectReferenceDelimiterGrammar"),
             terminators=[Ref("ObjectReferenceTerminatorGrammar")],
-            allow_gaps=False,
+            allow_gaps=True,
         ),
         Ref("ParameterizedSegment"),
     )
