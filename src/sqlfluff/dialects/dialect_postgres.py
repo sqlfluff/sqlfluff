@@ -2158,7 +2158,7 @@ class OffsetClauseSegment(ansi.OffsetClauseSegment):
             # Allow a number by itself OR
             Ref("NumericLiteralSegment"),
             # An arbitrary expression
-            Ref("ExpressionSegment", exclude=Ref.keyword("ROW")),
+            Ref("ExpressionSegment"),
         ),
         OneOf("ROW", "ROWS", optional=True),
         Dedent,
@@ -2191,7 +2191,7 @@ class LimitClauseSegment(ansi.LimitClauseSegment):
                     # Allow a number by itself OR
                     Ref("NumericLiteralSegment"),
                     # An arbitrary expression
-                    Ref("ExpressionSegment", exclude=Ref.keyword("ROW")),
+                    Ref("ExpressionSegment"),
                 ),
                 OneOf("ROW", "ROWS", optional=True),
             ),

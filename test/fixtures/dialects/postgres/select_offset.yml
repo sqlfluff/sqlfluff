@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: da8e213aff7376dc3c605f904dfcd0745d2e03fdbcff87a0d12d637cea6a9d4b
+_hash: cac485fdcd643bda792abfcbd2c767720046724e715220e3dc18dd1279b4f96c
 file:
 - statement:
     select_statement:
@@ -219,5 +219,50 @@ file:
       offset_clause:
       - keyword: OFFSET
       - numeric_literal: '5'
+      - keyword: ROWS
+- statement_terminator: ;
+- statement:
+    select_statement:
+      select_clause:
+        keyword: SELECT
+        select_clause_element:
+          wildcard_expression:
+            wildcard_identifier:
+              star: '*'
+      from_clause:
+        keyword: FROM
+        from_expression:
+          from_expression_element:
+            table_expression:
+              table_reference:
+                naked_identifier: test
+      offset_clause:
+        keyword: OFFSET
+        expression:
+          column_reference:
+            naked_identifier: row
+- statement_terminator: ;
+- statement:
+    select_statement:
+      select_clause:
+        keyword: SELECT
+        select_clause_element:
+          wildcard_expression:
+            wildcard_identifier:
+              star: '*'
+      from_clause:
+        keyword: FROM
+        from_expression:
+          from_expression_element:
+            table_expression:
+              table_reference:
+                naked_identifier: test
+      limit_clause:
+      - keyword: LIMIT
+      - numeric_literal: '1'
+      - keyword: OFFSET
+      - expression:
+          column_reference:
+            naked_identifier: row
       - keyword: ROWS
 - statement_terminator: ;
