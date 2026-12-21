@@ -2347,3 +2347,105 @@ def test__rust_parser__lazy_materialization_plugin_and_fallback(monkeypatch, fix
     fb_res = Linter(config=cfg_fb).lint_string("SELECT a FROM tbl;\n", fix=fix)
     assert fb_res.violations == []
     assert mat_calls == 1
+
+
+@pytest.mark.skipif(not _HAS_RUST_PARSER, reason="Rust parser not available")
+def test__rust_parser__parse_lazy_edge_cases_and_profiling():
+    """Cover parse_lazy early fallback, profiling, max_parse_nodes, formatter, and LintedDir."""
+    from unittest import mock
+
+    from sqlfluff.core import FluffConfig, Linter
+    from sqlfluff.core.errors import SQLParseError
+    from sqlfluff.core.linter.linted_dir import LintedDir
+    from sqlfluff.core.parser.rust_parser import (
+        get_parse_profile,
+        reset_parse_profile,
+        set_profiling,
+    )
+
+    cfg = FluffConfig(
+        overrides={
+            "dialect": "ansi",
+            "use_rust_parser": True,
+            "use_rust_rules": True,
+            "rules": "CP01,LT01",
+        }
+    )
+
+    # 1. Early fallback on empty segments, comment-only SQL, and empty _parse_tokens_lazy.
+    parser = RustParser(config=cfg)
+    assert parser.parse_lazy(()) == (None, None, None)
+    assert Linter._parse_tokens_lazy((), cfg) == (None, [], None, None)
+
+    comment_rendered = Linter(config=cfg).render_string(
+        "-- only a comment\n", fname="comment.sql", config=cfg, encoding="utf8"
+    )
+    comment_tokens, _ = Linter._lex_templated_file(
+        comment_rendered.templated_variants[0], cfg
+    )
+    assert comment_tokens is not None
+    c_tree, c_rs, c_mat = parser.parse_lazy(tuple(comment_tokens), fname="comment.sql")
+    assert c_tree is not None and c_rs is None and c_mat is None
+
+    # 2. Profiling records rust_core and apply_as_tree on the lazy path.
+    rendered = Linter(config=cfg).render_string(
+        "\n\nSELECT 1\n\n", fname="prof.sql", config=cfg, encoding="utf8"
+    )
+    tokens, _ = Linter._lex_templated_file(rendered.templated_variants[0], cfg)
+    assert tokens is not None
+    set_profiling(True)
+    try:
+        reset_parse_profile()
+        lazy_tree, rs_tree, mat = parser.parse_lazy(tuple(tokens), fname="prof.sql")
+        assert lazy_tree is None and rs_tree is not None and mat is not None
+        profile = get_parse_profile()
+        assert "rust_core" in profile
+        assert "apply_as_tree" in profile
+    finally:
+        set_profiling(False)
+
+    # 3. max_parse_nodes exceeded by token count in _parse_tokens_lazy.
+    cfg_tok_limit = FluffConfig(
+        overrides={
+            "dialect": "ansi",
+            "use_rust_parser": True,
+            "use_rust_rules": True,
+            "max_parse_nodes": 1,
+        }
+    )
+    t_tree, t_errs, t_rs, t_mat = Linter._parse_tokens_lazy(
+        tuple(tokens), cfg_tok_limit
+    )
+    assert t_tree is None and t_rs is None and t_mat is None
+    assert len(t_errs) == 1 and isinstance(t_errs[0], SQLParseError)
+
+    # 4. max_parse_nodes exceeded by arena node count inside parse_lazy
+    # (leading/trailing non-code tokens push len(rs_tree) over the limit
+    # even after parse_match_result_from_tokens succeeds).
+    cfg_node_limit = FluffConfig(
+        overrides={
+            "dialect": "ansi",
+            "use_rust_parser": True,
+            "use_rust_rules": True,
+            "max_parse_nodes": len(rs_tree) - 1,
+        }
+    )
+    n_tree, n_errs, n_rs, n_mat = Linter._parse_tokens_lazy(
+        tuple(tokens), cfg_node_limit
+    )
+    assert n_tree is None and n_rs is None and n_mat is None
+    assert len(n_errs) == 1 and isinstance(n_errs[0], SQLParseError)
+
+    # 5. Clean unmaterialized lint with formatter + LintedDir.add stays lazy.
+    formatter = mock.MagicMock()
+    linted_file = Linter(config=cfg, formatter=formatter).lint_string(
+        "SELECT 1\n", fname="clean.sql"
+    )
+    assert linted_file.has_unmaterialized_rs_tree()
+    formatter.dispatch_lint_header.assert_called_once()
+
+    linted_dir = LintedDir(".")
+    linted_dir.add(linted_file)
+    assert linted_file.has_unmaterialized_rs_tree()
+    assert linted_dir._records[0]["statistics"]["segments"] > 0
+    assert linted_dir._records[0]["statistics"]["raw_segments"] > 0

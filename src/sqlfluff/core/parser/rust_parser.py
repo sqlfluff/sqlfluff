@@ -836,51 +836,9 @@ try:
                     segments[_start_idx:_end_idx]
                 )
 
-                # Parse using Rust parser to get MatchResult
-                # The Rust parser may raise RsParseError for certain parse errors (e.g.,
-                # missing closing brackets in terminators). We catch these and convert to
-                # SQLParseError. Regular parse errors are embedded in the MatchResult.
-                panic: Optional[str] = None
-                try:
-                    if _prof is not None:
-                        _ts = time.perf_counter()
-                    rs_match = self._rs_parser.parse_match_result_from_tokens(tokens)
-                    if _prof is not None:
-                        _prof["rust_core"] = time.perf_counter() - _ts
-                except RsParseError as e:
-                    # A dangling grammar ref surfaces with the MISSING_REF_PREFIX
-                    # sentinel. Re-raise via the dialect's own ref() so both
-                    # engines fail with the same RuntimeError.
-                    _rs_desc = str(e)
-                    if _rs_desc.startswith(MISSING_REF_PREFIX):
-                        ref_name = _rs_desc[len(MISSING_REF_PREFIX) :]
-                        dialect_obj = self.config.get("dialect_obj")
-                        # If ref() doesn't raise, the name exists in Python but
-                        # was dropped from Rust's codegen tables - a bug.
-                        dialect_obj.ref(ref_name)
-                        raise RuntimeError(  # pragma: no cover
-                            "Grammar refers to {!r} which is registered in "
-                            "the {} dialect's Python library but missing "
-                            "from its Rust parser tables. This is an "
-                            "internal sqlfluff bug; please raise an issue "
-                            "on GitHub.".format(ref_name, dialect_obj.name)
-                        ) from e
-                    # Convert Rust parse error to SQLParseError with position info
-                    raise SQLParseError.from_rs_parse_error(
-                        e, segments[_start_idx:_end_idx]
-                    ) from e
-                # Any other Exception is a bug in sqlfluff, not in the user's SQL.
-                except (Exception, KeyboardInterrupt, SystemExit):
-                    raise
-                except BaseException as e:  # noqa: BLE001
-                    # A Rust panic, e.g. from going over rust_parser_max_iterations,
-                    # isn't an Exception, so we report it as a parse error. We raise
-                    # it outside this block so that the panic isn't its __context__:
-                    # the panic can't be pickled, so the error couldn't leave a
-                    # worker process.
-                    panic = str(e)
-                if panic is not None:
-                    raise SQLParseError(panic)
+                rs_match = self._parse_match_result(
+                    tokens, segments[_start_idx:_end_idx], _prof
+                )
 
                 return self._build_eager_tree_from_match(
                     rs_match=rs_match,
@@ -905,6 +863,54 @@ try:
                             warning=err.warning,
                         )
                 raise err
+
+        def _parse_match_result(
+            self,
+            tokens: list[Any],
+            code_segments: tuple[BaseSegment, ...],
+            prof: Optional[dict[str, float]],
+        ) -> Any:
+            """Run the Rust core parser on ``tokens`` and translate errors."""
+            _ts = 0.0
+            panic: Optional[str] = None
+            try:
+                if prof is not None:
+                    _ts = time.perf_counter()
+                rs_match = self._rs_parser.parse_match_result_from_tokens(tokens)
+                if prof is not None:
+                    prof["rust_core"] = time.perf_counter() - _ts
+                return rs_match
+            except RsParseError as e:
+                # A dangling grammar ref surfaces with the MISSING_REF_PREFIX
+                # sentinel. Re-raise via the dialect's own ref() so both
+                # engines fail with the same RuntimeError.
+                _rs_desc = str(e)
+                if _rs_desc.startswith(MISSING_REF_PREFIX):
+                    ref_name = _rs_desc[len(MISSING_REF_PREFIX) :]
+                    dialect_obj = self.config.get("dialect_obj")
+                    # If ref() doesn't raise, the name exists in Python but
+                    # was dropped from Rust's codegen tables - a bug.
+                    dialect_obj.ref(ref_name)
+                    raise RuntimeError(  # pragma: no cover
+                        "Grammar refers to {!r} which is registered in "
+                        "the {} dialect's Python library but missing "
+                        "from its Rust parser tables. This is an "
+                        "internal sqlfluff bug; please raise an issue "
+                        "on GitHub.".format(ref_name, dialect_obj.name)
+                    ) from e
+                # Convert Rust parse error to SQLParseError with position info
+                raise SQLParseError.from_rs_parse_error(e, code_segments) from e
+            # Any other Exception is a bug in sqlfluff, not in the user's SQL.
+            except (Exception, KeyboardInterrupt, SystemExit):
+                raise
+            except BaseException as e:  # noqa: BLE001
+                # A Rust panic, e.g. from going over rust_parser_max_iterations,
+                # isn't an Exception, so we report it as a parse error. We raise
+                # it outside this block so that the panic isn't its __context__:
+                # the panic can't be pickled, so the error couldn't leave a
+                # worker process.
+                panic = str(e)
+            raise SQLParseError(panic)
 
         def _build_eager_tree_from_match(
             self,
@@ -1132,36 +1138,9 @@ try:
                 return tree, None, None
 
             tokens = self._extract_tokens_from_segments(segments[_start_idx:_end_idx])
-
-            panic: Optional[str] = None
-            try:
-                if _prof is not None:
-                    _ts = time.perf_counter()
-                rs_match = self._rs_parser.parse_match_result_from_tokens(tokens)
-                if _prof is not None:
-                    _prof["rust_core"] = time.perf_counter() - _ts
-            except RsParseError as e:
-                _rs_desc = str(e)
-                if _rs_desc.startswith(MISSING_REF_PREFIX):
-                    ref_name = _rs_desc[len(MISSING_REF_PREFIX) :]
-                    dialect_obj = self.config.get("dialect_obj")
-                    dialect_obj.ref(ref_name)
-                    raise RuntimeError(  # pragma: no cover
-                        "Grammar refers to {!r} which is registered in "
-                        "the {} dialect's Python library but missing "
-                        "from its Rust parser tables. This is an "
-                        "internal sqlfluff bug; please raise an issue "
-                        "on GitHub.".format(ref_name, dialect_obj.name)
-                    ) from e
-                raise SQLParseError.from_rs_parse_error(
-                    e, segments[_start_idx:_end_idx]
-                ) from e
-            except (Exception, KeyboardInterrupt, SystemExit):
-                raise
-            except BaseException as e:  # noqa: BLE001
-                panic = str(e)
-            if panic is not None:
-                raise SQLParseError(panic)
+            rs_match = self._parse_match_result(
+                tokens, segments[_start_idx:_end_idx], _prof
+            )
 
             _m_start, _m_stop = rs_match.matched_slice
             _match_truthy = _m_stop > _m_start or bool(rs_match.insert_segments)
