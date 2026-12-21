@@ -564,7 +564,7 @@ snowflake_dialect.add(
                 f"'{compression}'"
                 for compression in snowflake_dialect.sets("compression_types")
             ],
-            KeywordSegment,
+            CodeSegment,
             type="compression_type",
         ),
     ),
@@ -581,7 +581,7 @@ snowflake_dialect.add(
                     "warehouse_scaling_policies"
                 )
             ],
-            KeywordSegment,
+            CodeSegment,
             type="scaling_policy",
         ),
     ),
