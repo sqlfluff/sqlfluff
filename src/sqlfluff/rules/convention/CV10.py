@@ -72,6 +72,9 @@ class Rule_CV10(BaseRule):
         "mysql",
         "sparksql",
     ]
+    # Dialects in which a string may be in three quotes, like '''a'''. In the
+    # others, that's a string in doubled quotes, so 'a' in single quotes.
+    _dialects_with_triple_quoted_strings = ["bigquery"]
 
     _quotes_mapping = {
         "single_quotes": {
@@ -165,6 +168,9 @@ class Rule_CV10(BaseRule):
             alternate_quote_char=self._quotes_mapping[preferred_quoted_literal_style][
                 "alternate_quote_char"
             ],
+            triple_quoted=(
+                context.dialect.name in self._dialects_with_triple_quoted_strings
+            ),
         )
 
         if fixed_string != context.segment.raw:
@@ -212,7 +218,11 @@ class Rule_CV10(BaseRule):
         return regex.sub(replacement, regex.sub(replacement, original))
 
     def _normalize_preferred_quoted_literal_style(
-        self, s: str, preferred_quote_char: str, alternate_quote_char: str
+        self,
+        s: str,
+        preferred_quote_char: str,
+        alternate_quote_char: str,
+        triple_quoted: bool,
     ) -> str:
         """Prefer `preferred_quote_char` but only if it doesn't cause more escaping.
 
@@ -223,7 +233,7 @@ class Rule_CV10(BaseRule):
         """
         value = s.lstrip(self._string_prefix_chars)
 
-        if value[:3] == preferred_quote_char * 3:
+        if triple_quoted and value[:3] == preferred_quote_char * 3:
             # In triple-quoted strings we are not replacing escaped quotes.
             # So nothing left to do and we can exit.
             return s
@@ -232,7 +242,7 @@ class Rule_CV10(BaseRule):
             # escapes or reduce the number of escapes using alternate_quote_char ?
             orig_quote = preferred_quote_char
             new_quote = alternate_quote_char
-        elif value[:3] == alternate_quote_char * 3:
+        elif triple_quoted and value[:3] == alternate_quote_char * 3:
             orig_quote = alternate_quote_char * 3
             new_quote = preferred_quote_char * 3
         elif value[0] == alternate_quote_char:
