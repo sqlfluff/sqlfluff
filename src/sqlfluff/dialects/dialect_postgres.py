@@ -7370,7 +7370,13 @@ class CopyStatementSegment(BaseSegment):
         Bracketed(
             Delimited(
                 AnySetOf(
-                    Sequence("FORMAT", Ref("SingleIdentifierGrammar")),
+                    Sequence(
+                        "FORMAT",
+                        OneOf(
+                            Ref("SingleIdentifierGrammar"),
+                            "BINARY",
+                        ),
+                    ),
                     Sequence("FREEZE", Ref("OptionBooleanGrammar", optional=True)),
                     Sequence("DELIMITER", Ref("QuotedLiteralSegment")),
                     Sequence("NULL", Ref("QuotedLiteralSegment")),
