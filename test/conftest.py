@@ -1,8 +1,10 @@
 """Common Test Fixtures."""
 
+import faulthandler
 import hashlib
 import io
 import os
+import sys
 from typing import Any, NamedTuple, Optional
 
 import pytest
@@ -340,3 +342,47 @@ def test_verbosity_level(request):
     Has a verbosity level of 0
     """
     return request.config.getoption("verbose")
+
+
+# A test which runs longer than this is taken to be hung. CI otherwise waits
+# hours for its job timeout, and the log doesn't say which test it was.
+# Set SQLFLUFF_TEST_HANG_TIMEOUT (in seconds) to change it, or to 0 to turn
+# the guard off, e.g. when stepping through a test in a debugger.
+_HANG_TIMEOUT = float(os.environ.get("SQLFLUFF_TEST_HANG_TIMEOUT", "600"))
+# A copy of the real stderr, as pytest captures it while a test runs.
+_hang_dump_fd: Optional[int] = None
+
+
+def pytest_configure(config):
+    """Keep a copy of stderr for the hang guard to write to."""
+    global _hang_dump_fd
+    pytest_timeout = float(config.getini("faulthandler_timeout") or 0)
+    # pytest's own `faulthandler_timeout` uses the same timer, so we stand
+    # aside if it's set.
+    if _HANG_TIMEOUT > 0 and not pytest_timeout and sys.__stderr__ is not None:
+        _hang_dump_fd = os.dup(sys.__stderr__.fileno())
+
+
+def pytest_unconfigure(config):
+    """Close the copy of stderr."""
+    global _hang_dump_fd
+    if _hang_dump_fd is not None:
+        os.close(_hang_dump_fd)
+        _hang_dump_fd = None
+
+
+@pytest.hookimpl(hookwrapper=True)
+def pytest_runtest_protocol(item, nextitem):
+    """Dump every thread's stack and exit if a test hangs.
+
+    The process exits after the dump, so under pytest-xdist the worker is
+    reported as crashed while running this test, and the run carries on
+    with a new worker rather than hanging.
+    """
+    if _hang_dump_fd is not None:
+        faulthandler.dump_traceback_later(_HANG_TIMEOUT, exit=True, file=_hang_dump_fd)
+    try:
+        yield
+    finally:
+        if _hang_dump_fd is not None:
+            faulthandler.cancel_dump_traceback_later()
