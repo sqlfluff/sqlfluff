@@ -2227,8 +2227,11 @@ def _source_char_len(
             # no raw, but it still takes up space on the source line.
             elif seg.pos_marker.is_literal() and not seg.raw:
                 if include_unrendered:
-                    char_len += slice_len
-                last_source_slice = source_slice
+                    char_len += _uncovered_len(source_slice)
+                    counted_positions.update(
+                        range(source_slice.start, source_slice.stop)
+                    )
+                counted_slices.add((source_slice.start, source_slice.stop))
             # Otherwise if we're literal, use the raw length
             # because it might be an edit. Any part of the slice
             # already counted (e.g. a placeholder inside it) is
