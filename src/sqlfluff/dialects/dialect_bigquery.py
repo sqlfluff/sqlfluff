@@ -155,6 +155,20 @@ bigquery_dialect.add(
         ),
         Ref("TableReferenceSegment"),
     ),
+    # Whole tables and models as function arguments, e.g.:
+    #   CHANGES(TABLE mydataset.mytable, NULL, NULL)
+    #   ML.PREDICT(MODEL mydataset.mymodel, TABLE mydataset.mytable)
+    # TABLE can also be followed by a call to a table function.
+    TableOrModelArgumentGrammar=OneOf(
+        Sequence(
+            "TABLE",
+            OneOf(
+                Ref("FunctionSegment"),
+                Ref("TableReferenceSegment"),
+            ),
+        ),
+        Sequence("MODEL", Ref("ModelReferenceSegment")),
+    ),
     DoubleQuotedLiteralSegment=TypedParser(
         "double_quote",
         LiteralSegment,
@@ -405,6 +419,7 @@ bigquery_dialect.replace(
         ),
         Sequence(Ref("ExpressionSegment"), "HAVING", OneOf("MIN", "MAX")),
         Ref("NamedArgumentSegment"),
+        Ref("TableOrModelArgumentGrammar"),
     ),
     # Extend the ANSI FunctionContentsGrammar to allow a FORMAT clause
     # after the CAST-style "AS <datatype>" pattern, e.g.:
@@ -1865,7 +1880,10 @@ class NamedArgumentSegment(BaseSegment):
     match_grammar = Sequence(
         Ref("NakedIdentifierSegment"),
         Ref("RightArrowSegment"),
-        Ref("ExpressionSegment"),
+        OneOf(
+            Ref("ExpressionSegment"),
+            Ref("TableOrModelArgumentGrammar"),
+        ),
     )
 
 
@@ -2065,7 +2083,9 @@ class TableReferenceSegment(SplittableObjectReferenceGrammar):
             Ref("JoinLikeClauseGrammar"),
             BracketedSegment,
         ],
-        allow_gaps=False,
+        # Whitespace and comments may separate the dot-delimited path parts.
+        # Keep the sequences above gap-free so hyphenated names stay intact.
+        allow_gaps=True,
     )
 
     def iter_raw_references(self):
@@ -2083,6 +2103,17 @@ class TableReferenceSegment(SplittableObjectReferenceGrammar):
             "TableReferenceSegment.iter_raw_references()", "iter_raw_references()"
         )
         yield from dialect_common._iter_raw_references_bigquery_table(self)
+
+
+class ModelReferenceSegment(ansi.ObjectReferenceSegment):
+    """A reference to a model, e.g. in ``ML.PREDICT(MODEL mydataset.mymodel, ...)``.
+
+    It has its own type, so that the analysis of column references can skip it.
+
+    https://cloud.google.com/bigquery/docs/reference/standard-sql/bigqueryml-syntax-predict
+    """
+
+    type = "model_reference"
 
 
 class SystemVariableSegment(BaseSegment):

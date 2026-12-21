@@ -761,6 +761,51 @@ test_fail_bigquery_struct_field_of_parameter:
     core:
       dialect: bigquery
 
+test_pass_bigquery_variable_of_enclosing_block:
+  pass_str: |
+    BEGIN
+      DECLARE y INT64;
+      BEGIN
+        SELECT a.x FROM a INNER JOIN b ON a.id = b.id WHERE a.z = y;
+      END;
+    END;
+  configs:
+    core:
+      dialect: bigquery
+
+test_fail_bigquery_variable_of_other_block:
+  # A variable declared in a block is not visible outside of it.
+  fail_str: |
+    BEGIN
+      DECLARE y INT64;
+    END;
+    SELECT a.x FROM a INNER JOIN b ON a.id = b.id WHERE a.z = y;
+  configs:
+    core:
+      dialect: bigquery
+
+test_fail_bigquery_script_variable_in_procedure:
+  # A procedure can't see the variables of the script around it.
+  fail_str: |
+    DECLARE y INT64;
+    CREATE PROCEDURE ds.p()
+    BEGIN
+      SELECT a.x FROM a INNER JOIN b ON a.id = b.id WHERE a.z = y;
+    END;
+  configs:
+    core:
+      dialect: bigquery
+
+test_pass_bigquery_quoted_variable:
+  # A variable matches with or without backticks.
+  pass_str: |
+    DECLARE `v` INT64;
+    DECLARE w INT64;
+    SELECT a.x FROM a INNER JOIN b ON a.id = b.id WHERE a.z = v AND a.y = `w`;
+  configs:
+    core:
+      dialect: bigquery
+
 test_pass_from_clause_subquery:
   pass_str: |
     SELECT
@@ -1181,6 +1226,102 @@ test_allow_bigquery_nested_with_expression_variables_in_subquery:
   # A subquery can use the variables of every WITH expression around it.
   pass_str: |
     SELECT WITH(a AS 1, WITH(b AS 2, (SELECT a + b FROM t1 INNER JOIN t2 ON t1.id = t2.id))) AS z
+  configs:
+    core:
+      dialect: bigquery
+
+test_pass_left_semi_join_unqualified_outside_on:
+  pass_str: |
+    SELECT id, amount
+    FROM orders AS o
+    LEFT SEMI JOIN packages AS p
+        ON o.id = p.id
+    WHERE amount > 0
+  configs:
+    core:
+      dialect: databricks
+
+test_pass_left_anti_join_unqualified_outside_on:
+  pass_str: |
+    SELECT id, amount
+    FROM orders AS o
+    LEFT ANTI JOIN packages AS p
+        ON o.id = p.id
+    WHERE amount > 0
+  configs:
+    core:
+      dialect: databricks
+
+test_pass_left_semi_join_using_unqualified:
+  pass_str: |
+    SELECT id, amount
+    FROM orders
+    LEFT SEMI JOIN packages USING (id)
+    WHERE amount > 0
+  configs:
+    core:
+      dialect: databricks
+
+test_pass_left_semi_join_star:
+  pass_str: |
+    SELECT *
+    FROM orders
+    LEFT SEMI JOIN packages USING (id)
+  configs:
+    core:
+      dialect: databricks
+
+test_pass_bare_semi_and_anti_joins_sparksql:
+  pass_str: |
+    SELECT id, amount
+    FROM orders AS o
+    SEMI JOIN packages AS p
+        ON o.id = p.id
+    ANTI JOIN returns AS r
+        ON o.id = r.id
+    WHERE amount > 0
+  configs:
+    core:
+      dialect: sparksql
+
+test_fail_left_semi_join_unqualified_inside_on:
+  fail_str: |
+    SELECT o.id, o.amount
+    FROM orders AS o
+    LEFT SEMI JOIN packages AS p
+        ON id = p.id
+  configs:
+    core:
+      dialect: databricks
+
+test_fail_left_semi_join_with_inner_join:
+  fail_str: |
+    SELECT id, amount
+    FROM orders AS o
+    INNER JOIN customers AS c
+        ON o.customer_id = c.id
+    LEFT SEMI JOIN packages AS p
+        ON o.id = p.id
+  configs:
+    core:
+      dialect: databricks
+
+test_pass_left_semi_join_subquery_outside_on:
+  pass_str: |
+    SELECT (SELECT MAX(s.amount) FROM shipments AS s) AS amt
+    FROM orders AS o
+    LEFT SEMI JOIN packages AS p
+        ON o.id = p.id
+  configs:
+    core:
+      dialect: databricks
+
+test_pass_bigquery_model_argument:
+  # A model name isn't a column reference, so it needs no qualifier.
+  pass_str: |
+    SELECT a.x, p.y
+    FROM ds.a AS a
+    CROSS JOIN ML.PREDICT(MODEL m, TABLE ds.b) AS p
   configs:
     core:
       dialect: bigquery

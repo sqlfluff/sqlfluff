@@ -946,6 +946,35 @@ test_pass_duckdb_struct_field_of_aliased_table:
     core:
       dialect: duckdb
 
+test_pass_duckdb_whole_row:
+  pass_str: |
+    SELECT o FROM orders AS o
+  configs:
+    core:
+      dialect: duckdb
+
+test_pass_duckdb_whole_row_in_subquery:
+  # Removing the inner alias would make to_json(o) read the outer order.
+  pass_str: |
+    SELECT o.id, (
+        SELECT to_json(o) FROM orders AS o
+        WHERE status = 'paid' ORDER BY id DESC LIMIT 1
+    ) AS last_paid
+    FROM orders AS o
+    WHERE o.status = 'pending'
+  configs:
+    core:
+      dialect: duckdb
+
+test_fail_duckdb_unused_alias_in_function:
+  fail_str: |
+    SELECT to_json(details) FROM orders AS o
+  fix_str: |
+    SELECT to_json(details) FROM orders
+  configs:
+    core:
+      dialect: duckdb
+
 test_pass_duckdb_nested_struct_field_of_aliased_table:
   pass_str: |
     SELECT a.col_1.field_1.field_2
@@ -1731,3 +1760,13 @@ test_fail_alias_without_column_list_next_to_one:
   configs:
     core:
       dialect: postgres
+
+test_fail_bigquery_alias_named_like_model_dataset:
+  # A model name doesn't use the table alias `ds`.
+  fail_str: |
+    SELECT p.y FROM x.t AS ds CROSS JOIN ML.PREDICT(MODEL ds.m, TABLE x.a) AS p
+  fix_str: |
+    SELECT p.y FROM x.t CROSS JOIN ML.PREDICT(MODEL ds.m, TABLE x.a) AS p
+  configs:
+    core:
+      dialect: bigquery

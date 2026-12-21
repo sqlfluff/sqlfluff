@@ -7361,16 +7361,12 @@ class CreateStatementSegment(BaseSegment):
             Sequence(
                 "API_ALLOWED_PREFIXES",
                 Ref("EqualsSegment"),
-                Bracketed(
-                    Ref("QuotedLiteralSegment"),
-                ),
+                Bracketed(Delimited(Ref("QuotedLiteralSegment"))),
             ),
             Sequence(
                 "API_BLOCKED_PREFIXES",
                 Ref("EqualsSegment"),
-                Bracketed(
-                    Ref("QuotedLiteralSegment"),
-                ),
+                Bracketed(Delimited(Ref("QuotedLiteralSegment"))),
             ),
             Sequence("API_KEY", Ref("EqualsSegment"), Ref("QuotedLiteralSegment")),
             Sequence("ENABLED", Ref("EqualsSegment"), Ref("BooleanLiteralGrammar")),
@@ -10221,6 +10217,11 @@ class CreateCortexSearchServiceStatementSegment(BaseSegment):
             Ref("ColumnReferenceSegment"),
         ),
         Sequence(
+            Ref("PrimaryKeyGrammar"),
+            Bracketed(Delimited(Ref("ColumnReferenceSegment"))),
+            optional=True,
+        ),
+        Sequence(
             "ATTRIBUTES",
             Delimited(Ref("ColumnReferenceSegment")),
             optional=True,
@@ -10416,9 +10417,16 @@ class AlterCortexSearchServiceStatementSegment(BaseSegment):
                         Ref("DynamicTableTargetLagSegment"),
                         optional=True,
                     ),
+                    Sequence(
+                        Ref("PrimaryKeyGrammar"),
+                        Ref("EqualsSegment"),
+                        Bracketed(Delimited(Ref("ColumnReferenceSegment"))),
+                        optional=True,
+                    ),
                     Ref("CommentEqualsClauseSegment", optional=True),
                 ),
             ),
+            Sequence("UNSET", Ref("PrimaryKeyGrammar")),
             Sequence("RENAME", "TO", Ref("ObjectReferenceSegment")),
             Sequence(
                 "ADD",

@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: 46b4940f43cb3b499852c7c4348aa9f57bbbb3e48cbefac313389f47a73cca1d
+_hash: 0e6fd0d0026cfb60783e75136f1233173217afc4e1b1350e7ce4fde6801fb3f6
 file:
 - statement:
     alter_cortex_search_service_statement:
@@ -195,4 +195,57 @@ file:
     - object_reference:
         naked_identifier: mysvc
     - keyword: RESUME
+- statement_terminator: ;
+- statement:
+    alter_cortex_search_service_statement:
+    - keyword: ALTER
+    - keyword: CORTEX
+    - keyword: SEARCH
+    - keyword: SERVICE
+    - object_reference:
+        naked_identifier: mysvc
+    - keyword: SET
+    - keyword: PRIMARY
+    - keyword: KEY
+    - comparison_operator:
+        raw_comparison_operator: '='
+    - bracketed:
+      - start_bracket: (
+      - column_reference:
+          naked_identifier: doc_id
+      - comma: ','
+      - column_reference:
+          naked_identifier: chunk_id
+      - end_bracket: )
+- statement_terminator: ;
+- statement:
+    alter_cortex_search_service_statement:
+    - keyword: ALTER
+    - keyword: CORTEX
+    - keyword: SEARCH
+    - keyword: SERVICE
+    - object_reference:
+        naked_identifier: mysvc
+    - keyword: SET
+    - keyword: PRIMARY
+    - keyword: KEY
+    - comparison_operator:
+        raw_comparison_operator: '='
+    - bracketed:
+        start_bracket: (
+        column_reference:
+          naked_identifier: id
+        end_bracket: )
+- statement_terminator: ;
+- statement:
+    alter_cortex_search_service_statement:
+    - keyword: ALTER
+    - keyword: CORTEX
+    - keyword: SEARCH
+    - keyword: SERVICE
+    - object_reference:
+        naked_identifier: mysvc
+    - keyword: UNSET
+    - keyword: PRIMARY
+    - keyword: KEY
 - statement_terminator: ;

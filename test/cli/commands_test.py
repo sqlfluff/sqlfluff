@@ -1356,13 +1356,19 @@ def test__get_filtered_parse_violations_respects_warning_config_for_malformed_no
         (cli_format),
     ],
 )
-def test__cli__command_fix_skip_ignore_files(command):
+def test__cli__command_fix_skip_ignore_files(command, tmp_path):
     """Check "ignore file" is skipped when --disregard-sqlfluffignores flag is set."""
+    # Fix a copy: fixing writes a temporary file next to the fixed one, which
+    # tests listing the files of the fixture folder would find while they run.
+    fixture = tmp_path / "sqlfluffignore"
+    shutil.copytree("test/fixtures/linter/sqlfluffignore", fixture)
     runner = CliRunner()
     result = runner.invoke(
         command,
         [
-            "test/fixtures/linter/sqlfluffignore/path_b/query_c.sql",
+            str(fixture / "path_b" / "query_c.sql"),
+            "--dialect",
+            "ansi",
             "--disregard-sqlfluffignores",
             "-x",
             "_fix",
@@ -3534,9 +3540,14 @@ def test__cli__fix_multiple_errors_show_errors():
         "L:  45 | P:  17 | RF02 | Unqualified reference 'owner_type' found in "
         "select with more than" in result.stdout
     )
+    # With the joining space counted, this violation wraps onto a second line
+    # instead of overflowing the line limit by one character.
     assert (
         "L:  45 | P:  50 | RF02 | Unqualified reference 'app_key' found in "
-        "select with more than one" in result.stdout
+        "select with" in result.stdout
+    )
+    assert (
+        "                       | more than one referenced table/view." in result.stdout
     )
     assert (
         "L:  42 | P:  45 | RF02 | Unqualified reference 'owner_id' found in "

@@ -2346,23 +2346,38 @@ class SelectClauseElementSegment(ansi.SelectClauseElementSegment):
         ),
         Sequence(
             "IDENTITY",
-            Bracketed(
-                Ref("DatatypeSegment"),
-                Sequence(
-                    Ref("CommaSegment"),
-                    Ref("SignedSegmentGrammar", optional=True),
-                    Ref("NumericLiteralSegment"),
-                    Ref("CommaSegment"),
-                    Ref("SignedSegmentGrammar", optional=True),
-                    Ref("NumericLiteralSegment"),
-                    optional=True,
-                ),
-            ),
+            Ref("IdentityFunctionContentsSegment"),
             Ref("AliasExpressionSegment"),
         ),
         Sequence(
             Ref("BaseExpressionElementGrammar"),
             Ref("LabelSafeAliasExpressionGrammar", optional=True),
+        ),
+    )
+
+
+class IdentityFunctionContentsSegment(BaseSegment):
+    """`IDENTITY()` function contents, used with `SELECT ... INTO`.
+
+    Typed as function contents so that layout rules treat these brackets like
+    the brackets of any other function, i.e. `IDENTITY(` rather than
+    `IDENTITY (`.
+
+    https://learn.microsoft.com/en-us/sql/t-sql/functions/identity-function-transact-sql
+    """
+
+    type = "function_contents"
+
+    match_grammar = Bracketed(
+        Ref("DatatypeSegment"),
+        Sequence(
+            Ref("CommaSegment"),
+            Ref("SignedSegmentGrammar", optional=True),
+            Ref("NumericLiteralSegment"),
+            Ref("CommaSegment"),
+            Ref("SignedSegmentGrammar", optional=True),
+            Ref("NumericLiteralSegment"),
+            optional=True,
         ),
     )
 
@@ -5109,29 +5124,7 @@ class MLTableExpressionSegment(BaseSegment):
     type = "ml_table_expression"
     match_grammar: Matchable = Sequence(
         "PREDICT",
-        Bracketed(
-            # MODEL = @model or MODEL = model_literal
-            Sequence(
-                "MODEL",
-                Ref("EqualsSegment"),
-                OneOf(
-                    Ref("ParameterNameSegment"),
-                    Ref("ObjectReferenceSegment"),
-                ),
-            ),
-            Ref("CommaSegment"),
-            # DATA = object AS table_alias
-            Sequence(
-                "DATA",
-                Ref("EqualsSegment"),
-                OneOf(
-                    Ref("TableReferenceSegment"),
-                    Ref("ObjectReferenceSegment"),
-                ),
-                "AS",
-                Ref("SingleIdentifierGrammar"),
-            ),
-        ),
+        Ref("PredictFunctionContentsSegment"),
         # WITH ( result_set_definition )
         "WITH",
         Bracketed(
@@ -5148,6 +5141,41 @@ class MLTableExpressionSegment(BaseSegment):
                     ),
                 ),
             ),
+        ),
+    )
+
+
+class PredictFunctionContentsSegment(BaseSegment):
+    """`PREDICT()` function contents.
+
+    Typed as function contents so that layout rules treat these brackets like
+    the brackets of any other function, i.e. `PREDICT(` rather than
+    `PREDICT (`.
+    """
+
+    type = "function_contents"
+
+    match_grammar = Bracketed(
+        # MODEL = @model or MODEL = model_literal
+        Sequence(
+            "MODEL",
+            Ref("EqualsSegment"),
+            OneOf(
+                Ref("ParameterNameSegment"),
+                Ref("ObjectReferenceSegment"),
+            ),
+        ),
+        Ref("CommaSegment"),
+        # DATA = object AS table_alias
+        Sequence(
+            "DATA",
+            Ref("EqualsSegment"),
+            OneOf(
+                Ref("TableReferenceSegment"),
+                Ref("ObjectReferenceSegment"),
+            ),
+            "AS",
+            Ref("SingleIdentifierGrammar"),
         ),
     )
 
@@ -6318,16 +6346,28 @@ class OpenXmlSegment(BaseSegment):
 
     match_grammar = Sequence(
         "OPENXML",
-        Bracketed(
-            Sequence(
-                Delimited(
-                    Ref("ParameterNameSegment"),
-                    Ref("QuotedLiteralSegmentOptWithN"),
-                    Ref("NumericLiteralSegment", optional=True),
-                )
-            )
-        ),
+        Ref("OpenXmlFunctionContentsSegment"),
         _with_clause,
+    )
+
+
+class OpenXmlFunctionContentsSegment(BaseSegment):
+    """`OPENXML` function contents.
+
+    Typed as function contents so that layout rules treat these brackets like
+    the brackets of any other function, i.e. `OPENXML(` rather than `OPENXML (`.
+    """
+
+    type = "function_contents"
+
+    match_grammar = Bracketed(
+        Sequence(
+            Delimited(
+                Ref("ParameterNameSegment"),
+                Ref("QuotedLiteralSegmentOptWithN"),
+                Ref("NumericLiteralSegment", optional=True),
+            )
+        )
     )
 
 
@@ -6713,92 +6753,105 @@ class OpenRowSetSegment(BaseSegment):
     type = "openrowset_segment"
     match_grammar = Sequence(
         "OPENROWSET",
-        Bracketed(
-            OneOf(
-                Sequence(
+        Ref("OpenRowSetFunctionContentsSegment"),
+        Ref("OpenRowSetWithClauseSegment", optional=True),
+    )
+
+
+class OpenRowSetFunctionContentsSegment(BaseSegment):
+    """`OPENROWSET` function contents.
+
+    Typed as function contents so that layout rules treat these brackets like
+    the brackets of any other function, i.e. `OPENROWSET(` rather than
+    `OPENROWSET (`.
+    """
+
+    type = "function_contents"
+
+    match_grammar = Bracketed(
+        OneOf(
+            Sequence(
+                Ref("QuotedLiteralSegment"),
+                Ref("CommaSegment"),
+                OneOf(
+                    Sequence(
+                        Ref("QuotedLiteralSegment"),
+                        Ref("DelimiterGrammar"),
+                        Ref("QuotedLiteralSegment"),
+                        Ref("DelimiterGrammar"),
+                        Ref("QuotedLiteralSegment"),
+                    ),
                     Ref("QuotedLiteralSegment"),
-                    Ref("CommaSegment"),
-                    OneOf(
-                        Sequence(
-                            Ref("QuotedLiteralSegment"),
-                            Ref("DelimiterGrammar"),
-                            Ref("QuotedLiteralSegment"),
-                            Ref("DelimiterGrammar"),
-                            Ref("QuotedLiteralSegment"),
-                        ),
-                        Ref("QuotedLiteralSegment"),
-                    ),
-                    Ref("CommaSegment"),
-                    OneOf(
-                        Ref("TableReferenceSegment"),
-                        Ref("QuotedLiteralSegment"),
-                    ),
                 ),
-                Sequence(
-                    "BULK",
-                    # Data filepath(s)
-                    OptionallyBracketed(
-                        Delimited(Ref("QuotedLiteralSegmentOptWithN")),
+                Ref("CommaSegment"),
+                OneOf(
+                    Ref("TableReferenceSegment"),
+                    Ref("QuotedLiteralSegment"),
+                ),
+            ),
+            Sequence(
+                "BULK",
+                # Data filepath(s)
+                OptionallyBracketed(
+                    Delimited(Ref("QuotedLiteralSegmentOptWithN")),
+                ),
+                Ref("CommaSegment"),
+                Delimited(
+                    # Bulk options taking normal or unicode strings
+                    Sequence(
+                        OneOf(
+                            "DATA_SOURCE",
+                            "CODEPAGE",
+                            "DATAFILETYPE",
+                            "FORMAT",
+                            "FORMATFILE",
+                            "FORMATFILE_DATA_SOURCE",
+                            "FIELDTERMINATOR",
+                            "ROWTERMINATOR",
+                            "FIELDQUOTE",
+                            "ESCAPE_CHAR",
+                            "DATA_COMPRESSION",
+                            "PARSER_VERSION",
+                            "ERRORFILE",
+                            "ERRORFILE_LOCATION",
+                            "ERRORFILE_DATA_SOURCE",
+                            "ROWSET_OPTIONS",
+                        ),
+                        Ref("EqualsSegment"),
+                        Ref("QuotedLiteralSegmentOptWithN"),
                     ),
-                    Ref("CommaSegment"),
-                    Delimited(
-                        # Bulk options taking normal or unicode strings
-                        Sequence(
-                            OneOf(
-                                "DATA_SOURCE",
-                                "CODEPAGE",
-                                "DATAFILETYPE",
-                                "FORMAT",
-                                "FORMATFILE",
-                                "FORMATFILE_DATA_SOURCE",
-                                "FIELDTERMINATOR",
-                                "ROWTERMINATOR",
-                                "FIELDQUOTE",
-                                "ESCAPE_CHAR",
-                                "DATA_COMPRESSION",
-                                "PARSER_VERSION",
-                                "ERRORFILE",
-                                "ERRORFILE_LOCATION",
-                                "ERRORFILE_DATA_SOURCE",
-                                "ROWSET_OPTIONS",
-                            ),
-                            Ref("EqualsSegment"),
-                            Ref("QuotedLiteralSegmentOptWithN"),
+                    # Bulk options that take numeric or boolean types
+                    Sequence(
+                        OneOf(
+                            "FIRSTROW",
+                            "LASTROW",
+                            "MAXERRORS",
+                            "ROWS_PER_BATCH",
+                            "HEADER_ROW",
                         ),
-                        # Bulk options that take numeric or boolean types
-                        Sequence(
-                            OneOf(
-                                "FIRSTROW",
-                                "LASTROW",
-                                "MAXERRORS",
-                                "ROWS_PER_BATCH",
-                                "HEADER_ROW",
-                            ),
-                            Ref("EqualsSegment"),
-                            Ref("LiteralGrammar"),
-                        ),
-                        Sequence(
-                            "ORDER",
-                            OptionallyBracketed(
-                                Delimited(
-                                    Sequence(
-                                        Ref("ColumnReferenceSegment"),
-                                        OneOf("ASC", "DESC", optional=True),
-                                    ),
+                        Ref("EqualsSegment"),
+                        Ref("LiteralGrammar"),
+                    ),
+                    Sequence(
+                        "ORDER",
+                        OptionallyBracketed(
+                            Delimited(
+                                Sequence(
+                                    Ref("ColumnReferenceSegment"),
+                                    OneOf("ASC", "DESC", optional=True),
                                 ),
                             ),
-                            Ref("UniqueKeyGrammar", optional=True),
                         ),
-                        OneOf(
-                            "SINGLE_BLOB",
-                            "SINGLE_CLOB",
-                            "SINGLE_NCLOB",
-                        ),
+                        Ref("UniqueKeyGrammar", optional=True),
+                    ),
+                    OneOf(
+                        "SINGLE_BLOB",
+                        "SINGLE_CLOB",
+                        "SINGLE_NCLOB",
                     ),
                 ),
             ),
         ),
-        Ref("OpenRowSetWithClauseSegment", optional=True),
     )
 
 
@@ -6875,14 +6928,7 @@ class DeleteStatementSegment(BaseSegment):
                         Ref("TableReferenceSegment"),
                         Ref("PostTableExpressionGrammar", optional=True),
                     ),
-                    Sequence(
-                        "OPENQUERY",
-                        Bracketed(
-                            Ref("NakedIdentifierSegment"),
-                            Ref("CommaSegment"),
-                            Ref("QuotedLiteralSegment"),
-                        ),
-                    ),
+                    Ref("OpenQuerySegment"),
                     Ref("OpenRowSetSegment"),
                 ),
                 Dedent,
@@ -6960,6 +7006,13 @@ class TableExpressionSegment(BaseSegment):
         Ref("OpenJsonSegment"),
         Ref("OpenXmlSegment"),
         Ref("OpenQuerySegment"),
+        # OPENDATASOURCE() takes the place of the linked server name in a
+        # four-part object name.
+        Sequence(
+            Ref("OpenDataSourceSegment"),
+            Ref("DotSegment"),
+            Ref("TableReferenceSegment"),
+        ),
         Ref("TableReferenceSegment"),
         Ref("StorageLocationSegment"),
         # Nested Selects
@@ -9316,15 +9369,28 @@ class OpenJsonSegment(BaseSegment):
 
     match_grammar = Sequence(
         "OPENJSON",
-        Bracketed(
-            Ref("ExpressionSegment"),
-            Sequence(
-                Ref("CommaSegment"),
-                Ref("ExpressionSegment"),
-                optional=True,
-            ),
-        ),
+        Ref("OpenJsonFunctionContentsSegment"),
         Ref("OpenJsonWithClauseSegment", optional=True),
+    )
+
+
+class OpenJsonFunctionContentsSegment(BaseSegment):
+    """`OPENJSON()` function contents.
+
+    Typed as function contents so that layout rules treat these brackets like
+    the brackets of any other function, i.e. `OPENJSON(` rather than
+    `OPENJSON (`.
+    """
+
+    type = "function_contents"
+
+    match_grammar = Bracketed(
+        Ref("ExpressionSegment"),
+        Sequence(
+            Ref("CommaSegment"),
+            Ref("ExpressionSegment"),
+            optional=True,
+        ),
     )
 
 
@@ -9360,23 +9426,36 @@ class ContainstableSegment(BaseSegment):
 
     match_grammar = Sequence(
         "CONTAINSTABLE",
-        Bracketed(
-            Ref("TableReferenceSegment"),
+        Ref("FullTextTableFunctionContentsSegment"),
+    )
+
+
+class FullTextTableFunctionContentsSegment(BaseSegment):
+    """`CONTAINSTABLE()` and `FREETEXTTABLE()` function contents.
+
+    Both functions take the same arguments. Typed as function contents so that
+    layout rules treat these brackets like the brackets of any other function,
+    i.e. `CONTAINSTABLE(` rather than `CONTAINSTABLE (`.
+    """
+
+    type = "function_contents"
+
+    match_grammar = Bracketed(
+        Ref("TableReferenceSegment"),
+        Ref("CommaSegment"),
+        ContainstableSegment._column_specification,
+        Ref("CommaSegment"),
+        ContainstableSegment._search_condition,
+        Sequence(
             Ref("CommaSegment"),
-            _column_specification,
+            "LANGUAGE",
+            ContainstableSegment._language_term,
+            optional=True,
+        ),
+        Sequence(
             Ref("CommaSegment"),
-            _search_condition,
-            Sequence(
-                Ref("CommaSegment"),
-                "LANGUAGE",
-                _language_term,
-                optional=True,
-            ),
-            Sequence(
-                Ref("CommaSegment"),
-                _top_n_by_rank_term,
-                optional=True,
-            ),
+            ContainstableSegment._top_n_by_rank_term,
+            optional=True,
         ),
     )
 
@@ -9391,24 +9470,7 @@ class FreetexttableSegment(BaseSegment):
 
     match_grammar = Sequence(
         "FREETEXTTABLE",
-        Bracketed(
-            Ref("TableReferenceSegment"),
-            Ref("CommaSegment"),
-            ContainstableSegment._column_specification,
-            Ref("CommaSegment"),
-            ContainstableSegment._search_condition,
-            Sequence(
-                Ref("CommaSegment"),
-                "LANGUAGE",
-                ContainstableSegment._language_term,
-                optional=True,
-            ),
-            Sequence(
-                Ref("CommaSegment"),
-                ContainstableSegment._top_n_by_rank_term,
-                optional=True,
-            ),
-        ),
+        Ref("FullTextTableFunctionContentsSegment"),
     )
 
 
@@ -9431,32 +9493,70 @@ class FullTextPredicateSegment(BaseSegment):
     match_grammar = OneOf(
         Sequence(
             "CONTAINS",
-            Bracketed(
-                OneOf(
-                    ContainstableSegment._column_specification,
-                    Sequence(
-                        "PROPERTY",
-                        Bracketed(
-                            Ref("ColumnReferenceSegment"),
-                            Ref("CommaSegment"),
-                            Ref("QuotedLiteralSegmentOptWithN"),
-                        ),
-                    ),
-                ),
-                Ref("CommaSegment"),
-                ContainstableSegment._search_condition,
-                _language,
-            ),
+            Ref("ContainsFunctionContentsSegment"),
         ),
         Sequence(
             "FREETEXT",
-            Bracketed(
-                ContainstableSegment._column_specification,
-                Ref("CommaSegment"),
-                ContainstableSegment._search_condition,
-                _language,
+            Ref("FreetextFunctionContentsSegment"),
+        ),
+    )
+
+
+class ContainsFunctionContentsSegment(BaseSegment):
+    """`CONTAINS()` predicate contents.
+
+    Typed as function contents so that layout rules treat these brackets like
+    the brackets of any other function, i.e. `CONTAINS(` rather than
+    `CONTAINS (`.
+    """
+
+    type = "function_contents"
+
+    match_grammar = Bracketed(
+        OneOf(
+            ContainstableSegment._column_specification,
+            Sequence(
+                "PROPERTY",
+                Ref("ContainsPropertyFunctionContentsSegment"),
             ),
         ),
+        Ref("CommaSegment"),
+        ContainstableSegment._search_condition,
+        FullTextPredicateSegment._language,
+    )
+
+
+class ContainsPropertyFunctionContentsSegment(BaseSegment):
+    """`PROPERTY()` contents inside a `CONTAINS()` predicate.
+
+    Typed as function contents for the same reason as `CONTAINS()` itself,
+    i.e. `PROPERTY(` rather than `PROPERTY (`.
+    """
+
+    type = "function_contents"
+
+    match_grammar = Bracketed(
+        Ref("ColumnReferenceSegment"),
+        Ref("CommaSegment"),
+        Ref("QuotedLiteralSegmentOptWithN"),
+    )
+
+
+class FreetextFunctionContentsSegment(BaseSegment):
+    """`FREETEXT()` predicate contents.
+
+    Typed as function contents so that layout rules treat these brackets like
+    the brackets of any other function, i.e. `FREETEXT(` rather than
+    `FREETEXT (`.
+    """
+
+    type = "function_contents"
+
+    match_grammar = Bracketed(
+        ContainstableSegment._column_specification,
+        Ref("CommaSegment"),
+        ContainstableSegment._search_condition,
+        FullTextPredicateSegment._language,
     )
 
 
@@ -9470,12 +9570,59 @@ class OpenQuerySegment(BaseSegment):
 
     match_grammar = Sequence(
         "OPENQUERY",
-        Bracketed(
-            Delimited(
-                Ref("ObjectReferenceSegment"),
-                Ref("QuotedLiteralSegment"),
-            )
-        ),
+        Ref("OpenQueryFunctionContentsSegment"),
+    )
+
+
+class OpenQueryFunctionContentsSegment(BaseSegment):
+    """`OPENQUERY()` function contents.
+
+    Typed as function contents so that layout rules treat these brackets like
+    the brackets of any other function, i.e. `OPENQUERY(` rather than
+    `OPENQUERY (`.
+    """
+
+    type = "function_contents"
+
+    match_grammar = Bracketed(
+        Delimited(
+            Ref("ObjectReferenceSegment"),
+            Ref("QuotedLiteralSegment"),
+        )
+    )
+
+
+class OpenDataSourceSegment(BaseSegment):
+    """An `OPENDATASOURCE()` function.
+
+    It takes the place of a linked server name, as the first part of a
+    four-part object name.
+
+    https://learn.microsoft.com/en-us/sql/t-sql/functions/opendatasource-transact-sql
+    """
+
+    type = "opendatasource_segment"
+
+    match_grammar = Sequence(
+        "OPENDATASOURCE",
+        Ref("OpenDataSourceFunctionContentsSegment"),
+    )
+
+
+class OpenDataSourceFunctionContentsSegment(BaseSegment):
+    """`OPENDATASOURCE()` function contents.
+
+    Typed as function contents so that layout rules treat these brackets like
+    the brackets of any other function, i.e. `OPENDATASOURCE(` rather than
+    `OPENDATASOURCE (`.
+    """
+
+    type = "function_contents"
+
+    match_grammar = Bracketed(
+        Ref("QuotedLiteralSegment"),
+        Ref("CommaSegment"),
+        Ref("QuotedLiteralSegment"),
     )
 
 

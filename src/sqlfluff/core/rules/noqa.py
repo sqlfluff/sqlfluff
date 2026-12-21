@@ -59,6 +59,11 @@ class IgnoreMask:
     def __repr__(self) -> str:  # pragma: no cover
         return "<IgnoreMask>"
 
+    @property
+    def has_ignores(self) -> bool:
+        """Return True if this mask contains any noqa directives."""
+        return bool(self._ignore_list)
+
     # ### Construction class methods.
 
     @staticmethod

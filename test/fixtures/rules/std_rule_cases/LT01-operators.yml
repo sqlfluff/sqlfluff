@@ -115,6 +115,38 @@ test_pass_placeholder_spacing:
         AND TRUE
     ;
 
+fail_bigquery_whitespace_in_table_reference:
+  fail_str: SELECT * FROM my-project  .  dataset  .  tbl
+  fix_str: SELECT * FROM my-project.dataset.tbl
+  configs:
+    core:
+      dialect: bigquery
+
+fail_bigquery_newlines_in_table_reference:
+  fail_str: |
+    SELECT * FROM project
+        . dataset
+        . tbl
+  fix_str: |
+    SELECT * FROM project.dataset.tbl
+  configs:
+    core:
+      dialect: bigquery
+
+fail_bigquery_quoted_table_reference_whitespace:
+  fail_str: SELECT * FROM `project` . `dataset` . `tbl`
+  fix_str: SELECT * FROM `project`.`dataset`.`tbl`
+  configs:
+    core:
+      dialect: bigquery
+
+fail_bigquery_templated_table_reference_whitespace:
+  fail_str: SELECT * FROM {{ 'my-project' }} . dataset . tbl
+  fix_str: SELECT * FROM {{ 'my-project' }}.dataset.tbl
+  configs:
+    core:
+      dialect: bigquery
+
 fail_bigquery_whitespaces_in_function_reference:
   fail_str: SELECT dataset    .    AddFourAndDivide(5, 10)
   fix_str: SELECT dataset.AddFourAndDivide(5, 10)

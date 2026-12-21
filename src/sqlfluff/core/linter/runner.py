@@ -189,7 +189,11 @@ def _warm_worker_apply(
         # Use the same result contract and tree optimisation as the regular
         # parallel runner. Retained files need their complete results; otherwise
         # preserve the templated file and segment counts for LintedDir records.
-        return result if retain_files else ParallelRunner._without_unused_tree(result)
+        return (
+            result
+            if retain_files
+            else ParallelRunner._without_unused_tree(result, fix=fix)
+        )
     except Exception as e:
         return DelayedException(e, fname=fname)
 
@@ -202,8 +206,14 @@ class _WorkerState(NamedTuple):
     # Whether the caller keeps each LintedFile. If not, workers can leave
     # out parse trees which the main process won't read.
     retain_files: bool
+    # Whether this run is fixing files (so the main process may need trees
+    # with fixable violations to persist changes).
+    fix: bool = True
     # The root config, unpickled when the worker renders its first file.
     root_config: Optional[FluffConfig] = None
+    # The worker's Linter, created once from root_config and reused across
+    # files so directory configs and rule packs stay cached.
+    linter: Optional[Linter] = None
 
 
 # Set in each worker by ParallelRunner._init_worker.
@@ -374,7 +384,10 @@ class ParallelRunner(BaseRunner):
             self.processes,
             # Send each worker the root config once, rather than with every file.
             functools.partial(
-                self._init_worker, self._root_config_for_workers(), self.retain_files
+                self._init_worker,
+                self._root_config_for_workers(),
+                self.retain_files,
+                fix,
             ),
         )
         completed_normally = False
@@ -420,11 +433,14 @@ class ParallelRunner(BaseRunner):
 
     @classmethod
     def _init_worker(
-        cls, pickled_root_config: Optional[bytes], retain_files: bool
+        cls,
+        pickled_root_config: Optional[bytes],
+        retain_files: bool,
+        fix: bool = True,
     ) -> None:
         """Set up a pool worker, and keep what it needs for every file."""
         cls._init_global()
-        _worker_state.set(_WorkerState(pickled_root_config, retain_files))
+        _worker_state.set(_WorkerState(pickled_root_config, retain_files, fix))
 
     @staticmethod
     def _apply(
@@ -436,31 +452,37 @@ class ParallelRunner(BaseRunner):
         try:
             if isinstance(task, DeferredRenderTask):
                 root_config = state.root_config
-                if root_config is None:
-                    # Unpickle the root config here, on the worker's first
-                    # file, rather than in its initializer: an error is then
-                    # reported for the file instead of killing the worker, and
-                    # any plugins it loads see that this isn't the main process.
+                linter = state.linter
+                if root_config is None or linter is None:
+                    # Unpickle the root config and build the worker's Linter
+                    # here, on its first file, rather than in its initializer:
+                    # an error is then reported for the file instead of killing
+                    # the worker, and any plugins it loads see that this isn't
+                    # the main process.
                     assert state.pickled_root_config, "Worker has no root config."
                     root_config = pickle.loads(state.pickled_root_config)
-                    _worker_state.set(state._replace(root_config=root_config))
-                # Worker-side rendering: reconstruct a Linter from the root
-                # config and do render + lint in one step, keeping the full
-                # RenderedFile off the IPC boundary.
-                linter = Linter(config=root_config)
-                # FluffConfig.__getstate__ strips templater_obj to None before
-                # pickling (it's designed for main-process use only). Since we
-                # are deliberately rendering here in the worker, re-instantiate
-                # the templater from the config's templater name.
-                linter.templater = root_config.get_templater()
+                    # Worker-side rendering: construct a Linter once from the
+                    # root config and reuse it across files so directory configs
+                    # and rule packs remain cached in the worker.
+                    linter = Linter(config=root_config)
+                    # FluffConfig.__getstate__ strips templater_obj to None before
+                    # pickling (it's designed for main-process use only). Since we
+                    # are deliberately rendering here in the worker, re-instantiate
+                    # the templater from the config's templater name.
+                    linter.templater = root_config.get_templater()
+                    _worker_state.set(
+                        state._replace(root_config=root_config, linter=linter)
+                    )
                 rendered = linter.render_file(task.fname, root_config)
                 rule_pack = linter.get_rulepack(config=rendered.config)
                 linted_file = Linter.lint_rendered(rendered, rule_pack, task.fix, None)
+                fix = task.fix
             else:
                 linted_file = task()
+                fix = state.fix
             if state.retain_files:
                 return linted_file
-            return ParallelRunner._without_unused_tree(linted_file)
+            return ParallelRunner._without_unused_tree(linted_file, fix=fix)
         # Capture any exceptions and return as delayed exception to handle
         # in the main thread.
         except Exception as e:
@@ -478,16 +500,17 @@ class ParallelRunner(BaseRunner):
             return DelayedException(RuntimeError(description.strip()), fname=fname)
 
     @staticmethod
-    def _without_unused_tree(linted_file: LintedFile) -> LintedFile:
+    def _without_unused_tree(linted_file: LintedFile, fix: bool = True) -> LintedFile:
         """Leave out a parse tree which the main process won't read.
 
         When files aren't retained, the main process only reads a file's
         tree to write its fixes and to count its segments. Large trees are
-        slow to send between processes, so we keep the tree only when the
-        file has fixable violations, and otherwise send the counts instead.
+        slow to send between processes, so we keep the tree only when fixing
+        a file that has fixable violations, and otherwise send the counts
+        instead.
         """
-        if not linted_file.tree or linted_file.num_violations(
-            fixable=True, filter_warning=False
+        if not linted_file.tree or (
+            fix and linted_file.num_violations(fixable=True, filter_warning=False)
         ):
             return linted_file
         return linted_file._replace(
@@ -794,16 +817,31 @@ class WarmWorkerRunner(MultiProcessRunner):
                 templater._warm_shm.name,
                 templater._warm_shm_size,
             )
-            task_iter = (
-                (fname, fix, shm_ref, self.retain_files) for fname in file_list
-            )
+            cancelled = False
+
+            def _task_iter() -> Iterator[tuple[str, bool, tuple[str, int], bool]]:
+                for fname in file_list:
+                    if cancelled:
+                        return
+                    yield (fname, fix, shm_ref, self.retain_files)
+
             templater._warm_pool_in_flight = (
                 getattr(templater, "_warm_pool_in_flight", 0) + 1
             )
-            yield from self._dispatch_and_collect(pool, task_iter, fix)
-            templater._warm_pool_in_flight = max(
-                0, getattr(templater, "_warm_pool_in_flight", 1) - 1
-            )
+            try:
+                yield from self._dispatch_and_collect(pool, _task_iter(), fix)
+            except GeneratorExit:
+                # Stop feeding new files to the pool so a subsequent
+                # pool.close() only drains the tasks already in flight.
+                # Calling pool.terminate() while workers are actively writing
+                # to outqueue can deadlock CPython's Pool._terminate_pool on
+                # outqueue._wlock if SIGTERM kills a worker holding that lock.
+                cancelled = True
+                raise
+            finally:
+                templater._warm_pool_in_flight = max(
+                    0, getattr(templater, "_warm_pool_in_flight", 1) - 1
+                )
 
         except KeyboardInterrupt:  # pragma: no cover
             print("Received keyboard interrupt. Cleaning up and shutting down...")

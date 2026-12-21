@@ -319,6 +319,7 @@ mysql_dialect.sets("bare_functions").update(
 )
 
 mysql_dialect.replace(
+    JoinKeywordsGrammar=OneOf("JOIN", "STRAIGHT_JOIN"),
     # A function parameter: name type, with no direction (`sp_fdparam`).
     FunctionParameterGrammar=Sequence(
         Ref("ParameterNameSegment"),
@@ -1773,6 +1774,25 @@ mysql_dialect.add(
         "CHANNEL",
         OneOf(Ref("QuotedLiteralSegment"), Ref("ObjectReferenceSegment")),
     ),
+    ServerOptionsGrammar=Sequence(
+        "OPTIONS",
+        Bracketed(
+            Delimited(
+                Sequence(
+                    OneOf(
+                        "HOST",
+                        "DATABASE",
+                        "USER",
+                        "PASSWORD",
+                        "SOCKET",
+                        "OWNER",
+                        "PORT",
+                    ),
+                    OneOf(Ref("QuotedLiteralSegment"), Ref("NumericLiteralSegment")),
+                )
+            )
+        ),
+    ),
     TriggerOrReplaceGrammar=Nothing(),
     # A trailing LIMIT on GROUP_CONCAT; MariaDB only.
     AggregateLimitClauseGrammar=Nothing(),
@@ -2226,7 +2246,9 @@ class StatementSegment(ansi.StatementSegment):
             Ref("RepeatStatementSegment"),
             Ref("LoopStatementSegment"),
             Ref("CallStoredProcedureSegment"),
+            Ref("XATransactionStatementSegment"),
             Ref("DoStatementSegment"),
+            Ref("CacheIndexStatementSegment"),
             Ref("ImportTableStatementSegment"),
             Ref("PrepareSegment"),
             Ref("ExecuteSegment"),
@@ -2266,6 +2288,9 @@ class StatementSegment(ansi.StatementSegment):
             Ref("AlterInstanceStatementSegment"),
             Ref("RestartStatementSegment"),
             Ref("ShutdownStatementSegment"),
+            Ref("CreateServerStatementSegment"),
+            Ref("AlterServerStatementSegment"),
+            Ref("DropServerStatementSegment"),
             Ref("InstallPluginStatementSegment"),
             Ref("UninstallPluginStatementSegment"),
             Ref("InstallComponentStatementSegment"),
@@ -3034,6 +3059,44 @@ class SetAssignmentStatementSegment(BaseSegment):
                     Ref("ExpressionSegment"),
                 ),
             ),
+        ),
+    )
+
+
+class XATransactionStatementSegment(BaseSegment):
+    """An XA transaction statement.
+
+    https://dev.mysql.com/doc/refman/8.4/en/xa-statements.html
+    """
+
+    type = "xa_transaction_statement"
+    _xid = Sequence(
+        Ref("LiteralGrammar"),
+        Sequence(
+            Ref("CommaSegment"),
+            Ref("LiteralGrammar"),
+            Sequence(Ref("CommaSegment"), Ref("NumericLiteralSegment"), optional=True),
+            optional=True,
+        ),
+    )
+    match_grammar = Sequence(
+        "XA",
+        OneOf(
+            Sequence(
+                OneOf("START", "BEGIN"),
+                _xid,
+                OneOf("JOIN", "RESUME", optional=True),
+            ),
+            Sequence(
+                "END",
+                _xid,
+                Sequence(
+                    "SUSPEND", Sequence("FOR", "MIGRATE", optional=True), optional=True
+                ),
+            ),
+            Sequence(OneOf("PREPARE", "ROLLBACK"), _xid),
+            Sequence("COMMIT", _xid, Sequence("ONE", "PHASE", optional=True)),
+            Sequence("RECOVER", Sequence("CONVERT", "XID", optional=True)),
         ),
     )
 
@@ -4504,6 +4567,61 @@ class ShutdownStatementSegment(BaseSegment):
     match_grammar: Matchable = Sequence("SHUTDOWN")
 
 
+class ServerReferenceSegment(ansi.ObjectReferenceSegment):
+    """A reference to a server."""
+
+    type = "server_reference"
+
+
+class CreateServerStatementSegment(BaseSegment):
+    """A `CREATE SERVER` statement.
+
+    https://dev.mysql.com/doc/refman/8.4/en/create-server.html
+    """
+
+    type = "create_server_statement"
+    match_grammar: Matchable = Sequence(
+        "CREATE",
+        "SERVER",
+        OneOf(Ref("ServerReferenceSegment"), Ref("QuotedLiteralSegment")),
+        "FOREIGN",
+        "DATA",
+        "WRAPPER",
+        OneOf(Ref("ObjectReferenceSegment"), Ref("QuotedLiteralSegment")),
+        Ref("ServerOptionsGrammar"),
+    )
+
+
+class AlterServerStatementSegment(BaseSegment):
+    """An `ALTER SERVER` statement.
+
+    https://dev.mysql.com/doc/refman/8.4/en/alter-server.html
+    """
+
+    type = "alter_server_statement"
+    match_grammar: Matchable = Sequence(
+        "ALTER",
+        "SERVER",
+        OneOf(Ref("ServerReferenceSegment"), Ref("QuotedLiteralSegment")),
+        Ref("ServerOptionsGrammar"),
+    )
+
+
+class DropServerStatementSegment(BaseSegment):
+    """A `DROP SERVER` statement.
+
+    https://dev.mysql.com/doc/refman/8.4/en/drop-server.html
+    """
+
+    type = "drop_server_statement"
+    match_grammar: Matchable = Sequence(
+        "DROP",
+        "SERVER",
+        Ref("IfExistsGrammar", optional=True),
+        OneOf(Ref("ServerReferenceSegment"), Ref("QuotedLiteralSegment")),
+    )
+
+
 class FlushStatementSegment(BaseSegment):
     """A `Flush` statement.
 
@@ -5326,4 +5444,43 @@ class ImportTableStatementSegment(BaseSegment):
         "TABLE",
         "FROM",
         Delimited(Ref("QuotedLiteralSegment")),
+    )
+
+
+class CacheIndexPartitionClauseSegment(SelectPartitionClauseSegment):
+    """A CACHE INDEX partition clause, which also accepts ALL."""
+
+    match_grammar = Sequence(
+        "PARTITION",
+        Bracketed(OneOf("ALL", Delimited(Ref("ObjectReferenceSegment")))),
+    )
+
+
+class CacheIndexStatementSegment(BaseSegment):
+    """A CACHE INDEX statement.
+
+    https://dev.mysql.com/doc/refman/8.4/en/cache-index.html
+    """
+
+    type = "cache_index_statement"
+    _table_indexes = Sequence(
+        Ref("TableReferenceSegment"),
+        Sequence(
+            OneOf("INDEX", "KEY"),
+            Bracketed(Delimited(Ref("IndexReferenceSegment"))),
+            optional=True,
+        ),
+    )
+    match_grammar = Sequence(
+        "CACHE",
+        "INDEX",
+        OneOf(
+            Sequence(
+                Ref("TableReferenceSegment"),
+                Ref("CacheIndexPartitionClauseSegment"),
+            ),
+            Delimited(_table_indexes),
+        ),
+        "IN",
+        OneOf("DEFAULT", Ref("SingleIdentifierGrammar")),
     )
