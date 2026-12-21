@@ -761,6 +761,51 @@ test_fail_bigquery_struct_field_of_parameter:
     core:
       dialect: bigquery
 
+test_pass_bigquery_variable_of_enclosing_block:
+  pass_str: |
+    BEGIN
+      DECLARE y INT64;
+      BEGIN
+        SELECT a.x FROM a INNER JOIN b ON a.id = b.id WHERE a.z = y;
+      END;
+    END;
+  configs:
+    core:
+      dialect: bigquery
+
+test_fail_bigquery_variable_of_other_block:
+  # A variable declared in a block is not visible outside of it.
+  fail_str: |
+    BEGIN
+      DECLARE y INT64;
+    END;
+    SELECT a.x FROM a INNER JOIN b ON a.id = b.id WHERE a.z = y;
+  configs:
+    core:
+      dialect: bigquery
+
+test_fail_bigquery_script_variable_in_procedure:
+  # A procedure can't see the variables of the script around it.
+  fail_str: |
+    DECLARE y INT64;
+    CREATE PROCEDURE ds.p()
+    BEGIN
+      SELECT a.x FROM a INNER JOIN b ON a.id = b.id WHERE a.z = y;
+    END;
+  configs:
+    core:
+      dialect: bigquery
+
+test_pass_bigquery_quoted_variable:
+  # A variable matches with or without backticks.
+  pass_str: |
+    DECLARE `v` INT64;
+    DECLARE w INT64;
+    SELECT a.x FROM a INNER JOIN b ON a.id = b.id WHERE a.z = v AND a.y = `w`;
+  configs:
+    core:
+      dialect: bigquery
+
 test_pass_from_clause_subquery:
   pass_str: |
     SELECT
