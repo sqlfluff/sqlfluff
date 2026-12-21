@@ -1760,3 +1760,13 @@ test_fail_alias_without_column_list_next_to_one:
   configs:
     core:
       dialect: postgres
+
+test_fail_bigquery_alias_named_like_model_dataset:
+  # A model name doesn't use the table alias `ds`.
+  fail_str: |
+    SELECT p.y FROM x.t AS ds CROSS JOIN ML.PREDICT(MODEL ds.m, TABLE x.a) AS p
+  fix_str: |
+    SELECT p.y FROM x.t CROSS JOIN ML.PREDICT(MODEL ds.m, TABLE x.a) AS p
+  configs:
+    core:
+      dialect: bigquery

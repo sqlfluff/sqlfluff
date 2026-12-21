@@ -199,9 +199,10 @@ def _get_object_references(
             "object_reference",
             no_recursive_seg_type=["select_statement", "merge_statement"],
         )
-        # Exclude collation references - they inherit from ObjectReferenceSegment
-        # but should not be treated as column/table references for linting purposes
-        if not _seg.is_type("collation_reference")
+        # Exclude collation and model references - they inherit from
+        # ObjectReferenceSegment but should not be treated as column/table
+        # references for linting purposes
+        if not _seg.is_type("collation_reference", "model_reference")
         # Exclude references that are aliases inside STRUCT() functions
         and (exclude_ids is None or _seg.uuid not in exclude_ids)
     )
