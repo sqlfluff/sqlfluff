@@ -150,9 +150,10 @@ def fix(
     )
     if fix_even_unparsable is None:
         fix_even_unparsable = cfg.get("fix_even_unparsable")
-    elif not cfg.get("fix_even_unparsable"):
-        # Pass the override through to the linter, so that it does actually
-        # apply fixes to files with parsing errors. See `Linter.lint_string()`.
+    elif fix_even_unparsable != cfg.get("fix_even_unparsable"):
+        # Pass the override through to the linter, so that it decides on the
+        # fixes to apply based on what the caller asked for rather than what
+        # the config happened to say. See `Linter.lint_string()`.
         cfg = cfg.copy()
         cfg.set_value(("fix_even_unparsable",), fix_even_unparsable)
     linter = Linter(config=cfg)

@@ -1654,6 +1654,24 @@ def test__linter__lint_string_fix_unparsable(fix_even_unparsable, should_change)
         assert not success
 
 
+def test__linter__lint_string_fix_unparsable_inline_config():
+    """An inline `fix_even_unparsable` directive should also opt in to fixes.
+
+    The guard has to read the config attached to the parse result, otherwise a
+    directive in the file itself is ignored here while the CLI honours it.
+    """
+    sql = (
+        "-- sqlfluff:fix_even_unparsable:True\n"
+        "SELECT * FROM t PIVOT (SUM(a) FOR b IN ('x','y'))"
+    )
+    config = FluffConfig(overrides={"dialect": "ansi"})
+    linter = Linter(config=config)
+    linted_file = linter.lint_string(sql, fix=True)
+    fixed_sql, success = linted_file.fix_string()
+    assert "PIVOT" not in fixed_sql
+    assert success
+
+
 def test__linter__skip_large_bytes__files_skipped_count():
     """Verify that files_skipped is tracked in LintingResult when files are skipped."""
     # Use a very low byte limit so the file is always skipped.

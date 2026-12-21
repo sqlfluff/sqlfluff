@@ -1582,10 +1582,12 @@ class Linter:
         # (e.g. a keyword can be interpreted as an alias and then removed by a
         # fix). The CLI already refuses to persist such fixes, so without this
         # guard the string API silently returns a corrupted file.
-        if fix and not config.get("fix_even_unparsable"):
+        # Read the parsed config rather than the one passed in: inline
+        # directives (`-- sqlfluff:fix_even_unparsable:True`) are applied to
+        # the config attached to the parse result, and the CLI honours them.
+        if fix and not parsed.config.get("fix_even_unparsable"):
             if any(
-                isinstance(v, SQLParseError) and not v.ignore
-                for v in parsed.violations
+                isinstance(v, SQLParseError) and not v.ignore for v in parsed.violations
             ):
                 linter_logger.info(
                     "Skipping fixes for %s: it contains parsing errors. Set "
