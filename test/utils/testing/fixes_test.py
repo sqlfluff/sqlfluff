@@ -86,6 +86,18 @@ def test__check_fix__keeps(before, after):
             ("all", "capitalisation"),
             "capitalisation rule",
         ),
+        # Nor may a capitalisation rule change the whitespace.
+        (
+            "ansi",
+            "select a\n",
+            "SELECT\n    a\n",
+            ("all", "capitalisation"),
+            "capitalisation rule",
+        ),
+        # In PostgreSQL, a backslash in '...' is just a backslash.
+        ("postgres", "SELECT 'a\\\"b'\n", "SELECT 'a\"b'\n", (), "strings: ':a\"b'"),
+        # So it is in a BigQuery raw string.
+        ("bigquery", "SELECT r'a\\\"b'\n", "SELECT r'a\"b'\n", (), "strings: 'r:a\"b'"),
     ],
 )
 def test__check_fix__breaks(dialect, before, after, rule_groups, problem):

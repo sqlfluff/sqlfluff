@@ -49,15 +49,20 @@ def _comments(tree: BaseSegment) -> Counter[str]:
     return Counter(seg.raw.rstrip() for seg in tree.raw_segments if seg.is_comment)
 
 
-def _string_value(raw: str, triple_quoted: bool) -> str:
-    """The value of a string literal, whichever quotes it's written with."""
+def _string_value(raw: str, triple_quoted: bool, escapes: bool = True) -> str:
+    """The value of a string literal, whichever quotes it's written with.
+
+    ``escapes`` says whether a backslash can escape a quote in it. It can in
+    some dialects, but not in others, like PostgreSQL's ``'...'``.
+    """
     match = (triple_quoted and _TRIPLE_QUOTED_STRING.match(raw)) or _STRING.match(raw)
     if not match:
         return raw
     prefix, quote, body = match.groups()
     if len(quote) == 1:
         body = body.replace(quote * 2, quote)
-    if not quote.startswith("$"):
+    # A backslash stays as it is in raw strings, like BigQuery's r'...'.
+    if escapes and not quote.startswith("$") and "r" not in prefix.lower():
         # Read escapes from left to right, so that an escaped backslash
         # before a quote isn't taken as escaping the quote.
         body = _ESCAPE.sub(
@@ -70,13 +75,23 @@ def _strings(tree: BaseSegment, config: FluffConfig) -> Counter[str]:
     # The lexer matchers which allow strings in three quotes. In other
     # dialects, '''a''' is 'a' in doubled quotes.
     triple_quoted = set()
+    # The lexer matchers whose strings have backslash escapes, which their
+    # patterns match as a backslash, written in a pattern as two.
+    escapes = set()
     for matcher in config.get("dialect_obj").get_lexer_matchers():
+        template = str(getattr(matcher, "template", ""))
         # The quotes may be escaped in the pattern.
-        pattern = str(getattr(matcher, "template", "")).replace("\\", "")
+        pattern = template.replace("\\", "")
         if "'''" in pattern or '"""' in pattern:
             triple_quoted.add(matcher.name)
+        if "\\\\" in template:
+            escapes.add(matcher.name)
     return Counter(
-        _string_value(seg.raw, not triple_quoted.isdisjoint(seg.instance_types))
+        _string_value(
+            seg.raw,
+            not triple_quoted.isdisjoint(seg.instance_types),
+            not escapes.isdisjoint(seg.instance_types),
+        )
         for seg in tree.raw_segments
         if _is_string(seg)
     )
@@ -177,8 +192,9 @@ def check_fix(
                 "newlines and comments."
             )
     elif "capitalisation" in rule_groups:
-        if [_without_case(seg, snake) for seg in _code(old)] != [
-            _without_case(seg, snake) for seg in _code(new)
+        # Not just the code: the whitespace and newlines mustn't change either.
+        if [_without_case(seg, snake) for seg in old.raw_segments] != [
+            _without_case(seg, snake) for seg in new.raw_segments
         ]:
             problems.append(
                 "A capitalisation rule changed more than the case of words."
