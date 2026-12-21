@@ -366,6 +366,80 @@ def _get_select_statement_info(
     )
 
 
+def get_variable_names(
+    parent_stack: tuple[BaseSegment, ...], dialect_name: str
+) -> set[str]:
+    """Get the names of the variables and parameters which a query can use.
+
+    ``parent_stack`` holds the segments around the query, from the file down. In
+    BigQuery, the names include the variables of the ``DECLARE`` statements at the
+    top of the file and in the ``BEGIN`` blocks around the query, assuming that a
+    variable is declared before it is used. In the body of a function or
+    procedure, the variables of the script around it don't count. The names are
+    in lower case and without backticks.
+    """
+    sql_variables: set[str] = set()
+
+    # Check for bigquery declared variables. These may only exist at the top of
+    # the file or at the beginning of a `BEGIN` block, and are only visible within
+    # that block, including the blocks nested in it. The body of a function or
+    # procedure can't see the variables of the script around it.
+    if dialect_name == "bigquery":
+        routine = max(
+            (
+                idx
+                for idx, segment in enumerate(parent_stack)
+                if segment.is_type(
+                    "create_function_statement",
+                    "create_procedure_statement",
+                    "create_table_function_statement",
+                )
+            ),
+            default=0,
+        )
+        sql_variables |= {
+            identifier.raw.strip("`").lower()
+            for block in parent_stack[routine:]
+            if block is parent_stack[0] or block.is_type("begin_statement")
+            for declare in block.recursive_crawl(
+                "declare_segment", no_recursive_seg_type="begin_statement"
+            )
+            for identifier in declare.get_children("identifier")
+        }
+        sql_variables |= {
+            name.raw.strip("`").lower()
+            for name in _iter_bigquery_parameters(parent_stack[routine:])
+        }
+
+    # TODO: Add any additional dialect specific variable names
+
+    return sql_variables
+
+
+def _iter_bigquery_parameters(
+    parent_stack: tuple[BaseSegment, ...],
+) -> Iterator[BaseSegment]:
+    """Get the names of the parameters and loop variables visible in a query.
+
+    Parameters are only visible within the function or procedure which defines
+    them, and loop variables only within the body of the loop.
+    """
+    for idx, parent in enumerate(parent_stack):
+        if parent.is_type("create_function_statement", "create_procedure_statement"):
+            for parameter_list in parent.get_children(
+                "function_parameter_list", "procedure_parameter_list"
+            ):
+                for bracketed in parameter_list.get_children("bracketed"):
+                    yield from bracketed.get_children("parameter")
+        elif parent.is_type("create_table_function_statement"):
+            for bracketed in parent.get_children("bracketed"):
+                for definition in bracketed.get_children("column_definition"):
+                    yield from definition.get_children("identifier")
+        elif parent.is_type("for_in_statements"):
+            # The loop itself is the parent of its body.
+            yield from parent_stack[idx - 1].get_children("identifier")
+
+
 def get_aliases_from_select(
     segment: BaseSegment, dialect: Optional[Dialect] = None
 ) -> tuple[Optional[list[AliasInfo]], Optional[list[BaseSegment]]]:
