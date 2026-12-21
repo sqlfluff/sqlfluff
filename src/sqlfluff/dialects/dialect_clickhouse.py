@@ -3525,6 +3525,57 @@ class AlterTableStatementSegment(BaseSegment):
     )
 
 
+class ShowStatementSegment(BaseSegment):
+    """A `SHOW` statement that lists databases, tables, dictionaries, columns or indexes.
+
+    https://clickhouse.com/docs/sql-reference/statements/show
+    """
+
+    type = "show_statement"
+
+    _from_or_in_database = Sequence(
+        OneOf("FROM", "IN"),
+        Ref("DatabaseReferenceSegment"),
+        optional=True,
+    )
+
+    match_grammar: Matchable = Sequence(
+        "SHOW",
+        OneOf(
+            # SHOW [FULL] [TEMPORARY] {DATABASES | TABLES | DICTIONARIES}
+            # [{FROM | IN} db]
+            Sequence(
+                Ref.keyword("FULL", optional=True),
+                Ref.keyword("TEMPORARY", optional=True),
+                OneOf("DATABASES", "TABLES", "DICTIONARIES"),
+                _from_or_in_database,
+            ),
+            # SHOW [EXTENDED] [FULL] {COLUMNS | INDEX | INDEXES | INDICES | KEYS}
+            # {FROM | IN} table [{FROM | IN} db]
+            Sequence(
+                Ref.keyword("EXTENDED", optional=True),
+                Ref.keyword("FULL", optional=True),
+                OneOf("COLUMNS", "INDEX", "INDEXES", "INDICES", "KEYS"),
+                OneOf("FROM", "IN"),
+                Ref("TableReferenceSegment"),
+                _from_or_in_database,
+            ),
+        ),
+        OneOf(
+            Sequence(
+                Ref.keyword("NOT", optional=True),
+                OneOf("LIKE", "ILIKE"),
+                Ref("QuotedLiteralSegment"),
+            ),
+            Ref("WhereClauseSegment"),
+            optional=True,
+        ),
+        Ref("LimitClauseSegment", optional=True),
+        Ref("IntoOutfileClauseSegment", optional=True),
+        Ref("FormatClauseSegment", optional=True),
+    )
+
+
 class StatementSegment(ansi.StatementSegment):
     """Overriding StatementSegment to allow for additional segment parsing."""
 
@@ -3546,6 +3597,7 @@ class StatementSegment(ansi.StatementSegment):
             Ref("CreateHypotheticalProjectionStatementSegment"),
             Ref("DropHypotheticalProjectionStatementSegment"),
             Ref("DropAllHypotheticalProjectionsStatementSegment"),
+            Ref("ShowStatementSegment"),
         ]
     )
 
