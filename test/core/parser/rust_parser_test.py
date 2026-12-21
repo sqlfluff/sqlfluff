@@ -574,9 +574,9 @@ def test__rust_parser__rs_node_class_types_match_python():
     """Regression: arena leaf class_types must mirror Python's class_types.
 
     A quoted-string MultiStringParser match (snowflake's quoted compression
-    value, e.g. ``'GZIP'``) previously lost its keyword class hierarchy in the
-    Rust node because aux_end was derived from the next grammar's offset, which
-    can be 0 and wrongly truncated the count-prefixed class_types read.
+    value, e.g. ``'GZIP'``) previously lost its class hierarchy in the Rust
+    node because aux_end was derived from the next grammar's offset, which can
+    be 0 and wrongly truncated the count-prefixed class_types read.
     """
     from sqlfluff.core import FluffConfig
     from sqlfluff.core.parser import Lexer
@@ -610,14 +610,14 @@ def test__rust_parser__rs_node_class_types_match_python():
     raws = tree.raw_segments
     assert len(leaves) == len(raws)
 
-    # The quoted compression value carries the full keyword hierarchy and
+    # The quoted compression value carries its full class hierarchy and
     # matches Python's class_types exactly.
     checked_gzip = False
     for leaf, raw_seg in zip(leaves, raws):
         if raw_seg.raw.upper() == "'GZIP'":
             checked_gzip = True
             assert set(leaf.class_types() or []) == set(raw_seg.class_types)
-            assert "keyword" in (leaf.class_types() or [])
+            assert "compression_type" in (leaf.class_types() or [])
     assert checked_gzip, "expected a quoted 'GZIP' compression value in the parse"
 
 
