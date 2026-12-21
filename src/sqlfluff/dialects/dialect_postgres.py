@@ -8528,7 +8528,12 @@ class TableExpressionSegment(ansi.TableExpressionSegment):
             Ref("FunctionSegment"),
             Sequence("WITH", "ORDINALITY", optional=True),
         ),
-        Ref("TableReferenceSegment"),
+        # `TABLE` is a reserved word in PostgreSQL, so `(TABLE t)` is a TABLE
+        # command, not a table named `table` with the alias `t`.
+        Ref(
+            "TableReferenceSegment",
+            exclude=Sequence("TABLE", Ref("SingleIdentifierGrammar")),
+        ),
         # Nested Selects
         Bracketed(Ref("SelectableGrammar")),
         Bracketed(Ref("MergeStatementSegment")),
