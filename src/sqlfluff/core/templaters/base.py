@@ -651,8 +651,8 @@ class RawTemplater:
         ``pool.join()`` when the pool is idle so worker processes exit cleanly
         and release any multiprocessing resources they own instead of being
         killed mid-shutdown by ``SIGTERM``. Error paths (``terminate=True``)
-        and teardown of a pool with in-flight tasks (for example after an
-        abandoned generator) use ``pool.terminate()`` to stop workers
+        and teardown of a pool with in-flight tasks (for example during an
+        active run) use ``pool.terminate()`` to stop workers
         immediately instead of draining queued tasks. ``getattr`` is used
         throughout so that duck-typed templaters which don't inherit from this
         class can be passed in.
