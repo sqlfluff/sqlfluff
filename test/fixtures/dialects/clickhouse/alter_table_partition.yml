@@ -1,0 +1,277 @@
+# YML test files are auto-generated from SQL files and should not be edited by
+# hand. To help enforce this, the "hash" field in the file must match a hash
+# computed by SQLFluff when running the tests. Please run
+# `python test/generate_parse_fixture_yml.py`  to generate them after adding or
+# altering SQL files.
+_hash: c81bd5c18d92db9b3b69b9cb23b58fa9a581bdc6bbf5023327d8b2d0c33ceab4
+file:
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: mt
+    - keyword: DETACH
+    - keyword: PARTITION
+    - quoted_identifier: "'2020-11-21'"
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: mt
+    - keyword: DETACH
+    - keyword: PART
+    - quoted_identifier: "'all_2_2_0'"
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: mt
+    - on_cluster_clause:
+      - keyword: 'ON'
+      - keyword: CLUSTER
+      - naked_identifier: my_cluster
+    - keyword: DETACH
+    - keyword: PARTITION
+    - keyword: ID
+    - quoted_identifier: "'202011'"
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: visits
+    - keyword: ATTACH
+    - keyword: PARTITION
+    - numeric_literal: '201901'
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: visits
+    - keyword: ATTACH
+    - keyword: PART
+    - quoted_identifier: "'201901_2_2_0'"
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: visits
+    - keyword: ATTACH
+    - keyword: PART
+    - numeric_literal: '201901_2_2_0'
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: monthly
+    - keyword: ATTACH
+    - keyword: PARTITION
+    - quoted_identifier: "'2026-11-30'"
+    - keyword: FROM
+    - table_reference:
+        naked_identifier: daily
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: visits
+    - keyword: ATTACH
+    - keyword: PARTITION
+    - function:
+        function_name:
+          function_name_identifier: tuple
+        function_contents:
+          bracketed:
+            start_bracket: (
+            expression:
+              function:
+                function_name:
+                  function_name_identifier: toYYYYMM
+                function_contents:
+                  bracketed:
+                    start_bracket: (
+                    expression:
+                      function:
+                        function_name:
+                          function_name_identifier: toDate
+                        function_contents:
+                          bracketed:
+                            start_bracket: (
+                            expression:
+                              quoted_literal: "'2019-01-25'"
+                            end_bracket: )
+                    end_bracket: )
+            end_bracket: )
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: mt
+    - keyword: DROP
+    - keyword: DETACHED
+    - keyword: PARTITION
+    - quoted_identifier: "'2020-11-21'"
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: mt
+    - keyword: DROP
+    - keyword: DETACHED
+    - keyword: PART
+    - keyword: ALL
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: mt
+    - keyword: FORGET
+    - keyword: PARTITION
+    - quoted_identifier: "'20201121'"
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: users
+    - keyword: FETCH
+    - keyword: PARTITION
+    - numeric_literal: '201902'
+    - keyword: FROM
+    - quoted_literal: "'/clickhouse/tables/01-01/visits'"
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: users
+    - keyword: FETCH
+    - keyword: PART
+    - quoted_identifier: "'201901_2_2_0'"
+    - keyword: FROM
+    - quoted_literal: "'/clickhouse/tables/01-01/visits'"
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: hits
+    - keyword: MOVE
+    - keyword: PART
+    - quoted_identifier: "'20190301_14343_16206_438'"
+    - keyword: TO
+    - keyword: VOLUME
+    - quoted_literal: "'slow'"
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: hits
+    - keyword: MOVE
+    - keyword: PARTITION
+    - quoted_identifier: "'2019-09-01'"
+    - keyword: TO
+    - keyword: DISK
+    - quoted_literal: "'fast_ssd'"
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: hits
+    - keyword: MOVE
+    - keyword: PARTITION
+    - numeric_literal: '201902'
+    - keyword: TO
+    - keyword: TABLE
+    - table_reference:
+      - naked_identifier: db
+      - dot: .
+      - naked_identifier: hits_archive
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+      - naked_identifier: shard1
+      - dot: .
+      - naked_identifier: events
+    - keyword: MOVE
+    - keyword: PART
+    - quoted_identifier: "'all_0_0_0'"
+    - keyword: TO
+    - keyword: SHARD
+    - quoted_literal: "'/clickhouse/tables/02/events'"
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: visits
+    - keyword: FREEZE
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: visits
+    - keyword: FREEZE
+    - keyword: PARTITION
+    - numeric_literal: '201902'
+    - keyword: WITH
+    - keyword: NAME
+    - quoted_literal: "'backup_1'"
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: visits
+    - keyword: UNFREEZE
+    - keyword: PARTITION
+    - numeric_literal: '201902'
+    - keyword: WITH
+    - keyword: NAME
+    - quoted_literal: "'backup_1'"
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: visits
+    - keyword: UNFREEZE
+    - keyword: WITH
+    - keyword: NAME
+    - quoted_literal: "'backup_1'"
+- statement_terminator: ;
