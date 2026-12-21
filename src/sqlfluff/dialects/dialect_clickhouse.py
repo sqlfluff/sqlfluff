@@ -3578,13 +3578,19 @@ class AlterTableStatementSegment(BaseSegment):
                     Sequence(
                         "DROP",
                         OneOf("PARTITION", "PART"),
-                        Ref("SingleIdentifierGrammar"),
+                        OneOf(
+                            Ref("SingleIdentifierGrammar"),
+                            Ref("PartitionExpressionGrammar"),
+                        ),
                     ),
                     # ALTER TABLE ... REPLACE PARTITION partition_expr FROM table1
                     Sequence(
                         "REPLACE",
                         "PARTITION",
-                        Ref("SingleIdentifierGrammar"),
+                        OneOf(
+                            Ref("SingleIdentifierGrammar"),
+                            Ref("PartitionExpressionGrammar"),
+                        ),
                         "FROM",
                         Ref("TableReferenceSegment"),
                     ),

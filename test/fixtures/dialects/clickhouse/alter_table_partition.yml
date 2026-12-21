@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: c81bd5c18d92db9b3b69b9cb23b58fa9a581bdc6bbf5023327d8b2d0c33ceab4
+_hash: 87b5ca74dea4ae75c5fdb3e52639acd44e5070b6b8f5179909d3e44b94f03270
 file:
 - statement:
     alter_table_statement:
@@ -274,4 +274,72 @@ file:
     - keyword: WITH
     - keyword: NAME
     - quoted_literal: "'backup_1'"
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: mt
+    - keyword: DROP
+    - keyword: PARTITION
+    - numeric_literal: '201901'
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: mt
+    - keyword: DROP
+    - keyword: PARTITION
+    - keyword: ID
+    - quoted_identifier: "'201901'"
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: mt
+    - keyword: DROP
+    - keyword: PARTITION
+    - function:
+        function_name:
+          function_name_identifier: tuple
+        function_contents:
+          bracketed:
+            start_bracket: (
+            expression:
+              function:
+                function_name:
+                  function_name_identifier: toYYYYMM
+                function_contents:
+                  bracketed:
+                    start_bracket: (
+                    expression:
+                      function:
+                        function_name:
+                          function_name_identifier: toDate
+                        function_contents:
+                          bracketed:
+                            start_bracket: (
+                            expression:
+                              quoted_literal: "'2019-01-25'"
+                            end_bracket: )
+                    end_bracket: )
+            end_bracket: )
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t2
+    - keyword: REPLACE
+    - keyword: PARTITION
+    - numeric_literal: '201901'
+    - keyword: FROM
+    - table_reference:
+        naked_identifier: t1
 - statement_terminator: ;
