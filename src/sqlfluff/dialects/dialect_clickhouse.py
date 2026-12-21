@@ -3525,6 +3525,39 @@ class AlterTableStatementSegment(BaseSegment):
     )
 
 
+class OptimizeTableStatementSegment(BaseSegment):
+    """An `OPTIMIZE TABLE` statement.
+
+    As specified in
+    https://clickhouse.com/docs/sql-reference/statements/optimize
+    """
+
+    type = "optimize_table_statement"
+
+    match_grammar: Matchable = Sequence(
+        "OPTIMIZE",
+        "TABLE",
+        Ref("TableReferenceSegment"),
+        Ref("OnClusterClauseSegment", optional=True),
+        Sequence("PARTITION", Ref("PartitionExpressionGrammar"), optional=True),
+        OneOf("FINAL", "FORCE", optional=True),
+        Sequence(
+            "DEDUPLICATE",
+            Sequence(
+                "BY",
+                Delimited(
+                    OneOf(
+                        Ref("WildcardExpressionSegment"),
+                        Ref("ExpressionSegment"),
+                    ),
+                ),
+                optional=True,
+            ),
+            optional=True,
+        ),
+    )
+
+
 class StatementSegment(ansi.StatementSegment):
     """Overriding StatementSegment to allow for additional segment parsing."""
 
@@ -3543,6 +3576,7 @@ class StatementSegment(ansi.StatementSegment):
             Ref("ExchangeDictionariesStatementSegment"),
             Ref("TruncateDatabaseStatementSegment"),
             Ref("TruncateTablesStatementSegment"),
+            Ref("OptimizeTableStatementSegment"),
             Ref("CreateHypotheticalProjectionStatementSegment"),
             Ref("DropHypotheticalProjectionStatementSegment"),
             Ref("DropAllHypotheticalProjectionsStatementSegment"),
