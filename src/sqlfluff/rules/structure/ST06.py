@@ -59,13 +59,17 @@ def _trailing_row_operator_width(code: list[BaseSegment]) -> int:
     """Return how many trailing segments form a positional row operator."""
     last = code[-1]
     if last.is_type("keyword") and last.raw_upper == "IN":
-        if (
-            len(code) >= 2
-            and code[-2].is_type("keyword")
-            and code[-2].raw_upper == "NOT"
-        ):
-            return 2
-        return 1
+        # Optional ``NOT`` and ClickHouse ``GLOBAL`` prefixes, e.g.
+        # ``GLOBAL NOT IN``.
+        width = 1
+        for prefix in ("NOT", "GLOBAL"):
+            if (
+                len(code) > width
+                and code[-width - 1].is_type("keyword")
+                and code[-width - 1].raw_upper == prefix
+            ):
+                width += 1
+        return width
     if (
         last.is_type("comparison_operator")
         and last.raw_upper in _ROW_COMPARISON_OPERATORS

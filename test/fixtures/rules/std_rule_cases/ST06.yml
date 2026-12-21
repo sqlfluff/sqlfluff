@@ -992,3 +992,18 @@ test_fail_row_value_in_or_scalar_in:
     SELECT id FROM a
     WHERE (id, x) IN (SELECT max(w), x FROM b GROUP BY x)
         OR id IN (SELECT x, max(w) AS m FROM c GROUP BY x);
+
+test_pass_row_value_global_in_subquery_clickhouse:
+  configs:
+    core:
+      dialect: clickhouse
+  pass_str: |
+    SELECT id FROM a WHERE (id, x) GLOBAL IN (SELECT max(w), x FROM b GROUP BY x);
+
+test_pass_row_value_global_not_in_subquery_clickhouse:
+  configs:
+    core:
+      dialect: clickhouse
+  pass_str: |
+    SELECT id FROM a
+    WHERE (id, x) GLOBAL NOT IN (SELECT max(w), x FROM b GROUP BY x);
