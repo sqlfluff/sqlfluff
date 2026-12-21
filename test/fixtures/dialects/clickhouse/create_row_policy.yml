@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: c2901e014f98bd49a79aa587d843c05e1ac1ba56b1f91c431ff59f4d678615c3
+_hash: 21223edf16996dfaee0733f523dee964f9d62be8a139172af7c5c0032459a37b
 file:
 - statement:
     create_row_policy_statement:
@@ -339,4 +339,87 @@ file:
     - comma: ','
     - role_reference:
         naked_identifier: mira
+- statement_terminator: ;
+- statement:
+    create_row_policy_statement:
+    - keyword: CREATE
+    - keyword: ROW
+    - keyword: POLICY
+    - object_reference:
+        naked_identifier: p1
+    - keyword: 'ON'
+    - table_reference:
+      - naked_identifier: db
+      - dot: .
+      - naked_identifier: t
+    - keyword: USING
+    - expression:
+        column_reference:
+          naked_identifier: a
+        comparison_operator:
+          raw_comparison_operator: '='
+        numeric_literal: '1'
+    - on_cluster_clause:
+      - keyword: 'ON'
+      - keyword: CLUSTER
+      - naked_identifier: c
+- statement_terminator: ;
+- statement:
+    create_row_policy_statement:
+    - keyword: CREATE
+    - keyword: ROW
+    - keyword: POLICY
+    - object_reference:
+        naked_identifier: p1
+    - keyword: 'ON'
+    - table_reference:
+        naked_identifier: t
+    - on_cluster_clause:
+      - keyword: 'ON'
+      - keyword: CLUSTER
+      - naked_identifier: c
+    - keyword: FOR
+    - keyword: SELECT
+    - keyword: USING
+    - expression:
+        column_reference:
+          naked_identifier: a
+        comparison_operator:
+          raw_comparison_operator: '='
+        numeric_literal: '1'
+    - keyword: TO
+    - keyword: ALL
+- statement_terminator: ;
+- statement:
+    create_row_policy_statement:
+    - keyword: CREATE
+    - keyword: ROW
+    - keyword: POLICY
+    - object_reference:
+        naked_identifier: p4
+    - keyword: 'ON'
+    - table_reference:
+      - naked_identifier: db
+      - dot: .
+      - naked_identifier: table
+    - comma: ','
+    - object_reference:
+        naked_identifier: p5
+    - keyword: 'ON'
+    - table_reference:
+      - naked_identifier: db2
+      - dot: .
+      - naked_identifier: table2
+    - on_cluster_clause:
+      - keyword: 'ON'
+      - keyword: CLUSTER
+      - naked_identifier: my_cluster
+    - keyword: USING
+    - expression:
+      - column_reference:
+          naked_identifier: a
+      - comparison_operator:
+          raw_comparison_operator: '='
+      - column_reference:
+          naked_identifier: b
 - statement_terminator: ;

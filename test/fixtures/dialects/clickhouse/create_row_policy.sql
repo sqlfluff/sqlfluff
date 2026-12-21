@@ -33,3 +33,10 @@ CREATE ROW POLICY pol1 ON CLUSTER cluster1 ON table1, pol2 ON CLUSTER cluster2 O
     USING id = 1;
 
 CREATE ROW POLICY filter ON mydb.local_table IN local_directory USING a < 1000 TO ALL EXCEPT john, mira;
+
+CREATE ROW POLICY p1 ON db.t USING a = 1 ON CLUSTER c;
+
+CREATE ROW POLICY p1 ON t ON CLUSTER c FOR SELECT USING a = 1 TO ALL;
+
+CREATE ROW POLICY p4 ON db.table, p5 ON db2.table2 ON CLUSTER my_cluster
+    USING a = b;

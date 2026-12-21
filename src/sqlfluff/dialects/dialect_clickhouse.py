@@ -2549,8 +2549,9 @@ class CreateRowPolicyStatementSegment(BaseSegment):
 
     # `name [, ...] [ON CLUSTER cluster] ON {[db.]table | db.*} [, ...]`.
     # One statement can hold several of these groups, e.g.
-    # `p4 ON db.table, p5 ON db2.table2`, so an identifier followed by `ON`
-    # starts the next group and isn't read as another table.
+    # `p4 ON db.table, p5 ON db2.table2`, so an identifier followed by
+    # `[ON CLUSTER cluster] ON` starts the next group and isn't read as another
+    # table. A table followed by `ON CLUSTER cluster` alone is still a table.
     _policy_group = Sequence(
         Delimited(Ref("ObjectReferenceSegment")),
         Ref("OnClusterClauseSegment", optional=True),
@@ -2559,7 +2560,11 @@ class CreateRowPolicyStatementSegment(BaseSegment):
             Ref("WildcardIdentifierSegment"),
             Ref(
                 "TableReferenceSegment",
-                exclude=Sequence(Ref("SingleIdentifierGrammar"), "ON"),
+                exclude=Sequence(
+                    Ref("SingleIdentifierGrammar"),
+                    Ref("OnClusterClauseSegment", optional=True),
+                    "ON",
+                ),
             ),
         ),
     )
@@ -2597,7 +2602,11 @@ class CreateRowPolicyStatementSegment(BaseSegment):
             optional=True,
         ),
         Delimited(_policy_group),
-        AnySetOf(*_policy_clauses),
+        AnySetOf(
+            # ON CLUSTER can also follow the last group or the clauses.
+            Ref("OnClusterClauseSegment"),
+            *_policy_clauses,
+        ),
     )
 
 
