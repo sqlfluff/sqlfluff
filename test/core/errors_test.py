@@ -159,3 +159,27 @@ def test__lint_error_pickle(ignore, error_class, defer_to_fix):
     # NOTE: This not copying was one of the reasons for this test.
     err.ignore = ignore
     assert_pickle_robust(err)
+
+
+class _SevenArgLintError(SQLLintError):
+    """A subclass which keeps the seven argument __init__ of older versions."""
+
+    def __init__(
+        self,
+        description,
+        segment,
+        rule,
+        fixes=None,
+        ignore=False,
+        fatal=False,
+        warning=None,
+    ):
+        super().__init__(description, segment, rule, fixes, ignore, fatal, warning)
+
+
+def test__lint_error_pickle_seven_arg_subclass():
+    """Test that a subclass with the older __init__ still unpickles."""
+    template = TemplatedFile.from_string("foobar")
+    segment = RawSegment("foobar", PositionMarker(slice(0, 6), slice(0, 6), template))
+    err = _SevenArgLintError("Foo", segment=segment, rule=Rule_T078)
+    assert_pickle_robust(err)
