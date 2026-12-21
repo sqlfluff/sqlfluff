@@ -6960,6 +6960,13 @@ class TableExpressionSegment(BaseSegment):
         Ref("OpenJsonSegment"),
         Ref("OpenXmlSegment"),
         Ref("OpenQuerySegment"),
+        # OPENDATASOURCE() takes the place of the linked server name in a
+        # four-part object name.
+        Sequence(
+            Ref("OpenDataSourceSegment"),
+            Ref("DotSegment"),
+            Ref("TableReferenceSegment"),
+        ),
         Ref("TableReferenceSegment"),
         Ref("StorageLocationSegment"),
         # Nested Selects
@@ -9476,6 +9483,40 @@ class OpenQuerySegment(BaseSegment):
                 Ref("QuotedLiteralSegment"),
             )
         ),
+    )
+
+
+class OpenDataSourceSegment(BaseSegment):
+    """An `OPENDATASOURCE()` function.
+
+    It takes the place of a linked server name, as the first part of a
+    four-part object name.
+
+    https://learn.microsoft.com/en-us/sql/t-sql/functions/opendatasource-transact-sql
+    """
+
+    type = "opendatasource_segment"
+
+    match_grammar = Sequence(
+        "OPENDATASOURCE",
+        Ref("OpenDataSourceFunctionContentsSegment"),
+    )
+
+
+class OpenDataSourceFunctionContentsSegment(BaseSegment):
+    """`OPENDATASOURCE()` function contents.
+
+    Typed as function contents so that layout rules treat these brackets like
+    the brackets of any other function, i.e. `OPENDATASOURCE(` rather than
+    `OPENDATASOURCE (`.
+    """
+
+    type = "function_contents"
+
+    match_grammar = Bracketed(
+        Ref("QuotedLiteralSegment"),
+        Ref("CommaSegment"),
+        Ref("QuotedLiteralSegment"),
     )
 
 
