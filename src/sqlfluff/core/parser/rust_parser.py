@@ -1094,7 +1094,9 @@ try:
             with no unmatched/unparsable segments, returns
             ``(None, rs_tree, materializer)`` so pure-Rust rules can run without
             paying the Python ``BaseSegment`` construction cost. Otherwise falls
-            back to eager :meth:`parse` and returns ``(tree, tree._rs_tree, None)``.
+            back to eager materialization (via :meth:`parse` before matching, or
+            :meth:`_build_eager_tree_from_match` reusing the computed match) and
+            returns ``(tree, tree._rs_tree, None)``.
             """
             if (
                 not segments

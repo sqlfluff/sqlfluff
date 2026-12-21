@@ -1608,8 +1608,17 @@ impl Arena {
     /// Total segment count and raw-leaf count (mirrors
     /// `(tree.count_segments(raw_only=False), tree.count_segments(raw_only=True))`).
     pub fn segment_counts(&self) -> (usize, usize) {
-        let total = self.nodes.len();
-        let raws = self.nodes.iter().filter(|n| n.children_len == 0).count();
+        let mut total = 0usize;
+        let mut raws = 0usize;
+        for n in &self.nodes {
+            if matches!(n.kind, ArenaKind::Empty) {
+                continue;
+            }
+            total += 1;
+            if n.children_len == 0 {
+                raws += 1;
+            }
+        }
         (total, raws)
     }
 
