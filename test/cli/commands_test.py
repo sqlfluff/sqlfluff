@@ -3510,9 +3510,15 @@ def test__cli__fix_multiple_errors_show_errors():
         "L:  45 | P:  17 | RF02 | Unqualified reference 'owner_type' found in "
         "select with more than" in result.stdout
     )
+    # With the joining space counted, this violation wraps onto a second line
+    # instead of overflowing the line limit by one character.
     assert (
         "L:  45 | P:  50 | RF02 | Unqualified reference 'app_key' found in "
-        "select with more than one" in result.stdout
+        "select with" in result.stdout
+    )
+    assert (
+        "                       | more than one referenced table/view."
+        in result.stdout
     )
     assert (
         "L:  42 | P:  45 | RF02 | Unqualified reference 'owner_id' found in "
