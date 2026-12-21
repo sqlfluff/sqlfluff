@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: 4185db7cc132705fe3fb0ab0a9ecff34c824c7b2506b91d5ba1fd23f79eefb6f
+_hash: b2e2d8c0463e9a35c572c819d30364bad0cb493264778e45e1972320ac3ae334
 file:
 - statement:
     insert_statement:
@@ -114,4 +114,36 @@ file:
             comparison_operator:
               raw_comparison_operator: '>'
             numeric_literal: '10'
+- statement_terminator: ;
+- statement:
+    insert_statement:
+    - keyword: INS
+    - keyword: INTO
+    - table_reference:
+        naked_identifier: MY_TABLE
+    - bracketed:
+      - start_bracket: (
+      - column_reference:
+          naked_identifier: ins
+      - comma: ','
+      - column_reference:
+          naked_identifier: upd
+      - end_bracket: )
+    - select_statement:
+        select_clause:
+        - keyword: SELECT
+        - select_clause_element:
+            column_reference:
+              naked_identifier: ins
+        - comma: ','
+        - select_clause_element:
+            column_reference:
+              naked_identifier: upd
+        from_clause:
+          keyword: FROM
+          from_expression:
+            from_expression_element:
+              table_expression:
+                table_reference:
+                  naked_identifier: ANOTHER_TABLE
 - statement_terminator: ;

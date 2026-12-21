@@ -18,3 +18,9 @@ FROM ANOTHER_TABLE AS T
 SET MY_COL = T.MY_COL
 WHERE MY_TABLE.ID = T.ID
 ;
+
+UPD MY_TABLE
+SET upd = 1,
+    ins = 2
+WHERE ins > 0
+;
