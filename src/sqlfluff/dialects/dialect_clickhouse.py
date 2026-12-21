@@ -2121,6 +2121,43 @@ class CreateViewStatementSegment(BaseSegment):
     )
 
 
+class RefreshClauseSegment(BaseSegment):
+    """The `REFRESH` clause of a refreshable materialized view.
+
+    https://clickhouse.com/docs/sql-reference/statements/create/view#refreshable-materialized-view
+    """
+
+    type = "refresh_clause"
+
+    # An interval can combine several units: `5 DAY 2 HOUR`.
+    _interval = AnyNumberOf(
+        Sequence(
+            Ref("NumericLiteralSegment"),
+            Ref("DatetimeUnitSegment"),
+        ),
+        min_times=1,
+    )
+
+    match_grammar: Matchable = Sequence(
+        "REFRESH",
+        Sequence(
+            OneOf("EVERY", "AFTER"),
+            _interval,
+            Sequence("OFFSET", _interval, optional=True),
+            optional=True,
+        ),
+        Sequence("RANDOMIZE", "FOR", _interval, optional=True),
+        Sequence(
+            "DEPENDS",
+            "ON",
+            Delimited(Ref("TableReferenceSegment")),
+            optional=True,
+        ),
+        Ref("SettingsClauseSegment", optional=True),
+        Sequence("APPEND", Ref.keyword("INCREMENTAL", optional=True), optional=True),
+    )
+
+
 class CreateMaterializedViewStatementSegment(BaseSegment):
     """A `CREATE MATERIALIZED VIEW` statement.
 
@@ -2153,6 +2190,7 @@ class CreateMaterializedViewStatementSegment(BaseSegment):
         Ref("IfNotExistsGrammar", optional=True),
         Ref("TableReferenceSegment"),
         Ref("OnClusterClauseSegment", optional=True),
+        Ref("RefreshClauseSegment", optional=True),
         OneOf(
             Sequence(
                 "TO",
@@ -3416,6 +3454,11 @@ class AlterTableStatementSegment(BaseSegment):
                         "MODIFY",
                         "TTL",
                         Ref("ExpressionSegment"),
+                    ),
+                    # ALTER TABLE ... MODIFY REFRESH EVERY|AFTER ...
+                    Sequence(
+                        "MODIFY",
+                        Ref("RefreshClauseSegment"),
                     ),
                     # ALTER TABLE ... MATERIALIZE COLUMN col
                     Sequence(
