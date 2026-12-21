@@ -5,7 +5,11 @@ import os
 import pytest
 
 from sqlfluff.core.errors import SQLFluffUserError
-from sqlfluff.core.linter.discovery import _load_specs_from_lines, paths_from_path
+from sqlfluff.core.linter.discovery import (
+    _load_configfile,
+    _load_specs_from_lines,
+    paths_from_path,
+)
 
 
 def normalise_paths(paths):
@@ -135,6 +139,25 @@ def test__linter__path_from_paths__ignore_utf8(tmp_path, cp949_locale, encoding)
 def test__linter__path_from_paths__specific_bad_ext():
     """Test we get no match if a path with the wrong extension is passed."""
     assert paths_from_path("README.md") == []
+
+
+def test__linter__load_configfile__ignore_paths_with_spaces(tmp_path):
+    """Test that ini ignore_paths entries after ", " are honoured.
+
+    The natural spelling "a.sql, sub/, c.sql" in a .sqlfluff file
+    previously only honoured the first pattern, because the split
+    results were not stripped before building the ignore spec.
+    """
+    (tmp_path / ".sqlfluff").write_text(
+        "[sqlfluff]\nignore_paths = a.sql, sub/, c.sql\n", encoding="utf-8"
+    )
+    record = _load_configfile(str(tmp_path), ".sqlfluff")
+    assert record is not None
+    _, _, spec = record
+    assert spec.match_file("a.sql")
+    assert spec.match_file("sub/query.sql")
+    assert spec.match_file("c.sql")
+    assert not spec.match_file("other.sql")
 
 
 @pytest.mark.parametrize(
