@@ -710,3 +710,189 @@ def test__config__format_toml_parse_error_line_only_location() -> None:
     assert "Invalid value" in message
     assert "line 7" in message
     assert "column" not in message
+
+
+def test__config__extends_ini_relative_and_override(tmp_path, monkeypatch) -> None:
+    """A child .sqlfluff inherits from a relative base config and overrides it."""
+    shared_dir = tmp_path / "shared"
+    project_dir = tmp_path / "project"
+    shared_dir.mkdir()
+    project_dir.mkdir()
+
+    (shared_dir / "base.sqlfluff").write_text(
+        "[sqlfluff]\ndialect = duckdb\nrules = LT01,CP01\n"
+        "[sqlfluff:rules:capitalisation.keywords]\ncapitalisation_policy = upper\n",
+        encoding="utf-8",
+    )
+    (project_dir / ".sqlfluff").write_text(
+        "[sqlfluff]\nextends = ../shared/base.sqlfluff\nrules = LT01\n",
+        encoding="utf-8",
+    )
+    monkeypatch.chdir(project_dir)
+
+    try:
+        cfg = load_config_up_to_path(str(project_dir))
+    finally:
+        clear_config_caches()
+
+    assert cfg == {
+        "core": {"dialect": "duckdb", "rules": "LT01"},
+        "rules": {"capitalisation.keywords": {"capitalisation_policy": "upper"}},
+    }
+
+
+def test__config__extends_pyproject_toml_and_list_order(tmp_path) -> None:
+    """pyproject.toml [tool.sqlfluff] extends supports ordered list + overrides."""
+    (tmp_path / "base_one.sqlfluff").write_text(
+        "[sqlfluff]\ndialect = ansi\nmax_line_length = 80\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "base_two.sqlfluff").write_text(
+        "[sqlfluff]\ndialect = postgres\ntab_space_size = 2\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "pyproject.toml").write_text(
+        '[tool.sqlfluff]\nextends = ["base_one.sqlfluff", "base_two.sqlfluff"]\n'
+        "[tool.sqlfluff.core]\ntab_space_size = 4\n",
+        encoding="utf-8",
+    )
+
+    try:
+        cfg = load_config_at_path(str(tmp_path))
+    finally:
+        clear_config_caches()
+
+    assert cfg == {
+        "core": {
+            "dialect": "postgres",
+            "max_line_length": 80,
+            "tab_space_size": 4,
+        }
+    }
+
+
+def test__config__extends_chained_and_diamond(tmp_path) -> None:
+    """Chained and diamond extends graphs resolve without false cycle errors."""
+    (tmp_path / "root.sqlfluff").write_text(
+        "[sqlfluff]\ndialect = ansi\nmax_line_length = 100\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "left.sqlfluff").write_text(
+        "[sqlfluff]\nextends = root.sqlfluff\ntab_space_size = 2\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "right.sqlfluff").write_text(
+        "[sqlfluff]\nextends = root.sqlfluff\ntab_space_size = 4\n",
+        encoding="utf-8",
+    )
+    (tmp_path / ".sqlfluff").write_text(
+        "[sqlfluff]\nextends = left.sqlfluff, right.sqlfluff\n",
+        encoding="utf-8",
+    )
+
+    try:
+        cfg = load_config_at_path(str(tmp_path))
+    finally:
+        clear_config_caches()
+
+    assert cfg == {
+        "core": {
+            "dialect": "ansi",
+            "max_line_length": 100,
+            "tab_space_size": 4,
+        }
+    }
+
+
+def test__config__extends_extra_config(tmp_path) -> None:
+    """--config / extra_config_path also resolves extends relative to itself."""
+    base_dir = tmp_path / "shared"
+    base_dir.mkdir()
+    (base_dir / "base.sqlfluff").write_text(
+        "[sqlfluff]\ndialect = sqlite\n", encoding="utf-8"
+    )
+    extra_path = tmp_path / "extra.sqlfluff"
+    extra_path.write_text(
+        "[sqlfluff]\nextends = shared/base.sqlfluff\nmax_line_length = 120\n",
+        encoding="utf-8",
+    )
+    work_dir = tmp_path / "work"
+    work_dir.mkdir()
+
+    try:
+        cfg = load_config_up_to_path(
+            str(work_dir),
+            extra_config_path=str(extra_path),
+            ignore_local_config=True,
+        )
+    finally:
+        clear_config_caches()
+
+    assert cfg == {"core": {"dialect": "sqlite", "max_line_length": 120}}
+
+
+def test__config__extends_invalid_values(tmp_path) -> None:
+    """Malformed or duplicate extends declarations raise SQLFluffUserError."""
+    bool_dir = tmp_path / "bool_val"
+    bool_dir.mkdir()
+    (bool_dir / ".sqlfluff").write_text(
+        "[sqlfluff]\nextends = true\n", encoding="utf-8"
+    )
+
+    dual_dir = tmp_path / "dual_toml"
+    dual_dir.mkdir()
+    (dual_dir / "pyproject.toml").write_text(
+        '[tool.sqlfluff]\nextends = "a.sqlfluff"\n'
+        '[tool.sqlfluff.core]\nextends = "b.sqlfluff"\n',
+        encoding="utf-8",
+    )
+
+    try:
+        with pytest.raises(SQLFluffUserError, match="invalid `extends` value"):
+            load_config_at_path(str(bool_dir))
+        with pytest.raises(SQLFluffUserError, match="specify it in one place only"):
+            load_config_at_path(str(dual_dir))
+    finally:
+        clear_config_caches()
+
+
+def test__config__extends_cycle_detected(tmp_path) -> None:
+    """Circular extends references fail with a clear SQLFluffUserError."""
+    (tmp_path / "a.sqlfluff").write_text(
+        "[sqlfluff]\nextends = b.sqlfluff\n", encoding="utf-8"
+    )
+    (tmp_path / "b.sqlfluff").write_text(
+        "[sqlfluff]\nextends = a.sqlfluff\n", encoding="utf-8"
+    )
+    (tmp_path / ".sqlfluff").write_text(
+        "[sqlfluff]\nextends = a.sqlfluff\n", encoding="utf-8"
+    )
+
+    try:
+        with pytest.raises(SQLFluffUserError, match="Circular `extends`"):
+            load_config_at_path(str(tmp_path))
+    finally:
+        clear_config_caches()
+
+
+def test__config__extends_missing_or_directory_errors(tmp_path) -> None:
+    """Missing extended files and directories raise SQLFluffUserError."""
+    missing_dir = tmp_path / "missing"
+    missing_dir.mkdir()
+    (missing_dir / ".sqlfluff").write_text(
+        "[sqlfluff]\nextends = nope.sqlfluff\n", encoding="utf-8"
+    )
+
+    dir_case = tmp_path / "dircase"
+    (dir_case / "subdir").mkdir(parents=True)
+    (dir_case / ".sqlfluff").write_text(
+        "[sqlfluff]\nextends = subdir\n", encoding="utf-8"
+    )
+
+    try:
+        with pytest.raises(SQLFluffUserError, match="does not exist"):
+            load_config_at_path(str(missing_dir))
+        with pytest.raises(SQLFluffUserError, match="is a directory"):
+            load_config_at_path(str(dir_case))
+    finally:
+        clear_config_caches()
