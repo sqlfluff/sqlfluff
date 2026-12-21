@@ -430,13 +430,17 @@ def _is_dml_source(parent: Query, child: Query) -> bool:
 
     For example ``(SELECT ...) AS s`` in ``UPDATE t ... FROM (SELECT ...) AS s``
     or in ``MERGE INTO t USING (SELECT ...) AS s``. Unless it's a LATERAL or
-    APPLY join, such a derived table can't see the tables of the statement.
+    APPLY join, such a derived table can't see the tables of the statement. A
+    subquery in a function call, e.g. ``UNNEST(ARRAY(SELECT ...))``, isn't a
+    table source, as it may refer to the tables to its left.
     """
     statement = parent.selectables[0].selectable if parent.selectables else None
     if not statement or not child.selectables or not statement.is_type(*_DML_TYPES):
         return False
     segment = _parent_segment(child.selectables[0].selectable)
     while segment and segment is not statement:
+        if segment.is_type("function"):
+            return False
         if segment.is_type("from_expression_element"):
             return not _is_lateral_element(segment)
         if segment.is_type("table_expression", "bracketed") and (
@@ -451,14 +455,15 @@ def _sees_outer_columns(selectable: BaseSegment) -> bool:
     """Check whether a selectable can see the columns of the enclosing query.
 
     A subquery in the FROM clause can see the columns of its own query only
-    if it is a LATERAL or APPLY subquery. Other subqueries (e.g. in the WHERE
-    clause) always can. A CTE takes the position of the WITH statement which
+    if it is a LATERAL or APPLY subquery, or in a function call, e.g.
+    ``UNNEST(ARRAY(SELECT ...))``. Other subqueries (e.g. in the WHERE clause)
+    always can. A CTE takes the position of the WITH statement which
     defines it. Any subquery can also see the columns which its enclosing
     query can see, e.g. a derived table nested in a LATERAL subquery.
     """
     parent = _parent_segment(selectable)
     while parent:
-        if parent.is_type("select_statement"):
+        if parent.is_type("select_statement", "function"):
             return True
         if parent.is_type("from_expression_element"):
             if _is_lateral_element(parent):
@@ -476,11 +481,12 @@ def _sees_parent_from(selectable: BaseSegment) -> bool:
     """Check whether a selectable can see the FROM clause of its parent query.
 
     Subqueries outside the FROM clause (e.g. in WHERE) can, and so can
-    LATERAL or APPLY subqueries. Plain derived tables can't.
+    LATERAL or APPLY subqueries and subqueries in a function call. Plain derived
+    tables can't.
     """
     parent = _parent_segment(selectable)
     while parent:
-        if parent.is_type("select_statement"):
+        if parent.is_type("select_statement", "function"):
             return True
         if parent.is_type("from_expression_element"):
             return _is_lateral_element(parent)

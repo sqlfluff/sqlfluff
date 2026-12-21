@@ -1977,6 +1977,50 @@ test_fail_merge_using_derived_table_qualified:
       references.consistent:
         single_table_references: qualified
 
+test_pass_update_from_function_subquery_unqualified:
+  # A subquery in a function call in the FROM clause isn't a table source of the
+  # UPDATE: it can see `u`, so removing the qualifiers would turn `v.k = u.k`
+  # into `k = k`.
+  pass_str: |
+    UPDATE t SET x = 1
+    FROM u, generate_series(1, (SELECT max(v.n) FROM v WHERE v.k = u.k)) AS g
+    WHERE t.id = u.id
+  configs:
+    core:
+      dialect: postgres
+    rules:
+      references.consistent:
+        single_table_references: unqualified
+
+test_pass_bigquery_update_from_correlated_join_qualified:
+  # The subquery in UNNEST can see `n`, so `n.k` isn't a field of a struct `p.n`.
+  pass_str: |
+    UPDATE inv AS i SET q = 1
+    FROM arrivals AS n, UNNEST(ARRAY(SELECT p.x FROM stats AS p WHERE p.k = n.k)) AS m
+    WHERE i.id = n.id
+  configs:
+    core:
+      dialect: bigquery
+    rules:
+      references.consistent:
+        force_enable: true
+        single_table_references: qualified
+
+test_fail_no_fix_bigquery_correlated_join_standalone_alias_qualified:
+  # The subquery in UNNEST can see `k`, the element of the array to its left, so
+  # `k` mustn't become `p.k`.
+  fail_str: |
+    SELECT m.x FROM UNNEST([1, 2]) AS k
+    INNER JOIN UNNEST(ARRAY(SELECT AS STRUCT p.x FROM stats AS p WHERE p.k2 = k)) AS m
+    ON TRUE
+  configs:
+    core:
+      dialect: bigquery
+    rules:
+      references.consistent:
+        force_enable: true
+        single_table_references: qualified
+
 test_pass_tsql_update_table_variable_correlated_subquery_unqualified:
   # An unaliased table variable has no name part, but a subquery can still
   # reference it by its bracketed name.
