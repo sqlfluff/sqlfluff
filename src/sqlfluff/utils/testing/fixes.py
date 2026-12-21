@@ -12,7 +12,7 @@ without needing a database:
   a fix may remove some, for example with a duplicated expression.
 - A layout rule changed only whitespace, newlines and where comments are.
 - A capitalisation rule changed only the case of words that aren't quoted,
-  and underscores (for the ``snake`` policy).
+  and underscores if it uses the ``snake`` policy.
 """
 
 import re
@@ -78,18 +78,33 @@ def _strings(tree: BaseSegment, config: FluffConfig) -> Counter[str]:
     return Counter(
         _string_value(seg.raw, not triple_quoted.isdisjoint(seg.instance_types))
         for seg in tree.raw_segments
-        if seg.is_type("quoted_literal")
+        if _is_string(seg)
     )
+
+
+def _is_string(seg: BaseSegment) -> bool:
+    """Whether a segment is a string, like a literal or a function's body.
+
+    Not all strings are ``quoted_literal`` segments, e.g. the date in
+    ``DATE '2020-01-01'`` in some dialects, or ``$$...$$`` bodies, so this
+    also counts code in quotes which isn't an identifier.
+    """
+    if seg.is_type("quoted_literal"):
+        return True
+    if not seg.is_code or seg.is_type("quoted_identifier", "naked_identifier"):
+        return False
+    return bool(_STRING.match(seg.raw))
 
 
 def _code(tree: BaseSegment) -> list[BaseSegment]:
     return [seg for seg in tree.raw_segments if seg.is_code]
 
 
-def _without_case(seg: BaseSegment) -> str:
-    if seg.is_type("quoted_identifier", "quoted_literal"):
+def _without_case(seg: BaseSegment, snake: bool) -> str:
+    if seg.is_type("quoted_identifier") or _is_string(seg):
         return seg.raw
-    return seg.raw.lower().replace("_", "")
+    # The snake policy adds underscores, e.g. ``MyCol`` to ``my_col``.
+    return seg.raw.lower().replace("_", "") if snake else seg.raw.lower()
 
 
 def _describe(changes: Counter[str]) -> str:
@@ -102,6 +117,7 @@ def check_fix(
     config: FluffConfig,
     rule_groups: Collection[str] = (),
     before_tree: Optional[BaseSegment] = None,
+    snake: bool = False,
 ) -> list[str]:
     """Say what a fix from ``before`` to ``after`` broke.
 
@@ -115,6 +131,8 @@ def check_fix(
             have changed only what those rules should.
         before_tree (:obj:`BaseSegment`, optional): The parse tree of
             ``before``, if you have it, to save parsing it again.
+        snake (:obj:`bool`): Whether a capitalisation rule uses the
+            ``snake`` policy, so it may also change underscores.
 
     Returns:
         :obj:`list` of :obj:`str`: What the fix broke, if anything.
@@ -159,8 +177,8 @@ def check_fix(
                 "newlines and comments."
             )
     elif "capitalisation" in rule_groups:
-        if [_without_case(seg) for seg in _code(old)] != [
-            _without_case(seg) for seg in _code(new)
+        if [_without_case(seg, snake) for seg in _code(old)] != [
+            _without_case(seg, snake) for seg in _code(new)
         ]:
             problems.append(
                 "A capitalisation rule changed more than the case of words."

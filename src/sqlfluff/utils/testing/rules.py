@@ -186,13 +186,17 @@ def assert_rule_fail_in_sql(
             "'is_fix_compatible = True'."
         )
         # Check the fix kept what the SQL says.
-        rule_groups = set.intersection(
-            *(
-                set(get_rule_from_set(rule, config=cfg).groups)
-                for rule in split_comma_separated_string(code)
-            )
+        rules = [
+            get_rule_from_set(rule, config=cfg)
+            for rule in split_comma_separated_string(code)
+        ]
+        rule_groups = set.intersection(*(set(rule.groups) for rule in rules))
+        snake = any(
+            getattr(rule, policy, None) == "snake"
+            for rule in rules
+            for policy in ("capitalisation_policy", "extended_capitalisation_policy")
         )
-        problems = check_fix(sql, fixed_sql, cfg, rule_groups)
+        problems = check_fix(sql, fixed_sql, cfg, rule_groups, snake=snake)
         if problems:
             pytest.fail(
                 "\n".join(problems) + f"\nBefore:\n{sql}\nAfter:\n{fixed_sql}",

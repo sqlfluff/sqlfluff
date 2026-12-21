@@ -39,12 +39,14 @@ what the SQL says, so a test fails if the fixed SQL:
 - doesn't parse, or has a different number of statements.
 - has different comments.
 - has a string that wasn't in the SQL before, or was written with a different
-  value. Changing the quotes is fine, so `"it's"` and `'it''s'` are the same.
+  value. Changing the quotes is fine when both forms are strings in the dialect,
+  so in MySQL `"it's"` and `'it''s'` are the same.
 
 For a layout rule, the fix may only change whitespace, newlines and where comments
 are. For a capitalisation rule, it may only change the case of words that aren't
-quoted, and underscores. The first three checks also run when all the rules fix
-each of the dialect test files, in `test/dialects/dialects_test.py`.
+quoted, and underscores if it uses the `snake` policy. The checks in the list above,
+but not the layout and capitalisation ones, also run when all the rules fix each of
+the dialect test files, in `test/dialects/dialects_test.py`.
 
 ## Rule State
 

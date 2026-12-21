@@ -53,6 +53,14 @@ def test__check_fix__keeps(before, after):
         ),
         ("ansi", "SELECT 1 -- one\n", "SELECT 1\n", (), "removed '-- one'."),
         ("ansi", "SELECT 'a'\n", "SELECT 'b'\n", (), "strings: ':b'"),
+        # A string which isn't a quoted_literal segment.
+        (
+            "ansi",
+            "SELECT DATE '2020-01-01'\n",
+            "SELECT DATE '2021-01-01'\n",
+            (),
+            "strings: ':2021-01-01'",
+        ),
         # In MySQL, '''a''' is 'a' in doubled quotes, not a in three quotes.
         ("mysql", 'SELECT """a"""\n', "SELECT '''a'''\n", (), "strings: \":'a'\""),
         ("ansi", "SELECT a\n", "SELECT b\n", ("all", "layout"), "layout rule"),
@@ -67,6 +75,14 @@ def test__check_fix__keeps(before, after):
             "ansi",
             'SELECT "a"\n',
             'SELECT "A"\n',
+            ("all", "capitalisation"),
+            "capitalisation rule",
+        ),
+        # Only the snake policy may change underscores.
+        (
+            "ansi",
+            "SELECT my_col\n",
+            "SELECT MYCOL\n",
             ("all", "capitalisation"),
             "capitalisation rule",
         ),
@@ -96,13 +112,14 @@ def test__check_fix__same_strings(dialect, before, after):
 
 
 def test__check_fix__capitalisation():
-    """Capitalisation rules may change the case of words, and underscores."""
+    """Capitalisation rules may change case, and underscores with snake."""
     assert (
         check_fix(
             "select testColumn1, 'a'\n",
             "SELECT test_column_1, 'a'\n",
             _config(),
             ("all", "capitalisation"),
+            snake=True,
         )
         == []
     )
@@ -124,7 +141,9 @@ def test__check_fix__unknown_string():
 
 def test__assert_rule_fail_in_sql__fix_breaks(monkeypatch):
     """The rule tests fail when a fix breaks what the SQL says."""
-    monkeypatch.setattr(rules, "check_fix", lambda *args: ["The fix broke it."])
+    monkeypatch.setattr(
+        rules, "check_fix", lambda *args, **kwargs: ["The fix broke it."]
+    )
     with pytest.raises(Failed) as failed_test:
         rules.assert_rule_fail_in_sql("LT01", "SELECT a , b FROM t\n")
     failed_test.match("The fix broke it.")
