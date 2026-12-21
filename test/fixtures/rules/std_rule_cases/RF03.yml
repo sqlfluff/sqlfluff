@@ -968,10 +968,106 @@ test_fail_no_fix_bigquery_outer_table_reference_inconsistent:
       references.consistent:
         force_enable: true
 
-test_pass_bigquery_derived_table_outer_reference_unqualified:
-  # Removing the qualifier would make `o.k` a column of `t`, so RF03 reports nothing.
+test_fail_no_fix_bigquery_variable_named_like_outer_table:
+  # A reference qualified with a table of the outer query keeps counting, even if
+  # a variable has the same name as the table.
+  fail_str: |
+    DECLARE o STRUCT<id INT64> DEFAULT STRUCT(1);
+    SELECT o.id
+    FROM orders AS o
+    WHERE EXISTS (
+      SELECT id FROM items AS i WHERE order_id = o.id
+    );
+  configs:
+    core:
+      dialect: bigquery
+    rules:
+      references.consistent:
+        force_enable: true
+
+test_pass_bigquery_outer_table_reference_in_dml:
+  # A subquery of a DML statement can see the table of the statement, too.
   pass_str: |
-    SELECT d.k FROM o, (SELECT o.k FROM t) AS d
+    DELETE FROM orders AS o
+    WHERE EXISTS (
+      SELECT i.id FROM items AS i WHERE i.order_id = o.id
+    )
+  configs:
+    core:
+      dialect: bigquery
+    rules:
+      references.consistent:
+        force_enable: true
+
+test_pass_bigquery_correlated_join_outer_table_reference:
+  # A subquery in UNNEST can see the tables to its left, which BigQuery calls a
+  # correlated join.
+  pass_str: |
+    SELECT r.id
+    FROM roster AS r
+    INNER JOIN UNNEST(
+      ARRAY(SELECT AS STRUCT p.x FROM stats AS p WHERE p.opponent_id = r.id)
+    ) AS m
+    ON m.x = 1
+  configs:
+    core:
+      dialect: bigquery
+    rules:
+      references.consistent:
+        force_enable: true
+
+test_pass_bigquery_derived_table_struct_named_like_table_to_its_left:
+  # A derived table can't see the tables to its left, so `o.id` is a field of the
+  # struct column `o` of `t`.
+  pass_str: |
+    SELECT d.id FROM o, (SELECT o.id, x FROM t) AS d
+  configs:
+    core:
+      dialect: bigquery
+    rules:
+      references.consistent:
+        force_enable: true
+
+test_pass_bigquery_derived_table_in_subquery_struct_named_like_table_to_its_left:
+  # Likewise in a subquery, `p.id` is a field of the struct column `p` of `t`.
+  pass_str: |
+    SELECT o.id
+    FROM orders AS o
+    WHERE EXISTS (
+      SELECT 1 FROM p, (SELECT p.id, x FROM t) AS d
+    )
+  configs:
+    core:
+      dialect: bigquery
+    rules:
+      references.consistent:
+        force_enable: true
+
+test_pass_bigquery_derived_table_in_subquery_outer_table_reference:
+  # A derived table in a subquery can see the tables of the outer query.
+  pass_str: |
+    SELECT o.id
+    FROM orders AS o
+    WHERE EXISTS (
+      SELECT d.id FROM (SELECT i.id FROM items AS i WHERE i.order_id = o.id) AS d
+    )
+  configs:
+    core:
+      dialect: bigquery
+    rules:
+      references.consistent:
+        force_enable: true
+
+test_pass_bigquery_derived_table_in_subquery_outer_table_name_unqualified:
+  # Removing the qualifier would make `orders.id` a column of `items`, so RF03
+  # offers no fix, and in this mode it then reports nothing, not even `i.id`.
+  pass_str: |
+    SELECT id
+    FROM ds.orders
+    WHERE EXISTS (
+      SELECT d.id
+      FROM (SELECT i.id FROM items AS i WHERE i.order_id = orders.id) AS d
+    )
   configs:
     core:
       dialect: bigquery

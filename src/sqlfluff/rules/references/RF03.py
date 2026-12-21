@@ -198,6 +198,25 @@ class Rule_RF03(BaseRule):
             child = child.parent
         return outer_aliases
 
+    def _outer_aliases_in_scope(self, query: Query) -> list[AliasInfo]:
+        """Get the aliases of the enclosing queries whose columns this query can see.
+
+        References can name these tables. Follows the same chain of ancestors as
+        ``_outer_visible_aliases``, but also skips the query whose FROM clause
+        holds a plain derived table, like ``_outer_standalone_aliases``.
+        """
+        outer_aliases: list[AliasInfo] = []
+        child = query
+        while child.parent:
+            if (
+                child.cte_definition_segment is None
+                and not _is_dml_source(child.parent, child)
+                and _sees_parent_from(child.selectables[0].selectable)
+            ):
+                outer_aliases += self._iter_available_targets(child.parent, child)
+            child = child.parent
+        return outer_aliases
+
     def _visit_queries(
         self, query: Query, visited: set, templater_name: str, variables: set[str]
     ) -> Iterator[LintResult]:
@@ -224,6 +243,8 @@ class Rule_RF03(BaseRule):
                 possible_ref_tables = list(self._iter_available_targets(query))
                 # Top level queries have no outer aliases.
                 outer_aliases = self._outer_visible_aliases(query)
+                outer_aliases_in_scope = self._outer_aliases_in_scope(query)
+                outer_table_names = _table_name_set(outer_aliases_in_scope)
                 references_outer_table = bool(outer_aliases) and (
                     _references_outer_table(
                         select_info.reference_buffer,
@@ -234,7 +255,7 @@ class Rule_RF03(BaseRule):
                     or _names_outer_table(
                         select_info.reference_buffer,
                         select_info.table_aliases,
-                        _table_name_set(outer_aliases),
+                        outer_table_names,
                         query.dialect.name,
                     )
                 )
@@ -278,7 +299,7 @@ class Rule_RF03(BaseRule):
                     select_info.standalone_aliases,
                     _without_variables(
                         select_info.reference_buffer,
-                        select_info.table_aliases,
+                        select_info.table_aliases + outer_aliases_in_scope,
                         variables,
                         query.dialect.name,
                     ),
@@ -289,7 +310,7 @@ class Rule_RF03(BaseRule):
                     fixable,
                     query.dialect,
                     templater_name,
-                    _table_name_set(outer_aliases),
+                    outer_table_names,
                 )
         children = list(query.children)
         # 'query.children' includes CTEs and "main" queries, but not queries in
@@ -320,13 +341,11 @@ def _without_variables(
     """Remove the references to variables and parameters, which can't be qualified.
 
     This covers a variable itself (``min_value``) and a field of a struct variable
-    (``record.name``). A reference qualified with a table keeps counting, even if a
-    variable has the same name as the table.
+    (``record.name``). A reference qualified with one of the given tables keeps
+    counting, even if a variable has the same name as the table.
     """
     if not variables:
         return references
-    # A variable may be declared with backticks, e.g. `min_value`.
-    variables = {name.strip("`") for name in variables}
     table_names = _table_name_set(table_aliases)
     kept = []
     for ref in references:
@@ -482,7 +501,9 @@ def _sees_parent_from(selectable: BaseSegment) -> bool:
 
     Subqueries outside the FROM clause (e.g. in WHERE) can, and so can
     LATERAL or APPLY subqueries and subqueries in a function call. Plain derived
-    tables can't.
+    tables can't. It doesn't tell all table sources of an UPDATE, DELETE or MERGE
+    statement apart, e.g. ``MERGE ... USING (SELECT ...)``: ``_is_dml_source()``
+    does.
     """
     parent = _parent_segment(selectable)
     while parent:
@@ -491,7 +512,8 @@ def _sees_parent_from(selectable: BaseSegment) -> bool:
         if parent.is_type("from_expression_element"):
             return _is_lateral_element(parent)
         parent = _parent_segment(parent)
-    return False  # pragma: no cover
+    # No SELECT around the subquery, e.g. in the WHERE clause of an UPDATE.
+    return True
 
 
 def _parent_segment(segment: BaseSegment) -> Optional[BaseSegment]:

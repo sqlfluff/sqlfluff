@@ -784,6 +784,16 @@ test_fail_bigquery_variable_of_other_block:
     core:
       dialect: bigquery
 
+test_pass_bigquery_quoted_variable:
+  # A variable matches with or without backticks.
+  pass_str: |
+    DECLARE `v` INT64;
+    DECLARE w INT64;
+    SELECT a.x FROM a INNER JOIN b ON a.id = b.id WHERE a.z = v AND a.y = `w`;
+  configs:
+    core:
+      dialect: bigquery
+
 test_pass_from_clause_subquery:
   pass_str: |
     SELECT

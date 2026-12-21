@@ -146,8 +146,8 @@ class Rule_RF02(Rule_AL04):
             if ignore_words_list and r.raw.lower() in ignore_words_list:
                 continue
 
-            # Skip if a sql variable name inside the file
-            if r.raw.lower() in sql_variables:
+            # Skip if a sql variable name, with or without backticks
+            if r.raw.strip("`").lower() in sql_variables:
                 continue
 
             # Skip if matches ignore regex
