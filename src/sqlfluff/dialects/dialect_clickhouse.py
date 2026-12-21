@@ -2539,6 +2539,91 @@ class CreateUserStatementSegment(BaseSegment):
     )
 
 
+class CreateRowPolicyStatementSegment(BaseSegment):
+    """A `CREATE [ROW] POLICY` statement.
+
+    https://clickhouse.com/docs/sql-reference/statements/create/row-policy
+    """
+
+    type = "create_row_policy_statement"
+
+    # `name [, ...] [ON CLUSTER cluster] ON {[db.]table | db.*} [, ...]`.
+    # One statement can hold several of these groups, e.g.
+    # `p4 ON db.table, p5 ON db2.table2`, so an identifier followed by `ON`
+    # starts the next group and isn't read as another table.
+    _policy_group = Sequence(
+        Delimited(Ref("ObjectReferenceSegment")),
+        Ref("OnClusterClauseSegment", optional=True),
+        "ON",
+        Delimited(
+            Ref("WildcardIdentifierSegment"),
+            Ref(
+                "TableReferenceSegment",
+                exclude=Sequence(Ref("SingleIdentifierGrammar"), "ON"),
+            ),
+        ),
+    )
+
+    # Clauses shared with `ALTER [ROW] POLICY`.
+    _policy_clauses = (
+        # IN access_storage_type
+        Sequence("IN", Ref("SingleIdentifierGrammar")),
+        Sequence("FOR", "SELECT"),
+        Sequence("USING", OneOf("NONE", Ref("ExpressionSegment"))),
+        Sequence("AS", OneOf("PERMISSIVE", "RESTRICTIVE")),
+        Sequence(
+            "TO",
+            OneOf(
+                Sequence(
+                    "ALL",
+                    Sequence(
+                        "EXCEPT",
+                        Delimited(Ref("RoleReferenceSegment")),
+                        optional=True,
+                    ),
+                ),
+                Delimited(Ref("RoleReferenceSegment")),
+            ),
+        ),
+    )
+
+    match_grammar: Matchable = Sequence(
+        "CREATE",
+        Ref.keyword("ROW", optional=True),
+        "POLICY",
+        OneOf(
+            Ref("IfNotExistsGrammar"),
+            Ref("OrReplaceGrammar"),
+            optional=True,
+        ),
+        Delimited(_policy_group),
+        AnySetOf(*_policy_clauses),
+    )
+
+
+class AlterRowPolicyStatementSegment(BaseSegment):
+    """An `ALTER [ROW] POLICY` statement.
+
+    https://clickhouse.com/docs/sql-reference/statements/alter/row-policy
+    """
+
+    type = "alter_row_policy_statement"
+
+    match_grammar: Matchable = Sequence(
+        "ALTER",
+        Ref.keyword("ROW", optional=True),
+        "POLICY",
+        Ref("IfExistsGrammar", optional=True),
+        Delimited(CreateRowPolicyStatementSegment._policy_group),
+        AnySetOf(
+            Sequence("RENAME", "TO", Ref("ObjectReferenceSegment")),
+            # With RENAME, ON CLUSTER comes after the policy name and table.
+            Ref("OnClusterClauseSegment"),
+            *CreateRowPolicyStatementSegment._policy_clauses,
+        ),
+    )
+
+
 class DropRoleStatementSegment(ansi.DropRoleStatementSegment):
     """A `DROP ROLE` statement.
 
@@ -3531,6 +3616,8 @@ class StatementSegment(ansi.StatementSegment):
     match_grammar = ansi.StatementSegment.match_grammar.copy(
         insert=[
             Ref("CreateUserStatementSegment"),
+            Ref("CreateRowPolicyStatementSegment"),
+            Ref("AlterRowPolicyStatementSegment"),
             Ref("CreateDictionaryStatementSegment"),
             Ref("CreateMaterializedViewStatementSegment"),
             Ref("DropDictionaryStatementSegment"),

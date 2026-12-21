@@ -1,0 +1,161 @@
+# YML test files are auto-generated from SQL files and should not be edited by
+# hand. To help enforce this, the "hash" field in the file must match a hash
+# computed by SQLFluff when running the tests. Please run
+# `python test/generate_parse_fixture_yml.py`  to generate them after adding or
+# altering SQL files.
+_hash: ffabcba4aa5e2c2d107bcc7395f09333bb892606a5b89d70017ca31c0d5cc603
+file:
+- statement:
+    alter_row_policy_statement:
+    - keyword: ALTER
+    - keyword: ROW
+    - keyword: POLICY
+    - object_reference:
+        naked_identifier: p1
+    - keyword: 'ON'
+    - table_reference:
+      - naked_identifier: db
+      - dot: .
+      - naked_identifier: table
+    - keyword: RENAME
+    - keyword: TO
+    - object_reference:
+        naked_identifier: p1_new
+- statement_terminator: ;
+- statement:
+    alter_row_policy_statement:
+    - keyword: ALTER
+    - keyword: POLICY
+    - object_reference:
+        naked_identifier: old_name
+    - keyword: 'ON'
+    - table_reference:
+      - naked_identifier: db
+      - dot: .
+      - naked_identifier: table
+    - keyword: RENAME
+    - keyword: TO
+    - object_reference:
+        naked_identifier: new_name
+    - keyword: USING
+    - expression:
+        column_reference:
+          naked_identifier: id
+        comparison_operator:
+          raw_comparison_operator: '>'
+        numeric_literal: '10'
+- statement_terminator: ;
+- statement:
+    alter_row_policy_statement:
+    - keyword: ALTER
+    - keyword: ROW
+    - keyword: POLICY
+    - keyword: IF
+    - keyword: EXISTS
+    - object_reference:
+        naked_identifier: p1
+    - keyword: 'ON'
+    - table_reference:
+      - naked_identifier: db
+      - dot: .
+      - naked_identifier: table
+    - keyword: RENAME
+    - keyword: TO
+    - object_reference:
+        naked_identifier: p1_new
+    - on_cluster_clause:
+      - keyword: 'ON'
+      - keyword: CLUSTER
+      - naked_identifier: my_cluster
+    - keyword: AS
+    - keyword: RESTRICTIVE
+- statement_terminator: ;
+- statement:
+    alter_row_policy_statement:
+    - keyword: ALTER
+    - keyword: POLICY
+    - object_reference:
+        naked_identifier: p1
+    - comma: ','
+    - object_reference:
+        naked_identifier: p2
+    - keyword: 'ON'
+    - table_reference:
+      - naked_identifier: db
+      - dot: .
+      - naked_identifier: table
+    - keyword: TO
+    - keyword: ALL
+- statement_terminator: ;
+- statement:
+    alter_row_policy_statement:
+    - keyword: ALTER
+    - keyword: POLICY
+    - object_reference:
+        naked_identifier: p1
+    - keyword: 'ON'
+    - table_reference:
+      - naked_identifier: db
+      - dot: .
+      - naked_identifier: table
+    - comma: ','
+    - table_reference:
+      - naked_identifier: db
+      - dot: .
+      - naked_identifier: table2
+    - keyword: USING
+    - keyword: NONE
+- statement_terminator: ;
+- statement:
+    alter_row_policy_statement:
+    - keyword: ALTER
+    - keyword: POLICY
+    - object_reference:
+        naked_identifier: p1
+    - keyword: 'ON'
+    - table_reference:
+      - naked_identifier: db
+      - dot: .
+      - naked_identifier: table
+    - comma: ','
+    - object_reference:
+        naked_identifier: p2
+    - keyword: 'ON'
+    - table_reference:
+      - naked_identifier: db2
+      - dot: .
+      - naked_identifier: table2
+    - keyword: TO
+    - keyword: ALL
+- statement_terminator: ;
+- statement:
+    alter_row_policy_statement:
+    - keyword: ALTER
+    - keyword: ROW
+    - keyword: POLICY
+    - object_reference:
+        naked_identifier: p1
+    - on_cluster_clause:
+      - keyword: 'ON'
+      - keyword: CLUSTER
+      - naked_identifier: my_cluster
+    - keyword: 'ON'
+    - wildcard_identifier:
+        naked_identifier: db
+        dot: .
+        star: '*'
+    - keyword: FOR
+    - keyword: SELECT
+    - keyword: USING
+    - expression:
+        column_reference:
+          naked_identifier: a
+        comparison_operator:
+          raw_comparison_operator: '='
+        numeric_literal: '1'
+    - keyword: TO
+    - keyword: ALL
+    - keyword: EXCEPT
+    - role_reference:
+        naked_identifier: john
+- statement_terminator: ;
