@@ -1971,12 +1971,18 @@ def test__rust_parser__rebuild_rs_tree_matches_parsed_arena(dialect, sql):
     from sqlfluff.core.parser.rust_parser import rebuild_rs_tree
 
     config = FluffConfig(
-        overrides={
-            "dialect": dialect,
-            "use_rust_parser": True,
-            "use_rust_rules": True,
-            "templater": "jinja",
-            "context": {"col": "b"},
+        configs={
+            "core": {
+                "dialect": dialect,
+                "use_rust_parser": True,
+                "use_rust_rules": True,
+                "templater": "jinja",
+            },
+            "templater": {
+                "jinja": {
+                    "context": {"col": "b"},
+                }
+            },
         }
     )
     parsed = Linter(config=config).parse_string(sql)
@@ -2152,12 +2158,18 @@ def test__rust_parser__to_python_segments_parity(dialect, sql):
     from sqlfluff.core.parser.segments import BracketedSegment, RawSegment
 
     config = FluffConfig(
-        overrides={
-            "dialect": dialect,
-            "use_rust_parser": True,
-            "use_rust_rules": True,
-            "templater": "jinja",
-            "context": {"col": "b"},
+        configs={
+            "core": {
+                "dialect": dialect,
+                "use_rust_parser": True,
+                "use_rust_rules": True,
+                "templater": "jinja",
+            },
+            "templater": {
+                "jinja": {
+                    "context": {"col": "b"},
+                }
+            },
         }
     )
     rendered = Linter(config=config).render_string(

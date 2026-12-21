@@ -213,6 +213,7 @@ class RsTree:
     has_unparsable: bool
     has_comments: bool
     segment_counts: Tuple[int, int]
+    """``(total_segments, raw_segments)``, matching ``BaseSegment.count_segments``."""
 
     @staticmethod
     def from_segments(

@@ -19,6 +19,7 @@ use sqlfluffrs_types::PositionMarker;
 use super::arena::{Arena, ArenaKind, ArenaMeta, ClassId, NodeId};
 
 const KIND_BRACKETED: u8 = 2;
+const KIND_CUSTOM: u8 = 4;
 
 struct PyDictKeys<'py> {
     dict_attr: Bound<'py, PyString>,
@@ -459,48 +460,56 @@ pub(crate) fn materialize_arena_to_python<'py>(
                         child_objs.push(cobj);
                     }
                 }
-                let (seg, d) = ctx.alloc_instance(&resolved.cls)?;
-                let parent_ref = PyWeakrefReference::new(&seg)?.into_any();
-                let len = child_objs.len();
-                if resolved.kind == KIND_BRACKETED && len >= 2 {
-                    let sb = PyTuple::new(py, [&child_objs[0]])?;
-                    let eb = PyTuple::new(py, [&child_objs[len - 1]])?;
-                    d.set_item(&ctx.keys.start_bracket, &sb)?;
-                    d.set_item(&ctx.keys.end_bracket, &eb)?;
-                }
-                for (cidx, child) in child_objs.iter().enumerate() {
-                    let cd = child.getattr(&ctx.keys.dict_attr)?.cast_into::<PyDict>()?;
-                    let py_idx = cidx.into_pyobject(py)?.into_any();
-                    cd.set_item(&ctx.keys.parent, &parent_ref)?;
-                    cd.set_item(&ctx.keys.parent_idx, &py_idx)?;
-                }
-                // Reuse child's PositionMarker for single-child containers when available.
-                let pos_marker = if len == 1 && arena.pos_marker_ref(id).is_some() {
-                    let cd = child_objs[0]
-                        .getattr(&ctx.keys.dict_attr)?
-                        .cast_into::<PyDict>()?;
-                    match cd.get_item(&ctx.keys.pos_marker)? {
-                        Some(pm) => pm,
-                        None => ctx.make_pos_marker(arena.pos_marker_ref(id))?,
-                    }
+                let result_tuple = PyTuple::new(py, &child_objs)?;
+                if resolved.kind == KIND_CUSTOM && id != root_id {
+                    let empty_kwargs = PyDict::new(py);
+                    resolved.cls.call_method1(
+                        pyo3::intern!(py, "from_result_segments"),
+                        (&result_tuple, &empty_kwargs),
+                    )?
                 } else {
-                    ctx.make_pos_marker(arena.pos_marker_ref(id))?
-                };
-                let result_tuple = PyTuple::new(py, child_objs)?;
-                let uuid = sqlfluffrs_types::identity::next_id()
-                    .into_pyobject(py)?
-                    .into_any();
-                d.set_item(&ctx.keys.pos_marker, &pos_marker)?;
-                d.set_item(&ctx.keys.segments, &result_tuple)?;
-                d.set_item(&ctx.keys.uuid, &uuid)?;
-                if id == root_id {
-                    let py_fname = match fname {
-                        Some(f) => PyString::new(py, f).into_any(),
-                        None => ctx.py_none.clone(),
+                    let (seg, d) = ctx.alloc_instance(&resolved.cls)?;
+                    let parent_ref = PyWeakrefReference::new(&seg)?.into_any();
+                    let len = child_objs.len();
+                    if resolved.kind == KIND_BRACKETED && len >= 2 {
+                        let sb = PyTuple::new(py, [&child_objs[0]])?;
+                        let eb = PyTuple::new(py, [&child_objs[len - 1]])?;
+                        d.set_item(&ctx.keys.start_bracket, &sb)?;
+                        d.set_item(&ctx.keys.end_bracket, &eb)?;
+                    }
+                    for (cidx, child) in child_objs.iter().enumerate() {
+                        let cd = child.getattr(&ctx.keys.dict_attr)?.cast_into::<PyDict>()?;
+                        let py_idx = cidx.into_pyobject(py)?.into_any();
+                        cd.set_item(&ctx.keys.parent, &parent_ref)?;
+                        cd.set_item(&ctx.keys.parent_idx, &py_idx)?;
+                    }
+                    // Reuse child's PositionMarker for single-child containers when available.
+                    let pos_marker = if len == 1 && arena.pos_marker_ref(id).is_some() {
+                        let cd = child_objs[0]
+                            .getattr(&ctx.keys.dict_attr)?
+                            .cast_into::<PyDict>()?;
+                        match cd.get_item(&ctx.keys.pos_marker)? {
+                            Some(pm) => pm,
+                            None => ctx.make_pos_marker(arena.pos_marker_ref(id))?,
+                        }
+                    } else {
+                        ctx.make_pos_marker(arena.pos_marker_ref(id))?
                     };
-                    d.set_item(&ctx.keys.file_path, &py_fname)?;
+                    let uuid = sqlfluffrs_types::identity::next_id()
+                        .into_pyobject(py)?
+                        .into_any();
+                    d.set_item(&ctx.keys.pos_marker, &pos_marker)?;
+                    d.set_item(&ctx.keys.segments, &result_tuple)?;
+                    d.set_item(&ctx.keys.uuid, &uuid)?;
+                    if id == root_id {
+                        let py_fname = match fname {
+                            Some(f) => PyString::new(py, f).into_any(),
+                            None => ctx.py_none.clone(),
+                        };
+                        d.set_item(&ctx.keys.file_path, &py_fname)?;
+                    }
+                    seg
                 }
-                seg
             }
             ArenaKind::Unparsable { expected } => {
                 let child_ids = arena.children(id);

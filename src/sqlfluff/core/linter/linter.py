@@ -605,12 +605,10 @@ class Linter:
         return new_segments, violations
 
     @staticmethod
-    def _parse_tokens(
-        tokens: Sequence[BaseSegment],
-        config: FluffConfig,
-        fname: Optional[str] = None,
-        parse_statistics: bool = False,
-    ) -> tuple[Optional[BaseSegment], list[SQLParseError]]:
+    def _check_max_parse_nodes(
+        tokens: Sequence[BaseSegment], config: FluffConfig
+    ) -> Optional[SQLParseError]:
+        """Return a ``SQLParseError`` if ``tokens`` exceeds ``max_parse_nodes``."""
         max_parse_nodes = config.get("max_parse_nodes")
         assert isinstance(max_parse_nodes, int)
         if max_parse_nodes > 0 and len(tokens) > max_parse_nodes:
@@ -623,7 +621,62 @@ class Linter:
                 segment=anchor,
             )
             linter_logger.info("PARSING SKIPPED! : %s", err)
-            return None, [err]
+            return err
+        return None
+
+    @staticmethod
+    def _anchor_parse_error(
+        err: SQLParseError, tokens: Sequence[BaseSegment]
+    ) -> SQLParseError:
+        """Attach the first code token as anchor if ``err`` has no segment."""
+        if err.segment is None:
+            anchor = next((seg for seg in tokens if seg.is_code), None)
+            if anchor is not None:
+                return SQLParseError(
+                    description=err.description,
+                    segment=anchor,
+                    ignore=err.ignore,
+                    fatal=err.fatal,
+                    warning=err.warning,
+                )
+        return err
+
+    @staticmethod
+    def _extract_unparsable_violations(parsed: BaseSegment) -> list[SQLParseError]:
+        """Extract ``SQLParseError`` violations for any unparsable segments."""
+        violations: list[SQLParseError] = []
+        for unparsable in parsed.iter_unparsables():
+            # No exception has been raised explicitly, but we still create one here
+            # so that we can use the common interface
+            assert unparsable.pos_marker
+            _raw = unparsable.raw
+            if len(_raw) > 80:
+                _raw = _raw[:80] + "..."
+            _description = (
+                "Line {0[0]}, Position {0[1]}: Found unparsable section: {1!r}".format(
+                    unparsable.pos_marker.working_loc, _raw
+                )
+            )
+            if unparsable._expected:
+                _description += ". Expected: {0}".format(
+                    curtail_string(unparsable._expected, 80)
+                )
+            violations.append(SQLParseError(_description, segment=unparsable))
+            if linter_logger.isEnabledFor(logging.INFO):
+                linter_logger.info("Found unparsable segment...")
+                linter_logger.info(unparsable.stringify())
+        return violations
+
+    @staticmethod
+    def _parse_tokens(
+        tokens: Sequence[BaseSegment],
+        config: FluffConfig,
+        fname: Optional[str] = None,
+        parse_statistics: bool = False,
+    ) -> tuple[Optional[BaseSegment], list[SQLParseError]]:
+        limit_err = Linter._check_max_parse_nodes(tokens, config)
+        if limit_err is not None:
+            return None, [limit_err]
 
         # Use Rust parser if configured (experimental)
         use_rust = config.get_section(["core", "use_rust_parser"])
@@ -672,16 +725,7 @@ class Linter:
                 parse_statistics=parse_statistics,
             )
         except SQLParseError as err:
-            if err.segment is None:
-                anchor = next((seg for seg in tokens if seg.is_code), None)
-                if anchor is not None:
-                    err = SQLParseError(
-                        description=err.description,
-                        segment=anchor,
-                        ignore=err.ignore,
-                        fatal=err.fatal,
-                        warning=err.warning,
-                    )
+            err = Linter._anchor_parse_error(err, tokens)
             linter_logger.info("PARSING FAILED! : %s", err)
             violations.append(err)
             return None, violations
@@ -694,26 +738,7 @@ class Linter:
             linter_logger.info("\n" + parsed.stringify())
         # We may succeed parsing, but still have unparsable segments. Extract them
         # here.
-        for unparsable in parsed.iter_unparsables():
-            # No exception has been raised explicitly, but we still create one here
-            # so that we can use the common interface
-            assert unparsable.pos_marker
-            _raw = unparsable.raw
-            if len(_raw) > 80:
-                _raw = _raw[:80] + "..."
-            _description = (
-                "Line {0[0]}, Position {0[1]}: Found unparsable section: {1!r}".format(
-                    unparsable.pos_marker.working_loc, _raw
-                )
-            )
-            if unparsable._expected:
-                _description += ". Expected: {0}".format(
-                    curtail_string(unparsable._expected, 80)
-                )
-            violations.append(SQLParseError(_description, segment=unparsable))
-            if linter_logger.isEnabledFor(logging.INFO):
-                linter_logger.info("Found unparsable segment...")
-                linter_logger.info(unparsable.stringify())
+        violations.extend(Linter._extract_unparsable_violations(parsed))
         return parsed, violations
 
     @staticmethod
@@ -777,19 +802,9 @@ class Linter:
             and not parse_statistics
             and not linter_logger.isEnabledFor(logging.INFO)
         ):
-            max_parse_nodes = config.get("max_parse_nodes")
-            assert isinstance(max_parse_nodes, int)
-            if max_parse_nodes > 0 and len(tokens) > max_parse_nodes:
-                anchor = next((seg for seg in tokens if seg.is_code), None)
-                err = SQLParseError(
-                    description=(
-                        f"Maximum parse node count exceeded (limit {max_parse_nodes}). "
-                        "This may indicate unusually large SQL or a malicious input."
-                    ),
-                    segment=anchor,
-                )
-                linter_logger.info("PARSING SKIPPED! : %s", err)
-                return None, [err], None, None
+            limit_err = cls._check_max_parse_nodes(tokens, config)
+            if limit_err is not None:
+                return None, [limit_err], None, None
 
             from sqlfluff.core.parser.rust_parser import RustParser
 
@@ -800,39 +815,18 @@ class Linter:
                         tuple(tokens), fname=fname, parse_statistics=parse_statistics
                     )
                 except SQLParseError as err:
-                    if err.segment is None:
-                        anchor = next((seg for seg in tokens if seg.is_code), None)
-                        if anchor is not None:
-                            err = SQLParseError(
-                                description=err.description,
-                                segment=anchor,
-                                ignore=err.ignore,
-                                fatal=err.fatal,
-                                warning=err.warning,
-                            )
+                    err = cls._anchor_parse_error(err, tokens)
                     linter_logger.info("PARSING FAILED! : %s", err)
                     return None, [err], None, None
                 if tree is None and rs_tree is not None and materializer is not None:
                     return None, [], rs_tree, materializer
                 if tree is not None:
-                    # Extract unparsable violations (same as _parse_tokens).
-                    violations: list[SQLParseError] = []
-                    for unparsable in tree.iter_unparsables():
-                        assert unparsable.pos_marker
-                        _raw = unparsable.raw
-                        if len(_raw) > 80:
-                            _raw = _raw[:80] + "..."
-                        _description = "Line {0[0]}, Position {0[1]}: Found unparsable section: {1!r}".format(
-                            unparsable.pos_marker.working_loc, _raw
-                        )
-                        if unparsable._expected:
-                            _description += ". Expected: {0}".format(
-                                curtail_string(unparsable._expected, 80)
-                            )
-                        violations.append(
-                            SQLParseError(_description, segment=unparsable)
-                        )
-                    return tree, violations, rs_tree, None
+                    return (
+                        tree,
+                        cls._extract_unparsable_violations(tree),
+                        rs_tree,
+                        None,
+                    )
                 return None, [], None, None
 
         parsed, parse_errors = cls._parse_tokens(
@@ -1318,6 +1312,8 @@ class Linter:
                 outcome = crawler._eval_rust_unmaterialized(
                     rs_tree, dialect_obj, config
                 )
+            except (bdb.BdbQuit, KeyboardInterrupt):  # pragma: no cover
+                raise
             except Exception:
                 # Fall back to materialized lint_fix_parsed so BaseRule.crawl()
                 # records any unexpected exception as a recoverable violation.

@@ -882,165 +882,17 @@ try:
                 if panic is not None:
                     raise SQLParseError(panic)
 
-                # Build the BaseSegment tree from the Rust match result.
-                # PYTHON PARITY: only the code portion (segments[_start_idx:_end_idx])
-                # is passed, since match-result indices are relative to it.
-                code_segments = segments[_start_idx:_end_idx]
-                if _NATIVE_AST_ENABLED:
-                    # Fused path: materialize BaseSegments directly from rs_match
-                    # in a single Rust-driven pass (no intermediate Python
-                    # MatchResult tree and no per-node PyO3 getter crossings).
-                    if _prof is not None:
-                        _ts = time.perf_counter()
-                    _first_pm = code_segments[0].pos_marker if code_segments else None
-                    _py_template = (
-                        _first_pm.templated_file if _first_pm is not None else None
-                    )
-                    _matched, _nodes_added = rs_match.apply_to_python(
-                        code_segments,
-                        tokens,
-                        _py_template,
-                        PositionMarker,
-                        _OBJ_NEW,
-                        self._segment_class_cache,
-                        self._resolve_segment_class,
-                        Indent,
-                        ImplicitIndent,
-                        Dedent,
-                        _get_point_pos_at_idx,
-                        SQLParseError,
-                        str.upper,
-                        str.lower,
-                        parse_context.max_parse_nodes,
-                        parse_context.current_parse_nodes,
-                    )
-                    if _nodes_added:
-                        parse_context.current_parse_nodes += _nodes_added
-                    if _prof is not None:
-                        _prof["apply"] = time.perf_counter() - _ts
-                else:
-                    # Legacy path: rebuild a Python MatchResult, then apply it.
-                    if _prof is not None:
-                        _ts = time.perf_counter()
-                    match = self._convert_rs_match_result(rs_match, code_segments)
-                    if _prof is not None:
-                        _prof["convert"] = time.perf_counter() - _ts
-                    parser_logger.info("Root Match:\n%s", match)
-
-                    if _prof is not None:
-                        _ts = time.perf_counter()
-                    _matched = match.apply(code_segments, parse_context=parse_context)
-                    if _prof is not None:
-                        _prof["apply"] = time.perf_counter() - _ts
-
-                # PYTHON PARITY: Add back any unmatched segments after the match.
-                # matched_slice/truthiness are read from rs_match so both build
-                # paths agree (mirrors MatchResult.matched_slice / __bool__).
-                _m_start, _m_stop = rs_match.matched_slice
-                _match_truthy = _m_stop > _m_start or bool(rs_match.insert_segments)
-                matched_stop = _start_idx + _m_stop
-                _unmatched = segments[matched_stop:_end_idx]
-
-                # PYTHON PARITY: If there are unmatched code segments, wrap them in
-                # UnparsableSegment. This matches the logic in FileSegment.root_parse()
-                content: tuple[BaseSegment, ...]
-                if not _match_truthy:
-                    parse_context.increment_parse_nodes()
-                    content = (
-                        UnparsableSegment(
-                            segments[_start_idx:_end_idx],
-                            expected=str(self.RootSegment.match_grammar),
-                        ),
-                    )
-                elif _unmatched:
-                    _idx = 0
-                    for idx, seg in enumerate(_unmatched):
-                        if seg.is_code:
-                            _idx = idx
-                            break
-                    else:  # pragma: no cover
-                        _idx = len(_unmatched)
-                    parse_context.increment_parse_nodes()
-                    content = (
-                        _matched
-                        + _unmatched[:_idx]
-                        + (
-                            UnparsableSegment(
-                                _unmatched[_idx:],
-                                expected="Nothing else in FileSegment.",
-                            ),
-                        )
-                    )
-                else:
-                    content = _matched + _unmatched
-
-                parse_context.increment_parse_nodes()
-                result = self.RootSegment(
-                    segments[:_start_idx] + content + segments[_end_idx:], fname=fname
+                return self._build_eager_tree_from_match(
+                    rs_match=rs_match,
+                    segments=segments,
+                    tokens=tokens,
+                    start_idx=_start_idx,
+                    end_idx=_end_idx,
+                    parse_context=parse_context,
+                    fname=fname,
+                    parse_statistics=parse_statistics,
+                    prof=_prof,
                 )
-
-                # Build the immutable, lock-free Rust arena tree (RsTree) from the
-                # MatchResult for Rust-side linting/fixing. Only built when
-                # core.use_rust_rules is enabled.
-                if self.config.rust_rules_enabled():
-                    try:
-                        # Extract leading non-code tokens (segments before _start_idx:
-                        # whitespace/newlines at the start of the file) so the arena's
-                        # flat raw list matches Python's raw_segments ordering exactly.
-                        leading_tokens = (
-                            self._extract_tokens_from_segments(segments[:_start_idx])
-                            if _start_idx
-                            else []
-                        )
-                        # Extract trailing non-code tokens (segments after _end_idx: newline,
-                        # end_of_file, etc.) and include them in the arena so that the
-                        # reflow/respace rules can correctly detect EOF and trailing newlines.
-                        trailing_tokens = (
-                            self._extract_tokens_from_segments(segments[_end_idx:])
-                            if _end_idx < len(segments)
-                            else []
-                        )
-                        if _prof is not None:
-                            _ts = time.perf_counter()
-                        result._rs_tree = rs_match.apply_as_tree(
-                            tokens,
-                            leading=leading_tokens,
-                            trailing=trailing_tokens,
-                        )
-                        if _prof is not None:
-                            _prof["apply_as_tree"] = time.perf_counter() - _ts
-                    except (KeyboardInterrupt, SystemExit):  # pragma: no cover
-                        # Never swallow interpreter control-flow exceptions.
-                        raise
-                    except BaseException:  # noqa: BLE001  # pragma: no cover
-                        # Non-critical: if arena-tree building fails, rules fall back
-                        # to the Python-built tree. Deliberately `except
-                        # BaseException` (minus the control-flow exceptions above):
-                        # a Rust-side panic crosses pyo3 as PanicException, which is
-                        # a BaseException, NOT an Exception, so a bare `except
-                        # Exception` would let a panic abort the whole parse instead
-                        # of engaging this documented fallback.
-                        parser_logger.warning(
-                            f"Unable to apply match result in parse tree for {fname}, falling"
-                            " back to Python. Please report this as a bug with the SQL that"
-                            " caused it."
-                        )
-                        result._rs_tree = None
-                else:
-                    result._rs_tree = None
-
-                # Accumulate this variant's per-stage timings into the profile
-                # (summing across rendered variants of the same source).
-                if _prof is not None:
-                    for _stage, _dur in _prof.items():
-                        _PARSE_PROFILE[_stage] = _PARSE_PROFILE.get(_stage, 0.0) + _dur
-
-                if parse_statistics:  # pragma: no cover
-                    print(
-                        "Warning: parse_statistics not yet implemented for Rust parser"
-                    )
-
-                return result
             except SQLParseError as err:
                 if err.segment is None:
                     anchor = next((seg for seg in segments if seg.is_code), None)
@@ -1053,6 +905,150 @@ try:
                             warning=err.warning,
                         )
                 raise err
+
+        def _build_eager_tree_from_match(
+            self,
+            rs_match: Any,
+            segments: tuple[BaseSegment, ...],
+            tokens: list[Any],
+            start_idx: int,
+            end_idx: int,
+            parse_context: ParseContext,
+            fname: Optional[str] = None,
+            parse_statistics: bool = False,
+            prof: Optional[dict[str, float]] = None,
+            prebuilt_rs_tree: Optional[Any] = None,
+        ) -> BaseSegment:
+            """Build an eager Python ``BaseSegment`` tree from an existing ``rs_match``."""
+            _ts = 0.0
+            code_segments = segments[start_idx:end_idx]
+            if _NATIVE_AST_ENABLED:
+                if prof is not None:
+                    _ts = time.perf_counter()
+                _first_pm = code_segments[0].pos_marker if code_segments else None
+                _py_template = (
+                    _first_pm.templated_file if _first_pm is not None else None
+                )
+                _matched, _nodes_added = rs_match.apply_to_python(
+                    code_segments,
+                    tokens,
+                    _py_template,
+                    PositionMarker,
+                    _OBJ_NEW,
+                    self._segment_class_cache,
+                    self._resolve_segment_class,
+                    Indent,
+                    ImplicitIndent,
+                    Dedent,
+                    _get_point_pos_at_idx,
+                    SQLParseError,
+                    str.upper,
+                    str.lower,
+                    parse_context.max_parse_nodes,
+                    parse_context.current_parse_nodes,
+                )
+                if _nodes_added:
+                    parse_context.current_parse_nodes += _nodes_added
+                if prof is not None:
+                    prof["apply"] = time.perf_counter() - _ts
+            else:
+                if prof is not None:
+                    _ts = time.perf_counter()
+                match = self._convert_rs_match_result(rs_match, code_segments)
+                if prof is not None:
+                    prof["convert"] = time.perf_counter() - _ts
+                parser_logger.info("Root Match:\n%s", match)
+
+                if prof is not None:
+                    _ts = time.perf_counter()
+                _matched = match.apply(code_segments, parse_context=parse_context)
+                if prof is not None:
+                    prof["apply"] = time.perf_counter() - _ts
+
+            _m_start, _m_stop = rs_match.matched_slice
+            _match_truthy = _m_stop > _m_start or bool(rs_match.insert_segments)
+            matched_stop = start_idx + _m_stop
+            _unmatched = segments[matched_stop:end_idx]
+
+            content: tuple[BaseSegment, ...]
+            if not _match_truthy:
+                parse_context.increment_parse_nodes()
+                content = (
+                    UnparsableSegment(
+                        segments[start_idx:end_idx],
+                        expected=str(self.RootSegment.match_grammar),
+                    ),
+                )
+            elif _unmatched:
+                _idx = 0
+                for idx, seg in enumerate(_unmatched):
+                    if seg.is_code:
+                        _idx = idx
+                        break
+                else:  # pragma: no cover
+                    _idx = len(_unmatched)
+                parse_context.increment_parse_nodes()
+                content = (
+                    _matched
+                    + _unmatched[:_idx]
+                    + (
+                        UnparsableSegment(
+                            _unmatched[_idx:],
+                            expected="Nothing else in FileSegment.",
+                        ),
+                    )
+                )
+            else:
+                content = _matched + _unmatched
+
+            parse_context.increment_parse_nodes()
+            result = self.RootSegment(
+                segments[:start_idx] + content + segments[end_idx:], fname=fname
+            )
+
+            if prebuilt_rs_tree is not None:
+                result._rs_tree = prebuilt_rs_tree
+            elif self.config.rust_rules_enabled():
+                try:
+                    leading_tokens = (
+                        self._extract_tokens_from_segments(segments[:start_idx])
+                        if start_idx
+                        else []
+                    )
+                    trailing_tokens = (
+                        self._extract_tokens_from_segments(segments[end_idx:])
+                        if end_idx < len(segments)
+                        else []
+                    )
+                    if prof is not None:
+                        _ts = time.perf_counter()
+                    result._rs_tree = rs_match.apply_as_tree(
+                        tokens,
+                        leading=leading_tokens,
+                        trailing=trailing_tokens,
+                    )
+                    if prof is not None:
+                        prof["apply_as_tree"] = time.perf_counter() - _ts
+                except (KeyboardInterrupt, SystemExit):  # pragma: no cover
+                    raise
+                except BaseException:  # noqa: BLE001  # pragma: no cover
+                    parser_logger.warning(
+                        f"Unable to apply match result in parse tree for {fname}, falling"
+                        " back to Python. Please report this as a bug with the SQL that"
+                        " caused it."
+                    )
+                    result._rs_tree = None
+            else:
+                result._rs_tree = None
+
+            if prof is not None:
+                for _stage, _dur in prof.items():
+                    _PARSE_PROFILE[_stage] = _PARSE_PROFILE.get(_stage, 0.0) + _dur
+
+            if parse_statistics:  # pragma: no cover
+                print("Warning: parse_statistics not yet implemented for Rust parser")
+
+            return result
 
         def materialize_rs_tree(
             self,
@@ -1170,7 +1166,8 @@ try:
             matched_stop = _start_idx + _m_stop
 
             # Only defer BaseSegment construction on clean full-file parses.
-            if _match_truthy and matched_stop == _end_idx:
+            rs_tree = None
+            if _match_truthy and _m_start == 0 and matched_stop == _end_idx:
                 leading_tokens = (
                     self._extract_tokens_from_segments(segments[:_start_idx])
                     if _start_idx
@@ -1222,10 +1219,21 @@ try:
 
                     return None, rs_tree, _materialize
 
-            # Fallback to eager Python materialization.
-            tree = self.parse(segments, fname=fname, parse_statistics=parse_statistics)
-            rs_tree = getattr(tree, "_rs_tree", None) if tree is not None else None
-            return tree, rs_tree, None
+            # Fallback to eager Python materialization, reusing rs_match
+            # (and rs_tree if already built) without re-running the Rust parse.
+            tree = self._build_eager_tree_from_match(
+                rs_match=rs_match,
+                segments=segments,
+                tokens=tokens,
+                start_idx=_start_idx,
+                end_idx=_end_idx,
+                parse_context=parse_context,
+                fname=fname,
+                parse_statistics=parse_statistics,
+                prof=_prof,
+                prebuilt_rs_tree=rs_tree,
+            )
+            return tree, getattr(tree, "_rs_tree", None), None
 
         def _resolve_segment_class(
             self, segment_name: str
