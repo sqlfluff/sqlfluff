@@ -209,11 +209,16 @@ class RsMatchResult:
 class RsTree:
     """Owner of an immutable, lock-free arena parse tree."""
 
-    raw: str
-    has_unparsable: bool
-    has_comments: bool
-    segment_counts: Tuple[int, int]
-    """``(total_segments, raw_segments)``, matching ``BaseSegment.count_segments``."""
+    @property
+    def raw(self) -> str: ...
+    @property
+    def has_unparsable(self) -> bool: ...
+    @property
+    def has_comments(self) -> bool: ...
+    @property
+    def segment_counts(self) -> Tuple[int, int]:
+        """``(total_segments, raw_segments)``, matching ``BaseSegment.count_segments``."""
+        ...
 
     @staticmethod
     def from_segments(
