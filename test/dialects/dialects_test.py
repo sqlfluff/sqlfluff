@@ -135,10 +135,14 @@ def test__dialect__base_broad_fix(
         fix=True,
     )
     # Check the fixes kept what the SQL says. The fixture was parsed without
-    # templating, so the fixed SQL is too.
+    # templating, so the fixed SQL is too. All the rules ran, including the
+    # structure rules, which may move whole parts of a query and their
+    # strings with them, so the strings may be in a different order.
     fixed, _ = linted.fix_string()
     raw_config = FluffConfig(overrides={**config_overrides, "templater": "raw"})
-    assert not check_fix(raw, fixed, raw_config, before_tree=parsed.tree)
+    assert not check_fix(
+        raw, fixed, raw_config, before_tree=parsed.tree, strings_in_order=False
+    )
 
 
 @pytest.mark.integration

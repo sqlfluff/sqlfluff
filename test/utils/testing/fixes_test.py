@@ -53,6 +53,14 @@ def test__check_fix__keeps(before, after):
         ),
         ("ansi", "SELECT 1 -- one\n", "SELECT 1\n", (), "removed '-- one'."),
         ("ansi", "SELECT 'a'\n", "SELECT 'b'\n", (), "strings: ':b'"),
+        # Swapping strings changes what the query does.
+        (
+            "ansi",
+            "SELECT * FROM t WHERE a = 'x' AND b = 'y'\n",
+            "SELECT * FROM t WHERE a = 'y' AND b = 'x'\n",
+            (),
+            "moved strings: [':x', ':y'] became [':y', ':x']",
+        ),
         # A string which isn't a quoted_literal segment.
         (
             "ansi",
@@ -61,6 +69,8 @@ def test__check_fix__keeps(before, after):
             (),
             "strings: ':2021-01-01'",
         ),
+        # In MySQL, '\'''' is two quotes, and '''' is one.
+        ("mysql", "SELECT '\\''''\n", "SELECT ''''\n", (), 'strings: ":\'"'),
         # In MySQL, '''a''' is 'a' in doubled quotes, not a in three quotes.
         ("mysql", 'SELECT """a"""\n', "SELECT '''a'''\n", (), "strings: \":'a'\""),
         ("ansi", "SELECT a\n", "SELECT b\n", ("all", "layout"), "layout rule"),
@@ -159,3 +169,16 @@ def test__assert_rule_fail_in_sql__fix_breaks(monkeypatch):
     with pytest.raises(Failed) as failed_test:
         rules.assert_rule_fail_in_sql("LT01", "SELECT a , b FROM t\n")
     failed_test.match("The fix broke it.")
+
+
+def test__check_fix__strings_out_of_order():
+    """Strings may move if they don't have to stay in order."""
+    assert (
+        check_fix(
+            "SELECT * FROM (SELECT 'x' AS a) AS s WHERE b = 'y'\n",
+            "WITH s AS (SELECT 'x' AS a) SELECT * FROM s WHERE b = 'y'\n",
+            _config(),
+            strings_in_order=False,
+        )
+        == []
+    )

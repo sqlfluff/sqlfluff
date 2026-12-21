@@ -10,6 +10,8 @@ without needing a database:
 - It has the same comments.
 - Every string in it was in the SQL before, so none were changed, though
   a fix may remove some, for example with a duplicated expression.
+- Its strings are in the same order, so none were swapped. Structure rules
+  may move whole parts of a query, so for them this check is left out.
 - A layout rule changed only whitespace, newlines and where comments are.
 - A capitalisation rule changed only the case of words that aren't quoted,
   and underscores if it uses the ``snake`` policy.
@@ -28,7 +30,6 @@ from sqlfluff.core.parser import BaseSegment
 _STRING = re.compile(r"^([^'\"$]*)('|\"|\$[^$]*\$)(.*)\2$", re.DOTALL)
 # The same, with three quotes, as BigQuery allows.
 _TRIPLE_QUOTED_STRING = re.compile(r"^([^'\"]*)('''|\"\"\")(.*)\2$", re.DOTALL)
-_ESCAPE = re.compile(r"\\(.)", re.DOTALL)
 
 
 def _parse(sql: str, config: FluffConfig) -> Optional[BaseSegment]:
@@ -59,19 +60,34 @@ def _string_value(raw: str, triple_quoted: bool, escapes: bool = True) -> str:
     if not match:
         return raw
     prefix, quote, body = match.groups()
-    if len(quote) == 1:
-        body = body.replace(quote * 2, quote)
+    escapes_or_doubles = []
     # A backslash stays as it is in raw strings, like BigQuery's r'...'.
     if escapes and not quote.startswith("$") and "r" not in prefix.lower():
-        # Read escapes from left to right, so that an escaped backslash
-        # before a quote isn't taken as escaping the quote.
-        body = _ESCAPE.sub(
-            lambda escape: escape[1] if escape[1] in "'\"" else escape[0], body
+        escapes_or_doubles.append(r"\\.")
+    if len(quote) == 1:
+        escapes_or_doubles.append(re.escape(quote * 2))
+    if escapes_or_doubles:
+        # Read them in one go from left to right, like the lexer, so that
+        # e.g. an escaped backslash before a quote doesn't escape the quote.
+        body = re.sub(
+            "|".join(escapes_or_doubles),
+            lambda found: _unescaped(found[0], quote),
+            body,
+            flags=re.DOTALL,
         )
     return f"{prefix.lower()}:{body}"
 
 
-def _strings(tree: BaseSegment, config: FluffConfig) -> Counter[str]:
+def _unescaped(text: str, quote: str) -> str:
+    """The value of a doubled quote or a backslash escape in a string."""
+    if text == quote * 2:
+        return quote
+    # Only escaped quotes are read, so that ``"\\n"`` and ``'\\n'`` match.
+    return text[1] if text[1] in "'\"" else text
+
+
+def _strings(tree: BaseSegment, config: FluffConfig) -> list[str]:
+    """The values of the strings in a parse tree, in order."""
     # The lexer matchers which allow strings in three quotes. In other
     # dialects, '''a''' is 'a' in doubled quotes.
     triple_quoted = set()
@@ -86,7 +102,7 @@ def _strings(tree: BaseSegment, config: FluffConfig) -> Counter[str]:
             triple_quoted.add(matcher.name)
         if "\\\\" in template:
             escapes.add(matcher.name)
-    return Counter(
+    return [
         _string_value(
             seg.raw,
             not triple_quoted.isdisjoint(seg.instance_types),
@@ -94,7 +110,13 @@ def _strings(tree: BaseSegment, config: FluffConfig) -> Counter[str]:
         )
         for seg in tree.raw_segments
         if _is_string(seg)
-    )
+    ]
+
+
+def _in_order(items: list[str], within: list[str]) -> bool:
+    """Whether ``items`` are in ``within`` in the same order, maybe with others."""
+    rest = iter(within)
+    return all(item in rest for item in items)
 
 
 def _is_string(seg: BaseSegment) -> bool:
@@ -133,6 +155,7 @@ def check_fix(
     rule_groups: Collection[str] = (),
     before_tree: Optional[BaseSegment] = None,
     snake: bool = False,
+    strings_in_order: bool = True,
 ) -> list[str]:
     """Say what a fix from ``before`` to ``after`` broke.
 
@@ -148,6 +171,10 @@ def check_fix(
             ``before``, if you have it, to save parsing it again.
         snake (:obj:`bool`): Whether a capitalisation rule uses the
             ``snake`` policy, so it may also change underscores.
+        strings_in_order (:obj:`bool`): Whether the strings must stay in
+            the same order, so that a fix can't swap them. Structure rules
+            may move whole parts of a query, e.g. ST05 moves a subquery into
+            a CTE, so for them this should be False.
 
     Returns:
         :obj:`list` of :obj:`str`: What the fix broke, if anything.
@@ -180,10 +207,15 @@ def check_fix(
             )
             + "."
         )
-    changed_strings = _strings(new, config) - _strings(old, config)
+    old_strings, new_strings = _strings(old, config), _strings(new, config)
+    changed_strings = Counter(new_strings) - Counter(old_strings)
     if changed_strings:
         problems.append(
             f"The fix changed or added strings: {_describe(changed_strings)}."
+        )
+    elif strings_in_order and not _in_order(new_strings, old_strings):
+        problems.append(
+            f"The fix moved strings: {old_strings!r} became {new_strings!r}."
         )
     if "layout" in rule_groups:
         if [seg.raw for seg in _code(old)] != [seg.raw for seg in _code(new)]:

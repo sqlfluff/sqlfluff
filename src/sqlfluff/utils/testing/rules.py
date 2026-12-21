@@ -196,7 +196,16 @@ def assert_rule_fail_in_sql(
             for rule in rules
             for policy in ("capitalisation_policy", "extended_capitalisation_policy")
         )
-        problems = check_fix(sql, fixed_sql, cfg, rule_groups, snake=snake)
+        problems = check_fix(
+            sql,
+            fixed_sql,
+            cfg,
+            rule_groups,
+            snake=snake,
+            # Structure rules may move whole parts of a query, and their
+            # strings with them.
+            strings_in_order=not any("structure" in rule.groups for rule in rules),
+        )
         if problems:
             pytest.fail(
                 "\n".join(problems) + f"\nBefore:\n{sql}\nAfter:\n{fixed_sql}",

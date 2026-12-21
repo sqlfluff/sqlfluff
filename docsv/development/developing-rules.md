@@ -41,12 +41,17 @@ what the SQL says, so a test fails if the fixed SQL:
 - has a string that wasn't in the SQL before, or was written with a different
   value. Changing the quotes is fine when both forms are strings in the dialect,
   so in MySQL `"it's"` and `'it''s'` are the same.
+- has its strings in a different order, so a fix can't swap them. This isn't
+  checked for structure rules, which may move whole parts of a query, like
+  ST05 moving a subquery into a CTE.
 
 For a layout rule, the fix may only change whitespace, newlines and where comments
 are. For a capitalisation rule, it may only change the case of words that aren't
-quoted, and underscores if it uses the `snake` policy. The checks in the list above,
-but not the layout and capitalisation ones, also run when all the rules fix each of
-the dialect test files, in `test/dialects/dialects_test.py`.
+quoted, and underscores if it uses the `snake` policy.
+
+The checks in the list above also run when all the rules fix each of the dialect
+test files, in `test/dialects/dialects_test.py`, except the order of the strings,
+as the structure rules run too.
 
 ## Rule State
 
