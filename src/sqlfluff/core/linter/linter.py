@@ -1404,8 +1404,6 @@ class Linter:
         self, in_str: str, fname: str, config: FluffConfig, encoding: str
     ) -> RenderedFile:
         """Template the file."""
-        linter_logger.info("Rendering String [%s] (%s)", self.templater.name, fname)
-
         # Start the templating timer
         t0 = time.monotonic()
 
@@ -1419,7 +1417,11 @@ class Linter:
         # not going to pick up a .sqlfluff or other config file to provide a
         # missing dialect at this point.)
         config.verify_dialect_specified()
-        if not config.get("templater_obj") == self.templater:
+        # Only an explicit inline directive can override the project templater.
+        templater = self.templater
+        if config.templater_set_inline:
+            templater = config.get("templater_obj")
+        elif config.get("templater_obj") != self.templater:
             linter_logger.warning(
                 f"Attempt to set templater to {config.get('templater_obj').name} "
                 f"failed. Using {self.templater.name} templater. Templater cannot "
@@ -1429,12 +1431,13 @@ class Linter:
                 "details."
             )
 
+        linter_logger.info("Rendering String [%s] (%s)", templater.name, fname)
         variant_limit = config.get("render_variant_limit")
         templated_variants: list[TemplatedFile] = []
         templater_violations: list[SQLTemplaterError] = []
 
         try:
-            for variant, templater_errs in self.templater.process_with_variants(
+            for variant, templater_errs in templater.process_with_variants(
                 in_str=in_str, fname=fname, config=config, formatter=self.formatter
             ):
                 if variant:
