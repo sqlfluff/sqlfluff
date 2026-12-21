@@ -167,7 +167,7 @@ bigquery_dialect.add(
                 Ref("TableReferenceSegment"),
             ),
         ),
-        Sequence("MODEL", Ref("ObjectReferenceSegment")),
+        Sequence("MODEL", Ref("ModelReferenceSegment")),
     ),
     DoubleQuotedLiteralSegment=TypedParser(
         "double_quote",
@@ -2103,6 +2103,17 @@ class TableReferenceSegment(SplittableObjectReferenceGrammar):
             "TableReferenceSegment.iter_raw_references()", "iter_raw_references()"
         )
         yield from dialect_common._iter_raw_references_bigquery_table(self)
+
+
+class ModelReferenceSegment(ansi.ObjectReferenceSegment):
+    """A reference to a model, e.g. in ``ML.PREDICT(MODEL mydataset.mymodel, ...)``.
+
+    It has its own type, so that the analysis of column references can skip it.
+
+    https://cloud.google.com/bigquery/docs/reference/standard-sql/bigqueryml-syntax-predict
+    """
+
+    type = "model_reference"
 
 
 class SystemVariableSegment(BaseSegment):
