@@ -46,10 +46,11 @@ def cached_method_for_parse_context(
         for the current use case of dependency loop debugging that's
         ok.
         """
+        ctx_uuid = parse_context.uuid
         try:
             cache_tuple: tuple[UUID, SimpleHintType] = self.__dict__[cache_key]
             # Is the value for the current context?
-            if cache_tuple[0] == parse_context.uuid:
+            if cache_tuple[0] is ctx_uuid or cache_tuple[0] == ctx_uuid:
                 # If so return it.
                 return cache_tuple[1]
         except KeyError:
@@ -59,7 +60,7 @@ def cached_method_for_parse_context(
         # If we're here, we either didn't find a match in the cache or it
         # wasn't valid. Generate a new value, cache it and return
         result = func(self, parse_context, crumbs)
-        self.__dict__[cache_key] = (parse_context.uuid, result)
+        self.__dict__[cache_key] = (ctx_uuid, result)
         return result
 
     return wrapped_method
@@ -208,10 +209,14 @@ class BaseGrammar(Matchable):
         other kwargs which should also be checked so that things like
         "optional" is also taken into account in considering equality.
         """
-        return type(self) is type(other) and all(
-            getattr(self, k, None) == getattr(other, k, None)
-            for k in self.equality_kwargs
-        )
+        if self is other:
+            return True
+        if type(self) is not type(other):
+            return False
+        for k in self.equality_kwargs:
+            if getattr(self, k, None) != getattr(other, k, None):
+                return False
+        return True
 
     def __ne__(self, other: Any) -> bool:  # pragma: no cover
         """Two grammars are not equal if their elements or types are not equal.
@@ -343,6 +348,9 @@ class Ref(BaseGrammar):
         self._ref = args[0]
         # Any patterns to _prevent_ a match.
         self.exclude = exclude
+        # Cache resolved element per ParseContext uuid to avoid repeated
+        # dialect.ref() lookups on hot paths.
+        self._elem_cache: Optional[tuple[UUID, Matchable]] = None
         super().__init__(
             # NOTE: Don't pass on any args (we've already handled it with self._ref)
             allow_gaps=allow_gaps,
@@ -378,6 +386,19 @@ class Ref(BaseGrammar):
         else:  # pragma: no cover
             raise ReferenceError("No Dialect has been provided to Ref grammar!")
 
+    def __eq__(self, other: Any) -> bool:
+        """Fast equality check for Ref grammars."""
+        if self is other:
+            return True
+        if type(other) is not type(self):
+            return False
+        other_ref: Ref = other
+        return (
+            self._ref == other_ref._ref
+            and self.optional == other_ref.optional
+            and self.allow_gaps == other_ref.allow_gaps
+        )
+
     def __repr__(self) -> str:
         """Return a string representation of the 'Ref' object."""
         return "<Ref: {}{}>".format(
@@ -405,7 +426,13 @@ class Ref(BaseGrammar):
         Returns:
             MatchResult: The result of the matching process.
         """
-        elem = self._get_elem(dialect=parse_context.dialect)
+        ctx_uuid = parse_context.uuid
+        elem_cache = self._elem_cache
+        if elem_cache is not None and elem_cache[0] is ctx_uuid:
+            elem = elem_cache[1]
+        else:
+            elem = self._get_elem(dialect=parse_context.dialect)
+            self._elem_cache = (ctx_uuid, elem)
 
         # First if we have an *exclude* option, we should check that
         # which would prevent the rest of this grammar from matching.

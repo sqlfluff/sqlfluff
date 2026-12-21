@@ -275,3 +275,29 @@ def test__parser__grammar_anysetof(generate_test_segments):
             # is any *set* of and we've already have "bar" once.
         ),
     )
+
+
+def test__parser__grammar_oneof_copy_cache_and_greedy_miss(
+    generate_test_segments, fresh_ansi_dialect
+):
+    """Verify OneOf prune cache invalidation on copy() and GREEDY empty miss."""
+    segments = generate_test_segments(["bar", " ", "foo"])
+    ctx = ParseContext(dialect=fresh_ansi_dialect, max_parse_depth=0)
+
+    g1 = OneOf(StringParser("baz", KeywordSegment))
+    assert not g1.match(segments, 0, ctx)
+
+    # Copy with new matching element on the same ParseContext must not use stale cache.
+    g2 = g1.copy(insert=[StringParser("bar", KeywordSegment)])
+    m2 = g2.match(segments, 0, ctx)
+    assert m2
+    assert m2.matched_slice == slice(0, 1)
+
+    # GREEDY OneOf whose options all prune away must still return UnparsableSegment.
+    greedy_oneof = OneOf(
+        StringParser("baz", KeywordSegment), parse_mode=ParseMode.GREEDY
+    )
+    m_greedy = greedy_oneof.match(segments, 0, ctx)
+    assert m_greedy
+    applied = m_greedy.apply(segments)
+    assert any(seg.is_type("unparsable") for seg in applied)

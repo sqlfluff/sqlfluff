@@ -123,3 +123,54 @@ def test__parser__matchresult2_apply_zero_length_with_context(
         seg.to_tuple(show_raw=True, include_meta=True) for seg in out_segments
     )
     assert serialised == (("dedent", ""),)
+
+
+def test__parser__matchresult_empty_at_cache_and_leaf_apply(generate_test_segments):
+    """Test MatchResult.empty_at caching and leaf MatchResult.apply fast path."""
+    m0 = MatchResult.empty_at(0)
+    m0_again = MatchResult.empty_at(0)
+    m1 = MatchResult.empty_at(1)
+    assert m0 is m0_again
+    assert m0 != m1
+    assert not m0
+    assert len(m0) == 0
+    assert m0.matched_slice == slice(0, 0)
+
+    input_segments = generate_test_segments(["a", "b"])
+    assert m0.apply(input_segments) == ()
+
+    # Leaf match with no inserts or child_matches (unwrapped and wrapped).
+    raw_leaf = MatchResult(matched_slice=slice(0, 1))
+    assert raw_leaf.apply(input_segments) == (input_segments[0],)
+
+    ctx = ParseContext(dialect=None, max_parse_depth=0)
+    wrapped_leaf = MatchResult(
+        matched_slice=slice(0, 2),
+        matched_class=ExampleSegment,
+    )
+    out = wrapped_leaf.apply(input_segments, parse_context=ctx)
+    assert ctx.current_parse_nodes == 1
+    assert len(out) == 1
+    assert isinstance(out[0], ExampleSegment)
+    assert out[0].raw == "ab"
+
+
+def test__parser__matchresult_leaf_apply_with_list_segments(generate_test_segments):
+    """Test leaf MatchResult.apply() always returns a tuple even for list input."""
+    input_segments = list(generate_test_segments(["a", "b"]))
+
+    raw_leaf = MatchResult(matched_slice=slice(0, 2))
+    raw_out = raw_leaf.apply(input_segments)
+    assert isinstance(raw_out, tuple)
+    assert raw_out == tuple(input_segments)
+
+    wrapped_leaf = MatchResult(
+        matched_slice=slice(0, 2),
+        matched_class=ExampleSegment,
+    )
+    wrapped_out = wrapped_leaf.apply(input_segments)
+    assert isinstance(wrapped_out, tuple)
+    assert len(wrapped_out) == 1
+    assert isinstance(wrapped_out[0], ExampleSegment)
+    assert isinstance(wrapped_out[0].segments, tuple)
+    assert wrapped_out[0].raw == "ab"

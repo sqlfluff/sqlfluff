@@ -4,9 +4,8 @@ These are mostly extracted from the body of either BaseSegment
 or BaseGrammar to un-bloat those classes.
 """
 
-from collections import defaultdict
 from collections.abc import Sequence
-from typing import DefaultDict, Optional, cast
+from typing import Optional, cast
 
 from sqlfluff.core.errors import SQLParseError
 from sqlfluff.core.parser.context import ParseContext
@@ -21,12 +20,12 @@ def skip_start_index_forward_to_code(
     """Move an index forward through segments until segments[index] is code."""
     if max_idx is None:
         max_idx = len(segments)
-    for _idx in range(start_idx, max_idx):
+    if start_idx < max_idx and segments[start_idx].is_code:
+        return start_idx
+    for _idx in range(start_idx + 1, max_idx):
         if segments[_idx].is_code:
-            break
-    else:
-        _idx = max_idx
-    return _idx
+            return _idx
+    return max_idx
 
 
 def skip_stop_index_backward_to_code(
@@ -68,13 +67,17 @@ def first_non_whitespace(
     start_idx: int = 0,
 ) -> Optional[tuple[str, frozenset[str]]]:
     """Return the upper first non-whitespace segment in the iterable."""
-    for i in range(start_idx, len(segments)):
-        _segment = segments[i]
-        if _segment.first_non_whitespace_segment_raw_upper:
-            return (
-                _segment.first_non_whitespace_segment_raw_upper,
-                _segment.class_types,
-            )
+    seg_len = len(segments)
+    if start_idx < seg_len:
+        _segment = segments[start_idx]
+        raw_upper = _segment.first_non_whitespace_segment_raw_upper
+        if raw_upper:
+            return (raw_upper, _segment.class_types)
+        for i in range(start_idx + 1, seg_len):
+            _segment = segments[i]
+            raw_upper = _segment.first_non_whitespace_segment_raw_upper
+            if raw_upper:
+                return (raw_upper, _segment.class_types)
     return None
 
 
@@ -89,52 +92,169 @@ def prune_options(
     Works in the context of a grammar making choices between options
     such as AnyOf or the content of Delimited.
     """
-    available_options = []
-    prune_buff = []
-
     # Find the first code element to match against.
-    first = first_non_whitespace(segments, start_idx=start_idx)
+    first = first_non_whitespace(segments, start_idx)
     # If we don't have an appropriate option to match against,
     # then we should just return immediately. Nothing will match.
     if not first:
         return list(options)
     first_raw, first_types = first
 
+    if len(options) == 1:
+        opt = options[0]
+        simple = opt.simple(parse_context)
+        if (
+            simple is None
+            or (simple[0] and first_raw in simple[0])
+            or (simple[1] and not first_types.isdisjoint(simple[1]))
+        ):
+            return [opt]
+        return []
+
+    isdisjoint = first_types.isdisjoint
+    available_options: list[Matchable] = []
+    append = available_options.append
     for opt in options:
-        simple = opt.simple(parse_context=parse_context)
+        simple = opt.simple(parse_context)
         if simple is None:
             # This element is not simple, we have to do a
             # full match with it...
-            available_options.append(opt)
+            append(opt)
             continue
 
         # Otherwise we have a simple option, so let's use
         # it for pruning.
         simple_raws, simple_types = simple
-        matched = False
 
         # We want to know if the first meaningful element of the str_buff
         # matches the option, based on either simple _raw_ matching or
         # simple _type_ matching.
-
-        # Match Raws
-        if simple_raws and first_raw in simple_raws:
-            # If we get here, it's matched the FIRST element of the string buffer.
-            available_options.append(opt)
-            matched = True
-
-        # Match Types
-        if simple_types and not matched and first_types.intersection(simple_types):
-            # If we get here, it's matched the FIRST element of the string buffer.
-            available_options.append(opt)
-            matched = True
-
-        if not matched:
-            # Ditch this option, the simple match has failed
-            prune_buff.append(opt)
-            continue
+        if (simple_raws and first_raw in simple_raws) or (
+            simple_types and not isdisjoint(simple_types)
+        ):
+            append(opt)
 
     return available_options
+
+
+def _longest_match_pruned(
+    segments: Sequence[BaseSegment],
+    available_options: Sequence[Matchable],
+    idx: int,
+    parse_context: ParseContext,
+    max_idx: int,
+) -> tuple[MatchResult, Optional[Matchable]]:
+    """Return longest match from already-pruned matchers."""
+    seg = segments[idx]
+    # At parse time we should be able to count on there being a position marker.
+    _cache_position = seg.pos_marker
+    assert _cache_position
+
+    # Characterise this location.
+    # Initial segment raw, loc, type and length of segment series.
+    loc_key = (
+        seg.raw,
+        _cache_position.working_loc,
+        seg.get_type(),
+        # The reason that the max_idx is part of the cache key is to
+        # account for scenarios where the end of the segment sequence
+        # has been trimmed and we don't want to assume we can match
+        # things which have now been trimmed off.
+        max_idx,
+    )
+
+    # Fast path when pruning left a single option: no terminator checks or
+    # best-of comparisons are needed.
+    if len(available_options) == 1:
+        matcher = available_options[0]
+        matcher_key = matcher.cache_key()
+        res_match = parse_context.check_parse_cache(loc_key, matcher_key)
+        if res_match is None:
+            res_match = matcher.match(segments, idx, parse_context)
+            parse_context.put_parse_cache(loc_key, matcher_key, res_match)
+        res_slice = res_match.matched_slice
+        if res_slice.stop > res_slice.start or (
+            res_slice.stop == max_idx and res_match.insert_segments
+        ):
+            return res_match, matcher
+        return MatchResult.empty_at(idx), None
+
+    check_parse_cache = parse_context.check_parse_cache
+    put_parse_cache = parse_context.put_parse_cache
+
+    terminators = parse_context.terminators
+    best_match: Optional[MatchResult] = None
+    best_len = 0
+    best_matcher: Optional[Matchable] = None
+    last_idx = len(available_options) - 1
+
+    # iterate at this position across all the matchers
+    for matcher_idx, matcher in enumerate(available_options):
+        # Check parse cache.
+        matcher_key = matcher.cache_key()
+        res_match = check_parse_cache(loc_key, matcher_key)
+        # If cache miss, match fresh and repopulate.
+        # NOTE: By comparing with None, "failed" matches can still be used
+        # from cache. They are falsy, but not None.
+        if res_match is None:
+            # Match fresh if no cache hit
+            res_match = matcher.match(segments, idx, parse_context)
+            # Cache it for later for performance.
+            put_parse_cache(loc_key, matcher_key, res_match)
+
+        res_slice = res_match.matched_slice
+        res_stop: int = res_slice.stop
+        res_len: int = res_stop - res_slice.start
+
+        # Have we matched all available segments?
+        if res_stop == max_idx and (res_len > 0 or res_match.insert_segments):
+            return res_match, matcher
+
+        # Is this the best match so far?
+        if res_len > best_len:
+            best_match = res_match
+            best_len = res_len
+            best_matcher = matcher
+
+            # If we've got a terminator next, it's an opportunity to
+            # end earlier, and claim an effectively "complete" match.
+            # NOTE: This means that by specifying terminators, we can
+            # significantly increase performance.
+            if matcher_idx == last_idx:
+                # If it's the last option - no need to check terminators.
+                # We're going to end anyway, so we can skip that step.
+                break
+            if terminators:
+                _next_code_idx = skip_start_index_forward_to_code(
+                    segments, res_stop, max_idx
+                )
+                if _next_code_idx == max_idx:
+                    # We've run out of segments, we're effectively terminated.
+                    break
+                next_first = first_non_whitespace(segments, _next_code_idx)
+                if next_first is not None:
+                    term_raw, term_types = next_first
+                    term_isdisjoint = term_types.isdisjoint
+                    for terminator in terminators:
+                        term_simple = terminator.simple(parse_context)
+                        if term_simple is not None:
+                            simple_raws, simple_types = term_simple
+                            if not (
+                                (simple_raws and term_raw in simple_raws)
+                                or (simple_types and not term_isdisjoint(simple_types))
+                            ):
+                                continue
+                        if terminator.match(segments, _next_code_idx, parse_context):
+                            return best_match, best_matcher
+                else:
+                    for terminator in terminators:
+                        if terminator.match(segments, _next_code_idx, parse_context):
+                            return best_match, best_matcher
+
+    # Return the best we found.
+    if best_match is None:
+        return MatchResult.empty_at(idx), None
+    return best_match, best_matcher
 
 
 def longest_match(
@@ -188,9 +308,6 @@ def longest_match(
         return MatchResult.empty_at(idx), None
 
     # Prune available options, based on their simple representation for efficiency.
-    # TODO: Given we don't allow trimming here we should be able to remove
-    # some complexity from this function so that we just take the first segment.
-    # Maybe that's just small potatoes though.
     available_options = prune_options(
         matchers, segments, parse_context=parse_context, start_idx=idx
     )
@@ -199,82 +316,9 @@ def longest_match(
     if not available_options:
         return MatchResult.empty_at(idx), None
 
-    terminators = parse_context.terminators or ()
-    terminated = False
-    # At parse time we should be able to count on there being a position marker.
-    _cache_position = segments[idx].pos_marker
-    assert _cache_position
-
-    # Characterise this location.
-    # Initial segment raw, loc, type and length of segment series.
-    loc_key = (
-        segments[idx].raw,
-        _cache_position.working_loc,
-        segments[idx].get_type(),
-        # The reason that the max_idx is part of the cache key is to
-        # account for scenarios where the end of the segment sequence
-        # has been trimmed and we don't want to assume we can match
-        # things which have now been trimmed off.
-        max_idx,
+    return _longest_match_pruned(
+        segments, available_options, idx, parse_context, max_idx
     )
-
-    best_match = MatchResult.empty_at(idx)
-    best_matcher: Optional[Matchable] = None
-    # iterate at this position across all the matchers
-    for matcher_idx, matcher in enumerate(available_options):
-        # Check parse cache.
-        matcher_key = matcher.cache_key()
-        res_match: Optional[MatchResult] = parse_context.check_parse_cache(
-            loc_key, matcher_key
-        )
-        # If cache miss, match fresh and repopulate.
-        # NOTE: By comparing with None, "failed" matches can still be used
-        # from cache. They a falsy, but not None.
-        if res_match is None:
-            # Match fresh if no cache hit
-            res_match = matcher.match(segments, idx, parse_context)
-            # Cache it for later to for performance.
-            parse_context.put_parse_cache(loc_key, matcher_key, res_match)
-
-        # Have we matched all available segments?
-        if res_match and res_match.matched_slice.stop == max_idx:
-            return res_match, matcher
-
-        # Is this the best match so far?
-        if res_match.is_better_than(best_match):
-            best_match = res_match
-            best_matcher = matcher
-
-            # If we've got a terminator next, it's an opportunity to
-            # end earlier, and claim an effectively "complete" match.
-            # NOTE: This means that by specifying terminators, we can
-            # significantly increase performance.
-            if matcher_idx == len(available_options) - 1:
-                # If it's the last option - no need to check terminators.
-                # We're going to end anyway, so we can skip that step.
-                terminated = True
-                break
-            elif terminators:
-                _next_code_idx = skip_start_index_forward_to_code(
-                    segments, best_match.matched_slice.stop
-                )
-                if _next_code_idx == len(segments):
-                    # We're run out of segments, we're effectively terminated.
-                    terminated = True
-                    break
-                for terminator in terminators:
-                    terminator_match: MatchResult = terminator.match(
-                        segments, _next_code_idx, parse_context
-                    )
-                    if terminator_match:
-                        terminated = True
-                        break
-
-        if terminated:
-            break
-
-    # Return the best we found.
-    return best_match, best_matcher
 
 
 def next_match(
@@ -309,10 +353,10 @@ def next_match(
     # host grammar.
     # NOTE: We keep the index of the matcher so we can prioritise
     # later. Mathchers themselves are obtained through direct lookup.
-    raw_simple_map: DefaultDict[str, list[int]] = defaultdict(list)
-    type_simple_map: DefaultDict[str, list[int]] = defaultdict(list)
+    raw_simple_map: dict[str, list[int]] = {}
+    type_simple_map: dict[str, list[int]] = {}
     for _idx, matcher in enumerate(matchers):
-        simple = matcher.simple(parse_context=parse_context)
+        simple = matcher.simple(parse_context)
         # Only None means "no hint". An empty hint, from Nothing(), is a real
         # hint that matches no token: it adds nothing to the maps below, so
         # the matcher is never tried, which is right for grammar that can
@@ -332,29 +376,40 @@ def next_match(
             )
 
         for simple_raw in simple[0]:
-            raw_simple_map[simple_raw].append(_idx)
+            bucket = raw_simple_map.get(simple_raw)
+            if bucket is None:
+                raw_simple_map[simple_raw] = [_idx]
+            else:
+                bucket.append(_idx)
         for simple_type in simple[1]:
-            type_simple_map[simple_type].append(_idx)
+            bucket = type_simple_map.get(simple_type)
+            if bucket is None:
+                type_simple_map[simple_type] = [_idx]
+            else:
+                bucket.append(_idx)
 
     # TODO: There's an optimisation we could do here where we don't iterate
     # through them one by one, but we use a lookup which we pre-calculate
     # at the start of the whole matching process.
+    raw_get = raw_simple_map.get
+    type_keys = type_simple_map.keys() if type_simple_map else None
     for _idx in range(idx, max_idx):
         seg = segments[_idx]
-        _matcher_idxs = []
-        # Raw matches first.
-        _matcher_idxs.extend(raw_simple_map[first_trimmed_raw(seg)])
-        # Type matches second.
-        _type_overlap = seg.class_types.intersection(type_simple_map.keys())
-        for _type in _type_overlap:
-            _matcher_idxs.extend(type_simple_map[_type])
+        raw_matches = raw_get(first_trimmed_raw(seg))
+        if type_keys is not None:
+            _type_overlap = seg.class_types.intersection(type_keys)
+            if not raw_matches and not _type_overlap:
+                continue
+            _matcher_idxs = list(raw_matches) if raw_matches else []
+            for _type in _type_overlap:
+                _matcher_idxs.extend(type_simple_map[_type])
+            if len(_matcher_idxs) > 1:
+                _matcher_idxs.sort()
+        else:
+            if not raw_matches:
+                continue
+            _matcher_idxs = raw_matches
 
-        # If no matchers to work with, continue
-        if not _matcher_idxs:
-            continue
-
-        # If we do have them, sort them and then do the full match.
-        _matcher_idxs.sort()
         for _matcher_idx in _matcher_idxs:
             _matcher = matchers[_matcher_idx]
             _match = _matcher.match(segments, _idx, parse_context)

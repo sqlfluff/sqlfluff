@@ -5,12 +5,14 @@
 from collections.abc import Sequence as SequenceType
 from os import getenv
 from typing import Optional, Union, cast
+from uuid import UUID
 
 from sqlfluff.core.errors import SQLParseError
-from sqlfluff.core.helpers.slice import is_zero_slice
 from sqlfluff.core.parser.context import ParseContext
 from sqlfluff.core.parser.grammar.base import (
     BaseGrammar,
+    Nothing,
+    Ref,
     cached_method_for_parse_context,
 )
 from sqlfluff.core.parser.grammar.conditional import Conditional
@@ -21,6 +23,7 @@ from sqlfluff.core.parser.match_algorithms import (
 )
 from sqlfluff.core.parser.match_result import MatchResult
 from sqlfluff.core.parser.matchable import Matchable
+from sqlfluff.core.parser.parsers import BaseParser
 from sqlfluff.core.parser.segments import (
     BaseSegment,
     BracketedSegment,
@@ -31,6 +34,128 @@ from sqlfluff.core.parser.segments import (
     UnparsableSegment,
 )
 from sqlfluff.core.parser.types import ParseMode, SimpleHintType
+
+_PrepruneHint = tuple[
+    frozenset[str],
+    frozenset[str],
+    Optional[tuple[type[BaseSegment], ...]],
+]
+_SeqPlanItem = tuple[
+    int,
+    Matchable,
+    bool,
+    Optional[frozenset[str]],
+    Optional[frozenset[str]],
+    Optional[tuple[type[BaseSegment], ...]],
+]
+
+
+def _get_preprune_hint(
+    elem: Matchable,
+    parse_context: ParseContext,
+    crumbs: tuple[str, ...] = (),
+) -> Optional[_PrepruneHint]:
+    """Return a sound simple-hint tuple if elem cannot match when simple() fails.
+
+    Returns ``(simple_raws, simple_types, seg_classes)`` only when it is
+    guaranteed that ``elem.match()`` returns an empty/falsy MatchResult whenever
+    the next non-whitespace segment matches neither ``simple_raws`` nor
+    ``simple_types`` (and is not an instance of ``seg_classes``). Returns
+    ``None`` conservatively for greedy grammars, custom matchers, or elements
+    without a ``simple()`` hint.
+    """
+    if isinstance(elem, Ref):
+        dialect = parse_context.dialect
+        if (
+            elem._ref in crumbs
+            or not dialect
+            or not dialect.expanded
+            or elem._ref not in dialect._library
+        ):
+            return None
+        try:
+            target = elem._get_elem(dialect)
+        except (KeyError, ReferenceError, RuntimeError, ValueError):
+            return None
+        return _get_preprune_hint(target, parse_context, crumbs + (elem._ref,))
+
+    if isinstance(elem, BaseParser):
+        simple = elem.simple(parse_context)
+        return (simple[0], simple[1], None) if simple is not None else None
+
+    if isinstance(elem, Nothing):
+        return (frozenset(), frozenset(), None)
+
+    if isinstance(elem, Bracketed):
+        if elem.start_bracket is not None or not parse_context.dialect:
+            return None
+        try:
+            simple = elem.simple(parse_context)
+        except (KeyError, ReferenceError, RuntimeError, ValueError, RecursionError):
+            return None
+        return (simple[0], simple[1], None) if simple is not None else None
+
+    if isinstance(elem, Sequence):
+        if elem.parse_mode == ParseMode.GREEDY:
+            return None
+        found_required = False
+        seg_classes_list: list[type[BaseSegment]] = []
+        for sub in elem._elements:
+            if isinstance(sub, Conditional) or (
+                isinstance(sub, type) and issubclass(sub, Indent)
+            ):
+                return None
+            sub_hint = _get_preprune_hint(sub, parse_context, crumbs)
+            if sub_hint is None:
+                return None
+            if sub_hint[2] is not None:
+                seg_classes_list.extend(sub_hint[2])
+            if not sub.is_optional():
+                found_required = True
+                break
+        if elem.parse_mode == ParseMode.GREEDY_ONCE_STARTED and not found_required:
+            return None
+        try:
+            simple = elem.simple(parse_context)
+        except (KeyError, ReferenceError, RuntimeError, ValueError, RecursionError):
+            return None
+        if simple is None:
+            return None
+        seg_classes = tuple(seg_classes_list) if seg_classes_list else None
+        return (simple[0], simple[1], seg_classes)
+
+    if isinstance(elem, BaseGrammar):
+        if elem.parse_mode != ParseMode.STRICT:
+            return None
+        dialect = parse_context.dialect
+        for sub in elem._elements:
+            if isinstance(sub, Ref) and (
+                not dialect or not dialect.expanded or sub._ref not in dialect._library
+            ):
+                return None
+        try:
+            simple = elem.simple(parse_context)
+        except (KeyError, ReferenceError, RuntimeError, ValueError, RecursionError):
+            return None
+        return (simple[0], simple[1], None) if simple is not None else None
+
+    if isinstance(elem, type) and issubclass(elem, BaseSegment):
+        # Only pre-prune segments using the standard BaseSegment.match.
+        match_grammar = getattr(elem, "match_grammar", None)
+        if (
+            getattr(elem.match, "__func__", None)
+            is not getattr(BaseSegment.match, "__func__", None)
+            or match_grammar is None
+        ):
+            return None
+        inner = _get_preprune_hint(match_grammar, parse_context, crumbs)
+        if inner is None:
+            return None
+        sr, st, inner_classes = inner
+        seg_classes = (elem,) if inner_classes is None else (elem, *inner_classes)
+        return (sr, st, seg_classes)
+
+    return None
 
 
 def _flush_metas(
@@ -90,6 +215,33 @@ class Sequence(BaseGrammar):
     }
     test_env = getenv("SQLFLUFF_TESTENV", "")
 
+    def _get_elem_plan(self, parse_context: ParseContext) -> tuple[_SeqPlanItem, ...]:
+        """Return pre-classified elements with sound simple hints for this context."""
+        ctx_uuid = parse_context.uuid
+        cache: Optional[tuple[UUID, list[Matchable], tuple[_SeqPlanItem, ...]]] = (
+            self.__dict__.get("_elem_plan_cache")
+        )
+        if cache is not None and cache[0] is ctx_uuid and cache[1] is self._elements:
+            return cache[2]
+
+        plan_items: list[_SeqPlanItem] = []
+        for elem in self._elements:
+            if isinstance(elem, Conditional):
+                plan_items.append((0, elem, False, None, None, None))
+            elif isinstance(elem, type) and issubclass(elem, Indent):
+                plan_items.append((1, elem, False, None, None, None))
+            else:
+                hint = _get_preprune_hint(elem, parse_context)
+                if hint is not None:
+                    plan_items.append(
+                        (2, elem, elem.is_optional(), hint[0], hint[1], hint[2])
+                    )
+                else:
+                    plan_items.append((2, elem, elem.is_optional(), None, None, None))
+        plan = tuple(plan_items)
+        self.__dict__["_elem_plan_cache"] = (ctx_uuid, self._elements, plan)
+        return plan
+
     @cached_method_for_parse_context
     def simple(
         self, parse_context: ParseContext, crumbs: Optional[tuple[str]] = None
@@ -134,10 +286,13 @@ class Sequence(BaseGrammar):
         """
         start_idx = idx  # Where did we start
         matched_idx = idx  # Where have we got to
-        max_idx = len(segments)  # What is the limit
+        seg_len = len(segments)
+        max_idx = seg_len  # What is the limit
         insert_segments: tuple[tuple[int, type[MetaSegment]], ...] = ()
         child_matches: tuple[MatchResult, ...] = ()
         first_match = True
+        parse_mode = self.parse_mode
+        allow_gaps = self.allow_gaps
         # Metas with a negative indent value come AFTER
         # the whitespace. Positive or neutral come BEFORE.
         # HOWEVER: If one is already there, we must preserve
@@ -147,9 +302,9 @@ class Sequence(BaseGrammar):
         # negative then we should insert it after the positive
         # instead.
         # https://github.com/sqlfluff/sqlfluff/issues/3836
-        meta_buffer = []
+        meta_buffer: list[type[MetaSegment]] = []
 
-        if self.parse_mode == ParseMode.GREEDY:
+        if parse_mode == ParseMode.GREEDY:
             # In the GREEDY mode, we first look ahead to find a terminator
             # before matching any code.
             max_idx = trim_to_terminator(
@@ -159,27 +314,43 @@ class Sequence(BaseGrammar):
                 parse_context=parse_context,
             )
 
+        working_segments = segments if max_idx == seg_len else segments[:max_idx]
+        seq_name: Optional[str] = None
+        ctx_uuid = parse_context.uuid
+        plan_cache: Optional[tuple[UUID, list[Matchable], tuple[_SeqPlanItem, ...]]] = (
+            self.__dict__.get("_elem_plan_cache")
+        )
+        if (
+            plan_cache is not None
+            and plan_cache[0] is ctx_uuid
+            and plan_cache[1] is self._elements
+        ):
+            elem_plan = plan_cache[2]
+        else:
+            elem_plan = self._get_elem_plan(parse_context)
+
         # Iterate elements
-        for elem in self._elements:
+        for kind, elem, is_opt, simple_raws, simple_types, seg_cls in elem_plan:
             # 1. Handle any metas or conditionals.
             # We do this first so that it's the same whether we've run
             # out of segments or not.
             # If it's a conditional, evaluate it.
             # In both cases, we don't actually add them as inserts yet
             # because their position will depend on what types we accrue.
-            if isinstance(elem, Conditional):
+            if kind == 0:
                 # A conditional grammar will only ever return insertions.
                 # If it's not enabled it returns an empty match.
                 # NOTE: No deeper match here, it seemed unnecessary.
                 _match = elem.match(segments, matched_idx, parse_context)
                 # Rather than taking them as a match at this location, we
                 # requeue them for addition later.
-                for _, submatch in _match.insert_segments:
-                    meta_buffer.append(submatch)
+                if _match.insert_segments:
+                    for _, submatch in _match.insert_segments:
+                        meta_buffer.append(submatch)
                 continue
             # If it's a raw meta, just add it to our list.
-            elif isinstance(elem, type) and issubclass(elem, Indent):
-                meta_buffer.append(elem)
+            if kind == 1:
+                meta_buffer.append(cast(type[MetaSegment], elem))
                 continue
 
             # 2. Match Segments.
@@ -188,17 +359,17 @@ class Sequence(BaseGrammar):
             _idx = matched_idx
             # TODO: Need test cases to cover overmatching non code properly
             # especially around optional elements.
-            if self.allow_gaps:
+            if allow_gaps and _idx < max_idx and not segments[_idx].is_code:
                 # First, if we're allowing gaps, consume any non-code.
                 # NOTE: This won't consume from the end of a sequence
                 # because this happens only in the run up to matching
                 # another element. This is as designed.
-                _idx = skip_start_index_forward_to_code(segments, matched_idx, max_idx)
+                _idx = skip_start_index_forward_to_code(segments, _idx + 1, max_idx)
 
             # Have we prematurely run out of segments?
             if _idx >= max_idx:
                 # If the current element is optional, carry on.
-                if elem.is_optional():
+                if is_opt:
                     continue
                 # Otherwise we have a problem. We've already consumed
                 # any metas, optionals and conditionals.
@@ -208,7 +379,7 @@ class Sequence(BaseGrammar):
                 if (
                     # In a strict mode, running out a segments to match
                     # on means that we don't match anything.
-                    self.parse_mode == ParseMode.STRICT
+                    parse_mode == ParseMode.STRICT
                     # If nothing has been matched _anyway_ then just bail out.
                     or matched_idx == start_idx
                 ):
@@ -217,7 +388,10 @@ class Sequence(BaseGrammar):
                 # On any of the other modes (GREEDY or GREEDY_ONCE_STARTED)
                 # we've effectively already claimed the segments, we've
                 # just failed to match. In which case it's unparsable.
-                insert_segments += tuple((matched_idx, meta) for meta in meta_buffer)
+                if meta_buffer:
+                    insert_segments += tuple(
+                        (matched_idx, meta) for meta in meta_buffer
+                    )
                 return MatchResult(
                     matched_slice=slice(start_idx, matched_idx),
                     insert_segments=insert_segments,
@@ -232,26 +406,47 @@ class Sequence(BaseGrammar):
                 )
 
             # Match the current element against the current position.
-            with parse_context.deeper_match(name=f"Sequence-@{idx}") as ctx:
-                # HACK: Segment slicing hack to limit
-                elem_match = elem.match(segments[:max_idx], _idx, ctx)
+            elem_match: Optional[MatchResult]
+            if simple_raws is not None:
+                seg = working_segments[_idx]
+                if (
+                    (allow_gaps or seg.is_code)
+                    and (seg_raw := seg.first_non_whitespace_segment_raw_upper)
+                    and seg_raw not in simple_raws
+                    and (not simple_types or seg.class_types.isdisjoint(simple_types))
+                    and (seg_cls is None or not isinstance(seg, seg_cls))
+                ):
+                    elem_match = None
+                else:
+                    if seq_name is None:
+                        seq_name = f"Sequence-@{idx}"
+                    with parse_context.deeper_match(name=seq_name) as ctx:
+                        elem_match = elem.match(working_segments, _idx, ctx)
+            else:
+                if seq_name is None:
+                    seq_name = f"Sequence-@{idx}"
+                with parse_context.deeper_match(name=seq_name) as ctx:
+                    elem_match = elem.match(working_segments, _idx, ctx)
 
             # Did we fail to match? (totally or un-cleanly)
-            if not elem_match:
+            if elem_match is None or (
+                elem_match.matched_slice.stop == elem_match.matched_slice.start
+                and not elem_match.insert_segments
+            ):
                 # If we can't match an element, we should ascertain whether it's
                 # required. If so then fine, move on, but otherwise we should
                 # crash out without a match. We have not matched the sequence.
-                if elem.is_optional():
+                if is_opt:
                     # Pass this one and move onto the next element.
                     continue
 
-                if self.parse_mode == ParseMode.STRICT:
+                if parse_mode == ParseMode.STRICT:
                     # In a strict mode, failing to match an element means that
                     # we don't match anything.
                     return MatchResult.empty_at(idx)
 
                 if (
-                    self.parse_mode == ParseMode.GREEDY_ONCE_STARTED
+                    parse_mode == ParseMode.GREEDY_ONCE_STARTED
                     and matched_idx == start_idx
                 ):
                     # If it's only greedy once started, and we haven't matched
@@ -309,14 +504,17 @@ class Sequence(BaseGrammar):
                 )
 
             # Flush any metas...
-            insert_segments += _flush_metas(matched_idx, _idx, meta_buffer, segments)
-            meta_buffer = []
+            if meta_buffer:
+                insert_segments += _flush_metas(
+                    matched_idx, _idx, meta_buffer, segments
+                )
+                meta_buffer = []
 
             # Otherwise we _do_ have a match. Update the position.
             matched_idx = elem_match.matched_slice.stop
             parse_context.update_progress(matched_idx)
 
-            if first_match and self.parse_mode == ParseMode.GREEDY_ONCE_STARTED:
+            if first_match and parse_mode == ParseMode.GREEDY_ONCE_STARTED:
                 # In the GREEDY_ONCE_STARTED mode, we first look ahead to find a
                 # terminator after the first match (and only the first match).
                 max_idx = trim_to_terminator(
@@ -324,6 +522,9 @@ class Sequence(BaseGrammar):
                     matched_idx,
                     terminators=[*self.terminators, *parse_context.terminators],
                     parse_context=parse_context,
+                )
+                working_segments = (
+                    segments if max_idx == seg_len else segments[:max_idx]
                 )
                 first_match = False
 
@@ -335,15 +536,26 @@ class Sequence(BaseGrammar):
                 continue
             # Otherwise, we un-nest the returned structure, adding any inserts and
             # children into the inserts and children of this sequence.
-            child_matches += elem_match.child_matches
-            insert_segments += elem_match.insert_segments
+            if elem_match.child_matches:
+                child_matches = (
+                    child_matches + elem_match.child_matches
+                    if child_matches
+                    else elem_match.child_matches
+                )
+            if elem_match.insert_segments:
+                insert_segments = (
+                    insert_segments + elem_match.insert_segments
+                    if insert_segments
+                    else elem_match.insert_segments
+                )
 
         # If we get to here, we've matched all of the elements (or skipped them).
-        insert_segments += tuple((matched_idx, meta) for meta in meta_buffer)
+        if meta_buffer:
+            insert_segments += tuple((matched_idx, meta) for meta in meta_buffer)
 
         # Finally if we're in one of the greedy modes, and there's anything
         # left as unclaimed, mark it as unparsable.
-        if self.parse_mode in (ParseMode.GREEDY, ParseMode.GREEDY_ONCE_STARTED):
+        if parse_mode in (ParseMode.GREEDY, ParseMode.GREEDY_ONCE_STARTED):
             if max_idx > matched_idx:
                 _idx = skip_start_index_forward_to_code(segments, matched_idx, max_idx)
                 _stop_idx = skip_stop_index_backward_to_code(segments, max_idx, _idx)
@@ -489,12 +701,25 @@ class Bracketed(Sequence):
           the content of the brackets matches (and matches *completely*)
           one of the elements of the grammar. Otherwise no match.
         """
-        # Rehydrate the bracket segments in question.
-        start_bracket, end_bracket, bracket_persists = self.get_bracket_from_dialect(
-            parse_context
+        # Rehydrate the bracket segments in question (cached per ParseContext).
+        ctx_uuid = parse_context.uuid
+        bracket_cache: Optional[tuple[UUID, Matchable, Matchable, bool]] = (
+            self.__dict__.get("_bracket_cache")
         )
-        start_bracket = self.start_bracket or start_bracket
-        end_bracket = self.end_bracket or end_bracket
+        if bracket_cache is not None and bracket_cache[0] is ctx_uuid:
+            _, start_bracket, end_bracket, bracket_persists = bracket_cache
+        else:
+            start_bracket, end_bracket, bracket_persists = (
+                self.get_bracket_from_dialect(parse_context)
+            )
+            start_bracket = self.start_bracket or start_bracket
+            end_bracket = self.end_bracket or end_bracket
+            self.__dict__["_bracket_cache"] = (
+                ctx_uuid,
+                start_bracket,
+                end_bracket,
+                bracket_persists,
+            )
 
         # Try to match the first bracket
         with parse_context.deeper_match(name="Bracketed-StartBracket") as ctx:
@@ -530,7 +755,9 @@ class Bracketed(Sequence):
         # *can* match empty brackets to be tried, or the surrounding
         # grammar to mark the section as unparsable.
         # https://github.com/sqlfluff/sqlfluff/issues/8368
-        if is_zero_slice(content_match.matched_slice) and any(
+        content_slice = content_match.matched_slice
+        content_is_zero = content_slice.stop == content_slice.start
+        if content_is_zero and any(
             not elem.is_optional()
             for elem in self._elements
             if not isinstance(elem, Conditional)
@@ -539,7 +766,7 @@ class Bracketed(Sequence):
             return MatchResult.empty_at(idx)
 
         # Get position after content for end bracket check
-        end_bracket_idx = content_match.matched_slice.stop
+        end_bracket_idx = content_slice.stop
 
         # Skip whitespace if allowed
         if self.allow_gaps:
@@ -557,7 +784,7 @@ class Bracketed(Sequence):
         # those gaps uncovered in the same way, so the two stay in step.
         # See https://github.com/sqlfluff/sqlfluff/issues/6925
         child_matches: tuple[MatchResult, ...] = (start_match,)
-        if not is_zero_slice(content_match.matched_slice):
+        if not content_is_zero:
             if content_match.matched_class:
                 child_matches += (content_match,)
             else:

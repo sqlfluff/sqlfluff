@@ -2,6 +2,7 @@
 
 from collections.abc import Sequence as SequenceType
 from typing import Optional, Union, cast
+from uuid import UUID
 
 from sqlfluff.core.parser.context import ParseContext
 from sqlfluff.core.parser.grammar.base import (
@@ -10,7 +11,8 @@ from sqlfluff.core.parser.grammar.base import (
 )
 from sqlfluff.core.parser.grammar.sequence import Bracketed, Sequence
 from sqlfluff.core.parser.match_algorithms import (
-    longest_match,
+    _longest_match_pruned,
+    first_non_whitespace,
     skip_start_index_forward_to_code,
     trim_to_terminator,
 )
@@ -82,6 +84,17 @@ class AnyNumberOf(BaseGrammar):
         self.max_times_per_element = max_times_per_element
         # Any patterns to _prevent_ a match.
         self.exclude = exclude
+        # Per-ParseContext option pruning cache:
+        # (ctx_uuid, elements_ref, opt_simples, all_raws, prune_cache).
+        self._prune_state: Optional[
+            tuple[
+                UUID,
+                list[Matchable],
+                tuple[tuple[Matchable, SimpleHintType], ...],
+                frozenset[str],
+                dict[tuple[Optional[str], frozenset[str]], tuple[Matchable, ...]],
+            ]
+        ] = None
         super().__init__(
             *args,
             allow_gaps=allow_gaps,
@@ -123,6 +136,60 @@ class AnyNumberOf(BaseGrammar):
         """
         return self.optional or self.min_times == 0
 
+    def _prune_elements(
+        self,
+        segments: SequenceType["BaseSegment"],
+        idx: int,
+        parse_context: "ParseContext",
+    ) -> SequenceType[Matchable]:
+        """Prune self._elements using a per-ParseContext simple-hint cache."""
+        if not self._elements:
+            return ()
+        seg = segments[idx]
+        first_raw = seg.first_non_whitespace_segment_raw_upper
+        if first_raw:
+            first_types = seg.class_types
+        else:
+            first = first_non_whitespace(segments, idx + 1)
+            if first is None:
+                return self._elements
+            first_raw, first_types = first
+        ctx_uuid = parse_context.uuid
+        state = self._prune_state
+        if state is not None and state[0] is ctx_uuid and state[1] is self._elements:
+            _, _, opt_simples, all_raws, prune_cache = state
+        else:
+            opt_simples = tuple(
+                (opt, opt.simple(parse_context)) for opt in self._elements
+            )
+            raw_sets = [s[0] for _, s in opt_simples if s is not None and s[0]]
+            all_raws = frozenset().union(*raw_sets) if raw_sets else frozenset()
+            prune_cache = {}
+            self._prune_state = (
+                ctx_uuid,
+                self._elements,
+                opt_simples,
+                all_raws,
+                prune_cache,
+            )
+
+        cache_key = (first_raw if first_raw in all_raws else None, first_types)
+        cached = prune_cache.get(cache_key)
+        if cached is not None:
+            return cached
+
+        isdisjoint = first_types.isdisjoint
+        avail = tuple(
+            opt
+            for opt, simple in opt_simples
+            if simple is None
+            or (simple[0] and first_raw in simple[0])
+            or (simple[1] and not isdisjoint(simple[1]))
+        )
+        if len(prune_cache) < 512:
+            prune_cache[cache_key] = avail
+        return avail
+
     def match(
         self,
         segments: SequenceType["BaseSegment"],
@@ -142,18 +209,22 @@ class AnyNumberOf(BaseGrammar):
                     return MatchResult.empty_at(idx)
 
         n_matches = 0
-        # Keep track of the number of times each option has been matched.
-        option_counter = {elem.cache_key(): 0 for elem in self._elements}
+        # Lazily track option counts only when max_times_per_element is set.
+        max_times_per_element = self.max_times_per_element
+        option_counter: Optional[dict[str, int]] = {} if max_times_per_element else None
         # Keep track of how far we've got.
         matched_idx = idx
         # The working index is to cover non-code elements which aren't
         # claimed yet, but we should conditionally claim if the next
         # match is successful.
         working_idx = idx
-        matched = MatchResult.empty_at(idx)
-        max_idx = len(segments)  # What is the limit
+        matched: Optional[MatchResult] = None
+        seg_len = len(segments)
+        max_idx = seg_len  # What is the limit
+        parse_mode = self.parse_mode
+        is_strict = parse_mode == ParseMode.STRICT
 
-        if self.parse_mode == ParseMode.GREEDY:
+        if parse_mode == ParseMode.GREEDY:
             max_idx = trim_to_terminator(
                 segments,
                 idx,
@@ -166,20 +237,30 @@ class AnyNumberOf(BaseGrammar):
                 parse_context=parse_context,
             )
 
+        working_segments = segments if max_idx == seg_len else segments[:max_idx]
+        min_times = self.min_times
+        max_times = self.max_times
+        allow_gaps = self.allow_gaps
+        cls_name = self.__class__.__name__
+
         while True:
-            if n_matches >= self.min_times:
+            if n_matches >= min_times:
                 if (
                     # Either nothing left to match...
                     matched_idx >= max_idx
                     # ...Or we've matched as many times as allowed.
-                    or (self.max_times and n_matches >= self.max_times)
+                    or (max_times and n_matches >= max_times)
                 ):
-                    # NOTE: For OneOf, this is the matched return path.
+                    result = (
+                        matched if matched is not None else MatchResult.empty_at(idx)
+                    )
+                    if is_strict:
+                        return result
                     return _parse_mode_match_result(
                         segments,
-                        matched,
+                        result,
                         max_idx,
-                        self.parse_mode,
+                        parse_mode,
                     )
 
             # Is there nothing left to match?
@@ -188,62 +269,91 @@ class AnyNumberOf(BaseGrammar):
                 # The positive exhausted return is above.
                 return MatchResult.empty_at(idx)
 
+            if working_idx >= max_idx:
+                available_options: SequenceType[Matchable] = ()
+            else:
+                available_options = self._prune_elements(
+                    working_segments, working_idx, parse_context
+                )
+
+            if not available_options:
+                result = (
+                    matched
+                    if matched is not None and n_matches >= min_times
+                    else MatchResult.empty_at(idx)
+                )
+                if is_strict:
+                    return result
+                return _parse_mode_match_result(
+                    segments,
+                    result,
+                    max_idx,
+                    parse_mode,
+                )
+
             with parse_context.deeper_match(
-                name=self.__class__.__name__,
+                name=cls_name,
                 clear_terminators=self.reset_terminators,
                 push_terminators=self.terminators,
             ) as ctx:
-                match, matched_option = longest_match(
-                    # TODO: Resolve re-slice limit hack
-                    segments[:max_idx],
-                    self._elements,
+                match, matched_option = _longest_match_pruned(
+                    working_segments,
+                    available_options,
                     working_idx,
                     ctx,
+                    max_idx,
                 )
 
             # Did we fail to match?
-            if not match:
+            if matched_option is None:
                 # If we haven't already met the hurdle rate, act as though
-                # not match at all.
-                if n_matches < self.min_times:
-                    matched = MatchResult.empty_at(idx)
-
+                # no match at all.
+                result = (
+                    matched
+                    if matched is not None and n_matches >= min_times
+                    else MatchResult.empty_at(idx)
+                )
+                if is_strict:
+                    return result
                 return _parse_mode_match_result(
                     segments,
-                    matched,
+                    result,
                     max_idx,
-                    self.parse_mode,
+                    parse_mode,
                 )
 
-            # Otherwise we have a new clean match.
-            assert match
-            assert matched_option
-
             # Update counts of each option in case we've hit limits.
-            matched_key = matched_option.cache_key()
-            if matched_option.cache_key() in option_counter:
-                option_counter[matched_key] += 1
-                # Check if we have matched an option too many times.
-                if (
-                    self.max_times_per_element
-                    and option_counter[matched_key] > self.max_times_per_element
-                ):
+            if option_counter is not None and max_times_per_element:
+                matched_key = matched_option.cache_key()
+                count = option_counter.get(matched_key, 0) + 1
+                option_counter[matched_key] = count
+                if count > max_times_per_element:
                     # Return the match so far, without the most recent match.
+                    result = (
+                        matched if matched is not None else MatchResult.empty_at(idx)
+                    )
+                    if is_strict:
+                        return result
                     return _parse_mode_match_result(
                         segments,
-                        matched,
+                        result,
                         max_idx,
-                        self.parse_mode,
+                        parse_mode,
                     )
 
             # If we haven't hit limits then consume and move on.
-            matched = matched.append(match)
+            matched = match if matched is None else matched.append(match)
             matched_idx = matched.matched_slice.stop
-            working_idx = matched_idx
-            if self.allow_gaps:
-                working_idx = skip_start_index_forward_to_code(segments, matched_idx)
             parse_context.update_progress(matched_idx)
             n_matches += 1
+            if matched_idx < max_idx and (not max_times or n_matches < max_times):
+                working_idx = (
+                    skip_start_index_forward_to_code(segments, matched_idx)
+                    if allow_gaps
+                    else matched_idx
+                )
+            else:
+                working_idx = matched_idx
             # Continue around the loop...
 
 
@@ -275,6 +385,69 @@ class OneOf(AnyNumberOf):
             optional=optional,
             parse_mode=parse_mode,
         )
+
+    def match(
+        self,
+        segments: SequenceType["BaseSegment"],
+        idx: int,
+        parse_context: "ParseContext",
+    ) -> MatchResult:
+        """Match against any of the elements once."""
+        if self.exclude:
+            with parse_context.deeper_match(
+                name=self.__class__.__name__ + "-Exclude"
+            ) as ctx:
+                if self.exclude.match(segments, idx, ctx):
+                    return MatchResult.empty_at(idx)
+
+        seg_len = len(segments)
+        max_idx = seg_len
+        parse_mode = self.parse_mode
+        if parse_mode == ParseMode.GREEDY:
+            max_idx = trim_to_terminator(
+                segments,
+                idx,
+                terminators=(
+                    self.terminators
+                    if self.reset_terminators
+                    else [*self.terminators, *parse_context.terminators]
+                ),
+                parse_context=parse_context,
+            )
+
+        if idx >= max_idx:
+            return MatchResult.empty_at(idx)
+
+        working_segments = segments if max_idx == seg_len else segments[:max_idx]
+        available_options = self._prune_elements(working_segments, idx, parse_context)
+        if not available_options:
+            empty = MatchResult.empty_at(idx)
+            if parse_mode == ParseMode.STRICT:
+                return empty
+            return _parse_mode_match_result(segments, empty, max_idx, parse_mode)
+
+        with parse_context.deeper_match(
+            name=self.__class__.__name__,
+            clear_terminators=self.reset_terminators,
+            push_terminators=self.terminators,
+        ) as ctx:
+            match, matched_option = _longest_match_pruned(
+                working_segments,
+                available_options,
+                idx,
+                ctx,
+                max_idx,
+            )
+
+        if matched_option is None:
+            if parse_mode == ParseMode.STRICT:
+                return match
+            return _parse_mode_match_result(segments, match, max_idx, parse_mode)
+
+        parse_context.update_progress(match.matched_slice.stop)
+        if parse_mode == ParseMode.STRICT:
+            return match
+        return _parse_mode_match_result(segments, match, max_idx, parse_mode)
 
 
 class OptionallyBracketed(OneOf):

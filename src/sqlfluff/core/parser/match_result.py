@@ -8,12 +8,15 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, DefaultDict, Optional, Union
 
-from sqlfluff.core.helpers.slice import slice_length
 from sqlfluff.core.parser.markers import PositionMarker
 
 if TYPE_CHECKING:  # pragma: no cover
     from sqlfluff.core.parser.context import ParseContext
     from sqlfluff.core.parser.segments import BaseSegment, MetaSegment
+
+
+_EMPTY_MATCH_CACHE: dict[int, "MatchResult"] = {}
+_EMPTY_MATCH_CACHE_MAX_SIZE = 8192
 
 
 def _get_point_pos_at_idx(
@@ -29,7 +32,7 @@ def _get_point_pos_at_idx(
         return _prev_pos.end_point_marker()
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class MatchResult:
     """This should be the default response from any `match` method.
 
@@ -69,7 +72,7 @@ class MatchResult:
 
     def __post_init__(self) -> None:
         """Do some lightweight validation post instantiation."""
-        if not slice_length(self.matched_slice):
+        if self.matched_slice.stop == self.matched_slice.start:
             # Zero length matches with inserts are allowed, but not with
             # matched_class or child_matches.
             assert not self.matched_class, (
@@ -84,11 +87,14 @@ class MatchResult:
             )
 
     def __len__(self) -> int:
-        return slice_length(self.matched_slice)
+        length: int = self.matched_slice.stop - self.matched_slice.start
+        return length
 
     def __bool__(self) -> bool:
         """A MatchResult is truthy if it has length or inserts."""
-        return len(self) > 0 or bool(self.insert_segments)
+        return bool(
+            self.matched_slice.stop > self.matched_slice.start or self.insert_segments
+        )
 
     def __str__(self) -> str:
         return self.stringify()
@@ -110,11 +116,22 @@ class MatchResult:
     @classmethod
     def empty_at(cls, idx: int) -> "MatchResult":
         """Create an empty match at a particular index."""
+        if cls is MatchResult:
+            res = _EMPTY_MATCH_CACHE.get(idx)
+            if res is not None:
+                return res
+            res = cls(slice(idx, idx))
+            if len(_EMPTY_MATCH_CACHE) < _EMPTY_MATCH_CACHE_MAX_SIZE:
+                _EMPTY_MATCH_CACHE[idx] = res
+            return res
         return cls(slice(idx, idx))
 
     def is_better_than(self, other: "MatchResult") -> bool:
         """A match is better compared on length."""
-        return len(self) > len(other)
+        return bool(
+            (self.matched_slice.stop - self.matched_slice.start)
+            > (other.matched_slice.stop - other.matched_slice.start)
+        )
 
     def append(
         self,
@@ -126,29 +143,35 @@ class MatchResult:
         NOTE: Because MatchResult is frozen, this returns a new
         match.
         """
+        self_slice = self.matched_slice
         # If the current match is empty, just return the other.
-        if not len(self) and not self.insert_segments:
+        if self_slice.stop == self_slice.start and not self.insert_segments:
             return other
+        other_slice = other.matched_slice
         # If the same is true of the other, just return self.
-        if not len(other) and not other.insert_segments:
+        if other_slice.stop == other_slice.start and not other.insert_segments:
             return self  # pragma: no cover
 
         # Otherwise the two must follow each other.
         # NOTE: A gap is allowed, but is assumed to be included in the
         # match.
-        assert self.matched_slice.stop <= other.matched_slice.start
-        new_slice = slice(self.matched_slice.start, other.matched_slice.stop)
-        child_matches: tuple[MatchResult, ...] = ()
-        for match in (self, other):
-            # If it's got a matched class, add it as a child.
-            if match.matched_class:
-                child_matches += (match,)
-            # Otherwise incorporate
-            else:
-                # Note: We're appending to the optional insert segments
-                # provided in the kwargs.
-                insert_segments += match.insert_segments
-                child_matches += match.child_matches
+        assert self_slice.stop <= other_slice.start
+        new_slice = slice(self_slice.start, other_slice.stop)
+        if self.matched_class:
+            child_matches: tuple[MatchResult, ...] = (self,)
+        else:
+            if self.insert_segments:
+                insert_segments += self.insert_segments
+            child_matches = self.child_matches
+
+        if other.matched_class:
+            child_matches += (other,)
+        else:
+            if other.insert_segments:
+                insert_segments += other.insert_segments
+            if other.child_matches:
+                child_matches += other.child_matches
+
         return MatchResult(
             new_slice,
             insert_segments=insert_segments,
@@ -169,7 +192,10 @@ class MatchResult:
         # If it's a failed (empty) match, then just pass straight
         # through. It's not valid to add a matched class to an empty
         # result.
-        if not slice_length(self.matched_slice) and not self.insert_segments:
+        if (
+            self.matched_slice.stop == self.matched_slice.start
+            and not self.insert_segments
+        ):
             assert not insert_segments, "Cannot wrap inserts onto an empty match."
             return self
 
@@ -182,7 +208,8 @@ class MatchResult:
         else:
             # Otherwise flatten the existing match into
             # the new one.
-            insert_segments = self.insert_segments + insert_segments
+            if self.insert_segments:
+                insert_segments = self.insert_segments + insert_segments
             child_matches = self.child_matches
 
         # Otherwise flatten the content
@@ -208,19 +235,12 @@ class MatchResult:
         and any inserts. If there are overlaps, then we have a problem, and we
         should abort.
         """
-        # NOTE: Accumulate into a list and build the tuple once at the end.
-        # `tuple += ...` looks equivalent but isn't: tuples are immutable, so
-        # each `+=` allocates a new tuple and copies everything accumulated
-        # so far, making a loop of N appends O(N^2). A list amortises
-        # appends/extends to O(N), which matters here since this runs at
-        # every level of a potentially large tree (e.g. long column/UNION/IN
-        # lists produce nodes with many trigger locations).
-        result_segments_list: list["BaseSegment"] = []
-        if not slice_length(self.matched_slice):
+        matched_slice = self.matched_slice
+        if matched_slice.stop == matched_slice.start:
             assert not self.matched_class, (
                 "Tried to apply zero length MatchResult with "
                 "`matched_class`. This MatchResult is invalid. "
-                f"{self.matched_class} @{self.matched_slice}"
+                f"{self.matched_class} @{matched_slice}"
             )
             assert not self.child_matches, (
                 "Tried to apply zero length MatchResult with "
@@ -229,21 +249,45 @@ class MatchResult:
             )
             if self.insert_segments:
                 assert segments, "Cannot insert segments without reference position."
+                result_segments_list: list["BaseSegment"] = []
                 for idx, seg in self.insert_segments:
-                    assert idx == self.matched_slice.start, (
+                    assert idx == matched_slice.start, (
                         f"Tried to insert @{idx} outside of matched "
-                        f"slice {self.matched_slice}"
+                        f"slice {matched_slice}"
                     )
                     _pos = _get_point_pos_at_idx(segments, idx)
                     if parse_context:
                         parse_context.increment_parse_nodes()
                     result_segments_list.append(seg(pos_marker=_pos))
-            return tuple(result_segments_list)
+                return tuple(result_segments_list)
+            return ()
 
-        assert len(segments) >= self.matched_slice.stop, (
-            f"Matched slice ({self.matched_slice}) sits outside segment "
+        assert len(segments) >= matched_slice.stop, (
+            f"Matched slice ({matched_slice}) sits outside segment "
             f"bounds: {len(segments)}"
         )
+
+        # Fast path for leaf matches with no inserts or child matches.
+        if not self.insert_segments and not self.child_matches:
+            sliced = segments[matched_slice.start : matched_slice.stop]
+            result_segments = sliced if isinstance(segments, tuple) else tuple(sliced)
+            if not self.matched_class:
+                return result_segments
+            new_seg: "BaseSegment" = self.matched_class.from_result_segments(
+                result_segments, self.segment_kwargs
+            )
+            if parse_context:
+                parse_context.increment_parse_nodes()
+            return (new_seg,)
+
+        # NOTE: Accumulate into a list and build the tuple once at the end.
+        # `tuple += ...` looks equivalent but isn't: tuples are immutable, so
+        # each `+=` allocates a new tuple and copies everything accumulated
+        # so far, making a loop of N appends O(N^2). A list amortises
+        # appends/extends to O(N), which matters here since this runs at
+        # every level of a potentially large tree (e.g. long column/UNION/IN
+        # lists produce nodes with many trigger locations).
+        result_segments_list = []
 
         # Which are the locations we need to care about?
         trigger_locs: DefaultDict[
@@ -257,7 +301,7 @@ class MatchResult:
             trigger_locs[match.matched_slice.start].append(match)
 
         # Then work through creating any subsegments.
-        max_idx = self.matched_slice.start
+        max_idx = matched_slice.start
         for idx in sorted(trigger_locs.keys()):
             # Have we passed any untouched segments?
             if idx > max_idx:
@@ -288,8 +332,8 @@ class MatchResult:
 
         # If we finish working through the triggers and there's
         # still something left, then add that too.
-        if max_idx < self.matched_slice.stop:
-            result_segments_list.extend(segments[max_idx : self.matched_slice.stop])
+        if max_idx < matched_slice.stop:
+            result_segments_list.extend(segments[max_idx : matched_slice.stop])
 
         result_segments = tuple(result_segments_list)
 
@@ -297,7 +341,7 @@ class MatchResult:
             return result_segments
 
         # Otherwise construct the subsegment
-        new_seg: "BaseSegment" = self.matched_class.from_result_segments(
+        new_seg = self.matched_class.from_result_segments(
             result_segments, self.segment_kwargs
         )
         if parse_context:

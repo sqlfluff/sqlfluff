@@ -4,13 +4,21 @@ NOTE: All of these tests depend somewhat on the KeywordSegment working as planne
 """
 
 import logging
+import sys
 
 import pytest
 
 from sqlfluff.core.errors import SQLParseError
-from sqlfluff.core.parser import Dedent, Indent, KeywordSegment, StringParser
+from sqlfluff.core.parser import (
+    CodeSegment,
+    CommentSegment,
+    Dedent,
+    Indent,
+    KeywordSegment,
+    StringParser,
+)
 from sqlfluff.core.parser.context import ParseContext
-from sqlfluff.core.parser.grammar import Bracketed, Conditional, Sequence
+from sqlfluff.core.parser.grammar import Bracketed, Conditional, Ref, Sequence
 from sqlfluff.core.parser.match_result import MatchResult
 from sqlfluff.core.parser.types import ParseMode
 
@@ -586,3 +594,86 @@ def test__parser__grammar_sequence_indent_conditional_match(test_segments, caplo
             # after the last matched segment.
         ),
     )
+
+
+def test__parser__grammar_sequence_preprune_edge_cases(
+    generate_test_segments, fresh_ansi_dialect
+):
+    """Verify Sequence pre-pruning preserves greedy children, raw segments, and copy."""
+    segments = generate_test_segments(["bar", " ", "foo"])
+    ctx = ParseContext(dialect=fresh_ansi_dialect, max_parse_depth=0)
+
+    # 1. A Sequence with a ParseMode.GREEDY child must still produce an
+    # UnparsableSegment even when the child's simple() hint does not match.
+    greedy_child = Sequence(
+        StringParser("baz", KeywordSegment),
+        parse_mode=ParseMode.GREEDY,
+    )
+    outer = Sequence(StringParser("bar", KeywordSegment), greedy_child)
+    match = outer.match(segments, 0, parse_context=ctx)
+    assert match
+    applied = match.apply(segments)
+    assert any(seg.is_type("unparsable") for seg in applied)
+
+    # 2. A Sequence referencing a RawSegment subclass directly (which has no
+    # match_grammar attribute) must not fail during element plan building.
+    raw_seq = Sequence(CodeSegment, StringParser("foo", KeywordSegment))
+    raw_match = raw_seq.match(segments, 0, parse_context=ctx)
+    assert raw_match
+    assert raw_match.matched_slice == slice(0, 3)
+
+    # 3. Copying a Sequence with modified elements must invalidate the cached
+    # plan even when matched against the same ParseContext.
+    baz = StringParser("baz", KeywordSegment)
+    s1 = Sequence(baz)
+    assert not s1.match(segments, 0, parse_context=ctx)
+    s2 = s1.copy(
+        insert=[StringParser("bar", KeywordSegment)],
+        remove=[baz],
+    )
+    assert s2.match(segments, 0, parse_context=ctx)
+
+
+def test__parser__grammar_sequence_allow_gaps_false_comment_inner_allow_gaps(
+    fresh_ansi_dialect,
+):
+    """Pre-pruning must not skip inner allow_gaps=True Sequence across a comment."""
+    segments = (
+        KeywordSegment("SELECT"),
+        CommentSegment("-- hi"),
+        KeywordSegment("FROM"),
+    )
+    ctx = ParseContext(dialect=fresh_ansi_dialect, max_parse_depth=0)
+    grammar = Sequence(
+        StringParser("SELECT", KeywordSegment),
+        Sequence(StringParser("FROM", KeywordSegment), allow_gaps=True),
+        allow_gaps=False,
+    )
+    match = grammar.match(segments, 0, parse_context=ctx)
+    assert match
+    assert match.matched_slice == slice(0, 3)
+
+
+def test__parser__grammar_sequence_unreachable_missing_ref_no_side_effect(
+    generate_test_segments, fresh_ansi_dialect
+):
+    """Unreachable missing keyword Ref must not raise or mutate sys.tracebacklimit."""
+    segments = generate_test_segments(["foo"])
+    ctx = ParseContext(dialect=fresh_ansi_dialect, max_parse_depth=0)
+    grammar = Sequence(
+        StringParser("bar", KeywordSegment),
+        Ref("NonExistentKeywordSegment"),
+    )
+    had_limit = hasattr(sys, "tracebacklimit")
+    old_limit = getattr(sys, "tracebacklimit", None)
+    try:
+        match = grammar.match(segments, 0, parse_context=ctx)
+        assert not match
+        assert hasattr(sys, "tracebacklimit") == had_limit
+        if had_limit:
+            assert sys.tracebacklimit == old_limit
+    finally:
+        if had_limit:
+            sys.tracebacklimit = old_limit
+        elif hasattr(sys, "tracebacklimit"):
+            del sys.tracebacklimit
