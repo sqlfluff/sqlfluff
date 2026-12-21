@@ -15,6 +15,17 @@ use pyo3::prelude::*;
 
 use super::arena::{Arena, LeafEditUndo, NodeId};
 
+type LeafDebugTuple = (
+    String,
+    String,
+    String,
+    Vec<String>,
+    bool,
+    bool,
+    bool,
+    Option<(usize, usize, usize, usize, usize, usize)>,
+);
+
 /// Owner of an immutable, lock-free arena parse tree (`Arc<Arena>`).
 #[derive(Clone)]
 #[pyclass(name = "RsTree", module = "sqlfluffrs", skip_from_py_object)]
@@ -88,6 +99,41 @@ impl PyTree {
         self.inner.len()
     }
 
+    /// Return a lightweight tuple snapshot for every leaf in document order:
+    /// `(raw, type, class_type, class_types, is_code, is_meta, is_templated, pos)`.
+    ///
+    /// Intended for Python-side parity tests without exposing per-node proxy
+    /// handles.
+    fn _debug_leaves(&self) -> Vec<LeafDebugTuple> {
+        let arena = &self.inner;
+        arena
+            .raw_segments(arena.root())
+            .into_iter()
+            .map(|id| {
+                let pos = arena.pos_marker_ref(id).map(|p| {
+                    (
+                        p.source_slice.start,
+                        p.source_slice.stop,
+                        p.templated_slice.start,
+                        p.templated_slice.stop,
+                        p.working_line_no,
+                        p.working_line_pos,
+                    )
+                });
+                (
+                    arena.leaf_raw(id).to_owned(),
+                    arena.get_type(id).to_owned(),
+                    arena.class_type(id).to_owned(),
+                    arena.class_types_slice(id).to_vec(),
+                    arena.is_code(id),
+                    arena.is_meta(id),
+                    arena.is_templated(id),
+                    pos,
+                )
+            })
+            .collect()
+    }
+
     /// Validate same-length, single-line leaf edits, then clone the arena once
     /// into a mutable [`PyLeafEditBatch`] transaction and apply them.
     ///
@@ -148,11 +194,11 @@ impl PyLeafEditBatch {
         let inner = self.inner.as_mut().ok_or_else(|| {
             pyo3::exceptions::PyRuntimeError::new_err("RsLeafEditBatch has already been finished")
         })?;
-        let arena = Arc::make_mut(inner);
-        let Some((new_raw, undo)) = arena.apply_leaf_text_edits_with_undo(&self.leaves, edits)
-        else {
+        if !inner.validate_leaf_text_edits(&self.leaves, &edits) {
             return Ok(None);
-        };
+        }
+        let (new_raw, undo) =
+            Arc::make_mut(inner).apply_leaf_text_edits_unchecked(&self.leaves, edits);
         self.last_undo = undo;
         Ok(Some(new_raw))
     }

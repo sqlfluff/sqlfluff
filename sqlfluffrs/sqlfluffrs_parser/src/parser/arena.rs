@@ -1,22 +1,14 @@
-//! Mutable, id-addressable arena tree for Rust-side linting & fixing.
+//! Immutable-after-build, lock-free arena tree for Rust-side linting & fixing.
 //!
-//! Today the Rust parser produces an immutable [`Node`] tree (see
-//! [`super::types`]) which Python materialises into a pure-Python
-//! `BaseSegment` tree where all linting and fixing happens.  The arena here is
-//! the foundation for moving that work onto the Rust side: it is a flattened,
-//! parent-linked tree addressed by stable [`NodeId`]s, so navigation
-//! (`recursive_crawl`, `path_to`, ancestor walks) and — in later milestones —
-//! edits become cheap, and Python only ever holds lightweight handles
-//! (`(tree, node_id)`) rather than cloned subtrees.
+//! The Rust parser produces a [`MatchResult`] (or [`Node`] in tests) which this
+//! module ingests into a flat, parent-linked arena addressed by pre-order
+//! [`NodeId`]s.  Because the arena carries no per-node interior mutability,
+//! `Arena` is `Send + Sync` and can be shared lock-free behind `Arc<Arena>`
+//! across Rust rules and FFI calls without per-node Python proxy handles.
 //!
-//! ## Milestone 1 scope (read-only navigation)
-//!
-//! This module currently implements direct ingest from [`MatchResult`] (and
-//! [`Node`] for tests) plus the read-only navigation/accessor surface that the
-//! Python rule API depends on.  uuids are minted lazily on first access
-//! (sufficient for read-only linting); threading a stable uuid through
-//! `apply_as_root` is deferred to the fixing milestone where cross-reingest
-//! identity matters for `LintFix` anchoring.
+//! Structural edits produce a fresh [`Arena`] via [`super::arena_fix`], while
+//! consecutive same-length leaf text edits (`CP01`–`CP05`) mutate a single
+//! cloned transaction arena in place via `RsLeafEditBatch` with O(K) rollback.
 
 // Milestone 1 scaffolding: `ArenaKind`, `PathStep`, `Arena::from_node`, `Arena::path_to`,
 // and their construction helpers aren't wired up outside this module's own tests yet
@@ -33,9 +25,7 @@ use sqlfluffrs_types::{PositionMarker, Token};
 use super::match_result::{quoted_value_str, MatchResult, MatchedClass, MetaSegment};
 use super::types::{MetaType, Node, RawSegmentKwargs};
 
-/// Stable, arena-local identity for a node.  A plain index for milestone 1
-/// (read-only); generational keys will be introduced alongside deletion in the
-/// fixing milestone so that stale ids fail loudly instead of aliasing.
+/// Stable, arena-local pre-order index for a node within an immutable [`Arena`].
 #[derive(Copy, Clone, PartialEq, Eq, Hash, Debug)]
 pub struct NodeId(u32);
 
@@ -510,8 +500,7 @@ pub(crate) struct PathStep {
     pub(crate) code_idxs: Vec<usize>,
 }
 
-/// Saved `(NodeId, old_raw)` entries for rollback of a leaf-text edit step;
-/// rollback also invalidates cached ancestors.
+/// Saved `(NodeId, old_raw)` entries for rollback of a leaf-text edit step.
 pub(crate) type LeafEditUndo = Vec<(NodeId, String)>;
 
 /// Result of starting a same-length leaf-edit batch on an immutable [`Arena`].
@@ -1664,16 +1653,22 @@ impl Arena {
         }
     }
 
-    fn append_raw(&self, id: NodeId, out: &mut String) {
+    /// Visit the raw text of every leaf in subtree `id` in document order
+    /// without allocating a joined container `String`.
+    pub(crate) fn for_each_leaf_raw(&self, id: NodeId, f: &mut impl FnMut(&str)) {
         match &self.node(id).kind {
-            ArenaKind::Raw { raw, .. } => out.push_str(raw),
+            ArenaKind::Raw { raw, .. } => f(raw.as_str()),
             ArenaKind::Meta { .. } | ArenaKind::Empty => {}
             ArenaKind::Segment { .. } | ArenaKind::Unparsable { .. } => {
                 for &c in self.children(id) {
-                    self.append_raw(c, out);
+                    self.for_each_leaf_raw(c, f);
                 }
             }
         }
+    }
+
+    fn append_raw(&self, id: NodeId, out: &mut String) {
+        self.for_each_leaf_raw(id, &mut |raw| out.push_str(raw));
     }
 
     /// Zero-copy raw text for leaves/metas; owned joined string for containers.
@@ -2380,7 +2375,7 @@ impl Arena {
         true
     }
 
-    fn apply_leaf_text_edits_unchecked(
+    pub(crate) fn apply_leaf_text_edits_unchecked(
         &mut self,
         leaves: &[NodeId],
         edits: Vec<(usize, String)>,

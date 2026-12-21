@@ -266,7 +266,9 @@ impl Fixer<'_> {
         let mut stack = vec![root];
         while let Some(node) = stack.pop() {
             match node {
-                WorkNode::Old(id) => advance_working_loc(loc, &self.arena.raw(*id)),
+                WorkNode::Old(id) => self
+                    .arena
+                    .for_each_leaf_raw(*id, &mut |raw| advance_working_loc(loc, raw)),
                 WorkNode::New { text, .. } => advance_working_loc(loc, text),
                 WorkNode::Container { children, .. } => stack.extend(children.iter().rev()),
             }
@@ -599,7 +601,9 @@ impl Fixer<'_> {
                         buf.extend(after);
                         requires_validate |= !validated;
                     } else {
-                        advance_working_loc(&mut loc, &arena.raw(child));
+                        arena.for_each_leaf_raw(child, &mut |raw| {
+                            advance_working_loc(&mut loc, raw)
+                        });
                         buf.push(WorkNode::Old(child));
                     }
                 }

@@ -223,6 +223,20 @@ class RsTree:
         positions: List[int],
     ) -> Optional[RsTree]: ...
     def __len__(self) -> int: ...
+    def _debug_leaves(
+        self,
+    ) -> List[
+        Tuple[
+            str,
+            str,
+            str,
+            List[str],
+            bool,
+            bool,
+            bool,
+            Optional[Tuple[int, int, int, int, int, int]],
+        ]
+    ]: ...
     def start_leaf_edit_batch(
         self, edits: List[Tuple[int, str]]
     ) -> Optional[Tuple["RsLeafEditBatch", str]]: ...

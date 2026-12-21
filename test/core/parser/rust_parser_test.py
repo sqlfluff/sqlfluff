@@ -1991,6 +1991,18 @@ def test__rust_parser__rebuild_rs_tree_matches_parsed_arena(dialect, sql):
     assert len(rebuilt) == len(orig_arena)
     assert rebuilt.raw == orig_arena.raw == tree.raw
 
+    orig_leaves = orig_arena._debug_leaves()
+    rebuilt_leaves = rebuilt._debug_leaves()
+    assert len(rebuilt_leaves) == len(orig_leaves) == len(tree.raw_segments)
+
+    for orig, new in zip(orig_leaves, rebuilt_leaves):
+        # (raw, type, class_type, class_types, is_code, is_meta, is_templated, pos)
+        assert new[0] == orig[0]
+        assert new[1] == orig[1]
+        assert new[2] == orig[2]
+        assert set(new[3]) == set(orig[3])
+        assert new[4:] == orig[4:]
+
     # Running Rust rules over the rebuilt arena matches the parser-built arena.
     import sqlfluffrs
 
