@@ -937,6 +937,41 @@ test_fail_bigquery_variable_named_like_quoted_table_path:
       references.consistent:
         force_enable: true
 
+test_fail_bigquery_script_variable_in_function:
+  # A function can't see the variables of the script around it, so `y` is a
+  # column.
+  fail_str: |
+    DECLARE y INT64;
+    CREATE TEMP FUNCTION f() AS ((SELECT MAX(t.x) FROM t WHERE y > 0));
+  fix_str: |
+    DECLARE y INT64;
+    CREATE TEMP FUNCTION f() AS ((SELECT MAX(t.x) FROM t WHERE t.y > 0));
+  configs:
+    core:
+      dialect: bigquery
+    rules:
+      references.consistent:
+        force_enable: true
+
+test_fail_bigquery_procedure_parameter_in_function:
+  # A function created in a procedure can't see the procedure's parameters.
+  fail_str: |
+    CREATE PROCEDURE ds.p(w INT64)
+    BEGIN
+      CREATE TEMP FUNCTION f() AS ((SELECT MAX(t.x) FROM t WHERE w > 0));
+    END;
+  fix_str: |
+    CREATE PROCEDURE ds.p(w INT64)
+    BEGIN
+      CREATE TEMP FUNCTION f() AS ((SELECT MAX(t.x) FROM t WHERE t.w > 0));
+    END;
+  configs:
+    core:
+      dialect: bigquery
+    rules:
+      references.consistent:
+        force_enable: true
+
 test_pass_bigquery_outer_table_reference:
   # A reference to a table of the outer query is qualified, not a struct field.
   pass_str: |

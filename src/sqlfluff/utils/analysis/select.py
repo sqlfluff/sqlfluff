@@ -374,18 +374,32 @@ def get_variable_names(
     ``parent_stack`` holds the segments around the query, from the file down. In
     BigQuery, the names include the variables of the ``DECLARE`` statements at the
     top of the file and in the ``BEGIN`` blocks around the query, assuming that a
-    variable is declared before it is used. The names are in lower case and
-    without backticks.
+    variable is declared before it is used. In the body of a function or
+    procedure, the variables of the script around it don't count. The names are
+    in lower case and without backticks.
     """
     sql_variables: set[str] = set()
 
     # Check for bigquery declared variables. These may only exist at the top of
     # the file or at the beginning of a `BEGIN` block, and are only visible within
-    # that block, including the blocks nested in it.
+    # that block, including the blocks nested in it. The body of a function or
+    # procedure can't see the variables of the script around it.
     if dialect_name == "bigquery":
+        routine = max(
+            (
+                idx
+                for idx, segment in enumerate(parent_stack)
+                if segment.is_type(
+                    "create_function_statement",
+                    "create_procedure_statement",
+                    "create_table_function_statement",
+                )
+            ),
+            default=0,
+        )
         sql_variables |= {
             identifier.raw.strip("`").lower()
-            for block in parent_stack
+            for block in parent_stack[routine:]
             if block is parent_stack[0] or block.is_type("begin_statement")
             for declare in block.recursive_crawl(
                 "declare_segment", no_recursive_seg_type="begin_statement"
@@ -394,7 +408,7 @@ def get_variable_names(
         }
         sql_variables |= {
             name.raw.strip("`").lower()
-            for name in _iter_bigquery_parameters(parent_stack)
+            for name in _iter_bigquery_parameters(parent_stack[routine:])
         }
 
     # TODO: Add any additional dialect specific variable names
