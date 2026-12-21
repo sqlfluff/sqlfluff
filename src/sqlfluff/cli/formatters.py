@@ -45,7 +45,7 @@ def split_string_on_spaces(s: str, line_length: int = 100) -> list[str]:
     for token in s.split(" "):
         # Can we put this token on this line without going over?
         if str_buff:
-            if len(str_buff) + len(token) > line_length:
+            if len(str_buff) + 1 + len(token) > line_length:
                 line_buff.append(str_buff)
                 str_buff = token
             else:
