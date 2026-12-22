@@ -26,6 +26,8 @@ pub(crate) mod types;
 #[cfg(feature = "python")]
 pub(crate) mod arena_py;
 #[cfg(feature = "python")]
+mod arena_to_python;
+#[cfg(feature = "python")]
 pub mod python;
 #[cfg(feature = "python")]
 mod python_apply;

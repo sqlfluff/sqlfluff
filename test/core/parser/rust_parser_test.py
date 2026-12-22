@@ -1971,12 +1971,18 @@ def test__rust_parser__rebuild_rs_tree_matches_parsed_arena(dialect, sql):
     from sqlfluff.core.parser.rust_parser import rebuild_rs_tree
 
     config = FluffConfig(
-        overrides={
-            "dialect": dialect,
-            "use_rust_parser": True,
-            "use_rust_rules": True,
-            "templater": "jinja",
-            "context": {"col": "b"},
+        configs={
+            "core": {
+                "dialect": dialect,
+                "use_rust_parser": True,
+                "use_rust_rules": True,
+                "templater": "jinja",
+            },
+            "templater": {
+                "jinja": {
+                    "context": {"col": "b"},
+                }
+            },
         }
     )
     parsed = Linter(config=config).parse_string(sql)
@@ -2124,3 +2130,322 @@ def test__rust_parser__lazy_rebuild_keeps_rust_rules_active_after_fix(monkeypatc
     assert fixed == "SELECT 1 FROM tbl AS t\n"
     assert len(rust_calls) >= 2
     assert all(tree is not None for tree in rust_calls)
+
+
+@pytest.mark.skipif(not _HAS_RUST_PARSER, reason="Rust parser not available")
+@pytest.mark.parametrize(
+    "dialect,sql",
+    [
+        ("ansi", "SELECT a + 1 AS b, COALESCE(c, 'hi') FROM tbl WHERE x = (1 + 2);\n"),
+        (
+            "ansi",
+            "SELECT\n    {% if true %}a{% endif %},\n    {{ col }}\nFROM tbl -- note\n",
+        ),
+        (
+            "ansi",
+            "SELECT {% for c in ['a', 'b'] %}{{ c }}{% if not loop.last %}, {% endif %}{% endfor %} FROM t\n",
+        ),
+        ("snowflake", 'SELECT "MyCol", foo FROM my_table -- inline\n'),
+        ("bigquery", "SELECT `my_col`, 'it\\'s' FROM `proj.ds.tbl`\n"),
+        ("tsql", "SELECT TOP 10 [a], col.value('/x', 'int') FROM dbo.tbl;\n"),
+        ("postgres", "SELECT a::INT, ARRAY[1, 2] FROM tbl;\n"),
+        ("doris", "SELECT (1)\n"),
+    ],
+)
+def test__rust_parser__to_python_segments_parity(dialect, sql):
+    """RsTree.to_python_segments matches apply_to_python 1:1 across dialects."""
+    from sqlfluff.core import FluffConfig, Linter
+    from sqlfluff.core.parser.segments import BracketedSegment, RawSegment
+
+    config = FluffConfig(
+        configs={
+            "core": {
+                "dialect": dialect,
+                "use_rust_parser": True,
+                "use_rust_rules": True,
+                "templater": "jinja",
+            },
+            "templater": {
+                "jinja": {
+                    "context": {"col": "b"},
+                }
+            },
+        }
+    )
+    rendered = Linter(config=config).render_string(
+        sql, fname="parity.sql", config=config, encoding="utf8"
+    )
+    tf = rendered.templated_variants[0]
+    tokens, _ = Linter._lex_templated_file(tf, config)
+    assert tokens is not None
+    parser = RustParser(config=config)
+
+    eager = parser.parse(tuple(tokens), fname="parity.sql")
+    assert eager is not None
+    lazy_tree, rs_tree, materializer = parser.parse_lazy(
+        tuple(tokens), fname="parity.sql"
+    )
+    assert lazy_tree is None
+    assert rs_tree is not None and materializer is not None
+    materialized = materializer(rs_tree)
+
+    assert materialized.file_path == eager.file_path == "parity.sql"
+
+    def _assert_nodes_equal(a, b):
+        assert type(a) is type(b), (a, b)
+        assert a.raw == b.raw
+        assert a.raw_upper == b.raw_upper
+        assert a.get_type() == b.get_type()
+        assert a.class_types == b.class_types
+        assert a.is_code == b.is_code
+        assert a.is_whitespace == b.is_whitespace
+        assert a.is_comment == b.is_comment
+        assert a.is_meta == b.is_meta
+        if a.pos_marker is None:
+            assert b.pos_marker is None
+        else:
+            assert b.pos_marker is not None
+            assert a.pos_marker.source_slice == b.pos_marker.source_slice
+            assert a.pos_marker.templated_slice == b.pos_marker.templated_slice
+            assert a.pos_marker.working_loc == b.pos_marker.working_loc
+        if isinstance(a, RawSegment):
+            assert isinstance(b, RawSegment)
+            assert a.instance_types == b.instance_types
+            assert a.trim_start == b.trim_start
+            assert a.trim_chars == b.trim_chars
+            assert a.quoted_value == b.quoted_value
+            assert a.escape_replacements == b.escape_replacements
+            assert a.casefold == b.casefold
+            assert a.raw_normalized() == b.raw_normalized()
+        if isinstance(a, BracketedSegment):
+            assert isinstance(b, BracketedSegment)
+            assert len(a.start_bracket) == len(b.start_bracket)
+            assert len(a.end_bracket) == len(b.end_bracket)
+            assert a.start_bracket[0].raw == b.start_bracket[0].raw
+            assert a.end_bracket[0].raw == b.end_bracket[0].raw
+        assert len(a.segments) == len(b.segments)
+        for idx, (ca, cb) in enumerate(zip(a.segments, b.segments)):
+            assert cb.get_parent() == (b, idx)
+            _assert_nodes_equal(ca, cb)
+
+    _assert_nodes_equal(eager, materialized)
+
+
+@pytest.mark.skipif(not _HAS_RUST_PARSER, reason="Rust parser not available")
+@pytest.mark.parametrize("fix", [False, True])
+def test__rust_parser__lazy_materialization_skipped_on_clean_rust_lint(
+    monkeypatch, fix
+):
+    """Pure-Rust clean lint/fix skips Python BaseSegment construction until .tree."""
+    import pickle
+
+    from sqlfluff.core import FluffConfig, Linter
+    from sqlfluff.core.linter.runner import ParallelRunner
+    from sqlfluff.core.parser.segments import BaseSegment
+
+    sql = "SELECT a, b FROM tbl WHERE c = 1;\n"
+    config = FluffConfig(
+        overrides={
+            "dialect": "ansi",
+            "use_rust_parser": True,
+            "use_rust_rules": True,
+            "rules": "CP01,CP02,CP03,CP04,CP05,LT01",
+        }
+    )
+    mat_calls = 0
+    orig_mat = RustParser.materialize_rs_tree
+
+    def spy_mat(self, *args, **kwargs):
+        nonlocal mat_calls
+        mat_calls += 1
+        return orig_mat(self, *args, **kwargs)
+
+    monkeypatch.setattr(RustParser, "materialize_rs_tree", spy_mat)
+
+    res = Linter(config=config).lint_string(sql, fix=fix)
+    assert res.violations == []
+    assert res.has_unmaterialized_rs_tree()
+    assert mat_calls == 0
+
+    # Parallel worker tree-stripping uses rs_tree.segment_counts without materializing.
+    stripped = ParallelRunner._without_unused_tree(res, fix=fix)
+    assert stripped._tree is None
+    assert stripped.segment_counts is not None
+    assert stripped.segment_counts[0] > stripped.segment_counts[1] > 0
+    assert mat_calls == 0
+    # Stripped LintedFile is picklable.
+    assert (
+        pickle.loads(pickle.dumps(stripped)).segment_counts == stripped.segment_counts
+    )
+
+    # Accessing .tree materializes on demand exactly once.
+    tree = res.tree
+    assert isinstance(tree, BaseSegment)
+    assert tree.raw == sql
+    assert mat_calls == 1
+    assert res.tree is tree
+    assert mat_calls == 1
+
+
+@pytest.mark.skipif(not _HAS_RUST_PARSER, reason="Rust parser not available")
+@pytest.mark.parametrize("fix", [False, True])
+def test__rust_parser__lazy_materialization_plugin_and_fallback(monkeypatch, fix):
+    """Python plugin rules and Rust fallbacks trigger lazy BaseSegment materialization."""
+    from sqlfluff.core import FluffConfig, Linter
+    from sqlfluff.core.parser.segments import KeywordSegment
+    from sqlfluff.core.rules import BaseRule, RuleContext
+    from sqlfluff.core.rules.crawlers import SegmentSeekerCrawler
+    from sqlfluff.rules.capitalisation.CP01 import Rule_CP01
+
+    seen_keywords = []
+
+    class Rule_TestPlugin_PL01(BaseRule):
+        """Test plugin rule that inspects real KeywordSegment instances."""
+
+        groups = ("all",)
+        crawl_behaviour = SegmentSeekerCrawler({"keyword"})
+
+        def _eval(self, context: RuleContext):
+            assert isinstance(context.segment, KeywordSegment)
+            seen_keywords.append(context.segment.raw)
+            return None
+
+    sql = "SELECT a FROM tbl;\n"
+    config = FluffConfig(
+        overrides={
+            "dialect": "ansi",
+            "use_rust_parser": True,
+            "use_rust_rules": True,
+            "rules": "CP01,LT01,TestPlugin_PL01",
+        }
+    )
+    linter = Linter(config=config, user_rules=[Rule_TestPlugin_PL01])
+    res = linter.lint_string(sql, fix=fix)
+    assert res.violations == []
+    assert seen_keywords == ["SELECT", "FROM"]
+
+    # Also verify a Rust rule returning None mid-pass triggers lazy materialization.
+    mat_calls = 0
+    orig_mat = RustParser.materialize_rs_tree
+
+    def spy_mat(self, *args, **kwargs):
+        nonlocal mat_calls
+        mat_calls += 1
+        return orig_mat(self, *args, **kwargs)
+
+    monkeypatch.setattr(RustParser, "materialize_rs_tree", spy_mat)
+    monkeypatch.setattr(Rule_CP01, "_eval_rust_leaf_edits", lambda *a, **kw: None)
+
+    cfg_fb = FluffConfig(
+        overrides={
+            "dialect": "ansi",
+            "use_rust_parser": True,
+            "use_rust_rules": True,
+            "rules": "CP01,LT01",
+        }
+    )
+    fb_res = Linter(config=cfg_fb).lint_string("SELECT a FROM tbl;\n", fix=fix)
+    assert fb_res.violations == []
+    assert mat_calls == 1
+
+
+@pytest.mark.skipif(not _HAS_RUST_PARSER, reason="Rust parser not available")
+def test__rust_parser__parse_lazy_edge_cases_and_profiling():
+    """Cover parse_lazy early fallback, profiling, max_parse_nodes, formatter, and LintedDir."""
+    from unittest import mock
+
+    from sqlfluff.core import FluffConfig, Linter
+    from sqlfluff.core.errors import SQLParseError
+    from sqlfluff.core.linter.linted_dir import LintedDir
+    from sqlfluff.core.parser.rust_parser import (
+        get_parse_profile,
+        reset_parse_profile,
+        set_profiling,
+    )
+
+    cfg = FluffConfig(
+        overrides={
+            "dialect": "ansi",
+            "use_rust_parser": True,
+            "use_rust_rules": True,
+            "rules": "CP01,LT01",
+        }
+    )
+
+    # 1. Early fallback on empty segments, comment-only SQL, and empty _parse_tokens_lazy.
+    parser = RustParser(config=cfg)
+    assert parser.parse_lazy(()) == (None, None, None)
+    assert Linter._parse_tokens_lazy((), cfg) == (None, [], None, None)
+
+    comment_rendered = Linter(config=cfg).render_string(
+        "-- only a comment\n", fname="comment.sql", config=cfg, encoding="utf8"
+    )
+    comment_tokens, _ = Linter._lex_templated_file(
+        comment_rendered.templated_variants[0], cfg
+    )
+    assert comment_tokens is not None
+    c_tree, c_rs, c_mat = parser.parse_lazy(tuple(comment_tokens), fname="comment.sql")
+    assert c_tree is not None and c_rs is None and c_mat is None
+
+    # 2. Profiling records rust_core and apply_as_tree on the lazy path.
+    rendered = Linter(config=cfg).render_string(
+        "\n\nSELECT 1\n\n", fname="prof.sql", config=cfg, encoding="utf8"
+    )
+    tokens, _ = Linter._lex_templated_file(rendered.templated_variants[0], cfg)
+    assert tokens is not None
+    set_profiling(True)
+    try:
+        reset_parse_profile()
+        lazy_tree, rs_tree, mat = parser.parse_lazy(tuple(tokens), fname="prof.sql")
+        assert lazy_tree is None and rs_tree is not None and mat is not None
+        profile = get_parse_profile()
+        assert "rust_core" in profile
+        assert "apply_as_tree" in profile
+    finally:
+        set_profiling(False)
+
+    # 3. max_parse_nodes exceeded by token count in _parse_tokens_lazy.
+    cfg_tok_limit = FluffConfig(
+        overrides={
+            "dialect": "ansi",
+            "use_rust_parser": True,
+            "use_rust_rules": True,
+            "max_parse_nodes": 1,
+        }
+    )
+    t_tree, t_errs, t_rs, t_mat = Linter._parse_tokens_lazy(
+        tuple(tokens), cfg_tok_limit
+    )
+    assert t_tree is None and t_rs is None and t_mat is None
+    assert len(t_errs) == 1 and isinstance(t_errs[0], SQLParseError)
+
+    # 4. max_parse_nodes exceeded by arena node count inside parse_lazy
+    # (leading/trailing non-code tokens push len(rs_tree) over the limit
+    # even after parse_match_result_from_tokens succeeds).
+    cfg_node_limit = FluffConfig(
+        overrides={
+            "dialect": "ansi",
+            "use_rust_parser": True,
+            "use_rust_rules": True,
+            "max_parse_nodes": len(rs_tree) - 1,
+        }
+    )
+    n_tree, n_errs, n_rs, n_mat = Linter._parse_tokens_lazy(
+        tuple(tokens), cfg_node_limit
+    )
+    assert n_tree is None and n_rs is None and n_mat is None
+    assert len(n_errs) == 1 and isinstance(n_errs[0], SQLParseError)
+
+    # 5. Clean unmaterialized lint with formatter + LintedDir.add stays lazy.
+    formatter = mock.MagicMock()
+    linted_file = Linter(config=cfg, formatter=formatter).lint_string(
+        "SELECT 1\n", fname="clean.sql"
+    )
+    assert linted_file.has_unmaterialized_rs_tree()
+    formatter.dispatch_lint_header.assert_called_once()
+
+    linted_dir = LintedDir(".")
+    linted_dir.add(linted_file)
+    assert linted_file.has_unmaterialized_rs_tree()
+    assert linted_dir._records[0]["statistics"]["segments"] > 0
+    assert linted_dir._records[0]["statistics"]["raw_segments"] > 0

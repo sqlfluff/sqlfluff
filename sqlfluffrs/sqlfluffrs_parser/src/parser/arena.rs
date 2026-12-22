@@ -27,7 +27,7 @@ use super::types::{MetaType, Node, RawSegmentKwargs};
 
 /// Stable, arena-local pre-order index for a node within an immutable [`Arena`].
 #[derive(Copy, Clone, PartialEq, Eq, Hash, Debug)]
-pub struct NodeId(u32);
+pub struct NodeId(pub(crate) u32);
 
 impl NodeId {
     #[inline]
@@ -51,7 +51,7 @@ const NO_PARENT: u32 = u32::MAX;
 
 /// Arena-local index into [`ClassTable`].
 #[derive(Copy, Clone, PartialEq, Eq, Hash, Debug)]
-struct ClassId(u32);
+pub(crate) struct ClassId(u32);
 
 /// Deduplicated segment class metadata stored once per unique class shape in
 /// an [`Arena`]'s [`ClassTable`].
@@ -361,7 +361,7 @@ fn box_kwargs_if_nonempty(kw: RawSegmentKwargs) -> Option<Box<RawSegmentKwargs>>
 /// Compact meta payload (boxes the rare `Template` strings so `ArenaKind`
 /// stays small).
 #[derive(Debug, Clone, PartialEq)]
-enum ArenaMeta {
+pub(crate) enum ArenaMeta {
     Indent { is_implicit: bool },
     Dedent { is_implicit: bool },
     Template(Box<(String, String)>),
@@ -392,7 +392,7 @@ impl From<&MetaType> for ArenaMeta {
 /// class metadata deduplicated into [`Arena::classes`] and cold leaf kwargs
 /// boxed out of line.
 #[derive(Debug, Clone, PartialEq)]
-enum ArenaKind {
+pub(crate) enum ArenaKind {
     Raw {
         class_id: ClassId,
         raw: String,
@@ -1591,6 +1591,35 @@ impl Arena {
     #[inline]
     fn node(&self, id: NodeId) -> &ArenaNode {
         &self.nodes[id.idx()]
+    }
+
+    #[inline]
+    pub(crate) fn kind(&self, id: NodeId) -> &ArenaKind {
+        &self.nodes[id.idx()].kind
+    }
+
+    /// True if any node in the arena is a comment (O(N) bit-flag scan).
+    pub fn has_comments(&self) -> bool {
+        self.nodes
+            .iter()
+            .any(|n| n.flags.contains(NodeFlags::IS_COMMENT))
+    }
+
+    /// Total segment count and raw-leaf count (mirrors
+    /// `(tree.count_segments(raw_only=False), tree.count_segments(raw_only=True))`).
+    pub fn segment_counts(&self) -> (usize, usize) {
+        let mut total = 0usize;
+        let mut raws = 0usize;
+        for n in &self.nodes {
+            if matches!(n.kind, ArenaKind::Empty) {
+                continue;
+            }
+            total += 1;
+            if n.children_len == 0 {
+                raws += 1;
+            }
+        }
+        (total, raws)
     }
 
     #[inline]

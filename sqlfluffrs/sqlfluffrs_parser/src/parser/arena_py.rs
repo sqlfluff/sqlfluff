@@ -12,8 +12,10 @@
 use std::sync::Arc;
 
 use pyo3::prelude::*;
+use pyo3::types::PyDict;
 
 use super::arena::{Arena, LeafEditUndo, NodeId};
+use super::arena_to_python::materialize_arena_to_python;
 
 type LeafDebugTuple = (
     String,
@@ -92,6 +94,88 @@ impl PyTree {
     #[getter]
     fn raw(&self) -> String {
         self.inner.raw(self.inner.root())
+    }
+
+    /// True if any node in the arena is an unparsable segment.
+    #[getter]
+    fn has_unparsable(&self) -> bool {
+        let root = self.inner.root();
+        self.inner.is_type(root, "unparsable") || self.inner.has_descendant_type(root, "unparsable")
+    }
+
+    /// True if any node in the arena is a comment segment.
+    #[getter]
+    fn has_comments(&self) -> bool {
+        self.inner.has_comments()
+    }
+
+    /// `(total_segments, raw_segments)` counts matching `BaseSegment.count_segments`.
+    #[getter]
+    fn segment_counts(&self) -> (usize, usize) {
+        self.inner.segment_counts()
+    }
+
+    /// Materialize a full Python `BaseSegment` tree directly from this arena
+    /// in a single bottom-up pass (Model A on-demand interop).
+    #[allow(clippy::too_many_arguments)]
+    #[pyo3(signature = (
+        py_template,
+        pos_marker_cls,
+        obj_new,
+        class_cache,
+        resolve_class,
+        indent_cls,
+        implicit_indent_cls,
+        dedent_cls,
+        end_of_file_cls,
+        template_seg_cls,
+        template_loop_cls,
+        unparsable_cls,
+        uuid_cls,
+        str_upper,
+        str_lower,
+        fname=None,
+    ))]
+    fn to_python_segments<'py>(
+        &self,
+        py: Python<'py>,
+        py_template: Option<&Bound<'py, PyAny>>,
+        pos_marker_cls: &Bound<'py, PyAny>,
+        obj_new: &Bound<'py, PyAny>,
+        class_cache: &Bound<'py, PyDict>,
+        resolve_class: &Bound<'py, PyAny>,
+        indent_cls: &Bound<'py, PyAny>,
+        implicit_indent_cls: &Bound<'py, PyAny>,
+        dedent_cls: &Bound<'py, PyAny>,
+        end_of_file_cls: &Bound<'py, PyAny>,
+        template_seg_cls: &Bound<'py, PyAny>,
+        template_loop_cls: &Bound<'py, PyAny>,
+        unparsable_cls: &Bound<'py, PyAny>,
+        uuid_cls: &Bound<'py, PyAny>,
+        str_upper: &Bound<'py, PyAny>,
+        str_lower: &Bound<'py, PyAny>,
+        fname: Option<&str>,
+    ) -> PyResult<Bound<'py, PyAny>> {
+        materialize_arena_to_python(
+            py,
+            &self.inner,
+            py_template,
+            pos_marker_cls,
+            obj_new,
+            class_cache,
+            resolve_class,
+            indent_cls,
+            implicit_indent_cls,
+            dedent_cls,
+            end_of_file_cls,
+            template_seg_cls,
+            template_loop_cls,
+            unparsable_cls,
+            uuid_cls,
+            str_upper,
+            str_lower,
+            fname,
+        )
     }
 
     /// Number of nodes in the arena.
