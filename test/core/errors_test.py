@@ -216,3 +216,20 @@ def test__linter_surfaces_parse_budget_error_with_ignore_parsing():
     ]
     assert norm_parse_errors
     assert all(v.ignore for v in norm_parse_errors)
+
+
+def test__parse_budget_error__python_parser_keeps_type_and_position():
+    """The linter keeps the error class when it adds a missing position."""
+    config = FluffConfig(
+        overrides={
+            "dialect": "ansi",
+            "use_rust_parser": False,
+            "max_parse_depth": 5,
+            "ignore": "parsing",
+        }
+    )
+    violations = Linter(config=config).lint_string("SELECT 1\n").violations
+    budget_errors = [v for v in violations if isinstance(v, SQLParseBudgetError)]
+    assert len(budget_errors) == 1
+    assert budget_errors[0].segment is not None
+    assert not budget_errors[0].ignore
