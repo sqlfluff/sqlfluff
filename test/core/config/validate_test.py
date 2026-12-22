@@ -537,3 +537,12 @@ def test__load_pyproject_toml_rejects_non_utf8(tmp_path):
     with pytest.raises(SQLFluffUserError) as excinfo:
         load_toml_file_config(str(pyproject))
     assert "not valid UTF-8" in str(excinfo.value)
+
+
+def test__get_section_dict_rejects_non_dict():
+    """Calling `_get_section_dict` directly on a non-dict raises SQLFluffUserError."""
+    from sqlfluff.core.config.validate import _get_section_dict
+
+    with pytest.raises(SQLFluffUserError) as excinfo:
+        _get_section_dict({"core": "ansi"}, "core", "<test>")
+    assert "set an invalid `core` value: 'ansi'" in str(excinfo.value)
