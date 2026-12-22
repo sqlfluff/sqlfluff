@@ -39,3 +39,17 @@ EXPLAIN TABLE OVERRIDE postgresql('localhost:5432', 'db', 'tbl', 'user', 'pass')
 COLUMNS (id UInt64, created DateTime)
 ORDER BY id
 PRIMARY KEY id;
+
+EXPLAIN QUERY TREE passes = -1 SELECT 1;
+
+EXPLAIN TABLE OVERRIDE mysql('127.0.0.1:3306', 'db', 'tbl', 'root', 'clickhouse')
+ORDER BY toYYYYMM(created)
+SAMPLE BY intHash32(id)
+TTL created + INTERVAL 1 MONTH
+FORMAT TSVRaw;
+
+EXPLAIN TABLE OVERRIDE mysql('127.0.0.1:3306', 'db', 'tbl', 'root', 'clickhouse')
+ORDER BY (id, created);
+
+EXPLAIN TABLE OVERRIDE mysql('127.0.0.1:3306', 'db', 'tbl', 'root', 'clickhouse')
+ORDER BY tuple();

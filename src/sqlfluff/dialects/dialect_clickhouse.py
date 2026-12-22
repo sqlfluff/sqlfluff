@@ -992,6 +992,7 @@ class ExplainOptionSegment(BaseSegment):
         Ref("EqualsSegment"),
         OneOf(
             Ref("NumericLiteralSegment"),
+            Ref("QualifiedNumericLiteralSegment"),
             Ref("QuotedLiteralSegment"),
             Ref("BooleanLiteralGrammar"),
             Ref("NakedIdentifierSegment"),
@@ -1006,6 +1007,7 @@ class ExplainStatementSegment(ansi.ExplainStatementSegment):
         | WHATIF | SUBSTRAIT] [setting = value, ...] query
     EXPLAIN TABLE OVERRIDE table_function(...) [COLUMNS (...)] [ORDER BY ...]
         [PARTITION BY ...] [PRIMARY KEY ...] [SAMPLE BY ...] [TTL ...]
+        [FORMAT ...]
     EXPLAIN CURRENT TRANSACTION [FORMAT ...]
 
     `EXPLAIN AST` takes any query, so the explained statement isn't limited
@@ -1031,12 +1033,13 @@ class ExplainStatementSegment(ansi.ExplainStatementSegment):
                         "COLUMNS",
                         Bracketed(Delimited(Ref("ColumnDefinitionSegment"))),
                     ),
-                    Ref("MergeTreesOrderByClauseSegment"),
+                    Sequence("ORDER", "BY", Ref("ExpressionSegment")),
                     Sequence("PARTITION", "BY", Ref("ExpressionSegment")),
                     Sequence("PRIMARY", "KEY", Ref("ExpressionSegment")),
                     Sequence("SAMPLE", "BY", Ref("ExpressionSegment")),
                     Ref("TableTTLSegment"),
                 ),
+                Ref("FormatClauseSegment", optional=True),
             ),
             Sequence(
                 OneOf(

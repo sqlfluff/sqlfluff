@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: a5562e9fef00dcca02cd3f87b4eeaf0666ac95ebda6ee8a27d0e68a5d5c0b0ed
+_hash: 380f0b8cd9ee877149d57bfa93cddecf0433b4c1ac97a5c4160436e7b47a79a6
 file:
 - statement:
     explain_statement:
@@ -546,14 +546,174 @@ file:
           data_type:
             data_type_identifier: DateTime
       - end_bracket: )
-    - merge_tree_order_by_clause:
-      - keyword: ORDER
-      - keyword: BY
-      - column_reference:
+    - keyword: ORDER
+    - keyword: BY
+    - expression:
+        column_reference:
           naked_identifier: id
     - keyword: PRIMARY
     - keyword: KEY
     - expression:
         column_reference:
           naked_identifier: id
+- statement_terminator: ;
+- statement:
+    explain_statement:
+    - keyword: EXPLAIN
+    - keyword: QUERY
+    - keyword: TREE
+    - explain_option:
+        naked_identifier: passes
+        comparison_operator:
+          raw_comparison_operator: '='
+        numeric_literal:
+          sign_indicator: '-'
+          numeric_literal: '1'
+    - select_statement:
+        select_clause:
+          keyword: SELECT
+          select_clause_element:
+            numeric_literal: '1'
+- statement_terminator: ;
+- statement:
+    explain_statement:
+    - keyword: EXPLAIN
+    - keyword: TABLE
+    - keyword: OVERRIDE
+    - function:
+        function_name:
+          function_name_identifier: mysql
+        function_contents:
+          bracketed:
+          - start_bracket: (
+          - expression:
+              quoted_literal: "'127.0.0.1:3306'"
+          - comma: ','
+          - expression:
+              quoted_literal: "'db'"
+          - comma: ','
+          - expression:
+              quoted_literal: "'tbl'"
+          - comma: ','
+          - expression:
+              quoted_literal: "'root'"
+          - comma: ','
+          - expression:
+              quoted_literal: "'clickhouse'"
+          - end_bracket: )
+    - keyword: ORDER
+    - keyword: BY
+    - expression:
+        function:
+          function_name:
+            function_name_identifier: toYYYYMM
+          function_contents:
+            bracketed:
+              start_bracket: (
+              expression:
+                column_reference:
+                  naked_identifier: created
+              end_bracket: )
+    - keyword: SAMPLE
+    - keyword: BY
+    - expression:
+        function:
+          function_name:
+            function_name_identifier: intHash32
+          function_contents:
+            bracketed:
+              start_bracket: (
+              expression:
+                column_reference:
+                  naked_identifier: id
+              end_bracket: )
+    - table_ttl_segment:
+        keyword: TTL
+        expression:
+          column_reference:
+            naked_identifier: created
+          binary_operator: +
+          interval_expression:
+            keyword: INTERVAL
+            numeric_literal: '1'
+            date_part: MONTH
+    - format_clause:
+        keyword: FORMAT
+        format_name:
+          format_name_identifier: TSVRaw
+- statement_terminator: ;
+- statement:
+    explain_statement:
+    - keyword: EXPLAIN
+    - keyword: TABLE
+    - keyword: OVERRIDE
+    - function:
+        function_name:
+          function_name_identifier: mysql
+        function_contents:
+          bracketed:
+          - start_bracket: (
+          - expression:
+              quoted_literal: "'127.0.0.1:3306'"
+          - comma: ','
+          - expression:
+              quoted_literal: "'db'"
+          - comma: ','
+          - expression:
+              quoted_literal: "'tbl'"
+          - comma: ','
+          - expression:
+              quoted_literal: "'root'"
+          - comma: ','
+          - expression:
+              quoted_literal: "'clickhouse'"
+          - end_bracket: )
+    - keyword: ORDER
+    - keyword: BY
+    - expression:
+        bracketed:
+        - start_bracket: (
+        - column_reference:
+            naked_identifier: id
+        - comma: ','
+        - column_reference:
+            naked_identifier: created
+        - end_bracket: )
+- statement_terminator: ;
+- statement:
+    explain_statement:
+    - keyword: EXPLAIN
+    - keyword: TABLE
+    - keyword: OVERRIDE
+    - function:
+        function_name:
+          function_name_identifier: mysql
+        function_contents:
+          bracketed:
+          - start_bracket: (
+          - expression:
+              quoted_literal: "'127.0.0.1:3306'"
+          - comma: ','
+          - expression:
+              quoted_literal: "'db'"
+          - comma: ','
+          - expression:
+              quoted_literal: "'tbl'"
+          - comma: ','
+          - expression:
+              quoted_literal: "'root'"
+          - comma: ','
+          - expression:
+              quoted_literal: "'clickhouse'"
+          - end_bracket: )
+    - keyword: ORDER
+    - keyword: BY
+    - expression:
+        function:
+          function_name:
+            function_name_identifier: tuple
+          function_contents:
+            bracketed:
+              start_bracket: (
+              end_bracket: )
 - statement_terminator: ;
