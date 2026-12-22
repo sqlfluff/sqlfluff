@@ -53,6 +53,7 @@ if TYPE_CHECKING:  # pragma: no cover
     from sqlfluff.core.dialects import Dialect
     from sqlfluff.core.plugin.hookspecs import PluginSpec
     from sqlfluff.core.rules.noqa import IgnoreMask
+    from sqlfluffrs import RsTree
 
     _LoggerAdapter = logging.LoggerAdapter[logging.Logger]
 else:
@@ -564,6 +565,41 @@ class BaseRule(metaclass=RuleMetaclass):
             rust_tree = rebuild_rs_tree(tree, templated_file)
             tree._rs_tree = rust_tree
         return rust_tree
+
+    def _eval_rust_leaf_edits(
+        self,
+        rs_tree: "RsTree",
+        dialect: "Dialect",
+        config: "FluffConfig",
+    ) -> Optional[list[tuple[int, str, str]]]:
+        """Optionally return pure leaf text edits directly on ``rs_tree``.
+
+        Returns ``(leaf_idx, fixed_raw, description)`` tuples for pure
+        same-length leaf text edits, enabling ``Arena -> Arena`` chaining
+        across consecutive Rust rules without intermediate Python tree
+        materialization. Return ``None`` (the default) to use ``crawl()``.
+        """
+        return None  # pragma: no cover
+
+    def _eval_rust_unmaterialized(
+        self,
+        rs_tree: "RsTree",
+        dialect: "Dialect",
+        config: "FluffConfig",
+    ) -> Optional[bool]:
+        """Fast check on an unmaterialized ``RsTree`` (Model A lazy interop).
+
+        Returns ``True`` if the rule ran purely on ``rs_tree`` and produced
+        zero violations (so Python ``BaseSegment`` materialization can stay
+        deferred), or ``None`` if Python ``BaseSegment`` materialization is
+        needed (either because violations were found, the rule fell back, or
+        the rule is Python-only).
+        """
+        if type(self)._eval_rust_leaf_edits is not BaseRule._eval_rust_leaf_edits:
+            edits = self._eval_rust_leaf_edits(rs_tree, dialect, config)
+            if edits is not None and not edits:
+                return True
+        return None
 
     def crawl(
         self,

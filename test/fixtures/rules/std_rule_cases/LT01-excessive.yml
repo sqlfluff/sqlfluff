@@ -98,6 +98,30 @@ test_identifier_fix:
     core:
       dialect: tsql
 
+test_identifier_fix_sparksql:
+  fail_str: |
+    SELECT t . a
+    FROM cat . sch
+            . tbl AS t
+  fix_str: |
+    SELECT t.a
+    FROM cat.sch.tbl AS t
+  configs:
+    core:
+      dialect: sparksql
+
+test_identifier_fix_databricks:
+  fail_str: |
+    SELECT t . a
+    FROM main . sch
+            . tbl AS t
+  fix_str: |
+    SELECT t.a
+    FROM main.sch.tbl AS t
+  configs:
+    core:
+      dialect: databricks
+
 test_comparison_operator_fix:
   fail_str: |
     SELECT foo

@@ -1,0 +1,139 @@
+# YML test files are auto-generated from SQL files and should not be edited by
+# hand. To help enforce this, the "hash" field in the file must match a hash
+# computed by SQLFluff when running the tests. Please run
+# `python test/generate_parse_fixture_yml.py`  to generate them after adding or
+# altering SQL files.
+_hash: 01157e33e1017266161216d219487c3cb4ca486be93bd454e7fbf99df15e367f
+file:
+- statement:
+    alter_setting_profile_statement:
+    - keyword: ALTER
+    - keyword: SETTINGS
+    - keyword: PROFILE
+    - object_reference:
+        naked_identifier: p
+    - keyword: SETTINGS
+    - settings_profile_element:
+        naked_identifier: max_memory_usage
+        comparison_operator:
+          raw_comparison_operator: '='
+        numeric_literal: '16106127360'
+- statement_terminator: ;
+- statement:
+    alter_setting_profile_statement:
+    - keyword: ALTER
+    - keyword: SETTINGS
+    - keyword: PROFILE
+    - object_reference:
+        naked_identifier: p
+    - keyword: MODIFY
+    - keyword: SETTINGS
+    - settings_profile_element:
+      - naked_identifier: max_memory_usage
+      - comparison_operator:
+          raw_comparison_operator: '='
+      - numeric_literal: '20000000000'
+      - keyword: MAX
+      - numeric_literal: '30000000000'
+- statement_terminator: ;
+- statement:
+    alter_setting_profile_statement:
+    - keyword: ALTER
+    - keyword: SETTINGS
+    - keyword: PROFILE
+    - object_reference:
+        naked_identifier: my_profile
+    - keyword: DROP
+    - keyword: SETTINGS
+    - naked_identifier: readonly
+    - keyword: ADD
+    - keyword: SETTINGS
+    - settings_profile_element:
+      - naked_identifier: max_threads
+      - comparison_operator:
+          raw_comparison_operator: '='
+      - numeric_literal: '8'
+      - keyword: MIN
+      - numeric_literal: '4'
+      - keyword: MAX
+      - numeric_literal: '16'
+      - keyword: WRITABLE
+- statement_terminator: ;
+- statement:
+    alter_setting_profile_statement:
+    - keyword: ALTER
+    - keyword: SETTINGS
+    - keyword: PROFILE
+    - object_reference:
+        naked_identifier: p
+    - keyword: ADD
+    - keyword: PROFILES
+    - object_reference:
+        naked_identifier: base_profile
+- statement_terminator: ;
+- statement:
+    alter_setting_profile_statement:
+    - keyword: ALTER
+    - keyword: SETTINGS
+    - keyword: PROFILE
+    - object_reference:
+        naked_identifier: p
+    - keyword: DROP
+    - keyword: PROFILES
+    - quoted_literal: "'base_profile'"
+- statement_terminator: ;
+- statement:
+    alter_setting_profile_statement:
+    - keyword: ALTER
+    - keyword: SETTINGS
+    - keyword: PROFILE
+    - object_reference:
+        naked_identifier: p
+    - keyword: DROP
+    - keyword: ALL
+    - keyword: SETTINGS
+- statement_terminator: ;
+- statement:
+    alter_setting_profile_statement:
+    - keyword: ALTER
+    - keyword: SETTINGS
+    - keyword: PROFILE
+    - object_reference:
+        naked_identifier: p
+    - keyword: DROP
+    - keyword: ALL
+    - keyword: PROFILES
+- statement_terminator: ;
+- statement:
+    alter_setting_profile_statement:
+    - keyword: ALTER
+    - keyword: SETTINGS
+    - keyword: PROFILE
+    - keyword: IF
+    - keyword: EXISTS
+    - object_reference:
+        naked_identifier: p
+    - keyword: RENAME
+    - keyword: TO
+    - object_reference:
+        naked_identifier: p_new
+    - on_cluster_clause:
+      - keyword: 'ON'
+      - keyword: CLUSTER
+      - naked_identifier: my_cluster
+- statement_terminator: ;
+- statement:
+    alter_setting_profile_statement:
+    - keyword: ALTER
+    - keyword: PROFILE
+    - object_reference:
+        naked_identifier: p
+    - keyword: SET
+    - settings_profile_element:
+        naked_identifier: max_threads
+        comparison_operator:
+          raw_comparison_operator: '='
+        numeric_literal: '4'
+    - keyword: TO
+    - keyword: ALL
+- statement_terminator: ;

@@ -546,11 +546,11 @@ def test__parallel_runner__root_config_for_workers(templates_in_worker, monkeypa
     assert config.get("dialect_obj") is not None
 
 
-def _apply_in_worker(partial_tuple, root_config=None, retain_files=True):
+def _apply_in_worker(partial_tuple, root_config=None, retain_files=True, fix=True):
     """Run ParallelRunner._apply as a pool worker does, after its initializer."""
     ctx = contextvars.copy_context()
     pickled = pickle.dumps(root_config) if root_config else None
-    ctx.run(runner.ParallelRunner._init_worker, pickled, retain_files)
+    ctx.run(runner.ParallelRunner._init_worker, pickled, retain_files, fix)
     return ctx.run(runner.ParallelRunner._apply, partial_tuple)
 
 
@@ -693,17 +693,24 @@ def test__parallel_runner__worker_base_exception_skips_file(monkeypatch):
 
 
 def test__parallel_runner__apply_unpickles_root_config_once():
-    """A worker unpickles the root config for its first file, then reuses it."""
+    """A worker unpickles root_config and builds its Linter once, then reuses both."""
     fname = "test/fixtures/linter/passing.sql"
     config = FluffConfig(overrides={"dialect": "ansi"})
     ctx = contextvars.copy_context()
     ctx.run(runner.ParallelRunner._init_worker, pickle.dumps(config), True)
     task = (fname, DeferredRenderTask(fname=fname, fix=False))
     assert isinstance(ctx.run(runner.ParallelRunner._apply, task), runner.LintedFile)
-    first = ctx[runner._worker_state].root_config
+    first_config = ctx[runner._worker_state].root_config
+    first_linter = ctx[runner._worker_state].linter
+    assert first_config is not None
+    assert first_linter is not None
+    assert first_linter._dir_configs
+    assert first_linter._rulepack_cache is not None
+    first_rulepack = first_linter._rulepack_cache
     assert isinstance(ctx.run(runner.ParallelRunner._apply, task), runner.LintedFile)
-    assert first is not None
-    assert ctx[runner._worker_state].root_config is first
+    assert ctx[runner._worker_state].root_config is first_config
+    assert ctx[runner._worker_state].linter is first_linter
+    assert first_linter._rulepack_cache is first_rulepack
 
 
 def test__parallel_runner__apply_bad_root_config():
@@ -718,22 +725,27 @@ def test__parallel_runner__apply_bad_root_config():
 
 
 @pytest.mark.parametrize(
-    "fname,retain_files,tree_sent",
+    "fname,retain_files,fix,tree_sent",
     [
         # The main process won't read the tree of a clean file it doesn't keep.
-        ("test/fixtures/linter/passing.sql", False, False),
-        # It reads the tree to write fixes.
-        ("test/fixtures/linter/comma_errors.sql", False, True),
+        ("test/fixtures/linter/passing.sql", False, True, False),
+        # In fix mode, it reads the tree to write fixes.
+        ("test/fixtures/linter/comma_errors.sql", False, True, True),
+        # In lint mode, it never writes fixes, so even fixable files drop the tree.
+        ("test/fixtures/linter/comma_errors.sql", False, False, False),
         # And it may read any tree of a file it keeps.
-        ("test/fixtures/linter/passing.sql", True, True),
+        ("test/fixtures/linter/passing.sql", True, True, True),
+        ("test/fixtures/linter/comma_errors.sql", True, False, True),
     ],
 )
-def test__parallel_runner__apply_leaves_out_unused_tree(fname, retain_files, tree_sent):
+def test__parallel_runner__apply_leaves_out_unused_tree(
+    fname, retain_files, fix, tree_sent
+):
     """Workers leave out parse trees which the main process won't read."""
     config = FluffConfig(overrides={"dialect": "ansi"})
-    expected = Linter(config=config).lint_paths((fname,), fix=True).paths[0].files[0]
-    task = DeferredRenderTask(fname=fname, fix=True)
-    result = _apply_in_worker((fname, task), config, retain_files)
+    expected = Linter(config=config).lint_paths((fname,), fix=fix).paths[0].files[0]
+    task = DeferredRenderTask(fname=fname, fix=fix)
+    result = _apply_in_worker((fname, task), config, retain_files, fix=fix)
     assert (result.tree is not None) == tree_sent
     if not tree_sent:
         assert result.segment_counts == (
@@ -742,7 +754,16 @@ def test__parallel_runner__apply_leaves_out_unused_tree(fname, retain_files, tre
         )
 
 
-def test__linter__parallel_records_without_trees(monkeypatch):
+@pytest.mark.parametrize(
+    "fix,expected_trees",
+    [
+        # In fix mode, the clean file drops its tree; the fixable one keeps it.
+        (True, {"passing.sql": False, "comma_errors.sql": True}),
+        # In lint mode, no fixes are written so both files drop their trees.
+        (False, {"passing.sql": False, "comma_errors.sql": False}),
+    ],
+)
+def test__linter__parallel_records_without_trees(monkeypatch, fix, expected_trees):
     """Parallel runs which leave out trees still report the same records."""
     monkeypatch.setattr(Linter, "allow_process_parallelism", False)
     paths = (
@@ -760,14 +781,13 @@ def test__linter__parallel_records_without_trees(monkeypatch):
 
     def records(processes):
         result = Linter(dialect="ansi").lint_paths(
-            paths, fix=True, processes=processes, retain_files=False
+            paths, fix=fix, processes=processes, retain_files=False
         )
         # Timings vary from run to run.
         return [{**record, "timings": {}} for record in result.as_records()]
 
     parallel = records(2)
-    # The clean file's tree stayed in the worker. The other has fixes to write.
-    assert trees_received == {"passing.sql": False, "comma_errors.sql": True}
+    assert trees_received == expected_trees
     assert parallel == records(1)
 
 
@@ -1600,6 +1620,56 @@ def test_unparsable_fix_output(fix_even_unparsable):
     else:
         with pytest.raises(FileNotFoundError):
             open(predicted_fix_path, "r")
+
+
+@pytest.mark.parametrize(
+    "fix_even_unparsable,should_change",
+    [
+        (False, False),
+        (True, True),
+    ],
+)
+def test__linter__lint_string_fix_unparsable(fix_even_unparsable, should_change):
+    """Fixing a string with unparsable sections should respect `fix_even_unparsable`.
+
+    NOTE: The unparsable section in this query is the `PIVOT (...)` clause, while
+    the `PIVOT` keyword itself is (wrongly) parsed as an alias for `t`. Without
+    this guard, AL05 deletes the keyword from an otherwise unparsable file, which
+    is exactly what the CLI refuses to persist.
+    """
+    sql = "SELECT * FROM t PIVOT (SUM(a) FOR b IN ('x','y'))"
+    config = FluffConfig(
+        overrides={"fix_even_unparsable": fix_even_unparsable, "dialect": "ansi"}
+    )
+    linter = Linter(config=config)
+    linted_file = linter.lint_string(sql, fix=True)
+    # The parse error is still reported either way.
+    assert linted_file.num_violations(types=SQLParseError) == 1
+    fixed_sql, success = linted_file.fix_string()
+    if should_change:
+        assert "PIVOT" not in fixed_sql
+        assert success
+    else:
+        assert fixed_sql == sql
+        assert not success
+
+
+def test__linter__lint_string_fix_unparsable_inline_config():
+    """An inline `fix_even_unparsable` directive should also opt in to fixes.
+
+    The guard has to read the config attached to the parse result, otherwise a
+    directive in the file itself is ignored here while the CLI honours it.
+    """
+    sql = (
+        "-- sqlfluff:fix_even_unparsable:True\n"
+        "SELECT * FROM t PIVOT (SUM(a) FOR b IN ('x','y'))"
+    )
+    config = FluffConfig(overrides={"dialect": "ansi"})
+    linter = Linter(config=config)
+    linted_file = linter.lint_string(sql, fix=True)
+    fixed_sql, success = linted_file.fix_string()
+    assert "PIVOT" not in fixed_sql
+    assert success
 
 
 def test__linter__skip_large_bytes__files_skipped_count():
