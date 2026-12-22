@@ -78,6 +78,7 @@ teradata_dialect.sets("unreserved_keywords").update(
         "FORMAT",
         "HASH",
         "IMPORT",
+        "INS",
         "JOURNAL",
         "LABEL",
         "LOGON",
@@ -103,6 +104,7 @@ teradata_dialect.sets("unreserved_keywords").update(
         "STATISTICS",
         "SUMMARY",
         "THRESHOLD",
+        "UPD",
     ]
 )
 
@@ -811,13 +813,13 @@ class UpdateStatementSegment(BaseSegment):
     The UPDATE statement FROM clause is a Teradata extension to the
     ANSI SQL:2011 standard.
 
-    UPDATE (<table name> | FROM Statement)
+    UPD[ATE] (<table name> | FROM Statement)
     SET <set clause list> [ WHERE <search condition> ]
     """
 
     type = "update_statement"
     match_grammar = Sequence(
-        "UPDATE",
+        OneOf("UPDATE", "UPD"),
         Indent,
         OneOf(
             Ref("TableReferenceSegment"),
@@ -974,6 +976,20 @@ class SelectClauseSegment(ansi.SelectClauseSegment):
             Ref("SetOperatorSegment"),
         ],
         replace_terminators=True,
+    )
+
+
+class InsertStatementSegment(ansi.InsertStatementSegment):
+    """An `INSERT` statement.
+
+    INS[ERT] INTO <table name> ...
+    """
+
+    match_grammar = ansi.InsertStatementSegment.match_grammar.copy(
+        # Allow "INS" as in place of just "INSERT"
+        insert=[OneOf("INSERT", "INS")],
+        before=Ref.keyword("INSERT"),
+        remove=[Ref.keyword("INSERT")],
     )
 
 
