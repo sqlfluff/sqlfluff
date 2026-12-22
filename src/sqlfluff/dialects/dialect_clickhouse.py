@@ -979,6 +979,91 @@ class SetExpressionSegment(ansi.SetExpressionSegment):
     )
 
 
+class ExplainOptionSegment(BaseSegment):
+    """A `setting = value` option of an `EXPLAIN` statement.
+
+    https://clickhouse.com/docs/sql-reference/statements/explain
+    """
+
+    type = "explain_option"
+
+    match_grammar: Matchable = Sequence(
+        Ref("NakedIdentifierSegment"),
+        Ref("EqualsSegment"),
+        OneOf(
+            Ref("NumericLiteralSegment"),
+            Ref("QualifiedNumericLiteralSegment"),
+            Ref("QuotedLiteralSegment"),
+            Ref("BooleanLiteralGrammar"),
+            Ref("NakedIdentifierSegment"),
+        ),
+    )
+
+
+class ExplainStatementSegment(ansi.ExplainStatementSegment):
+    """An `EXPLAIN` statement.
+
+    EXPLAIN [AST | SYNTAX | QUERY TREE | PLAN | PIPELINE | ANALYZE | ESTIMATE
+        | WHATIF | SUBSTRAIT] [setting = value, ...] query
+    EXPLAIN TABLE OVERRIDE table_function(...) [COLUMNS (...)] [ORDER BY ...]
+        [PARTITION BY ...] [PRIMARY KEY ...] [SAMPLE BY ...] [TTL ...]
+        [FORMAT ...]
+    EXPLAIN CURRENT TRANSACTION [FORMAT ...]
+
+    `EXPLAIN AST` takes any query, so the explained statement isn't limited
+    to the ANSI explainable ones.
+
+    https://clickhouse.com/docs/sql-reference/statements/explain
+    """
+
+    match_grammar: Matchable = Sequence(
+        "EXPLAIN",
+        OneOf(
+            Sequence(
+                "CURRENT",
+                "TRANSACTION",
+                Ref("FormatClauseSegment", optional=True),
+            ),
+            Sequence(
+                "TABLE",
+                "OVERRIDE",
+                Ref("FunctionSegment"),
+                AnySetOf(
+                    Sequence(
+                        "COLUMNS",
+                        Bracketed(Delimited(Ref("ColumnDefinitionSegment"))),
+                    ),
+                    Sequence("ORDER", "BY", Ref("ExpressionSegment")),
+                    Sequence("PARTITION", "BY", Ref("ExpressionSegment")),
+                    Sequence("PRIMARY", "KEY", Ref("ExpressionSegment")),
+                    Sequence("SAMPLE", "BY", Ref("ExpressionSegment")),
+                    Ref("TableTTLSegment"),
+                ),
+                Ref("FormatClauseSegment", optional=True),
+            ),
+            Sequence(
+                OneOf(
+                    "AST",
+                    "SYNTAX",
+                    Sequence("QUERY", "TREE"),
+                    "PLAN",
+                    "PIPELINE",
+                    "ANALYZE",
+                    "ESTIMATE",
+                    "WHATIF",
+                    "SUBSTRAIT",
+                    optional=True,
+                ),
+                Delimited(Ref("ExplainOptionSegment"), optional=True),
+                OneOf(
+                    ansi.ExplainStatementSegment.explainable_stmt,
+                    Ref("StatementSegment"),
+                ),
+            ),
+        ),
+    )
+
+
 class GroupByClauseSegment(BaseSegment):
     """Enhance `GROUP BY` with ClickHouse `WITH ROLLUP` / `CUBE` / `TOTALS`.
 
