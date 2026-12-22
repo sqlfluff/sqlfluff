@@ -2237,6 +2237,7 @@ class StatementSegment(ansi.StatementSegment):
             Ref("CreateProcedureStatementSegment"),
             Ref("DeclareStatement"),
             Ref("SetTransactionStatementSegment"),
+            Ref("SetPasswordStatementSegment"),
             Ref("SetAssignmentStatementSegment"),
             Ref("IfExpressionStatement"),
             Ref("CaseStatementSegment"),
@@ -3060,6 +3061,30 @@ class SetAssignmentStatementSegment(BaseSegment):
                 ),
             ),
         ),
+    )
+
+
+class SetPasswordStatementSegment(BaseSegment):
+    """A `SET PASSWORD` statement.
+
+    https://dev.mysql.com/doc/refman/8.4/en/set-password.html
+    """
+
+    type = "set_password_statement"
+
+    match_grammar = Sequence(
+        "SET",
+        "PASSWORD",
+        Sequence("FOR", Ref("RoleReferenceSegment"), optional=True),
+        OneOf(
+            Sequence(
+                Ref("EqualsSegment"),
+                OneOf(Ref("QuotedLiteralSegment"), Ref("FunctionSegment")),
+            ),
+            Sequence("TO", "RANDOM"),
+        ),
+        Sequence("REPLACE", Ref("QuotedLiteralSegment"), optional=True),
+        Sequence("RETAIN", "CURRENT", "PASSWORD", optional=True),
     )
 
 
