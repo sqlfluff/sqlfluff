@@ -3663,7 +3663,7 @@ class AlterTableStatementSegment(BaseSegment):
 
 
 class ShowStatementSegment(BaseSegment):
-    """A `SHOW` statement that lists databases, tables, dictionaries, columns or indexes.
+    """A `SHOW` statement.
 
     https://clickhouse.com/docs/sql-reference/statements/show
     """
@@ -3674,6 +3674,17 @@ class ShowStatementSegment(BaseSegment):
         OneOf("FROM", "IN"),
         Ref("DatabaseReferenceSegment"),
         optional=True,
+    )
+
+    # {[TEMPORARY] {TABLE | VIEW} | DICTIONARY} name | DATABASE name
+    _object = OneOf(
+        Sequence(
+            Ref.keyword("TEMPORARY", optional=True),
+            OneOf("TABLE", "VIEW"),
+            Ref("TableReferenceSegment"),
+        ),
+        Sequence("DICTIONARY", Ref("TableReferenceSegment")),
+        Sequence("DATABASE", Ref("DatabaseReferenceSegment")),
     )
 
     match_grammar: Matchable = Sequence(
@@ -3697,6 +3708,49 @@ class ShowStatementSegment(BaseSegment):
                 Ref("TableReferenceSegment"),
                 _from_or_in_database,
             ),
+            Sequence(
+                "CREATE",
+                OneOf(
+                    # SHOW CREATE USER [name [, ...] | CURRENT_USER]
+                    Sequence(
+                        "USER",
+                        Delimited(
+                            "CURRENT_USER",
+                            Ref("RoleReferenceSegment"),
+                            optional=True,
+                        ),
+                    ),
+                    # SHOW CREATE ROLE name [, ...]
+                    Sequence("ROLE", Delimited(Ref("RoleReferenceSegment"))),
+                    # SHOW CREATE QUOTA [name [, ...] | CURRENT]
+                    Sequence(
+                        "QUOTA",
+                        OneOf(
+                            "CURRENT",
+                            Delimited(Ref("ObjectReferenceSegment")),
+                            optional=True,
+                        ),
+                    ),
+                    # SHOW CREATE [SETTINGS] PROFILE name [, ...]
+                    Sequence(
+                        Ref.keyword("SETTINGS", optional=True),
+                        "PROFILE",
+                        Delimited(Ref("ObjectReferenceSegment")),
+                    ),
+                    # SHOW CREATE [ROW | MASKING] POLICY name ON table [, ...]
+                    Sequence(
+                        OneOf("ROW", "MASKING", optional=True),
+                        "POLICY",
+                        CreateRowPolicyStatementSegment._policy_group,
+                    ),
+                    # SHOW CREATE {TABLE | VIEW | DICTIONARY | DATABASE} name
+                    _object,
+                    # SHOW CREATE name: a table
+                    Ref("TableReferenceSegment"),
+                ),
+            ),
+            # SHOW {TABLE | VIEW | DICTIONARY | DATABASE} name: CREATE is optional
+            _object,
         ),
         OneOf(
             Sequence(
