@@ -36,10 +36,7 @@ from sqlfluff.core.parser import (
     WordSegment,
 )
 from sqlfluff.dialects import dialect_ansi as ansi
-from sqlfluff.dialects.dialect_clickhouse_keywords import (
-    FORMAT_KEYWORDS,
-    UNRESERVED_KEYWORDS,
-)
+from sqlfluff.dialects.dialect_clickhouse_keywords import UNRESERVED_KEYWORDS
 
 ansi_dialect = load_raw_dialect("ansi")
 
@@ -722,13 +719,41 @@ class IntoOutfileClauseSegment(BaseSegment):
     )
 
 
+class FormatNameSegment(BaseSegment):
+    """The name of an input or output format, e.g. `CSV` or `JSONEachRow`.
+
+    A format name is a name, not a keyword. ClickHouse's parser reads an
+    identifier after `FORMAT` and does not check it. The name is looked up
+    outside the parser, when the query runs, case-insensitively since 24.3,
+    among the formats the server was built with. That list grows with each
+    release and has aliases such as `TSV`, so we accept any name, as the
+    parser does, rather than keep a copy of the list.
+
+    https://github.com/ClickHouse/ClickHouse/blob/master/src/Parsers/ParserQueryWithOutput.cpp
+    https://github.com/ClickHouse/ClickHouse/blob/master/src/Formats/FormatFactory.cpp
+    https://clickhouse.com/docs/interfaces/formats
+    """
+
+    type = "format_name"
+    match_grammar: Matchable = OneOf(
+        TypedParser("word", WordSegment, type="format_name_identifier"),
+        Ref("QuotedIdentifierSegment"),
+        Ref("BackQuotedIdentifierSegment"),
+        # Workaround, not grammar: fix validation re-matches the fixed leaves
+        # instead of reparsing the text. When RF06 unquotes a name it leaves a
+        # naked_identifier, which the parser above doesn't take, so the fix is
+        # refused as unparsable. Remove once validation reparses.
+        Ref("NakedIdentifierSegment"),
+    )
+
+
 class FormatClauseSegment(BaseSegment):
     """A `FORMAT` clause like in `SELECT`."""
 
     type = "format_clause"
     match_grammar: Matchable = Sequence(
         "FORMAT",
-        OneOf(*[Ref.keyword(allowed_format) for allowed_format in FORMAT_KEYWORDS]),
+        Ref("FormatNameSegment"),
         Ref("SettingsClauseSegment", optional=True),
     )
 
@@ -746,7 +771,7 @@ class InsertFormatClauseSegment(BaseSegment):
     type = "format_clause"
     match_grammar: Matchable = Sequence(
         "FORMAT",
-        OneOf(*[Ref.keyword(allowed_format) for allowed_format in FORMAT_KEYWORDS]),
+        Ref("FormatNameSegment"),
     )
 
 
@@ -2096,6 +2121,43 @@ class CreateViewStatementSegment(BaseSegment):
     )
 
 
+class RefreshClauseSegment(BaseSegment):
+    """The `REFRESH` clause of a refreshable materialized view.
+
+    https://clickhouse.com/docs/sql-reference/statements/create/view#refreshable-materialized-view
+    """
+
+    type = "refresh_clause"
+
+    # An interval can combine several units: `5 DAY 2 HOUR`.
+    _interval = AnyNumberOf(
+        Sequence(
+            Ref("NumericLiteralSegment"),
+            Ref("DatetimeUnitSegment"),
+        ),
+        min_times=1,
+    )
+
+    match_grammar: Matchable = Sequence(
+        "REFRESH",
+        Sequence(
+            OneOf("EVERY", "AFTER"),
+            _interval,
+            Sequence("OFFSET", _interval, optional=True),
+            optional=True,
+        ),
+        Sequence("RANDOMIZE", "FOR", _interval, optional=True),
+        Sequence(
+            "DEPENDS",
+            "ON",
+            Delimited(Ref("TableReferenceSegment")),
+            optional=True,
+        ),
+        Ref("SettingsClauseSegment", optional=True),
+        Sequence("APPEND", Ref.keyword("INCREMENTAL", optional=True), optional=True),
+    )
+
+
 class CreateMaterializedViewStatementSegment(BaseSegment):
     """A `CREATE MATERIALIZED VIEW` statement.
 
@@ -2128,6 +2190,7 @@ class CreateMaterializedViewStatementSegment(BaseSegment):
         Ref("IfNotExistsGrammar", optional=True),
         Ref("TableReferenceSegment"),
         Ref("OnClusterClauseSegment", optional=True),
+        Ref("RefreshClauseSegment", optional=True),
         OneOf(
             Sequence(
                 "TO",
@@ -2514,6 +2577,100 @@ class CreateUserStatementSegment(BaseSegment):
     )
 
 
+class CreateRowPolicyStatementSegment(BaseSegment):
+    """A `CREATE [ROW] POLICY` statement.
+
+    https://clickhouse.com/docs/sql-reference/statements/create/row-policy
+    """
+
+    type = "create_row_policy_statement"
+
+    # `name [, ...] [ON CLUSTER cluster] ON {[db.]table | db.*} [, ...]`.
+    # One statement can hold several of these groups, e.g.
+    # `p4 ON db.table, p5 ON db2.table2`, so an identifier followed by
+    # `[ON CLUSTER cluster] ON` starts the next group and isn't read as another
+    # table. A table followed by `ON CLUSTER cluster` alone is still a table.
+    _policy_group = Sequence(
+        Delimited(Ref("ObjectReferenceSegment")),
+        Ref("OnClusterClauseSegment", optional=True),
+        "ON",
+        Delimited(
+            Ref("WildcardIdentifierSegment"),
+            Ref(
+                "TableReferenceSegment",
+                exclude=Sequence(
+                    Ref("SingleIdentifierGrammar"),
+                    Ref("OnClusterClauseSegment", optional=True),
+                    "ON",
+                ),
+            ),
+        ),
+    )
+
+    # Clauses shared with `ALTER [ROW] POLICY`.
+    _policy_clauses = (
+        # IN access_storage_type
+        Sequence("IN", Ref("SingleIdentifierGrammar")),
+        Sequence("FOR", "SELECT"),
+        Sequence("USING", OneOf("NONE", Ref("ExpressionSegment"))),
+        Sequence("AS", OneOf("PERMISSIVE", "RESTRICTIVE")),
+        Sequence(
+            "TO",
+            OneOf(
+                Sequence(
+                    "ALL",
+                    Sequence(
+                        "EXCEPT",
+                        Delimited(Ref("RoleReferenceSegment")),
+                        optional=True,
+                    ),
+                ),
+                Delimited(Ref("RoleReferenceSegment")),
+            ),
+        ),
+    )
+
+    match_grammar: Matchable = Sequence(
+        "CREATE",
+        Ref.keyword("ROW", optional=True),
+        "POLICY",
+        OneOf(
+            Ref("IfNotExistsGrammar"),
+            Ref("OrReplaceGrammar"),
+            optional=True,
+        ),
+        Delimited(_policy_group),
+        AnySetOf(
+            # ON CLUSTER can also follow the last group or the clauses.
+            Ref("OnClusterClauseSegment"),
+            *_policy_clauses,
+        ),
+    )
+
+
+class AlterRowPolicyStatementSegment(BaseSegment):
+    """An `ALTER [ROW] POLICY` statement.
+
+    https://clickhouse.com/docs/sql-reference/statements/alter/row-policy
+    """
+
+    type = "alter_row_policy_statement"
+
+    match_grammar: Matchable = Sequence(
+        "ALTER",
+        Ref.keyword("ROW", optional=True),
+        "POLICY",
+        Ref("IfExistsGrammar", optional=True),
+        Delimited(CreateRowPolicyStatementSegment._policy_group),
+        AnySetOf(
+            Sequence("RENAME", "TO", Ref("ObjectReferenceSegment")),
+            # With RENAME, ON CLUSTER comes after the policy name and table.
+            Ref("OnClusterClauseSegment"),
+            *CreateRowPolicyStatementSegment._policy_clauses,
+        ),
+    )
+
+
 class DropRoleStatementSegment(ansi.DropRoleStatementSegment):
     """A `DROP ROLE` statement.
 
@@ -2569,6 +2726,128 @@ class DropSettingProfileStatementSegment(BaseSegment):
         Ref("IfExistsGrammar", optional=True),
         Ref("SingleIdentifierGrammar"),
         Ref("OnClusterClauseSegment", optional=True),
+    )
+
+
+class SettingsProfileElementSegment(BaseSegment):
+    """A setting or a parent profile in the `SETTINGS` list of a settings profile.
+
+    `name [= value] [MIN [=] value] [MAX [=] value]
+    [CONST | READONLY | WRITABLE | CHANGEABLE_IN_READONLY]`, or
+    `{INHERIT | PROFILE} 'profile_name'`.
+
+    https://clickhouse.com/docs/sql-reference/statements/create/settings-profile
+    """
+
+    type = "settings_profile_element"
+
+    _value = OneOf(
+        Ref("LiteralGrammar"),
+        Ref("NakedIdentifierSegment"),
+    )
+
+    match_grammar: Matchable = OneOf(
+        Sequence(
+            OneOf("INHERIT", "PROFILE"),
+            OneOf(Ref("QuotedLiteralSegment"), Ref("ObjectReferenceSegment")),
+        ),
+        Sequence(
+            Ref("NakedIdentifierSegment"),
+            Sequence(Ref("EqualsSegment"), _value, optional=True),
+            Sequence("MIN", Ref("EqualsSegment", optional=True), _value, optional=True),
+            Sequence("MAX", Ref("EqualsSegment", optional=True), _value, optional=True),
+            OneOf(
+                "CONST",
+                "READONLY",
+                "WRITABLE",
+                "CHANGEABLE_IN_READONLY",
+                optional=True,
+            ),
+        ),
+    )
+
+
+class CreateSettingProfileStatementSegment(BaseSegment):
+    """A `CREATE [SETTINGS] PROFILE` statement.
+
+    https://clickhouse.com/docs/sql-reference/statements/create/settings-profile
+    """
+
+    type = "create_setting_profile_statement"
+
+    # TO {role [, ...] | NONE | ALL | ALL EXCEPT role [, ...]}, shared with ALTER.
+    _to_clause = Sequence(
+        "TO",
+        OneOf(
+            "NONE",
+            Sequence(
+                "ALL",
+                Sequence(
+                    "EXCEPT",
+                    Delimited(Ref("RoleReferenceSegment")),
+                    optional=True,
+                ),
+            ),
+            Delimited(Ref("RoleReferenceSegment")),
+        ),
+    )
+
+    match_grammar: Matchable = Sequence(
+        "CREATE",
+        Ref.keyword("SETTINGS", optional=True),
+        "PROFILE",
+        OneOf(
+            Ref("IfNotExistsGrammar"),
+            Ref("OrReplaceGrammar"),
+            optional=True,
+        ),
+        Delimited(Ref("ObjectReferenceSegment")),
+        AnySetOf(
+            Ref("OnClusterClauseSegment"),
+            # IN access_storage_type
+            Sequence("IN", Ref("SingleIdentifierGrammar")),
+            Sequence("SETTINGS", Delimited(Ref("SettingsProfileElementSegment"))),
+            _to_clause,
+        ),
+    )
+
+
+class AlterSettingProfileStatementSegment(BaseSegment):
+    """An `ALTER [SETTINGS] PROFILE` statement.
+
+    https://clickhouse.com/docs/sql-reference/statements/alter/settings-profile
+    """
+
+    type = "alter_setting_profile_statement"
+
+    match_grammar: Matchable = Sequence(
+        "ALTER",
+        Ref.keyword("SETTINGS", optional=True),
+        "PROFILE",
+        Ref("IfExistsGrammar", optional=True),
+        Delimited(Ref("ObjectReferenceSegment")),
+        AnyNumberOf(
+            Ref("OnClusterClauseSegment"),
+            Sequence("RENAME", "TO", Ref("ObjectReferenceSegment")),
+            # [ADD | MODIFY] SETTINGS ..., SET ...
+            Sequence(
+                OneOf(
+                    Sequence(OneOf("ADD", "MODIFY", optional=True), "SETTINGS"),
+                    "SET",
+                ),
+                Delimited(Ref("SettingsProfileElementSegment")),
+            ),
+            Sequence("DROP", "SETTINGS", Delimited(Ref("NakedIdentifierSegment"))),
+            Sequence(
+                OneOf("ADD", "DROP"),
+                "PROFILES",
+                Delimited(
+                    OneOf(Ref("QuotedLiteralSegment"), Ref("ObjectReferenceSegment"))
+                ),
+            ),
+            Sequence("DROP", "ALL", OneOf("SETTINGS", "PROFILES")),
+            CreateSettingProfileStatementSegment._to_clause,
+        ),
     )
 
 
@@ -2824,6 +3103,22 @@ class SystemDistributedSegment(BaseSegment):
     )
 
 
+class SystemFlushLogsSegment(BaseSegment):
+    """A `SYSTEM FLUSH LOGS` statement.
+
+    https://clickhouse.com/docs/en/sql-reference/statements/system#flush-logs
+    """
+
+    type = "system_flush_logs_segment"
+
+    match_grammar = Sequence(
+        "FLUSH",
+        "LOGS",
+        Ref("OnClusterClauseSegment", optional=True),
+        Delimited(Ref("TableReferenceSegment"), optional=True),
+    )
+
+
 class SystemModelSegment(BaseSegment):
     """A `SYSTEM ... MODEL` statement.
 
@@ -2844,6 +3139,44 @@ class SystemModelSegment(BaseSegment):
                 AnySetOf(
                     Ref("OnClusterClauseSegment", optional=True),
                     Ref("PathSegment"),
+                ),
+            ),
+        ),
+    )
+
+
+class SystemDictionarySegment(BaseSegment):
+    """A `SYSTEM RELOAD DICTIONARY` / `SYSTEM RELOAD DICTIONARIES` statement.
+
+    https://clickhouse.com/docs/sql-reference/statements/system#reload-dictionary
+    """
+
+    type = "system_dictionary_segment"
+
+    match_grammar = Sequence(
+        "RELOAD",
+        OneOf(
+            Sequence(
+                "DICTIONARIES",
+                Ref("OnClusterClauseSegment", optional=True),
+            ),
+            Sequence(
+                "DICTIONARY",
+                OneOf(
+                    Sequence(
+                        Ref("OnClusterClauseSegment"),
+                        OneOf(
+                            Ref("TableReferenceSegment"),
+                            Ref("QuotedLiteralSegment"),
+                        ),
+                    ),
+                    Sequence(
+                        OneOf(
+                            Ref("TableReferenceSegment"),
+                            Ref("QuotedLiteralSegment"),
+                        ),
+                        Ref("OnClusterClauseSegment", optional=True),
+                    ),
                 ),
             ),
         ),
@@ -2900,10 +3233,12 @@ class SystemStatementSegment(BaseSegment):
             Ref("SystemReplicationSegment"),
             Ref("SystemFetchesSegment"),
             Ref("SystemDistributedSegment"),
+            Ref("SystemFlushLogsSegment"),
             Ref("SystemFileSegment"),
             Ref("SystemFilesystemSegment"),
             Ref("SystemUnfreezeSegment"),
             Ref("SystemModelSegment"),
+            Ref("SystemDictionarySegment"),
         ),
     )
 
@@ -3336,6 +3671,11 @@ class AlterTableStatementSegment(BaseSegment):
                         "TTL",
                         Ref("ExpressionSegment"),
                     ),
+                    # ALTER TABLE ... MODIFY REFRESH EVERY|AFTER ...
+                    Sequence(
+                        "MODIFY",
+                        Ref("RefreshClauseSegment"),
+                    ),
                     # ALTER TABLE ... MATERIALIZE COLUMN col
                     Sequence(
                         "MATERIALIZE",
@@ -3360,15 +3700,86 @@ class AlterTableStatementSegment(BaseSegment):
                     Sequence(
                         "DROP",
                         OneOf("PARTITION", "PART"),
-                        Ref("SingleIdentifierGrammar"),
+                        OneOf(
+                            Ref("SingleIdentifierGrammar"),
+                            Ref("PartitionExpressionGrammar"),
+                        ),
                     ),
                     # ALTER TABLE ... REPLACE PARTITION partition_expr FROM table1
                     Sequence(
                         "REPLACE",
                         "PARTITION",
-                        Ref("SingleIdentifierGrammar"),
+                        OneOf(
+                            Ref("SingleIdentifierGrammar"),
+                            Ref("PartitionExpressionGrammar"),
+                        ),
                         "FROM",
                         Ref("TableReferenceSegment"),
+                    ),
+                    # ALTER TABLE ... DETACH PARTITION|PART partition_expr
+                    Sequence(
+                        "DETACH",
+                        OneOf("PARTITION", "PART"),
+                        Ref("PartitionExpressionGrammar"),
+                    ),
+                    # ALTER TABLE ... ATTACH PARTITION|PART partition_expr [FROM table]
+                    Sequence(
+                        "ATTACH",
+                        OneOf("PARTITION", "PART"),
+                        Ref("PartitionExpressionGrammar"),
+                        Sequence("FROM", Ref("TableReferenceSegment"), optional=True),
+                    ),
+                    # ALTER TABLE ... DROP DETACHED PARTITION|PART ALL|partition_expr
+                    Sequence(
+                        "DROP",
+                        "DETACHED",
+                        OneOf("PARTITION", "PART"),
+                        OneOf("ALL", Ref("PartitionExpressionGrammar")),
+                    ),
+                    # ALTER TABLE ... FORGET PARTITION partition_expr
+                    Sequence(
+                        "FORGET",
+                        "PARTITION",
+                        Ref("PartitionExpressionGrammar"),
+                    ),
+                    # ALTER TABLE ... FETCH PARTITION|PART partition_expr FROM 'path'
+                    Sequence(
+                        "FETCH",
+                        OneOf("PARTITION", "PART"),
+                        Ref("PartitionExpressionGrammar"),
+                        "FROM",
+                        Ref("QuotedLiteralSegment"),
+                    ),
+                    # ALTER TABLE ... MOVE PARTITION|PART partition_expr
+                    # TO {DISK | VOLUME | SHARD} 'name' | TO TABLE table
+                    Sequence(
+                        "MOVE",
+                        OneOf("PARTITION", "PART"),
+                        Ref("PartitionExpressionGrammar"),
+                        "TO",
+                        OneOf(
+                            Sequence(
+                                OneOf("DISK", "VOLUME", "SHARD"),
+                                Ref("QuotedLiteralSegment"),
+                            ),
+                            Sequence("TABLE", Ref("TableReferenceSegment")),
+                        ),
+                    ),
+                    # ALTER TABLE ... {FREEZE | UNFREEZE} [PARTITION partition_expr]
+                    # [WITH NAME 'backup_name']
+                    Sequence(
+                        OneOf("FREEZE", "UNFREEZE"),
+                        Sequence(
+                            "PARTITION",
+                            Ref("PartitionExpressionGrammar"),
+                            optional=True,
+                        ),
+                        Sequence(
+                            "WITH",
+                            "NAME",
+                            Ref("QuotedLiteralSegment"),
+                            optional=True,
+                        ),
                     ),
                     # ALTER TABLE ... ADD PROJECTION
                     Sequence(
@@ -3444,17 +3855,126 @@ class AlterTableStatementSegment(BaseSegment):
     )
 
 
+class ShowStatementSegment(BaseSegment):
+    """A `SHOW` statement.
+
+    https://clickhouse.com/docs/sql-reference/statements/show
+    """
+
+    type = "show_statement"
+
+    _from_or_in_database = Sequence(
+        OneOf("FROM", "IN"),
+        Ref("DatabaseReferenceSegment"),
+        optional=True,
+    )
+
+    # {[TEMPORARY] {TABLE | VIEW} | DICTIONARY} name | DATABASE name
+    _object = OneOf(
+        Sequence(
+            Ref.keyword("TEMPORARY", optional=True),
+            OneOf("TABLE", "VIEW"),
+            Ref("TableReferenceSegment"),
+        ),
+        Sequence("DICTIONARY", Ref("TableReferenceSegment")),
+        Sequence("DATABASE", Ref("DatabaseReferenceSegment")),
+    )
+
+    match_grammar: Matchable = Sequence(
+        "SHOW",
+        OneOf(
+            # SHOW [FULL] [TEMPORARY] {DATABASES | TABLES | DICTIONARIES}
+            # [{FROM | IN} db]
+            Sequence(
+                Ref.keyword("FULL", optional=True),
+                Ref.keyword("TEMPORARY", optional=True),
+                OneOf("DATABASES", "TABLES", "DICTIONARIES"),
+                _from_or_in_database,
+            ),
+            # SHOW [EXTENDED] [FULL] {COLUMNS | INDEX | INDEXES | INDICES | KEYS}
+            # {FROM | IN} table [{FROM | IN} db]
+            Sequence(
+                Ref.keyword("EXTENDED", optional=True),
+                Ref.keyword("FULL", optional=True),
+                OneOf("COLUMNS", "INDEX", "INDEXES", "INDICES", "KEYS"),
+                OneOf("FROM", "IN"),
+                Ref("TableReferenceSegment"),
+                _from_or_in_database,
+            ),
+            Sequence(
+                "CREATE",
+                OneOf(
+                    # SHOW CREATE USER [name [, ...] | CURRENT_USER]
+                    Sequence(
+                        "USER",
+                        Delimited(
+                            "CURRENT_USER",
+                            Ref("RoleReferenceSegment"),
+                            optional=True,
+                        ),
+                    ),
+                    # SHOW CREATE ROLE name [, ...]
+                    Sequence("ROLE", Delimited(Ref("RoleReferenceSegment"))),
+                    # SHOW CREATE QUOTA [name [, ...] | CURRENT]
+                    Sequence(
+                        "QUOTA",
+                        OneOf(
+                            "CURRENT",
+                            Delimited(Ref("ObjectReferenceSegment")),
+                            optional=True,
+                        ),
+                    ),
+                    # SHOW CREATE [SETTINGS] PROFILE name [, ...]
+                    Sequence(
+                        Ref.keyword("SETTINGS", optional=True),
+                        "PROFILE",
+                        Delimited(Ref("ObjectReferenceSegment")),
+                    ),
+                    # SHOW CREATE [ROW | MASKING] POLICY name ON table [, ...]
+                    Sequence(
+                        OneOf("ROW", "MASKING", optional=True),
+                        "POLICY",
+                        CreateRowPolicyStatementSegment._policy_group,
+                    ),
+                    # SHOW CREATE {TABLE | VIEW | DICTIONARY | DATABASE} name
+                    _object,
+                    # SHOW CREATE name: a table
+                    Ref("TableReferenceSegment"),
+                ),
+            ),
+            # SHOW {TABLE | VIEW | DICTIONARY | DATABASE} name: CREATE is optional
+            _object,
+        ),
+        OneOf(
+            Sequence(
+                Ref.keyword("NOT", optional=True),
+                OneOf("LIKE", "ILIKE"),
+                Ref("QuotedLiteralSegment"),
+            ),
+            Ref("WhereClauseSegment"),
+            optional=True,
+        ),
+        Ref("LimitClauseSegment", optional=True),
+        Ref("IntoOutfileClauseSegment", optional=True),
+        Ref("FormatClauseSegment", optional=True),
+    )
+
+
 class StatementSegment(ansi.StatementSegment):
     """Overriding StatementSegment to allow for additional segment parsing."""
 
     match_grammar = ansi.StatementSegment.match_grammar.copy(
         insert=[
             Ref("CreateUserStatementSegment"),
+            Ref("CreateRowPolicyStatementSegment"),
+            Ref("AlterRowPolicyStatementSegment"),
             Ref("CreateDictionaryStatementSegment"),
             Ref("CreateMaterializedViewStatementSegment"),
             Ref("DropDictionaryStatementSegment"),
             Ref("DropQuotaStatementSegment"),
             Ref("DropSettingProfileStatementSegment"),
+            Ref("CreateSettingProfileStatementSegment"),
+            Ref("AlterSettingProfileStatementSegment"),
             Ref("SystemStatementSegment"),
             Ref("RenameStatementSegment"),
             Ref("AlterTableStatementSegment"),
@@ -3465,6 +3985,7 @@ class StatementSegment(ansi.StatementSegment):
             Ref("CreateHypotheticalProjectionStatementSegment"),
             Ref("DropHypotheticalProjectionStatementSegment"),
             Ref("DropAllHypotheticalProjectionsStatementSegment"),
+            Ref("ShowStatementSegment"),
         ]
     )
 

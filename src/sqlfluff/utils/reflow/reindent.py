@@ -152,6 +152,19 @@ class _IndentLine:
         """Is this line made up of just template elements?"""
         return all(block.is_all_unrendered() for block in self.iter_blocks(elements))
 
+    def is_unrendered_block(self, elements: ReflowSequenceType) -> bool:
+        """Is this line a whole template block which rendered nothing?"""
+        segments = list(self.iter_block_segments(elements))
+        if not segments or not all(seg.is_type("placeholder") for seg in segments):
+            return False
+        first = cast(TemplateSegment, segments[0])
+        last = cast(TemplateSegment, segments[-1])
+        return (
+            first.block_type == "block_start"
+            and last.block_type == "block_end"
+            and first.block_uuid == last.block_uuid
+        )
+
     def desired_indent_units(self, forced_indents: list[int]) -> int:
         """Calculate the desired indent units.
 
@@ -1441,6 +1454,22 @@ def _lint_line_starting_indent(
                 reflow_logger.debug("    Indent matches previous line. OK.")
                 return []
 
+        # Edge case: Unrendered blocks after dedents. The hidden content could
+        # belong either side of the dedents, so also allow the indent from
+        # before them. Untaken indents don't count, as they never indented.
+        first_point = indent_points[0]
+        if first_point.indent_impulse < 0 and indent_line.is_unrendered_block(elements):
+            inner_indent = _calculate_desired_starting_indent(
+                desired_indent_units=first_point.initial_indent_balance
+                - len(first_point.untaken_indents)
+                + len(forced_indents),
+                single_indent=single_indent,
+                starting_indent_compensation_spaces=starting_indent_compensation_spaces,
+            )
+            if current_indent == inner_indent:
+                reflow_logger.debug("    Unrendered block keeps inner indent. OK.")
+                return []
+
         # Edge case: Multiline comments. If the previous line was a multiline
         # comment and this line starts with a multiline comment, then we should
         # only lint the indent if it's _too small_. Otherwise we risk destroying
@@ -2122,7 +2151,23 @@ def _source_char_len(elements: ReflowSequenceType) -> int:
     the source of quite a few fiddly sections.
     """
     char_len = 0
-    last_source_slice: Optional[slice] = None
+    # Source slices already counted. Segments can overlap in the
+    # source: a templated placeholder sits inside the slice of the
+    # segment containing it (e.g. a Jinja tag inside a comment), and
+    # the placeholder is yielded first. Counting both slices in full
+    # would count the tag twice, so only the parts of each slice not
+    # already covered are added.
+    counted_slices: set[tuple[int, int]] = set()
+    counted_positions: set[int] = set()
+
+    def _uncovered_len(source_slice: slice) -> int:
+        """Length of the parts of a slice not already counted."""
+        return sum(
+            1
+            for position in range(source_slice.start, source_slice.stop)
+            if position not in counted_positions
+        )
+
     for seg in chain.from_iterable(elem.segments for elem in elements):
         # Indent tokens occasionally have strange position markers.
         # They also don't have length so skip them.
@@ -2140,7 +2185,15 @@ def _source_char_len(elements: ReflowSequenceType) -> int:
             break
         source_slice = seg.pos_marker.source_slice
         # Is there a newline in the source string?
-        source_str = seg.pos_marker.source_str()
+        # NOTE: An edited literal keeps the source slice of what it replaced
+        # (e.g. a space which replaced a newline), so use its current text.
+        # A placeholder (e.g. an untaken jinja branch) has no text of its own,
+        # so always use its source.
+        source_str = (
+            seg.raw
+            if seg.pos_marker.is_literal() and not seg.is_type("placeholder")
+            else seg.pos_marker.source_str()
+        )
         if "\n" in source_str:
             # There is. Stop here. It's probably a complicated
             # jinja tag, so it's safer to stop here.
@@ -2148,29 +2201,37 @@ def _source_char_len(elements: ReflowSequenceType) -> int:
             # smarter about this, but for now this is ok. Without
             # an algorithm for layout out code _within_ jinja tags
             # we won't be able to suggest appropriate fixes.
-            char_len += source_str.index("\n")
+            char_len += _uncovered_len(
+                slice(source_slice.start, source_slice.start + source_str.index("\n"))
+            )
             break
         slice_len = slice_length(source_slice)
         # Only update the length if it's a new slice.
-        if source_slice != last_source_slice:
+        if (source_slice.start, source_slice.stop) not in counted_slices:
             # If it's got size in the template but not in the source, it's
             # probably an insertion.
             if seg.raw and not slice_len:
                 char_len += len(seg.raw)
-                # NOTE: Don't update the last_source_slice.
+                # NOTE: Don't mark the slice as covered.
             elif not slice_len:
                 # If it's not got a raw and no length, it's
                 # irrelevant. Ignore it. It's probably a meta.
                 continue
             # Otherwise if we're literal, use the raw length
-            # because it might be an edit.
+            # because it might be an edit. Any part of the slice
+            # already counted (e.g. a placeholder inside it) is
+            # not counted again.
             elif seg.pos_marker.is_literal():
-                char_len += len(seg.raw)
-                last_source_slice = source_slice
+                char_len += max(
+                    len(seg.raw) - (max(slice_len, 0) - _uncovered_len(source_slice)), 0
+                )
+                counted_slices.add((source_slice.start, source_slice.stop))
+                counted_positions.update(range(source_slice.start, source_slice.stop))
             # Otherwise assume it's templated code.
             else:
-                char_len += slice_length(source_slice)
-                last_source_slice = source_slice
+                char_len += _uncovered_len(source_slice)
+                counted_slices.add((source_slice.start, source_slice.stop))
+                counted_positions.update(range(source_slice.start, source_slice.stop))
 
     return char_len
 

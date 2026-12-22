@@ -772,6 +772,32 @@ postgres_dialect.add(
     ImportForeignSchemaGrammar=Sequence("IMPORT", "FOREIGN", "SCHEMA"),
     CreateForeignTableGrammar=Sequence("CREATE", "FOREIGN", "TABLE"),
     IntervalUnitsGrammar=OneOf("YEAR", "MONTH", "DAY", "HOUR", "MINUTE", "SECOND"),
+    # The fields that restrict an interval, in its type and after an interval
+    # literal. Only SECOND takes a precision.
+    # https://www.postgresql.org/docs/current/datatype-datetime.html#DATATYPE-INTERVAL-INPUT
+    IntervalSecondGrammar=Sequence(
+        "SECOND", Bracketed(Ref("NumericLiteralSegment"), optional=True)
+    ),
+    IntervalFieldsGrammar=OneOf(
+        Sequence("YEAR", Sequence("TO", "MONTH", optional=True)),
+        "MONTH",
+        Sequence(
+            "DAY",
+            Sequence(
+                "TO",
+                OneOf("HOUR", "MINUTE", Ref("IntervalSecondGrammar")),
+                optional=True,
+            ),
+        ),
+        Sequence(
+            "HOUR",
+            Sequence(
+                "TO", OneOf("MINUTE", Ref("IntervalSecondGrammar")), optional=True
+            ),
+        ),
+        Sequence("MINUTE", Sequence("TO", Ref("IntervalSecondGrammar"), optional=True)),
+        Ref("IntervalSecondGrammar"),
+    ),
     WalrusOperatorSegment=StringParser(":=", SymbolSegment, type="assignment_operator"),
     # Colon prefix for psql variables (:var, :'var', :"var"). Distinct from
     # ColonSegment so the global `spacing_before = touch` on type "colon"
@@ -1198,6 +1224,9 @@ postgres_dialect.replace(
     PreTableFunctionKeywordsGrammar=OneOf("LATERAL"),
     ConditionalCrossJoinKeywordsGrammar=Nothing(),
     UnconditionalCrossJoinKeywordsGrammar=Ref.keyword("CROSS"),
+    # PostgreSQL 14+ can name the join columns: `USING (id) AS j`.
+    # https://www.postgresql.org/docs/current/sql-select.html
+    JoinUsingAliasGrammar=Ref("AsAliasExpressionSegment"),
     SelectClauseTerminatorGrammar=OneOf(
         "INTO",
         Ref(
@@ -1437,8 +1466,49 @@ class DateTimeTypeIdentifier(BaseSegment):
         "DATE",
         Ref("TimeWithTZGrammar"),
         Sequence(
-            OneOf("INTERVAL", "TIMETZ", "TIMESTAMPTZ"),
+            "INTERVAL",
+            OneOf(
+                Ref("IntervalFieldsGrammar"),
+                Bracketed(Ref("NumericLiteralSegment")),
+                optional=True,
+            ),
+        ),
+        Sequence(
+            OneOf("TIMETZ", "TIMESTAMPTZ"),
             Bracketed(Ref("NumericLiteralSegment"), optional=True),
+        ),
+    )
+
+
+class IntervalExpressionSegment(ansi.IntervalExpressionSegment):
+    """An interval expression segment.
+
+    As in ANSI, with the fields that can restrict an interval literal and the
+    precision that can come before it.
+    https://www.postgresql.org/docs/current/datatype-datetime.html#DATATYPE-INTERVAL-INPUT
+    """
+
+    match_grammar: Matchable = Sequence(
+        "INTERVAL",
+        OneOf(
+            # INTERVAL '1-2' YEAR TO MONTH, INTERVAL '1.5' SECOND(3)
+            Sequence(Ref("QuotedLiteralSegment"), Ref("IntervalFieldsGrammar")),
+            # INTERVAL (3) '1.5 seconds'
+            Sequence(
+                Bracketed(Ref("NumericLiteralSegment")), Ref("QuotedLiteralSegment")
+            ),
+            # The Numeric Version
+            Sequence(
+                Ref("NumericLiteralSegment"),
+                OneOf(Ref("QuotedLiteralSegment"), Ref("DatetimeUnitSegment")),
+            ),
+            # The String version
+            Ref("QuotedLiteralSegment"),
+            # Combine version
+            Sequence(
+                Ref("QuotedLiteralSegment"),
+                OneOf(Ref("QuotedLiteralSegment"), Ref("DatetimeUnitSegment")),
+            ),
         ),
     )
 
@@ -1456,7 +1526,7 @@ class DateTimeLiteralGrammar(BaseSegment):
 class DatatypeSegment(ansi.DatatypeSegment):
     """A data type segment.
 
-    Supports timestamp with(out) time zone. Doesn't currently support intervals.
+    Supports timestamp with(out) time zone, and intervals with their fields.
     """
 
     match_grammar = Sequence(
@@ -2075,7 +2145,10 @@ class AlterProcedureStatementSegment(BaseSegment):
 
 
 class OffsetClauseSegment(ansi.OffsetClauseSegment):
-    """A `OFFSET` clause like in `SELECT`."""
+    """A `OFFSET` clause like in `SELECT`.
+
+    https://www.postgresql.org/docs/current/sql-select.html#SQL-LIMIT
+    """
 
     type = "offset_clause"
     match_grammar: Matchable = Sequence(
@@ -2086,6 +2159,47 @@ class OffsetClauseSegment(ansi.OffsetClauseSegment):
             Ref("NumericLiteralSegment"),
             # An arbitrary expression
             Ref("ExpressionSegment"),
+        ),
+        OneOf("ROW", "ROWS", optional=True),
+        Dedent,
+    )
+
+
+class LimitClauseSegment(ansi.LimitClauseSegment):
+    """A `LIMIT` clause like in `SELECT`.
+
+    The `OFFSET` part takes an optional `ROW` or `ROWS`.
+    https://www.postgresql.org/docs/current/sql-select.html#SQL-LIMIT
+    """
+
+    match_grammar: Matchable = Sequence(
+        "LIMIT",
+        Indent,
+        OptionallyBracketed(
+            OneOf(
+                # Allow a number by itself OR
+                Ref("NumericLiteralSegment"),
+                # An arbitrary expression
+                Ref("ExpressionSegment"),
+                "ALL",
+            )
+        ),
+        OneOf(
+            Sequence(
+                "OFFSET",
+                OneOf(
+                    # Allow a number by itself OR
+                    Ref("NumericLiteralSegment"),
+                    # An arbitrary expression
+                    Ref("ExpressionSegment"),
+                ),
+                OneOf("ROW", "ROWS", optional=True),
+            ),
+            Sequence(
+                Ref("CommaSegment"),
+                Ref("NumericLiteralSegment"),
+            ),
+            optional=True,
         ),
         Dedent,
     )
@@ -3558,6 +3672,8 @@ class AlterTableActionSegment(BaseSegment):
             ),
             # [ ENFORCED | NOT ENFORCED ] (PostgreSQL 18)
             OneOf("ENFORCED", Sequence("NOT", "ENFORCED"), optional=True),
+            # [ INHERIT | NO INHERIT ] (PostgreSQL 18)
+            OneOf("INHERIT", Sequence("NO", "INHERIT"), optional=True),
         ),
         Sequence("VALIDATE", "CONSTRAINT", Ref("ParameterNameSegment")),
         Sequence(
@@ -4527,9 +4643,13 @@ class AlterDatabaseStatementSegment(BaseSegment):
                         OneOf("TO", Ref("EqualsSegment")),
                         OneOf(
                             "DEFAULT",
-                            Ref("LiteralGrammar"),
-                            Ref("NakedIdentifierSegment"),
-                            Ref("QuotedIdentifierSegment"),
+                            Delimited(
+                                Ref("LiteralGrammar"),
+                                Ref("NakedIdentifierSegment"),
+                                # https://github.com/postgres/postgres/blob/4380c2509d51febad34e1fac0cfaeb98aaa716c5/src/backend/parser/gram.y#L1810-L1815
+                                Ref("OnKeywordAsIdentifierSegment"),
+                                Ref("QuotedIdentifierSegment"),
+                            ),
                         ),
                     ),
                     Sequence("FROM", "CURRENT"),
@@ -4765,7 +4885,9 @@ class ColumnConstraintSegment(ansi.ColumnConstraintSegment):
             optional=True,
         ),
         OneOf(
-            Sequence(Ref.keyword("NOT", optional=True), "NULL"),  # NOT NULL or NULL
+            # NOT NULL [ NO INHERIT ] (NO INHERIT added in PostgreSQL 18) | NULL
+            Sequence("NOT", "NULL", Sequence("NO", "INHERIT", optional=True)),
+            "NULL",
             Sequence(
                 "CHECK",
                 Bracketed(Ref("ExpressionSegment")),
@@ -4836,6 +4958,7 @@ class ColumnConstraintSegment(ansi.ColumnConstraintSegment):
         ),
         # [ ENFORCED | NOT ENFORCED ] (PostgreSQL 18)
         OneOf("ENFORCED", Sequence("NOT", "ENFORCED"), optional=True),
+        Sequence("NOT", "VALID", optional=True),
     )
 
 
@@ -4945,6 +5068,12 @@ class TableConstraintSegment(ansi.TableConstraintSegment):
             "CONSTRAINT", Ref("ObjectReferenceSegment"), optional=True
         ),
         OneOf(
+            # NOT NULL column_name [ NO INHERIT ] [ NOT VALID ] (PostgreSQL 18)
+            Sequence(
+                "NOT",
+                "NULL",
+                Ref("ColumnReferenceSegment"),
+            ),
             Sequence(
                 "CHECK",
                 Bracketed(Ref("ExpressionSegment")),
@@ -6473,25 +6602,6 @@ class AliasExpressionSegment(ansi.AliasExpressionSegment):
     )
 
 
-class AsAliasExpressionSegment(BaseSegment):
-    """A reference to an object with an `AS` clause.
-
-    This is used in `InsertStatementSegment` in Postgres
-    since the `AS` is not optional in this context.
-
-    N.B. We keep as a separate segment since the `alias_expression`
-    type is required for rules to interpret the alias.
-    """
-
-    type = "alias_expression"
-    match_grammar = Sequence(
-        Indent,
-        Ref("AsAliasOperatorSegment", optional=False),
-        Ref("SingleIdentifierGrammar"),
-        Dedent,
-    )
-
-
 class OperationClassReferenceSegment(ansi.ObjectReferenceSegment):
     """A reference to an operation class."""
 
@@ -7304,7 +7414,13 @@ class CopyStatementSegment(BaseSegment):
         Bracketed(
             Delimited(
                 AnySetOf(
-                    Sequence("FORMAT", Ref("SingleIdentifierGrammar")),
+                    Sequence(
+                        "FORMAT",
+                        OneOf(
+                            Ref("SingleIdentifierGrammar"),
+                            "BINARY",
+                        ),
+                    ),
                     Sequence("FREEZE", Ref("OptionBooleanGrammar", optional=True)),
                     Sequence("DELIMITER", Ref("QuotedLiteralSegment")),
                     Sequence("NULL", Ref("QuotedLiteralSegment")),
@@ -8372,6 +8488,27 @@ class ClusterStatementSegment(BaseSegment):
     )
 
 
+class TableReferenceSegment(ansi.ObjectReferenceSegment):
+    """A reference to a table, CTE, subquery or alias.
+
+    We override this for Postgres to allow keywords after the first part of a
+    qualified name (e.g. ``my_schema.case``), as ColumnReferenceSegment does.
+    """
+
+    type = "table_reference"
+    match_grammar: Matchable = Sequence(
+        Ref("SingleIdentifierGrammar"),
+        AnyNumberOf(
+            Sequence(
+                Ref("ObjectReferenceDelimiterGrammar"),
+                Ref("SingleIdentifierFullGrammar"),
+                allow_gaps=False,
+            ),
+        ),
+        allow_gaps=False,
+    )
+
+
 class ColumnReferenceSegment(ansi.ObjectReferenceSegment):
     """A reference to column, field or alias.
 
@@ -8441,7 +8578,12 @@ class TableExpressionSegment(ansi.TableExpressionSegment):
             Ref("FunctionSegment"),
             Sequence("WITH", "ORDINALITY", optional=True),
         ),
-        Ref("TableReferenceSegment"),
+        # `TABLE` is a reserved word in PostgreSQL, so `(TABLE t)` is a TABLE
+        # command, not a table named `table` with the alias `t`.
+        Ref(
+            "TableReferenceSegment",
+            exclude=Sequence("TABLE", Ref("SingleIdentifierGrammar")),
+        ),
         # Nested Selects
         Bracketed(Ref("SelectableGrammar")),
         Bracketed(Ref("MergeStatementSegment")),

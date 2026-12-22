@@ -706,3 +706,14 @@ fails_on_trailing_oracle_multiset_operator:
   configs:
     core:
       dialect: oracle
+
+test_fail_sparksql_pipe_operator_trailing:
+  fail_str: |
+    FROM my_database.my_table |>
+    WHERE some_condition
+  fix_str: |
+    FROM my_database.my_table
+    |> WHERE some_condition
+  configs:
+    core:
+      dialect: sparksql

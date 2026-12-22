@@ -704,6 +704,69 @@ test_fail_tsql_with_go_statement_missing_final_semicolon:
       convention.terminator:
         require_final_semicolon: true
 
+# GO ends the batch but isn't a terminator, so the semicolon goes before it.
+test_fail_tsql_final_statement_before_go:
+  fail_str: |
+    CREATE SCHEMA staging;
+    GO
+    CREATE TABLE test (id INT)
+    GO
+  fix_str: |
+    CREATE SCHEMA staging;
+    GO
+    CREATE TABLE test (id INT);
+    GO
+  configs:
+    core:
+      dialect: tsql
+    rules:
+      convention.terminator:
+        require_final_semicolon: true
+
+test_fail_tsql_final_multiline_statement_before_go:
+  fail_str: |
+    SELECT a
+    FROM t
+    GO
+  fix_str: |
+    SELECT a
+    FROM t
+    ;
+    GO
+  configs:
+    core:
+      dialect: tsql
+    rules:
+      convention.terminator:
+        multiline_newline: true
+        require_final_semicolon: true
+
+# In SQL*Plus, a slash runs the statement, and a semicolon would run it again.
+test_pass_oracle_final_statement_run_by_slash:
+  pass_str: |
+    CREATE TABLE t (a INT)
+    /
+  configs:
+    core:
+      dialect: oracle
+    rules:
+      convention.terminator:
+        require_final_semicolon: true
+
+# The slash ends the script, and a semicolon would go in its body.
+test_pass_exasol_final_script_ended_by_slash:
+  pass_str: |
+    CREATE OR REPLACE LUA SCRIPT s AS
+      return 1
+    /
+  configs:
+    core:
+      dialect: exasol
+    rules:
+      convention.terminator:
+        multiline_newline: true
+        require_final_semicolon: true
+
 test_pass_tsql_multiline_statement_with_newline_semicolon:
   pass_str: |
     CREATE TABLE test (
@@ -781,6 +844,96 @@ test_fail_bigquery_procedure_missing_semicolon:
       dialect: bigquery
     rules:
       convention.terminator:
+        require_final_semicolon: true
+
+# A script block at the top level isn't a statement, but its END ends the
+# script, so the semicolon after it is the final one.
+test_pass_require_final_semicolon_bigquery_script_block:
+  pass_str: |
+    IF TRUE THEN
+      SELECT 1;
+    END IF;
+  configs:
+    core:
+      dialect: bigquery
+    rules:
+      convention.terminator:
+        require_final_semicolon: true
+
+test_pass_require_final_semicolon_newline_bigquery_script_block:
+  pass_str: |
+    FOR x IN (SELECT 1)
+    DO
+      SELECT x;
+    END FOR
+    ;
+  configs:
+    core:
+      dialect: bigquery
+    rules:
+      convention.terminator:
+        multiline_newline: true
+        require_final_semicolon: true
+
+test_fail_require_final_semicolon_bigquery_script_block:
+  fail_str: |
+    SELECT 1;
+    BEGIN
+      SELECT 1;
+    END
+  fix_str: |
+    SELECT 1;
+    BEGIN
+      SELECT 1;
+    END;
+  configs:
+    core:
+      dialect: bigquery
+    rules:
+      convention.terminator:
+        require_final_semicolon: true
+
+# A block on one line keeps its semicolon on that line.
+test_pass_newline_bigquery_one_line_script_block:
+  pass_str: |
+    BEGIN SELECT 1; END;
+  configs:
+    core:
+      dialect: bigquery
+    rules:
+      convention.terminator:
+        multiline_newline: true
+        require_final_semicolon: true
+
+test_fail_require_final_semicolon_newline_bigquery_one_line_script_block:
+  fail_str: |
+    IF TRUE THEN SELECT 1; END IF
+  fix_str: |
+    IF TRUE THEN SELECT 1; END IF;
+  configs:
+    core:
+      dialect: bigquery
+    rules:
+      convention.terminator:
+        multiline_newline: true
+        require_final_semicolon: true
+
+test_fail_require_final_semicolon_newline_bigquery_script_block:
+  fail_str: |
+    LOOP
+      SELECT 1;
+    END LOOP
+  fix_str: |
+    LOOP
+      SELECT 1;
+    END LOOP
+    ;
+  configs:
+    core:
+      dialect: bigquery
+    rules:
+      convention.terminator:
+        multiline_newline: true
         require_final_semicolon: true
 
 # The newline terminating a detached line comment must survive moving its
@@ -872,3 +1025,162 @@ test_fail_newline_detached_comment_crlf:
     rules:
       convention.terminator:
         multiline_newline: true
+
+test_pass_require_final_semicolon_mysql_client_delimiter:
+  # The client's delimiter ends the last statement, so it needs no semicolon,
+  # and the DELIMITER command after it is for the client, not the server.
+  pass_str: |
+    DELIMITER $$
+    CREATE PROCEDURE p()
+    BEGIN
+        SELECT 1;
+    END$$
+    DELIMITER ;
+  configs:
+    core:
+      dialect: mysql
+    rules:
+      convention.terminator:
+        require_final_semicolon: true
+
+test_pass_require_final_semicolon_mariadb_client_delimiter:
+  pass_str: |
+    DELIMITER //
+    SELECT 1 //
+    DELIMITER ;
+  configs:
+    core:
+      dialect: mariadb
+    rules:
+      convention.terminator:
+        require_final_semicolon: true
+        multiline_newline: true
+
+test_pass_require_final_semicolon_mysql_go_command:
+  # `\g` and `\G` send the statement like the delimiter does.
+  pass_str: |
+    SELECT 1;
+    SELECT 2 \G
+  configs:
+    core:
+      dialect: mysql
+    rules:
+      convention.terminator:
+        require_final_semicolon: true
+
+test_fail_require_final_semicolon_mysql_after_client_delimiter:
+  fail_str: |
+    DELIMITER $$
+    SELECT 1 $$
+    DELIMITER ;
+    SELECT 2
+  fix_str: |
+    DELIMITER $$
+    SELECT 1 $$
+    DELIMITER ;
+    SELECT 2;
+  configs:
+    core:
+      dialect: mysql
+    rules:
+      convention.terminator:
+        require_final_semicolon: true
+
+test_fail_multiline_newline_mysql_source_command:
+  # A client command like SOURCE ends with its line, so its semicolon stays on
+  # that line: on a line of its own it would be an empty statement.
+  fail_str: |
+    SOURCE schema/tables.sql;
+    SELECT 1; SOURCE same_line.sql;
+    SELECT
+        a
+    FROM t;
+  fix_str: |
+    SOURCE schema/tables.sql;
+    SELECT 1; SOURCE same_line.sql;
+    SELECT
+        a
+    FROM t
+    ;
+  configs:
+    core:
+      dialect: mysql
+    rules:
+      convention.terminator:
+        multiline_newline: true
+
+test_fail_multiline_newline_mysql_collected_delimiter_command:
+  # After `SELECT 1;` on its line, DELIMITER runs at the old delimiter, so the
+  # semicolon ends the command and must stay on its line.
+  fail_str: |
+    SELECT 1; DELIMITER // ;
+    SELECT 2 //
+  fix_str: |
+    SELECT 1; DELIMITER //;
+    SELECT 2 //
+  configs:
+    core:
+      dialect: mysql
+    rules:
+      convention.terminator:
+        multiline_newline: true
+
+test_fail_multiline_newline_oracle_sqlplus_command:
+  # SQL*Plus commands end with their line too.
+  fail_str: |
+    SHOW ERRORS;
+    SET DEFINE OFF;
+    SELECT
+        1
+    FROM dual;
+  fix_str: |
+    SHOW ERRORS;
+    SET DEFINE OFF;
+    SELECT
+        1
+    FROM dual
+    ;
+  configs:
+    core:
+      dialect: oracle
+    rules:
+      convention.terminator:
+        multiline_newline: true
+
+test_fail_stray_semicolons_after_a_line_comment_without_a_fix:
+  # A semicolon moved after the comment would comment out the SELECT, so this
+  # is reported without a fix.
+  fail_str: |
+    -- note
+    ;;SELECT 1;
+
+test_fail_stray_semicolons_after_a_line_comment_stay_out_of_it:
+  fail_str: |
+    SELECT 0;
+    -- note
+    ; ;SELECT 1;
+  fix_str: |
+    SELECT 0;;-- note
+    ;SELECT 1;
+  # The last semicolon can't move up after the comment, so it's still reported.
+  violations_after_fix:
+  - code: CV06
+    description: Semi-colon should be immediately after the statement.
+    name: convention.terminator
+    warning: false
+    fixes: []
+    start_line_no: 1
+    start_line_pos: 11
+    start_file_pos: 10
+    end_line_no: 1
+    end_line_pos: 18
+    end_file_pos: 17
+
+test_fail_semicolon_before_a_block_comment_after_a_line_comment:
+  # Keep the newline ending the line comment, or the block comment joins it.
+  fail_str: |
+    SELECT 1 -- note
+    ;/* next */
+  fix_str: |
+    SELECT 1; -- note
+    /* next */

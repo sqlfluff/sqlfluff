@@ -52,13 +52,21 @@ pub fn python_repr(s: &str) -> String {
 
 impl Display for Token {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(
-            f,
-            "<{}: ({}) {}>",
-            self.class_name.clone(),
-            self.pos_marker.clone().expect("PositionMarker unset"),
-            python_repr(self.raw.as_str()),
-        )
+        match &self.pos_marker {
+            Some(pm) => write!(
+                f,
+                "<{}: ({}) {}>",
+                self.class_name,
+                pm,
+                python_repr(self.raw.as_str()),
+            ),
+            None => write!(
+                f,
+                "<{}: () {}>",
+                self.class_name,
+                python_repr(self.raw.as_str()),
+            ),
+        }
     }
 }
 

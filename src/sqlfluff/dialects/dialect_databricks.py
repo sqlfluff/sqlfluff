@@ -849,12 +849,12 @@ class IdentifierClauseSegment(BaseSegment):
 class ObjectReferenceSegment(ansi.ObjectReferenceSegment):
     """A reference to an object."""
 
-    # Allow whitespace
+    # Allow whitespace around the dots, e.g. `cat . sch . tbl`
     match_grammar: Matchable = Delimited(
         OneOf(Ref("SingleIdentifierGrammar"), Ref("IdentifierClauseSegment")),
         delimiter=Ref("ObjectReferenceDelimiterGrammar"),
         terminators=[Ref("ObjectReferenceTerminatorGrammar")],
-        allow_gaps=False,
+        allow_gaps=True,
     )
 
 
@@ -942,7 +942,7 @@ class CatalogReferenceSegment(ansi.ObjectReferenceSegment):
             OneOf(Ref("SingleIdentifierGrammar"), Ref("IdentifierClauseSegment")),
             delimiter=Ref("ObjectReferenceDelimiterGrammar"),
             terminators=[Ref("ObjectReferenceTerminatorGrammar")],
-            allow_gaps=False,
+            allow_gaps=True,
         ),
         Ref("ParameterizedSegment"),
     )
@@ -4126,17 +4126,23 @@ class FunctionNameSegment(BaseSegment):
         # Project name, schema identifier, etc.
         AnyNumberOf(
             Sequence(
-                Ref("SingleIdentifierGrammar"),
+                OneOf(
+                    Ref("SingleIdentifierGrammar"),
+                    Ref("IdentifierClauseSegment"),
+                ),
                 Ref("DotSegment"),
             ),
             terminators=[Ref("BracketedSegment")],
         ),
         # Base function name. `TABLE(...)` is a table argument, not a function
         # call, and Databricks' function names would otherwise accept it.
-        Ref(
-            "FunctionNameIdentifierSegment",
-            terminators=[Ref("BracketedSegment")],
-            exclude=Ref.keyword("TABLE"),
+        OneOf(
+            Ref(
+                "FunctionNameIdentifierSegment",
+                terminators=[Ref("BracketedSegment")],
+                exclude=Ref.keyword("TABLE"),
+            ),
+            Ref("IdentifierClauseSegment"),
         ),
         allow_gaps=False,
     )
@@ -4296,7 +4302,7 @@ class CDCSpecificationSegment(BaseSegment):
         Sequence(
             "SEQUENCE",
             "BY",
-            Ref("ColumnReferenceSegment"),
+            OneOf(Ref("FunctionSegment"), Ref("ColumnReferenceSegment")),
         ),
         Sequence(
             "COLUMNS",

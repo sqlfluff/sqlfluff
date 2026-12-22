@@ -148,11 +148,17 @@ def fix(
         exclude_rules=exclude_rules,
         config_path=config_path,
     )
+    if fix_even_unparsable is None:
+        fix_even_unparsable = cfg.get("fix_even_unparsable")
+    elif fix_even_unparsable != cfg.get("fix_even_unparsable"):
+        # Pass the override through to the linter, so that it decides on the
+        # fixes to apply based on what the caller asked for rather than what
+        # the config happened to say. See `Linter.lint_string()`.
+        cfg = cfg.copy()
+        cfg.set_value(("fix_even_unparsable",), fix_even_unparsable)
     linter = Linter(config=cfg)
 
     result = linter.lint_string_wrapped(sql, fix=True)
-    if fix_even_unparsable is None:
-        fix_even_unparsable = cfg.get("fix_even_unparsable")
     should_fix = True
     if not fix_even_unparsable:
         # If fix_even_unparsable wasn't set, check for templating or parse

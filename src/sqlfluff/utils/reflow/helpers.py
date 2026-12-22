@@ -1,11 +1,13 @@
 """Helper utilities for reflow."""
 
 import logging
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from itertools import chain
+from typing import Any, Optional
 
-from sqlfluff.core.parser import BaseSegment, RawSegment
-from sqlfluff.core.rules import LintFix, LintResult
+from sqlfluff.core.parser import BaseSegment, RawSegment, WhitespaceSegment
+from sqlfluff.core.rules import LintFix, LintResult, RuleContext
+from sqlfluff.utils.reflow.config import ReflowConfig
 
 # We're in the utils module, but users will expect reflow
 # logs to appear in the context of rules. Hence it's a subset
@@ -49,3 +51,39 @@ def deduce_line_indent(raw_segment: RawSegment, root_segment: BaseSegment) -> st
             break
     reflow_logger.debug("Deduced indent for %s as %s", raw_segment, indent_seg)
     return indent_seg.raw if indent_seg else ""
+
+
+_RustReflowResult = tuple[int, str, list[tuple[str, int, list[tuple[str, object]]]]]
+
+
+def eval_rust_reflow(
+    context: RuleContext,
+    rust_fn: Callable[[Any, Any], Optional[list[_RustReflowResult]]],
+) -> Optional[list[LintResult]]:
+    """Run a Rust reflow function on ``context.segment._rs_tree`` and materialize results."""
+    rs_tree = getattr(context.segment, "_rs_tree", None)
+    if rs_tree is None:
+        return None  # pragma: no cover
+    reflow_config = ReflowConfig.from_fluff_config(context.config)
+    found = rust_fn(rs_tree, reflow_config.get_rust_config())
+    if found is None:
+        return None
+    raws = context.segment.raw_segments
+    results: list[LintResult] = []
+    for anchor_idx, description, raw_fixes in found:
+        fixes: list[LintFix] = []
+        for kind, fix_idx, edits in raw_fixes:
+            target = raws[fix_idx]
+            edit_segs: list[RawSegment] = []
+            for edit_kind, val in edits:
+                if edit_kind == "edit_target":
+                    assert isinstance(val, str)
+                    edit_segs.append(target.edit(val))
+                elif edit_kind == "whitespace":
+                    assert isinstance(val, str)
+                    edit_segs.append(WhitespaceSegment(val))
+                else:  # pragma: no cover
+                    raise ValueError(f"Unknown Rust reflow edit kind: {edit_kind}")
+            fixes.append(LintFix(kind, target, edit_segs or None))
+        results.append(LintResult(raws[anchor_idx], fixes, description=description))
+    return results

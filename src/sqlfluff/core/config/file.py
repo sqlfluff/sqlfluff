@@ -61,13 +61,16 @@ def _resolve_path(filepath: str, val: str) -> list[str]:
     Handles both exact paths and wildcard patterns.
     """
     directory = os.path.dirname(filepath)
-    search_path = os.path.join(directory, val)
 
-    # Use glob which handles both wildcard patterns and exact matches
-    matches = glob.glob(search_path)
+    # Use glob which handles both wildcard patterns and exact matches.
+    # The directory is passed as the search root rather than joined into
+    # the pattern, so characters like square brackets in the directory
+    # name are treated literally instead of as glob syntax. Wildcards
+    # in the configured value itself still work as patterns.
+    matches = glob.glob(val, root_dir=directory or None)
 
-    # Return the matches if any were found
-    return matches
+    # Return the matches if any were found, as full paths.
+    return [os.path.join(directory, match) for match in matches]
 
 
 def _resolve_paths_in_config(

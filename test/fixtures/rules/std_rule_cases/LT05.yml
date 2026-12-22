@@ -183,6 +183,28 @@ test_long_jinja_comment:
         ignore_comment_lines: false
 
 
+test_pass_jinja_tag_in_comment_length_counted_once:
+  # The line is 77 characters in the source. The Jinja tag inside
+  # the comment must only be counted once: counting it twice
+  # reports 84 > 80 and flags a line that is within the limit.
+  # https://github.com/sqlfluff/sqlfluff/issues/8616
+  pass_str: |
+    select 1 -- note{# x #} this comment text is long enough to put the line over
+  configs:
+    core:
+      max_line_length: 80
+
+
+test_fail_jinja_tag_in_comment_over_limit:
+  # Genuinely over the limit, and unfixable: a comment containing
+  # a template tag is not moved.
+  fail_str: |
+    select 1 -- note{# x #} this comment text is long enough to put the line over the eighty limit
+  configs:
+    core:
+      max_line_length: 80
+
+
 test_long_jinja_comment_ignore:
   # A Jinja comment is a comment.
   pass_str: |
@@ -1206,3 +1228,25 @@ test_fail_no_fix_list_wrapping_fill_jinja:
       max_line_length: 45
     indentation:
       list_wrapping: fill
+
+test_pass_untaken_jinja_branches:
+  # The untaken branches are placeholders with newlines in their source, so the
+  # tags around them are not one long line.
+  pass_str: |
+    SELECT a
+    FROM t
+    {% if env == 'production' %}
+        WHERE created_at > '2020-01-01'
+    {% elif env == 'staging' %}
+        WHERE created_at > '2022-01-01'
+    {% elif env == 'development' %}
+        WHERE created_at > '2024-01-01'
+    {% endif %}
+
+test_pass_multiline_jinja_macro:
+  pass_str: |
+    {% macro cents_to_dollars_with_rounding(column_name, scale=2) %}
+        ROUND({{ column_name }} / 100, {{ scale }})
+    {% endmacro %}
+    SELECT {{ cents_to_dollars_with_rounding('amount') }} AS amount
+    FROM t

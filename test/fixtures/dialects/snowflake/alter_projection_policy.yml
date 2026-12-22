@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: 59a927f6c8779fa2aa1573f2272908a04b96c5d9ef6f037a6a8a99c92f75ff27
+_hash: f6b5ccaaf84ad39f2e66f099289add75cc4f8b902d85c401fa9c3c3a2530dd9d
 file:
 - statement:
     alter_projection_policy_statement:
@@ -36,8 +36,8 @@ file:
           function_contents:
             bracketed:
               start_bracket: (
-              snowflake_keyword_expression:
-                parameter: ALLOW
+              named_argument:
+                naked_identifier: ALLOW
                 parameter_assigner: =>
                 boolean_literal: 'true'
               end_bracket: )

@@ -3422,6 +3422,48 @@ class DeallocateStatementSegment(postgres.DeallocateStatementSegment):
     )
 
 
+class RedshiftSystemPrivilegeSegment(BaseSegment):
+    """A system privilege grantable to or revocable from a Redshift role.
+
+    These privileges do not target a database object, so they appear in
+    ``GRANT <privilege> TO ROLE`` / ``REVOKE <privilege> FROM ROLE`` statements
+    without an ``ON`` clause.
+    https://docs.aws.amazon.com/redshift/latest/dg/r_GRANT.html
+    """
+
+    type = "system_privilege"
+
+    match_grammar = OneOf(
+        Sequence("ACCESS", "CATALOG"),
+        Sequence("ACCESS", "SYSTEM", "TABLE"),
+        Sequence("ALTER", "DEFAULT", "PRIVILEGES"),
+        Sequence("CREATE", "OR", "REPLACE", "EXTERNAL", "FUNCTION"),
+        Sequence("CREATE", "OR", "REPLACE", OneOf("FUNCTION", "PROCEDURE", "VIEW")),
+        Sequence(
+            OneOf("CREATE", "DROP", "ALTER"),
+            OneOf(
+                "USER",
+                "SCHEMA",
+                "TABLE",
+                "FUNCTION",
+                "PROCEDURE",
+                "VIEW",
+                "MODEL",
+                "DATASHARE",
+                "LIBRARY",
+                "ROLE",
+            ),
+        ),
+        Sequence("EXPLAIN", OneOf("RLS", "MASKING")),
+        Sequence("IGNORE", "RLS"),
+        Sequence("TRUNCATE", "TABLE"),
+        "VACUUM",
+        "ANALYZE",
+        "CANCEL",
+        Sequence("ALL", Ref.keyword("PRIVILEGES", optional=True)),
+    )
+
+
 class RedshiftGrantTargetSegment(BaseSegment):
     """A non-group grant target for Redshift.
 
@@ -3434,7 +3476,7 @@ class RedshiftGrantTargetSegment(BaseSegment):
 
     match_grammar = OneOf(
         Sequence("USER", Ref("UserReferenceSegment")),
-        Sequence("ROLE", Ref("RoleReferenceSegment")),
+        Sequence("ROLE", Delimited(Ref("RoleReferenceSegment"))),
         Ref("RoleReferenceSegment"),
         "PUBLIC",
     )
@@ -3505,6 +3547,7 @@ class GrantStatementSegment(ansi.GrantStatementSegment):
                 "ON",
                 Ref("AccessObjectSegment"),
             ),
+            Delimited(Ref("RedshiftSystemPrivilegeSegment")),
             Sequence("ROLE", Ref("RoleReferenceSegment")),
             Sequence("OWNERSHIP", "ON", "USER", Ref("UserReferenceSegment")),
             Ref("ObjectReferenceSegment"),
@@ -3541,4 +3584,32 @@ class GrantStatementSegment(ansi.GrantStatementSegment):
             ),
             optional=True,
         ),
+    )
+
+
+class RevokeStatementSegment(ansi.RevokeStatementSegment):
+    """A `REVOKE` statement, including Redshift system privileges.
+
+    Redshift allows revoking system privileges from a role without an ``ON``
+    clause, e.g. ``REVOKE CREATE USER FROM ROLE maintainer``.
+    https://docs.aws.amazon.com/redshift/latest/dg/r_REVOKE.html
+    """
+
+    match_grammar = Sequence(
+        "REVOKE",
+        Sequence("GRANT", "OPTION", "FOR", optional=True),
+        OneOf(
+            Sequence(
+                Ref("AccessPermissionsSegment"),
+                "ON",
+                Ref("AccessObjectSegment"),
+            ),
+            Delimited(Ref("RedshiftSystemPrivilegeSegment")),
+            Sequence("ROLE", Ref("RoleReferenceSegment")),
+            Sequence("OWNERSHIP", "ON", "USER", Ref("UserReferenceSegment")),
+            Ref("UserReferenceSegment"),
+        ),
+        "FROM",
+        Ref("AccessTargetSegment"),
+        Ref("DropBehaviorGrammar", optional=True),
     )

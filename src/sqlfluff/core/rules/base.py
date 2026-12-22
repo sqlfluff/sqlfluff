@@ -53,6 +53,7 @@ if TYPE_CHECKING:  # pragma: no cover
     from sqlfluff.core.dialects import Dialect
     from sqlfluff.core.plugin.hookspecs import PluginSpec
     from sqlfluff.core.rules.noqa import IgnoreMask
+    from sqlfluffrs import RsTree
 
     _LoggerAdapter = logging.LoggerAdapter[logging.Logger]
 else:
@@ -531,6 +532,73 @@ class BaseRule(metaclass=RuleMetaclass):
         results, so a rule should also return ``None`` for any configuration it
         does not implement natively (so it falls back to Python).
         """
+        return None  # pragma: no cover
+
+    def _get_or_rebuild_rust_tree(
+        self,
+        tree: BaseSegment,
+        templated_file: Optional["TemplatedFile"],
+        config: "FluffConfig",
+    ) -> Any:
+        """Return the Rust arena for ``tree``, lazily rebuilding after a fix.
+
+        Only runs for rules that override ``_eval_rust`` when both
+        ``core.use_rust_rules`` and ``core.use_rust_parser`` are enabled.
+        When a fix replaces the tree with a fresh Python ``BaseSegment``
+        (which has no ``_rs_tree`` attribute), rebuilds the arena once and
+        caches the result on ``tree._rs_tree``.
+        """
+        if (
+            not self._rust_rules_enabled(config)
+            or type(self)._eval_rust is BaseRule._eval_rust
+        ):
+            return None
+        rust_tree = tree._rs_tree
+        if (
+            rust_tree is None
+            and "_rs_tree" not in tree.__dict__
+            and templated_file is not None
+            and config.rust_parser_enabled()
+        ):
+            from sqlfluff.core.parser.rust_parser import rebuild_rs_tree
+
+            rust_tree = rebuild_rs_tree(tree, templated_file)
+            tree._rs_tree = rust_tree
+        return rust_tree
+
+    def _eval_rust_leaf_edits(
+        self,
+        rs_tree: "RsTree",
+        dialect: "Dialect",
+        config: "FluffConfig",
+    ) -> Optional[list[tuple[int, str, str]]]:
+        """Optionally return pure leaf text edits directly on ``rs_tree``.
+
+        Returns ``(leaf_idx, fixed_raw, description)`` tuples for pure
+        same-length leaf text edits, enabling ``Arena -> Arena`` chaining
+        across consecutive Rust rules without intermediate Python tree
+        materialization. Return ``None`` (the default) to use ``crawl()``.
+        """
+        return None  # pragma: no cover
+
+    def _eval_rust_unmaterialized(
+        self,
+        rs_tree: "RsTree",
+        dialect: "Dialect",
+        config: "FluffConfig",
+    ) -> Optional[bool]:
+        """Fast check on an unmaterialized ``RsTree`` (Model A lazy interop).
+
+        Returns ``True`` if the rule ran purely on ``rs_tree`` and produced
+        zero violations (so Python ``BaseSegment`` materialization can stay
+        deferred), or ``None`` if Python ``BaseSegment`` materialization is
+        needed (either because violations were found, the rule fell back, or
+        the rule is Python-only).
+        """
+        if type(self)._eval_rust_leaf_edits is not BaseRule._eval_rust_leaf_edits:
+            edits = self._eval_rust_leaf_edits(rs_tree, dialect, config)
+            if edits is not None and not edits:
+                return True
         return None
 
     def crawl(
@@ -566,13 +634,10 @@ class BaseRule(metaclass=RuleMetaclass):
         fixes: list[LintFix] = []
 
         # Experimental: whole-rule Rust-native dispatch (opt-in via
-        # core.use_rust_rules). When enabled and the parse produced an arena, a
-        # rule may compute all of its results in one pass over root._rs_tree
-        # (see _eval_rust) instead of the per-segment Python crawl. The results
-        # are post-processed identically to _eval results. Rules without a Rust
-        # path — or parses with no arena (Python parser) — fall through to the
-        # Python crawl below.
-        if self._rust_rules_enabled(config) and getattr(tree, "_rs_tree", None):
+        # core.use_rust_rules). When enabled and an arena is available (or
+        # lazily rebuilt after a fix), a rule may compute all of its results in
+        # one pass over root._rs_tree (see _eval_rust).
+        if self._get_or_rebuild_rust_tree(tree, templated_file, config):
             try:
                 rust_results = self._eval_rust(root_context)
             except (bdb.BdbQuit, KeyboardInterrupt):  # pragma: no cover

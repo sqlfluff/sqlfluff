@@ -631,6 +631,21 @@ def greedy_match(
                     # requirement does not apply here.
                     allowable_match = True
                     break
+                elif segments[_idx - 1].is_code and segments[_idx - 1].raw[-1:] in (
+                    "'",
+                    '"',
+                    "`",
+                ):
+                    # So is a closing quote, after a quoted name or a string
+                    # (`"a"FROM t`, `'x'FROM t`): no word-like token ends in
+                    # one, so it can't absorb the keyword either.
+                    allowable_match = True
+                    break
+                elif segments[_idx - 1].is_code and segments[_idx - 1].raw == "*":
+                    # And so is a star (`SELECT *FROM t`, `SELECT t.*FROM t`):
+                    # it's never part of a word-like token.
+                    allowable_match = True
+                    break
                 else:
                     # Found something other than metas and whitespace.
                     break

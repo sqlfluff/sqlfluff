@@ -21,10 +21,10 @@ except ImportError:  # pragma: no cover
     _HAS_RUST_PARSER = False
 
 
-def _linter(policy, use_rust_rules, ignore_words=None):
+def _linter(policy, use_rust_rules, ignore_words=None, dialect="ansi"):
     lines = [
         "[sqlfluff]",
-        "dialect=ansi",
+        f"dialect={dialect}",
         "rules=CP01",
         "use_rust_parser=True",
         f"use_rust_rules={use_rust_rules}",
@@ -36,8 +36,10 @@ def _linter(policy, use_rust_rules, ignore_words=None):
     return Linter(config=FluffConfig.from_string("\n".join(lines) + "\n"))
 
 
-def _fixed(policy, use_rust_rules, sql, ignore_words=None):
-    res = _linter(policy, use_rust_rules, ignore_words).lint_string(sql, fix=True)
+def _fixed(policy, use_rust_rules, sql, ignore_words=None, dialect="ansi"):
+    res = _linter(policy, use_rust_rules, ignore_words, dialect).lint_string(
+        sql, fix=True
+    )
     return res.fix_string()[0]
 
 
@@ -59,6 +61,19 @@ _SAMPLES = [
 def test__cp01_dispatch__fix_parity(policy, sql):
     """Fixing through the linter is identical with use_rust_rules on vs off."""
     assert _fixed(policy, "True", sql) == _fixed(policy, "False", sql)
+
+
+@pytest.mark.skipif(not _HAS_RUST_PARSER, reason="Rust parser not available")
+@pytest.mark.parametrize("policy", ["consistent", "upper", "lower", "capitalise"])
+def test__cp01_dispatch__multi_keyword_operator_parity(policy):
+    """Both paths check an operator of several keywords, one keyword at a time.
+
+    Oracle's ``MULTISET UNION`` is one ``binary_operator`` made of keywords.
+    """
+    sql = "SELECT a multiset union b, a MULTISET except ALL b AS c from t WHERE x = 1"
+    assert _fixed(policy, "True", sql, dialect="oracle") == _fixed(
+        policy, "False", sql, dialect="oracle"
+    )
 
 
 @pytest.mark.skipif(not _HAS_RUST_PARSER, reason="Rust parser not available")
@@ -135,24 +150,39 @@ def test__dispatch__rule_without_rust_path_falls_back():
 
 
 @pytest.mark.skipif(not _HAS_RUST_PARSER, reason="Rust parser not available")
-def test__dispatch__cp02_inherits_eval_rust_and_falls_back():
-    """CP02 inherits CP01._eval_rust (no Rust path of its own yet).
+def test__dispatch__cp01_subclass_inherits_eval_rust_and_falls_back():
+    """A Rule_CP01 subclass without its own _eval_rust falls back to Python.
 
     Exercises CP01's own `self.name` mismatch branch specifically (as opposed
     to BaseRule's default `None`, covered by
-    `test__dispatch__rule_without_rust_path_falls_back`), and confirms CP02
-    still produces identical fixes with use_rust_rules on vs off.
+    `test__dispatch__rule_without_rust_path_falls_back`), confirming a future
+    or plugin subclass is not hijacked by CP01's keyword detection.
     """
+    from sqlfluff.rules.capitalisation.CP01 import Rule_CP01
 
-    def fixed(use_rust_rules):
-        cfg = FluffConfig.from_string(
-            "[sqlfluff]\ndialect=ansi\nrules=CP02\nuse_rust_parser=True\n"
-            f"use_rust_rules={use_rust_rules}\n"
+    class Rule_T001(Rule_CP01):
+        """Synthetic CP01 subclass with no _eval_rust override."""
+
+        name = "capitalisation.custom_test"
+        code = "T001"
+        groups = ("all",)
+
+    cfg = FluffConfig.from_string(
+        "[sqlfluff]\ndialect=ansi\nrules=T001\nuse_rust_parser=True\n"
+        "use_rust_rules=True\n"
+        "[sqlfluff:rules:capitalisation.custom_test]\n"
+        "capitalisation_policy=upper\n"
+        "ignore_words=None\n"
+        "ignore_words_regex=None\n"
+    )
+    with mock.patch(
+        "sqlfluffrs.cp01_violations", wraps=sqlfluffrs.cp01_violations
+    ) as spy:
+        res = Linter(config=cfg, user_rules=[Rule_T001]).lint_string(
+            "select a from t", fix=True
         )
-        sql = "select A, b, C from t"
-        return Linter(config=cfg).lint_string(sql, fix=True).fix_string()[0]
-
-    assert fixed("True") == fixed("False")
+    assert not spy.called, "CP01 subclass must fall back to Python, not call CP01 Rust"
+    assert res.fix_string()[0] == "SELECT a FROM t"
 
 
 @pytest.mark.skipif(not _HAS_RUST_PARSER, reason="Rust parser not available")

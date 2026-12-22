@@ -152,7 +152,7 @@ def test_chain_metadata_groups_respect_raw_code_gaps(offset, gap, separate_group
     ) == {("ParentSegment", 0, stop): expected}
 
 
-@pytest.mark.parametrize("backend", ["python", "native", "legacy"])
+@pytest.mark.parametrize("backend", ["python", "native", "legacy", "lazy"])
 @pytest.mark.parametrize(
     "style,sql",
     [
@@ -163,7 +163,7 @@ def test_chain_metadata_groups_respect_raw_code_gaps(offset, gap, separate_group
     ],
 )
 def test_parser_grammar_metadata_backend_parity(backend, style, sql, monkeypatch):
-    """Both native AST paths and the arena must see the same filtered grammar."""
+    """Eager and lazy parsers must build trees with the same grammar metadata."""
     config = FluffConfig(
         overrides={"dialect": "bigquery", "use_rust_parser": False},
         configs={"rules": {"bigquery.chained_functions": {"writing_style": style}}},
@@ -182,17 +182,24 @@ def test_parser_grammar_metadata_backend_parity(backend, style, sql, monkeypatch
         config.set_value(("core", "use_rust_parser"), True)
         # The arena is now opt-in; this test verifies its metadata too.
         config.set_value(("core", "use_rust_rules"), True)
-        monkeypatch.setattr(rust_parser, "_NATIVE_AST_ENABLED", backend == "native")
+        monkeypatch.setattr(rust_parser, "_NATIVE_AST_ENABLED", backend != "legacy")
         tokens, errors = Lexer(config=config).lex(sql)
         assert not errors
-        tree = rust_parser.RustParser(config=config).parse(tokens)
+        parser = rust_parser.RustParser(config=config)
+        if backend == "lazy":
+            tree, rs_tree, materialize = parser.parse_lazy(tokens)
+            assert tree is None and rs_tree is not None and materialize is not None
+            tree = materialize(rs_tree)
+        else:
+            tree = parser.parse(tokens)
         assert tree is not None
         assert tree.to_tuple(show_raw=True, include_meta=True) == expected.to_tuple(
             show_raw=True, include_meta=True
         )
         assert tree._rs_tree is not None
-        assert [(raw.type, raw.raw) for raw in tree._rs_tree.root.raw_segments()] == [
-            (raw.get_type(), raw.raw) for raw in tree.raw_segments
+        arena_leaves = tree._rs_tree._debug_leaves()
+        assert [(raw, type_name) for raw, type_name, *_ in arena_leaves] == [
+            (raw.raw, raw.get_type()) for raw in tree.raw_segments
         ]
     assert tree.raw == sql
     assert config.get("indented_chained_functions", ["indentation"]) is None

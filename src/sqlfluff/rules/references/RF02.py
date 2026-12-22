@@ -8,7 +8,10 @@ from sqlfluff.core.dialects.common import AliasInfo, ColumnAliasInfo, qualificat
 from sqlfluff.core.parser import BaseSegment
 from sqlfluff.core.rules import LintResult, RuleContext
 from sqlfluff.rules.aliasing.AL04 import Rule_AL04
-from sqlfluff.utils.analysis.select import get_select_statement_info
+from sqlfluff.utils.analysis.select import (
+    get_select_statement_info,
+    get_variable_names,
+)
 
 
 class Rule_RF02(Rule_AL04):
@@ -74,6 +77,9 @@ class Rule_RF02(Rule_AL04):
                 parent_select, rule_context.dialect
             )
             if parent_select_info:
+                parent_semi_anti_elements, _ = self._get_semi_anti_join_info(
+                    parent_select
+                )
                 # If we are looking at a subquery, include any table references
                 for table_alias in parent_select_info.table_aliases:
                     is_from = self._is_root_from_clause(rule_context)
@@ -83,6 +89,10 @@ class Rule_RF02(Rule_AL04):
                         )
                         or is_from
                         or self.subqueries_ignore_external_references
+                        or any(
+                            table_alias.from_expression_element is elem
+                            for elem in parent_semi_anti_elements
+                        )
                     ):
                         # Skip the subquery alias itself or if the subquery is inside
                         # of a `from` or `join`` clause that isn't a nested where clause
@@ -93,10 +103,27 @@ class Rule_RF02(Rule_AL04):
         if len(table_aliases) <= 1:
             return None
 
+        # SEMI and ANTI joins only project columns from the left-hand side.
+        # Their right-hand table is only in scope inside its own ON condition,
+        # so outside those ON conditions it should not count toward making
+        # unqualified references ambiguous.
+        semi_anti_elements, semi_anti_on_conditions = self._get_semi_anti_join_info(
+            rule_context.segment
+        )
+        non_semi_anti_aliases = [
+            alias
+            for alias in table_aliases
+            if not any(
+                alias.from_expression_element is elem for elem in semi_anti_elements
+            )
+        ]
+
         # Get the ignore_words_list configuration.
         ignore_words_list = self.ignore_words_list
 
-        sql_variables = self._find_sql_variables(rule_context)
+        sql_variables = get_variable_names(
+            rule_context.parent_stack, rule_context.dialect.name
+        )
         using_col_names = {using_col.raw_normalized() for using_col in using_cols}
         row_reference_aliases = (
             {alias.segment.raw_normalized() for alias in table_aliases if alias.segment}
@@ -108,12 +135,19 @@ class Rule_RF02(Rule_AL04):
         violation_buff = []
         # Check all the references that we have.
         for r in references:
+            # Outside a SEMI/ANTI join's ON condition, its right-hand table is not
+            # in scope; skip if at most one non-SEMI/ANTI table remains.
+            if len(non_semi_anti_aliases) <= 1 and not any(
+                on_cond.path_to(r) for on_cond in semi_anti_on_conditions
+            ):
+                continue
+
             # Skip if in ignore list
             if ignore_words_list and r.raw.lower() in ignore_words_list:
                 continue
 
-            # Skip if a sql variable name inside the file
-            if r.raw.lower() in sql_variables:
+            # Skip if a sql variable name, with or without backticks
+            if r.raw.strip("`").lower() in sql_variables:
                 continue
 
             # Skip if matches ignore regex
@@ -168,25 +202,29 @@ class Rule_RF02(Rule_AL04):
                 break
         return is_from
 
-    def _find_sql_variables(self, rule_context: RuleContext) -> set[str]:
-        """Get any `DECLARE`d variables in the whole of the linted file.
+    @staticmethod
+    def _get_semi_anti_join_info(
+        select_statement: BaseSegment,
+    ) -> tuple[list[BaseSegment], list[BaseSegment]]:
+        """Return right-hand elements and ON conditions for SEMI/ANTI joins."""
+        semi_anti_elements: list[BaseSegment] = []
+        semi_anti_on_conditions: list[BaseSegment] = []
+        for from_clause in select_statement.get_children("from_clause"):
+            for from_expression in from_clause.get_children("from_expression"):
+                for join_clause in from_expression.get_children("join_clause"):
+                    join_keywords = {
+                        keyword.raw_upper
+                        for keyword in join_clause.get_children("keyword")
+                    }
+                    if (
+                        join_keywords.intersection({"SEMI", "ANTI"})
+                        and "RIGHT" not in join_keywords
+                    ):
+                        semi_anti_elements.extend(
+                            join_clause.get_children("from_expression_element")
+                        )
+                        semi_anti_on_conditions.extend(
+                            join_clause.get_children("join_on_condition")
+                        )
 
-        This assumes that the declare statement is going to be used before any reference
-        """
-        sql_variables: set[str] = set()
-
-        # Check for bigquery declared variables. These may only exists at the top of
-        # the file or at the beginning of a `BEGIN` block. The risk of collision
-        # _should_ be low and no `IF` chain searching should be required.
-        if rule_context.dialect.name == "bigquery":
-            sql_variables |= {
-                identifier.raw.lower()
-                for declare in rule_context.parent_stack[0].recursive_crawl(
-                    "declare_segment"
-                )
-                for identifier in declare.get_children("identifier")
-            }
-
-        # TODO: Add any additional dialect specific variable names
-
-        return sql_variables
+        return semi_anti_elements, semi_anti_on_conditions

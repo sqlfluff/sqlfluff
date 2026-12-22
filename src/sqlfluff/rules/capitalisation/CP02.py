@@ -1,12 +1,24 @@
 """Implementation of Rule CP02."""
 
-from typing import Optional
+from typing import TYPE_CHECKING, Optional
 
 from sqlfluff.core.parser import BaseSegment, SourceFix
 from sqlfluff.core.rules import LintFix, LintResult, RuleContext
 from sqlfluff.core.rules.crawlers import SegmentSeekerCrawler
 from sqlfluff.rules.capitalisation.CP01 import Rule_CP01
 from sqlfluff.utils.identifers import identifiers_policy_applicable
+
+try:
+    import sqlfluffrs
+
+    _HAS_SQLFLUFFRS = True
+except ImportError:  # pragma: no cover
+    _HAS_SQLFLUFFRS = False
+
+if TYPE_CHECKING:  # pragma: no cover
+    from sqlfluff.core.config import FluffConfig
+    from sqlfluff.core.dialects import Dialect
+    from sqlfluffrs import RsTree
 
 
 class Rule_CP02(Rule_CP01):
@@ -34,6 +46,11 @@ class Rule_CP02(Rule_CP01):
        This rule is disabled for :ref:`clickhouse_dialect_ref` because its
        identifiers are case-sensitive, so changing their case changes what
        they refer to.
+
+       Only ASCII letters change case. Databases such as PostgreSQL, SQLite
+       and DuckDB fold only ASCII letters in unquoted identifiers, so
+       ``länge`` and ``LÄNGE`` are different names there. Under ``upper``,
+       ``länge`` becomes ``LäNGE``.
 
     **Anti-pattern**
 
@@ -102,6 +119,36 @@ class Rule_CP02(Rule_CP01):
         "ignore_words_regex",
     ]
     _description_elem = "Unquoted identifiers"
+
+    def _eval_rust_leaf_edits(
+        self,
+        rs_tree: "RsTree",
+        dialect: "Dialect",
+        config: "FluffConfig",
+    ) -> Optional[list[tuple[int, str, str]]]:
+        """Return Rust-detected CP02 ``(leaf_idx, fixed_raw, desc)`` edits, or ``None``."""
+        if dialect.name == "clickhouse":
+            return []
+        if not _HAS_SQLFLUFFRS:
+            return None  # pragma: no cover
+        if self.name != "capitalisation.identifiers":
+            return None  # pragma: no cover
+        if getattr(self, "ignore_words_regex", None):
+            return None
+        raw_unquoted_policy = getattr(self, "unquoted_identifiers_policy")
+        if raw_unquoted_policy is None or raw_unquoted_policy == "none":
+            return []
+        unquoted_policy = str(raw_unquoted_policy)
+        policy = str(getattr(self, "extended_capitalisation_policy"))
+        dialect_name = dialect.name
+        return self._eval_rust_capitalisation_edits(
+            rs_tree,
+            config,
+            lambda tree, pol, ignore, _ignore_tmpl: sqlfluffrs.cp02_violations(
+                tree, pol, unquoted_policy, dialect_name, ignore
+            ),
+            policy,
+        )
 
     def _eval(self, context: RuleContext) -> Optional[list[LintResult]]:
         if context.dialect.name == "clickhouse":

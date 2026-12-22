@@ -818,3 +818,170 @@ test_fail_chained_shorthand_with_inline_comment_to_cast:
     rules:
       convention.casting_style:
         preferred_type_casting_style: cast
+
+# https://github.com/sqlfluff/sqlfluff/issues/8983
+# ``y::TEXT[1]`` is a cast to an array type. Parentheses keep the subscript
+# on the cast result: ``(y::TEXT)[1]``.
+test_fail_duckdb_subscripted_cast_to_shorthand:
+  fail_str: SELECT CAST(y AS TEXT)[1] FROM a;
+  fix_str: SELECT (y::TEXT)[1] FROM a;
+  configs:
+    core:
+      dialect: duckdb
+    rules:
+      convention.casting_style:
+        preferred_type_casting_style: shorthand
+
+test_fail_duckdb_cast_without_subscript_to_shorthand:
+  fail_str: SELECT CAST(y AS TEXT) FROM a;
+  fix_str: SELECT y::TEXT FROM a;
+  configs:
+    core:
+      dialect: duckdb
+    rules:
+      convention.casting_style:
+        preferred_type_casting_style: shorthand
+
+test_fail_duckdb_array_type_cast_to_shorthand:
+  # Brackets that are part of the target type stay on the type.
+  fail_str: SELECT CAST(y AS TEXT[1]) FROM a;
+  fix_str: SELECT y::TEXT[1] FROM a;
+  configs:
+    core:
+      dialect: duckdb
+    rules:
+      convention.casting_style:
+        preferred_type_casting_style: shorthand
+
+test_fail_duckdb_array_type_then_subscript_to_shorthand:
+  # ``y::INTEGER[][1]`` is a cast to a two-dimensional array type.
+  fail_str: SELECT CAST(y AS INTEGER[])[1] FROM a;
+  fix_str: SELECT (y::INTEGER[])[1] FROM a;
+  configs:
+    core:
+      dialect: duckdb
+    rules:
+      convention.casting_style:
+        preferred_type_casting_style: shorthand
+
+test_fail_duckdb_chained_subscript_cast_to_shorthand:
+  fail_str: SELECT CAST(y AS TEXT)[1][2] FROM a;
+  fix_str: SELECT (y::TEXT)[1][2] FROM a;
+  configs:
+    core:
+      dialect: duckdb
+    rules:
+      convention.casting_style:
+        preferred_type_casting_style: shorthand
+
+test_fail_duckdb_subscript_slice_cast_to_shorthand:
+  # ``y::TEXT[1:2]`` does not parse; the slice has to stay an accessor.
+  fail_str: SELECT CAST(y AS TEXT)[1:2] FROM a;
+  fix_str: SELECT (y::TEXT)[1:2] FROM a;
+  configs:
+    core:
+      dialect: duckdb
+    rules:
+      convention.casting_style:
+        preferred_type_casting_style: shorthand
+
+test_fail_duckdb_comment_before_subscript_cast_to_shorthand:
+  fail_str: SELECT CAST(y AS TEXT) /* c */ [1] FROM a;
+  fix_str: SELECT (y::TEXT) /* c */ [1] FROM a;
+  configs:
+    core:
+      dialect: duckdb
+    rules:
+      convention.casting_style:
+        preferred_type_casting_style: shorthand
+
+test_fail_duckdb_compound_operand_subscript_cast_to_shorthand:
+  fail_str: SELECT CAST(a || b AS TEXT)[1] FROM a;
+  fix_str: SELECT ((a || b)::TEXT)[1] FROM a;
+  configs:
+    core:
+      dialect: duckdb
+    rules:
+      convention.casting_style:
+        preferred_type_casting_style: shorthand
+
+test_fail_duckdb_newline_before_subscript_cast_to_shorthand:
+  fail_str: |
+    SELECT CAST(y AS TEXT)
+        [1] FROM a;
+  fix_str: |
+    SELECT (y::TEXT)
+        [1] FROM a;
+  configs:
+    core:
+      dialect: duckdb
+    rules:
+      convention.casting_style:
+        preferred_type_casting_style: shorthand
+
+test_fail_duckdb_consistent_subscripted_cast_to_shorthand:
+  fail_str: SELECT x::INT, CAST(y AS TEXT)[1] FROM a;
+  fix_str: SELECT x::INT, (y::TEXT)[1] FROM a;
+  configs:
+    core:
+      dialect: duckdb
+
+test_fail_duckdb_later_subscript_only_to_shorthand:
+  fail_str: SELECT CAST(y AS TEXT), CAST(z AS TEXT)[1] FROM a;
+  fix_str: SELECT y::TEXT, (z::TEXT)[1] FROM a;
+  configs:
+    core:
+      dialect: duckdb
+    rules:
+      convention.casting_style:
+        preferred_type_casting_style: shorthand
+
+test_fail_duckdb_nested_cast_subscript_to_shorthand:
+  fail_str: SELECT CAST(CAST(y AS INT) AS TEXT)[1] FROM a;
+  fix_str: SELECT ((y::INT)::TEXT)[1] FROM a;
+  configs:
+    core:
+      dialect: duckdb
+    rules:
+      convention.casting_style:
+        preferred_type_casting_style: shorthand
+
+test_fail_duckdb_parenthesized_cast_subscript_to_shorthand:
+  fail_str: SELECT (CAST(y AS TEXT))[1] FROM a;
+  fix_str: SELECT (y::TEXT)[1] FROM a;
+  configs:
+    core:
+      dialect: duckdb
+    rules:
+      convention.casting_style:
+        preferred_type_casting_style: shorthand
+
+test_fail_duckdb_cast_before_concat_to_shorthand:
+  fail_str: SELECT CAST(y AS TEXT) || 'x' FROM a;
+  fix_str: SELECT y::TEXT || 'x' FROM a;
+  configs:
+    core:
+      dialect: duckdb
+    rules:
+      convention.casting_style:
+        preferred_type_casting_style: shorthand
+
+test_fail_duckdb_subscripted_convert_to_shorthand:
+  fail_str: SELECT CONVERT(varchar, y)[1] FROM a;
+  fix_str: SELECT (y::varchar)[1] FROM a;
+  configs:
+    core:
+      dialect: duckdb
+    rules:
+      convention.casting_style:
+        preferred_type_casting_style: shorthand
+
+test_fail_snowflake_subscripted_cast_to_shorthand:
+  fail_str: SELECT CAST(a AS variant)[0] FROM t;
+  fix_str: SELECT (a::variant)[0] FROM t;
+  configs:
+    core:
+      dialect: snowflake
+    rules:
+      convention.casting_style:
+        preferred_type_casting_style: shorthand

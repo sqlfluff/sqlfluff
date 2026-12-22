@@ -17,12 +17,12 @@ from 5.0.
 - **Parser** — core done for **all dialects**, but **hybrid**: Rust returns a
   lightweight `MatchResult` (slices/classes/inserts); Python's
   `MatchResult.apply()` still builds the `BaseSegment` AST. A parallel,
-  id-addressable Rust arena (`_rs_tree`, `RsTree`/`RsHandle`) is built and cached
+  id-addressable Rust arena (`_rs_tree`, `RsTree`) is built and cached
   only when `core.use_rust_rules` is enabled, as the substrate for Rust-side
   rules (read-only to Python today).
-- **Linting rules** — mostly Python; **four experimental rules are wired end
-  to end**. CP01, CP03, CP04 and CP05 detection lives in the `sqlfluffrs_rules`
-  crate (CP02 remains Python-only), runs over the arena's public read API
+- **Linting rules** — mostly Python; **five experimental rules are wired end
+  to end**. CP01–CP05 detection lives in the `sqlfluffrs_rules`
+  crate, runs over the arena's public read API
   (`sqlfluffrs_parser::Arena`), and is dispatched by the linter via
   `BaseRule._eval_rust` when **`core.use_rust_rules`** is enabled (default
   `False`; also requires the Rust parser's arena, else it falls back per-rule to
@@ -49,8 +49,9 @@ sqlfluffrs/
 ├── src/                    # Root crate — aggregation only
 │   ├── lib.rs              #   Library root
 │   ├── python.rs           #   #[pymodule] — registers all PyO3 classes
-│   └── test_harness.rs     #   Fixture-comparison test helpers
 ├── tests/                  # Integration tests (YAML/fixture parity vs Python)
+│   └── common/             # Shared integration-test helpers
+│       └── test_harness.rs
 ├── benches/                # Criterion benchmarks (parser_bench, …)
 │
 ├── sqlfluffrs_types/       # LEAF crate — core data types (no internal deps):
@@ -488,7 +489,7 @@ tox -e py312
 
 ## Current Limitations
 
-- **Linting is mostly Python** — only the CP01/CP03/CP04/CP05 detection loops
+- **Linting is mostly Python** — only the CP01–CP05 detection loops
   run in Rust, behind `core.use_rust_rules` (default off). Every other rule, and
   the whole fix/format pipeline, is still Python; the arena (`_rs_tree`) is
   read-only, so Rust-side fixing waits on the arena mutation milestone.

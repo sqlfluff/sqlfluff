@@ -435,3 +435,25 @@ test_pass_prefix_chars_are_correctly_detected_as_unlintable:
     rules:
       convention.quoted_literals:
         preferred_quoted_literal_style: double_quotes
+
+test_pass_doubled_quotes_are_not_triple_quotes_in_mysql:
+  # Only BigQuery has strings in three quotes. In MySQL, """aaa""" is "aaa"
+  # in doubled quotes, so '''aaa''' would change it to 'aaa'.
+  pass_str: |
+    SELECT """aaa""", """", 'x'
+  configs:
+    core:
+      dialect: mysql
+    rules:
+      convention.quoted_literals:
+        preferred_quoted_literal_style: single_quotes
+
+test_pass_doubled_single_quotes_are_not_triple_quotes_in_sparksql:
+  pass_str: |
+    SELECT '''aaa''', "x"
+  configs:
+    core:
+      dialect: sparksql
+    rules:
+      convention.quoted_literals:
+        preferred_quoted_literal_style: double_quotes
