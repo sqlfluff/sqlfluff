@@ -114,9 +114,7 @@ class Rule_CV10(BaseRule):
         )
         for raw_slice in templated_raw_slices:
             pos_marker = context.segment.pos_marker
-            # Narrow Optional[PositionMarker] to non-None (for mypy). Use `is not
-            # None` rather than isinstance so it also holds for the RsSegment
-            # arena façade, whose pos_marker is a duck-typed marker object.
+            # Narrow Optional[PositionMarker] to non-None (for mypy).
             assert pos_marker is not None
 
             # Check whether the quote characters are inside the template.

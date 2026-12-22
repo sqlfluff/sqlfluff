@@ -392,16 +392,15 @@ struct AlignmentContext {
 impl AlignmentContext {
     fn new(arena: &Arena, parent: NodeId, seg_type: &str, scope: Option<&str>) -> Self {
         let mut siblings = Vec::new();
-        let mut stack = vec![(parent, false)];
-        while let Some((id, blocked)) = stack.pop() {
-            if arena.is_type(id, seg_type) && !blocked {
+        let mut stack = vec![parent];
+        while let Some(id) = stack.pop() {
+            if arena.is_type(id, seg_type) {
                 siblings.push(id);
             }
-            if !arena.descendant_type_set(id).contains(seg_type) {
+            if scope.is_some_and(|sc| arena.is_type(id, sc)) {
                 continue;
             }
-            let child_blocked = blocked || scope.is_some_and(|sc| arena.is_type(id, sc));
-            stack.extend(arena.children(id).iter().rev().map(|c| (*c, child_blocked)));
+            stack.extend(arena.children(id).iter().rev().copied());
         }
         let raws = arena.raw_segments(parent);
         let has_templated = siblings.iter().any(|s| !is_literal(arena, *s))

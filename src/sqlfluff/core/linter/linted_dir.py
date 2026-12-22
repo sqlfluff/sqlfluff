@@ -75,12 +75,16 @@ class LintedDir:
             key=lambda v: (v["start_line_no"], v["start_line_pos"], v["code"]),
         )
 
-        if file.tree:
+        if file.segment_counts is not None:
+            # Parallel workers or unmaterialized Rust parses provide counts directly.
+            segments, raw_segments = file.segment_counts
+        elif file.has_unmaterialized_rs_tree() and file._rs_tree is not None:
+            segments, raw_segments = file._rs_tree.segment_counts
+        elif file.tree:
             segments = file.tree.count_segments(raw_only=False)
             raw_segments = file.tree.count_segments(raw_only=True)
         else:
-            # Parallel workers may send the counts in place of the tree.
-            segments, raw_segments = file.segment_counts or (0, 0)
+            segments, raw_segments = (0, 0)
 
         record: LintingRecord = {
             "filepath": file.path,

@@ -194,7 +194,7 @@ def test__rust_apply_fixes__matches_python_parity(
     if expect_rs_tree:
         assert rs_tree is not None
     if rs_tree is not None:
-        assert rs_tree.root.raw == rs_tree_raw
+        assert rs_tree.raw == rs_tree_raw
 
 
 @pytest.mark.parametrize("fix_even_unparsable", [False, True])
@@ -478,14 +478,14 @@ def test__rust_rule_chain__batches_cp01_cp02_cp03_cp04_cp05_into_single_flush(
     assert rs_res.fix_string()[0] == py_res.fix_string()[0]
     assert len(rs_res.violations) == len(py_res.violations)
     assert rs_res.tree is not None and rs_res.tree._rs_tree is not None
-    assert rs_res.tree._rs_tree.root.raw == rs_res.fix_string()[0]
+    assert rs_res.tree._rs_tree.raw == rs_res.fix_string()[0]
 
     # Verify RsLeafEditBatch.finish() seals the batch against further mutation.
     started = rs_res.tree._rs_tree.start_leaf_edit_batch([(0, "select")])
     assert started is not None
     batch, _ = started
     finished_tree = batch.finish()
-    assert finished_tree.root.raw.startswith("select")
+    assert finished_tree.raw.startswith("select")
     with pytest.raises(RuntimeError, match="already been finished"):
         _ = batch.tree
     with pytest.raises(RuntimeError, match="already been finished"):

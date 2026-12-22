@@ -187,10 +187,7 @@ def _get_with_expression_refs(segment: BaseSegment) -> set[int]:
 
 def _get_object_references(
     segment: BaseSegment,
-    # Segment uuids to exclude (hint/struct-alias/except refs). Keyed by uuid,
-    # not id(): the RsSegment arena façade yields a fresh wrapper per crawl, so
-    # object identity isn't stable across the two crawls — uuid is (and it's
-    # exact per node on the native path too).
+    # Segment uuids to exclude (hint/struct-alias/except refs).
     exclude_ids: Optional[set[int]] = None,
 ) -> list[ObjectReferenceSegment]:
     return list(
@@ -199,9 +196,10 @@ def _get_object_references(
             "object_reference",
             no_recursive_seg_type=["select_statement", "merge_statement"],
         )
-        # Exclude collation references - they inherit from ObjectReferenceSegment
-        # but should not be treated as column/table references for linting purposes
-        if not _seg.is_type("collation_reference")
+        # Exclude collation and model references - they inherit from
+        # ObjectReferenceSegment but should not be treated as column/table
+        # references for linting purposes
+        if not _seg.is_type("collation_reference", "model_reference")
         # Exclude references that are aliases inside STRUCT() functions
         and (exclude_ids is None or _seg.uuid not in exclude_ids)
     )
@@ -453,8 +451,6 @@ def get_aliases_from_select(
     if not fc:
         # If there's no from clause then just abort.
         return None, None
-    # Duck-type-safe check: works for both a native ``BaseSegment`` and the
-    # Rust-arena ``RsSegment`` façade (which is not an instance of these classes).
     assert fc.is_type(FromClauseSegment.type, JoinClauseSegment.type)
     dialect_name = dialect.name if dialect else None
     aliases = get_from_clause_aliases(fc, dialect_name)
