@@ -406,13 +406,11 @@ class BaseSegment(metaclass=SegmentMetaclass):
             self.__dict__["segments"] = value
             # Propagate invalidation up to ancestors whose aggregate caches
             # (e.g. `raw`, `descendant_type_set`) depend on child segments.
-            parent_ref = self._parent
-            while parent_ref is not None:
-                parent = parent_ref()
-                if parent is None:  # pragma: no cover
-                    break
+            parent_info = self.get_parent()
+            while parent_info is not None:
+                parent, _ = parent_info
                 parent._recalculate_caches()
-                parent_ref = parent._parent
+                parent_info = parent.get_parent()
             return
         if key == "pos_marker":
             d = self.__dict__
