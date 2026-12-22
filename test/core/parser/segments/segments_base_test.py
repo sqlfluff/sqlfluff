@@ -914,3 +914,12 @@ def test__parser__base_segments_selective_invalidation_and_copy_caches(DummySegm
     assert CustomCopySegment.copy_calls == 1
     assert isinstance(rep_custom, CustomCopySegment)
     assert rep_custom.pos_marker.working_loc == (5, 1)
+
+    # Mutating a copied child's .segments invalidates ancestor caches too.
+    nested = DummySegment((DummySegment((rs1,)), rs2))
+    assert nested.raw == "foobar"
+    nested_copy = nested.copy()
+    assert nested_copy.raw == "foobar"
+    nested_copy.segments[0].segments = (RawSegment("baz", rs1.pos_marker),)
+    assert "raw" not in nested_copy.__dict__
+    assert nested_copy.raw == "bazbar"
