@@ -3960,6 +3960,63 @@ class ShowStatementSegment(BaseSegment):
     )
 
 
+class CheckStatementSegment(BaseSegment):
+    """A `CHECK TABLE`, `CHECK ALL TABLES` or `CHECK DATABASE` statement.
+
+    CHECK TABLE table_name [PARTITION partition_expr | PART part_name]
+        [FORMAT format] [SETTINGS ...]
+    CHECK ALL TABLES [FORMAT format] [SETTINGS ...]
+    CHECK DATABASE database_name
+
+    https://clickhouse.com/docs/sql-reference/statements/check-table
+    https://clickhouse.com/docs/sql-reference/statements/check-database
+    """
+
+    type = "check_statement"
+
+    match_grammar: Matchable = Sequence(
+        "CHECK",
+        OneOf(
+            Sequence(
+                OneOf(
+                    Sequence(
+                        "TABLE",
+                        Ref("TableReferenceSegment"),
+                        OneOf(
+                            Sequence("PARTITION", Ref("PartitionExpressionGrammar")),
+                            Sequence("PART", Ref("QuotedLiteralSegment")),
+                            optional=True,
+                        ),
+                    ),
+                    Sequence("ALL", "TABLES"),
+                ),
+                Ref("FormatClauseSegment", optional=True),
+                Ref("SettingsClauseSegment", optional=True),
+            ),
+            Sequence("DATABASE", Ref("DatabaseReferenceSegment")),
+        ),
+    )
+
+
+class CheckGrantStatementSegment(BaseSegment):
+    """A `CHECK GRANT` statement.
+
+    CHECK GRANT privilege[(column_name [,...])] [,...] ON {db.table|db.*|*.*|table|*}
+
+    https://clickhouse.com/docs/sql-reference/statements/check-grant
+    """
+
+    type = "check_grant_statement"
+
+    match_grammar: Matchable = Sequence(
+        "CHECK",
+        "GRANT",
+        Ref("AccessPermissionsSegment"),
+        "ON",
+        Ref("AccessObjectSegment"),
+    )
+
+
 class StatementSegment(ansi.StatementSegment):
     """Overriding StatementSegment to allow for additional segment parsing."""
 
@@ -3986,6 +4043,8 @@ class StatementSegment(ansi.StatementSegment):
             Ref("DropHypotheticalProjectionStatementSegment"),
             Ref("DropAllHypotheticalProjectionsStatementSegment"),
             Ref("ShowStatementSegment"),
+            Ref("CheckStatementSegment"),
+            Ref("CheckGrantStatementSegment"),
         ]
     )
 
