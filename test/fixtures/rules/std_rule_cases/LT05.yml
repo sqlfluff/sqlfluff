@@ -1250,3 +1250,60 @@ test_pass_multiline_jinja_macro:
     {% endmacro %}
     SELECT {{ cents_to_dollars_with_rounding('amount') }} AS amount
     FROM t
+
+test_fail_no_fix_jinja_macro_body_length:
+  # An unrendered macro body still counts toward the source line length.
+  fail_str: |
+    {% macro foo() %}SELECT very_long_column_name_one, very_long_column_name_two{% endmacro %}
+
+test_fail_jinja_untaken_if_else_branch:
+  # The untaken branch in an if/else counts toward the source line length.
+  fail_str: |
+    SELECT a FROM t
+    {% if flag %}WHERE b_column_with_a_long_name = 1{% else %}WHERE c_column_with_a_long_name = 2{% endif %}
+  fix_str: |
+    SELECT a FROM t
+    {% if flag %}
+        WHERE b_column_with_a_long_name = 1
+    {% else %}
+        WHERE c_column_with_a_long_name = 2
+    {% endif %}
+
+test_fail_no_fix_jinja_empty_for_loop:
+  # An empty loop body still counts toward the source line length.
+  fail_str: |
+    SELECT 1
+    {% for x in [] %}SELECT very_long_column_name_one, very_long_column_name_two FROM t{% endfor %}
+
+test_fail_jinja_whitespace_trimmed_by_tag:
+  # Whitespace consumed by a Jinja trim marker still counts toward line length.
+  fail_str: "    {%- if true %}SELECT very_long_column_name_one, very_long_column_name_two_x{% endif %}\n"
+  fix_str: "    {%- if true %}SELECT very_long_column_name_one, very_long_column_name_two_x\n{% endif %}\n"
+
+test_fail_list_wrapping_fill_jinja_if_else_unrendered_branch:
+  # Regression case from #8580 / #8603 with list_wrapping = fill.
+  fail_str: |
+    select a
+    from tbl
+    group by col_a, {% if flag %}col_b{% else %}col_c{% endif %}, col_d, long_column_name1, long_column_name2
+  fix_str: |
+    select a
+    from tbl
+    group by
+        col_a,
+        {% if flag %}
+            col_b
+        {% else %}
+            col_c
+        {% endif %},
+        col_d, long_column_name1,
+        long_column_name2
+  configs:
+    core:
+      max_line_length: 46
+    indentation:
+      list_wrapping: fill
+    templater:
+      jinja:
+        context:
+          flag: true
