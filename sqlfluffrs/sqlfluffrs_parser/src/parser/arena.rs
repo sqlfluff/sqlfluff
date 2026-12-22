@@ -3394,7 +3394,7 @@ mod tests {
             Arena::from_match_result(&mr, &code_vec, &tokens[..first_code], &tokens[last_code..])
         };
 
-        // Snowflake quoted compression value ('GZIP') retains its keyword hierarchy.
+        // Snowflake quoted compression value ('GZIP') retains its class hierarchy.
         let sf = parse_arena(
             "snowflake",
             "alter file format if exists my_avro_format set type = AVRO compression = 'GZIP'",
@@ -3404,7 +3404,8 @@ mod tests {
             .into_iter()
             .find(|&id| sf.leaf_raw(id).eq_ignore_ascii_case("'GZIP'"))
             .expect("expected 'GZIP' leaf");
-        assert!(sf.is_type(gzip, "keyword"));
+        assert!(sf.is_type(gzip, "compression_type"));
+        assert!(sf.is_type(gzip, "raw"));
 
         // Doris closing bracket retains `symbol` in class_types.
         let doris = parse_arena("doris", "SELECT (1)\n");
