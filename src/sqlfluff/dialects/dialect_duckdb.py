@@ -841,8 +841,10 @@ class CreateTableStatementSegment(ansi.CreateTableStatementSegment):
         Ref("TableReferenceSegment"),
         OneOf(
             Sequence(
+                Ref("BracketedColumnReferenceListGrammar", optional=True),
                 "AS",
                 OptionallyBracketed(Ref("SelectableGrammar")),
+                Ref("WithDataClauseSegment", optional=True),
             ),
             # Columns and comment syntax:
             Bracketed(
@@ -1102,6 +1104,7 @@ class UnorderedSelectStatementSegment(ansi.UnorderedSelectStatementSegment):
             Ref("LimitClauseSegment"),
             Ref("OffsetClauseSegment"),
             Ref("FetchClauseSegment"),
+            Ref("WithDataClauseSegment"),
             Sequence("ON", "CONFLICT"),
             "RETURNING",
         ],
