@@ -3824,6 +3824,35 @@ class AlterTableStatementSegment(BaseSegment):
                             optional=True,
                         ),
                     ),
+                    # ALTER TABLE ... CLEAR {COLUMN | INDEX} [IF EXISTS] name
+                    # IN PARTITION partition_expr
+                    Sequence(
+                        "CLEAR",
+                        OneOf("COLUMN", "INDEX"),
+                        Ref("IfExistsGrammar", optional=True),
+                        Ref("SingleIdentifierGrammar"),
+                        Sequence(
+                            "IN",
+                            "PARTITION",
+                            Ref("PartitionExpressionGrammar"),
+                            optional=True,
+                        ),
+                    ),
+                    # ALTER TABLE ... {REWRITE PARTS | APPLY PATCHES
+                    # | APPLY DELETED MASK} [IN PARTITION partition_expr]
+                    Sequence(
+                        OneOf(
+                            Sequence("REWRITE", "PARTS"),
+                            Sequence("APPLY", "PATCHES"),
+                            Sequence("APPLY", "DELETED", "MASK"),
+                        ),
+                        Sequence(
+                            "IN",
+                            "PARTITION",
+                            Ref("PartitionExpressionGrammar"),
+                            optional=True,
+                        ),
+                    ),
                 ),
                 terminators=[Ref("SettingsClauseSegment")],
             ),
@@ -3833,7 +3862,8 @@ class AlterTableStatementSegment(BaseSegment):
                 "QUERY",
                 Ref("SelectStatementSegment"),
             ),
-            # ALTER TABLE ... UPDATE column = expr [, column = expr ...] WHERE condition
+            # ALTER TABLE ... UPDATE column = expr [, column = expr ...]
+            # [IN PARTITION partition_expr [, ...]] WHERE condition
             Sequence(
                 "UPDATE",
                 Delimited(
@@ -3843,11 +3873,23 @@ class AlterTableStatementSegment(BaseSegment):
                         Ref("ExpressionSegment"),
                     ),
                 ),
+                Sequence(
+                    "IN",
+                    "PARTITION",
+                    Delimited(Ref("PartitionExpressionGrammar")),
+                    optional=True,
+                ),
                 Ref("WhereClauseSegment"),
             ),
-            # ALTER TABLE ... DELETE WHERE condition
+            # ALTER TABLE ... DELETE [IN PARTITION partition_expr [, ...]] WHERE condition
             Sequence(
                 "DELETE",
+                Sequence(
+                    "IN",
+                    "PARTITION",
+                    Delimited(Ref("PartitionExpressionGrammar")),
+                    optional=True,
+                ),
                 Ref("WhereClauseSegment"),
             ),
         ),
