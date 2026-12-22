@@ -2729,6 +2729,128 @@ class DropSettingProfileStatementSegment(BaseSegment):
     )
 
 
+class SettingsProfileElementSegment(BaseSegment):
+    """A setting or a parent profile in the `SETTINGS` list of a settings profile.
+
+    `name [= value] [MIN [=] value] [MAX [=] value]
+    [CONST | READONLY | WRITABLE | CHANGEABLE_IN_READONLY]`, or
+    `{INHERIT | PROFILE} 'profile_name'`.
+
+    https://clickhouse.com/docs/sql-reference/statements/create/settings-profile
+    """
+
+    type = "settings_profile_element"
+
+    _value = OneOf(
+        Ref("LiteralGrammar"),
+        Ref("NakedIdentifierSegment"),
+    )
+
+    match_grammar: Matchable = OneOf(
+        Sequence(
+            OneOf("INHERIT", "PROFILE"),
+            OneOf(Ref("QuotedLiteralSegment"), Ref("ObjectReferenceSegment")),
+        ),
+        Sequence(
+            Ref("NakedIdentifierSegment"),
+            Sequence(Ref("EqualsSegment"), _value, optional=True),
+            Sequence("MIN", Ref("EqualsSegment", optional=True), _value, optional=True),
+            Sequence("MAX", Ref("EqualsSegment", optional=True), _value, optional=True),
+            OneOf(
+                "CONST",
+                "READONLY",
+                "WRITABLE",
+                "CHANGEABLE_IN_READONLY",
+                optional=True,
+            ),
+        ),
+    )
+
+
+class CreateSettingProfileStatementSegment(BaseSegment):
+    """A `CREATE [SETTINGS] PROFILE` statement.
+
+    https://clickhouse.com/docs/sql-reference/statements/create/settings-profile
+    """
+
+    type = "create_setting_profile_statement"
+
+    # TO {role [, ...] | NONE | ALL | ALL EXCEPT role [, ...]}, shared with ALTER.
+    _to_clause = Sequence(
+        "TO",
+        OneOf(
+            "NONE",
+            Sequence(
+                "ALL",
+                Sequence(
+                    "EXCEPT",
+                    Delimited(Ref("RoleReferenceSegment")),
+                    optional=True,
+                ),
+            ),
+            Delimited(Ref("RoleReferenceSegment")),
+        ),
+    )
+
+    match_grammar: Matchable = Sequence(
+        "CREATE",
+        Ref.keyword("SETTINGS", optional=True),
+        "PROFILE",
+        OneOf(
+            Ref("IfNotExistsGrammar"),
+            Ref("OrReplaceGrammar"),
+            optional=True,
+        ),
+        Delimited(Ref("ObjectReferenceSegment")),
+        AnySetOf(
+            Ref("OnClusterClauseSegment"),
+            # IN access_storage_type
+            Sequence("IN", Ref("SingleIdentifierGrammar")),
+            Sequence("SETTINGS", Delimited(Ref("SettingsProfileElementSegment"))),
+            _to_clause,
+        ),
+    )
+
+
+class AlterSettingProfileStatementSegment(BaseSegment):
+    """An `ALTER [SETTINGS] PROFILE` statement.
+
+    https://clickhouse.com/docs/sql-reference/statements/alter/settings-profile
+    """
+
+    type = "alter_setting_profile_statement"
+
+    match_grammar: Matchable = Sequence(
+        "ALTER",
+        Ref.keyword("SETTINGS", optional=True),
+        "PROFILE",
+        Ref("IfExistsGrammar", optional=True),
+        Delimited(Ref("ObjectReferenceSegment")),
+        AnyNumberOf(
+            Ref("OnClusterClauseSegment"),
+            Sequence("RENAME", "TO", Ref("ObjectReferenceSegment")),
+            # [ADD | MODIFY] SETTINGS ..., SET ...
+            Sequence(
+                OneOf(
+                    Sequence(OneOf("ADD", "MODIFY", optional=True), "SETTINGS"),
+                    "SET",
+                ),
+                Delimited(Ref("SettingsProfileElementSegment")),
+            ),
+            Sequence("DROP", "SETTINGS", Delimited(Ref("NakedIdentifierSegment"))),
+            Sequence(
+                OneOf("ADD", "DROP"),
+                "PROFILES",
+                Delimited(
+                    OneOf(Ref("QuotedLiteralSegment"), Ref("ObjectReferenceSegment"))
+                ),
+            ),
+            Sequence("DROP", "ALL", OneOf("SETTINGS", "PROFILES")),
+            CreateSettingProfileStatementSegment._to_clause,
+        ),
+    )
+
+
 class DropViewStatementSegment(ansi.DropViewStatementSegment):
     """A `DROP VIEW` statement.
 
@@ -3780,6 +3902,8 @@ class StatementSegment(ansi.StatementSegment):
             Ref("DropDictionaryStatementSegment"),
             Ref("DropQuotaStatementSegment"),
             Ref("DropSettingProfileStatementSegment"),
+            Ref("CreateSettingProfileStatementSegment"),
+            Ref("AlterSettingProfileStatementSegment"),
             Ref("SystemStatementSegment"),
             Ref("RenameStatementSegment"),
             Ref("AlterTableStatementSegment"),
