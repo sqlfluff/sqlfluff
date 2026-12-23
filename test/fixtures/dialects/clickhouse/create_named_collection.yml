@@ -1,0 +1,96 @@
+# YML test files are auto-generated from SQL files and should not be edited by
+# hand. To help enforce this, the "hash" field in the file must match a hash
+# computed by SQLFluff when running the tests. Please run
+# `python test/generate_parse_fixture_yml.py`  to generate them after adding or
+# altering SQL files.
+_hash: f06273adc4bda9bcb132350fa6fe36156043a6a85651a2ccee2b922cbf33358b
+file:
+- statement:
+    create_named_collection_statement:
+    - keyword: CREATE
+    - keyword: NAMED
+    - keyword: COLLECTION
+    - object_reference:
+        naked_identifier: foobar
+    - keyword: AS
+    - naked_identifier: a
+    - comparison_operator:
+        raw_comparison_operator: '='
+    - quoted_literal: "'1'"
+    - comma: ','
+    - naked_identifier: b
+    - comparison_operator:
+        raw_comparison_operator: '='
+    - quoted_literal: "'2'"
+    - keyword: OVERRIDABLE
+- statement_terminator: ;
+- statement:
+    create_named_collection_statement:
+    - keyword: CREATE
+    - keyword: NAMED
+    - keyword: COLLECTION
+    - object_reference:
+        naked_identifier: foobar
+    - keyword: AS
+    - naked_identifier: a
+    - comparison_operator:
+        raw_comparison_operator: '='
+    - quoted_literal: "'1'"
+    - keyword: NOT
+    - keyword: OVERRIDABLE
+    - comma: ','
+    - naked_identifier: b
+    - comparison_operator:
+        raw_comparison_operator: '='
+    - quoted_literal: "'2'"
+- statement_terminator: ;
+- statement:
+    create_named_collection_statement:
+    - keyword: CREATE
+    - keyword: OR
+    - keyword: REPLACE
+    - keyword: NAMED
+    - keyword: COLLECTION
+    - object_reference:
+        naked_identifier: foobar
+    - keyword: AS
+    - naked_identifier: a
+    - comparison_operator:
+        raw_comparison_operator: '='
+    - quoted_literal: "'2'"
+    - comma: ','
+    - naked_identifier: c
+    - comparison_operator:
+        raw_comparison_operator: '='
+    - quoted_literal: "'3'"
+- statement_terminator: ;
+- statement:
+    create_named_collection_statement:
+    - keyword: CREATE
+    - keyword: NAMED
+    - keyword: COLLECTION
+    - keyword: IF
+    - keyword: NOT
+    - keyword: EXISTS
+    - object_reference:
+        naked_identifier: s3_data
+    - on_cluster_clause:
+      - keyword: 'ON'
+      - keyword: CLUSTER
+      - naked_identifier: my_cluster
+    - keyword: AS
+    - naked_identifier: url
+    - comparison_operator:
+        raw_comparison_operator: '='
+    - quoted_literal: "'https://example.com/data/'"
+    - comma: ','
+    - naked_identifier: format
+    - comparison_operator:
+        raw_comparison_operator: '='
+    - quoted_literal: "'CSV'"
+    - comma: ','
+    - naked_identifier: port
+    - comparison_operator:
+        raw_comparison_operator: '='
+    - numeric_literal: '9000'
+- statement_terminator: ;

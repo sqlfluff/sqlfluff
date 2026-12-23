@@ -1,0 +1,59 @@
+# YML test files are auto-generated from SQL files and should not be edited by
+# hand. To help enforce this, the "hash" field in the file must match a hash
+# computed by SQLFluff when running the tests. Please run
+# `python test/generate_parse_fixture_yml.py`  to generate them after adding or
+# altering SQL files.
+_hash: 7a5d70c5f2acad9ef3a867bb00d0d8d771f747f063c4b40976961cb359147759
+file:
+- statement:
+    alter_named_collection_statement:
+    - keyword: ALTER
+    - keyword: NAMED
+    - keyword: COLLECTION
+    - object_reference:
+        naked_identifier: foobar
+    - keyword: SET
+    - naked_identifier: a
+    - comparison_operator:
+        raw_comparison_operator: '='
+    - quoted_literal: "'2'"
+    - keyword: OVERRIDABLE
+    - comma: ','
+    - naked_identifier: c
+    - comparison_operator:
+        raw_comparison_operator: '='
+    - quoted_literal: "'3'"
+- statement_terminator: ;
+- statement:
+    alter_named_collection_statement:
+    - keyword: ALTER
+    - keyword: NAMED
+    - keyword: COLLECTION
+    - object_reference:
+        naked_identifier: foobar
+    - keyword: DELETE
+    - naked_identifier: b
+- statement_terminator: ;
+- statement:
+    alter_named_collection_statement:
+    - keyword: ALTER
+    - keyword: NAMED
+    - keyword: COLLECTION
+    - keyword: IF
+    - keyword: EXISTS
+    - object_reference:
+        naked_identifier: foobar
+    - on_cluster_clause:
+      - keyword: 'ON'
+      - keyword: CLUSTER
+      - naked_identifier: my_cluster
+    - keyword: SET
+    - naked_identifier: a
+    - comparison_operator:
+        raw_comparison_operator: '='
+    - quoted_literal: "'2'"
+    - keyword: DELETE
+    - naked_identifier: b
+    - comma: ','
+    - naked_identifier: c
+- statement_terminator: ;

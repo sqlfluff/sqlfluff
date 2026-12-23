@@ -3090,6 +3090,73 @@ class AlterQuotaStatementSegment(BaseSegment):
     )
 
 
+class CreateNamedCollectionStatementSegment(BaseSegment):
+    """A `CREATE NAMED COLLECTION` statement.
+
+    https://clickhouse.com/docs/sql-reference/statements/create/named-collection
+    """
+
+    type = "create_named_collection_statement"
+    # key = value [[NOT] OVERRIDABLE], shared with ALTER NAMED COLLECTION
+    _key_value = Sequence(
+        Ref("NakedIdentifierSegment"),
+        Ref("EqualsSegment"),
+        Ref("LiteralGrammar"),
+        Sequence(Ref.keyword("NOT", optional=True), "OVERRIDABLE", optional=True),
+    )
+    match_grammar: Matchable = Sequence(
+        "CREATE",
+        OneOf(
+            Sequence(Ref("OrReplaceGrammar"), "NAMED", "COLLECTION"),
+            Sequence("NAMED", "COLLECTION", Ref("IfNotExistsGrammar", optional=True)),
+        ),
+        Ref("ObjectReferenceSegment"),
+        Ref("OnClusterClauseSegment", optional=True),
+        "AS",
+        Delimited(_key_value),
+    )
+
+
+class AlterNamedCollectionStatementSegment(BaseSegment):
+    """An `ALTER NAMED COLLECTION` statement.
+
+    https://clickhouse.com/docs/sql-reference/statements/alter/named-collection
+    """
+
+    type = "alter_named_collection_statement"
+    match_grammar: Matchable = Sequence(
+        "ALTER",
+        "NAMED",
+        "COLLECTION",
+        Ref("IfExistsGrammar", optional=True),
+        Ref("ObjectReferenceSegment"),
+        Ref("OnClusterClauseSegment", optional=True),
+        Sequence(
+            "SET",
+            Delimited(CreateNamedCollectionStatementSegment._key_value),
+            optional=True,
+        ),
+        Sequence("DELETE", Delimited(Ref("NakedIdentifierSegment")), optional=True),
+    )
+
+
+class DropNamedCollectionStatementSegment(BaseSegment):
+    """A `DROP NAMED COLLECTION` statement.
+
+    https://clickhouse.com/docs/sql-reference/statements/drop#drop-named-collection
+    """
+
+    type = "drop_named_collection_statement"
+    match_grammar: Matchable = Sequence(
+        "DROP",
+        "NAMED",
+        "COLLECTION",
+        Ref("IfExistsGrammar", optional=True),
+        Ref("ObjectReferenceSegment"),
+        Ref("OnClusterClauseSegment", optional=True),
+    )
+
+
 class DropViewStatementSegment(ansi.DropViewStatementSegment):
     """A `DROP VIEW` statement.
 
@@ -4365,6 +4432,9 @@ class StatementSegment(ansi.StatementSegment):
             Ref("AlterSettingProfileStatementSegment"),
             Ref("CreateQuotaStatementSegment"),
             Ref("AlterQuotaStatementSegment"),
+            Ref("CreateNamedCollectionStatementSegment"),
+            Ref("AlterNamedCollectionStatementSegment"),
+            Ref("DropNamedCollectionStatementSegment"),
             Ref("SystemStatementSegment"),
             Ref("RenameStatementSegment"),
             Ref("AlterTableStatementSegment"),
