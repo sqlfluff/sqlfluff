@@ -713,12 +713,19 @@ class PrefixWildcardIdentifierSegment(ansi.WildcardIdentifierSegment):
     https://clickhouse.com/docs/sql-reference/statements/grant#wildcard-grants
     """
 
+    # As in the inherited `db.*`, a space may come before the dot but not
+    # after it, and the `*` has to follow the name.
     match_grammar: Matchable = OneOf(
         # db*.*
         Sequence(
-            Ref("SingleIdentifierGrammar"),
-            Ref("StarSegment"),
-            Ref("DotSegment"),
+            Sequence(
+                Sequence(
+                    Ref("SingleIdentifierGrammar"),
+                    Ref("StarSegment"),
+                    allow_gaps=False,
+                ),
+                Ref("DotSegment"),
+            ),
             Ref("StarSegment"),
             allow_gaps=False,
         ),
@@ -728,7 +735,6 @@ class PrefixWildcardIdentifierSegment(ansi.WildcardIdentifierSegment):
                 Ref("SingleIdentifierGrammar"),
                 Ref("DotSegment"),
                 optional=True,
-                allow_gaps=False,
             ),
             Ref("SingleIdentifierGrammar"),
             Ref("StarSegment"),

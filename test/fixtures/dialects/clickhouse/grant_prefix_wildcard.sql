@@ -13,3 +13,8 @@ REVOKE SELECT ON db.my_tables* FROM john;
 CHECK GRANT SELECT ON db*.*;
 
 CHECK GRANT SELECT ON db.my_tables*;
+
+-- As with db.*, a space may come before the dot.
+GRANT SELECT ON db* .* TO john;
+
+GRANT SELECT ON db .my_tables* TO john;
