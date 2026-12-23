@@ -4225,6 +4225,56 @@ class ShowStatementSegment(BaseSegment):
             ),
             # SHOW {TABLE | VIEW | DICTIONARY | DATABASE} name: CREATE is optional
             _object,
+            # SHOW USERS, SHOW [CURRENT | ENABLED] ROLES, SHOW [SETTINGS] PROFILES,
+            # SHOW QUOTAS, SHOW [CURRENT] QUOTA, SHOW ACCESS, SHOW PRIVILEGES
+            "USERS",
+            Sequence(OneOf("CURRENT", "ENABLED", optional=True), "ROLES"),
+            Sequence(Ref.keyword("SETTINGS", optional=True), "PROFILES"),
+            "QUOTAS",
+            Sequence(Ref.keyword("CURRENT", optional=True), "QUOTA"),
+            "ACCESS",
+            "PRIVILEGES",
+            # SHOW [ROW | MASKING] POLICIES [name | ON [db.]table]
+            Sequence(
+                OneOf("ROW", "MASKING", optional=True),
+                "POLICIES",
+                OneOf(
+                    Sequence(
+                        "ON",
+                        OneOf(
+                            Ref("TableReferenceSegment"),
+                            Ref("WildcardIdentifierSegment"),
+                        ),
+                    ),
+                    Ref("QuotedLiteralSegment"),
+                    Ref(
+                        "ObjectReferenceSegment",
+                        exclude=OneOf("FORMAT", "INTO", "LIMIT", "SETTINGS"),
+                    ),
+                    optional=True,
+                ),
+            ),
+            # SHOW GRANTS [FOR {user | role | CURRENT_USER} [, ...] | ALL
+            # [EXCEPT ...]] [WITH IMPLICIT] [FINAL]
+            Sequence(
+                "GRANTS",
+                Sequence(
+                    "FOR",
+                    OneOf(
+                        Sequence(
+                            "ALL",
+                            Sequence(
+                                "EXCEPT",
+                                Delimited("CURRENT_USER", Ref("RoleReferenceSegment")),
+                                optional=True,
+                            ),
+                        ),
+                        Delimited("CURRENT_USER", Ref("RoleReferenceSegment")),
+                    ),
+                    optional=True,
+                ),
+                AnySetOf(Sequence("WITH", "IMPLICIT"), "FINAL"),
+            ),
         ),
         OneOf(
             Sequence(
