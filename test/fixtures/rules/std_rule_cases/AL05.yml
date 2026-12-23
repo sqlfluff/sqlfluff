@@ -1770,3 +1770,53 @@ test_fail_bigquery_alias_named_like_model_dataset:
   configs:
     core:
       dialect: bigquery
+
+# An alias with a comment right before it is reported but not fixed. Deleting it
+# could move the code after it into the comment, or delete the comment.
+test_fail_inline_comment_before_alias:
+  fail_str: |
+    SELECT customers.id
+    FROM customers
+    INNER JOIN orders -- all orders
+        AS o ON customers.id = 5
+
+test_fail_inline_comment_before_alias_in_table_list:
+  fail_str: |
+    SELECT customers.id
+    FROM orders -- all orders
+        AS o, customers
+
+test_fail_inline_comment_before_alias_and_newline:
+  fail_str: |
+    SELECT id
+    FROM orders -- all orders
+        AS o
+    WHERE id > 5
+
+test_fail_inline_comment_before_alias_templated_table:
+  fail_str: |
+    SELECT id FROM {{ 'orders' }} -- note
+        AS o WHERE id > 5
+
+test_fail_hash_comment_before_alias:
+  fail_str: |
+    SELECT id
+    FROM orders # all orders
+        AS o WHERE id > 5
+  configs:
+    core:
+      dialect: mysql
+
+test_fail_block_comment_before_alias:
+  fail_str: |
+    SELECT id
+    FROM orders /* all orders */
+        AS o WHERE id > 5
+
+test_fail_comment_in_alias:
+  # Not fixed either, as that would delete the comment too.
+  fail_str: |
+    SELECT id
+    FROM orders AS -- all orders
+        o
+    WHERE id > 5

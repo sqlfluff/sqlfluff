@@ -490,22 +490,33 @@ class Rule_AL05(BaseRule):
             self._resolve_and_mark_reference(query.parent, ref)
 
     def _report_unused_alias(self, alias: AliasInfo) -> LintResult:
-        fixes = [LintFix.delete(alias.alias_expression)]  # type: ignore
-        # Walk back to remove indents/whitespaces
-        to_delete = (
-            Segments(*alias.from_expression_element.segments)
-            .reversed()
-            .select(
-                start_seg=alias.alias_expression,
-                # Stop once we reach an other, "regular" segment.
-                loop_while=sp.or_(sp.is_whitespace(), sp.is_meta()),
-            )
-        )
-        fixes += [LintFix.delete(seg) for seg in to_delete]
-        return LintResult(
+        assert alias.alias_expression
+        result = LintResult(
             anchor=alias.segment,
             description="Alias {!r} is never used in SELECT statement.".format(
                 alias.ref_str
             ),
-            fixes=fixes,
         )
+        before_alias = Segments(*alias.from_expression_element.segments).reversed()
+        previous = before_alias.select(
+            sp.not_(sp.or_(sp.is_whitespace(), sp.is_meta())),
+            start_seg=alias.alias_expression,
+        ).first()
+        # Don't fix an alias with a comment in it or right before it. Deleting
+        # the alias could delete the comment too, or move the code after the
+        # alias into the comment.
+        if previous.any(sp.is_comment()) or any(
+            seg.is_comment for seg in alias.alias_expression.raw_segments
+        ):
+            return result
+
+        fixes = [LintFix.delete(alias.alias_expression)]
+        # Walk back to remove indents/whitespaces
+        to_delete = before_alias.select(
+            start_seg=alias.alias_expression,
+            # Stop once we reach an other, "regular" segment.
+            loop_while=sp.or_(sp.is_whitespace(), sp.is_meta()),
+        )
+        fixes += [LintFix.delete(seg) for seg in to_delete]
+        result.fixes = fixes
+        return result
