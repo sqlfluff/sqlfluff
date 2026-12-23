@@ -1778,6 +1778,75 @@ test_fix_block_comment:
         bar
     FROM tbl
 
+test_pass_block_comment_max_line_length:
+  # Do not indent a multiline block comment line if doing so would push it
+  # past max_line_length (introducing an unfixable LT05 violation).
+  # https://github.com/sqlfluff/sqlfluff/issues/9636
+  pass_str: |
+    WITH src AS (
+        /*
+    word word word word word word word word word word word word word word word word word word word word word word word word word word word word word end
+        */
+        SELECT 1 AS x
+    )
+
+    SELECT * FROM src
+  configs:
+    core:
+      max_line_length: 150
+
+test_fail_block_comment_fits_max_line_length:
+  # Boundary case: still indent a multiline block comment line when the
+  # indented line lands exactly at max_line_length (146 + 4 = 150).
+  # https://github.com/sqlfluff/sqlfluff/issues/9636
+  fail_str: |
+    WITH src AS (
+        /*
+    word word word word word word word word word word word word word word word word word word word word word word word word word word word word end123
+        */
+        SELECT 1 AS x
+    )
+
+    SELECT * FROM src
+  fix_str: |
+    WITH src AS (
+        /*
+        word word word word word word word word word word word word word word word word word word word word word word word word word word word word end123
+        */
+        SELECT 1 AS x
+    )
+
+    SELECT * FROM src
+  configs:
+    core:
+      max_line_length: 150
+
+test_fail_block_comment_max_line_length_disabled:
+  # When max_line_length is disabled (0), always indent multiline block
+  # comment lines normally.
+  # https://github.com/sqlfluff/sqlfluff/issues/9636
+  fail_str: |
+    WITH src AS (
+        /*
+    word word word word word word word word word word word word word word word word word word word word word word word word word word word word word end
+        */
+        SELECT 1 AS x
+    )
+
+    SELECT * FROM src
+  fix_str: |
+    WITH src AS (
+        /*
+        word word word word word word word word word word word word word word word word word word word word word word word word word word word word word end
+        */
+        SELECT 1 AS x
+    )
+
+    SELECT * FROM src
+  configs:
+    core:
+      max_line_length: 0
+
 test_fail_case_else_end_clause:
   # Checks linting of missing newline in CASE statement.
   # More specifically this is a case of a multi-dedent

@@ -1417,6 +1417,7 @@ def _lint_line_starting_indent(
     single_indent: str,
     forced_indents: list[int],
     starting_indent_compensation_spaces: int,
+    line_length_limit: int = 0,
 ) -> list[LintResult]:
     """Lint the indent at the start of a line.
 
@@ -1481,6 +1482,21 @@ def _lint_line_starting_indent(
             if len(current_indent) > len(desired_starting_indent):
                 reflow_logger.debug("    Indent is bigger than required. OK.")
                 return []
+            if line_length_limit > 0 and len(desired_starting_indent) > len(
+                current_indent
+            ):
+                line_elements = elements[initial_point_idx + 1 : indent_points[-1].idx]
+                desired_line_len = len(desired_starting_indent) + _source_char_len(
+                    line_elements, include_unrendered=True
+                )
+                if desired_line_len > line_length_limit:
+                    reflow_logger.debug(
+                        "    Indenting block comment would exceed max_line_length "
+                        "(%s > %s). OK.",
+                        desired_line_len,
+                        line_length_limit,
+                    )
+                    return []
 
     # NOTE: If the reindent code is flagging an indent change here that you
     # don't agree with for a line with templated elements, especially in a
@@ -1799,6 +1815,7 @@ def _lint_line_buffer_indents(
     imbalanced_indent_locs: list[int],
     starting_indent_compensation_spaces: int,
     implicit_indent_locs: set[int],
+    line_length_limit: int = 0,
 ) -> list[LintResult]:
     """Evaluate a single set of indent points on one line.
 
@@ -1860,6 +1877,7 @@ def _lint_line_buffer_indents(
         single_indent=single_indent,
         forced_indents=forced_indents,
         starting_indent_compensation_spaces=starting_indent_compensation_spaces,
+        line_length_limit=line_length_limit,
     )
 
     # Second, handle potential missing positive indents.
@@ -1958,6 +1976,7 @@ def lint_indent_points(
     implicit_indents: str = "forbid",
     ignore_comment_lines: bool = False,
     indentation_align_following: Optional[dict[str, int]] = None,
+    line_length_limit: int = 0,
 ) -> tuple[ReflowSequenceType, list[LintResult]]:
     """Lint the indent points to check we have line breaks where we should.
 
@@ -2046,6 +2065,7 @@ def lint_indent_points(
             imbalanced_indent_locs=imbalanced_indent_locs,
             starting_indent_compensation_spaces=compensate_spaces,
             implicit_indent_locs=implicit_indent_locs,
+            line_length_limit=line_length_limit,
         )
         if line_results:
             reflow_logger.info("      PROBLEMS:")
