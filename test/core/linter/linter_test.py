@@ -2036,3 +2036,172 @@ def test__linter__dir_config_align_not_shared(tmp_path, order):
     assert fixed["plain.sql"].endswith("SELECT e AS f\nFROM t;\n")
     # Aligned within the file.
     assert fixed["inline.sql"].endswith("SELECT e     AS f\nFROM t;\n")
+
+
+def test__linter__dir_config_reuses_parent_for_empty_subdirs(tmp_path, monkeypatch):
+    """Empty nested subdirectories reuse their nearest config-bearing ancestor."""
+    (tmp_path / ".sqlfluff").write_text("[sqlfluff]\ndialect = ansi\nrules = LT01\n")
+    sub1 = tmp_path / "models" / "m1"
+    sub2 = tmp_path / "models" / "m2" / "deep"
+    override_dir = tmp_path / "models" / "custom"
+    sub1.mkdir(parents=True)
+    sub2.mkdir(parents=True)
+    override_dir.mkdir(parents=True)
+    (override_dir / ".sqlfluff").write_text("[sqlfluff]\ndialect = postgres\n")
+    for d in (sub1, sub2, override_dir):
+        (d / "q.sql").write_text("SELECT 1\n")
+
+    root = FluffConfig(require_dialect=False)
+    calls: list[str] = []
+    orig_make_child = root.make_child_from_path
+
+    def spy_make_child(path, require_dialect=True):
+        calls.append(path)
+        return orig_make_child(path, require_dialect=require_dialect)
+
+    monkeypatch.setattr(root, "make_child_from_path", spy_make_child)
+    lntr = Linter(config=root)
+
+    cfg1 = lntr.render_file(str(sub1 / "q.sql"), root).config
+    cfg2 = lntr.render_file(str(sub2 / "q.sql"), root).config
+    cfg_custom = lntr.render_file(str(override_dir / "q.sql"), root).config
+
+    assert cfg1 is cfg2
+    assert cfg1.get("dialect") == "ansi"
+    assert cfg_custom is not cfg1
+    assert cfg_custom.get("dialect") == "postgres"
+    # Only two make_child_from_path calls: tmp_path (shared) and override_dir.
+    assert len(calls) == 2
+
+    # Matches uncached resolution for every file, and inline overrides in a
+    # reused empty subdirectory do not mutate the shared ancestor config.
+    (sub1 / "inline.sql").write_text("-- sqlfluff:dialect:bigquery\nSELECT 1\n")
+    cfg_inline = lntr.render_file(str(sub1 / "inline.sql"), root).config
+    assert cfg_inline.get("dialect") == "bigquery"
+    assert cfg_inline is not cfg1
+    assert lntr.render_file(str(sub2 / "q.sql"), root).config is cfg1
+    assert cfg1.get("dialect") == "ansi"
+
+    for d in (sub1, sub2, override_dir):
+        fname = str(d / "q.sql")
+        cached = lntr.render_file(fname, root).config
+        _, uncached, _ = Linter.load_raw_file_and_config(fname, root)
+        assert cached.diff_to(uncached) == {}
+        assert uncached.diff_to(cached) == {}
+
+
+def test__linter__dir_config_ignore_local_symlink_and_env_changes(
+    tmp_path, monkeypatch
+):
+    """ignore_local_config shares one config; symlinks, cwd/HOME, and drives stay safe."""
+    root_a = tmp_path / "a"
+    root_b = tmp_path / "b"
+    sub_a = root_a / "sub"
+    nested_b = root_b / "nested"
+    sub_a.mkdir(parents=True)
+    nested_b.mkdir(parents=True)
+    (root_a / ".sqlfluff").write_text("[sqlfluff]\ndialect = ansi\n")
+    (root_b / ".sqlfluff").write_text("[sqlfluff]\ndialect = postgres\n")
+    (sub_a / "q.sql").write_text("SELECT 1\n")
+    (root_b / "q.sql").write_text("SELECT 1\n")
+    (nested_b / "q.sql").write_text("SELECT 1\n")
+
+    # ignore_local_config=True calls make_child_from_path once across directories.
+    ign_root = FluffConfig(
+        overrides={"dialect": "mysql"},
+        ignore_local_config=True,
+    )
+    ign_calls: list[str] = []
+    orig_ign = ign_root.make_child_from_path
+    monkeypatch.setattr(
+        ign_root,
+        "make_child_from_path",
+        lambda path, require_dialect=True: (
+            ign_calls.append(path) or orig_ign(path, require_dialect=require_dialect)
+        ),
+    )
+    lntr_ign = Linter(config=ign_root)
+    c1 = lntr_ign.render_file(str(sub_a / "q.sql"), ign_root).config
+    c2 = lntr_ign.render_file(str(root_b / "q.sql"), ign_root).config
+    assert c1 is c2
+    assert c1.get("dialect") == "mysql"
+    assert len(ign_calls) == 1
+
+    # Symlink under root_a pointing to root_b (and a nested child under it)
+    # must resolve root_b's dialect, not root_a's.
+    link_dir = root_a / "link_to_b"
+    try:
+        link_dir.symlink_to(root_b, target_is_directory=True)
+    except OSError:  # pragma: no cover
+        pass
+    else:
+        lntr = Linter(config=FluffConfig(require_dialect=False))
+        root = FluffConfig(require_dialect=False)
+        cfg_a = lntr.render_file(str(sub_a / "q.sql"), root).config
+        cfg_link = lntr.render_file(str(link_dir / "q.sql"), root).config
+        cfg_link_nested = lntr.render_file(
+            str(link_dir / "nested" / "q.sql"), root
+        ).config
+        assert cfg_a.get("dialect") == "ansi"
+        assert cfg_link.get("dialect") == "postgres"
+        assert cfg_link_nested.get("dialect") == "postgres"
+
+    # Changing cwd invalidates cached configs that depend on cwd (e.g., relative
+    # extra_config_path), producing the new config instead of the stale one.
+    (root_a / "extra.cfg").write_text("[sqlfluff]\ndialect = sqlite\n")
+    (root_b / "extra.cfg").write_text("[sqlfluff]\ndialect = duckdb\n")
+    monkeypatch.chdir(root_a)
+    rel_root = FluffConfig(extra_config_path="extra.cfg", require_dialect=False)
+    lntr_cwd = Linter(config=rel_root)
+    cfg_before = lntr_cwd.render_file(str(sub_a / "q.sql"), rel_root).config
+    assert cfg_before.get("dialect") == "sqlite"
+    monkeypatch.chdir(root_b)
+    cfg_after = lntr_cwd.render_file(str(sub_a / "q.sql"), rel_root).config
+    assert cfg_after.get("dialect") == "duckdb"
+    assert cfg_after is not cfg_before
+
+    # Changing HOME invalidates cached configs so new ~/.sqlfluff takes effect.
+    home1 = tmp_path / "home1"
+    home2 = tmp_path / "home2"
+    plain_dir = tmp_path / "plain" / "sub"
+    home1.mkdir()
+    home2.mkdir()
+    plain_dir.mkdir(parents=True)
+    (home1 / ".sqlfluff").write_text("[sqlfluff]\ndialect = ansi\n")
+    (home2 / ".sqlfluff").write_text("[sqlfluff]\ndialect = postgres\n")
+    (plain_dir / "q.sql").write_text("SELECT 1\n")
+    monkeypatch.chdir(plain_dir.parent)
+    home_root = FluffConfig(require_dialect=False)
+    lntr_home = Linter(config=home_root)
+    monkeypatch.setenv("HOME", str(home1))
+    cfg_h1 = lntr_home.render_file(str(plain_dir / "q.sql"), home_root).config
+    assert cfg_h1.get("dialect") == "ansi"
+    monkeypatch.setenv("HOME", str(home2))
+    cfg_h2 = lntr_home.render_file(str(plain_dir / "q.sql"), home_root).config
+    assert cfg_h2.get("dialect") == "postgres"
+    assert cfg_h2 is not cfg_h1
+
+    # Simulated cross-drive paths (Windows) must not climb into parent dirs.
+    monkeypatch.chdir(root_a)
+    drive_root = FluffConfig(require_dialect=False)
+    drive_calls: list[str] = []
+    orig_drive = drive_root.make_child_from_path
+    monkeypatch.setattr(
+        drive_root,
+        "make_child_from_path",
+        lambda path, require_dialect=True: (
+            drive_calls.append(path)
+            or orig_drive(path, require_dialect=require_dialect)
+        ),
+    )
+    monkeypatch.setattr(
+        os.path,
+        "splitdrive",
+        lambda p: (
+            ("D:", p) if "nested" in p else (("C:", p) if os.path.isabs(p) else ("", p))
+        ),
+    )
+    lntr_drive = Linter(config=drive_root)
+    target_file = str(nested_b / "q.sql")
+    lntr_drive.render_file(target_file, drive_root)
+    assert drive_calls == [target_file]

@@ -12,7 +12,11 @@ from typing import TYPE_CHECKING, Any, Optional, Union, cast
 import regex
 from tqdm import tqdm
 
-from sqlfluff.core.config import FluffConfig, progress_bar_configuration
+from sqlfluff.core.config import (
+    FluffConfig,
+    load_config_at_path,
+    progress_bar_configuration,
+)
 from sqlfluff.core.errors import (
     SQLBaseError,
     SQLFluffSkipFile,
@@ -411,8 +415,9 @@ class Linter:
         self.formatter = formatter
         # Store references to user rule classes
         self.user_rules = user_rules or []
-        # directory -> (root config, file config shared by its files)
-        self._dir_configs: dict[str, tuple[FluffConfig, FluffConfig]] = {}
+        # directory (or "" for ignore_local_config) ->
+        # (root config, cwd, home, shared file config)
+        self._dir_configs: dict[str, tuple[FluffConfig, str, str, FluffConfig]] = {}
         # The last rule pack built, and the config it was built from.
         self._rulepack_cache: Optional[tuple[tuple[str, str, str], RulePack]] = None
 
@@ -466,13 +471,97 @@ class Linter:
 
         It is shared, so it must not be changed.
         """
-        directory = os.path.dirname(os.path.abspath(fname))
-        cached = self._dir_configs.get(directory)
-        if cached is None or cached[0] is not root_config:
+        cwd = os.getcwd()
+        if root_config._ignore_local_config:
+            shared = self._dir_configs.get("")
+            if (
+                shared is not None
+                and shared[0] is root_config
+                and shared[1] == cwd
+                and shared[2] == ""
+            ):
+                return shared[3]
             file_config = root_config.make_child_from_path(fname, require_dialect=False)
-            self._dir_configs[directory] = (root_config, file_config)
+            self._dir_configs[""] = (root_config, cwd, "", file_config)
             return file_config
-        return cached[1]
+
+        directory = os.path.dirname(os.path.abspath(fname))
+        home = os.path.abspath(os.path.expanduser("~"))
+        cached = self._dir_configs.get(directory)
+        if (
+            cached is not None
+            and cached[0] is root_config
+            and cached[1] == cwd
+            and cached[2] == home
+        ):
+            return cached[3]
+
+        return self._resolve_dir_config(
+            directory, fname, root_config, cwd=cwd, home=home
+        )
+
+    def _resolve_dir_config(
+        self,
+        directory: str,
+        fname: str,
+        root_config: FluffConfig,
+        *,
+        cwd: str,
+        home: str,
+    ) -> FluffConfig:
+        """Resolve and cache a directory's config, reusing parent configs when empty."""
+        norm_cwd = os.path.normcase(cwd)
+        norm_home = os.path.normcase(home)
+        same_drive = (
+            os.path.splitdrive(os.path.normcase(directory))[0]
+            == os.path.splitdrive(norm_cwd)[0]
+        )
+        chain: list[str] = []
+        current = directory
+        file_config: Optional[FluffConfig] = None
+
+        while True:
+            if chain:
+                cached = self._dir_configs.get(current)
+                if (
+                    cached is not None
+                    and cached[0] is root_config
+                    and cached[1] == cwd
+                    and cached[2] == home
+                ):
+                    file_config = cached[3]
+                    break
+
+            parent = os.path.dirname(current)
+            norm_cur = os.path.normcase(current)
+            # Stop climbing across Windows drives/UNC shares (where
+            # iter_intermediate_paths skips intermediate parents), at filesystem
+            # root, missing paths, symlinks, ancestors of cwd/home, or
+            # directories that define local config files.
+            can_inherit = (
+                same_drive
+                and parent != current
+                and os.path.isdir(current)
+                and not os.path.islink(current)
+                and norm_cur != norm_cwd
+                and norm_cur != norm_home
+                and not norm_cwd.startswith(norm_cur + os.sep)
+                and not norm_home.startswith(norm_cur + os.sep)
+                and not load_config_at_path(os.path.realpath(current))
+            )
+            chain.append(current)
+            if not can_inherit:
+                target = fname if current == directory else current
+                file_config = root_config.make_child_from_path(
+                    target, require_dialect=False
+                )
+                break
+            current = parent
+
+        assert file_config is not None
+        for d in chain:
+            self._dir_configs[d] = (root_config, cwd, home, file_config)
+        return file_config
 
     def rule_tuples(self) -> list[RuleTuple]:
         """A simple pass through to access the rule tuples of the rule set."""
