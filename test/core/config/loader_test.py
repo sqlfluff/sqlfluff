@@ -831,12 +831,28 @@ def test__config__extends_extra_config(tmp_path) -> None:
     assert cfg == {"core": {"dialect": "sqlite", "max_line_length": 120}}
 
 
-def test__config__extends_invalid_values(tmp_path) -> None:
-    """Malformed or duplicate extends declarations raise SQLFluffUserError."""
+def test__config__extends_none_and_invalid_values(tmp_path) -> None:
+    """`extends = none` is a no-op; malformed or duplicate values raise."""
+    none_dir = tmp_path / "none_val"
+    none_dir.mkdir()
+    (none_dir / ".sqlfluff").write_text(
+        "[sqlfluff]\nextends = none\ndialect = ansi\n", encoding="utf-8"
+    )
+
     bool_dir = tmp_path / "bool_val"
     bool_dir.mkdir()
     (bool_dir / ".sqlfluff").write_text(
         "[sqlfluff]\nextends = true\n", encoding="utf-8"
+    )
+
+    int_dir = tmp_path / "int_val"
+    int_dir.mkdir()
+    (int_dir / ".sqlfluff").write_text("[sqlfluff]\nextends = 123\n", encoding="utf-8")
+
+    empty_list_dir = tmp_path / "empty_list_item"
+    empty_list_dir.mkdir()
+    (empty_list_dir / "pyproject.toml").write_text(
+        '[tool.sqlfluff]\nextends = [""]\n', encoding="utf-8"
     )
 
     dual_dir = tmp_path / "dual_toml"
@@ -848,8 +864,13 @@ def test__config__extends_invalid_values(tmp_path) -> None:
     )
 
     try:
+        assert load_config_at_path(str(none_dir)) == {"core": {"dialect": "ansi"}}
         with pytest.raises(SQLFluffUserError, match="invalid `extends` value"):
             load_config_at_path(str(bool_dir))
+        with pytest.raises(SQLFluffUserError, match="invalid `extends` value"):
+            load_config_at_path(str(int_dir))
+        with pytest.raises(SQLFluffUserError, match="invalid `extends` entry"):
+            load_config_at_path(str(empty_list_dir))
         with pytest.raises(SQLFluffUserError, match="specify it in one place only"):
             load_config_at_path(str(dual_dir))
     finally:
