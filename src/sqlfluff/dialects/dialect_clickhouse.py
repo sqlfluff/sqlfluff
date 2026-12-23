@@ -3730,7 +3730,35 @@ class AlterTableStatementSegment(BaseSegment):
                     Sequence(
                         "RESET",
                         "SETTING",
-                        Delimited(Ref("SingleIdentifierGrammar")),
+                        Delimited(
+                            Ref(
+                                "SingleIdentifierGrammar",
+                                exclude=OneOf(
+                                    "ADD",
+                                    "ALTER",
+                                    "APPLY",
+                                    "ATTACH",
+                                    "CLEAR",
+                                    "COMMENT",
+                                    "DELETE",
+                                    "DETACH",
+                                    "DROP",
+                                    "EXECUTE",
+                                    "FETCH",
+                                    "FORGET",
+                                    "FREEZE",
+                                    "MATERIALIZE",
+                                    "MODIFY",
+                                    "MOVE",
+                                    "REMOVE",
+                                    "RENAME",
+                                    "REPLACE",
+                                    "RESET",
+                                    "UNFREEZE",
+                                    "UPDATE",
+                                ),
+                            ),
+                        ),
                     ),
                     # ALTER TABLE ... ALTER COLUMN name [TYPE] [type]
                     Sequence(
