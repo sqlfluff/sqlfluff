@@ -11426,6 +11426,12 @@ class DescribeStatementSegment(BaseSegment):
     match_grammar = Sequence(
         OneOf("DESCRIBE", "DESC"),
         OneOf(
+            # https://docs.snowflake.com/en/sql-reference/sql/desc-agent
+            Sequence(
+                Sequence("AS", "RESOURCE", optional=True),
+                "AGENT",
+                Ref("ObjectReferenceSegment"),
+            ),
             # https://docs.snowflake.com/en/sql-reference/sql/desc-alert
             Sequence(
                 "ALERT",
