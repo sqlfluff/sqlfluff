@@ -1,0 +1,171 @@
+# YML test files are auto-generated from SQL files and should not be edited by
+# hand. To help enforce this, the "hash" field in the file must match a hash
+# computed by SQLFluff when running the tests. Please run
+# `python test/generate_parse_fixture_yml.py`  to generate them after adding or
+# altering SQL files.
+_hash: b5ba4fdc573d6f1a056f5c7072a035cc2894e6b118a3bafae35df54281390788
+file:
+  batch:
+  - statement:
+      update_statistics_statement:
+      - keyword: UPDATE
+      - keyword: STATISTICS
+      - object_reference:
+        - naked_identifier: dbo
+        - dot: .
+        - naked_identifier: Customer
+      - naked_identifier: ST_CustomerID
+      - statistics_options:
+        - keyword: WITH
+        - keyword: SAMPLE
+        - numeric_literal: '50'
+        - keyword: PERCENT
+  - statement_terminator: ;
+  - statement:
+      update_statistics_statement:
+      - keyword: UPDATE
+      - keyword: STATISTICS
+      - object_reference:
+        - naked_identifier: dbo
+        - dot: .
+        - naked_identifier: Customer
+      - naked_identifier: ST_CustomerID
+      - statistics_options:
+        - keyword: WITH
+        - keyword: FULLSCAN
+        - comma: ','
+        - keyword: AUTO_DROP
+        - comparison_operator:
+            raw_comparison_operator: '='
+        - keyword: 'ON'
+  - statement_terminator: ;
+  - statement:
+      update_statistics_statement:
+      - keyword: UPDATE
+      - keyword: STATISTICS
+      - object_reference:
+        - naked_identifier: dbo
+        - dot: .
+        - naked_identifier: Customer
+      - statistics_options:
+        - keyword: WITH
+        - keyword: SAMPLE
+        - numeric_literal: '1000'
+        - keyword: ROWS
+        - comma: ','
+        - keyword: PERSIST_SAMPLE_PERCENT
+        - comparison_operator:
+            raw_comparison_operator: '='
+        - keyword: 'ON'
+  - statement_terminator: ;
+  - statement:
+      update_statistics_statement:
+      - keyword: UPDATE
+      - keyword: STATISTICS
+      - object_reference:
+        - naked_identifier: dbo
+        - dot: .
+        - naked_identifier: Customer
+      - statistics_options:
+        - keyword: WITH
+        - keyword: RESAMPLE
+        - on_partitions_clause:
+          - keyword: 'ON'
+          - keyword: PARTITIONS
+          - bracketed:
+            - start_bracket: (
+            - numeric_literal: '1'
+            - comma: ','
+            - numeric_literal: '3'
+            - keyword: TO
+            - numeric_literal: '5'
+            - end_bracket: )
+  - statement_terminator: ;
+  - statement:
+      update_statistics_statement:
+      - keyword: UPDATE
+      - keyword: STATISTICS
+      - object_reference:
+        - naked_identifier: dbo
+        - dot: .
+        - naked_identifier: Customer
+      - statistics_options:
+        - keyword: WITH
+        - keyword: FULLSCAN
+        - comma: ','
+        - keyword: COLUMNS
+        - comma: ','
+        - keyword: NORECOMPUTE
+  - statement_terminator: ;
+  - statement:
+      update_statistics_statement:
+      - keyword: UPDATE
+      - keyword: STATISTICS
+      - object_reference:
+        - naked_identifier: dbo
+        - dot: .
+        - naked_identifier: Customer
+      - statistics_options:
+        - keyword: WITH
+        - keyword: RESAMPLE
+        - comma: ','
+        - keyword: ALL
+  - statement_terminator: ;
+  - statement:
+      update_statistics_statement:
+      - keyword: UPDATE
+      - keyword: STATISTICS
+      - object_reference:
+        - naked_identifier: dbo
+        - dot: .
+        - naked_identifier: Customer
+      - bracketed:
+        - start_bracket: (
+        - naked_identifier: ST_CustomerID
+        - comma: ','
+        - naked_identifier: ST_Region
+        - end_bracket: )
+      - statistics_options:
+        - keyword: WITH
+        - keyword: INDEX
+        - comma: ','
+        - keyword: MAXDOP
+        - comparison_operator:
+            raw_comparison_operator: '='
+        - integer_literal: '2'
+  - statement_terminator: ;
+  - statement:
+      update_statistics_statement:
+      - keyword: UPDATE
+      - keyword: STATISTICS
+      - object_reference:
+        - naked_identifier: dbo
+        - dot: .
+        - naked_identifier: Customer
+      - statistics_options:
+        - keyword: WITH
+        - keyword: ROWCOUNT
+        - comparison_operator:
+            raw_comparison_operator: '='
+        - integer_literal: '1000'
+        - comma: ','
+        - keyword: PAGECOUNT
+        - comparison_operator:
+            raw_comparison_operator: '='
+        - integer_literal: '10'
+  - statement_terminator: ;
+  - statement:
+      update_statistics_statement:
+      - keyword: UPDATE
+      - keyword: STATISTICS
+      - object_reference:
+        - naked_identifier: dbo
+        - dot: .
+        - naked_identifier: Customer
+      - statistics_options:
+        - keyword: WITH
+        - keyword: INCREMENTAL
+        - comparison_operator:
+            raw_comparison_operator: '='
+        - keyword: 'OFF'
+  - statement_terminator: ;

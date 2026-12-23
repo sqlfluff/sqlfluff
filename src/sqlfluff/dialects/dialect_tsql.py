@@ -2815,7 +2815,11 @@ class CreateIndexStatementSegment(BaseSegment):
             optional=True,
         ),
         Ref("WhereClauseSegment", optional=True),
-        Ref("RelationalIndexOptionsSegment", optional=True),
+        OneOf(
+            Ref("RelationalIndexOptionsSegment"),
+            Ref("StatisticsOptionsSegment"),
+            optional=True,
+        ),
         Ref("OnPartitionOrFilegroupOptionSegment", optional=True),
         Ref("FilestreamOnOptionSegment", optional=True),
         Dedent,
@@ -3921,7 +3925,43 @@ class UpdateStatisticsStatementSegment(BaseSegment):
             ),
             optional=True,
         ),
-        Sequence("WITH", OneOf("FULLSCAN", "RESAMPLE"), optional=True),
+        Ref("StatisticsOptionsSegment", optional=True),
+    )
+
+
+class StatisticsOptionsSegment(BaseSegment):
+    """The `WITH` options of `CREATE STATISTICS` and `UPDATE STATISTICS`.
+
+    https://learn.microsoft.com/en-us/sql/t-sql/statements/create-statistics-transact-sql
+    https://learn.microsoft.com/en-us/sql/t-sql/statements/update-statistics-transact-sql
+    """
+
+    type = "statistics_options"
+    match_grammar = Sequence(
+        "WITH",
+        Delimited(
+            OneOf(
+                "FULLSCAN",
+                Sequence(
+                    "SAMPLE", Ref("NumericLiteralSegment"), OneOf("PERCENT", "ROWS")
+                ),
+                Sequence("RESAMPLE", Ref("OnPartitionsSegment", optional=True)),
+                "ALL",
+                "COLUMNS",
+                "INDEX",
+                "NORECOMPUTE",
+                Sequence(
+                    OneOf("PERSIST_SAMPLE_PERCENT", "INCREMENTAL", "AUTO_DROP"),
+                    Ref("EqualsSegment"),
+                    OneOf("ON", "OFF"),
+                ),
+                Sequence(
+                    OneOf("STATS_STREAM", "ROWCOUNT", "PAGECOUNT", "MAXDOP"),
+                    Ref("EqualsSegment"),
+                    Ref("LiteralGrammar"),
+                ),
+            ),
+        ),
     )
 
 

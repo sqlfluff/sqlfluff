@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: 066dae08a8e237bc479afca778fe111c8e83c218cba16af4abe16a8b4496bb81
+_hash: 35cd24785b9e6c51f07403675001726e442954d4d8a8ff216322e8ba4612146f
 file:
 - batch:
     statement:
@@ -495,8 +495,9 @@ file:
         - comma: ','
         - naked_identifier: Stats_Population
         - end_bracket: )
-      - keyword: WITH
-      - keyword: FULLSCAN
+      - statistics_options:
+        - keyword: WITH
+        - keyword: FULLSCAN
     statement_terminator: ;
     go_statement:
       keyword: GO
@@ -515,8 +516,9 @@ file:
         - comma: ','
         - naked_identifier: Stats_Population
         - end_bracket: )
-      - keyword: WITH
-      - keyword: RESAMPLE
+      - statistics_options:
+        - keyword: WITH
+        - keyword: RESAMPLE
     statement_terminator: ;
     go_statement:
       keyword: GO
