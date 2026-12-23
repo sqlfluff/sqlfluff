@@ -6,5 +6,7 @@ SELECT
         ELSE 'other' -- the rest
     END AS kind
 FROM customers
-INNER JOIN orders -- all orders
+INNER JOIN
+    orders -- all orders
+        AS o
     ON customers.id = 5

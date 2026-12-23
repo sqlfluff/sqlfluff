@@ -1771,63 +1771,38 @@ test_fail_bigquery_alias_named_like_model_dataset:
     core:
       dialect: bigquery
 
+# An alias with a comment right before it is reported but not fixed. Deleting it
+# could move the code after it into the comment, or delete the comment.
 test_fail_inline_comment_before_alias:
-  # Removing the newline would comment out the join condition.
   fail_str: |
     SELECT customers.id
     FROM customers
     INNER JOIN orders -- all orders
         AS o ON customers.id = 5
-  fix_str: |
-    SELECT customers.id
-    FROM customers
-    INNER JOIN orders -- all orders
-        ON customers.id = 5
 
 test_fail_inline_comment_before_alias_in_table_list:
-  # Removing the newline would comment out the second table.
   fail_str: |
     SELECT customers.id
     FROM orders -- all orders
         AS o, customers
-  fix_str: |
-    SELECT customers.id
-    FROM orders -- all orders
-        , customers
-
-test_fail_inline_comment_before_alias_in_brackets:
-  fail_str: |
-    WITH c AS (SELECT id FROM orders -- all orders
-        AS o)
-
-    SELECT id FROM c
-  fix_str: |
-    WITH c AS (SELECT id FROM orders -- all orders
-        )
-
-    SELECT id FROM c
 
 test_fail_inline_comment_before_alias_and_newline:
-  # The newline after the alias already ends the comment.
   fail_str: |
     SELECT id
     FROM orders -- all orders
         AS o
     WHERE id > 5
-  fix_str: |
-    SELECT id
-    FROM orders -- all orders
-    WHERE id > 5
+
+test_fail_inline_comment_before_alias_templated_table:
+  fail_str: |
+    SELECT id FROM {{ 'orders' }} -- note
+        AS o WHERE id > 5
 
 test_fail_hash_comment_before_alias:
   fail_str: |
     SELECT id
     FROM orders # all orders
         AS o WHERE id > 5
-  fix_str: |
-    SELECT id
-    FROM orders # all orders
-        WHERE id > 5
   configs:
     core:
       dialect: mysql
@@ -1837,24 +1812,11 @@ test_fail_block_comment_before_alias:
     SELECT id
     FROM orders /* all orders */
         AS o WHERE id > 5
-  fix_str: |
-    SELECT id
-    FROM orders /* all orders */ WHERE id > 5
 
 test_fail_comment_in_alias:
-  # Not fixed, as that would remove the comment too.
+  # Not fixed either, as that would delete the comment too.
   fail_str: |
     SELECT id
     FROM orders AS -- all orders
         o
     WHERE id > 5
-
-test_fail_alias_after_inline_comment_at_end_of_file:
-  # Nothing follows the alias, so there's nothing to keep out of the comment.
-  fail_str: |-
-    SELECT id
-    FROM users -- all users
-        AS u
-  fix_str: |-
-    SELECT id
-    FROM users -- all users

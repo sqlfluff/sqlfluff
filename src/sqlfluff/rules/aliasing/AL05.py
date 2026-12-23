@@ -251,7 +251,7 @@ class Rule_AL05(BaseRule):
                 and self._cs_str_id(alias.segment) not in query.tbl_refs
             ):
                 # Unused alias. Report and fix.
-                violations.append(self._report_unused_alias(alias, context))
+                violations.append(self._report_unused_alias(alias))
         return violations or None
 
     def _cs_str_id(self, identifier: BaseSegment):
@@ -489,9 +489,7 @@ class Rule_AL05(BaseRule):
             # No. Recursively check the query's parent hierarchy.
             self._resolve_and_mark_reference(query.parent, ref)
 
-    def _report_unused_alias(
-        self, alias: AliasInfo, context: RuleContext
-    ) -> LintResult:
+    def _report_unused_alias(self, alias: AliasInfo) -> LintResult:
         assert alias.alias_expression
         result = LintResult(
             anchor=alias.segment,
@@ -499,45 +497,26 @@ class Rule_AL05(BaseRule):
                 alias.ref_str
             ),
         )
-        # Deleting the alias would also delete any comment in it, so leave it
-        # to the user.
-        if any(seg.is_comment for seg in alias.alias_expression.raw_segments):
+        before_alias = Segments(*alias.from_expression_element.segments).reversed()
+        previous = before_alias.select(
+            sp.not_(sp.or_(sp.is_whitespace(), sp.is_meta())),
+            start_seg=alias.alias_expression,
+        ).first()
+        # Don't fix an alias with a comment in it or right before it. Deleting
+        # the alias could delete the comment too, or move the code after the
+        # alias into the comment.
+        if previous.any(sp.is_comment()) or any(
+            seg.is_comment for seg in alias.alias_expression.raw_segments
+        ):
             return result
 
         fixes = [LintFix.delete(alias.alias_expression)]
         # Walk back to remove indents/whitespaces
-        before_alias = Segments(*alias.from_expression_element.segments).reversed()
         to_delete = before_alias.select(
             start_seg=alias.alias_expression,
             # Stop once we reach an other, "regular" segment.
             loop_while=sp.or_(sp.is_whitespace(), sp.is_meta()),
         )
-        previous = before_alias.select(
-            sp.not_(sp.or_(sp.is_whitespace(), sp.is_meta())),
-            start_seg=alias.alias_expression,
-        ).first()
-        if previous.any(sp.is_type("inline_comment")):
-            # Without a newline after it, the comment would swallow the code
-            # which follows the alias.
-            whitespace, next_seg = self._following_raws(alias.alias_expression, context)
-            if next_seg and not next_seg.is_type("newline"):
-                # Put the following code where the alias was.
-                to_delete = whitespace
         fixes += [LintFix.delete(seg) for seg in to_delete]
         result.fixes = fixes
         return result
-
-    @staticmethod
-    def _following_raws(
-        segment: BaseSegment, context: RuleContext
-    ) -> tuple[Segments, Optional[BaseSegment]]:
-        """The whitespace right after a segment, and the raw segment after that."""
-        root = context.parent_stack[0] if context.parent_stack else context.segment
-        whitespace: list[BaseSegment] = []
-        start_idx = root.raw_segment_index(segment.raw_segments[-1]) + 1
-        for seg in root.raw_segments[start_idx:]:
-            if seg.is_type("whitespace"):
-                whitespace.append(seg)
-            elif not seg.is_meta:
-                return Segments(*whitespace), seg
-        return Segments(*whitespace), None
