@@ -3,11 +3,11 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: da7e79deb1db8d6c8492b809b630648be4e6e20a15d62e86567292ea1a9e8022
+_hash: b7fb62494c87f4ff71ab2716840b8330cca7d2155ec53363230742426c66621d
 file:
   batch:
   - statement:
-      create_index_statement:
+      create_statistics_statement:
       - keyword: CREATE
       - keyword: STATISTICS
       - index_reference:
@@ -28,7 +28,7 @@ file:
         - keyword: FULLSCAN
   - statement_terminator: ;
   - statement:
-      create_index_statement:
+      create_statistics_statement:
       - keyword: CREATE
       - keyword: STATISTICS
       - index_reference:
@@ -51,7 +51,7 @@ file:
         - keyword: PERCENT
   - statement_terminator: ;
   - statement:
-      create_index_statement:
+      create_statistics_statement:
       - keyword: CREATE
       - keyword: STATISTICS
       - index_reference:
@@ -82,7 +82,7 @@ file:
         - keyword: 'ON'
   - statement_terminator: ;
   - statement:
-      create_index_statement:
+      create_statistics_statement:
       - keyword: CREATE
       - keyword: STATISTICS
       - index_reference:
@@ -110,7 +110,7 @@ file:
         - keyword: NORECOMPUTE
   - statement_terminator: ;
   - statement:
-      create_index_statement:
+      create_statistics_statement:
       - keyword: CREATE
       - keyword: STATISTICS
       - index_reference:
@@ -139,7 +139,7 @@ file:
         - keyword: FULLSCAN
   - statement_terminator: ;
   - statement:
-      create_index_statement:
+      create_statistics_statement:
       - keyword: CREATE
       - keyword: STATISTICS
       - index_reference:
@@ -173,7 +173,7 @@ file:
         - keyword: 'ON'
   - statement_terminator: ;
   - statement:
-      create_index_statement:
+      create_statistics_statement:
       - keyword: CREATE
       - keyword: STATISTICS
       - index_reference:
@@ -195,4 +195,54 @@ file:
         - comparison_operator:
             raw_comparison_operator: '='
         - binary_literal: '0x0100'
+  - statement_terminator: ;
+  - statement:
+      create_statistics_statement:
+      - keyword: CREATE
+      - keyword: STATISTICS
+      - index_reference:
+          naked_identifier: ST_CustomerID
+      - keyword: 'ON'
+      - table_reference:
+        - naked_identifier: dbo
+        - dot: .
+        - naked_identifier: Customer
+      - bracketed_index_column_list_grammar:
+          bracketed:
+            start_bracket: (
+            index_column_definition:
+              naked_identifier: CustomerID
+            end_bracket: )
+      - statistics_options:
+        - keyword: WITH
+        - keyword: MAXDOP
+        - comparison_operator:
+            raw_comparison_operator: '='
+        - integer_literal: '4'
+  - statement_terminator: ;
+  - statement:
+      create_statistics_statement:
+      - keyword: CREATE
+      - keyword: STATISTICS
+      - index_reference:
+          naked_identifier: ST_CustomerID
+      - keyword: 'ON'
+      - table_reference:
+        - naked_identifier: dbo
+        - dot: .
+        - naked_identifier: Customer
+      - bracketed_index_column_list_grammar:
+          bracketed:
+            start_bracket: (
+            index_column_definition:
+              naked_identifier: CustomerID
+            end_bracket: )
+      - statistics_options:
+        - keyword: WITH
+        - keyword: FULLSCAN
+        - keyword: PERSIST_SAMPLE_PERCENT
+        - comparison_operator:
+            raw_comparison_operator: '='
+        - keyword: 'ON'
+        - keyword: NORECOMPUTE
   - statement_terminator: ;

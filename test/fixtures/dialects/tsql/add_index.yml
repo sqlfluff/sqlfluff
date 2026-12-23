@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: 35cd24785b9e6c51f07403675001726e442954d4d8a8ff216322e8ba4612146f
+_hash: 9c48d500aa1630b390a9439924a38f371bdb79c3fe8e62a8d27bfb32100a43f9
 file:
 - batch:
     statement:
@@ -425,7 +425,7 @@ file:
       keyword: GO
 - batch:
     statement:
-      create_index_statement:
+      create_statistics_statement:
       - keyword: CREATE
       - keyword: STATISTICS
       - index_reference:

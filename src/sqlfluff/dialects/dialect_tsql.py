@@ -1033,6 +1033,7 @@ class StatementSegment(ansi.StatementSegment):
             Ref("CreateTableAsSelectStatementSegment"),
             # Azure Synapse Analytics specific
             Ref("RenameStatementSegment"),
+            Ref("CreateStatisticsStatementSegment"),
             Ref("UpdateStatisticsStatementSegment"),
             Ref("LabelStatementSegment"),
             Ref("CreateTypeStatementSegment"),
@@ -2790,10 +2791,9 @@ class WhereClauseSegment(BaseSegment):
 
 
 class CreateIndexStatementSegment(BaseSegment):
-    """A `CREATE INDEX` or `CREATE STATISTICS` statement.
+    """A `CREATE INDEX` statement.
 
     https://docs.microsoft.com/en-us/sql/t-sql/statements/create-index-transact-sql
-    https://docs.microsoft.com/en-us/sql/t-sql/statements/create-statistics-transact-sql
     """
 
     type = "create_index_statement"
@@ -2802,7 +2802,7 @@ class CreateIndexStatementSegment(BaseSegment):
         Ref("OrReplaceGrammar", optional=True),
         Sequence("UNIQUE", optional=True),
         OneOf("CLUSTERED", "NONCLUSTERED", optional=True),
-        OneOf("INDEX", "STATISTICS"),
+        "INDEX",
         Ref("IfNotExistsGrammar", optional=True),
         Ref("IndexReferenceSegment"),
         Indent,
@@ -2815,11 +2815,7 @@ class CreateIndexStatementSegment(BaseSegment):
             optional=True,
         ),
         Ref("WhereClauseSegment", optional=True),
-        OneOf(
-            Ref("RelationalIndexOptionsSegment"),
-            Ref("StatisticsOptionsSegment"),
-            optional=True,
-        ),
+        Ref("RelationalIndexOptionsSegment", optional=True),
         Ref("OnPartitionOrFilegroupOptionSegment", optional=True),
         Ref("FilestreamOnOptionSegment", optional=True),
         Dedent,
@@ -3905,6 +3901,27 @@ class DropStatisticsStatementSegment(BaseSegment):
     )
 
 
+class CreateStatisticsStatementSegment(BaseSegment):
+    """A `CREATE STATISTICS` statement.
+
+    https://learn.microsoft.com/en-us/sql/t-sql/statements/create-statistics-transact-sql
+    """
+
+    type = "create_statistics_statement"
+    match_grammar = Sequence(
+        "CREATE",
+        "STATISTICS",
+        Ref("IndexReferenceSegment"),
+        Indent,
+        "ON",
+        Ref("TableReferenceSegment"),
+        Ref("BracketedIndexColumnListGrammar"),
+        Ref("WhereClauseSegment", optional=True),
+        Ref("StatisticsOptionsSegment", optional=True),
+        Dedent,
+    )
+
+
 class UpdateStatisticsStatementSegment(BaseSegment):
     """An `UPDATE STATISTICS` statement.
 
@@ -3937,31 +3954,30 @@ class StatisticsOptionsSegment(BaseSegment):
     """
 
     type = "statistics_options"
+    _option = OneOf(
+        "FULLSCAN",
+        Sequence("SAMPLE", Ref("NumericLiteralSegment"), OneOf("PERCENT", "ROWS")),
+        Sequence("RESAMPLE", Ref("OnPartitionsSegment", optional=True)),
+        "ALL",
+        "COLUMNS",
+        "INDEX",
+        "NORECOMPUTE",
+        Sequence(
+            OneOf("PERSIST_SAMPLE_PERCENT", "INCREMENTAL", "AUTO_DROP"),
+            Ref("EqualsSegment"),
+            OneOf("ON", "OFF"),
+        ),
+        Sequence(
+            OneOf("STATS_STREAM", "ROWCOUNT", "PAGECOUNT", "MAXDOP"),
+            Ref("EqualsSegment"),
+            Ref("LiteralGrammar"),
+        ),
+    )
+    # The docs write the separator as `[ , ]`: the comma is optional.
     match_grammar = Sequence(
         "WITH",
-        Delimited(
-            OneOf(
-                "FULLSCAN",
-                Sequence(
-                    "SAMPLE", Ref("NumericLiteralSegment"), OneOf("PERCENT", "ROWS")
-                ),
-                Sequence("RESAMPLE", Ref("OnPartitionsSegment", optional=True)),
-                "ALL",
-                "COLUMNS",
-                "INDEX",
-                "NORECOMPUTE",
-                Sequence(
-                    OneOf("PERSIST_SAMPLE_PERCENT", "INCREMENTAL", "AUTO_DROP"),
-                    Ref("EqualsSegment"),
-                    OneOf("ON", "OFF"),
-                ),
-                Sequence(
-                    OneOf("STATS_STREAM", "ROWCOUNT", "PAGECOUNT", "MAXDOP"),
-                    Ref("EqualsSegment"),
-                    Ref("LiteralGrammar"),
-                ),
-            ),
-        ),
+        _option,
+        AnyNumberOf(Sequence(Ref("CommaSegment", optional=True), _option)),
     )
 
 

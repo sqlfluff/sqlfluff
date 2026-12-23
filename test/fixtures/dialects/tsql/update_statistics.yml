@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: b5ba4fdc573d6f1a056f5c7072a035cc2894e6b118a3bafae35df54281390788
+_hash: 909a160799c3a8e79a7081a396d3b3e8c2f64dddb2a7921263351cbbbfa4c59a
 file:
   batch:
   - statement:
@@ -168,4 +168,22 @@ file:
         - comparison_operator:
             raw_comparison_operator: '='
         - keyword: 'OFF'
+  - statement_terminator: ;
+  - statement:
+      update_statistics_statement:
+      - keyword: UPDATE
+      - keyword: STATISTICS
+      - object_reference:
+        - naked_identifier: dbo
+        - dot: .
+        - naked_identifier: Customer
+      - statistics_options:
+        - keyword: WITH
+        - keyword: FULLSCAN
+        - keyword: PERSIST_SAMPLE_PERCENT
+        - comparison_operator:
+            raw_comparison_operator: '='
+        - keyword: 'ON'
+        - comma: ','
+        - keyword: NORECOMPUTE
   - statement_terminator: ;
