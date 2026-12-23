@@ -58,6 +58,32 @@ class _OpenContainer:
     pos_marker: Optional[PositionMarker] = None
 
 
+def _is_unmodified_copy(edit_seg: BaseSegment, existing_seg: BaseSegment) -> bool:
+    """Return True if ``edit_seg`` is an unmodified structural copy of ``existing_seg``.
+
+    ``LintFix.__init__`` recursively calls ``BaseSegment.copy()`` (preserving
+    ``uuid``s), while rules like TQ02/TQ04 call ``seg.copy(segments=...)``
+    (keeping the parent ``uuid`` with modified descendants). Comparing with
+    ``BaseSegment.__eq__`` would short-circuit on matching child ``uuid``s,
+    so walk the subtree and verify ``type``, ``uuid``, ``raw``, and structure.
+    """
+    stack: list[tuple[BaseSegment, BaseSegment]] = [(edit_seg, existing_seg)]
+    while stack:
+        a, b = stack.pop()
+        if a is b:
+            continue
+        if (
+            type(a) is not type(b)
+            or a.uuid != b.uuid
+            or a.raw != b.raw
+            or len(a.segments) != len(b.segments)
+        ):
+            return False
+        if a.segments:
+            stack.extend(zip(a.segments, b.segments))
+    return True
+
+
 def _can_edit_anchor(anchor_seg: BaseSegment, edit_seg: BaseSegment) -> bool:
     """Return True if ``edit_seg`` can be materialized via ``anchor_seg.edit(raw)``."""
     if type(edit_seg) is not type(anchor_seg):
@@ -175,14 +201,10 @@ def apply_fixes_rust(
                     if existing_idx is not None:
                         existing_seg = segs[existing_idx]
                         # Existing unmodified leaf or container subtree from the source tree.
-                        # `seg.copy()` (ST06/ST09) preserves `uuid` and children;
+                        # `seg.copy()` (ST06/ST09) preserves `uuid` and subtree;
                         # `seg.copy(segments=...)` (TQ02/TQ04) preserves `uuid` but
-                        # replaces children, so verify subtree identity/equality.
-                        if edit_seg is existing_seg or (
-                            type(edit_seg) is type(existing_seg)
-                            and edit_seg.raw == existing_seg.raw
-                            and edit_seg.segments == existing_seg.segments
-                        ):
+                        # replaces descendants, so verify recursively.
+                        if _is_unmodified_copy(edit_seg, existing_seg):
                             specs.append(
                                 (
                                     RsFixPlan.LEAF_SPEC_COPY_NODE,
