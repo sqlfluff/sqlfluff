@@ -1569,7 +1569,16 @@ mod tests {
         ));
         let cast_kw = make_raw("KeywordSegment", "keyword", "CAST", 0, 4, 1, 1, &tf);
         let lparen = make_raw("SymbolSegment", "start_bracket", "(", 4, 5, 1, 5, &tf);
-        let c_leaf = make_raw("NakedIdentifierSegment", "naked_identifier", "c", 5, 6, 1, 6, &tf);
+        let c_leaf = make_raw(
+            "NakedIdentifierSegment",
+            "naked_identifier",
+            "c",
+            5,
+            6,
+            1,
+            6,
+            &tf,
+        );
         let expr_c = Node::Segment {
             segment_class: "ExpressionSegment".into(),
             segment_type: Some("expression".into()),
@@ -1591,8 +1600,14 @@ mod tests {
             segment_class: "DatatypeSegment".into(),
             segment_type: Some("data_type".into()),
             pos_marker: Some(PositionMarker::new(
-                Slice { start: 10, stop: 13 },
-                Slice { start: 10, stop: 13 },
+                Slice {
+                    start: 10,
+                    stop: 13,
+                },
+                Slice {
+                    start: 10,
+                    stop: 13,
+                },
                 &tf,
                 Some(1),
                 Some(11),
@@ -1697,11 +1712,17 @@ mod tests {
         );
         assert_eq!(
             new_arena.pos_marker(root_kids[1]).unwrap().source_slice,
-            Slice { start: 14, stop: 14 }
+            Slice {
+                start: 14,
+                stop: 14
+            }
         );
         assert_eq!(
             new_arena.pos_marker(root_kids[2]).unwrap().source_slice,
-            Slice { start: 14, stop: 14 }
+            Slice {
+                start: 14,
+                stop: 14
+            }
         );
         // Inner leaves preserved their original source slices.
         let leaves = new_arena.raw_segments(new_arena.root());
@@ -1711,11 +1732,17 @@ mod tests {
         );
         assert_eq!(
             new_arena.pos_marker(leaves[1]).unwrap().source_slice,
-            Slice { start: 14, stop: 14 }
+            Slice {
+                start: 14,
+                stop: 14
+            }
         );
         assert_eq!(
             new_arena.pos_marker(leaves[2]).unwrap().source_slice,
-            Slice { start: 10, stop: 13 }
+            Slice {
+                start: 10,
+                stop: 13
+            }
         );
         // Plan emitted CopyContainer ops for the two copied containers.
         let copy_cont_ops = plan
