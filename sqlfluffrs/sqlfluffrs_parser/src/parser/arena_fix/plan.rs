@@ -78,6 +78,8 @@ pub enum PlanOp {
     CopyLeaf = 6,
     /// Copy freshly constructed Python leaf `new_leaves[node_idx]` at next 4 `slices`.
     NewLeaf = 7,
+    /// Rebuild copied container `node_idx` with the next `child_count` nodes at next 4 `slices`.
+    CopyContainer = 8,
 }
 
 /// Pre-order materialization plan for Python's `BaseSegment` tree.
@@ -284,6 +286,29 @@ impl<'a> Fixer<'a> {
                 let new_id =
                     dst.alloc_from_existing(arena, *from, Some(new_pos), None, parent, parent_idx);
                 Ok((new_id, Some(ChildSource::Work(children))))
+            }
+            EmitNode::Work(WorkNode::CopiedContainer { from, pos }) => {
+                let (source, templated) = pos.ok_or(FallbackReason::MissingPositionMarker)?;
+                let pos_marker = PositionMarker::new(
+                    source,
+                    templated,
+                    &self.templated_file,
+                    Some(at.0),
+                    Some(at.1),
+                );
+                let kids = arena.children(*from);
+                plan.slices
+                    .extend([source.start, source.stop, templated.start, templated.stop]);
+                plan.push_op(PlanOp::CopyContainer, from.index(), kids.len(), at);
+                let new_id = dst.alloc_from_existing(
+                    arena,
+                    *from,
+                    Some(pos_marker),
+                    None,
+                    parent,
+                    parent_idx,
+                );
+                Ok((new_id, Some(ChildSource::Old(kids))))
             }
         }
     }

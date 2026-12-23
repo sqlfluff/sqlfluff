@@ -21,7 +21,7 @@ impl Fixer<'_> {
                 .arena
                 .pos_marker_ref(*id)
                 .map(|p| (p.source_slice, p.templated_slice)),
-            WorkNode::New { pos, .. } => *pos,
+            WorkNode::New { pos, .. } | WorkNode::CopiedContainer { pos, .. } => *pos,
         }
     }
 
@@ -57,10 +57,12 @@ impl Fixer<'_> {
         parent_loc: (usize, usize),
         buf: &mut [WorkNode],
     ) -> Result<(), FallbackReason> {
-        if !buf
-            .iter()
-            .any(|w| matches!(w, WorkNode::New { pos: None, .. }))
-        {
+        if !buf.iter().any(|w| {
+            matches!(
+                w,
+                WorkNode::New { pos: None, .. } | WorkNode::CopiedContainer { pos: None, .. }
+            )
+        }) {
             return Ok(());
         }
 
@@ -79,7 +81,10 @@ impl Fixer<'_> {
         }
 
         for idx in 0..buf.len() {
-            if !matches!(buf[idx], WorkNode::New { pos: None, .. }) {
+            if !matches!(
+                buf[idx],
+                WorkNode::New { pos: None, .. } | WorkNode::CopiedContainer { pos: None, .. }
+            ) {
                 continue;
             }
             // Points are `(source_idx, templated_idx, working_loc)`.
@@ -141,7 +146,32 @@ impl Fixer<'_> {
                             )
                         }
                     }
-                    WorkNode::New { pos: None, .. } => continue,
+                    WorkNode::CopiedContainer {
+                        from: id,
+                        pos: Some((_, templated)),
+                    } => {
+                        let leaf_pos = self
+                            .arena
+                            .pos_marker_ref(self.first_leaf(*id))
+                            .ok_or(FallbackReason::MissingPositionMarker)?;
+                        let fwd_start = templated.start;
+                        if leaf_pos.templated_slice.start != fwd_start {
+                            (
+                                self.templated_file.templated_pos_to_source_pos(fwd_start),
+                                fwd_start,
+                                self.templated_file
+                                    .get_line_pos_of_char_pos(fwd_start, false),
+                            )
+                        } else {
+                            (
+                                leaf_pos.source_slice.start,
+                                fwd_start,
+                                leaf_pos.working_loc(),
+                            )
+                        }
+                    }
+                    WorkNode::New { pos: None, .. }
+                    | WorkNode::CopiedContainer { pos: None, .. } => continue,
                     _ => return Err(FallbackReason::UnpositionedForwardSibling),
                 });
                 break;
@@ -175,8 +205,11 @@ impl Fixer<'_> {
                     },
                 ),
             };
-            if let WorkNode::New { pos, .. } = &mut buf[idx] {
-                *pos = Some(new_pos);
+            match &mut buf[idx] {
+                WorkNode::New { pos, .. } | WorkNode::CopiedContainer { pos, .. } => {
+                    *pos = Some(new_pos);
+                }
+                _ => {}
             }
         }
         Ok(())
