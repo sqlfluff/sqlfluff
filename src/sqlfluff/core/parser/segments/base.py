@@ -45,6 +45,33 @@ if TYPE_CHECKING:  # pragma: no cover
     from sqlfluff.core.dialects import Dialect
     from sqlfluff.core.parser.segments.raw import RawSegment
 
+    _cached_property = cached_property
+else:
+    # Lock-free cached_property descriptor for single-threaded segment trees.
+    # Python 3.10/3.11's functools.cached_property acquires a per-attribute
+    # RLock on every cache miss. Segment trees are used on a single thread, so
+    # this minimal non-data descriptor avoids lock overhead while storing
+    # values in ``instance.__dict__`` (preserving ``del obj.attr`` and
+    # ``__dict__.pop(...)`` invalidation).
+    class _cached_property:
+        __slots__ = ("func", "attrname", "__doc__")
+
+        def __init__(self, func: Callable[[Any], Any]) -> None:
+            self.func = func
+            self.attrname = func.__name__
+            self.__doc__ = func.__doc__
+
+        def __set_name__(self, owner: type[Any], name: str) -> None:
+            self.attrname = name
+
+        def __get__(self, instance: Any, owner: Optional[type[Any]] = None) -> Any:
+            if instance is None:
+                return self
+            val = self.func(instance)
+            instance.__dict__[self.attrname] = val
+            return val
+
+
 try:
     from sqlfluffrs import RsParseError, RsParser
 
@@ -110,6 +137,46 @@ class PathStep:
     code_idxs: tuple[int, ...]
 
 
+# Cached properties on BaseSegment that depend solely on `segments` (never on
+# `pos_marker`). Reassigning `pos_marker` only needs to clear cached properties
+# outside this set (such as `_hash`, `is_templated`, `representation`, and any
+# custom subclass cached properties).
+_SEGMENTS_ONLY_CACHED_PROPS = frozenset(
+    {
+        "is_code",
+        "_code_indices",
+        "is_comment",
+        "is_whitespace",
+        "raw",
+        "descendant_type_set",
+        "direct_descendant_type_set",
+        "raw_upper",
+        "raw_segments",
+        "raw_segments_with_ancestors",
+        "source_fixes",
+        "first_non_whitespace_segment_raw_upper",
+    }
+)
+
+# Immutable cached properties that remain valid when `BaseSegment.copy()`
+# deep-copies children without altering them (properties holding child segment
+# references or mutable containers are excluded and cleared on copy).
+_IMMUTABLE_COPY_SAFE_CACHED_PROPS = frozenset(
+    {
+        "_hash",
+        "is_code",
+        "_code_indices",
+        "is_comment",
+        "is_whitespace",
+        "raw",
+        "descendant_type_set",
+        "raw_upper",
+        "first_non_whitespace_segment_raw_upper",
+        "is_templated",
+    }
+)
+
+
 def _iter_base_types(
     new_type: Optional[str], bases: tuple[type[BaseSegment]]
 ) -> Iterator[str]:
@@ -168,9 +235,35 @@ class SegmentMetaclass(type, Matchable):
             if hasattr(base, "_cached_property_names"):
                 cached_props.update(base._cached_property_names)
         for key, val in class_dict.items():
-            if isinstance(val, cached_property):
+            if isinstance(val, (cached_property, _cached_property)):
                 cached_props.add(key)
         class_dict["_cached_property_names"] = frozenset(cached_props)
+        class_dict["_pos_cached_property_names"] = frozenset(
+            cached_props - _SEGMENTS_ONLY_CACHED_PROPS
+        )
+        class_dict["_copy_invalidated_cached_props"] = frozenset(
+            cached_props - _IMMUTABLE_COPY_SAFE_CACHED_PROPS
+        )
+        class_dict["_reposition_invalidated_cached_props"] = frozenset(
+            cached_props
+            - (_IMMUTABLE_COPY_SAFE_CACHED_PROPS & _SEGMENTS_ONLY_CACHED_PROPS)
+        )
+
+        # Track whether a subclass overrides class_is_type so instance is_type()
+        # can bypass classmethod dispatch on the common path while remaining
+        # faithful for custom overrides.
+        if bases and (
+            "class_is_type" in class_dict
+            or any(
+                getattr(base, "_custom_class_is_type", False)
+                or (
+                    not isinstance(base, SegmentMetaclass)
+                    and hasattr(base, "class_is_type")
+                )
+                for base in bases
+            )
+        ):
+            class_dict["_custom_class_is_type"] = True
 
         return cast(type["BaseSegment"], type.__new__(mcs, name, bases, class_dict))
 
@@ -197,6 +290,12 @@ class BaseSegment(metaclass=SegmentMetaclass):
     type: ClassVar[str] = "base"
     _class_types: ClassVar[frozenset[str]]  # NOTE: Set by SegmentMetaclass
     _cached_property_names: ClassVar[frozenset[str]]  # NOTE: Set by SegmentMetaclass
+    _pos_cached_property_names: ClassVar[
+        frozenset[str]
+    ]  # NOTE: Set by SegmentMetaclass
+    _copy_invalidated_cached_props: ClassVar[frozenset[str]]  # Set by SegmentMetaclass
+    _reposition_invalidated_cached_props: ClassVar[frozenset[str]]  # Metaclass
+    _custom_class_is_type: ClassVar[bool] = False
     # We define the type here but no value. Subclasses must provide a value.
     match_grammar: Matchable
     comment_separate = False
@@ -302,14 +401,25 @@ class BaseSegment(metaclass=SegmentMetaclass):
         self.validate_non_code_ends()
 
     def __setattr__(self, key: str, value: Any) -> None:
-        try:
-            if key in ("segments", "pos_marker"):
-                self._recalculate_caches()
+        if key == "segments":
+            self._recalculate_caches()
+            self.__dict__["segments"] = value
+            # Propagate invalidation up to ancestors whose aggregate caches
+            # (e.g. `raw`, `descendant_type_set`) depend on child segments.
+            parent_info = self.get_parent()
+            while parent_info is not None:
+                parent, _ = parent_info
+                parent._recalculate_caches()
+                parent_info = parent.get_parent()
+            return
+        if key == "pos_marker":
+            d = self.__dict__
+            for prop in self._pos_cached_property_names:
+                d.pop(prop, None)
+            d["pos_marker"] = value
+            return
 
-        except (AttributeError, KeyError):  # pragma: no cover
-            pass
-
-        super().__setattr__(key, value)
+        object.__setattr__(self, key, value)
 
     def __eq__(self, other: Any) -> bool:
         # NB: this should also work for RawSegment
@@ -333,7 +443,7 @@ class BaseSegment(metaclass=SegmentMetaclass):
             and (self.pos_marker.working_loc == other.pos_marker.working_loc)
         )
 
-    @cached_property
+    @_cached_property
     def _hash(self) -> int:
         """Cache the hash property to avoid recalculating it often."""
         return hash(
@@ -388,7 +498,7 @@ class BaseSegment(metaclass=SegmentMetaclass):
         return [seg for seg in self.segments if not seg.is_type("comment")]
 
     # ################ PUBLIC PROPERTIES
-    @cached_property
+    @_cached_property
     def is_code(self) -> bool:
         """Return True if this segment contains any code.
 
@@ -401,7 +511,7 @@ class BaseSegment(metaclass=SegmentMetaclass):
                 return True
         return False
 
-    @cached_property
+    @_cached_property
     def _code_indices(self) -> tuple[int, ...]:
         """The indices of code elements.
 
@@ -409,7 +519,7 @@ class BaseSegment(metaclass=SegmentMetaclass):
         """
         return tuple(idx for idx, seg in enumerate(self.segments) if seg.is_code)
 
-    @cached_property
+    @_cached_property
     def is_comment(self) -> bool:
         """Return True if this is entirely made of comments.
 
@@ -424,7 +534,7 @@ class BaseSegment(metaclass=SegmentMetaclass):
                 return False
         return True  # pragma: no cover
 
-    @cached_property
+    @_cached_property
     def is_whitespace(self) -> bool:
         """Return True if this segment is entirely whitespace.
 
@@ -439,7 +549,7 @@ class BaseSegment(metaclass=SegmentMetaclass):
                 return False
         return True  # pragma: no cover
 
-    @cached_property
+    @_cached_property
     def raw(self) -> str:
         """Make a string from the segments of this segment.
 
@@ -460,7 +570,7 @@ class BaseSegment(metaclass=SegmentMetaclass):
         # custom.
         return self._class_types
 
-    @cached_property
+    @_cached_property
     def descendant_type_set(self) -> frozenset[str]:
         """The set of all contained types.
 
@@ -476,7 +586,7 @@ class BaseSegment(metaclass=SegmentMetaclass):
             result.update(seg.class_types)
         return frozenset(result)
 
-    @cached_property
+    @_cached_property
     def direct_descendant_type_set(self) -> set[str]:
         """The set of all directly child types.
 
@@ -486,12 +596,12 @@ class BaseSegment(metaclass=SegmentMetaclass):
         """
         return set(chain.from_iterable(seg.class_types for seg in self.segments))
 
-    @cached_property
+    @_cached_property
     def raw_upper(self) -> str:
         """Make an uppercase string from the segments of this segment."""
         return self.raw.upper()
 
-    @cached_property
+    @_cached_property
     def raw_segments(self) -> list[RawSegment]:
         """Returns a list of raw segments in this segment.
 
@@ -507,7 +617,7 @@ class BaseSegment(metaclass=SegmentMetaclass):
             result.extend(seg.raw_segments)
         return result
 
-    @cached_property
+    @_cached_property
     def _raw_segment_indices(
         self,
     ) -> tuple[dict[int, int], dict[tuple[str, str, tuple[int, int]], int]]:
@@ -527,7 +637,7 @@ class BaseSegment(metaclass=SegmentMetaclass):
                 )
         return by_uuid, by_position
 
-    @cached_property
+    @_cached_property
     def raw_segments_with_ancestors(
         self,
     ) -> list[tuple[RawSegment, list[PathStep]]]:
@@ -548,7 +658,7 @@ class BaseSegment(metaclass=SegmentMetaclass):
                     buffer.append((raw_seg, new_step + stack))
         return buffer
 
-    @cached_property
+    @_cached_property
     def source_fixes(self) -> list[SourceFix]:
         """Return any source fixes as list.
 
@@ -559,7 +669,7 @@ class BaseSegment(metaclass=SegmentMetaclass):
             fixes.extend(seg.source_fixes)
         return fixes
 
-    @cached_property
+    @_cached_property
     def first_non_whitespace_segment_raw_upper(self) -> Optional[str]:
         """Returns the first non-whitespace subsegment of this segment."""
         for seg in self.raw_segments:
@@ -568,7 +678,7 @@ class BaseSegment(metaclass=SegmentMetaclass):
         return None
         # return [seg.raw_upper for seg in self.raw_segments]
 
-    @cached_property
+    @_cached_property
     def is_templated(self) -> bool:
         """Returns True if the segment includes any templated code.
 
@@ -703,9 +813,13 @@ class BaseSegment(metaclass=SegmentMetaclass):
             # Regardless of whether we change the position, we still need to
             # update the working location and keep track of it.
             new_position = new_position.with_working_position(line_no, line_pos)
-            line_no, line_pos = new_position.infer_next_position(
-                segment.raw, line_no, line_pos
-            )
+            seg_raw = segment.raw
+            if seg_raw:
+                if "\n" not in seg_raw:
+                    line_pos += len(seg_raw)
+                else:
+                    line_no += seg_raw.count("\n")
+                    line_pos = len(seg_raw) - seg_raw.rfind("\n")
 
             # If the position is already correct and the segment has no live
             # parent (e.g. a freshly constructed segment returned by recursive
@@ -724,12 +838,28 @@ class BaseSegment(metaclass=SegmentMetaclass):
                 child_segments = cls._position_segments(
                     segment.segments, parent_pos=new_position
                 )
-                new_seg = segment.copy(segments=child_segments)
-                new_seg.pos_marker = new_position
+                seg_cls = segment.__class__
+                if seg_cls.copy is BaseSegment.copy:
+                    # Repositioning preserves child structure/types/raw, so
+                    # keep immutable segment-only caches (like descendant_type_set
+                    # and raw) and clear only position/child-ref caches.
+                    new_seg = seg_cls.__new__(seg_cls)
+                    new_dict = segment.__dict__.copy()
+                    new_dict.pop("_rs_tree", None)
+                    for prop in segment._reposition_invalidated_cached_props:
+                        new_dict.pop(prop, None)
+                    new_dict["segments"] = child_segments
+                    new_dict["pos_marker"] = new_position
+                    object.__setattr__(new_seg, "__dict__", new_dict)
+                    new_seg.set_as_parent(recurse=False)
+                else:
+                    new_seg = segment.copy(segments=child_segments)
+                    new_seg.pos_marker = new_position
             else:
                 new_seg = segment.copy()
+                if old_position is not new_position:
+                    new_seg.pos_marker = new_position
 
-            new_seg.pos_marker = new_position
             segment_buffer.append(new_seg)
 
         return tuple(segment_buffer)
@@ -782,6 +912,8 @@ class BaseSegment(metaclass=SegmentMetaclass):
     def class_is_type(cls, *seg_type: str) -> bool:
         """Is this segment class (or its parent) of the given type."""
         # NOTE: This is one of the most called functions in sqlfluff.
+        if len(seg_type) == 1:
+            return seg_type[0] in cls._class_types
         return not cls._class_types.isdisjoint(seg_type)
 
     @classmethod
@@ -872,8 +1004,9 @@ class BaseSegment(metaclass=SegmentMetaclass):
     # ################ PRIVATE INSTANCE METHODS
 
     def _recalculate_caches(self) -> None:
+        d = self.__dict__
         for key in self._cached_property_names:
-            self.__dict__.pop(key, None)
+            d.pop(key, None)
 
     def _preface(self, ident: int, tabsize: int) -> str:
         """Returns the preamble to any logging."""
@@ -967,7 +1100,11 @@ class BaseSegment(metaclass=SegmentMetaclass):
 
     def is_type(self, *seg_type: str) -> bool:
         """Is this segment (or its parent) of the given type."""
-        return self.class_is_type(*seg_type)
+        if self._custom_class_is_type:
+            return self.class_is_type(*seg_type)
+        if len(seg_type) == 1:
+            return seg_type[0] in self._class_types
+        return not self._class_types.isdisjoint(seg_type)
 
     def invalidate_caches(self) -> None:
         """Invalidate the cached properties.
@@ -1120,45 +1257,39 @@ class BaseSegment(metaclass=SegmentMetaclass):
         new_segment = cls.__new__(cls)
         # Position markers are immutable, and it's important that we keep
         # a reference to the same TemplatedFile, so keep the same position
-        # marker. By updating from the source dict, we achieve that.
-        # By using the __dict__ object we also transfer the _cache_ too
-        # which is stored there by @cached_property.
-        new_segment.__dict__.update(self.__dict__)
+        # marker. Copying __dict__ transfers those references and cached values.
+        new_dict = self.__dict__.copy()
         # Copied segments may be structurally modified, so drop any attached
         # Rust arena handle rather than sharing the source tree's arena.
-        new_segment.__dict__.pop("_rs_tree", None)
+        new_dict.pop("_rs_tree", None)
 
         # Reset the parent if provided.
-        if parent:
+        if parent is not None:
             assert parent_idx is not None, "parent_idx must be provided it parent is."
-            new_segment.set_parent(parent, parent_idx)
+            new_dict["_parent"] = weakref.ref(parent)
+            new_dict["_parent_idx"] = parent_idx
 
-        # If the segment doesn't have a segments property, we're done.
-        # NOTE: This is a proxy way of understanding whether it's a RawSegment
-        # of not. Typically will _have_ a `segments` attribute, but it's an
-        # empty tuple.
-        if not self.__dict__.get("segments", None):
-            assert not segments, (
-                f"Cannot provide `segments` argument to {cls.__name__} `.copy()`\n"
-            )
-        # If segments were provided, use them.
-        elif segments:
-            new_segment.segments = segments
-            # Reset the parent references of the provided children.
+        # If replacement segments were provided, clear all caches and reparent.
+        if segments:
+            for key in self._cached_property_names:
+                new_dict.pop(key, None)
+            new_dict["segments"] = segments
+            object.__setattr__(new_segment, "__dict__", new_dict)
             new_segment.set_as_parent(recurse=False)
-        # Otherwise we should handle recursive segment coping.
-        # We use the native .copy() method (this method!) appropriately
-        # so that the same logic is applied in recursion.
-        # We set the parent for children directly on the copy method
-        # to ensure those line up properly.
+        # Otherwise recursively copy children. Keep immutable value caches
+        # (such as descendant_type_set and raw) and clear only caches holding
+        # child references or mutable containers.
         #
         # NOTE: Built with a plain loop, for the same stack-depth reason
         # as is_code() above.
         else:
+            for key in self._copy_invalidated_cached_props:
+                new_dict.pop(key, None)
+            object.__setattr__(new_segment, "__dict__", new_dict)
             copied_segments = []
             for idx, seg in enumerate(self.segments):
                 copied_segments.append(seg.copy(parent=new_segment, parent_idx=idx))
-            new_segment.segments = tuple(copied_segments)
+            new_dict["segments"] = tuple(copied_segments)
 
         return new_segment
 
@@ -1312,41 +1443,98 @@ class BaseSegment(metaclass=SegmentMetaclass):
             allow_self: :obj:`bool`: Whether to allow the initial segment this
                 is called on to be one of the results.
         """
-        if isinstance(no_recursive_seg_type, str):
-            no_recursive_seg_type = [no_recursive_seg_type]
+        if len(seg_type) == 1:
+            target = seg_type[0]
+            # Check self first (if allowed).
+            if allow_self and self.is_type(target):
+                yield self
+                if not recurse_into:
+                    return
+            # Exit early if there are no children or none can contain target.
+            if not self.segments or target not in self.descendant_type_set:
+                return
 
-        # Assuming there is a segment to be found, first check self (if allowed):
+            no_rec_norm: Union[None, str, tuple[str, ...]]
+            if no_recursive_seg_type is None or isinstance(no_recursive_seg_type, str):
+                no_rec_norm = no_recursive_seg_type
+            else:
+                no_rec = tuple(no_recursive_seg_type)
+                if not no_rec:
+                    no_rec_norm = None
+                elif len(no_rec) == 1:
+                    no_rec_norm = no_rec[0]
+                else:
+                    no_rec_norm = no_rec
+
+            stack: list[BaseSegment] = list(self.segments[::-1])
+            pop = stack.pop
+            extend = stack.extend
+            if no_rec_norm is None:
+                while stack:
+                    seg = pop()
+                    if seg.is_type(target):
+                        yield seg
+                        if not recurse_into:
+                            continue
+                    children = seg.segments
+                    if children and target in seg.descendant_type_set:
+                        extend(children[::-1])
+            elif isinstance(no_rec_norm, str):
+                while stack:
+                    seg = pop()
+                    if seg.is_type(no_rec_norm):
+                        continue
+                    if seg.is_type(target):
+                        yield seg
+                        if not recurse_into:
+                            continue
+                    children = seg.segments
+                    if children and target in seg.descendant_type_set:
+                        extend(children[::-1])
+            else:
+                while stack:
+                    seg = pop()
+                    if seg.is_type(*no_rec_norm):
+                        continue
+                    if seg.is_type(target):
+                        yield seg
+                        if not recurse_into:
+                            continue
+                    children = seg.segments
+                    if children and target in seg.descendant_type_set:
+                        extend(children[::-1])
+            return
+
+        # General multi-type (or empty) case.
         if allow_self and self.is_type(*seg_type):
-            match = True
             yield self
+            if not recurse_into:
+                return
+        if not self.segments or self.descendant_type_set.isdisjoint(seg_type):
+            return
+
+        no_rec_tuple: tuple[str, ...]
+        if no_recursive_seg_type is None:
+            no_rec_tuple = ()
+        elif isinstance(no_recursive_seg_type, str):
+            no_rec_tuple = (no_recursive_seg_type,)
         else:
-            match = False
+            no_rec_tuple = tuple(no_recursive_seg_type)
 
-        # Check whether the types we're looking for are in this segment
-        # at all. If not, exit early.
-        if self.descendant_type_set.isdisjoint(seg_type):
-            # Terminate iteration.
-            return None
-
-        # Then handle any recursion.
-        if recurse_into or not match:
-            for seg in self.segments:
-                # Don't recurse if the segment is of a type we shouldn't
-                # recurse into.
-                # NOTE: Setting no_recursive_seg_type can significantly
-                # improve performance in many cases.
-                if no_recursive_seg_type and seg.is_type(*no_recursive_seg_type):
+        stack = list(self.segments[::-1])
+        pop = stack.pop
+        extend = stack.extend
+        while stack:
+            seg = pop()
+            if no_rec_tuple and seg.is_type(*no_rec_tuple):
+                continue
+            if seg.is_type(*seg_type):
+                yield seg
+                if not recurse_into:
                     continue
-                # A child which neither matches nor contains a match would
-                # yield nothing, so don't start a crawl of it.
-                if seg.is_type(*seg_type) or (
-                    seg.segments and not seg.descendant_type_set.isdisjoint(seg_type)
-                ):
-                    yield from seg.recursive_crawl(
-                        *seg_type,
-                        recurse_into=recurse_into,
-                        no_recursive_seg_type=no_recursive_seg_type,
-                    )
+            children = seg.segments
+            if children and not seg.descendant_type_set.isdisjoint(seg_type):
+                extend(children[::-1])
 
     def path_to(self, other: BaseSegment) -> list[PathStep]:
         """Given a segment which is assumed within self, get the intermediate segments.
