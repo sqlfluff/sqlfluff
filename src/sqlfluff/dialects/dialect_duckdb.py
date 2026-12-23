@@ -81,6 +81,7 @@ duckdb_dialect.sets("unreserved_keywords").update(
         "DELIM",
         "DICTIONARY_SIZE_LIMIT",
         "EXPORT",
+        "EXTENSIONS",
         "FIELD_IDS",
         "FILENAME_PATTERN",
         "FILE_EXTENSION",
@@ -1332,6 +1333,26 @@ class LoadStatementSegment(postgres.LoadStatementSegment):
     )
 
 
+class UpdateExtensionsStatementSegment(BaseSegment):
+    """An `UPDATE EXTENSIONS` statement.
+
+    https://duckdb.org/docs/stable/sql/statements/update_extensions.html
+    """
+
+    type = "update_extensions_statement"
+    match_grammar = Sequence(
+        "UPDATE",
+        "EXTENSIONS",
+        Bracketed(
+            Delimited(
+                Ref("SingleIdentifierGrammar"),
+                allow_trailing=True,
+            ),
+            optional=True,
+        ),
+    )
+
+
 class AttachStatementSegment(BaseSegment):
     """An `ATTACH` statement.
 
@@ -1484,6 +1505,7 @@ class StatementSegment(postgres.StatementSegment):
             Ref("SimplifiedUnpivotExpressionSegment"),
             Ref("SummarizeStatementSegment"),
             Ref("InstallStatementSegment"),
+            Ref("UpdateExtensionsStatementSegment"),
             Ref("PragmaStatementSegment"),
             Ref("ExportStatementSegment"),
             Ref("ImportStatementSegment"),
