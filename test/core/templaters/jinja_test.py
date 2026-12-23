@@ -2834,3 +2834,229 @@ def test__jinja_analyzer_set_fallback_and_tracer_index():
         tracer.find_slice_index("missing")
     with pytest.raises(ValueError, match="Unable to locate slice"):
         tracer.find_slice_index("dup")
+
+
+def test__templater_jinja_plain_sql_fast_path_with_config_macros(monkeypatch):
+    """Plain SQL with pure config macros skips rendering; errors and subclasses hold."""
+    valid_cfg = FluffConfig(
+        configs={
+            "templater": {
+                "jinja": {
+                    "macros": {
+                        "m": "{% macro m(x, y='a') %}{{ x }}{{ y }}{% endmacro %}"
+                    },
+                }
+            }
+        },
+        overrides={"dialect": "ansi"},
+    )
+    templater = JinjaTemplater()
+    monkeypatch.setattr(
+        JinjaAnalyzer,
+        "analyze",
+        lambda *a, **kw: (_ for _ in ()).throw(
+            AssertionError("Should take plain-SQL fast path")
+        ),
+    )
+    # Run twice to exercise both miss and hit paths of _PURE_MACRO_CACHE.
+    for _ in range(2):
+        templated, violations = templater.process(
+            in_str="SELECT 1;\n",
+            fname="test.sql",
+            config=valid_cfg,
+        )
+        assert not violations
+        assert str(templated) == "SELECT 1;\n"
+
+    invalid_cfg = FluffConfig(
+        configs={
+            "templater": {
+                "jinja": {
+                    "macros": {"bad": "{% macro bad( %}{% endmacro %}"},
+                }
+            }
+        },
+        overrides={"dialect": "ansi"},
+    )
+    with pytest.raises(SQLFluffUserError, match="Error loading user provided macro"):
+        JinjaTemplater().process(
+            in_str="SELECT 1;\n",
+            fname="test.sql",
+            config=invalid_cfg,
+        )
+
+    # Non-pure macro (top-level runtime error) must fall through to module eval.
+    runtime_err_cfg = FluffConfig(
+        configs={
+            "templater": {
+                "jinja": {
+                    "macros": {
+                        "boom": "{% set x = 1 / 0 %}{% macro m() %}1{% endmacro %}"
+                    },
+                }
+            }
+        },
+        overrides={"dialect": "ansi"},
+    )
+    with pytest.raises(ZeroDivisionError):
+        JinjaTemplater().process(
+            in_str="SELECT 1;\n",
+            fname="test.sql",
+            config=runtime_err_cfg,
+        )
+
+    # Subclass registering a custom filter in _get_env_context before macro
+    # extraction must bypass the plain-SQL fast path so its filter is available.
+    monkeypatch.undo()
+
+    class CustomFilterTemplater(JinjaTemplater):
+        def _get_env_context(self, fname, config, env):
+            env.filters["my_custom_filter"] = lambda s: s
+            return super()._get_env_context(fname, config, env)
+
+    custom_filter_cfg = FluffConfig(
+        configs={
+            "templater": {
+                "jinja": {
+                    "macros": {
+                        "m": "{% macro m(x) %}{{ x | my_custom_filter }}{% endmacro %}"
+                    },
+                }
+            }
+        },
+        overrides={"dialect": "ansi"},
+    )
+    out_cf, viols_cf = CustomFilterTemplater().process(
+        in_str="SELECT 1;\n",
+        fname="test.sql",
+        config=custom_filter_cfg,
+    )
+    assert not viols_cf
+    assert str(out_cf) == "SELECT 1;\n"
+
+
+def test__templater_jinja_renders_from_ast_and_short_circuits_errors(monkeypatch):
+    """Clean render reuses parsed AST once; failing render skips slicing."""
+    from sqlfluff.core.templaters.slicers.tracer import JinjaTracer
+
+    cfg = FluffConfig(
+        configs={
+            "templater": {
+                "jinja": {
+                    "macros": {
+                        "one_arg": "{% macro one_arg(x) %}{{ x }}{% endmacro %}"
+                    },
+                }
+            }
+        },
+        overrides={"dialect": "ansi"},
+    )
+    templater = JinjaTemplater()
+
+    # On a clean Jinja file, render_func is called once (for the trace template,
+    # never again for raw_str), and append_to_templated is preserved.
+    rendered_inputs: list[str] = []
+    orig_trace = JinjaTracer.trace
+
+    def spy_trace(self, append_to_templated="", *, rendered_str=None):
+        orig_rf = self.render_func
+
+        def counting_rf(s):
+            rendered_inputs.append(s)
+            return orig_rf(s)
+
+        self.render_func = counting_rf
+        return orig_trace(
+            self,
+            append_to_templated=append_to_templated,
+            rendered_str=rendered_str,
+        )
+
+    monkeypatch.setattr(JinjaTracer, "trace", spy_trace)
+    raw_sql = "SELECT {{ one_arg(42) }};\n"
+    out_ok, viols_ok = templater.process(in_str=raw_sql, fname="test.sql", config=cfg)
+    assert not viols_ok
+    assert str(out_ok) == "SELECT 42;\n"
+    assert len(rendered_inputs) == 1
+    assert rendered_inputs[0] != raw_sql
+
+    # Direct trace() with rendered_str preserves append_to_templated.
+    env = SandboxedEnvironment(keep_trailing_newline=True)
+    tracer = JinjaAnalyzer("SELECT 1", env).analyze(lambda s: s)
+    tr = orig_trace(tracer, append_to_templated="\n", rendered_str="SELECT 1")
+    assert tr.templated_str == "SELECT 1\n"
+
+    # Unrecoverable render error must not invoke JinjaAnalyzer.analyze.
+    monkeypatch.setattr(
+        JinjaAnalyzer,
+        "analyze",
+        lambda *a, **kw: (_ for _ in ()).throw(
+            AssertionError("Should skip slicing when render fails")
+        ),
+    )
+    with pytest.raises(SQLTemplaterError, match="Unrecoverable failure"):
+        templater.process(
+            in_str="SELECT {{ one_arg(1, 2) }};\n",
+            fname="test.sql",
+            config=cfg,
+        )
+
+
+def test__templater_jinja_ast_render_preserves_undefined_and_subclass_hooks():
+    """Undefined variable errors and subclass slice_file/trace overrides still work."""
+    cfg = FluffConfig(overrides={"dialect": "ansi"})
+    templated, violations = JinjaTemplater().process(
+        in_str="SELECT {{ missing_var }}, {{ missing_var(1 if True else missing_var) }} FROM t;\n",
+        fname="test.sql",
+        config=cfg,
+    )
+    assert str(templated) == "SELECT ,  FROM t;\n"
+    # Matches baseline: Jinja's optimizer folds `1 if True else missing_var` to `1`.
+    assert len(violations) == 2
+    assert all("missing_var" in v.desc() for v in violations)
+
+    # Subclass overriding slice_file takes the fallback path.
+    class CustomSliceTemplater(JinjaTemplater):
+        called = False
+
+        def slice_file(self, raw_str, render_func, config=None, append_to_templated=""):
+            self.called = True
+            return super().slice_file(
+                raw_str,
+                render_func,
+                config=config,
+                append_to_templated=append_to_templated,
+            )
+
+    custom = CustomSliceTemplater()
+    out, viols = custom.process(
+        in_str="SELECT {{ 1 + 2 }};\n", fname="test.sql", config=cfg
+    )
+    assert custom.called
+    assert not viols
+    assert str(out) == "SELECT 3;\n"
+
+    # Custom JinjaTracer overriding trace without rendered_str kwarg still works.
+    from sqlfluff.core.templaters.slicers.tracer import JinjaTracer
+
+    class LegacyTracer(JinjaTracer):
+        def trace(self, append_to_templated: str = ""):
+            return super().trace(append_to_templated=append_to_templated)
+
+    class LegacyAnalyzer(JinjaAnalyzer):
+        def _get_jinja_tracer(
+            self, raw_str, raw_sliced, raw_slice_info, sliced_file, render_func
+        ):
+            return LegacyTracer(
+                raw_str, raw_sliced, raw_slice_info, sliced_file, render_func
+            )
+
+    class LegacyTemplater(JinjaTemplater):
+        def _get_jinja_analyzer(self, raw_str, env):
+            return LegacyAnalyzer(raw_str, env)
+
+    out2, viols2 = LegacyTemplater().process(
+        in_str="SELECT {{ 2 + 3 }};\n", fname="test.sql", config=cfg
+    )
+    assert not viols2
+    assert str(out2) == "SELECT 5;\n"

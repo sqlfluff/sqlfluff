@@ -52,7 +52,11 @@ from sqlfluff.core.templaters.builtins.dbt import (
     DbtSandboxedEnvironment,
 )
 from sqlfluff.core.templaters.python import PythonTemplater
-from sqlfluff.core.templaters.slicers.tracer import JinjaAnalyzer, JinjaTrace
+from sqlfluff.core.templaters.slicers.tracer import (
+    JinjaAnalyzer,
+    JinjaTrace,
+    JinjaTracer,
+)
 
 # Instantiate the templater logger
 templater_logger = logging.getLogger("sqlfluff.templater")
@@ -61,6 +65,10 @@ templater_logger = logging.getLogger("sqlfluff.templater")
 # same way. Rendering a file loads each macro file two or more times (see
 # `_get_env_context`), so this saves compiling the same macros over and over.
 _MACRO_CODE_CACHE: dict[tuple[Any, ...], CodeType] = {}
+# Whether a compiled macro string contains only pure top-level macro definitions
+# (with constant defaults) and whitespace/comments, so module evaluation cannot
+# fail or trigger imports.
+_PURE_MACRO_CACHE: dict[tuple[Any, ...], bool] = {}
 # The cache is cleared at this size, so a long-running process whose macro
 # files keep changing does not grow it without limit.
 _MACRO_CODE_CACHE_MAX_SIZE = 1024
@@ -82,22 +90,8 @@ def _holds_same_objects(mapping: Mapping[str, Any], default: Mapping[str, Any]) 
     )
 
 
-def _compile_macro_template(template: str, env: Environment) -> CodeType:
-    """Compile a macro template, reusing code compiled earlier in this process.
-
-    While compiling, Jinja can run filters, tests, ``finalize``, ``autoescape``,
-    the ``undefined`` class, extensions and environment methods, for example to
-    fold constants, and its filters can read the environment's policies. Code is
-    only reused when all of these are Jinja's defaults, as they were when this
-    module was imported, or sqlfluff's own, and nothing else is set on the
-    environment. Then compiling again would run no other code and give the same
-    result. The template text, environment class, extensions and settings must
-    also match.
-
-    Raises:
-        TemplateSyntaxError: If the template is invalid. Failures are not
-            cached, so an invalid template raises every time.
-    """
+def _macro_cache_key(template: str, env: Environment) -> Optional[tuple[Any, ...]]:
+    """Return a cache key for a macro template on a stock Jinja environment."""
     extension_types = tuple(type(ext) for ext in env.iter_extensions())
     if not (
         # A nested config section under `macros` is not a string. Leave it to
@@ -116,8 +110,8 @@ def _compile_macro_template(template: str, env: Environment) -> CodeType:
         and isinstance(env.autoescape, bool)
         and env.undefined is jinja2.Undefined
     ):
-        return env.compile(template)
-    key = (
+        return None
+    return (
         template,
         type(env),
         extension_types,
@@ -138,13 +132,72 @@ def _compile_macro_template(template: str, env: Environment) -> CodeType:
         env.is_async,
         env.autoescape,
     )
+
+
+def _compile_macro_template(template: str, env: Environment) -> CodeType:
+    """Compile a macro template, reusing code compiled earlier in this process.
+
+    While compiling, Jinja can run filters, tests, ``finalize``, ``autoescape``,
+    the ``undefined`` class, extensions and environment methods, for example to
+    fold constants, and its filters can read the environment's policies. Code is
+    only reused when all of these are Jinja's defaults, as they were when this
+    module was imported, or sqlfluff's own, and nothing else is set on the
+    environment. Then compiling again would run no other code and give the same
+    result. The template text, environment class, extensions and settings must
+    also match.
+
+    Raises:
+        TemplateSyntaxError: If the template is invalid. Failures are not
+            cached, so an invalid template raises every time.
+    """
+    key = _macro_cache_key(template, env)
+    if key is None:
+        return env.compile(template)
     code = _MACRO_CODE_CACHE.get(key)
     if code is None:
         code = env.compile(template)
         if len(_MACRO_CODE_CACHE) >= _MACRO_CODE_CACHE_MAX_SIZE:
             _MACRO_CODE_CACHE.clear()
+            _PURE_MACRO_CACHE.clear()
         _MACRO_CODE_CACHE[key] = code
     return code
+
+
+def _is_pure_macro_template(template: str, env: Environment) -> bool:
+    """Validate ``template`` and return whether evaluating its module is side-effect free.
+
+    Returns ``True`` only when the template compiles cleanly on a cacheable stock
+    environment and its top-level body consists solely of ``{% macro %}``
+    definitions (with constant default values) and whitespace/comments. Any
+    top-level imports, assignments, or non-constant defaults return ``False`` so
+    the caller falls back to full module evaluation.
+    """
+    _compile_macro_template(template, env)
+    key = _macro_cache_key(template, env)
+    if key is None:
+        return False  # pragma: no cover
+    cached = _PURE_MACRO_CACHE.get(key)
+    if cached is not None:
+        return cached
+    ast = env.parse(template)
+    is_pure = all(
+        (
+            isinstance(node, jinja2.nodes.Macro)
+            and all(isinstance(d, jinja2.nodes.Const) for d in node.defaults)
+        )
+        or (
+            isinstance(node, jinja2.nodes.Output)
+            and all(
+                isinstance(child, jinja2.nodes.TemplateData) and child.data.isspace()
+                for child in node.nodes
+            )
+        )
+        for node in ast.body
+    )
+    if len(_PURE_MACRO_CACHE) >= _MACRO_CODE_CACHE_MAX_SIZE:
+        _PURE_MACRO_CACHE.clear()  # pragma: no cover
+    _PURE_MACRO_CACHE[key] = is_pure
+    return is_pure
 
 
 class UndefinedRecorder:
@@ -900,27 +953,59 @@ class JinjaTemplater(PythonTemplater):
         # (see `_get_jinja_env`) and `keep_trailing_newline=True`, so if none
         # of `{{`, `{%` or `{#` appear then the rendered output is exactly the
         # input, there can be no undefined variables, and the file is a single
-        # literal slice (matching what `slice_file` would return). We only
-        # skip when no macro or library loading is configured, because
-        # loading macros (from config or from a path) and loading libraries
-        # (from `library_path`) is validated at construction time and can
-        # raise user-facing errors which we must preserve. An empty `in_str`
-        # is excluded because `TemplatedFile`'s default single-slice
-        # construction produces a zero-length literal slice, which the
-        # coverage check in `process_with_variants` treats as "uncovered" and
-        # uses to synthesise a spurious extra variant.
+        # literal slice (matching what `slice_file` would return). File-loaded
+        # macros and libraries are excluded because loading them can raise
+        # user-facing errors; inline config macros are allowed once validated
+        # as pure top-level macro definitions on the default templater hooks.
+        # An empty `in_str` is excluded because `TemplatedFile`'s default
+        # single-slice construction produces a zero-length literal slice, which
+        # the coverage check in `process_with_variants` treats as "uncovered"
+        # and uses to synthesise a spurious extra variant.
+        uses_default_render_hooks = (
+            type(self).construct_render_func is JinjaTemplater.construct_render_func
+            and type(self)._get_env_context is JinjaTemplater._get_env_context
+            and type(self)._extract_macros_from_config
+            is JinjaTemplater._extract_macros_from_config
+            and type(self)._extract_macros_from_template
+            is JinjaTemplater._extract_macros_from_template
+            and "construct_render_func" not in self.__dict__
+            and "_get_env_context" not in self.__dict__
+        )
         if (
             in_str
             and not re.search(r"\{[{%#]", in_str)
             and not self._get_jinja_env_kwargs(config)
             and not self._get_macros_path(config, "load_macros_from_path")
-            and not config.get_section((self.templater_selector, self.name, "macros"))
             and not config.get("library_path")
             and not config.get_section(
                 (self.templater_selector, self.name, "library_path")
             )
         ):
-            return TemplatedFile(in_str, fname=fname), []
+            config_macros = config.get_section(
+                (self.templater_selector, self.name, "macros")
+            )
+            if not config_macros:
+                return TemplatedFile(in_str, fname=fname), []
+            if (
+                uses_default_render_hooks
+                and not config.get_section(
+                    (self.templater_selector, self.name, "loader_search_path")
+                )
+                and all(isinstance(v, str) for v in config_macros.values())
+            ):
+                env = self._get_jinja_env(config)
+                all_pure = True
+                for value in config_macros.values():
+                    try:
+                        if not _is_pure_macro_template(value, env):
+                            all_pure = False
+                            break
+                    except TemplateSyntaxError as err:
+                        raise SQLFluffUserError(
+                            f"Error loading user provided macro:\n`{value}`\n> {err}."
+                        )
+                if all_pure:
+                    return TemplatedFile(in_str, fname=fname), []
 
         env, live_context, render_func = self.construct_render_func(
             fname=fname, config=config
@@ -952,12 +1037,32 @@ class JinjaTemplater(PythonTemplater):
         )
 
         try:
-            # Slice the file once rendered.
-            raw_sliced, sliced_file, out_str = self.slice_file(
-                in_str,
-                render_func=render_func,
-                config=config,
+            # Render from the already-parsed AST before slicing when neither
+            # construct_render_func nor slice_file is overridden. This avoids a
+            # redundant parse of in_str on clean files and skips analyzer/trace
+            # work when rendering raises an unrecoverable error.
+            use_ast_render = (
+                type(self).construct_render_func is JinjaTemplater.construct_render_func
+                and type(self).slice_file is JinjaTemplater.slice_file
+                and "construct_render_func" not in self.__dict__
+                and "slice_file" not in self.__dict__
             )
+            if use_ast_render:
+                pre_rendered = env.from_string(
+                    syntax_tree, globals=live_context
+                ).render()
+                raw_sliced, sliced_file, out_str = self.slice_file(
+                    in_str,
+                    render_func=render_func,
+                    config=config,
+                    rendered_str=pre_rendered,
+                )
+            else:
+                raw_sliced, sliced_file, out_str = self.slice_file(
+                    in_str,
+                    render_func=render_func,
+                    config=config,
+                )
             return (
                 TemplatedFile(
                     source_str=in_str,
@@ -997,6 +1102,8 @@ class JinjaTemplater(PythonTemplater):
         render_func: Callable[[str], str],
         config: Optional[FluffConfig] = None,
         append_to_templated: str = "",
+        *,
+        rendered_str: Optional[str] = None,
     ) -> tuple[list[RawFileSlice], list[TemplatedFileSlice], str]:
         """Slice the file to determine regions where we can fix.
 
@@ -1005,6 +1112,8 @@ class JinjaTemplater(PythonTemplater):
             render_func (Callable[[str], str]): The rendering function to be used.
             config (optional): Optional configuration.
             append_to_templated: Optional string to append to the template.
+            rendered_str (optional): Pre-rendered output of ``raw_str`` to reuse
+                instead of rendering ``raw_str`` a second time.
 
         Returns:
             tuple[list[RawFileSlice], list[TemplatedFileSlice], str]:
@@ -1018,7 +1127,13 @@ class JinjaTemplater(PythonTemplater):
         templater_logger.debug("    Raw String: %r", raw_str[:80])
         analyzer = self._get_jinja_analyzer(raw_str, self._get_jinja_env(config))
         tracer = analyzer.analyze(render_func)
-        trace = tracer.trace(append_to_templated=append_to_templated)
+        if rendered_str is not None and type(tracer).trace is JinjaTracer.trace:
+            trace = tracer.trace(
+                append_to_templated=append_to_templated,
+                rendered_str=rendered_str,
+            )
+        else:
+            trace = tracer.trace(append_to_templated=append_to_templated)
         return trace.raw_sliced, trace.sliced_file, trace.templated_str
 
     @staticmethod

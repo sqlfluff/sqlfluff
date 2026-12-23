@@ -76,6 +76,8 @@ class JinjaTracer:
     def trace(
         self,
         append_to_templated: str = "",
+        *,
+        rendered_str: Optional[str] = None,
     ) -> JinjaTrace:
         """Executes raw_str. Returns template output and trace."""
         trace_template_str = "".join(
@@ -138,7 +140,9 @@ class JinjaTracer:
         # 'append_to_templated' gets the default value of "", empty string.)
         # For more detail, see the comments near the call to slice_file() in
         # plugins/sqlfluff-templater-dbt/sqlfluff_templater_dbt/templater.py.
-        templated_str = self.render_func(self.raw_str) + append_to_templated
+        templated_str = (
+            rendered_str if rendered_str is not None else self.render_func(self.raw_str)
+        ) + append_to_templated
         return JinjaTrace(templated_str, self.raw_sliced, self.sliced_file)
 
     def find_slice_index(self, slice_identifier: Union[int, str]) -> int:
