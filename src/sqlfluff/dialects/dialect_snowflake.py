@@ -564,7 +564,7 @@ snowflake_dialect.add(
                 f"'{compression}'"
                 for compression in snowflake_dialect.sets("compression_types")
             ],
-            KeywordSegment,
+            CodeSegment,
             type="compression_type",
         ),
     ),
@@ -581,7 +581,7 @@ snowflake_dialect.add(
                     "warehouse_scaling_policies"
                 )
             ],
-            KeywordSegment,
+            CodeSegment,
             type="scaling_policy",
         ),
     ),
@@ -11426,6 +11426,12 @@ class DescribeStatementSegment(BaseSegment):
     match_grammar = Sequence(
         OneOf("DESCRIBE", "DESC"),
         OneOf(
+            # https://docs.snowflake.com/en/sql-reference/sql/desc-agent
+            Sequence(
+                Sequence("AS", "RESOURCE", optional=True),
+                "AGENT",
+                Ref("ObjectReferenceSegment"),
+            ),
             # https://docs.snowflake.com/en/sql-reference/sql/desc-alert
             Sequence(
                 "ALERT",

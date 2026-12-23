@@ -164,6 +164,7 @@ class FluffConfig:
         self._initialise_dialect(_dialect, require_dialect)
 
         self._configs["core"]["templater_obj"] = self.get_templater()
+        self.templater_set_inline = False
 
         # Guard against an impossible Rust configuration.
         self._verify_rust_config()
@@ -804,11 +805,14 @@ class FluffConfig:
 
         # Set the value
         self.set_value(config_key, config_value)
-        # If the config is for dialect, initialise the dialect.
+        # Keep the cached objects in sync with inline directives.
         if config_val[0] == ("core", "dialect"):
             dialect_value = config_val[1]
             assert isinstance(dialect_value, str)
             self._initialise_dialect(dialect_value)
+        elif config_val[0] == ("core", "templater"):
+            self._configs["core"]["templater_obj"] = self.get_templater()
+            self.templater_set_inline = True
 
     def process_raw_file_for_config(self, raw_str: str, fname: str) -> None:
         """Process a full raw file for inline config and update self.

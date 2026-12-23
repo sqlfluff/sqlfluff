@@ -565,6 +565,16 @@ tsql_dialect.add(
             ignore_case=False,
         )
     ),
+    # SELECT allows FOR before OPTION. Keep accepting the reverse order
+    # for compatibility, and keep FOR BROWSE out of cursor declarations.
+    SelectTrailingClausesGrammar=AnySetOf(
+        Ref("ForClauseSegment"),
+        Ref("OptionClauseSegment"),
+    ),
+    CursorSelectTrailingClausesGrammar=AnySetOf(
+        Ref("CursorForClauseSegment"),
+        Ref("OptionClauseSegment"),
+    ),
     CursorSelectableGrammar=OneOf(
         OptionallyBracketed(Ref("CursorWithCompoundStatementSegment")),
         Ref("CursorNonWithSelectableGrammar"),
@@ -2726,10 +2736,7 @@ class CursorSelectStatementSegment(BaseSegment):
 
     type = "select_statement"
     match_grammar = CursorUnorderedSelectStatementSegment.match_grammar.copy(
-        insert=[
-            Ref("OptionClauseSegment", optional=True),
-            Ref("CursorForClauseSegment", optional=True),
-        ]
+        insert=[Ref("CursorSelectTrailingClausesGrammar", optional=True)]
     )
 
 
@@ -2751,10 +2758,7 @@ class SelectStatementSegment(BaseSegment):
     type = "select_statement"
     # Remove the Limit and Window statements from ANSI
     match_grammar = UnorderedSelectStatementSegment.match_grammar.copy(
-        insert=[
-            Ref("OptionClauseSegment", optional=True),
-            Ref("ForClauseSegment", optional=True),
-        ]
+        insert=[Ref("SelectTrailingClausesGrammar", optional=True)]
     )
 
 
@@ -7538,7 +7542,7 @@ class SetOperatorSegment(BaseSegment):
 class SetExpressionSegment(BaseSegment):
     """A set expression with either Union, Minus, Except or Intersect.
 
-    Overriding ANSI to include OPTION clause.
+    Overriding ANSI to include FOR and OPTION clauses.
     """
 
     type = "set_expression"
@@ -7553,7 +7557,7 @@ class SetExpressionSegment(BaseSegment):
             min_times=1,
         ),
         Ref("OrderByClauseSegment", optional=True),
-        Ref("OptionClauseSegment", optional=True),
+        Ref("SelectTrailingClausesGrammar", optional=True),
     )
 
 
@@ -7571,7 +7575,7 @@ class CursorSetExpressionSegment(BaseSegment):
             min_times=1,
         ),
         Ref("OrderByClauseSegment", optional=True),
-        Ref("OptionClauseSegment", optional=True),
+        Ref("CursorSelectTrailingClausesGrammar", optional=True),
     )
 
 

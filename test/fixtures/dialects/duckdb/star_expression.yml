@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: 38b1de2097a25d3e115caebdfbfa5c7bb08291f06b2eeb7499adb0cbf7ca43a9
+_hash: 146effd7274f30ab6e040ae64bedc8f48fa1acc49479c968249063a84eb28377
 file:
 - statement:
     select_statement:
@@ -422,4 +422,93 @@ file:
             table_expression:
               table_reference:
                 naked_identifier: TBL
+- statement_terminator: ;
+- statement:
+    select_statement:
+      select_clause:
+        keyword: SELECT
+        select_clause_element:
+          wildcard_expression:
+            wildcard_identifier:
+              star: '*'
+            wildcard_replace:
+              keyword: REPLACE
+              bracketed:
+                start_bracket: (
+                expression:
+                  column_reference:
+                    naked_identifier: b
+                  binary_operator: +
+                  numeric_literal: '1'
+                alias_expression:
+                  alias_operator:
+                    keyword: AS
+                  naked_identifier: b
+                end_bracket: )
+            wildcard_rename:
+              keyword: RENAME
+              bracketed:
+                start_bracket: (
+                column_reference:
+                  naked_identifier: c
+                alias_expression:
+                  alias_operator:
+                    keyword: AS
+                  naked_identifier: d
+                end_bracket: )
+      from_clause:
+        keyword: FROM
+        from_expression:
+          from_expression_element:
+            table_expression:
+              table_reference:
+                naked_identifier: tbl
+- statement_terminator: ;
+- statement:
+    select_statement:
+      select_clause:
+        keyword: SELECT
+        select_clause_element:
+          wildcard_expression:
+            wildcard_identifier:
+              star: '*'
+            wildcard_exclude:
+              keyword: EXCLUDE
+              bracketed:
+                start_bracket: (
+                column_reference:
+                  naked_identifier: a
+                end_bracket: )
+            wildcard_replace:
+              keyword: REPLACE
+              bracketed:
+                start_bracket: (
+                expression:
+                  column_reference:
+                    naked_identifier: b
+                  binary_operator: +
+                  numeric_literal: '1'
+                alias_expression:
+                  alias_operator:
+                    keyword: AS
+                  naked_identifier: b
+                end_bracket: )
+            wildcard_rename:
+              keyword: RENAME
+              bracketed:
+                start_bracket: (
+                column_reference:
+                  naked_identifier: c
+                alias_expression:
+                  alias_operator:
+                    keyword: AS
+                  naked_identifier: d
+                end_bracket: )
+      from_clause:
+        keyword: FROM
+        from_expression:
+          from_expression_element:
+            table_expression:
+              table_reference:
+                naked_identifier: tbl
 - statement_terminator: ;

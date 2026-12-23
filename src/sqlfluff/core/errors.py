@@ -323,10 +323,12 @@ class SQLLintError(SQLBaseError):
         ignore: bool = False,
         fatal: bool = False,
         warning: Optional[bool] = None,
+        defer_to_fix: bool = False,
     ) -> None:
         self.segment = segment
         self.rule = rule
         self.fixes = fixes or []
+        self.defer_to_fix = defer_to_fix
         super().__init__(
             description=description,
             pos=segment.pos_marker if segment else None,
@@ -338,8 +340,12 @@ class SQLLintError(SQLBaseError):
     def __reduce__(
         self,
     ) -> tuple[type["SQLLintError"], tuple[Any, ...]]:
-        """Prepare the SQLLintError for pickling."""
-        return type(self), (
+        """Prepare the SQLLintError for pickling.
+
+        `defer_to_fix` is only passed when it is set, so a subclass which
+        keeps the older seven argument `__init__` still unpickles.
+        """
+        args: tuple[Any, ...] = (
             self.description,
             self.segment,
             self.rule,
@@ -348,6 +354,9 @@ class SQLLintError(SQLBaseError):
             self.fatal,
             self.warning,
         )
+        if self.defer_to_fix:
+            args += (self.defer_to_fix,)
+        return type(self), args
 
     def to_dict(self) -> SerializedObject:
         """Return a dict of properties.
