@@ -1252,5 +1252,37 @@ available:
   FROM f
   JOIN g
   ON g.h = f.h
+  
   ORDER BY a
   ```
+### Configuring operator line positions
+
+Rule `L007` from SQLFluff 1.x was renamed `LT03` in 2.0. Whether operators should
+be `leading` or `trailing` is now set with the `line_position` option on each
+operator *type*, rather than on the rule itself. These are the defaults:
+
+```ini
+[sqlfluff:layout:type:binary_operator]
+line_position = leading
+
+[sqlfluff:layout:type:comparison_operator]
+line_position = leading
+
+[sqlfluff:layout:type:set_operator]
+line_position = alone:strict
+```
+
+With them, binary and comparison operators start a new line, while `UNION` sits
+on a line of its own. For example:
+
+```sql
+SELECT
+    a
+    + b
+FROM t
+WHERE a = 1
+    AND b = 2
+```
+
+To place operators at the end of the line instead, set
+`line_position = trailing` on each type you want to change.
