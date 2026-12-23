@@ -707,6 +707,56 @@ class AccessPermissionSegment(ansi.AccessPermissionSegment):
     )
 
 
+class PrefixWildcardIdentifierSegment(ansi.WildcardIdentifierSegment):
+    """A name prefix followed by `*`: `db*.*`, `db.table*` or `table*`.
+
+    https://clickhouse.com/docs/sql-reference/statements/grant#wildcard-grants
+    """
+
+    # As in the inherited `db.*`, a space may come before the dot but not
+    # after it, and the `*` has to follow the name.
+    match_grammar: Matchable = OneOf(
+        # db*.*
+        Sequence(
+            Sequence(
+                Sequence(
+                    Ref("SingleIdentifierGrammar"),
+                    Ref("StarSegment"),
+                    allow_gaps=False,
+                ),
+                Ref("DotSegment"),
+            ),
+            Ref("StarSegment"),
+            allow_gaps=False,
+        ),
+        # db.table* or table*
+        Sequence(
+            Sequence(
+                Ref("SingleIdentifierGrammar"),
+                Ref("DotSegment"),
+                optional=True,
+            ),
+            Ref("SingleIdentifierGrammar"),
+            Ref("StarSegment"),
+            allow_gaps=False,
+        ),
+    )
+
+
+class AccessObjectSegment(ansi.AccessObjectSegment):
+    """The object of a `GRANT`, `REVOKE` or `CHECK GRANT`.
+
+    ClickHouse also takes a name prefix followed by `*`.
+
+    https://clickhouse.com/docs/sql-reference/statements/grant#wildcard-grants
+    """
+
+    match_grammar: Matchable = OneOf(
+        Ref("PrefixWildcardIdentifierSegment"),
+        ansi.AccessObjectSegment.match_grammar,
+    )
+
+
 class IntoOutfileClauseSegment(BaseSegment):
     """An `INTO OUTFILE` clause like in `SELECT`."""
 
