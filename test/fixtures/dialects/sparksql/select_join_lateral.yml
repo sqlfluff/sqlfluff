@@ -1,0 +1,522 @@
+# YML test files are auto-generated from SQL files and should not be edited by
+# hand. To help enforce this, the "hash" field in the file must match a hash
+# computed by SQLFluff when running the tests. Please run
+# `python test/generate_parse_fixture_yml.py`  to generate them after adding or
+# altering SQL files.
+_hash: bd0740125f6ef2b836139481435e249fae9fb14fad3cb2ef80c80de73d6bf944
+file:
+- statement:
+    select_statement:
+      select_clause:
+        keyword: SELECT
+        select_clause_element:
+          column_reference:
+          - naked_identifier: t
+          - dot: .
+          - naked_identifier: n
+      from_clause:
+        keyword: FROM
+        from_expression:
+          from_expression_element:
+            table_expression:
+              bracketed:
+                start_bracket: (
+                select_statement:
+                  select_clause:
+                    keyword: SELECT
+                    select_clause_element:
+                      numeric_literal: '1'
+                      alias_expression:
+                        alias_operator:
+                          keyword: AS
+                        naked_identifier: x
+                end_bracket: )
+            alias_expression:
+              alias_operator:
+                keyword: AS
+              naked_identifier: s
+          join_clause:
+          - keyword: CROSS
+          - keyword: JOIN
+          - from_expression_element:
+              keyword: LATERAL
+              table_expression:
+                function:
+                  function_name:
+                    function_name_identifier: EXPLODE
+                  function_contents:
+                    bracketed:
+                      start_bracket: (
+                      expression:
+                        function:
+                          function_name:
+                            function_name_identifier: ARRAY
+                          function_contents:
+                            bracketed:
+                              start_bracket: (
+                              expression:
+                                column_reference:
+                                - naked_identifier: s
+                                - dot: .
+                                - naked_identifier: x
+                              end_bracket: )
+                      end_bracket: )
+              alias_expression:
+                alias_operator:
+                  keyword: AS
+                naked_identifier: t
+                bracketed:
+                  start_bracket: (
+                  identifier_list:
+                    naked_identifier: n
+                  end_bracket: )
+- statement_terminator: ;
+- statement:
+    select_statement:
+      select_clause:
+        keyword: SELECT
+        select_clause_element:
+          column_reference:
+          - naked_identifier: t
+          - dot: .
+          - naked_identifier: n
+      from_clause:
+        keyword: FROM
+        from_expression:
+          from_expression_element:
+            table_expression:
+              table_reference:
+                naked_identifier: src
+            alias_expression:
+              alias_operator:
+                keyword: AS
+              naked_identifier: s
+          join_clause:
+            keyword: JOIN
+            from_expression_element:
+              keyword: LATERAL
+              table_expression:
+                function:
+                  function_name:
+                    function_name_identifier: EXPLODE
+                  function_contents:
+                    bracketed:
+                      start_bracket: (
+                      expression:
+                        column_reference:
+                        - naked_identifier: s
+                        - dot: .
+                        - naked_identifier: arr
+                      end_bracket: )
+              alias_expression:
+                naked_identifier: t
+                bracketed:
+                  start_bracket: (
+                  identifier_list:
+                    naked_identifier: n
+                  end_bracket: )
+            join_on_condition:
+              keyword: 'ON'
+              expression:
+              - column_reference:
+                - naked_identifier: s
+                - dot: .
+                - naked_identifier: id
+              - comparison_operator:
+                  raw_comparison_operator: '='
+              - column_reference:
+                - naked_identifier: t
+                - dot: .
+                - naked_identifier: n
+- statement_terminator: ;
+- statement:
+    select_statement:
+      select_clause:
+        keyword: SELECT
+        select_clause_element:
+          column_reference:
+          - naked_identifier: t
+          - dot: .
+          - naked_identifier: n
+      from_clause:
+        keyword: FROM
+        from_expression:
+          from_expression_element:
+            table_expression:
+              table_reference:
+                naked_identifier: src
+            alias_expression:
+              alias_operator:
+                keyword: AS
+              naked_identifier: s
+          join_clause:
+          - keyword: LEFT
+          - keyword: OUTER
+          - keyword: JOIN
+          - from_expression_element:
+              keyword: LATERAL
+              table_expression:
+                function:
+                  function_name:
+                    function_name_identifier: EXPLODE
+                  function_contents:
+                    bracketed:
+                      start_bracket: (
+                      expression:
+                        column_reference:
+                        - naked_identifier: s
+                        - dot: .
+                        - naked_identifier: arr
+                      end_bracket: )
+              alias_expression:
+                alias_operator:
+                  keyword: AS
+                naked_identifier: t
+                bracketed:
+                  start_bracket: (
+                  identifier_list:
+                    naked_identifier: n
+                  end_bracket: )
+          - join_on_condition:
+              keyword: 'ON'
+              expression:
+                column_reference:
+                - naked_identifier: t
+                - dot: .
+                - naked_identifier: n
+                comparison_operator:
+                  raw_comparison_operator: '>'
+                numeric_literal: '1'
+- statement_terminator: ;
+- statement:
+    select_statement:
+      select_clause:
+      - keyword: SELECT
+      - select_clause_element:
+          column_reference:
+          - naked_identifier: a
+          - dot: .
+          - naked_identifier: n
+      - comma: ','
+      - select_clause_element:
+          column_reference:
+          - naked_identifier: b
+          - dot: .
+          - naked_identifier: m
+      from_clause:
+        keyword: FROM
+        from_expression:
+        - from_expression_element:
+            table_expression:
+              table_reference:
+                naked_identifier: src
+            alias_expression:
+              alias_operator:
+                keyword: AS
+              naked_identifier: s
+        - join_clause:
+            keyword: JOIN
+            from_expression_element:
+              keyword: LATERAL
+              table_expression:
+                function:
+                  function_name:
+                    function_name_identifier: EXPLODE
+                  function_contents:
+                    bracketed:
+                      start_bracket: (
+                      expression:
+                        column_reference:
+                        - naked_identifier: s
+                        - dot: .
+                        - naked_identifier: arr
+                      end_bracket: )
+              alias_expression:
+                alias_operator:
+                  keyword: AS
+                naked_identifier: a
+                bracketed:
+                  start_bracket: (
+                  identifier_list:
+                    naked_identifier: n
+                  end_bracket: )
+        - join_clause:
+            keyword: JOIN
+            from_expression_element:
+              keyword: LATERAL
+              table_expression:
+                function:
+                  function_name:
+                    function_name_identifier: EXPLODE
+                  function_contents:
+                    bracketed:
+                      start_bracket: (
+                      expression:
+                        column_reference:
+                        - naked_identifier: s
+                        - dot: .
+                        - naked_identifier: other_arr
+                      end_bracket: )
+              alias_expression:
+                alias_operator:
+                  keyword: AS
+                naked_identifier: b
+                bracketed:
+                  start_bracket: (
+                  identifier_list:
+                    naked_identifier: m
+                  end_bracket: )
+- statement_terminator: ;
+- statement:
+    select_statement:
+      select_clause:
+        keyword: SELECT
+        select_clause_element:
+          column_reference:
+          - naked_identifier: t
+          - dot: .
+          - naked_identifier: n
+      from_clause:
+        keyword: FROM
+        from_expression:
+          from_expression_element:
+            keyword: LATERAL
+            table_expression:
+              function:
+                function_name:
+                  function_name_identifier: EXPLODE
+                function_contents:
+                  bracketed:
+                    start_bracket: (
+                    expression:
+                      function:
+                        function_name:
+                          function_name_identifier: ARRAY
+                        function_contents:
+                          bracketed:
+                          - start_bracket: (
+                          - expression:
+                              numeric_literal: '1'
+                          - comma: ','
+                          - expression:
+                              numeric_literal: '2'
+                          - end_bracket: )
+                    end_bracket: )
+            alias_expression:
+              alias_operator:
+                keyword: AS
+              naked_identifier: t
+              bracketed:
+                start_bracket: (
+                identifier_list:
+                  naked_identifier: n
+                end_bracket: )
+- statement_terminator: ;
+- statement:
+    select_statement:
+      select_clause:
+        keyword: SELECT
+        select_clause_element:
+          column_reference:
+          - naked_identifier: q
+          - dot: .
+          - naked_identifier: y
+      from_clause:
+        keyword: FROM
+        from_expression:
+          from_expression_element:
+            table_expression:
+              table_reference:
+                naked_identifier: src
+            alias_expression:
+              alias_operator:
+                keyword: AS
+              naked_identifier: s
+          join_clause:
+          - keyword: CROSS
+          - keyword: JOIN
+          - from_expression_element:
+              keyword: LATERAL
+              table_expression:
+                bracketed:
+                  start_bracket: (
+                  select_statement:
+                    select_clause:
+                      keyword: SELECT
+                      select_clause_element:
+                        expression:
+                          column_reference:
+                          - naked_identifier: s
+                          - dot: .
+                          - naked_identifier: x
+                          binary_operator: +
+                          numeric_literal: '1'
+                        alias_expression:
+                          alias_operator:
+                            keyword: AS
+                          naked_identifier: y
+                  end_bracket: )
+              alias_expression:
+                alias_operator:
+                  keyword: AS
+                naked_identifier: q
+- statement_terminator: ;
+- statement:
+    select_statement:
+      select_clause:
+        keyword: SELECT
+        select_clause_element:
+          column_reference:
+          - naked_identifier: q
+          - dot: .
+          - naked_identifier: y
+      from_clause:
+      - keyword: FROM
+      - from_expression:
+          from_expression_element:
+            table_expression:
+              table_reference:
+                naked_identifier: src
+            alias_expression:
+              alias_operator:
+                keyword: AS
+              naked_identifier: s
+      - comma: ','
+      - from_expression:
+          from_expression_element:
+            keyword: LATERAL
+            table_expression:
+              bracketed:
+                start_bracket: (
+                select_statement:
+                  select_clause:
+                    keyword: SELECT
+                    select_clause_element:
+                      expression:
+                        column_reference:
+                        - naked_identifier: s
+                        - dot: .
+                        - naked_identifier: x
+                        binary_operator: +
+                        numeric_literal: '1'
+                      alias_expression:
+                        alias_operator:
+                          keyword: AS
+                        naked_identifier: y
+                end_bracket: )
+            alias_expression:
+              alias_operator:
+                keyword: AS
+              naked_identifier: q
+- statement_terminator: ;
+- statement:
+    from_insert_statement:
+      from_insert_source_clause:
+        keyword: FROM
+        from_expression:
+          from_expression_element:
+            table_expression:
+              table_reference:
+                naked_identifier: src
+            alias_expression:
+              alias_operator:
+                keyword: AS
+              naked_identifier: s
+          join_clause:
+          - keyword: CROSS
+          - keyword: JOIN
+          - from_expression_element:
+              keyword: LATERAL
+              table_expression:
+                function:
+                  function_name:
+                    function_name_identifier: EXPLODE
+                  function_contents:
+                    bracketed:
+                      start_bracket: (
+                      expression:
+                        column_reference:
+                        - naked_identifier: s
+                        - dot: .
+                        - naked_identifier: arr
+                      end_bracket: )
+              alias_expression:
+                alias_operator:
+                  keyword: AS
+                naked_identifier: t
+                bracketed:
+                  start_bracket: (
+                  identifier_list:
+                    naked_identifier: n
+                  end_bracket: )
+      from_insert_clause:
+      - keyword: INSERT
+      - keyword: INTO
+      - table_reference:
+          naked_identifier: target
+      - select_statement:
+          select_clause:
+            keyword: SELECT
+            select_clause_element:
+              column_reference:
+              - naked_identifier: t
+              - dot: .
+              - naked_identifier: n
+- statement_terminator: ;
+- statement:
+    select_statement:
+      select_clause:
+        keyword: SELECT
+        select_clause_element:
+          column_reference:
+          - naked_identifier: lateral
+          - dot: .
+          - naked_identifier: a
+      from_clause:
+        keyword: FROM
+        from_expression:
+          from_expression_element:
+            table_expression:
+              table_reference:
+                naked_identifier: lateral
+- statement_terminator: ;
+- statement:
+    select_statement:
+      select_clause:
+        keyword: SELECT
+        select_clause_element:
+          column_reference:
+          - naked_identifier: s
+          - dot: .
+          - naked_identifier: a
+      from_clause:
+        keyword: FROM
+        from_expression:
+          from_expression_element:
+            table_expression:
+              table_reference:
+                naked_identifier: src
+            alias_expression:
+              alias_operator:
+                keyword: AS
+              naked_identifier: s
+          join_clause:
+            keyword: JOIN
+            from_expression_element:
+              table_expression:
+                table_reference:
+                  naked_identifier: lateral
+            join_on_condition:
+              keyword: 'ON'
+              expression:
+              - column_reference:
+                - naked_identifier: s
+                - dot: .
+                - naked_identifier: a
+              - comparison_operator:
+                  raw_comparison_operator: '='
+              - column_reference:
+                - naked_identifier: lateral
+                - dot: .
+                - naked_identifier: a
+- statement_terminator: ;

@@ -923,7 +923,7 @@ class FromExpressionElementSegment(sparksql.FromExpressionElementSegment):
         at=0,
         remove=[
             Ref("PreTableFunctionKeywordsGrammar", optional=True),
-            OptionallyBracketed(Ref("TableExpressionSegment")),
+            Ref("LateralTableExpressionGrammar"),
         ],
     )
 
