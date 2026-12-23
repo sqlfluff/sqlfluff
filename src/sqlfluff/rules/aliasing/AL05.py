@@ -519,9 +519,7 @@ class Rule_AL05(BaseRule):
         if previous.any(sp.is_type("inline_comment")):
             # Without a newline after it, the comment would swallow the code
             # which follows the alias.
-            following = self._raws_after(alias.alias_expression, context)
-            whitespace = following.select(loop_while=sp.is_type("whitespace"))
-            next_seg = following.first(sp.not_(sp.is_type("whitespace"))).get()
+            whitespace, next_seg = self._following_raws(alias.alias_expression, context)
             if next_seg and not next_seg.is_type("newline"):
                 # Put the following code where the alias was.
                 to_delete = whitespace
@@ -530,14 +528,16 @@ class Rule_AL05(BaseRule):
         return result
 
     @staticmethod
-    def _raws_after(segment: BaseSegment, context: RuleContext) -> Segments:
-        """The raw segments after a segment in the file, without the metas."""
+    def _following_raws(
+        segment: BaseSegment, context: RuleContext
+    ) -> tuple[Segments, Optional[BaseSegment]]:
+        """The whitespace right after a segment, and the raw segment after that."""
         root = context.parent_stack[0] if context.parent_stack else context.segment
-        raws = root.raw_segments
-        return Segments(
-            *(
-                seg
-                for seg in raws[raws.index(segment.raw_segments[-1]) + 1 :]
-                if not seg.is_meta
-            )
-        )
+        whitespace: list[BaseSegment] = []
+        start_idx = root.raw_segment_index(segment.raw_segments[-1]) + 1
+        for seg in root.raw_segments[start_idx:]:
+            if seg.is_type("whitespace"):
+                whitespace.append(seg)
+            elif not seg.is_meta:
+                return Segments(*whitespace), seg
+        return Segments(*whitespace), None

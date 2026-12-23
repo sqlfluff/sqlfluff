@@ -1848,3 +1848,13 @@ test_fail_comment_in_alias:
     FROM orders AS -- all orders
         o
     WHERE id > 5
+
+test_fail_alias_after_inline_comment_at_end_of_file:
+  # Nothing follows the alias, so there's nothing to keep out of the comment.
+  fail_str: |-
+    SELECT id
+    FROM users -- all users
+        AS u
+  fix_str: |-
+    SELECT id
+    FROM users -- all users
