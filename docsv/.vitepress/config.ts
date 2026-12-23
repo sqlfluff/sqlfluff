@@ -5,12 +5,14 @@ import { defineConfig } from 'vitepress'
 import type { DefaultTheme, HeadConfig } from 'vitepress'
 
 // Auto-generated sidebar and redirect configurations
-import sidebarRules from './sidebar-rules.json'
-import sidebarCli from './sidebar-cli.json'
-import sidebarApi from './sidebar-api.json'
-import sidebarDialects from './sidebar-dialects.json'
-import sidebarInternals from './sidebar-internals.json'
-import { manifestPath, normalizeBase, withDocsBase } from './path-utils'
+import sidebarRules from './sidebar-rules.json' with { type: 'json' }
+import sidebarCli from './sidebar-cli.json' with { type: 'json' }
+import sidebarApi from './sidebar-api.json' with { type: 'json' }
+import sidebarDialects from './sidebar-dialects.json' with { type: 'json' }
+import sidebarInternals from './sidebar-internals.json' with { type: 'json' }
+import { manifestPath, normalizeBase, withDocsBase } from './path-utils.ts'
+import { CODE_THEMES } from './code-themes.ts'
+import { DIALECT_COUNT, RULE_COUNT } from './theme/data/demo-stats.ts'
 import { DESIGN_SOURCE, assertDesignPackage } from '../scripts/sync-design.mjs'
 
 const configDir = dirname(fileURLToPath(import.meta.url))
@@ -25,7 +27,11 @@ function readStableVersion(): string {
 
 const stableVersion = readStableVersion()
 
-const GUIDE: DefaultTheme.NavItemWithLink[] = [
+// Plain text-and-link pairs, because the same lists feed both the nav and the sidebar and the two
+// theme types disagree on `link`: the nav allows a function, the sidebar only a string.
+type PageLink = { text: string; link: string }
+
+const GUIDE: PageLink[] = [
     { text: 'Introduction', link: '/guide/' },
     { text: 'Installation', link: '/guide/install' },
     { text: 'Basic Usage', link: '/guide/basic-usage' },
@@ -65,7 +71,7 @@ const CONFIGURATION_NAV: DefaultTheme.NavItemWithLink[] = [
     { text: 'Layout & Formatting', link: '/configuration/layout' },
 ]
 
-const USAGE_GUIDES: DefaultTheme.NavItemWithLink[] = [
+const USAGE_GUIDES: PageLink[] = [
     { text: 'CLI Exit Codes', link: '/usage/cli' },
     { text: 'Security', link: '/usage/security' },
     { text: 'Team Rollout', link: '/usage/team-rollout' },
@@ -75,7 +81,7 @@ const USAGE_GUIDES: DefaultTheme.NavItemWithLink[] = [
     { text: 'Troubleshooting', link: '/usage/troubleshooting' },
 ]
 
-const DEVELOPMENT: DefaultTheme.NavItemWithLink[] = [
+const DEVELOPMENT: PageLink[] = [
     { text: 'Architecture', link: '/development/architecture' },
     { text: 'Dialect Changes', link: '/development/dialect' },
     { text: 'Developing Rules', link: '/development/developing-rules' },
@@ -188,6 +194,16 @@ export default defineConfig({
 
     head,
 
+    // The hero cards state the same counts as the demo, so they are filled in from its constants
+    // rather than typed into the front matter.
+    transformPageData(pageData) {
+        if (pageData.relativePath !== 'index.md') return
+        for (const feature of pageData.frontmatter.features ?? []) {
+            feature.title = feature.title?.replace('{{RULE_COUNT}}', String(RULE_COUNT))
+            feature.details = feature.details?.replace('{{DIALECT_COUNT}}', String(DIALECT_COUNT))
+        }
+    },
+
     // The shared design script is the single owner of the theme signals, so
     // VitePress must not also manage them. This drops its inline dark-mode
     // script and its own two-state toggle, which the shared three-state control
@@ -258,10 +274,7 @@ export default defineConfig({
     },
 
     markdown: {
-        theme: {
-            light: 'github-light',
-            dark: 'github-dark'
-        },
+        theme: CODE_THEMES,
         lineNumbers: false,
         config(md) {
             // Sphinx RST substitution variables (e.g. |release|) carried over in Markdown sources.

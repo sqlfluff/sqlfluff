@@ -425,6 +425,16 @@ oracle_dialect.add(
         "INITIALLY",
         OneOf("IMMEDIATE", "DEFERRED"),
     ),
+    OracleStoreInGrammar=Sequence(
+        "STORE",
+        "IN",
+        Bracketed(Delimited(Ref("ObjectReferenceSegment"))),
+    ),
+    OracleLocalIndexPropertiesGrammar=Sequence(
+        Ref("OracleIndexPhysicalAttributesSegment", optional=True),
+        Ref("OracleLocalPartitionedIndexSegment"),
+        Ref("OracleIndexPhysicalAttributesSegment", optional=True),
+    ),
     OracleConstraintStateGrammar=Sequence(
         OneOf(
             Sequence(
@@ -2132,7 +2142,11 @@ class CreateIndexStatementSegment(ansi.CreateIndexStatementSegment):
                 Ref("IndexColumnDefinitionSegment"),
             ),
         ),
-        Ref("OracleIndexPhysicalAttributesSegment", optional=True),
+        OneOf(
+            Ref("OracleLocalIndexPropertiesGrammar"),
+            Ref("OracleIndexPhysicalAttributesSegment"),
+            optional=True,
+        ),
     )
 
 
@@ -2882,8 +2896,60 @@ class OraclePhysicalAttributesSegment(BaseSegment):
     )
 
 
-class OracleIndexPhysicalAttributesSegment(BaseSegment):
-    """Oracle physical attributes valid specifically inside CREATE INDEX.
+class OracleLocalPartitionedIndexSegment(BaseSegment):
+    """The LOCAL clause of an Oracle index, with optional partition details.
+
+    https://docs.oracle.com/en/database/oracle/oracle-database/23/sqlrf/CREATE-INDEX.html
+    """
+
+    type = "oracle_local_partitioned_index"
+
+    _attributes_and_status = Sequence(
+        Ref("OracleIndexPartitionAttributesSegment", optional=True),
+        OneOf("USABLE", "UNUSABLE", optional=True),
+        optional=True,
+    )
+    _subpartition = Sequence(
+        "SUBPARTITION",
+        # _attributes_and_status must come first so ties treat a lone USABLE or UNUSABLE as status.
+        OneOf(
+            _attributes_and_status,
+            Sequence(Ref("ObjectReferenceSegment"), _attributes_and_status),
+            optional=True,
+        ),
+    )
+    _partition_details = Sequence(
+        _attributes_and_status,
+        OneOf(
+            Ref("OracleStoreInGrammar"),
+            Bracketed(Delimited(_subpartition)),
+            optional=True,
+        ),
+        optional=True,
+    )
+
+    match_grammar: Matchable = Sequence(
+        "LOCAL",
+        Ref("OracleStoreInGrammar", optional=True),
+        Bracketed(
+            Delimited(
+                Sequence(
+                    "PARTITION",
+                    # _partition_details must come first so ties treat a lone USABLE or UNUSABLE as status.
+                    OneOf(
+                        _partition_details,
+                        Sequence(Ref("ObjectReferenceSegment"), _partition_details),
+                        optional=True,
+                    ),
+                )
+            ),
+            optional=True,
+        ),
+    )
+
+
+class OracleIndexPartitionAttributesSegment(BaseSegment):
+    """Physical attributes shared by indexes and their partitions.
 
     https://docs.oracle.com/en/database/oracle/oracle-database/23/sqlrf/CREATE-INDEX.html
     """
@@ -2892,7 +2958,14 @@ class OracleIndexPhysicalAttributesSegment(BaseSegment):
 
     match_grammar: Matchable = AnySetOf(
         # Tablespace placement
-        Sequence("TABLESPACE", Ref("ObjectReferenceSegment")),
+        Sequence(
+            "TABLESPACE",
+            OneOf(
+                "DEFAULT",
+                Sequence("SET", Ref("ObjectReferenceSegment")),
+                Ref("ObjectReferenceSegment"),
+            ),
+        ),
         # Block-level space management (PCTUSED excluded – index-only allows PCTFREE)
         Sequence("PCTFREE", Ref("NumericLiteralSegment")),
         Sequence("INITRANS", Ref("NumericLiteralSegment")),
@@ -2903,29 +2976,48 @@ class OracleIndexPhysicalAttributesSegment(BaseSegment):
         # versions is dropped (track by minimum supported Oracle version).
         Sequence("MAXTRANS", Ref("NumericLiteralSegment")),
         # Extent/storage parameters
-        Ref("StorageClauseSegment"),
+        Ref(
+            "StorageClauseSegment",
+            # STORAGE can name a partition followed by a subpartition list.
+            exclude=Sequence("STORAGE", Ref("StartBracketSegment"), "SUBPARTITION"),
+        ),
         # Redo logging
         OneOf("LOGGING", "NOLOGGING"),
-        # Parallelism
-        OneOf(
-            "NOPARALLEL",
-            Sequence("PARALLEL", Ref("NumericLiteralSegment", optional=True)),
-        ),
-        # Key-prefix compression: COMPRESS [integer] | NOCOMPRESS
+        # Prefix or advanced index compression
         OneOf(
             "NOCOMPRESS",
             Sequence(
                 "COMPRESS",
-                Ref("NumericLiteralSegment", optional=True),
+                OneOf(
+                    Ref("NumericLiteralSegment"),
+                    Sequence("ADVANCED", OneOf("LOW", "HIGH", optional=True)),
+                    optional=True,
+                ),
             ),
         ),
-        # NOSORT and REVERSE
-        OneOf("NOSORT", "REVERSE"),
-        # Visibility
-        OneOf("VISIBLE", "INVISIBLE"),
-        # Online build
-        "ONLINE",
         min_times=1,
+    )
+
+
+class OracleIndexPhysicalAttributesSegment(BaseSegment):
+    """Index attributes including options that apply to the entire index."""
+
+    type = "oracle_index_physical_attributes"
+
+    match_grammar: Matchable = OracleIndexPartitionAttributesSegment.match_grammar.copy(
+        insert=[
+            # Parallelism
+            OneOf(
+                "NOPARALLEL",
+                Sequence("PARALLEL", Ref("NumericLiteralSegment", optional=True)),
+            ),
+            # NOSORT and REVERSE
+            OneOf("NOSORT", "REVERSE"),
+            # Visibility
+            OneOf("VISIBLE", "INVISIBLE"),
+            # Online build
+            Ref.keyword("ONLINE"),
+        ],
     )
 
 
@@ -2941,9 +3033,19 @@ class UsingIndexClauseSegment(BaseSegment):
         "USING",
         "INDEX",
         OneOf(
+            Ref("OracleLocalIndexPropertiesGrammar"),
+            # A non-partitioned index is global by default, and Oracle accepts an
+            # explicit GLOBAL modifier here (optionally followed by index
+            # attributes such as TABLESPACE), mirroring the standalone LOCAL form.
+            # Placed before IndexReferenceSegment so GLOBAL is read as a keyword
+            # rather than an index name, as LOCAL already is.
+            Sequence(
+                "GLOBAL",
+                Ref("OracleIndexPhysicalAttributesSegment", optional=True),
+            ),
             Ref("IndexReferenceSegment"),
-            Bracketed(Ref("CreateIndexStatementSegment")),
             Ref("OracleIndexPhysicalAttributesSegment"),
+            Bracketed(Ref("CreateIndexStatementSegment")),
             optional=True,
         ),
     )

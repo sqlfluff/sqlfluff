@@ -96,3 +96,5 @@ COPY my_table FROM STDIN WITH (FORMAT csv, ON_ERROR ignore, LOG_VERBOSITY silent
 COPY my_table FROM STDIN WITH (FORMAT csv, LOG_VERBOSITY default);
 COPY my_table FROM STDIN WITH (FORMAT csv, ON_ERROR stop, LOG_VERBOSITY verbose);
 COPY my_table FROM STDIN WITH (FORMAT csv, HEADER on, FREEZE off);
+COPY my_table FROM STDIN WITH (FORMAT binary);
+COPY my_table TO STDOUT WITH (FORMAT text);

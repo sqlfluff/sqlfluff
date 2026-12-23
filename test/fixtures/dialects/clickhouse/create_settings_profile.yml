@@ -1,0 +1,136 @@
+# YML test files are auto-generated from SQL files and should not be edited by
+# hand. To help enforce this, the "hash" field in the file must match a hash
+# computed by SQLFluff when running the tests. Please run
+# `python test/generate_parse_fixture_yml.py`  to generate them after adding or
+# altering SQL files.
+_hash: 013d65021c2347cea2e9452e09f6ad077f6dd8f53c5b57c8f2c3dbcbc7cabc4a
+file:
+- statement:
+    create_setting_profile_statement:
+    - keyword: CREATE
+    - keyword: SETTINGS
+    - keyword: PROFILE
+    - object_reference:
+        naked_identifier: max_memory_usage_profile
+    - keyword: SETTINGS
+    - settings_profile_element:
+      - naked_identifier: max_memory_usage
+      - comparison_operator:
+          raw_comparison_operator: '='
+      - numeric_literal: '100000001'
+      - keyword: MIN
+      - numeric_literal: '90000000'
+      - keyword: MAX
+      - numeric_literal: '110000000'
+    - keyword: TO
+    - role_reference:
+        naked_identifier: robin
+- statement_terminator: ;
+- statement:
+    create_setting_profile_statement:
+    - keyword: CREATE
+    - keyword: SETTINGS
+    - keyword: PROFILE
+    - keyword: OR
+    - keyword: REPLACE
+    - object_reference:
+        naked_identifier: p
+    - keyword: SETTINGS
+    - settings_profile_element:
+        naked_identifier: max_execution_time
+        comparison_operator:
+          raw_comparison_operator: '='
+        numeric_literal: '10'
+    - comma: ','
+    - settings_profile_element:
+        naked_identifier: enable_lazy_columns_replication
+        comparison_operator:
+          raw_comparison_operator: '='
+        numeric_literal: '1'
+- statement_terminator: ;
+- statement:
+    create_setting_profile_statement:
+    - keyword: CREATE
+    - keyword: SETTINGS
+    - keyword: PROFILE
+    - keyword: IF
+    - keyword: NOT
+    - keyword: EXISTS
+    - object_reference:
+        naked_identifier: p1
+    - comma: ','
+    - object_reference:
+        naked_identifier: p2
+    - on_cluster_clause:
+      - keyword: 'ON'
+      - keyword: CLUSTER
+      - naked_identifier: my_cluster
+    - keyword: SETTINGS
+    - settings_profile_element:
+        naked_identifier: readonly
+        comparison_operator:
+          raw_comparison_operator: '='
+        numeric_literal: '1'
+        keyword: CONST
+    - comma: ','
+    - settings_profile_element:
+      - naked_identifier: max_threads
+      - keyword: MIN
+      - comparison_operator:
+          raw_comparison_operator: '='
+      - numeric_literal: '1'
+      - keyword: MAX
+      - comparison_operator:
+          raw_comparison_operator: '='
+      - numeric_literal: '8'
+      - keyword: WRITABLE
+    - keyword: TO
+    - keyword: ALL
+    - keyword: EXCEPT
+    - role_reference:
+        naked_identifier: admin
+- statement_terminator: ;
+- statement:
+    create_setting_profile_statement:
+    - keyword: CREATE
+    - keyword: PROFILE
+    - object_reference:
+        naked_identifier: p
+    - keyword: IN
+    - naked_identifier: local_directory
+    - keyword: SETTINGS
+    - settings_profile_element:
+        keyword: INHERIT
+        quoted_literal: "'default'"
+    - comma: ','
+    - settings_profile_element:
+        naked_identifier: use_query_cache
+        comparison_operator:
+          raw_comparison_operator: '='
+        numeric_literal: '1'
+        keyword: CHANGEABLE_IN_READONLY
+    - keyword: TO
+    - keyword: NONE
+- statement_terminator: ;
+- statement:
+    create_setting_profile_statement:
+    - keyword: CREATE
+    - keyword: SETTINGS
+    - keyword: PROFILE
+    - object_reference:
+        naked_identifier: p
+    - keyword: SETTINGS
+    - settings_profile_element:
+        keyword: PROFILE
+        object_reference:
+          naked_identifier: base_profile
+    - comma: ','
+    - settings_profile_element:
+        naked_identifier: max_threads
+        comparison_operator:
+          raw_comparison_operator: '='
+        numeric_literal: '4'
+        keyword: READONLY
+    - keyword: TO
+    - keyword: ALL
+- statement_terminator: ;

@@ -1466,6 +1466,22 @@ class StatementSegment(ansi.StatementSegment):
     )
 
 
+class ExplainStatementSegment(ansi.ExplainStatementSegment):
+    """SQLite allows `EXPLAIN [QUERY PLAN]` before any SQL statement.
+
+    https://www.sqlite.org/lang_explain.html
+    """
+
+    explainable_stmt = StatementSegment.match_grammar.copy(
+        remove=[Ref("ExplainStatementSegment")],
+    )
+    match_grammar = Sequence(
+        "EXPLAIN",
+        Sequence("QUERY", "PLAN", optional=True),
+        explainable_stmt,
+    )
+
+
 class CTEDefinitionSegment(ansi.CTEDefinitionSegment):
     """A CTE Definition from a WITH statement.
 

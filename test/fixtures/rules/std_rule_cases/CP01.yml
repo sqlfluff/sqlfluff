@@ -394,3 +394,22 @@ test_pass_oracle_multiset_operator:
   configs:
     core:
       dialect: oracle
+
+test_pass_snowflake_quoted_option_values:
+  # The quoted values are strings, so their case is kept.
+  pass_str: |
+    alter warehouse w set scaling_policy = 'ECONOMY';
+    alter file format f set compression = 'GZIP';
+  configs:
+    core:
+      dialect: snowflake
+
+test_fail_materialize_quoted_size:
+  # The quoted size is a string, so only SIZE changes.
+  fail_str: |
+    ALTER SINK s SET (size 'xsmall');
+  fix_str: |
+    ALTER SINK s SET (SIZE 'xsmall');
+  configs:
+    core:
+      dialect: materialize

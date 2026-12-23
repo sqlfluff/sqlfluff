@@ -50,3 +50,51 @@ test_fail_bigquery_with_expression_space:
   configs:
     core:
       dialect: bigquery
+
+test_pass_tsql_keyword_functions:
+  # These T-SQL functions start with a keyword and are parsed as their own
+  # segments, but their brackets touch the name like any other function.
+  pass_str: |
+    SELECT a FROM t WHERE CONTAINS(a, 'x') OR FREETEXT(a, 'y');
+    SELECT a FROM t WHERE CONTAINS(PROPERTY(a, 'Title'), 'x');
+    SELECT ct.k FROM CONTAINSTABLE(t, a, 'x') AS ct;
+    SELECT ft.k FROM FREETEXTTABLE(t, a, 'x') AS ft;
+    SELECT oq.a FROM OPENQUERY(srv, 'SELECT a FROM t') AS oq;
+    SELECT r.a FROM OPENROWSET(BULK 'a.csv', SINGLE_CLOB) AS r;
+    SELECT x.a FROM OPENXML(@doc, '/root', 1) WITH (a INT) AS x;
+    SELECT j.a FROM OPENJSON(@j) WITH (a INT) AS j;
+    SELECT p.s FROM PREDICT(MODEL = @m, DATA = t AS d) WITH (s FLOAT) AS p;
+    SELECT IDENTITY(INT, 1, 1) AS id INTO t2 FROM t;
+    DELETE OPENQUERY(srv, 'SELECT a FROM t');
+  configs:
+    core:
+      dialect: tsql
+
+test_fail_tsql_keyword_functions_space:
+  fail_str: |
+    SELECT a FROM t WHERE CONTAINS (a, 'x') OR FREETEXT (a, 'y');
+    SELECT a FROM t WHERE CONTAINS (PROPERTY (a, 'Title'), 'x');
+    SELECT ct.k FROM CONTAINSTABLE (t, a, 'x') AS ct;
+    SELECT ft.k FROM FREETEXTTABLE (t, a, 'x') AS ft;
+    SELECT oq.a FROM OPENQUERY (srv, 'SELECT a FROM t') AS oq;
+    SELECT r.a FROM OPENROWSET (BULK 'a.csv', SINGLE_CLOB) AS r;
+    SELECT x.a FROM OPENXML (@doc, '/root', 1) WITH (a INT) AS x;
+    SELECT j.a FROM OPENJSON (@j) WITH (a INT) AS j;
+    SELECT p.s FROM PREDICT (MODEL = @m, DATA = t AS d) WITH (s FLOAT) AS p;
+    SELECT IDENTITY (INT, 1, 1) AS id INTO t2 FROM t;
+    DELETE OPENQUERY (srv, 'SELECT a FROM t');
+  fix_str: |
+    SELECT a FROM t WHERE CONTAINS(a, 'x') OR FREETEXT(a, 'y');
+    SELECT a FROM t WHERE CONTAINS(PROPERTY(a, 'Title'), 'x');
+    SELECT ct.k FROM CONTAINSTABLE(t, a, 'x') AS ct;
+    SELECT ft.k FROM FREETEXTTABLE(t, a, 'x') AS ft;
+    SELECT oq.a FROM OPENQUERY(srv, 'SELECT a FROM t') AS oq;
+    SELECT r.a FROM OPENROWSET(BULK 'a.csv', SINGLE_CLOB) AS r;
+    SELECT x.a FROM OPENXML(@doc, '/root', 1) WITH (a INT) AS x;
+    SELECT j.a FROM OPENJSON(@j) WITH (a INT) AS j;
+    SELECT p.s FROM PREDICT(MODEL = @m, DATA = t AS d) WITH (s FLOAT) AS p;
+    SELECT IDENTITY(INT, 1, 1) AS id INTO t2 FROM t;
+    DELETE OPENQUERY(srv, 'SELECT a FROM t');
+  configs:
+    core:
+      dialect: tsql

@@ -130,7 +130,7 @@ fn walk(
     // Databricks / SparkSQL case-sensitive Delta Change Data Feed property.
     if matches!(dialect, "databricks" | "sparksql")
         && parent.is_some_and(|p| arena.class_type(p) == "property_name_identifier")
-        && arena.raw(id) == "enableChangeDataFeed"
+        && arena.raw_cow(id) == "enableChangeDataFeed"
     {
         return Ok(());
     }

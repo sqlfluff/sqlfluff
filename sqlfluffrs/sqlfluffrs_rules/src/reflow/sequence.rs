@@ -35,7 +35,6 @@ impl ReflowSequence {
 struct ReflowBuilder<'a> {
     arena: &'a Arena,
     config: &'a ReflowConfig,
-    code: HashMap<NodeId, bool>,
     /// Python's `get_parent_block_config` cache, per ancestor node.
     parent_cfg: HashMap<NodeId, Option<Rc<ReflowBlockConfig>>>,
     depth_map: Vec<(NodeId, DepthInfo)>,
@@ -53,33 +52,6 @@ struct WalkFrame {
 }
 
 impl<'a> ReflowBuilder<'a> {
-    /// `is_code`, memoised (the arena recomputes it for containers).
-    fn is_code(&mut self, id: NodeId) -> bool {
-        if let Some(&c) = self.code.get(&id) {
-            return c;
-        }
-
-        let mut pending = vec![(id, false)];
-        while let Some((node, visited)) = pending.pop() {
-            if self.code.contains_key(&node) {
-                continue;
-            }
-            let kids = self.arena.children(node);
-            if kids.is_empty() {
-                self.code.insert(node, self.arena.is_code(node));
-            } else if visited {
-                let any_code = kids
-                    .iter()
-                    .any(|child| self.code.get(child).copied().unwrap_or(false));
-                self.code.insert(node, any_code);
-            } else {
-                pending.push((node, true));
-                pending.extend(kids.iter().rev().map(|&child| (child, false)));
-            }
-        }
-        self.code.get(&id).copied().unwrap_or(false)
-    }
-
     fn walk_frame(
         &mut self,
         node: NodeId,
@@ -91,7 +63,7 @@ impl<'a> ReflowBuilder<'a> {
         let mut last_code = None;
         let mut n_code = 0;
         for (i, &child) in self.arena.children(node).iter().enumerate() {
-            if self.is_code(child) {
+            if self.arena.is_code(child) {
                 n_code += 1;
                 first_code.get_or_insert(i);
                 last_code = Some(i);
@@ -229,7 +201,7 @@ impl<'a> ReflowBuilder<'a> {
                 }
             }
         }
-        for t in self.arena.class_types(seg).iter() {
+        for t in self.arena.class_types_slice(seg) {
             if let Some(tc) = types.get(t) {
                 config.incorporate(tc);
             }
@@ -321,7 +293,6 @@ pub(crate) fn build(arena: &Arena, config: &ReflowConfig) -> ReflowSequence {
     let mut b = ReflowBuilder {
         arena,
         config,
-        code: HashMap::new(),
         parent_cfg: HashMap::new(),
         depth_map: Vec::new(),
     };

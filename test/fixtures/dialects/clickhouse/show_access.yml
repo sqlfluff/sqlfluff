@@ -1,0 +1,169 @@
+# YML test files are auto-generated from SQL files and should not be edited by
+# hand. To help enforce this, the "hash" field in the file must match a hash
+# computed by SQLFluff when running the tests. Please run
+# `python test/generate_parse_fixture_yml.py`  to generate them after adding or
+# altering SQL files.
+_hash: ed63133c2fa382e0d2b5c1d7197dc6910e3736fd2b504b677a4169736f297495
+file:
+- statement:
+    show_statement:
+    - keyword: SHOW
+    - keyword: USERS
+- statement_terminator: ;
+- statement:
+    show_statement:
+    - keyword: SHOW
+    - keyword: ROLES
+- statement_terminator: ;
+- statement:
+    show_statement:
+    - keyword: SHOW
+    - keyword: CURRENT
+    - keyword: ROLES
+- statement_terminator: ;
+- statement:
+    show_statement:
+    - keyword: SHOW
+    - keyword: ENABLED
+    - keyword: ROLES
+- statement_terminator: ;
+- statement:
+    show_statement:
+    - keyword: SHOW
+    - keyword: PROFILES
+- statement_terminator: ;
+- statement:
+    show_statement:
+    - keyword: SHOW
+    - keyword: SETTINGS
+    - keyword: PROFILES
+- statement_terminator: ;
+- statement:
+    show_statement:
+    - keyword: SHOW
+    - keyword: POLICIES
+- statement_terminator: ;
+- statement:
+    show_statement:
+    - keyword: SHOW
+    - keyword: ROW
+    - keyword: POLICIES
+    - keyword: 'ON'
+    - table_reference:
+      - naked_identifier: db
+      - dot: .
+      - naked_identifier: table1
+- statement_terminator: ;
+- statement:
+    show_statement:
+    - keyword: SHOW
+    - keyword: ROW
+    - keyword: POLICIES
+    - keyword: 'ON'
+    - wildcard_identifier:
+        naked_identifier: db
+        dot: .
+        star: '*'
+- statement_terminator: ;
+- statement:
+    show_statement:
+    - keyword: SHOW
+    - keyword: ROW
+    - keyword: POLICIES
+    - object_reference:
+        naked_identifier: policy1
+- statement_terminator: ;
+- statement:
+    show_statement:
+    - keyword: SHOW
+    - keyword: MASKING
+    - keyword: POLICIES
+    - keyword: 'ON'
+    - table_reference:
+      - naked_identifier: db
+      - dot: .
+      - naked_identifier: table1
+- statement_terminator: ;
+- statement:
+    show_statement:
+    - keyword: SHOW
+    - keyword: QUOTAS
+- statement_terminator: ;
+- statement:
+    show_statement:
+    - keyword: SHOW
+    - keyword: QUOTA
+- statement_terminator: ;
+- statement:
+    show_statement:
+    - keyword: SHOW
+    - keyword: CURRENT
+    - keyword: QUOTA
+- statement_terminator: ;
+- statement:
+    show_statement:
+    - keyword: SHOW
+    - keyword: ACCESS
+- statement_terminator: ;
+- statement:
+    show_statement:
+    - keyword: SHOW
+    - keyword: PRIVILEGES
+- statement_terminator: ;
+- statement:
+    show_statement:
+    - keyword: SHOW
+    - keyword: GRANTS
+- statement_terminator: ;
+- statement:
+    show_statement:
+    - keyword: SHOW
+    - keyword: GRANTS
+    - keyword: FOR
+    - role_reference:
+        naked_identifier: user1
+    - comma: ','
+    - role_reference:
+        naked_identifier: role1
+    - keyword: WITH
+    - keyword: IMPLICIT
+    - keyword: FINAL
+- statement_terminator: ;
+- statement:
+    show_statement:
+    - keyword: SHOW
+    - keyword: GRANTS
+    - keyword: FOR
+    - keyword: ALL
+    - keyword: EXCEPT
+    - role_reference:
+        naked_identifier: admin
+- statement_terminator: ;
+- statement:
+    show_statement:
+    - keyword: SHOW
+    - keyword: GRANTS
+    - keyword: FOR
+    - keyword: CURRENT_USER
+- statement_terminator: ;
+- statement:
+    show_statement:
+    - keyword: SHOW
+    - keyword: GRANTS
+    - keyword: FOR
+    - keyword: ALL
+    - keyword: EXCEPT
+    - keyword: CURRENT_USER
+    - comma: ','
+    - role_reference:
+        naked_identifier: admin
+- statement_terminator: ;
+- statement:
+    show_statement:
+    - keyword: SHOW
+    - keyword: USERS
+    - format_clause:
+        keyword: FORMAT
+        format_name:
+          format_name_identifier: TSV
+- statement_terminator: ;

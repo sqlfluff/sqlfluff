@@ -16,6 +16,7 @@ from sqlfluff.core.config.loader import load_config_string, load_config_up_to_pa
 from sqlfluff.core.config.validate import validate_config_dict
 from sqlfluff.core.errors import SQLFluffUserError
 from sqlfluff.core.helpers.dict import (
+    NestedStringDict,
     dict_diff,
     iter_records_from_nested_dict,
     nested_combine,
@@ -142,7 +143,12 @@ class FluffConfig:
             validate_config_dict(configs, "<provided configs>")
         empty_config: ConfigMappingType = {"core": {}}
         empty_overrides: ConfigMappingType = {}
-        self._configs = nested_combine(
+        # Declared, not inferred: the stored config holds more than config
+        # values (the dialect and templater objects, parsed rule lists), so
+        # it can't be ConfigMappingType. Inferring it from nested_combine()
+        # depends on how mypy combines the plugin hook's Any with the other
+        # arguments, which changed in mypy 2.5.
+        self._configs: NestedStringDict[Any] = nested_combine(
             defaults, configs or empty_config, overrides or empty_overrides
         )
         # Some configs require special treatment
@@ -158,6 +164,7 @@ class FluffConfig:
         self._initialise_dialect(_dialect, require_dialect)
 
         self._configs["core"]["templater_obj"] = self.get_templater()
+        self.templater_set_inline = False
 
         # Guard against an impossible Rust configuration.
         self._verify_rust_config()
@@ -798,11 +805,14 @@ class FluffConfig:
 
         # Set the value
         self.set_value(config_key, config_value)
-        # If the config is for dialect, initialise the dialect.
+        # Keep the cached objects in sync with inline directives.
         if config_val[0] == ("core", "dialect"):
             dialect_value = config_val[1]
             assert isinstance(dialect_value, str)
             self._initialise_dialect(dialect_value)
+        elif config_val[0] == ("core", "templater"):
+            self._configs["core"]["templater_obj"] = self.get_templater()
+            self.templater_set_inline = True
 
     def process_raw_file_for_config(self, raw_str: str, fname: str) -> None:
         """Process a full raw file for inline config and update self.
