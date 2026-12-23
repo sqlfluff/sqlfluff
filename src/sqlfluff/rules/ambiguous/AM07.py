@@ -56,6 +56,25 @@ class Rule_AM07(BaseRule):
     groups: tuple[str, ...] = ("all", "ambiguous")
     crawl_behaviour = SegmentSeekerCrawler({"set_expression"})
 
+    @staticmethod
+    def __count_excluded_columns(wildcard: WildcardInfo) -> Optional[int]:
+        """Count the columns a wildcard drops, e.g. ``* EXCEPT (a, b)``.
+
+        Returns ``None`` if the number of dropped columns can't be known.
+        """
+        excluded: set[str] = set()
+        for clause in wildcard.segment.recursive_crawl(
+            "select_except_clause", "select_exclude_clause", "wildcard_exclude"
+        ):
+            # The names are either bracketed or listed directly in the clause.
+            names = clause.get_child("bracketed") or clause
+            for name in names.get_children("column_reference", "identifier"):
+                excluded.add(name.raw_normalized().upper())
+        # The same name may be dropped from more than one of the tables.
+        if excluded and len(wildcard.tables) > 1:
+            return None
+        return len(excluded)
+
     def __resolve_wild_query(
         self,
         query: Query,
@@ -184,9 +203,11 @@ class Rule_AM07(BaseRule):
             _cols, _resolved = self.__resolve_selectable_wildcard(
                 wildcard, selectable, root_query
             )
-            resolved = resolved and _resolved
-            # Add on the number of columns which the wildcard resolves to.
-            num_cols += _cols
+            excluded = self.__count_excluded_columns(wildcard)
+            resolved = resolved and _resolved and excluded is not None
+            # Add on the number of columns which the wildcard resolves to,
+            # less any which it explicitly drops.
+            num_cols += _cols - (excluded or 0)
 
         self.logger.debug(
             "%s N=%s: %r",

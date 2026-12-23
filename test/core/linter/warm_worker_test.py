@@ -1328,8 +1328,15 @@ class TestWarmWorkerLifecycle:
         assert fallback_calls == ["close", "terminate", "join"]
         assert t4._warm_pool is None
 
-    def test_early_generator_close_marks_warm_pool_for_termination(self, tmp_path):
-        """Abandoning a WarmWorkerRunner generator causes close() to terminate."""
+    def test_early_generator_close_closes_warm_pool_cleanly(self, tmp_path):
+        """Abandoning a WarmWorkerRunner generator stops feeding and closes cleanly.
+
+        Calling ``pool.terminate()`` while workers are actively writing results
+        to ``outqueue`` can deadlock CPython's ``Pool._terminate_pool`` on
+        ``outqueue._wlock``. Closing the generator early instead stops feeding
+        new tasks and lets ``Linter.close()`` shut down via ``close()`` +
+        ``join()``.
+        """
         for i in range(3):
             (tmp_path / f"f{i}.sql").write_text("SELECT 1\n")
         fnames = [str(f) for f in sorted(tmp_path.glob("*.sql"))]
@@ -1340,7 +1347,7 @@ class TestWarmWorkerLifecycle:
             next(gen)
             gen.close()
             assert lntr.templater._warm_pool is not None
-            assert lntr.templater._warm_pool_in_flight == 1
+            assert lntr.templater._warm_pool_in_flight == 0
 
             real_pool = lntr.templater._warm_pool
             actions: list[str] = []
@@ -1360,7 +1367,7 @@ class TestWarmWorkerLifecycle:
 
             lntr.templater._warm_pool = _SpyPool()
 
-        assert actions == ["terminate", "join"]
+        assert actions == ["close", "join"]
         assert lntr.templater._warm_pool is None
         assert lntr.templater._warm_pool_in_flight == 0
 

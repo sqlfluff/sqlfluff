@@ -509,6 +509,14 @@ class ParallelRunner(BaseRunner):
         a file that has fixable violations, and otherwise send the counts
         instead.
         """
+        if linted_file.has_unmaterialized_rs_tree() and not (
+            fix and linted_file.num_violations(fixable=True, filter_warning=False)
+        ):
+            assert linted_file._rs_tree is not None
+            return linted_file._replace(
+                tree=None,
+                segment_counts=linted_file._rs_tree.segment_counts,
+            )
         if not linted_file.tree or (
             fix and linted_file.num_violations(fixable=True, filter_warning=False)
         ):
@@ -817,16 +825,31 @@ class WarmWorkerRunner(MultiProcessRunner):
                 templater._warm_shm.name,
                 templater._warm_shm_size,
             )
-            task_iter = (
-                (fname, fix, shm_ref, self.retain_files) for fname in file_list
-            )
+            cancelled = False
+
+            def _task_iter() -> Iterator[tuple[str, bool, tuple[str, int], bool]]:
+                for fname in file_list:
+                    if cancelled:
+                        return
+                    yield (fname, fix, shm_ref, self.retain_files)
+
             templater._warm_pool_in_flight = (
                 getattr(templater, "_warm_pool_in_flight", 0) + 1
             )
-            yield from self._dispatch_and_collect(pool, task_iter, fix)
-            templater._warm_pool_in_flight = max(
-                0, getattr(templater, "_warm_pool_in_flight", 1) - 1
-            )
+            try:
+                yield from self._dispatch_and_collect(pool, _task_iter(), fix)
+            except GeneratorExit:
+                # Stop feeding new files to the pool so a subsequent
+                # pool.close() only drains the tasks already in flight.
+                # Calling pool.terminate() while workers are actively writing
+                # to outqueue can deadlock CPython's Pool._terminate_pool on
+                # outqueue._wlock if SIGTERM kills a worker holding that lock.
+                cancelled = True
+                raise
+            finally:
+                templater._warm_pool_in_flight = max(
+                    0, getattr(templater, "_warm_pool_in_flight", 1) - 1
+                )
 
         except KeyboardInterrupt:  # pragma: no cover
             print("Received keyboard interrupt. Cleaning up and shutting down...")

@@ -2484,3 +2484,24 @@ test_fail_snowflake_aliased_stage_qualified:
     rules:
       references.consistent:
         single_table_references: qualified
+
+test_pass_bigquery_model_argument_qualified:
+  # A model name isn't a column reference, so it mustn't become `p.ds.m`.
+  pass_str: SELECT p.x FROM ML.PREDICT(MODEL ds.m, TABLE ds.a) AS p
+  configs:
+    core:
+      dialect: bigquery
+    rules:
+      references.consistent:
+        force_enable: true
+        single_table_references: qualified
+
+test_pass_bigquery_model_argument_consistent:
+  # A model name doesn't count towards the kinds of references either.
+  pass_str: SELECT p.x FROM ML.PREDICT(MODEL m, TABLE a) AS p
+  configs:
+    core:
+      dialect: bigquery
+    rules:
+      references.consistent:
+        force_enable: true

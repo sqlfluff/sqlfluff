@@ -1315,3 +1315,13 @@ test_pass_left_semi_join_subquery_outside_on:
   configs:
     core:
       dialect: databricks
+
+test_pass_bigquery_model_argument:
+  # A model name isn't a column reference, so it needs no qualifier.
+  pass_str: |
+    SELECT a.x, p.y
+    FROM ds.a AS a
+    CROSS JOIN ML.PREDICT(MODEL m, TABLE ds.b) AS p
+  configs:
+    core:
+      dialect: bigquery

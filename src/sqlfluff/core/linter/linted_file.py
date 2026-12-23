@@ -11,9 +11,9 @@ import shutil
 import stat
 import tempfile
 from collections import defaultdict
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
-from typing import NamedTuple, Optional
+from typing import Any, Optional
 
 from sqlfluff.core.errors import (
     CheckTuple,
@@ -63,13 +63,14 @@ class FileTimings:
         return dict(total_times.items())
 
 
-class LintedFile(NamedTuple):
+@dataclass
+class LintedFile:
     """A class to store the idea of a linted file."""
 
     path: str
     violations: list[SQLBaseError]
     timings: Optional[FileTimings]
-    tree: Optional[BaseSegment]
+    _tree: Optional[BaseSegment]
     ignore_mask: Optional[IgnoreMask]
     templated_file: Optional[TemplatedFile]
     encoding: str
@@ -77,6 +78,87 @@ class LintedFile(NamedTuple):
     # The (all, raw) segment counts of the tree, set by parallel workers when
     # they leave out a tree which the main process won't otherwise need.
     segment_counts: Optional[tuple[int, int]] = None
+    _rs_tree: Optional[Any] = None
+    _materialize_tree: Optional[Callable[[Any], BaseSegment]] = None
+
+    def __init__(
+        self,
+        path: str,
+        violations: list[SQLBaseError],
+        timings: Optional[FileTimings],
+        tree: Optional[BaseSegment],
+        ignore_mask: Optional[IgnoreMask],
+        templated_file: Optional[TemplatedFile],
+        encoding: str,
+        source_patches: Optional[list[FixPatch]] = None,
+        segment_counts: Optional[tuple[int, int]] = None,
+        *,
+        rs_tree: Optional[Any] = None,
+        materialize_tree: Optional[Callable[[Any], BaseSegment]] = None,
+    ) -> None:
+        self.path = path
+        self.violations = violations
+        self.timings = timings
+        self._tree = tree
+        self.ignore_mask = ignore_mask
+        self.templated_file = templated_file
+        self.encoding = encoding
+        self.source_patches = source_patches
+        self.segment_counts = segment_counts
+        self._rs_tree = rs_tree
+        self._materialize_tree = materialize_tree
+
+    @property
+    def tree(self) -> Optional[BaseSegment]:
+        """Return the parsed tree, materializing lazily from ``_rs_tree`` if needed."""
+        if (
+            self._tree is None
+            and self._rs_tree is not None
+            and self._materialize_tree is not None
+        ):
+            self._tree = self._materialize_tree(self._rs_tree)
+        return self._tree
+
+    def has_unmaterialized_rs_tree(self) -> bool:
+        """Return True if an arena is present and ``tree`` has not been built yet."""
+        return self._tree is None and self._rs_tree is not None
+
+    def _replace(self, **kwargs: Any) -> "LintedFile":
+        """NamedTuple-compatible copy helper."""
+        return LintedFile(
+            path=kwargs.get("path", self.path),
+            violations=kwargs.get("violations", self.violations),
+            timings=kwargs.get("timings", self.timings),
+            tree=kwargs["tree"] if "tree" in kwargs else self._tree,
+            ignore_mask=kwargs.get("ignore_mask", self.ignore_mask),
+            templated_file=kwargs.get("templated_file", self.templated_file),
+            encoding=kwargs.get("encoding", self.encoding),
+            source_patches=kwargs.get("source_patches", self.source_patches),
+            segment_counts=kwargs.get("segment_counts", self.segment_counts),
+            rs_tree=None if "tree" in kwargs else self._rs_tree,
+            materialize_tree=None if "tree" in kwargs else self._materialize_tree,
+        )
+
+    def __getstate__(self) -> dict[str, Any]:
+        """Ensure pickle safety across parallel workers (closures can't be pickled)."""
+        tree = (
+            self.tree
+            if self._tree is None and self._rs_tree is not None
+            else self._tree
+        )
+        return {
+            "path": self.path,
+            "violations": self.violations,
+            "timings": self.timings,
+            "_tree": tree,
+            "ignore_mask": self.ignore_mask,
+            "templated_file": self.templated_file,
+            "encoding": self.encoding,
+            "source_patches": self.source_patches,
+            "segment_counts": self.segment_counts,
+            "_rs_tree": None,
+            "_materialize_tree": None,
+        }
 
     def check_tuples(
         self, raise_on_non_linting_violations: bool = True
