@@ -1504,6 +1504,24 @@ def test_delayed_exception():
         de.reraise()
 
 
+def test__linter__inline_templater() -> None:
+    """An inline templater applies only to the current SQL file (#7114)."""
+    linter = Linter()
+    parsed = linter.parse_string(
+        "-- sqlfluff:dialect:tsql\n"
+        "-- sqlfluff:templater:placeholder\n"
+        "-- sqlfluff:templater:placeholder:param_style:question_mark\n"
+        "-- sqlfluff:templater:placeholder:1:'2000-01-01'\n"
+        "-- sqlfluff:templater:placeholder:2:'2000-01-31'\n"
+        "SELECT * FROM dbo.my_table WHERE date_column BETWEEN ? AND ?;"
+    )
+    assert not parsed.violations
+    assert parsed.tree.raw.endswith("BETWEEN '2000-01-01' AND '2000-01-31';")
+
+    other = linter.parse_string("-- sqlfluff:dialect:ansi\nSELECT {{ 42 }}")
+    assert other.tree.raw.endswith("SELECT 42")
+
+
 def test__attempt_to_change_templater_warning():
     """Test warning when changing templater in .sqlfluff file in subdirectory."""
     initial_config = FluffConfig(
