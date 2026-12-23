@@ -162,8 +162,9 @@ dbt run --vars '{"my_variable": 1}'
   `tests/generic/`) are not dbt compile nodes. SQLFluff renders the SQL
   inside the block, with the test arguments (`model`, `column_name`, and
   any others) replaced by placeholders and dbt builtins such as `ref`
-  available. A test attached to a model in YAML is a separate node; lint
-  that node to see the query dbt compiles for that model.
+  available. `var()` returns values set in `[sqlfluff:templater:dbt:context]`.
+  A test attached to a model in YAML compiles to a separate node, which has
+  no SQL file of its own, so SQLFluff does not lint that per-model query.
 - In SQLFluff 0.4.0 using the dbt templater requires that all files
   within the root and child directories of the dbt project must be part
   of the project. If there are deployment scripts which refer to SQL files

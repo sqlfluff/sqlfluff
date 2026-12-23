@@ -532,9 +532,50 @@ def test__templater_dbt_generic_test_skips_macros_without_path(
         macro_sql = "{% test t(model) %}select 1{% endtest %}"
 
     dbt_templater.dbt_manifest.macros["macro.missing_path"] = _MacroWithoutPath()
-    assert (
-        dbt_templater._is_generic_test_file(Path("/no/such/generic_test.sql")) is False
+    # An empty path joined to the project dir is the project dir itself, so
+    # without the guard this fake generic test would match.
+    assert dbt_templater._is_generic_test_file(Path(project_dir).resolve()) is False
+
+
+def test__templater_dbt_lints_generic_test_after_helper_macro(
+    dbt_templater, project_dir, dbt_fluff_config
+):
+    """A generic test in macros/ is linted even if a helper macro comes first.
+
+    dbt stores each block in the file as its own macro, so the helper is found
+    before the test when looking the file up in the manifest.
+    """
+    fname = os.path.join(project_dir, "macros/generic_test_with_helper.sql")
+    templated_file, violations = dbt_templater.process(
+        in_str=Path(fname).read_text(),
+        fname=fname,
+        config=FluffConfig(configs=dbt_fluff_config),
     )
+    assert violations == []
+    assert "from model" in templated_file.templated_str
+    assert "column_name is null" in templated_file.templated_str
+
+
+def test__templater_dbt_generic_test_uses_configured_vars(
+    dbt_templater, project_dir, dbt_fluff_config
+):
+    """``var()`` in a generic test returns values from the dbt context config."""
+    fname = os.path.join(project_dir, "tests/generic/test_not_empty.sql")
+    config = deepcopy(dbt_fluff_config)
+    config["templater"]["dbt"]["context"] = {"min_rows": 5}
+    templated_file, violations = dbt_templater.process(
+        in_str=(
+            "{% test t(model) %}\n"
+            "select 1 from {{ model }}\n"
+            "having count(*) < {{ var('min_rows') }}"
+            " and {{ var('unset', 'fallback') }} = {{ var('missing') }}\n"
+            "{% endtest %}\n"
+        ),
+        fname=fname,
+        config=FluffConfig(configs=config),
+    )
+    assert violations == []
+    assert "count(*) < 5 and fallback = item" in templated_file.templated_str
 
 
 def test__templater_dbt_generic_test_keeps_builtin_names(

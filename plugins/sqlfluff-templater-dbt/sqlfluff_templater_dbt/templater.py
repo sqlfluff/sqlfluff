@@ -41,7 +41,12 @@ from packaging.version import Version
 
 from sqlfluff.core.errors import SQLFluffSkipFile, SQLFluffUserError, SQLTemplaterError
 from sqlfluff.core.templaters.base import TemplatedFile, large_file_check
-from sqlfluff.core.templaters.builtins.dbt import DBT_BUILTINS, RelationEmulator
+from sqlfluff.core.templaters.builtins.common import FunctionWrapper
+from sqlfluff.core.templaters.builtins.dbt import (
+    DBT_BUILTINS,
+    RelationEmulator,
+    VarEmulator,
+)
 from sqlfluff.core.templaters.jinja import JinjaTemplater
 
 if TYPE_CHECKING:  # pragma: no cover
@@ -670,7 +675,11 @@ class DbtTemplater(JinjaTemplater):
         return results[0]
 
     def _is_generic_test_file(self, fname) -> bool:
-        """Return True if ``fname`` is a generic test macro in the manifest."""
+        """Return True if ``fname`` defines a generic test in the manifest.
+
+        dbt stores each block of a macro file as its own macro, so a file can
+        hold helper macros next to its ``{% test %}`` block. Check them all.
+        """
         for macro in self.dbt_manifest.macros.values():
             macro_path = getattr(macro, "original_file_path", None)
             if not macro_path:
@@ -680,7 +689,8 @@ class DbtTemplater(JinjaTemplater):
             macro_sql = getattr(macro, "macro_sql", None) or getattr(
                 macro, "raw_code", None
             )
-            return _is_generic_test_source(macro_sql)
+            if _is_generic_test_source(macro_sql):
+                return True
         return False
 
     def _find_skip_reason(self, fname) -> Optional[str]:
@@ -983,6 +993,19 @@ class DbtTemplater(JinjaTemplater):
         context: dict[str, Any] = dict(DBT_BUILTINS)
         # dbt only renders `{% if execute %}` branches while compiling.
         context["execute"] = True
+        # Compiled nodes get `var()` values from the dbt context config (passed
+        # to dbt as `--vars`). Use the same values here, so the linted SQL
+        # matches what dbt runs. Unset vars fall back to the builtin placeholder.
+        cli_vars = self._generic_test_vars(self._generic_test_config)
+
+        def _var(variable: str, default: Any = None) -> Any:
+            if variable in cli_vars:
+                return cli_vars[variable]
+            if default is not None:
+                return default
+            return VarEmulator()
+
+        context["var"] = FunctionWrapper("var", _var)
         for name in _generic_test_arg_names(in_str):
             if name in context:
                 continue
@@ -991,6 +1014,13 @@ class DbtTemplater(JinjaTemplater):
             # name, so the linted SQL still shows where each value is used.
             context[name] = RelationEmulator(name) if name == "model" else name
         return env.from_string(in_str).render(context)
+
+    def _generic_test_vars(self, config: Optional["FluffConfig"]) -> dict[str, Any]:
+        """Return the dbt vars configured in ``[sqlfluff:templater:dbt:context]``."""
+        if config is None:
+            return {}
+        cli_vars = config.get_section((self.templater_selector, self.name, "context"))
+        return dict(cli_vars) if isinstance(cli_vars, dict) else {}
 
     def _process_generic_test(self, fname, in_str, config):
         """Lint a generic test by rendering the SQL inside ``{% test %}``."""
