@@ -3628,9 +3628,20 @@ def test__cli__large_file_skip_warn(tmp_path, monkeypatch, command):
     (subdir / ".sqlfluff").write_text("[sqlfluff]\nlarge_file_skip_warn = False\n")
     for directory, expect_warning in ((tmp_path, True), (subdir, False)):
         path = directory / "big.sql"
-        path.write_text("SELECT 1;\n")
-        result = invoke_assert_code(args=[command, [str(path)]])
+        # Invalid Jinja makes all four commands fail if they process the file.
+        path.write_text("SELECT {{\n")
+        result = invoke_assert_code(ret_code=0, args=[command, [str(path)]])
         assert ("Skipping to avoid parser lock" in result.output) == expect_warning
+
+    # Without the inherited byte limit the same child file must fail templating.
+    result = invoke_assert_code(
+        ret_code=1,
+        args=[
+            command,
+            ["--ignore-local-config", "--dialect", "ansi", str(subdir / "big.sql")],
+        ],
+    )
+    assert "TMP" in result.stdout + result.stderr
 
 
 def test__cli__large_file_skip_warn_with_fail(tmp_path):
