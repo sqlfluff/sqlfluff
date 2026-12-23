@@ -909,7 +909,12 @@ class WildcardReplaceExpressionSegment(BaseSegment):
             ),
             Sequence(
                 Ref("BaseExpressionElementGrammar"),
-                Ref("AliasExpressionSegment", optional=True),
+                Ref(
+                    "AliasExpressionSegment",
+                    # A following `RENAME` clause isn't an implicit alias.
+                    exclude=Ref.keyword("RENAME"),
+                    optional=True,
+                ),
             ),
         ),
     )
