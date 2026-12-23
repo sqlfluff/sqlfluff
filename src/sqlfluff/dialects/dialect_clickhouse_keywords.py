@@ -192,6 +192,7 @@ UNRESERVED_KEYWORDS = [
     "SEMI",
     "SEND",
     "SENDS",
+    "SETTING",
     "SETTINGS",
     "SHARD",
     "SHOW",

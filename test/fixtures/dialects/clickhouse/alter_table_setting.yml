@@ -1,0 +1,92 @@
+# YML test files are auto-generated from SQL files and should not be edited by
+# hand. To help enforce this, the "hash" field in the file must match a hash
+# computed by SQLFluff when running the tests. Please run
+# `python test/generate_parse_fixture_yml.py`  to generate them after adding or
+# altering SQL files.
+_hash: bc1aa87cf7d7da8c32b841ddfb832e68da0f0af08e43dadb108565f7cf459cf0
+file:
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: example_table
+    - keyword: MODIFY
+    - keyword: SETTING
+    - naked_identifier: max_block_size
+    - comparison_operator:
+        raw_comparison_operator: '='
+    - numeric_literal: '10000'
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: example_table
+    - keyword: MODIFY
+    - keyword: SETTING
+    - naked_identifier: max_part_loading_threads
+    - comparison_operator:
+        raw_comparison_operator: '='
+    - numeric_literal: '8'
+    - comma: ','
+    - naked_identifier: max_parts_in_total
+    - comparison_operator:
+        raw_comparison_operator: '='
+    - numeric_literal: '50000'
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: example_table
+    - keyword: RESET
+    - keyword: SETTING
+    - naked_identifier: max_part_loading_threads
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: example_table
+    - keyword: RESET
+    - keyword: SETTING
+    - naked_identifier: max_part_loading_threads
+    - comma: ','
+    - naked_identifier: max_parts_in_total
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: example_table
+    - on_cluster_clause:
+      - keyword: 'ON'
+      - keyword: CLUSTER
+      - naked_identifier: my_cluster
+    - keyword: MODIFY
+    - keyword: SETTING
+    - naked_identifier: max_block_size
+    - comparison_operator:
+        raw_comparison_operator: '='
+    - numeric_literal: '10000'
+- statement_terminator: ;
+- statement:
+    select_statement:
+      select_clause:
+        keyword: SELECT
+        select_clause_element:
+          column_reference:
+            naked_identifier: setting
+      from_clause:
+        keyword: FROM
+        from_expression:
+          from_expression_element:
+            table_expression:
+              table_reference:
+                naked_identifier: example_table
+- statement_terminator: ;
