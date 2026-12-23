@@ -4348,6 +4348,39 @@ class CheckGrantStatementSegment(BaseSegment):
     )
 
 
+class SetStatementSegment(BaseSegment):
+    """A `SET` statement, for settings and query parameters.
+
+    https://clickhouse.com/docs/sql-reference/statements/set
+    """
+
+    type = "set_statement"
+    match_grammar: Matchable = Sequence(
+        "SET",
+        OneOf(
+            # SET TIME ZONE [=] 'timezone'
+            Sequence(
+                "TIME",
+                "ZONE",
+                Ref("EqualsSegment", optional=True),
+                Ref("QuotedLiteralSegment"),
+            ),
+            # SET name [= {value | DEFAULT}] [, ...], where a name alone means
+            # `= 1`. A `param_` name sets a query parameter.
+            Delimited(
+                Sequence(
+                    Ref("NakedIdentifierSegment"),
+                    Sequence(
+                        Ref("EqualsSegment"),
+                        OneOf("DEFAULT", Ref("ExpressionSegment")),
+                        optional=True,
+                    ),
+                ),
+            ),
+        ),
+    )
+
+
 class StatementSegment(ansi.StatementSegment):
     """Overriding StatementSegment to allow for additional segment parsing."""
 
@@ -4378,6 +4411,7 @@ class StatementSegment(ansi.StatementSegment):
             Ref("ShowStatementSegment"),
             Ref("CheckStatementSegment"),
             Ref("CheckGrantStatementSegment"),
+            Ref("SetStatementSegment"),
         ]
     )
 
