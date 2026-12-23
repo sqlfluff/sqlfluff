@@ -16,8 +16,12 @@ from sqlfluff.core import FluffConfig, Linter
 try:
     import sqlfluffrs
     from sqlfluff.core.parser.rust_parser import _HAS_RUST_PARSER
+    from sqlfluff.rules.convention.CV02 import _HAS_RUST_CV02
 except ImportError:  # pragma: no cover
     _HAS_RUST_PARSER = False
+    _HAS_RUST_CV02 = False
+
+_HAS_RUST_CV02_DISPATCH = _HAS_RUST_PARSER and _HAS_RUST_CV02
 
 
 def _linter(use_rust_rules, dialect="ansi"):
@@ -45,14 +49,23 @@ _SAMPLES = [
 ]
 
 
-@pytest.mark.skipif(not _HAS_RUST_PARSER, reason="Rust parser not available")
+@pytest.mark.skipif(
+    not _HAS_RUST_CV02_DISPATCH, reason="Rust parser or cv02_violations not available"
+)
 @pytest.mark.parametrize("sql", _SAMPLES)
 def test__cv02_dispatch__fix_and_violation_parity(sql):
     """Violations, descriptions, and fixes match with use_rust_rules on vs off."""
-    assert _run("True", sql) == _run("False", sql)
+    with mock.patch(
+        "sqlfluffrs.cv02_violations", wraps=sqlfluffrs.cv02_violations
+    ) as spy:
+        rust_res = _run("True", sql)
+    assert spy.called, "expected the Rust detection to run when use_rust_rules=True"
+    assert rust_res == _run("False", sql)
 
 
-@pytest.mark.skipif(not _HAS_RUST_PARSER, reason="Rust parser not available")
+@pytest.mark.skipif(
+    not _HAS_RUST_CV02_DISPATCH, reason="Rust parser or cv02_violations not available"
+)
 @pytest.mark.parametrize(
     "dialect,sql",
     [
@@ -75,10 +88,17 @@ def test__cv02_dispatch__fix_and_violation_parity(sql):
 )
 def test__cv02_dispatch__dialect_and_ddl_parity(dialect, sql):
     """DDL function definitions are ignored and calls are fixed identically."""
-    assert _run("True", sql, dialect=dialect) == _run("False", sql, dialect=dialect)
+    with mock.patch(
+        "sqlfluffrs.cv02_violations", wraps=sqlfluffrs.cv02_violations
+    ) as spy:
+        rust_res = _run("True", sql, dialect=dialect)
+    assert spy.called, "expected the Rust detection to run when use_rust_rules=True"
+    assert rust_res == _run("False", sql, dialect=dialect)
 
 
-@pytest.mark.skipif(not _HAS_RUST_PARSER, reason="Rust parser not available")
+@pytest.mark.skipif(
+    not _HAS_RUST_CV02_DISPATCH, reason="Rust parser or cv02_violations not available"
+)
 def test__cv02_dispatch__engages_rust_only_when_enabled():
     """The Rust detection is called when enabled, and not when disabled."""
     sql = "SELECT ifnull(foo, 0), nvl(bar, 1) FROM baz;"
@@ -111,7 +131,8 @@ def test__cv02_dispatch__engages_rust_only_when_enabled():
             True,
             True,
             marks=pytest.mark.skipif(
-                not _HAS_RUST_PARSER, reason="Rust parser not available"
+                not _HAS_RUST_CV02_DISPATCH,
+                reason="Rust parser or cv02_violations not available",
             ),
         ),
     ],
