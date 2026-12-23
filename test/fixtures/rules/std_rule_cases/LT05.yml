@@ -1350,3 +1350,127 @@ test_pass_multiline_jinja_macro:
     {% endmacro %}
     SELECT {{ cents_to_dollars_with_rounding('amount') }} AS amount
     FROM t
+
+test_fail_no_fix_unrendered_jinja_macro_body_line:
+  # A line inside a macro body is not rendered, so it is not a reflow line.
+  # It is still a line in the file. It is reported, but not fixed.
+  # https://github.com/sqlfluff/sqlfluff/issues/8603
+  fail_str: |
+    {% macro foo() %}
+    SELECT a_really_long_column_name_that_exceeds_the_limit_of_eighty_characters_here
+    {% endmacro %} SELECT 1
+  violations:
+    - code: LT05
+      description: Line is too long (81 > 80).
+      name: layout.long_lines
+      warning: false
+      fixes: []
+      start_line_no: 2
+      start_line_pos: 1
+      start_file_pos: 18
+      end_line_no: 2
+      end_line_pos: 82
+      end_file_pos: 99
+
+test_fail_no_fix_unrendered_jinja_loop_body_line:
+  # A loop that runs zero times does not render its body.
+  fail_str: |
+    {% for x in [] %}
+    SELECT a_really_long_column_name_that_exceeds_the_limit_of_eighty_characters_here
+    {% endfor %}
+    SELECT 1
+  line_numbers: [2]
+
+test_fail_unrendered_jinja_branch_line_reported_once:
+  # Each variant renders one branch. The variant which skips the long line
+  # reports it without a fix, the one which renders it fixes it. The two
+  # reports are one problem.
+  fail_str: |
+    {% if flag %}
+    SELECT a_really_long_column_name, another_really_long_column_name_over_the_line_limit
+    {% else %}
+    SELECT 1
+    {% endif %}
+  fix_str: |
+    {% if flag %}
+    SELECT
+        a_really_long_column_name,
+        another_really_long_column_name_over_the_line_limit
+    {% else %}
+    SELECT 1
+    {% endif %}
+  line_numbers: [2]
+  configs:
+    templater:
+      jinja:
+        context:
+          flag: true
+
+test_fail_unrendered_jinja_macro_body_ignore_comment_lines:
+  # ignore_comment_lines only removes comment lines. This one is SQL.
+  fail_str: |
+    {% macro foo() %}
+    SELECT a_really_long_column_name_that_exceeds_the_limit_of_eighty_characters_here
+    {% endmacro %}
+    SELECT 1
+  line_numbers: [2]
+  configs:
+    rules:
+      layout.long_lines:
+        ignore_comment_lines: true
+
+test_pass_unrendered_jinja_macro_body_comment_line_ignored:
+  # A comment line inside a macro body is still a comment line.
+  pass_str: |
+    {% macro foo() %}
+    -- a really long comment line inside a macro body which is over the eighty char limit
+    SELECT 1
+    {% endmacro %}
+    SELECT 1
+  configs:
+    rules:
+      layout.long_lines:
+        ignore_comment_lines: true
+
+test_pass_unrendered_jinja_macro_body_jinja_comment_ignored:
+  pass_str: |
+    {% macro foo() %}
+    SELECT 1 {# a really long jinja comment inside a macro body over the eighty limit #}
+    {% endmacro %}
+    SELECT 1
+  configs:
+    rules:
+      layout.long_lines:
+        ignore_comment_lines: true
+
+test_fail_unrendered_jinja_macro_body_ignore_comment_clauses:
+  fail_str: |
+    {% macro foo() %}
+    SELECT a_really_long_column_name_that_exceeds_the_limit_of_eighty_characters_here
+    {% endmacro %}
+    SELECT 1
+  line_numbers: [2]
+  configs:
+    rules:
+      layout.long_lines:
+        ignore_comment_clauses: true
+
+test_pass_multiline_jinja_comment_line_ignored:
+  # A line inside a multi-line template comment is a comment line.
+  pass_str: |
+    {#
+    a really long line of prose inside a multi-line jinja comment over the eighty limit
+    #}
+    SELECT 1
+  configs:
+    rules:
+      layout.long_lines:
+        ignore_comment_lines: true
+
+test_fail_multiline_jinja_comment_line:
+  fail_str: |
+    {#
+    a really long line of prose inside a multi-line jinja comment over the eighty limit
+    #}
+    SELECT 1
+  line_numbers: [2]
