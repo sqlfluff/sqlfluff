@@ -1,6 +1,7 @@
 """Tests for templaters."""
 
 import logging
+import random
 import time
 
 import pytest
@@ -780,3 +781,99 @@ def test__templater_python_dot_notation_linear_time(in_str):
     with pytest.raises(SQLTemplaterError):
         t.process(in_str=in_str, fname="test")
     assert time.perf_counter() - start < 2
+
+
+def _reference_keep_invariants(
+    literals: list[str],
+    raw_occurrences: dict[str, list[int]],
+    templated_occurrences: dict[str, list[int]],
+) -> set[str]:
+    """Reference pairwise invariant filter matching the original algorithm."""
+    invariants = [
+        literal
+        for literal in literals
+        if len(raw_occurrences[literal]) == 1
+        and len(templated_occurrences[literal]) == 1
+    ]
+    for linv in sorted(invariants, key=len, reverse=True):
+        if linv not in invariants:
+            continue
+        source_pos = raw_occurrences[linv]
+        templ_pos = templated_occurrences[linv]
+        for tinv in invariants.copy():
+            if tinv != linv:
+                src_dir = source_pos > raw_occurrences[tinv]
+                tmp_dir = templ_pos > templated_occurrences[tinv]
+                if src_dir != tmp_dir:
+                    invariants.remove(tinv)
+    return set(invariants)
+
+
+def test__templater_python_split_invariants_equivalence():
+    """Fast invariant ordering matches the pairwise reference across permutations."""
+    rng = random.Random(42)
+    for trial in range(50):
+        count = 15
+        # Mix distinct and equal lengths to verify tie-breaking order.
+        literals = [f"lit_{i:02d}_" + ("x" * rng.randint(0, 6)) for i in range(count)]
+        src_pos = 0
+        raw_sliced = []
+        raw_occ: dict[str, list[int]] = {}
+        for lit in literals:
+            raw_sliced.append(RawFileSlice(lit, "literal", src_pos))
+            raw_occ[lit] = [src_pos]
+            src_pos += len(lit) + 5
+
+        perm = list(range(count))
+        if trial > 0:
+            rng.shuffle(perm)
+        tmp_pos = 0
+        templ_occ: dict[str, list[int]] = {}
+        for idx in perm:
+            lit = literals[idx]
+            templ_occ[lit] = [tmp_pos]
+            tmp_pos += len(lit) + 3
+
+        templated_str = " " * (tmp_pos + 10)
+        got = list(
+            PythonTemplater._split_invariants(
+                raw_sliced, literals, raw_occ, templ_occ, templated_str
+            )
+        )
+        got_invariants = {
+            slc.slice_buffer[0].raw
+            for slc in got
+            if slc.intermediate_type == "invariant"
+        }
+        expected_invariants = _reference_keep_invariants(literals, raw_occ, templ_occ)
+        assert got_invariants == expected_invariants
+
+
+def test__templater_python_slice_file_scales_linearly():
+    """Large templates with many unique or repeated literals slice quickly."""
+    t = PythonTemplater()
+
+    # Many unique invariant literals (previously quadratic in _split_invariants).
+    n = 1500
+    raw_unique = (
+        "SELECT\n"
+        + ",\n".join(f"    col_{i} AS alias_{i} + {{val_{i}}}" for i in range(n))
+        + "\nFROM my_table\n"
+    )
+    ctx = {f"val_{i}": str(i) for i in range(n)}
+    start = time.perf_counter()
+    raw_sliced, sliced_file, rendered = t.slice_file(
+        raw_unique, lambda s: s.format(**ctx)
+    )
+    assert time.perf_counter() - start < 2
+    assert len(raw_sliced) == 2 * n + 1
+    assert len(sliced_file) == 2 * n + 1
+    assert rendered == raw_unique.format(**ctx)
+
+    # Many repeated literal delimiters (previously rescanned in _substring_occurrences).
+    raw_repeated = "SELECT " + ", ".join(f"{{val_{i}}}" for i in range(n)) + " FROM t"
+    start = time.perf_counter()
+    _, sliced_rep, rendered_rep = t.slice_file(raw_repeated, lambda s: s.format(**ctx))
+    assert time.perf_counter() - start < 2
+    assert sliced_rep
+    assert rendered_rep == raw_repeated.format(**ctx)

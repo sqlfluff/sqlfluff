@@ -1,6 +1,7 @@
 """Defines the templaters."""
 
 import ast
+import bisect
 import re
 from collections.abc import Iterable, Iterator, Mapping
 from string import Formatter
@@ -564,9 +565,10 @@ class PythonTemplater(RawTemplater):
         cls, in_str: str, substrings: Iterable[str]
     ) -> dict[str, list[int]]:
         """Find every occurrence of the given substrings."""
-        occurrences = {}
+        occurrences: dict[str, list[int]] = {}
         for substring in substrings:
-            occurrences[substring] = list(findall(substring, in_str))
+            if substring not in occurrences:
+                occurrences[substring] = list(findall(substring, in_str))
         return occurrences
 
     @staticmethod
@@ -650,28 +652,63 @@ class PythonTemplater(RawTemplater):
         ]
         # Work through the invariants and make sure they appear
         # in order.
-        for linv in sorted(invariants, key=len, reverse=True):
-            # Any invariants which have templated positions, relative
-            # to source positions, which aren't in order, should be
-            # ignored.
+        prev_src = -1
+        prev_tmp = -1
+        in_order = True
+        for inv in invariants:
+            src_pos = raw_occurrences[inv][0]
+            tmp_pos = templated_occurrences[inv][0]
+            if src_pos <= prev_src or tmp_pos <= prev_tmp:
+                in_order = False
+                break
+            prev_src = src_pos
+            prev_tmp = tmp_pos
 
-            # Is this one still relevant?
-            if linv not in invariants:
-                continue  # pragma: no cover
-
-            source_pos, templ_pos = raw_occurrences[linv], templated_occurrences[linv]
-            # Copy the list before iterating because we're going to edit it.
-            for tinv in invariants.copy():
-                if tinv != linv:
-                    src_dir = source_pos > raw_occurrences[tinv]
-                    tmp_dir = templ_pos > templated_occurrences[tinv]
-                    # If it's not in the same direction in the source and template
-                    # remove it.
-                    if src_dir != tmp_dir:  # pragma: no cover
+        if in_order:
+            invariant_set = set(invariants)
+        else:
+            src_positions = {raw_occurrences[inv][0] for inv in invariants}
+            tmp_positions = {templated_occurrences[inv][0] for inv in invariants}
+            if len(src_positions) == len(invariants) and len(tmp_positions) == len(
+                invariants
+            ):
+                # Distinct source/templated positions: an invariant is consistent
+                # with all previously kept invariants iff its templated position
+                # sits strictly between the templated positions of its immediate
+                # source-order neighbors.
+                kept_src: list[int] = []
+                kept_tmp: list[int] = []
+                invariant_set = set()
+                for linv in sorted(invariants, key=len, reverse=True):
+                    src_pos = raw_occurrences[linv][0]
+                    tmp_pos = templated_occurrences[linv][0]
+                    pos = bisect.bisect_left(kept_src, src_pos)
+                    if (pos == 0 or kept_tmp[pos - 1] < tmp_pos) and (
+                        pos == len(kept_src) or tmp_pos < kept_tmp[pos]
+                    ):
+                        kept_src.insert(pos, src_pos)
+                        kept_tmp.insert(pos, tmp_pos)
+                        invariant_set.add(linv)
+                    else:  # pragma: no cover
                         templater_logger.debug(
-                            "          Invariant found out of order: %r", tinv
+                            "          Invariant found out of order: %r", linv
                         )
-                        invariants.remove(tinv)
+            else:  # pragma: no cover
+                invariant_set = set(invariants)
+                for linv in sorted(invariants, key=len, reverse=True):
+                    if linv not in invariant_set:
+                        continue
+                    source_pos = raw_occurrences[linv]
+                    templ_pos = templated_occurrences[linv]
+                    for tinv in list(invariant_set):
+                        if tinv != linv:
+                            src_dir = source_pos > raw_occurrences[tinv]
+                            tmp_dir = templ_pos > templated_occurrences[tinv]
+                            if src_dir != tmp_dir:
+                                templater_logger.debug(
+                                    "          Invariant found out of order: %r", tinv
+                                )
+                                invariant_set.remove(tinv)
 
         # Set up some buffers
         buffer: list[RawFileSlice] = []
@@ -679,7 +716,7 @@ class PythonTemplater(RawTemplater):
         templ_idx = 0
         # Loop through
         for raw_file_slice in raw_sliced:
-            if raw_file_slice.raw in invariants:
+            if raw_file_slice.raw in invariant_set:
                 if buffer:
                     yield IntermediateFileSlice(
                         "compound",
