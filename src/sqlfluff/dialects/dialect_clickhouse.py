@@ -4111,11 +4111,11 @@ class ShowStatementSegment(BaseSegment):
                             "ALL",
                             Sequence(
                                 "EXCEPT",
-                                Delimited(Ref("RoleReferenceSegment")),
+                                Delimited("CURRENT_USER", Ref("RoleReferenceSegment")),
                                 optional=True,
                             ),
                         ),
-                        Delimited(Ref("RoleReferenceSegment")),
+                        Delimited("CURRENT_USER", Ref("RoleReferenceSegment")),
                     ),
                     optional=True,
                 ),

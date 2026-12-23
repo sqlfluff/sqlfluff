@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: 32af87bd43e8eab697fcd69a3c4bb0479c768b0655b18d41614719ba9a94f0ff
+_hash: ed63133c2fa382e0d2b5c1d7197dc6910e3736fd2b504b677a4169736f297495
 file:
 - statement:
     show_statement:
@@ -136,6 +136,25 @@ file:
     - keyword: FOR
     - keyword: ALL
     - keyword: EXCEPT
+    - role_reference:
+        naked_identifier: admin
+- statement_terminator: ;
+- statement:
+    show_statement:
+    - keyword: SHOW
+    - keyword: GRANTS
+    - keyword: FOR
+    - keyword: CURRENT_USER
+- statement_terminator: ;
+- statement:
+    show_statement:
+    - keyword: SHOW
+    - keyword: GRANTS
+    - keyword: FOR
+    - keyword: ALL
+    - keyword: EXCEPT
+    - keyword: CURRENT_USER
+    - comma: ','
     - role_reference:
         naked_identifier: admin
 - statement_terminator: ;
