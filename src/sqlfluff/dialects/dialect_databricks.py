@@ -439,6 +439,9 @@ databricks_dialect.replace(
         before=Ref.keyword("STREAMING", optional=True),
         remove=[Ref.keyword("STREAMING", optional=True)],
     ),
+    # `ANALYZE TABLE ... COMPUTE DELTA STATISTICS`
+    # https://docs.databricks.com/aws/en/sql/language-manual/sql-ref-syntax-aux-analyze-table
+    AnalyzeTableDeltaGrammar=Ref.keyword("DELTA"),
     # https://docs.databricks.com/en/sql/language-manual/sql-ref-syntax-aux-describe-volume.html
     DescribeObjectGrammar=sparksql_dialect.get_grammar("DescribeObjectGrammar").copy(
         insert=[

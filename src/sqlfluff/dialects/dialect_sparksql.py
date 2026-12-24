@@ -33,6 +33,7 @@ from sqlfluff.core.parser import (
     LiteralSegment,
     Matchable,
     MultiStringParser,
+    Nothing,
     OneOf,
     OptionallyBracketed,
     ParseMode,
@@ -634,6 +635,8 @@ sparksql_dialect.add(
         "TEXT",
         "BINARYFILE",
     ),
+    # Placeholder for `COMPUTE DELTA STATISTICS`, which is Databricks only.
+    AnalyzeTableDeltaGrammar=Nothing(),
     DescribeObjectGrammar=OneOf(
         Sequence(
             OneOf("DATABASE", "SCHEMA"),
@@ -2888,9 +2891,11 @@ class AnalyzeTableSegment(BaseSegment):
                     optional=True,
                 ),
                 "COMPUTE",
+                Ref("AnalyzeTableDeltaGrammar", optional=True),
                 "STATISTICS",
                 OneOf(
                     "NOSCAN",
+                    Sequence("FOR", "ALL", "COLUMNS"),
                     Sequence(
                         "FOR",
                         "COLUMNS",
