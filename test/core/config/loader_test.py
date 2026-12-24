@@ -728,6 +728,8 @@ def test__config__extends_ini_relative_and_override(tmp_path, monkeypatch) -> No
         "[sqlfluff]\nextends = ../shared/base.sqlfluff\nrules = LT01\n",
         encoding="utf-8",
     )
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setattr("sqlfluff.core.config.loader._load_user_appdir_config", dict)
     monkeypatch.chdir(project_dir)
 
     try:
@@ -855,6 +857,18 @@ def test__config__extends_none_and_invalid_values(tmp_path) -> None:
         '[tool.sqlfluff]\nextends = [""]\n', encoding="utf-8"
     )
 
+    int_list_dir = tmp_path / "int_list_item"
+    int_list_dir.mkdir()
+    (int_list_dir / "pyproject.toml").write_text(
+        "[tool.sqlfluff]\nextends = [123]\n", encoding="utf-8"
+    )
+
+    bool_list_dir = tmp_path / "bool_list_item"
+    bool_list_dir.mkdir()
+    (bool_list_dir / "pyproject.toml").write_text(
+        "[tool.sqlfluff.core]\nextends = [true]\n", encoding="utf-8"
+    )
+
     dual_dir = tmp_path / "dual_toml"
     dual_dir.mkdir()
     (dual_dir / "pyproject.toml").write_text(
@@ -871,6 +885,10 @@ def test__config__extends_none_and_invalid_values(tmp_path) -> None:
             load_config_at_path(str(int_dir))
         with pytest.raises(SQLFluffUserError, match="invalid `extends` entry"):
             load_config_at_path(str(empty_list_dir))
+        with pytest.raises(SQLFluffUserError, match="invalid `extends` entry"):
+            load_config_at_path(str(int_list_dir))
+        with pytest.raises(SQLFluffUserError, match="invalid `extends` entry"):
+            load_config_at_path(str(bool_list_dir))
         with pytest.raises(SQLFluffUserError, match="specify it in one place only"):
             load_config_at_path(str(dual_dir))
     finally:
