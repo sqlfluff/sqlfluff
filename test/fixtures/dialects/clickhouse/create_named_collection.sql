@@ -8,3 +8,5 @@ CREATE NAMED COLLECTION IF NOT EXISTS s3_data ON CLUSTER my_cluster AS
     url = 'https://example.com/data/',
     format = 'CSV',
     port = 9000;
+
+CREATE NAMED COLLECTION s3_creds AS `access-key` = 'abc', "secret-key" = 'xyz';

@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: 7a5d70c5f2acad9ef3a867bb00d0d8d771f747f063c4b40976961cb359147759
+_hash: 7d10225b1510390ce494618baf3be1924d986368b248f773e6e8daa79db44ca0
 file:
 - statement:
     alter_named_collection_statement:
@@ -56,4 +56,19 @@ file:
     - naked_identifier: b
     - comma: ','
     - naked_identifier: c
+- statement_terminator: ;
+- statement:
+    alter_named_collection_statement:
+    - keyword: ALTER
+    - keyword: NAMED
+    - keyword: COLLECTION
+    - object_reference:
+        naked_identifier: s3_creds
+    - keyword: SET
+    - quoted_identifier: '`access-key`'
+    - comparison_operator:
+        raw_comparison_operator: '='
+    - quoted_literal: "'def'"
+    - keyword: DELETE
+    - quoted_identifier: '`secret-key`'
 - statement_terminator: ;

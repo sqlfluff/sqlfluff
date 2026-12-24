@@ -3099,7 +3099,7 @@ class CreateNamedCollectionStatementSegment(BaseSegment):
     type = "create_named_collection_statement"
     # key = value [[NOT] OVERRIDABLE], shared with ALTER NAMED COLLECTION
     _key_value = Sequence(
-        Ref("NakedIdentifierSegment"),
+        Ref("SingleIdentifierGrammar"),
         Ref("EqualsSegment"),
         Ref("LiteralGrammar"),
         Sequence(Ref.keyword("NOT", optional=True), "OVERRIDABLE", optional=True),
@@ -3136,7 +3136,7 @@ class AlterNamedCollectionStatementSegment(BaseSegment):
             Delimited(CreateNamedCollectionStatementSegment._key_value),
             optional=True,
         ),
-        Sequence("DELETE", Delimited(Ref("NakedIdentifierSegment")), optional=True),
+        Sequence("DELETE", Delimited(Ref("SingleIdentifierGrammar")), optional=True),
     )
 
 

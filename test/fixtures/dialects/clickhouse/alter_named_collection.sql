@@ -3,3 +3,5 @@ ALTER NAMED COLLECTION foobar SET a = '2' OVERRIDABLE, c = '3';
 ALTER NAMED COLLECTION foobar DELETE b;
 
 ALTER NAMED COLLECTION IF EXISTS foobar ON CLUSTER my_cluster SET a = '2' DELETE b, c;
+
+ALTER NAMED COLLECTION s3_creds SET `access-key` = 'def' DELETE `secret-key`;
