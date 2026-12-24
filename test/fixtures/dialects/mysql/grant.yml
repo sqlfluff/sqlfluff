@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: 1742e1c2f55fbc4f4e8a6dbc09c52748c79cd758ed247225dda4ec57bd8a2a69
+_hash: a44cf78c1ec6386cb5dcdfdc5c73cce77f310c0be3c386f25ea9cd0e2a4185c3
 file:
 - statement:
     access_statement:
@@ -426,4 +426,55 @@ file:
     - comma: ','
     - role_reference:
         quoted_identifier: "'writer'"
+- statement_terminator: ;
+- statement:
+    access_statement:
+      grant_statement:
+      - keyword: GRANT
+      - keyword: PROXY
+      - keyword: 'ON'
+      - role_reference:
+        - quoted_identifier: "'u'"
+        - at_sign_literal: '@'
+        - quoted_identifier: "'host'"
+      - keyword: TO
+      - role_reference:
+        - quoted_identifier: "'v'"
+        - at_sign_literal: '@'
+        - quoted_identifier: "'host'"
+- statement_terminator: ;
+- statement:
+    access_statement:
+      grant_statement:
+      - keyword: GRANT
+      - keyword: PROXY
+      - keyword: 'ON'
+      - role_reference:
+        - quoted_identifier: "''"
+        - at_sign_literal: '@'
+        - quoted_identifier: "''"
+      - keyword: TO
+      - role_reference:
+        - quoted_identifier: "'u'"
+        - at_sign_literal: '@'
+        - quoted_identifier: "'localhost'"
+- statement_terminator: ;
+- statement:
+    access_statement:
+      grant_statement:
+      - keyword: GRANT
+      - keyword: PROXY
+      - keyword: 'ON'
+      - role_reference:
+        - quoted_identifier: "'admin'"
+        - at_sign_literal: '@'
+        - quoted_identifier: "'localhost'"
+      - keyword: TO
+      - role_reference:
+        - quoted_identifier: "'proxy_user'"
+        - at_sign_literal: '@'
+        - quoted_identifier: "'%'"
+      - keyword: WITH
+      - keyword: GRANT
+      - keyword: OPTION
 - statement_terminator: ;

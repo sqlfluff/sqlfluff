@@ -564,7 +564,7 @@ snowflake_dialect.add(
                 f"'{compression}'"
                 for compression in snowflake_dialect.sets("compression_types")
             ],
-            KeywordSegment,
+            CodeSegment,
             type="compression_type",
         ),
     ),
@@ -581,7 +581,7 @@ snowflake_dialect.add(
                     "warehouse_scaling_policies"
                 )
             ],
-            KeywordSegment,
+            CodeSegment,
             type="scaling_policy",
         ),
     ),
@@ -2145,6 +2145,7 @@ class StatementSegment(ansi.StatementSegment):
             Ref("CreateStatementSegment"),
             Ref("DefineStatementSegment"),
             Ref("CreateDbtProjectStatementSegment"),
+            Ref("AlterDbtProjectStatementSegment"),
             Ref("ExecuteDbtProjectStatementSegment"),
             Ref("CreateMcpServerStatementSegment"),
             Ref("CreateDcmProjectStatementSegment"),
@@ -2693,15 +2694,18 @@ class SamplingExpressionSegment(ansi.SamplingExpressionSegment):
 
 
 class NamedParameterExpressionSegment(BaseSegment):
-    """A keyword expression.
+    """A named argument expression.
 
     e.g. 'input => custom_fields'
 
     """
 
-    type = "snowflake_keyword_expression"
+    type = "named_argument"
     match_grammar = Sequence(
-        Ref("ParameterNameSegment"),
+        OneOf(
+            Ref("NakedIdentifierSegment"),
+            Ref("QuotedIdentifierSegment"),
+        ),
         Ref("ParameterAssignerSegment"),
         OneOf(
             Ref("LiteralGrammar"),
@@ -4946,7 +4950,13 @@ class CreateProcedureStatementSegment(BaseSegment):
                 Ref("DoubleQuotedUDFBody"),
                 Ref("SingleQuotedUDFBody"),
                 Ref("DollarQuotedUDFBody"),
-                # ...or a SQL UDF
+                # ...or a SQL scripting body, a DECLARE section followed by
+                # its executable BEGIN...END block, or just the block
+                Sequence(
+                    Ref("ScriptingDeclareStatementSegment"),
+                    Ref("DelimiterGrammar"),
+                    Ref("ScriptingBlockStatementSegment"),
+                ),
                 Ref("ScriptingBlockStatementSegment"),
             ),
             optional=True,
@@ -6444,6 +6454,8 @@ class AlterSchemaStatementSegment(BaseSegment):
                         "DEFAULT_DDL_COLLATION",
                         "COMMENT",
                         "ROW_TIMESTAMP_DEFAULT",
+                        "LOG_LEVEL",
+                        "TRACE_LEVEL",
                     ),
                     Sequence("TAG", Delimited(Ref("TagReferenceSegment"))),
                 ),
@@ -6483,6 +6495,8 @@ class SchemaObjectParamsSegment(BaseSegment):
             Ref("EqualsSegment"),
             Ref("BooleanLiteralGrammar"),
         ),
+        Ref("LogLevelEqualsSegment"),
+        Ref("TraceLevelEqualsSegment"),
         Ref("CommentEqualsClauseSegment"),
     )
 
@@ -7251,7 +7265,14 @@ class CreateTaskSegment(BaseSegment):
         ),
         Ref.keyword("AS"),
         Indent,
-        Ref("StatementSegment"),
+        OneOf(
+            Sequence(
+                Ref("ScriptingDeclareStatementSegment"),
+                Ref("DelimiterGrammar"),
+                Ref("ScriptingBlockStatementSegment"),
+            ),
+            Ref("StatementSegment"),
+        ),
         Dedent,
     )
 
@@ -7341,16 +7362,12 @@ class CreateStatementSegment(BaseSegment):
             Sequence(
                 "API_ALLOWED_PREFIXES",
                 Ref("EqualsSegment"),
-                Bracketed(
-                    Ref("QuotedLiteralSegment"),
-                ),
+                Bracketed(Delimited(Ref("QuotedLiteralSegment"))),
             ),
             Sequence(
                 "API_BLOCKED_PREFIXES",
                 Ref("EqualsSegment"),
-                Bracketed(
-                    Ref("QuotedLiteralSegment"),
-                ),
+                Bracketed(Delimited(Ref("QuotedLiteralSegment"))),
             ),
             Sequence("API_KEY", Ref("EqualsSegment"), Ref("QuotedLiteralSegment")),
             Sequence("ENABLED", Ref("EqualsSegment"), Ref("BooleanLiteralGrammar")),
@@ -7821,23 +7838,78 @@ class CreateDbtProjectStatementSegment(BaseSegment):
         Ref("ObjectReferenceSegment"),
         Sequence(
             "FROM",
-            Ref("QuotedLiteralSegment"),
+            # A stage path (eg. @my_db.my_schema.my_stage, as the Snowflake CLI
+            # sends it) or a quoted source location.
+            OneOf(Ref("StagePath"), Ref("QuotedLiteralSegment")),
             optional=True,
         ),
-        Ref("CommentEqualsClauseSegment", optional=True),
-        Sequence(
-            "DBT_VERSION",
-            Ref("EqualsSegment"),
-            Ref("NumericLiteralSegment"),
-            optional=True,
+        AnySetOf(
+            Ref("CommentEqualsClauseSegment"),
+            Sequence(
+                "DBT_VERSION",
+                Ref("EqualsSegment"),
+                OneOf(Ref("NumericLiteralSegment"), Ref("QuotedLiteralSegment")),
+            ),
+            Sequence(
+                "DEFAULT_TARGET",
+                Ref("EqualsSegment"),
+                OneOf(Ref("ObjectReferenceSegment"), Ref("QuotedLiteralSegment")),
+            ),
+            Ref("ExternalAccessIntegrationsEqualsSegment"),
+            Sequence("GIT_COMMIT", Ref("EqualsSegment"), Ref("QuotedLiteralSegment")),
+            Sequence("GIT_BRANCH", Ref("EqualsSegment"), Ref("QuotedLiteralSegment")),
+            Sequence("GIT_URL", Ref("EqualsSegment"), Ref("QuotedLiteralSegment")),
         ),
-        Sequence(
-            "DEFAULT_TARGET",
-            Ref("EqualsSegment"),
-            Ref("ObjectReferenceSegment"),
-            optional=True,
+    )
+
+
+class AlterDbtProjectStatementSegment(BaseSegment):
+    """A Snowflake `ALTER DBT PROJECT` statement.
+
+    https://docs.snowflake.com/en/sql-reference/sql/alter-dbt-project
+    """
+
+    type = "alter_dbt_project_statement"
+
+    match_grammar = Sequence(
+        "ALTER",
+        "DBT",
+        "PROJECT",
+        Ref("IfExistsGrammar", optional=True),
+        Ref("ObjectReferenceSegment"),
+        OneOf(
+            # eg. ADD VERSION FROM @my_stage GIT_COMMIT = '3f2a1c9'
+            Sequence(
+                "ADD",
+                "VERSION",
+                "FROM",
+                OneOf(Ref("StagePath"), Ref("QuotedLiteralSegment")),
+                AnySetOf(
+                    Sequence(
+                        "GIT_COMMIT",
+                        Ref("EqualsSegment"),
+                        Ref("QuotedLiteralSegment"),
+                    ),
+                    Sequence(
+                        "GIT_BRANCH",
+                        Ref("EqualsSegment"),
+                        Ref("QuotedLiteralSegment"),
+                    ),
+                    Sequence(
+                        "GIT_URL",
+                        Ref("EqualsSegment"),
+                        Ref("QuotedLiteralSegment"),
+                    ),
+                ),
+            ),
+            # eg. SET DBT_VERSION = '1.12.3'
+            Sequence(
+                "SET",
+                "DBT_VERSION",
+                Ref("EqualsSegment"),
+                OneOf(Ref("NumericLiteralSegment"), Ref("QuotedLiteralSegment")),
+            ),
         ),
-        Ref("ExternalAccessIntegrationsEqualsSegment", optional=True),
     )
 
 
@@ -10146,6 +10218,11 @@ class CreateCortexSearchServiceStatementSegment(BaseSegment):
             Ref("ColumnReferenceSegment"),
         ),
         Sequence(
+            Ref("PrimaryKeyGrammar"),
+            Bracketed(Delimited(Ref("ColumnReferenceSegment"))),
+            optional=True,
+        ),
+        Sequence(
             "ATTRIBUTES",
             Delimited(Ref("ColumnReferenceSegment")),
             optional=True,
@@ -10320,7 +10397,7 @@ class AlterCortexSearchServiceStatementSegment(BaseSegment):
         OneOf(
             Sequence(
                 OneOf("SUSPEND", "RESUME"),
-                OneOf("INDEXING", "SERVING"),
+                OneOf("INDEXING", "SERVING", optional=True),
             ),
             "REFRESH",
             Sequence(
@@ -10341,9 +10418,16 @@ class AlterCortexSearchServiceStatementSegment(BaseSegment):
                         Ref("DynamicTableTargetLagSegment"),
                         optional=True,
                     ),
+                    Sequence(
+                        Ref("PrimaryKeyGrammar"),
+                        Ref("EqualsSegment"),
+                        Bracketed(Delimited(Ref("ColumnReferenceSegment"))),
+                        optional=True,
+                    ),
                     Ref("CommentEqualsClauseSegment", optional=True),
                 ),
             ),
+            Sequence("UNSET", Ref("PrimaryKeyGrammar")),
             Sequence("RENAME", "TO", Ref("ObjectReferenceSegment")),
             Sequence(
                 "ADD",
@@ -11343,6 +11427,12 @@ class DescribeStatementSegment(BaseSegment):
     match_grammar = Sequence(
         OneOf("DESCRIBE", "DESC"),
         OneOf(
+            # https://docs.snowflake.com/en/sql-reference/sql/desc-agent
+            Sequence(
+                Sequence("AS", "RESOURCE", optional=True),
+                "AGENT",
+                Ref("ObjectReferenceSegment"),
+            ),
             # https://docs.snowflake.com/en/sql-reference/sql/desc-alert
             Sequence(
                 "ALERT",
@@ -12820,18 +12910,6 @@ class ScriptingDeclareStatementSegment(BaseSegment):
             # Avoid BEGIN as a variable from the subsequent scripting block
             Ref("LocalVariableNameSegment", exclude=Ref.keyword("BEGIN")),
             OneOf(
-                # Variable assignment
-                OneOf(
-                    Sequence(
-                        Ref("DatatypeSegment"),
-                        OneOf("DEFAULT", Ref("WalrusOperatorSegment")),
-                        Ref("ExpressionSegment"),
-                    ),
-                    Sequence(
-                        OneOf("DEFAULT", Ref("WalrusOperatorSegment")),
-                        Ref("ExpressionSegment"),
-                    ),
-                ),
                 # Cursor assignment
                 Sequence(
                     "CURSOR",
@@ -12860,6 +12938,24 @@ class ScriptingDeclareStatementSegment(BaseSegment):
                         )
                     ),
                 ),
+                # Typed variable declaration. The keyword-led branches above
+                # must stay ahead of this one: CURSOR, RESULTSET and EXCEPTION
+                # would otherwise match as a datatype and swallow the rest of
+                # the declaration. The initializer is optional, so a typed
+                # variable may be declared without a DEFAULT or assignment.
+                Sequence(
+                    Ref("DatatypeSegment"),
+                    Sequence(
+                        OneOf("DEFAULT", Ref("WalrusOperatorSegment")),
+                        Ref("ExpressionSegment"),
+                        optional=True,
+                    ),
+                ),
+                # Untyped variable assignment
+                Sequence(
+                    OneOf("DEFAULT", Ref("WalrusOperatorSegment")),
+                    Ref("ExpressionSegment"),
+                ),
             ),
         ),
         AnyNumberOf(
@@ -12868,18 +12964,6 @@ class ScriptingDeclareStatementSegment(BaseSegment):
                 # Avoid BEGIN as a variable from the subsequent scripting block
                 Ref("LocalVariableNameSegment", exclude=Ref.keyword("BEGIN")),
                 OneOf(
-                    # Variable assignment
-                    OneOf(
-                        Sequence(
-                            Ref("DatatypeSegment"),
-                            OneOf("DEFAULT", Ref("WalrusOperatorSegment")),
-                            Ref("ExpressionSegment"),
-                        ),
-                        Sequence(
-                            OneOf("DEFAULT", Ref("WalrusOperatorSegment")),
-                            Ref("ExpressionSegment"),
-                        ),
-                    ),
                     # Cursor assignment
                     Sequence(
                         "CURSOR",
@@ -12909,6 +12993,22 @@ class ScriptingDeclareStatementSegment(BaseSegment):
                                 Ref("ExceptionCodeSegment"), Ref("QuotedLiteralSegment")
                             )
                         ),
+                    ),
+                    # Typed variable declaration. As in the first declaration
+                    # above, the keyword-led branches must stay ahead of the
+                    # datatype branch, and the initializer is optional.
+                    Sequence(
+                        Ref("DatatypeSegment"),
+                        Sequence(
+                            OneOf("DEFAULT", Ref("WalrusOperatorSegment")),
+                            Ref("ExpressionSegment"),
+                            optional=True,
+                        ),
+                    ),
+                    # Untyped variable assignment
+                    Sequence(
+                        OneOf("DEFAULT", Ref("WalrusOperatorSegment")),
+                        Ref("ExpressionSegment"),
                     ),
                 ),
             ),
@@ -13598,7 +13698,7 @@ class CreateRowAccessPolicyStatementSegment(BaseSegment):
 
     match_grammar = Sequence(
         "CREATE",
-        Ref("OrReplaceGrammar", optional=True),
+        Ref("AlterOrReplaceGrammar", optional=True),
         "ROW",
         "ACCESS",
         "POLICY",
@@ -14019,57 +14119,50 @@ class CreateAuthenticationPolicySegment(BaseSegment):
             Sequence("DEFINE", "AUTHENTICATION", "POLICY"),
         ),
         Ref("TableReferenceSegment"),
-        Sequence(
-            "AUTHENTICATION_METHODS",
-            Ref("EqualsSegment"),
-            Bracketed(
-                Delimited(
-                    Ref("QuotedLiteralSegment"),
+        AnySetOf(
+            Sequence(
+                "AUTHENTICATION_METHODS",
+                Ref("EqualsSegment"),
+                Bracketed(Delimited(Ref("QuotedLiteralSegment"))),
+            ),
+            Sequence(
+                "MFA_AUTHENTICATION_METHODS",
+                Ref("EqualsSegment"),
+                Bracketed(Delimited(Ref("QuotedLiteralSegment"))),
+            ),
+            Sequence(
+                "MFA_ENROLLMENT",
+                Ref("EqualsSegment"),
+                OneOf("REQUIRED", "OPTIONAL", Ref("QuotedLiteralSegment")),
+            ),
+            Sequence(
+                "MFA_POLICY",
+                Ref("EqualsSegment"),
+                Bracketed(
+                    AnySetOf(
+                        Sequence(
+                            "ALLOWED_METHODS",
+                            Ref("EqualsSegment"),
+                            Bracketed(Delimited(Ref("QuotedLiteralSegment"))),
+                        ),
+                        Sequence(
+                            "ENFORCE_MFA_ON_EXTERNAL_AUTHENTICATION",
+                            Ref("EqualsSegment"),
+                            Ref("QuotedLiteralSegment"),
+                        ),
+                    ),
                 ),
             ),
-            optional=True,
-        ),
-        Sequence(
-            "MFA_AUTHENTICATION_METHODS",
-            Ref("EqualsSegment"),
-            Bracketed(
-                Delimited(
-                    Ref("QuotedLiteralSegment"),
-                ),
+            Sequence(
+                "CLIENT_TYPES",
+                Ref("EqualsSegment"),
+                Bracketed(Delimited(Ref("QuotedLiteralSegment"))),
             ),
-            optional=True,
-        ),
-        Sequence(
-            "MFA_ENROLLMENT",
-            Ref("EqualsSegment"),
-            OneOf(
-                "REQUIRED",
-                "OPTIONAL",
+            Sequence(
+                "SECURITY_INTEGRATIONS",
+                Ref("EqualsSegment"),
+                Bracketed(Delimited(Ref("QuotedLiteralSegment"))),
             ),
-            optional=True,
-        ),
-        Sequence(
-            "CLIENT_TYPES",
-            Ref("EqualsSegment"),
-            Bracketed(
-                Delimited(
-                    Ref("QuotedLiteralSegment"),
-                ),
-            ),
-            optional=True,
-        ),
-        Sequence(
-            "SECURITY_INTEGRATIONS",
-            Ref("EqualsSegment"),
-            Bracketed(
-                Delimited(
-                    Ref("QuotedLiteralSegment"),
-                ),
-            ),
-            optional=True,
-        ),
-        Ref(
-            "CommentEqualsClauseSegment",
-            optional=True,
+            Ref("CommentEqualsClauseSegment"),
         ),
     )

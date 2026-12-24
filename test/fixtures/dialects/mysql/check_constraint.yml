@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: 819548e097fc750b37e657682d090047d51f01a458161bb97c18b26796a51181
+_hash: 080b397b28bae112e5ea777e1e6970776cc1706d8d0d51a26ed0f5816a5a1dd7
 file:
 - statement:
     create_table_statement:
@@ -131,4 +131,128 @@ file:
     - keyword: CONSTRAINT
     - object_reference:
         naked_identifier: c1_nonzero
+- statement_terminator: ;
+- statement:
+    create_table_statement:
+    - keyword: CREATE
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t2
+    - bracketed:
+      - start_bracket: (
+      - column_definition:
+          naked_identifier: c1
+          data_type:
+            data_type_identifier: INT
+          column_constraint_segment:
+          - keyword: CHECK
+          - bracketed:
+              start_bracket: (
+              expression:
+                column_reference:
+                  naked_identifier: c1
+                comparison_operator:
+                  raw_comparison_operator: '>'
+                numeric_literal: '10'
+              end_bracket: )
+          - keyword: NOT
+          - keyword: ENFORCED
+      - comma: ','
+      - column_definition:
+          naked_identifier: c2
+          data_type:
+            data_type_identifier: INT
+          column_constraint_segment:
+          - keyword: CONSTRAINT
+          - object_reference:
+              naked_identifier: c2_positive
+          - keyword: CHECK
+          - bracketed:
+              start_bracket: (
+              expression:
+                column_reference:
+                  naked_identifier: c2
+                comparison_operator:
+                  raw_comparison_operator: '>'
+                numeric_literal: '0'
+              end_bracket: )
+          - keyword: ENFORCED
+      - comma: ','
+      - column_definition:
+        - naked_identifier: c3
+        - data_type:
+            data_type_identifier: INT
+        - column_constraint_segment:
+          - keyword: NOT
+          - keyword: 'NULL'
+        - column_constraint_segment:
+            keyword: DEFAULT
+            numeric_literal: '0'
+        - column_constraint_segment:
+          - keyword: CHECK
+          - bracketed:
+              start_bracket: (
+              expression:
+                column_reference:
+                  naked_identifier: c3
+                comparison_operator:
+                  raw_comparison_operator: <
+                numeric_literal: '100'
+              end_bracket: )
+          - keyword: NOT
+          - keyword: ENFORCED
+      - comma: ','
+      - column_definition:
+          naked_identifier: c4
+          data_type:
+            data_type_identifier: INT
+          column_constraint_segment:
+          - keyword: CONSTRAINT
+          - keyword: CHECK
+          - bracketed:
+              start_bracket: (
+              expression:
+                column_reference:
+                  naked_identifier: c4
+                comparison_operator:
+                  raw_comparison_operator: '>'
+                numeric_literal: '0'
+              end_bracket: )
+          - keyword: ENFORCED
+      - comma: ','
+      - column_definition:
+          naked_identifier: c5
+          data_type:
+            data_type_identifier: INT
+          column_constraint_segment:
+          - keyword: CONSTRAINT
+          - keyword: CHECK
+          - bracketed:
+              start_bracket: (
+              expression:
+                column_reference:
+                  naked_identifier: c5
+                comparison_operator:
+                  raw_comparison_operator: '>'
+                numeric_literal: '0'
+              end_bracket: )
+      - comma: ','
+      - table_constraint:
+        - keyword: CONSTRAINT
+        - object_reference:
+            naked_identifier: c1_nonzero
+        - keyword: CHECK
+        - bracketed:
+            start_bracket: (
+            expression:
+              column_reference:
+                naked_identifier: c1
+              comparison_operator:
+              - raw_comparison_operator: <
+              - raw_comparison_operator: '>'
+              numeric_literal: '0'
+            end_bracket: )
+        - keyword: NOT
+        - keyword: ENFORCED
+      - end_bracket: )
 - statement_terminator: ;

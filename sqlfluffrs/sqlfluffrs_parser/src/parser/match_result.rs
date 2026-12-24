@@ -91,7 +91,7 @@ impl MatchedClass {
         }
     }
 
-    fn is_unparsable(&self) -> bool {
+    pub(crate) fn is_unparsable(&self) -> bool {
         self.class_name == "UnparsableSegment"
     }
 }
@@ -911,7 +911,7 @@ fn meta_to_node(meta_type: &MetaSegment, pos_marker: Option<PositionMarker>) -> 
 }
 
 /// `RawSegmentKwargs` stores the regex group as a string.
-fn quoted_value_str(qv: Option<(String, RegexModeGroup)>) -> Option<(String, String)> {
+pub(crate) fn quoted_value_str(qv: Option<(String, RegexModeGroup)>) -> Option<(String, String)> {
     qv.map(|(pattern, group)| {
         let group = match group {
             RegexModeGroup::Index(idx) => idx.to_string(),

@@ -45,3 +45,11 @@ UNPIVOT(
     IN ((foo1, foo2, foo3) AS 1,
        (foo4, foo5, foo6) AS 2,
        (foo7, foo8, foo9) AS 3));
+
+-- Value set parenthesised, column set bare (issue #9384)
+SELECT * FROM Produce
+UNPIVOT((a) FOR y IN (b));
+
+-- Value set bare, column set parenthesised (issue #9384)
+SELECT * FROM Produce
+UNPIVOT(a FOR y IN ((b)));

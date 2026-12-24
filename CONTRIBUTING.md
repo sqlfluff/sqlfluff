@@ -96,9 +96,11 @@ accept, and merge.
 - Before merging a breaking change or a substantial architectural change,
   involve other maintainers or project admins, especially if the change is
   outside the agreed release plan.
-- Maintainers will normally only review pull requests once the automated check
-  suite is passing. If your contribution requires changes to CI to be handled
-  correctly, call this out clearly in the pull request description.
+- Maintainers will normally only review pull requests once the automated checks
+  have passed. That includes both the CI test suite and the automated code
+  review (currently `cubic`), which comments on the pull request shortly after
+  it is opened and after each push. If your contribution requires changes to CI
+  to be handled correctly, call this out clearly in the pull request description.
 - Pull requests containing dialect updates will normally be accepted directly
   when they include appropriate YAML test cases and the implemented syntax
   matches (or moves SQLFluff closer to) the published syntax of that dialect.
@@ -111,8 +113,39 @@ accept, and merge.
   trade-offs were considered. Architectural changes that do not pass the full
   test suite (including dbt templater tests) will not generally be reviewed.
 - Contributions that become stale (for example, where the author is no longer
-  responsive) may be closed or modified by the maintainer team without further
-  notice.
+  responsive) may be closed by the maintainer team. See *Responding to
+  Automated Review* below for the normal reminder and closure timeline.
+
+### Responding to Automated Review
+
+The automated reviewer is a first pass, not a gatekeeper of taste: it catches
+missing tests, unhandled branches and obvious mistakes so that maintainer time
+goes on design and dialect correctness. Its comments are also where most pull
+requests stall, so please treat them as part of getting the pull request ready
+for review rather than something to leave for the maintainer.
+
+For each comment the reviewer leaves:
+
+- If it is right, fix it and resolve the thread.
+- If it is wrong, or not worth doing, reply briefly saying why and resolve the
+  thread. A one-line reply is fine. You do not need to agree with the reviewer,
+  but a maintainer needs to be able to see that you considered it.
+- If you are not sure, reply with the question and leave the thread open. A
+  maintainer will pick it up when they review.
+
+A thread that is still open with no reply from you tells the maintainers that
+the pull request is not ready. It will be treated as waiting on you and will not
+be reviewed until the thread is addressed. Pushing new commits does not count as
+a response: the reviewer's comment may become *outdated* when the lines it
+points at change, but the thread stays open until someone resolves it, and the
+maintainers cannot tell an addressed comment from an ignored one.
+
+If a pull request has had no response from the author for two weeks, a
+maintainer will normally leave a reminder. If there is still no response two
+weeks after that, the pull request will be closed as stale. You are welcome to
+reopen it, or open a fresh one, whenever you have time to pick it up again. A
+closed pull request is not a judgement on the contribution, only on whether
+anyone is currently working on it.
 
 ### AI-Assisted Contributions
 
@@ -309,6 +342,13 @@ for development, and which parts of the test suite you may find most useful.
      called via `tox -e py310 -- test/cli`.
    - When working with the templaters (i.e. `sqlfluff.core.templaters`), the
      corresponding test suite is found via `tox -e py310 -- test/core/templaters`.
+   - To generate a Jinja test fixture's expected YAML, run
+     `python test/generate_jinja_fixture_yml.py test/fixtures/templater/jinja_a/jinja.sql`.
+     The command uses the fixture's configuration and writes a `.yml` file next
+     to the SQL file. Review its parse tree before committing it. Match the
+     options to the case in `test__templater_full`: the default is code only,
+     `--include-whitespace` keeps non-code segments, and `--include-meta` also
+     keeps placeholders, indents and dedents.
    - This rough guidance and may however not apply for all of the internals.
      For example, changes to the internals of the parsing module (`sqlfluff.core.parser`)
      are very likely to have knock-on implications across the rest of the test

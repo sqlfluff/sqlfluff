@@ -22,6 +22,8 @@ except ImportError:  # pragma: no cover
         ("boo\n", (2, 2), (3, 1)),
         ("boo\nfoo", (2, 2), (3, 4)),
         ("\nfoo", (2, 2), (3, 4)),
+        ("a\nb\ncd", (1, 5), (3, 3)),
+        ("\n\n", (1, 5), (3, 1)),
     ],
 )
 def test_markers__infer_next_position(raw, start_pos, end_pos):
@@ -167,3 +169,54 @@ def test_markers__from_child_markers():
         PositionMarker.from_child_markers(
             [late, PositionMarker(slice(0, 1), slice(0, 1), other)]
         )
+
+
+def test_markers__with_working_position_and_comparisons():
+    """with_working_position fast path preserves immutability, sentinels, subclasses."""
+    import dataclasses
+    import pickle
+
+    templ = TemplatedFile.from_string("abc\ndef")
+    pm = PositionMarker(slice(0, 3), slice(0, 3), templ)
+    assert pm.working_loc == (1, 1)
+
+    # Identical working position returns self (immutable fast path).
+    assert pm.with_working_position(1, 1) is pm
+
+    # Different working position returns new frozen PositionMarker.
+    moved = pm.with_working_position(4, 7)
+    assert moved is not pm
+    assert type(moved) is PositionMarker
+    assert moved.source_slice == pm.source_slice
+    assert moved.templated_slice == pm.templated_slice
+    assert moved.templated_file is pm.templated_file
+    assert moved.working_loc == (4, 7)
+    with pytest.raises(AttributeError):
+        moved.working_line_no = 99  # type: ignore[misc]
+    assert dataclasses.replace(moved, working_line_pos=2).working_loc == (4, 2)
+    assert pickle.loads(pickle.dumps(moved)).working_loc == (4, 7)
+
+    # Sentinel -1 falls back to PositionMarker.__init__ inference.
+    inferred = moved.with_working_position(-1, -1)
+    assert inferred.working_loc == (1, 1)
+
+    # Multi-line and same-line comparisons match tuple ordering.
+    p11 = pm
+    p12 = pm.with_working_position(1, 2)
+    p21 = pm.with_working_position(2, 1)
+    assert p11 == p11
+    assert p11 < p12 < p21
+    assert p21 > p12 > p11
+    assert p11 <= p11 <= p12 <= p21
+    assert p21 >= p21 >= p12 >= p11
+    assert not (p12 < p11)
+    assert not (p11 > p12)
+
+    # Subclass falls back to subclass constructor.
+    class CustomMarker(PositionMarker):
+        pass
+
+    cm = CustomMarker(slice(0, 3), slice(0, 3), templ)
+    cm_moved = cm.with_working_position(2, 3)
+    assert type(cm_moved) is CustomMarker
+    assert cm_moved.working_loc == (2, 3)

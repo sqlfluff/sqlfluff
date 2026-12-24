@@ -155,6 +155,20 @@ bigquery_dialect.add(
         ),
         Ref("TableReferenceSegment"),
     ),
+    # Whole tables and models as function arguments, e.g.:
+    #   CHANGES(TABLE mydataset.mytable, NULL, NULL)
+    #   ML.PREDICT(MODEL mydataset.mymodel, TABLE mydataset.mytable)
+    # TABLE can also be followed by a call to a table function.
+    TableOrModelArgumentGrammar=OneOf(
+        Sequence(
+            "TABLE",
+            OneOf(
+                Ref("FunctionSegment"),
+                Ref("TableReferenceSegment"),
+            ),
+        ),
+        Sequence("MODEL", Ref("ModelReferenceSegment")),
+    ),
     DoubleQuotedLiteralSegment=TypedParser(
         "double_quote",
         LiteralSegment,
@@ -321,6 +335,17 @@ bigquery_dialect.add(
         ),
         OneOf(Sequence("ANY", "TYPE"), Ref("DatatypeSegment")),
     ),
+    # A statement within a procedural block (e.g. BEGIN...END or IF...END IF) with
+    # its delimiter.
+    StatementAndDelimiterGrammar=Sequence(
+        OneOf(
+            # The terminators of the block must not end the statement, e.g. at the
+            # ELSE of a CASE expression or at a column named `exception`.
+            Ref("StatementSegment", reset_terminators=True),
+            Ref("MultiStatementSegment"),
+        ),
+        Ref("DelimiterGrammar"),
+    ),
 )
 
 
@@ -390,6 +415,7 @@ bigquery_dialect.replace(
         ),
         Sequence(Ref("ExpressionSegment"), "HAVING", OneOf("MIN", "MAX")),
         Ref("NamedArgumentSegment"),
+        Ref("TableOrModelArgumentGrammar"),
     ),
     # Extend the ANSI FunctionContentsGrammar to allow a FORMAT clause
     # after the CAST-style "AS <datatype>" pattern, e.g.:
@@ -841,13 +867,7 @@ class ForInStatementsSegment(BaseSegment):
 
     type = "for_in_statements"
     match_grammar = AnyNumberOf(
-        Sequence(
-            OneOf(
-                Ref("StatementSegment"),
-                Ref("MultiStatementSegment"),
-            ),
-            Ref("DelimiterGrammar"),
-        ),
+        Ref("StatementAndDelimiterGrammar"),
         terminators=[Sequence("END", "FOR")],
         reset_terminators=True,
     )
@@ -884,13 +904,7 @@ class RepeatStatementsSegment(BaseSegment):
 
     type = "repeat_statements"
     match_grammar = AnyNumberOf(
-        Sequence(
-            OneOf(
-                Ref("StatementSegment"),
-                Ref("MultiStatementSegment"),
-            ),
-            Ref("DelimiterGrammar"),
-        ),
+        Ref("StatementAndDelimiterGrammar"),
         terminators=["UNTIL"],
         reset_terminators=True,
     )
@@ -923,13 +937,7 @@ class IfStatementsSegment(BaseSegment):
 
     type = "if_statements"
     match_grammar = AnyNumberOf(
-        Sequence(
-            OneOf(
-                Ref("StatementSegment"),
-                Ref("MultiStatementSegment"),
-            ),
-            Ref("DelimiterGrammar"),
-        ),
+        Ref("StatementAndDelimiterGrammar"),
         terminators=[
             "ELSE",
             "ELSEIF",
@@ -983,13 +991,7 @@ class LoopStatementsSegment(BaseSegment):
 
     type = "loop_statements"
     match_grammar = AnyNumberOf(
-        Sequence(
-            OneOf(
-                Ref("StatementSegment"),
-                Ref("MultiStatementSegment"),
-            ),
-            Ref("DelimiterGrammar"),
-        ),
+        Ref("StatementAndDelimiterGrammar"),
         terminators=[Sequence("END", "LOOP")],
         reset_terminators=True,
     )
@@ -1020,13 +1022,7 @@ class WhileStatementsSegment(BaseSegment):
 
     type = "while_statements"
     match_grammar = AnyNumberOf(
-        Sequence(
-            OneOf(
-                Ref("StatementSegment"),
-                Ref("MultiStatementSegment"),
-            ),
-            Ref("DelimiterGrammar"),
-        ),
+        Ref("StatementAndDelimiterGrammar"),
         terminators=[Sequence("END", "WHILE")],
         reset_terminators=True,
     )
@@ -1715,10 +1711,7 @@ class BeginStatementSegment(BaseSegment):
         Sequence(
             Indent,
             AnyNumberOf(
-                Sequence(
-                    OneOf(Ref("StatementSegment"), Ref("MultiStatementSegment")),
-                    Ref("DelimiterGrammar"),
-                ),
+                Ref("StatementAndDelimiterGrammar"),
                 # We can't terminate on `END` due to possible nesting
                 terminators=["EXCEPTION"],
                 reset_terminators=True,
@@ -1732,10 +1725,7 @@ class BeginStatementSegment(BaseSegment):
                 "THEN",
                 Indent,
                 AnyNumberOf(
-                    Sequence(
-                        OneOf(Ref("StatementSegment"), Ref("MultiStatementSegment")),
-                        Ref("DelimiterGrammar"),
-                    ),
+                    Ref("StatementAndDelimiterGrammar"),
                     min_times=1,
                     # We can't terminate on `END` due to possible nesting
                     reset_terminators=True,
@@ -1889,7 +1879,10 @@ class NamedArgumentSegment(BaseSegment):
     match_grammar = Sequence(
         Ref("NakedIdentifierSegment"),
         Ref("RightArrowSegment"),
-        Ref("ExpressionSegment"),
+        OneOf(
+            Ref("ExpressionSegment"),
+            Ref("TableOrModelArgumentGrammar"),
+        ),
     )
 
 
@@ -2089,7 +2082,9 @@ class TableReferenceSegment(SplittableObjectReferenceGrammar):
             Ref("JoinLikeClauseGrammar"),
             BracketedSegment,
         ],
-        allow_gaps=False,
+        # Whitespace and comments may separate the dot-delimited path parts.
+        # Keep the sequences above gap-free so hyphenated names stay intact.
+        allow_gaps=True,
     )
 
     def iter_raw_references(self):
@@ -2107,6 +2102,17 @@ class TableReferenceSegment(SplittableObjectReferenceGrammar):
             "TableReferenceSegment.iter_raw_references()", "iter_raw_references()"
         )
         yield from dialect_common._iter_raw_references_bigquery_table(self)
+
+
+class ModelReferenceSegment(ansi.ObjectReferenceSegment):
+    """A reference to a model, e.g. in ``ML.PREDICT(MODEL mydataset.mymodel, ...)``.
+
+    It has its own type, so that the analysis of column references can skip it.
+
+    https://cloud.google.com/bigquery/docs/reference/standard-sql/bigqueryml-syntax-predict
+    """
+
+    type = "model_reference"
 
 
 class SystemVariableSegment(BaseSegment):
@@ -3048,34 +3054,27 @@ class FromUnpivotExpressionSegment(BaseSegment):
             "NULLS",
             optional=True,
         ),
-        OneOf(
-            # single column unpivot
-            Bracketed(
+        Bracketed(
+            # The value column set may be a single bare identifier or a
+            # parenthesised list of one or more identifiers.
+            OneOf(
                 Ref("SingleIdentifierGrammar"),
-                "FOR",
-                Ref("SingleIdentifierGrammar"),
-                "IN",
-                Bracketed(
-                    Delimited(
-                        Sequence(
-                            Delimited(Ref("SingleIdentifierGrammar")),
-                            Ref("UnpivotAliasExpressionSegment", optional=True),
-                        ),
-                    ),
-                ),
-            ),
-            # multi column unpivot
-            Bracketed(
                 Bracketed(Delimited(Ref("SingleIdentifierGrammar"))),
-                "FOR",
-                Ref("SingleIdentifierGrammar"),
-                "IN",
-                Bracketed(
-                    Delimited(
-                        Sequence(
+            ),
+            "FOR",
+            Ref("SingleIdentifierGrammar"),
+            "IN",
+            Bracketed(
+                Delimited(
+                    Sequence(
+                        # Each column set may likewise be a single bare
+                        # identifier or a parenthesised list. The two forms
+                        # can be mixed freely within one UNPIVOT clause.
+                        OneOf(
+                            Ref("SingleIdentifierGrammar"),
                             Bracketed(Delimited(Ref("SingleIdentifierGrammar"))),
-                            Ref("UnpivotAliasExpressionSegment", optional=True),
                         ),
+                        Ref("UnpivotAliasExpressionSegment", optional=True),
                     ),
                 ),
             ),

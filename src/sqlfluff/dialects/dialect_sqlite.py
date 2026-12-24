@@ -842,6 +842,7 @@ class InsertStatementSegment(BaseSegment):
         "INTO",
         Indent,
         Ref("TableReferenceSegment"),
+        Ref("AsAliasExpressionSegment", optional=True),
         Ref("BracketedColumnReferenceListGrammar", optional=True),
         Dedent,
         OneOf(
@@ -1462,6 +1463,22 @@ class StatementSegment(ansi.StatementSegment):
         Ref("UpdateStatementSegment"),
         Ref("VacuumStatementSegment"),
         Bracketed(Ref("StatementSegment")),
+    )
+
+
+class ExplainStatementSegment(ansi.ExplainStatementSegment):
+    """SQLite allows `EXPLAIN [QUERY PLAN]` before any SQL statement.
+
+    https://www.sqlite.org/lang_explain.html
+    """
+
+    explainable_stmt = StatementSegment.match_grammar.copy(
+        remove=[Ref("ExplainStatementSegment")],
+    )
+    match_grammar = Sequence(
+        "EXPLAIN",
+        Sequence("QUERY", "PLAN", optional=True),
+        explainable_stmt,
     )
 
 

@@ -1159,6 +1159,36 @@ def test__cli__quiet_preserves_unfixable_exit_code(command, tmp_path):
     assert "All Finished" not in result.stdout
 
 
+def test__cli__fix_keeps_overlong_unrendered_macro(tmp_path):
+    """Fix the SELECT and report the macro which still exceeds the limit."""
+    test_file = tmp_path / "overlong_macro.sql"
+    macro = "{% macro m() %}" + "b" * 70 + "{% endmacro %}"
+    test_file.write_text(
+        macro + "SELECT a{% if false %}, " + "c" * 65 + "{% endif %} FROM t\n",
+        encoding="utf8",
+    )
+    args = ["--disable-progress-bar", "--dialect=ansi", "--rules=LT05", str(test_file)]
+    result = invoke_assert_code(ret_code=1, args=[fix, args])
+    assert "1 unfixable linting violations found" in result.stdout
+    assert test_file.read_text(encoding="utf8").splitlines()[0] == macro
+    result = invoke_assert_code(ret_code=1, args=[lint, args])
+    assert "Line is too long (99 > 80)." in result.stdout
+
+
+def test__cli__fix_resolves_line_with_patch_from_previous_line(tmp_path):
+    """A fix which starts on the previous line can still resolve the line."""
+    test_file = tmp_path / "cross_line_patch.sql"
+    test_file.write_text(
+        "select\n    a, b, c from tbl  -- trailing comment here"
+        "{% if false %} xxxxxxxxxxx{% endif %}\n",
+        encoding="utf8",
+    )
+    args = ["--disable-progress-bar", "--dialect=ansi", "--rules=LT05", str(test_file)]
+    result = invoke_assert_code(ret_code=0, args=[fix, args])
+    assert "unfixable" not in result.stdout
+    invoke_assert_code(ret_code=0, args=[lint, args])
+
+
 @pytest.mark.parametrize(
     ("command", "extra_args", "cli_input", "expected"),
     [
@@ -1326,13 +1356,19 @@ def test__get_filtered_parse_violations_respects_warning_config_for_malformed_no
         (cli_format),
     ],
 )
-def test__cli__command_fix_skip_ignore_files(command):
+def test__cli__command_fix_skip_ignore_files(command, tmp_path):
     """Check "ignore file" is skipped when --disregard-sqlfluffignores flag is set."""
+    # Fix a copy: fixing writes a temporary file next to the fixed one, which
+    # tests listing the files of the fixture folder would find while they run.
+    fixture = tmp_path / "sqlfluffignore"
+    shutil.copytree("test/fixtures/linter/sqlfluffignore", fixture)
     runner = CliRunner()
     result = runner.invoke(
         command,
         [
-            "test/fixtures/linter/sqlfluffignore/path_b/query_c.sql",
+            str(fixture / "path_b" / "query_c.sql"),
+            "--dialect",
+            "ansi",
             "--disregard-sqlfluffignores",
             "-x",
             "_fix",
@@ -3504,9 +3540,14 @@ def test__cli__fix_multiple_errors_show_errors():
         "L:  45 | P:  17 | RF02 | Unqualified reference 'owner_type' found in "
         "select with more than" in result.stdout
     )
+    # With the joining space counted, this violation wraps onto a second line
+    # instead of overflowing the line limit by one character.
     assert (
         "L:  45 | P:  50 | RF02 | Unqualified reference 'app_key' found in "
-        "select with more than one" in result.stdout
+        "select with" in result.stdout
+    )
+    assert (
+        "                       | more than one referenced table/view." in result.stdout
     )
     assert (
         "L:  42 | P:  45 | RF02 | Unqualified reference 'owner_id' found in "

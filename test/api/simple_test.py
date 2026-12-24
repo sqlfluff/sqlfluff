@@ -627,6 +627,21 @@ def test__api__lint_dialect_config_path(dialect, config_path, fails):
     assert linted == expected_lint
 
 
+def test__api__fix_string_explicit_false_beats_config(tmp_path):
+    """An explicit `fix_even_unparsable=False` should beat a config saying True."""
+    config_path = tmp_path / ".sqlfluff"
+    config_path.write_text(
+        "[sqlfluff]\ndialect = ansi\nfix_even_unparsable = True\n",
+        newline="\n",
+    )
+    sql = "SELECT * FROM t PIVOT (SUM(a) FOR b IN ('x','y'))  -- noqa: PRS"
+    result = sqlfluff.fix(sql, config_path=str(config_path), fix_even_unparsable=False)
+    # The parse error is still there, so the file must come back untouched.
+    # The `noqa` keeps the error out of the API's own post-check, so the
+    # decision has to come from the linter.
+    assert result == sql
+
+
 @pytest.mark.parametrize(
     "dialect,config_path,fails",
     [

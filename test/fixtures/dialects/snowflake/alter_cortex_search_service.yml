@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: ef6da39bd80b4cc1b407e70434509e4549cc93b86efb9fb5c6bad2437811ec25
+_hash: 0e6fd0d0026cfb60783e75136f1233173217afc4e1b1350e7ce4fde6801fb3f6
 file:
 - statement:
     alter_cortex_search_service_statement:
@@ -173,4 +173,79 @@ file:
     - keyword: IF
     - keyword: EXISTS
     - naked_identifier: myprofile
+- statement_terminator: ;
+- statement:
+    alter_cortex_search_service_statement:
+    - keyword: ALTER
+    - keyword: CORTEX
+    - keyword: SEARCH
+    - keyword: SERVICE
+    - object_reference:
+        naked_identifier: mysvc
+    - keyword: SUSPEND
+- statement_terminator: ;
+- statement:
+    alter_cortex_search_service_statement:
+    - keyword: ALTER
+    - keyword: CORTEX
+    - keyword: SEARCH
+    - keyword: SERVICE
+    - keyword: IF
+    - keyword: EXISTS
+    - object_reference:
+        naked_identifier: mysvc
+    - keyword: RESUME
+- statement_terminator: ;
+- statement:
+    alter_cortex_search_service_statement:
+    - keyword: ALTER
+    - keyword: CORTEX
+    - keyword: SEARCH
+    - keyword: SERVICE
+    - object_reference:
+        naked_identifier: mysvc
+    - keyword: SET
+    - keyword: PRIMARY
+    - keyword: KEY
+    - comparison_operator:
+        raw_comparison_operator: '='
+    - bracketed:
+      - start_bracket: (
+      - column_reference:
+          naked_identifier: doc_id
+      - comma: ','
+      - column_reference:
+          naked_identifier: chunk_id
+      - end_bracket: )
+- statement_terminator: ;
+- statement:
+    alter_cortex_search_service_statement:
+    - keyword: ALTER
+    - keyword: CORTEX
+    - keyword: SEARCH
+    - keyword: SERVICE
+    - object_reference:
+        naked_identifier: mysvc
+    - keyword: SET
+    - keyword: PRIMARY
+    - keyword: KEY
+    - comparison_operator:
+        raw_comparison_operator: '='
+    - bracketed:
+        start_bracket: (
+        column_reference:
+          naked_identifier: id
+        end_bracket: )
+- statement_terminator: ;
+- statement:
+    alter_cortex_search_service_statement:
+    - keyword: ALTER
+    - keyword: CORTEX
+    - keyword: SEARCH
+    - keyword: SERVICE
+    - object_reference:
+        naked_identifier: mysvc
+    - keyword: UNSET
+    - keyword: PRIMARY
+    - keyword: KEY
 - statement_terminator: ;

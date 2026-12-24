@@ -321,6 +321,7 @@ sparksql_dialect.replace(
             Sequence("DISTRIBUTE", "BY"),
             Sequence("SORT", "BY"),
             Ref.keyword("QUALIFY"),
+            Ref("PipeOperatorSegment"),
         ]
     ),
     FromClauseTerminatorGrammar=OneOf(
@@ -336,6 +337,7 @@ sparksql_dialect.replace(
         Ref("SetOperatorSegment"),
         Ref("WithNoSchemaBindingClauseSegment"),
         Ref("WithDataClauseSegment"),
+        Ref("PipeOperatorSegment"),
     ),
     TemporaryGrammar=Sequence(
         Sequence("GLOBAL", optional=True),
@@ -416,6 +418,7 @@ sparksql_dialect.replace(
         "WINDOW",
         "OVERLAPS",
         "APPLY",
+        Ref("PipeOperatorSegment"),
     ),
     GroupByClauseTerminatorGrammar=OneOf(
         Sequence(
@@ -430,6 +433,7 @@ sparksql_dialect.replace(
         "LIMIT",
         "HAVING",
         "WINDOW",
+        Ref("PipeOperatorSegment"),
     ),
     HavingClauseTerminatorGrammar=OneOf(
         Sequence(
@@ -444,6 +448,16 @@ sparksql_dialect.replace(
         "LIMIT",
         "QUALIFY",
         "WINDOW",
+        Ref("PipeOperatorSegment"),
+    ),
+    OrderByClauseTerminators=ansi_dialect.get_grammar("OrderByClauseTerminators").copy(
+        insert=[Ref("PipeOperatorSegment")]
+    ),
+    NonWithSelectableGrammar=ansi_dialect.get_grammar("NonWithSelectableGrammar").copy(
+        insert=[Ref("PipeStatementSegment")], at=0
+    ),
+    NonSetSelectableGrammar=ansi_dialect.get_grammar("NonSetSelectableGrammar").copy(
+        insert=[Bracketed(Ref("PipeStatementSegment"))]
     ),
     ArithmeticBinaryOperatorGrammar=OneOf(
         Ref("PlusSegment"),
@@ -529,6 +543,7 @@ sparksql_dialect.add(
         type="semi_structured_element",
     ),
     RightArrowOperator=StringParser("->", SymbolSegment, type="binary_operator"),
+    PipeOperatorSegment=StringParser("|>", SymbolSegment, type="pipe_operator"),
     BinaryfileKeywordSegment=StringParser(
         "BINARYFILE",
         KeywordSegment,
@@ -1120,6 +1135,15 @@ sparksql_dialect.insert_lexer_matchers(
         StringLexer("right_arrow", "->", CodeSegment),
     ],
     before="like_operator",
+)
+
+# Pipe syntax operator:
+# https://spark.apache.org/docs/latest/sql-pipe-syntax.html
+sparksql_dialect.insert_lexer_matchers(
+    [
+        StringLexer("pipe_operator", "|>", CodeSegment),
+    ],
+    before="vertical_bar",
 )
 
 
@@ -2422,6 +2446,7 @@ class UnorderedSelectStatementSegment(ansi.UnorderedSelectStatementSegment):
         ],
         # Removing non-valid clauses that exist in ANSI dialect
         remove=[Ref("OverlapsClauseSegment", optional=True)],
+        terminators=[Ref("PipeOperatorSegment")],
     )
 
 
@@ -2440,6 +2465,7 @@ class SelectStatementSegment(ansi.SelectStatementSegment):
     ).copy(
         insert=[Ref("QualifyClauseSegment", optional=True)],
         before=Ref("OrderByClauseSegment", optional=True),
+        terminators=[Ref("PipeOperatorSegment")],
     )
 
 
@@ -3417,6 +3443,45 @@ class TableExpressionSegment(ansi.TableExpressionSegment):
     )
 
 
+class ObjectReferenceSegment(ansi.ObjectReferenceSegment):
+    """A reference to an object.
+
+    Spark skips whitespace between tokens, so whitespace and newlines are
+    allowed around the dots of a qualified name, e.g. `cat . sch . tbl`.
+    """
+
+    match_grammar: Matchable = Delimited(
+        Ref("SingleIdentifierGrammar"),
+        delimiter=Ref("ObjectReferenceDelimiterGrammar"),
+        terminators=[Ref("ObjectReferenceTerminatorGrammar")],
+        allow_gaps=True,
+    )
+
+
+class ColumnReferenceSegment(ObjectReferenceSegment):
+    """A reference to a column, field or alias."""
+
+    type = "column_reference"
+
+
+class TableReferenceSegment(ObjectReferenceSegment):
+    """A reference to an table, CTE, subquery or alias."""
+
+    type = "table_reference"
+
+
+class SchemaReferenceSegment(ObjectReferenceSegment):
+    """A reference to a schema."""
+
+    type = "schema_reference"
+
+
+class DatabaseReferenceSegment(ObjectReferenceSegment):
+    """A reference to a database."""
+
+    type = "database_reference"
+
+
 class FileReferenceSegment(BaseSegment):
     """A reference to a file for direct query.
 
@@ -3999,4 +4064,127 @@ class SetVariableStatementSegment(BaseSegment):
             OptionallyBracketed(Ref("ExpressionSegment")),
         ),
         allow_gaps=True,
+    )
+
+
+class PipeStatementSegment(BaseSegment):
+    """A pipe query: a base query followed by pipe operators.
+
+    https://spark.apache.org/docs/latest/sql-pipe-syntax.html
+    """
+
+    type = "pipe_statement"
+
+    match_grammar: Matchable = OneOf(
+        Sequence(
+            Ref("FromClauseSegment"),
+            AnyNumberOf(Ref("PipeOperatorClauseSegment"), min_times=1),
+        ),
+        Sequence(
+            OneOf(
+                OptionallyBracketed(Ref("SelectStatementSegment")),
+                Ref("SetExpressionSegment"),
+                Bracketed(Ref("SelectableGrammar")),
+            ),
+            Ref("AliasExpressionSegment", optional=True),
+            AnyNumberOf(Ref("PipeOperatorClauseSegment"), min_times=1),
+        ),
+    )
+
+
+class PipeOperatorClauseSegment(BaseSegment):
+    """A single `|>` pipe operator and its operation.
+
+    https://spark.apache.org/docs/latest/sql-pipe-syntax.html
+    """
+
+    type = "pipe_operator_clause"
+
+    match_grammar: Matchable = Sequence(
+        Ref("PipeOperatorSegment"),
+        OneOf(
+            Ref("SelectClauseSegment"),
+            Ref("ExtendClauseSegment"),
+            Ref("SetClauseListSegment"),
+            Ref("DropColumnClauseSegment"),
+            Ref("AliasExpressionSegment"),
+            Ref("WhereClauseSegment"),
+            Ref("LimitClauseSegment"),
+            Ref("OrderByClauseSegment"),
+            Ref("AggregateClauseSegment"),
+            Ref("SetOperatorClauseSegment"),
+            Ref("JoinClauseSegment"),
+            Ref("SamplingExpressionSegment"),
+            Sequence(
+                OneOf(Ref("PivotClauseSegment"), Ref("UnpivotClauseSegment")),
+                Ref("AliasExpressionSegment", optional=True),
+            ),
+        ),
+    )
+
+
+class ExtendClauseSegment(BaseSegment):
+    """An `EXTEND` pipe operation, appending computed columns."""
+
+    type = "extend_clause"
+
+    match_grammar: Matchable = Sequence(
+        "EXTEND",
+        Indent,
+        Delimited(
+            Sequence(
+                Ref("BaseExpressionElementGrammar"),
+                Ref("AliasExpressionSegment", optional=True),
+            ),
+        ),
+        Dedent,
+    )
+
+
+class DropColumnClauseSegment(BaseSegment):
+    """A `DROP` pipe operation, removing columns."""
+
+    type = "drop_column_clause"
+
+    match_grammar: Matchable = Sequence(
+        "DROP",
+        Delimited(Ref("ColumnReferenceSegment")),
+    )
+
+
+class AggregateClauseSegment(BaseSegment):
+    """An `AGGREGATE` pipe operation, with an optional `GROUP BY`."""
+
+    type = "aggregate_clause"
+
+    match_grammar: Matchable = Sequence(
+        "AGGREGATE",
+        Indent,
+        Delimited(
+            Sequence(
+                Ref("BaseExpressionElementGrammar"),
+                # `GROUP` is not reserved in every dialect (e.g. Databricks),
+                # so it must not be read as an implicit alias.
+                Ref(
+                    "AliasExpressionSegment",
+                    exclude=Sequence("GROUP", "BY"),
+                    optional=True,
+                ),
+            ),
+            terminators=[Sequence("GROUP", "BY")],
+            optional=True,
+        ),
+        Dedent,
+        Ref("GroupByClauseSegment", optional=True),
+    )
+
+
+class SetOperatorClauseSegment(BaseSegment):
+    """A `UNION`, `INTERSECT` or `EXCEPT` pipe operation."""
+
+    type = "set_operator_clause"
+
+    match_grammar: Matchable = Sequence(
+        Ref("SetOperatorSegment"),
+        Delimited(Ref("NonSetSelectableGrammar")),
     )

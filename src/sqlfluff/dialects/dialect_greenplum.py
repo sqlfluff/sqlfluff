@@ -128,6 +128,7 @@ class CreateExternalTableStatementSegment(BaseSegment):
         OneOf("READABLE", "WRITABLE", optional=True),
         "EXTERNAL",
         Ref.keyword("WEB", optional=True),
+        Ref("TemporaryGrammar", optional=True),
         "TABLE",
         Ref("TableReferenceSegment"),
         OneOf(
@@ -139,7 +140,7 @@ class CreateExternalTableStatementSegment(BaseSegment):
                     ),
                 ),
             ),
-            Sequence(
+            OptionallyBracketed(
                 "LIKE",
                 Ref("TableReferenceSegment"),
             ),
@@ -393,6 +394,7 @@ class CreateTableStatementSegment(postgres.CreateTableStatementSegment):
                                     Ref("LiteralGrammar"),
                                     Ref("NakedIdentifierSegment"),
                                     Ref("QuotedIdentifierSegment"),
+                                    "COLUMN",
                                 ),
                                 optional=True,
                             ),
@@ -451,6 +453,7 @@ class CreateTableAsStatementSegment(postgres.CreateTableAsStatementSegment):
                                         Ref("LiteralGrammar"),
                                         Ref("NakedIdentifierSegment"),
                                         Ref("QuotedIdentifierSegment"),
+                                        "COLUMN",
                                     ),
                                     optional=True,
                                 ),

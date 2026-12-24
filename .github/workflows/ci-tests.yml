@@ -841,9 +841,9 @@ jobs:
 
     - name: Run the tests
       shell: bash
-      # Set python temp dir in working dir as on GitHub Actions Windows
-      # machine often has system temp dir (which tox uses) on C drive and
-      # working dir on D drive which causes problems. Keep it outside the
+      # Set Python's temp dir on the checkout's drive, as GitHub Actions Windows
+      # machines often have the system temp dir (which tox uses) on C: and
+      # the checkout on D:, which causes problems. Keep it outside the
       # checkout, so temporary config files written by tests are not picked
       # up by tests which scan the working tree.
       run: |
@@ -1021,6 +1021,8 @@ jobs:
     name: Combine & check 100% coverage.
     runs-on: ubuntu-latest
     needs: [python-version-tests, python-version-tests-rust, dbt-tests, python-windows-tests, dialect-tests, dialect-tests-rust]
+    permissions:
+      contents: read
     steps:
 
       - name: Checkout code
@@ -1068,22 +1070,49 @@ jobs:
           path: htmlcov
         if: failure() && github.event_name == 'pull_request'
 
-      - name: Stash PR Number.
-        if: always() && github.event_name == 'pull_request'
-        # NOTE: We do this so we know what PR to comment on when we pick up the report.
+      - name: Write coverage report to job summary.
+        if: always() && steps.report_coverage.outcome != 'skipped'
         run: |
-          echo ${{ github.event.number }} > ./pr-number.txt
-          echo ${{ steps.report_coverage.outcome }} > ./outcome.txt
+          if [ -s coverage-report.txt ]; then
+            {
+              printf '## Coverage report\n\n'
+              sed 's/^/    /' coverage-report.txt
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
 
-      - name: Upload TXT report always (to add as comment to PR).
-        # NOTE: We don't actually comment on the PR from here, we'll do that in
-        # a more secure way by triggering a more secure workflow.
-        # https://securitylab.github.com/research/github-actions-preventing-pwn-requests/
+      - name: Prepare coverage data for the PR comment
+        id: coverage_comment_report
+        if: >-
+          !cancelled() && github.event_name == 'pull_request' &&
+          (steps.report_coverage.outcome == 'success' || steps.report_coverage.outcome == 'failure')
+        continue-on-error: true
+        run: |
+          python -m coverage json --fail-under=0 -q -o "$RUNNER_TEMP/coverage-full.json"
+          python - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+
+          temp = Path(os.environ["RUNNER_TEMP"])
+          files = json.loads((temp / "coverage-full.json").read_text(encoding="utf-8"))["files"]
+          rows = []
+          for filename, coverage in files.items():
+              summary = coverage["summary"]
+              missed = summary["missing_lines"] + summary.get("missing_branches", 0)
+              if missed:
+                  measured = summary["num_statements"] + summary.get("num_branches", 0)
+                  rows.append([filename, measured, missed])
+
+          rows.sort(key=lambda row: (-row[2], row[0]))
+          report = temp / f"coverage-comment-{os.environ['GITHUB_RUN_ATTEMPT']}.json"
+          report.write_text(json.dumps(rows[:20], separators=(",", ":")), encoding="utf-8")
+          PY
+
+      - name: Upload coverage data for the PR comment
+        if: ${{ !cancelled() && steps.coverage_comment_report.outcome == 'success' }}
+        continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
-          name: txt-report
-          path: |
-            coverage-report.txt
-            pr-number.txt
-            outcome.txt
-        if: always() && github.event_name == 'pull_request'
+          # A raw upload uses the file's basename as the artifact name.
+          path: ${{ runner.temp }}/coverage-comment-${{ github.run_attempt }}.json
+          archive: false

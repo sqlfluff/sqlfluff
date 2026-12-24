@@ -9,6 +9,7 @@ from sqlfluff.core.parser import (
     Anything,
     BaseSegment,
     Bracketed,
+    CodeSegment,
     Delimited,
     KeywordSegment,
     Matchable,
@@ -122,7 +123,7 @@ materialize_dialect.add(
                 f"'{compression}'"
                 for compression in materialize_dialect.sets("materialize_sizes")
             ],
-            KeywordSegment,
+            CodeSegment,
             type="compression_type",
         ),
     ),

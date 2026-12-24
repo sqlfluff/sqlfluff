@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: ff7e3267357ed6ad574594e29104bbdf9610659003454f1e96869fc55b724fe5
+_hash: eba2bd8968256a7e9b44d081a993f492cdd4824ef8e201072b2ff7d72fb3e886
 file:
 - statement:
     alter_table_statement:
@@ -372,6 +372,7 @@ file:
     - keyword: TABLE
     - table_reference:
         naked_identifier: t
-    - parameter: PCTFREE
-    - numeric_literal: '10'
+    - alter_table_option:
+        keyword: PCTFREE
+        numeric_literal: '10'
 - statement_terminator: ;
