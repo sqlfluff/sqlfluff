@@ -10504,6 +10504,7 @@ class ShowStatementSegment(BaseSegment):
         "PIPES",
         "STREAMS",
         "STREAMLITS",
+        "MODELS",
         "NOTEBOOKS",
         "CONNECTIONS",
         Sequence("MANAGED", "ACCOUNTS"),
