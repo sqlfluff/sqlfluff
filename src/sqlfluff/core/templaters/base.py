@@ -358,6 +358,22 @@ class TemplatedFile:
             raise ValueError("Position Not Found")
         return first_idx, last_idx
 
+    def templated_pos_to_source_pos(self, templated_pos: int) -> int:
+        """Find the source position of the character at a templated position.
+
+        If there are template tags at this position, the character is after
+        them. If a loop rendered the character, this is its position in the
+        loop body. The end of the templated file is the end of the source.
+        """
+        for slice_type, source_slice, templated_slice in self.sliced_file:
+            if templated_slice.start <= templated_pos < templated_slice.stop:
+                source_pos: int = source_slice.start
+                if slice_type == "literal":
+                    source_pos += templated_pos - templated_slice.start
+                return source_pos
+        # It's the end of the file.
+        return len(self.source_str)
+
     def raw_slices_spanning_source_slice(
         self, source_slice: slice
     ) -> list[RawFileSlice]:
@@ -651,8 +667,8 @@ class RawTemplater:
         ``pool.join()`` when the pool is idle so worker processes exit cleanly
         and release any multiprocessing resources they own instead of being
         killed mid-shutdown by ``SIGTERM``. Error paths (``terminate=True``)
-        and teardown of a pool with in-flight tasks (for example after an
-        abandoned generator) use ``pool.terminate()`` to stop workers
+        and teardown of a pool with in-flight tasks (for example during an
+        active run) use ``pool.terminate()`` to stop workers
         immediately instead of draining queued tasks. ``getattr`` is used
         throughout so that duck-typed templaters which don't inherit from this
         class can be passed in.

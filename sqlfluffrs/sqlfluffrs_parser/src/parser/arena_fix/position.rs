@@ -106,7 +106,7 @@ impl Fixer<'_> {
                 if flags[fwd] {
                     continue;
                 }
-                let (p, loc) = match &buf[fwd] {
+                end = Some(match &buf[fwd] {
                     WorkNode::Old(id) => {
                         if self.is_empty_templated_placeholder(*id) {
                             continue;
@@ -118,12 +118,32 @@ impl Fixer<'_> {
                         // Mirrors `BaseSegment._position_segments`:
                         // `end_point = fwd_seg.raw_segments[0].pos_marker.start_point_marker()`,
                         // whose `working_loc` is the first leaf's pre-reposition working_loc.
-                        (leaf_pos, leaf_pos.working_loc())
+                        // If an earlier fix changed the start of the segment, use the
+                        // position where it started before that fix.
+                        let fwd_start = self
+                            .arena
+                            .pos_marker_ref(*id)
+                            .ok_or(FallbackReason::MissingPositionMarker)?
+                            .templated_slice
+                            .start;
+                        if leaf_pos.templated_slice.start != fwd_start {
+                            (
+                                self.templated_file.templated_pos_to_source_pos(fwd_start),
+                                fwd_start,
+                                self.templated_file
+                                    .get_line_pos_of_char_pos(fwd_start, false),
+                            )
+                        } else {
+                            (
+                                leaf_pos.source_slice.start,
+                                fwd_start,
+                                leaf_pos.working_loc(),
+                            )
+                        }
                     }
                     WorkNode::New { pos: None, .. } => continue,
                     _ => return Err(FallbackReason::UnpositionedForwardSibling),
-                };
-                end = Some((p.source_slice.start, p.templated_slice.start, loc));
+                });
                 break;
             }
 

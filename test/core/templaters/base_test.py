@@ -2,7 +2,9 @@
 
 import pytest
 
+from sqlfluff.core import FluffConfig
 from sqlfluff.core.templaters import (
+    JinjaTemplater,
     RawTemplater,
     TemplatedFile,
 )
@@ -331,6 +333,35 @@ def test__templated_file_templated_slice_to_source_slice(
     source_slice = file.templated_slice_to_source_slice(in_slice)
     literal_test = file.is_source_slice_literal(source_slice)
     assert (is_literal, source_slice) == (literal_test, out_slice)
+
+
+@pytest.mark.parametrize(
+    "templated_pos,source_pos",
+    [
+        (0, 0),
+        # After the opening tag of the loop, not before it.
+        (4, 23),
+        (5, 24),
+        # The variable is templated, so it has only a start.
+        (6, 25),
+        # The same source again, in the second iteration.
+        (7, 23),
+        (9, 25),
+        # After the closing tag.
+        (10, 44),
+        # The end of the file.
+        (12, 46),
+    ],
+)
+def test__templated_file_templated_pos_to_source_pos(templated_pos, source_pos):
+    """Test TemplatedFile.templated_pos_to_source_pos."""
+    file, _ = JinjaTemplater().process(
+        in_str="abcd{% for x in 'ab' %}ef{{ x }}{% endfor %}gh",
+        fname="test",
+        config=FluffConfig(overrides={"dialect": "ansi"}),
+    )
+    assert file.templated_str == "abcdefaefbgh"
+    assert file.templated_pos_to_source_pos(templated_pos) == source_pos
 
 
 @pytest.mark.parametrize(

@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: fee386820ed9a731e30968feef48c2e499fbc9d0e822974186be9ad5d9ada6b0
+_hash: 001531a0ae44071f57aa239aa402dedd90b3538cd25a037d0b0fc4393ad1d350
 file:
   batch:
   - statement:
@@ -21,16 +21,17 @@ file:
               table_expression:
                 containstable_segment:
                   keyword: CONTAINSTABLE
-                  bracketed:
-                  - start_bracket: (
-                  - table_reference:
-                      naked_identifier: Flags
-                  - comma: ','
-                  - column_reference:
-                      naked_identifier: FlagColors
-                  - comma: ','
-                  - quoted_literal: "'Green'"
-                  - end_bracket: )
+                  function_contents:
+                    bracketed:
+                    - start_bracket: (
+                    - table_reference:
+                        naked_identifier: Flags
+                    - comma: ','
+                    - column_reference:
+                        naked_identifier: FlagColors
+                    - comma: ','
+                    - quoted_literal: "'Green'"
+                    - end_bracket: )
               alias_expression:
                 alias_operator:
                   keyword: AS
@@ -59,18 +60,19 @@ file:
               table_expression:
                 containstable_segment:
                   keyword: CONTAINSTABLE
-                  bracketed:
-                  - start_bracket: (
-                  - table_reference:
-                      naked_identifier: Flags
-                  - comma: ','
-                  - column_reference:
-                      naked_identifier: FlagColors
-                  - comma: ','
-                  - parameter: '@contains_query'
-                  - comma: ','
-                  - parameter: '@candidate_cap'
-                  - end_bracket: )
+                  function_contents:
+                    bracketed:
+                    - start_bracket: (
+                    - table_reference:
+                        naked_identifier: Flags
+                    - comma: ','
+                    - column_reference:
+                        naked_identifier: FlagColors
+                    - comma: ','
+                    - parameter: '@contains_query'
+                    - comma: ','
+                    - parameter: '@candidate_cap'
+                    - end_bracket: )
               alias_expression:
                 alias_operator:
                   keyword: AS
@@ -110,30 +112,31 @@ file:
                 table_expression:
                   containstable_segment:
                     keyword: CONTAINSTABLE
-                    bracketed:
-                    - start_bracket: (
-                    - table_reference:
-                      - naked_identifier: Production
-                      - dot: .
-                      - naked_identifier: Product
-                    - comma: ','
-                    - bracketed:
+                    function_contents:
+                      bracketed:
                       - start_bracket: (
-                      - column_reference:
-                          naked_identifier: Name
+                      - table_reference:
+                        - naked_identifier: Production
+                        - dot: .
+                        - naked_identifier: Product
                       - comma: ','
-                      - column_reference:
-                          naked_identifier: ProductNumber
+                      - bracketed:
+                        - start_bracket: (
+                        - column_reference:
+                            naked_identifier: Name
+                        - comma: ','
+                        - column_reference:
+                            naked_identifier: ProductNumber
+                        - end_bracket: )
+                      - comma: ','
+                      - quoted_literal: "'ISABOUT (frame WEIGHT (.8), wheel WEIGHT\
+                          \ (.4), tire WEIGHT (.2))'"
+                      - comma: ','
+                      - keyword: LANGUAGE
+                      - quoted_literal: "N'English'"
+                      - comma: ','
+                      - numeric_literal: '5'
                       - end_bracket: )
-                    - comma: ','
-                    - quoted_literal: "'ISABOUT (frame WEIGHT (.8), wheel WEIGHT (.4),\
-                        \ tire WEIGHT (.2))'"
-                    - comma: ','
-                    - keyword: LANGUAGE
-                    - quoted_literal: "N'English'"
-                    - comma: ','
-                    - numeric_literal: '5'
-                    - end_bracket: )
                 alias_expression:
                   alias_operator:
                     keyword: AS
@@ -201,20 +204,21 @@ file:
                 table_expression:
                   containstable_segment:
                     keyword: CONTAINSTABLE
-                    bracketed:
-                    - start_bracket: (
-                    - table_reference:
-                      - naked_identifier: Production
-                      - dot: .
-                      - naked_identifier: ProductDescription
-                    - comma: ','
-                    - star: '*'
-                    - comma: ','
-                    - quoted_literal: "'(light NEAR aluminum) OR (lightweight NEAR\
-                        \ aluminum)'"
-                    - comma: ','
-                    - numeric_literal: '5'
-                    - end_bracket: )
+                    function_contents:
+                      bracketed:
+                      - start_bracket: (
+                      - table_reference:
+                        - naked_identifier: Production
+                        - dot: .
+                        - naked_identifier: ProductDescription
+                      - comma: ','
+                      - star: '*'
+                      - comma: ','
+                      - quoted_literal: "'(light NEAR aluminum) OR (lightweight NEAR\
+                          \ aluminum)'"
+                      - comma: ','
+                      - numeric_literal: '5'
+                      - end_bracket: )
                 alias_expression:
                   alias_operator:
                     keyword: AS

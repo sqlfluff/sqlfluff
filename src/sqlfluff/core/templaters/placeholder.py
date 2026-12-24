@@ -9,6 +9,7 @@ from sqlfluff.core.config import FluffConfig
 from sqlfluff.core.errors import SQLTemplaterError
 from sqlfluff.core.formatter import FormatterInterface
 from sqlfluff.core.helpers.slice import offset_slice
+from sqlfluff.core.helpers.string import split_comma_separated_string
 from sqlfluff.core.templaters.base import (
     RawFileSlice,
     RawTemplater,
@@ -25,7 +26,8 @@ KNOWN_STYLES = {
     "colon": regex.compile(r"(?<![:\w\x5c]):(?P<param_name>\w+)", regex.UNICODE),
     # e.g. SELECT :"column" FROM :table WHERE bla = :'name'
     "colon_optional_quotes": regex.compile(
-        r"(?<![:\w\x5c]):(?P<quotation>['\"]?)(?P<param_name>[\w_]+)\1", regex.UNICODE
+        r"(?<![:\w\x5c]):(?P<quotation>['\"]?)(?P<param_name>[\w_]+)(?P=quotation)",
+        regex.UNICODE,
     ),
     # e.g. WHERE bla = table:name - use with caution as more prone to false positives
     "colon_nospaces": regex.compile(r"(?<!:):(?P<param_name>\w+)", regex.UNICODE),
@@ -46,9 +48,9 @@ KNOWN_STYLES = {
     #   {{ name }} for dashboard parameters.
     # The braced widget form may be empty (`${}`).
     "databricks": regex.compile(
-        r"(?<![:\w\x5c])(?:\$\{(?P<param_name>[A-Za-z_][A-Za-z0-9_.]*)?\}"
-        r"|\{\{\s*(?P<param_name>[A-Za-z_][A-Za-z0-9_.]*)\s*\}\}"
-        r"|\$(?P<param_name>[A-Za-z_][A-Za-z0-9_]*))",
+        r"(?<![:\x5c])(?:\$\{(?P<param_name>[A-Za-z_][A-Za-z0-9_.]*)?\}"
+        r"|(?<!\w)\{\{\s*(?P<param_name>[A-Za-z_][A-Za-z0-9_.]*)\s*\}\}"
+        r"|(?<!\w)\$(?P<param_name>[A-Za-z_][A-Za-z0-9_]*))",
         regex.UNICODE,
     ),
     # e.g. WHERE bla = $name$ (DbUp compatible)
@@ -68,6 +70,48 @@ KNOWN_STYLES = {
     # e.g. WHERE bla = &s or WHERE bla = &{s} or USE DATABASE {ENV}_MARKETING
     "ampersand": regex.compile(r"(?<!&)&{?(?P<param_name>[\w]+)}?", regex.UNICODE),
 }
+
+
+def _compile_param_styles(param_style: Any) -> regex.Pattern[str]:
+    """Resolve one or more named placeholder styles into a compiled regex."""
+    raw_styles: list[Any]
+    if isinstance(param_style, str):
+        raw_styles = split_comma_separated_string(param_style)
+    elif isinstance(param_style, list):
+        raw_styles = param_style
+    else:
+        raise ValueError(
+            'Unknown param_style "{}", available are: {}'.format(
+                param_style, list(KNOWN_STYLES.keys())
+            )
+        )
+
+    if not raw_styles:
+        raise ValueError(
+            'Unknown param_style "{}", available are: {}'.format(
+                param_style, list(KNOWN_STYLES.keys())
+            )
+        )
+
+    unique_styles: list[str] = []
+    for style in raw_styles:
+        style_name = style.strip() if isinstance(style, str) else style
+        if not isinstance(style_name, str) or style_name not in KNOWN_STYLES:
+            raise ValueError(
+                'Unknown param_style "{}", available are: {}'.format(
+                    style, list(KNOWN_STYLES.keys())
+                )
+            )
+        if style_name not in unique_styles:
+            unique_styles.append(style_name)
+
+    if len(unique_styles) == 1:
+        return KNOWN_STYLES[unique_styles[0]]
+
+    combined_pattern = "|".join(
+        f"(?:{KNOWN_STYLES[style].pattern})" for style in unique_styles
+    )
+    return regex.compile(combined_pattern, regex.UNICODE)
 
 
 class PlaceholderTemplater(RawTemplater):
@@ -110,13 +154,7 @@ class PlaceholderTemplater(RawTemplater):
         if param_regex is not None:
             live_context["__bind_param_regex"] = regex.compile(param_regex)
         elif param_style is not None:
-            if param_style not in KNOWN_STYLES:
-                raise ValueError(
-                    'Unknown param_style "{}", available are: {}'.format(
-                        param_style, list(KNOWN_STYLES.keys())
-                    )
-                )
-            live_context["__bind_param_regex"] = KNOWN_STYLES[param_style]
+            live_context["__bind_param_regex"] = _compile_param_styles(param_style)
         else:
             raise ValueError(
                 "No param_regex nor param_style was provided to the placeholder "
@@ -176,8 +214,8 @@ class PlaceholderTemplater(RawTemplater):
                 replacement = str(context[param_name])
             else:
                 replacement = param_name
-            if "quotation" in found_param.groupdict():
-                quotation = found_param["quotation"]
+            quotation = found_param.groupdict().get("quotation")
+            if quotation:
                 replacement = quotation + replacement + quotation
             # add the literal to the slices
             template_slices.append(

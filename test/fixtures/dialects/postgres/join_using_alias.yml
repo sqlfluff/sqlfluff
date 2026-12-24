@@ -1,0 +1,276 @@
+# YML test files are auto-generated from SQL files and should not be edited by
+# hand. To help enforce this, the "hash" field in the file must match a hash
+# computed by SQLFluff when running the tests. Please run
+# `python test/generate_parse_fixture_yml.py`  to generate them after adding or
+# altering SQL files.
+_hash: db6d60f180937e4cf3d9cb67699a44d883b4ee68df7253d7d7984076a0b61338
+file:
+- statement:
+    select_statement:
+      select_clause:
+      - keyword: SELECT
+      - select_clause_element:
+          column_reference:
+          - naked_identifier: j
+          - dot: .
+          - naked_identifier: id
+      - comma: ','
+      - select_clause_element:
+          column_reference:
+          - naked_identifier: a
+          - dot: .
+          - naked_identifier: x
+      - comma: ','
+      - select_clause_element:
+          column_reference:
+          - naked_identifier: b
+          - dot: .
+          - naked_identifier: y
+      from_clause:
+        keyword: FROM
+        from_expression:
+          from_expression_element:
+            table_expression:
+              table_reference:
+                naked_identifier: a
+          join_clause:
+          - keyword: INNER
+          - keyword: JOIN
+          - from_expression_element:
+              table_expression:
+                table_reference:
+                  naked_identifier: b
+          - keyword: USING
+          - bracketed:
+              start_bracket: (
+              naked_identifier: id
+              end_bracket: )
+          - alias_expression:
+              alias_operator:
+                keyword: AS
+              naked_identifier: j
+- statement_terminator: ;
+- statement:
+    select_statement:
+      select_clause:
+      - keyword: SELECT
+      - select_clause_element:
+          column_reference:
+          - naked_identifier: j
+          - dot: .
+          - naked_identifier: id
+      - comma: ','
+      - select_clause_element:
+          column_reference:
+          - naked_identifier: j
+          - dot: .
+          - naked_identifier: x
+      from_clause:
+        keyword: FROM
+        from_expression:
+          from_expression_element:
+            table_expression:
+              table_reference:
+                naked_identifier: a
+          join_clause:
+          - keyword: LEFT
+          - keyword: JOIN
+          - from_expression_element:
+              table_expression:
+                table_reference:
+                  naked_identifier: b
+          - keyword: USING
+          - bracketed:
+            - start_bracket: (
+            - naked_identifier: id
+            - comma: ','
+            - naked_identifier: x
+            - end_bracket: )
+          - alias_expression:
+              alias_operator:
+                keyword: AS
+              naked_identifier: j
+      where_clause:
+        keyword: WHERE
+        expression:
+          column_reference:
+          - naked_identifier: j
+          - dot: .
+          - naked_identifier: x
+          comparison_operator:
+            raw_comparison_operator: '>'
+          numeric_literal: '1'
+- statement_terminator: ;
+- statement:
+    select_statement:
+      select_clause:
+        keyword: SELECT
+        select_clause_element:
+          column_reference:
+          - naked_identifier: j
+          - dot: .
+          - naked_identifier: id
+      from_clause:
+        keyword: FROM
+        from_expression:
+          from_expression_element:
+            table_expression:
+              table_reference:
+                naked_identifier: a
+          join_clause:
+          - keyword: FULL
+          - keyword: OUTER
+          - keyword: JOIN
+          - from_expression_element:
+              table_expression:
+                table_reference:
+                  naked_identifier: b
+          - keyword: USING
+          - bracketed:
+              start_bracket: (
+              naked_identifier: id
+              end_bracket: )
+          - alias_expression:
+              alias_operator:
+                keyword: AS
+              naked_identifier: j
+      orderby_clause:
+      - keyword: ORDER
+      - keyword: BY
+      - column_reference:
+        - naked_identifier: j
+        - dot: .
+        - naked_identifier: id
+- statement_terminator: ;
+- statement:
+    select_statement:
+      select_clause:
+        keyword: SELECT
+        select_clause_element:
+          column_reference:
+          - naked_identifier: j1
+          - dot: .
+          - naked_identifier: id
+      from_clause:
+        keyword: FROM
+        from_expression:
+        - from_expression_element:
+            table_expression:
+              table_reference:
+                naked_identifier: a
+        - join_clause:
+          - keyword: JOIN
+          - from_expression_element:
+              table_expression:
+                table_reference:
+                  naked_identifier: b
+          - keyword: USING
+          - bracketed:
+              start_bracket: (
+              naked_identifier: id
+              end_bracket: )
+          - alias_expression:
+              alias_operator:
+                keyword: AS
+              naked_identifier: j1
+        - join_clause:
+          - keyword: JOIN
+          - from_expression_element:
+              table_expression:
+                table_reference:
+                  naked_identifier: c
+          - keyword: USING
+          - bracketed:
+              start_bracket: (
+              naked_identifier: id
+              end_bracket: )
+          - alias_expression:
+              alias_operator:
+                keyword: AS
+              naked_identifier: j2
+- statement_terminator: ;
+- statement:
+    select_statement:
+      select_clause:
+        keyword: SELECT
+        select_clause_element:
+          column_reference:
+            quoted_identifier: '"J"'
+            dot: .
+            naked_identifier: id
+      from_clause:
+        keyword: FROM
+        from_expression:
+          bracketed:
+            start_bracket: (
+            from_expression_element:
+              table_expression:
+                table_reference:
+                  naked_identifier: a
+            join_clause:
+            - keyword: JOIN
+            - from_expression_element:
+                table_expression:
+                  table_reference:
+                    naked_identifier: b
+            - keyword: USING
+            - bracketed:
+                start_bracket: (
+                naked_identifier: id
+                end_bracket: )
+            - alias_expression:
+                alias_operator:
+                  keyword: AS
+                quoted_identifier: '"J"'
+            end_bracket: )
+- statement_terminator: ;
+- statement:
+    select_statement:
+      select_clause:
+        keyword: SELECT
+        select_clause_element:
+          wildcard_expression:
+            wildcard_identifier:
+              star: '*'
+      from_clause:
+        keyword: FROM
+        from_expression:
+        - from_expression_element:
+            table_expression:
+              table_reference:
+                naked_identifier: a
+        - join_clause:
+          - keyword: JOIN
+          - from_expression_element:
+              table_expression:
+                table_reference:
+                  naked_identifier: b
+          - keyword: USING
+          - bracketed:
+              start_bracket: (
+              naked_identifier: id
+              end_bracket: )
+          - alias_expression:
+              alias_operator:
+                keyword: AS
+              naked_identifier: j
+        - join_clause:
+            keyword: JOIN
+            from_expression_element:
+              table_expression:
+                table_reference:
+                  naked_identifier: c
+            join_on_condition:
+              keyword: 'ON'
+              expression:
+              - column_reference:
+                - naked_identifier: j
+                - dot: .
+                - naked_identifier: id
+              - comparison_operator:
+                  raw_comparison_operator: '='
+              - column_reference:
+                - naked_identifier: c
+                - dot: .
+                - naked_identifier: id
+- statement_terminator: ;

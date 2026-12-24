@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: 48933356bab8f98569d6377393ba74e856bf50f6528de33fe9b88d117eb5b562
+_hash: d52e42e1ce26317fdfdcee15824170beb6742448b93a86c810a1df42d7bba422
 file:
 - batch:
     statement:
@@ -23,19 +23,20 @@ file:
               table_expression:
                 openrowset_segment:
                   keyword: OPENROWSET
-                  bracketed:
-                  - start_bracket: (
-                  - quoted_literal: "'Microsoft.Jet.OLEDB.4.0'"
-                  - comma: ','
-                  - quoted_literal: "'C:\\SAMPLES\\Northwind.mdb'"
-                  - statement_terminator: ;
-                  - quoted_literal: "'admin'"
-                  - statement_terminator: ;
-                  - quoted_literal: "'password'"
-                  - comma: ','
-                  - table_reference:
-                      naked_identifier: Customers
-                  - end_bracket: )
+                  function_contents:
+                    bracketed:
+                    - start_bracket: (
+                    - quoted_literal: "'Microsoft.Jet.OLEDB.4.0'"
+                    - comma: ','
+                    - quoted_literal: "'C:\\SAMPLES\\Northwind.mdb'"
+                    - statement_terminator: ;
+                    - quoted_literal: "'admin'"
+                    - statement_terminator: ;
+                    - quoted_literal: "'password'"
+                    - comma: ','
+                    - table_reference:
+                        naked_identifier: Customers
+                    - end_bracket: )
               alias_expression:
                 alias_operator:
                   keyword: AS
@@ -61,15 +62,16 @@ file:
               table_expression:
                 openrowset_segment:
                   keyword: OPENROWSET
-                  bracketed:
-                  - start_bracket: (
-                  - quoted_literal: "'SQLNCLI'"
-                  - comma: ','
-                  - quoted_literal: "'Server=Seattle1;Trusted_Connection=yes;'"
-                  - comma: ','
-                  - table_reference:
-                      naked_identifier: Department
-                  - end_bracket: )
+                  function_contents:
+                    bracketed:
+                    - start_bracket: (
+                    - quoted_literal: "'SQLNCLI'"
+                    - comma: ','
+                    - quoted_literal: "'Server=Seattle1;Trusted_Connection=yes;'"
+                    - comma: ','
+                    - table_reference:
+                        naked_identifier: Department
+                    - end_bracket: )
               alias_expression:
                 alias_operator:
                   keyword: AS
@@ -95,19 +97,20 @@ file:
               table_expression:
                 openrowset_segment:
                   keyword: OPENROWSET
-                  bracketed:
-                  - start_bracket: (
-                  - quoted_literal: "'SQLNCLI'"
-                  - comma: ','
-                  - quoted_literal: "'Server=Seattle1;Trusted_Connection=yes;'"
-                  - comma: ','
-                  - table_reference:
-                    - naked_identifier: AdventureWorks2012
-                    - dot: .
-                    - naked_identifier: HumanResources
-                    - dot: .
-                    - naked_identifier: Department
-                  - end_bracket: )
+                  function_contents:
+                    bracketed:
+                    - start_bracket: (
+                    - quoted_literal: "'SQLNCLI'"
+                    - comma: ','
+                    - quoted_literal: "'Server=Seattle1;Trusted_Connection=yes;'"
+                    - comma: ','
+                    - table_reference:
+                      - naked_identifier: AdventureWorks2012
+                      - dot: .
+                      - naked_identifier: HumanResources
+                      - dot: .
+                      - naked_identifier: Department
+                    - end_bracket: )
               alias_expression:
                 alias_operator:
                   keyword: AS
@@ -133,14 +136,15 @@ file:
               table_expression:
                 openrowset_segment:
                   keyword: OPENROWSET
-                  bracketed:
-                  - start_bracket: (
-                  - quoted_literal: "'SQLNCLI'"
-                  - comma: ','
-                  - quoted_literal: "'Server=Seattle1;Trusted_Connection=yes;'"
-                  - comma: ','
-                  - quoted_literal: "'SELECT TOP 10 GroupName, Name\n     FROM AdventureWorks2012.HumanResources.Department'"
-                  - end_bracket: )
+                  function_contents:
+                    bracketed:
+                    - start_bracket: (
+                    - quoted_literal: "'SQLNCLI'"
+                    - comma: ','
+                    - quoted_literal: "'Server=Seattle1;Trusted_Connection=yes;'"
+                    - comma: ','
+                    - quoted_literal: "'SELECT TOP 10 GroupName, Name\n     FROM AdventureWorks2012.HumanResources.Department'"
+                    - end_bracket: )
               alias_expression:
                 alias_operator:
                   keyword: AS
@@ -164,13 +168,14 @@ file:
               table_expression:
                 openrowset_segment:
                   keyword: OPENROWSET
-                  bracketed:
-                  - start_bracket: (
-                  - keyword: BULK
-                  - quoted_literal: "'C:\\DATA\\inv-2017-01-19.csv'"
-                  - comma: ','
-                  - keyword: SINGLE_CLOB
-                  - end_bracket: )
+                  function_contents:
+                    bracketed:
+                    - start_bracket: (
+                    - keyword: BULK
+                    - quoted_literal: "'C:\\DATA\\inv-2017-01-19.csv'"
+                    - comma: ','
+                    - keyword: SINGLE_CLOB
+                    - end_bracket: )
               alias_expression:
                 alias_operator:
                   keyword: AS
@@ -194,13 +199,14 @@ file:
               table_expression:
                 openrowset_segment:
                   keyword: OPENROWSET
-                  bracketed:
-                  - start_bracket: (
-                  - keyword: BULK
-                  - quoted_literal: "N'C:\\Text1.txt'"
-                  - comma: ','
-                  - keyword: SINGLE_NCLOB
-                  - end_bracket: )
+                  function_contents:
+                    bracketed:
+                    - start_bracket: (
+                    - keyword: BULK
+                    - quoted_literal: "N'C:\\Text1.txt'"
+                    - comma: ','
+                    - keyword: SINGLE_NCLOB
+                    - end_bracket: )
               alias_expression:
                 alias_operator:
                   keyword: AS
@@ -224,46 +230,47 @@ file:
               table_expression:
                 openrowset_segment:
                   keyword: OPENROWSET
-                  bracketed:
-                  - start_bracket: (
-                  - keyword: BULK
-                  - bracketed:
+                  function_contents:
+                    bracketed:
                     - start_bracket: (
-                    - quoted_literal: "N'D:\\XChange\\test-csv.csv'"
+                    - keyword: BULK
+                    - bracketed:
+                      - start_bracket: (
+                      - quoted_literal: "N'D:\\XChange\\test-csv.csv'"
+                      - comma: ','
+                      - quoted_literal: "N'D:\\XChange\\test-csv2.csv'"
+                      - end_bracket: )
                     - comma: ','
-                    - quoted_literal: "N'D:\\XChange\\test-csv2.csv'"
+                    - keyword: FORMATFILE
+                    - comparison_operator:
+                        raw_comparison_operator: '='
+                    - quoted_literal: "N'D:\\XChange\\test-csv.fmt'"
+                    - comma: ','
+                    - keyword: FORMATFILE_DATA_SOURCE
+                    - comparison_operator:
+                        raw_comparison_operator: '='
+                    - quoted_literal: "'root'"
+                    - comma: ','
+                    - keyword: ROWTERMINATOR
+                    - comparison_operator:
+                        raw_comparison_operator: '='
+                    - quoted_literal: "'\\n,'"
+                    - comma: ','
+                    - keyword: FIELDTERMINATOR
+                    - comparison_operator:
+                        raw_comparison_operator: '='
+                    - quoted_literal: "'\\t'"
+                    - comma: ','
+                    - keyword: FIRSTROW
+                    - comparison_operator:
+                        raw_comparison_operator: '='
+                    - integer_literal: '2'
+                    - comma: ','
+                    - keyword: FORMAT
+                    - comparison_operator:
+                        raw_comparison_operator: '='
+                    - quoted_literal: "'CSV'"
                     - end_bracket: )
-                  - comma: ','
-                  - keyword: FORMATFILE
-                  - comparison_operator:
-                      raw_comparison_operator: '='
-                  - quoted_literal: "N'D:\\XChange\\test-csv.fmt'"
-                  - comma: ','
-                  - keyword: FORMATFILE_DATA_SOURCE
-                  - comparison_operator:
-                      raw_comparison_operator: '='
-                  - quoted_literal: "'root'"
-                  - comma: ','
-                  - keyword: ROWTERMINATOR
-                  - comparison_operator:
-                      raw_comparison_operator: '='
-                  - quoted_literal: "'\\n,'"
-                  - comma: ','
-                  - keyword: FIELDTERMINATOR
-                  - comparison_operator:
-                      raw_comparison_operator: '='
-                  - quoted_literal: "'\\t'"
-                  - comma: ','
-                  - keyword: FIRSTROW
-                  - comparison_operator:
-                      raw_comparison_operator: '='
-                  - integer_literal: '2'
-                  - comma: ','
-                  - keyword: FORMAT
-                  - comparison_operator:
-                      raw_comparison_operator: '='
-                  - quoted_literal: "'CSV'"
-                  - end_bracket: )
               alias_expression:
                 alias_operator:
                   keyword: AS
@@ -287,60 +294,61 @@ file:
               table_expression:
                 openrowset_segment:
                   keyword: OPENROWSET
-                  bracketed:
-                  - start_bracket: (
-                  - keyword: BULK
-                  - bracketed:
-                      start_bracket: (
-                      quoted_literal: "'https://sqlondemandstorage.blob.core.windows.net/data.csv'"
-                      end_bracket: )
-                  - comma: ','
-                  - keyword: FORMAT
-                  - comparison_operator:
-                      raw_comparison_operator: '='
-                  - quoted_literal: "'CSV'"
-                  - comma: ','
-                  - keyword: PARSER_VERSION
-                  - comparison_operator:
-                      raw_comparison_operator: '='
-                  - quoted_literal: "'2.0'"
-                  - comma: ','
-                  - keyword: ESCAPE_CHAR
-                  - comparison_operator:
-                      raw_comparison_operator: '='
-                  - quoted_literal: "'\"'"
-                  - comma: ','
-                  - keyword: HEADER_ROW
-                  - comparison_operator:
-                      raw_comparison_operator: '='
-                  - boolean_literal: 'TRUE'
-                  - comma: ','
-                  - keyword: DATAFILETYPE
-                  - comparison_operator:
-                      raw_comparison_operator: '='
-                  - quoted_literal: "'char'"
-                  - comma: ','
-                  - keyword: ROWSET_OPTIONS
-                  - comparison_operator:
-                      raw_comparison_operator: '='
-                  - quoted_literal: "'{\"READ_OPTIONS\":[\"ALLOW_INCONSISTENT_READS\"\
-                      ]}'"
-                  - comma: ','
-                  - keyword: MAXERRORS
-                  - comparison_operator:
-                      raw_comparison_operator: '='
-                  - integer_literal: '2'
-                  - comma: ','
-                  - keyword: ERRORFILE_DATA_SOURCE
-                  - comparison_operator:
-                      raw_comparison_operator: '='
-                  - quoted_literal: "'error_source'"
-                  - comma: ','
-                  - keyword: ERRORFILE_LOCATION
-                  - comparison_operator:
-                      raw_comparison_operator: '='
-                  - quoted_literal: "'path\\to\\errorfile.csv'"
-                  - end_bracket: )
+                  function_contents:
+                    bracketed:
+                    - start_bracket: (
+                    - keyword: BULK
+                    - bracketed:
+                        start_bracket: (
+                        quoted_literal: "'https://sqlondemandstorage.blob.core.windows.net/data.csv'"
+                        end_bracket: )
+                    - comma: ','
+                    - keyword: FORMAT
+                    - comparison_operator:
+                        raw_comparison_operator: '='
+                    - quoted_literal: "'CSV'"
+                    - comma: ','
+                    - keyword: PARSER_VERSION
+                    - comparison_operator:
+                        raw_comparison_operator: '='
+                    - quoted_literal: "'2.0'"
+                    - comma: ','
+                    - keyword: ESCAPE_CHAR
+                    - comparison_operator:
+                        raw_comparison_operator: '='
+                    - quoted_literal: "'\"'"
+                    - comma: ','
+                    - keyword: HEADER_ROW
+                    - comparison_operator:
+                        raw_comparison_operator: '='
+                    - boolean_literal: 'TRUE'
+                    - comma: ','
+                    - keyword: DATAFILETYPE
+                    - comparison_operator:
+                        raw_comparison_operator: '='
+                    - quoted_literal: "'char'"
+                    - comma: ','
+                    - keyword: ROWSET_OPTIONS
+                    - comparison_operator:
+                        raw_comparison_operator: '='
+                    - quoted_literal: "'{\"READ_OPTIONS\":[\"ALLOW_INCONSISTENT_READS\"\
+                        ]}'"
+                    - comma: ','
+                    - keyword: MAXERRORS
+                    - comparison_operator:
+                        raw_comparison_operator: '='
+                    - integer_literal: '2'
+                    - comma: ','
+                    - keyword: ERRORFILE_DATA_SOURCE
+                    - comparison_operator:
+                        raw_comparison_operator: '='
+                    - quoted_literal: "'error_source'"
+                    - comma: ','
+                    - keyword: ERRORFILE_LOCATION
+                    - comparison_operator:
+                        raw_comparison_operator: '='
+                    - quoted_literal: "'path\\to\\errorfile.csv'"
+                    - end_bracket: )
     statement_terminator: ;
     go_statement:
       keyword: GO
@@ -360,31 +368,32 @@ file:
               table_expression:
                 openrowset_segment:
                   keyword: OPENROWSET
-                  bracketed:
-                  - start_bracket: (
-                  - keyword: BULK
-                  - bracketed:
+                  function_contents:
+                    bracketed:
                     - start_bracket: (
-                    - quoted_literal: "N'https://azureopendatastorage.blob.core.windows.net/censusdatacontainer/'"
+                    - keyword: BULK
+                    - bracketed:
+                      - start_bracket: (
+                      - quoted_literal: "N'https://azureopendatastorage.blob.core.windows.net/censusdatacontainer/'"
+                      - comma: ','
+                      - quoted_literal: "'file_does_not_exist.parquet'"
+                      - end_bracket: )
                     - comma: ','
-                    - quoted_literal: "'file_does_not_exist.parquet'"
+                    - keyword: FORMAT
+                    - comparison_operator:
+                        raw_comparison_operator: '='
+                    - quoted_literal: "'PARQUET'"
+                    - comma: ','
+                    - keyword: ROWS_PER_BATCH
+                    - comparison_operator:
+                        raw_comparison_operator: '='
+                    - integer_literal: '1000'
+                    - comma: ','
+                    - keyword: LASTROW
+                    - comparison_operator:
+                        raw_comparison_operator: '='
+                    - integer_literal: '10000'
                     - end_bracket: )
-                  - comma: ','
-                  - keyword: FORMAT
-                  - comparison_operator:
-                      raw_comparison_operator: '='
-                  - quoted_literal: "'PARQUET'"
-                  - comma: ','
-                  - keyword: ROWS_PER_BATCH
-                  - comparison_operator:
-                      raw_comparison_operator: '='
-                  - integer_literal: '1000'
-                  - comma: ','
-                  - keyword: LASTROW
-                  - comparison_operator:
-                      raw_comparison_operator: '='
-                  - integer_literal: '10000'
-                  - end_bracket: )
               alias_expression:
                 alias_operator:
                   keyword: AS
@@ -408,34 +417,35 @@ file:
               table_expression:
                 openrowset_segment:
                   keyword: OPENROWSET
-                  bracketed:
-                  - start_bracket: (
-                  - keyword: BULK
-                  - quoted_literal: "'C:\\Text1.txt'"
-                  - comma: ','
-                  - keyword: FORMAT
-                  - comparison_operator:
-                      raw_comparison_operator: '='
-                  - quoted_literal: "'PARQUET'"
-                  - comma: ','
-                  - keyword: CODEPAGE
-                  - comparison_operator:
-                      raw_comparison_operator: '='
-                  - quoted_literal: "'RAW'"
-                  - comma: ','
-                  - keyword: ORDER
-                  - bracketed:
+                  function_contents:
+                    bracketed:
                     - start_bracket: (
-                    - column_reference:
-                        naked_identifier: column1
-                    - keyword: ASC
+                    - keyword: BULK
+                    - quoted_literal: "'C:\\Text1.txt'"
                     - comma: ','
-                    - column_reference:
-                        naked_identifier: column2
-                    - keyword: DESC
+                    - keyword: FORMAT
+                    - comparison_operator:
+                        raw_comparison_operator: '='
+                    - quoted_literal: "'PARQUET'"
+                    - comma: ','
+                    - keyword: CODEPAGE
+                    - comparison_operator:
+                        raw_comparison_operator: '='
+                    - quoted_literal: "'RAW'"
+                    - comma: ','
+                    - keyword: ORDER
+                    - bracketed:
+                      - start_bracket: (
+                      - column_reference:
+                          naked_identifier: column1
+                      - keyword: ASC
+                      - comma: ','
+                      - column_reference:
+                          naked_identifier: column2
+                      - keyword: DESC
+                      - end_bracket: )
+                    - keyword: UNIQUE
                     - end_bracket: )
-                  - keyword: UNIQUE
-                  - end_bracket: )
               alias_expression:
                 alias_operator:
                   keyword: AS
@@ -471,21 +481,22 @@ file:
               table_expression:
                 openrowset_segment:
                   keyword: OPENROWSET
-                  bracketed:
-                  - start_bracket: (
-                  - keyword: BULK
-                  - quoted_literal: "'https://pandemicdatalake.blob.core.windows.net/public/curated/covid-19/ecdc_cases/latest/ecdc_cases.parquet'"
-                  - comma: ','
-                  - keyword: DATA_SOURCE
-                  - comparison_operator:
-                      raw_comparison_operator: '='
-                  - quoted_literal: "'MyAzureBlobStorage'"
-                  - comma: ','
-                  - keyword: FORMAT
-                  - comparison_operator:
-                      raw_comparison_operator: '='
-                  - quoted_literal: "'PARQUET'"
-                  - end_bracket: )
+                  function_contents:
+                    bracketed:
+                    - start_bracket: (
+                    - keyword: BULK
+                    - quoted_literal: "'https://pandemicdatalake.blob.core.windows.net/public/curated/covid-19/ecdc_cases/latest/ecdc_cases.parquet'"
+                    - comma: ','
+                    - keyword: DATA_SOURCE
+                    - comparison_operator:
+                        raw_comparison_operator: '='
+                    - quoted_literal: "'MyAzureBlobStorage'"
+                    - comma: ','
+                    - keyword: FORMAT
+                    - comparison_operator:
+                        raw_comparison_operator: '='
+                    - quoted_literal: "'PARQUET'"
+                    - end_bracket: )
               alias_expression:
                 alias_operator:
                   keyword: as
@@ -513,16 +524,17 @@ file:
               table_expression:
                 openrowset_segment:
                   keyword: OPENROWSET
-                  bracketed:
-                  - start_bracket: (
-                  - keyword: BULK
-                  - quoted_literal: "'https://pandemicdatalake.blob.core.windows.net/public/curated/covid-19/ecdc_cases/latest/ecdc_cases.parquet'"
-                  - comma: ','
-                  - keyword: FORMAT
-                  - comparison_operator:
-                      raw_comparison_operator: '='
-                  - quoted_literal: "'PARQUET'"
-                  - end_bracket: )
+                  function_contents:
+                    bracketed:
+                    - start_bracket: (
+                    - keyword: BULK
+                    - quoted_literal: "'https://pandemicdatalake.blob.core.windows.net/public/curated/covid-19/ecdc_cases/latest/ecdc_cases.parquet'"
+                    - comma: ','
+                    - keyword: FORMAT
+                    - comparison_operator:
+                        raw_comparison_operator: '='
+                    - quoted_literal: "'PARQUET'"
+                    - end_bracket: )
                   openrowset_with_clause:
                     keyword: WITH
                     bracketed:
@@ -593,16 +605,17 @@ file:
               table_expression:
                 openrowset_segment:
                   keyword: OPENROWSET
-                  bracketed:
-                  - start_bracket: (
-                  - keyword: BULK
-                  - quoted_literal: "'https://azureopendatastorage.blob.core.windows.net/censusdatacontainer/release/us_population_county/year=20*/*.parquet'"
-                  - comma: ','
-                  - keyword: FORMAT
-                  - comparison_operator:
-                      raw_comparison_operator: '='
-                  - quoted_literal: "'PARQUET'"
-                  - end_bracket: )
+                  function_contents:
+                    bracketed:
+                    - start_bracket: (
+                    - keyword: BULK
+                    - quoted_literal: "'https://azureopendatastorage.blob.core.windows.net/censusdatacontainer/release/us_population_county/year=20*/*.parquet'"
+                    - comma: ','
+                    - keyword: FORMAT
+                    - comparison_operator:
+                        raw_comparison_operator: '='
+                    - quoted_literal: "'PARQUET'"
+                    - end_bracket: )
                   openrowset_with_clause:
                     keyword: WITH
                     bracketed:

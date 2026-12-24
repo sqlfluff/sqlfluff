@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: 12adaa3e962c5a5d1da74858e3d660b93e6132910954db17cbc73432926eed2d
+_hash: 2efc764fe86d3744c03956c22b8dfb5e5f743a522b41dfe6af9e716b86353fad
 file:
 - statement:
     analyze_statement:
@@ -35,4 +35,56 @@ file:
       - column_reference:
           naked_identifier: b
       - end_bracket: )
+- statement_terminator: ;
+- statement:
+    analyze_statement:
+    - keyword: ANALYZE
+    - table_reference:
+        naked_identifier: t1
+    - keyword: PREDICATE
+    - keyword: COLUMNS
+- statement_terminator: ;
+- statement:
+    analyze_statement:
+    - keyword: ANALYZE
+    - keyword: VERBOSE
+    - table_reference:
+        naked_identifier: t1
+    - keyword: ALL
+    - keyword: COLUMNS
+- statement_terminator: ;
+- statement:
+    analyze_statement:
+    - keyword: ANALYZE
+    - table_reference:
+        naked_identifier: t1
+    - bracketed:
+      - start_bracket: (
+      - column_reference:
+          naked_identifier: a
+      - comma: ','
+      - column_reference:
+          naked_identifier: b
+      - end_bracket: )
+    - keyword: PREDICATE
+    - keyword: COLUMNS
+- statement_terminator: ;
+- statement:
+    analyze_statement:
+    - keyword: ANALYZE
+    - keyword: PREDICATE
+    - keyword: COLUMNS
+- statement_terminator: ;
+- statement:
+    analyze_statement:
+    - keyword: ANALYZE
+    - keyword: VERBOSE
+    - keyword: ALL
+    - keyword: COLUMNS
+- statement_terminator: ;
+- statement:
+    analyze_statement:
+      keyword: ANALYZE
+      table_reference:
+        naked_identifier: predicate
 - statement_terminator: ;

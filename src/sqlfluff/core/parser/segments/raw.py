@@ -5,13 +5,18 @@ any children, and the output of the lexer.
 """
 
 import functools
+import weakref
 from typing import TYPE_CHECKING, Any, Callable, Optional, Union, cast
 
 import regex as re
 
 from sqlfluff.core.helpers.identity import get_next_id
 from sqlfluff.core.parser.markers import PositionMarker
-from sqlfluff.core.parser.segments.base import BaseSegment, SourceFix
+from sqlfluff.core.parser.segments.base import (
+    BaseSegment,
+    SourceFix,
+    _cached_property,
+)
 
 if TYPE_CHECKING:  # pragma: no cover
     from sqlfluff.core.templaters import TemplatedFile
@@ -140,7 +145,7 @@ class RawSegment(BaseSegment):
             else _raw
         )
 
-    @functools.cached_property
+    @_cached_property
     def representation(self) -> str:
         """Lazy string representation, computed once on first access."""
         return "<{}: ({}) {!r}>".format(
@@ -156,8 +161,12 @@ class RawSegment(BaseSegment):
     def __setattr__(self, key: str, value: Any) -> None:
         """Overwrite BaseSegment's __setattr__ with BaseSegment's superclass."""
         if key == "pos_marker":
-            self._recalculate_caches()
-        super(BaseSegment, self).__setattr__(key, value)
+            d = self.__dict__
+            for prop in self._pos_cached_property_names:
+                d.pop(prop, None)
+            d["pos_marker"] = value
+            return
+        object.__setattr__(self, key, value)
 
     # ################ PUBLIC PROPERTIES
 
@@ -212,6 +221,27 @@ class RawSegment(BaseSegment):
         """Overwrite superclass functionality."""
         pass
 
+    def copy(
+        self,
+        segments: Optional[tuple[BaseSegment, ...]] = None,
+        parent: Optional[BaseSegment] = None,
+        parent_idx: Optional[int] = None,
+    ) -> "RawSegment":
+        """Copy this raw segment directly without segment-tree recursion."""
+        cls = self.__class__
+        assert not segments, (
+            f"Cannot provide `segments` argument to {cls.__name__} `.copy()`\n"
+        )
+        new_segment = cls.__new__(cls)
+        new_dict = self.__dict__.copy()
+        new_dict.pop("_rs_tree", None)
+        if parent is not None:
+            assert parent_idx is not None, "parent_idx must be provided it parent is."
+            new_dict["_parent"] = weakref.ref(parent)
+            new_dict["_parent_idx"] = parent_idx
+        object.__setattr__(new_segment, "__dict__", new_dict)
+        return new_segment
+
     def get_type(self) -> str:
         """Returns the type of this segment as a string."""
         if self.instance_types:
@@ -221,6 +251,16 @@ class RawSegment(BaseSegment):
     def is_type(self, *seg_type: str) -> bool:
         """Extend the parent class method with the surrogate types."""
         # NOTE: This is one of the most called functions in sqlfluff.
+        if not self._custom_class_is_type:
+            if len(seg_type) == 1:
+                t = seg_type[0]
+                return t in self._class_types or t in self.instance_types
+            instance_types = self.instance_types
+            if instance_types:
+                for instance_type in instance_types:
+                    if instance_type in seg_type:
+                        return True
+            return not self._class_types.isdisjoint(seg_type)
         for instance_type in self.instance_types:
             if instance_type in seg_type:
                 return True

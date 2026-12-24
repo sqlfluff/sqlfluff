@@ -1814,3 +1814,37 @@ test_pass_sqlite_trigger_upper_case_new_old:
   configs:
     core:
       dialect: sqlite
+
+test_pass_postgres_join_using_alias:
+  # Postgres 14+ can name the join columns of USING, and the joined tables
+  # keep their own names.
+  pass_str: |
+    SELECT j.id, a.x, b.y
+    FROM a
+    INNER JOIN b USING (id) AS j
+  configs:
+    core:
+      dialect: postgres
+
+test_fail_postgres_join_using_alias_from_subquery:
+  # The alias names the join columns in the subquery only.
+  fail_str: |
+    SELECT j.id
+    FROM (
+        SELECT a.id
+        FROM a
+        INNER JOIN b USING (id) AS j
+    ) AS s
+  configs:
+    core:
+      dialect: postgres
+
+test_pass_bigquery_model_argument:
+  # A model name isn't a reference to a table of the FROM clause.
+  pass_str: SELECT p.x FROM ML.PREDICT(MODEL ds.m, TABLE ds.a) AS p
+  configs:
+    core:
+      dialect: bigquery
+    rules:
+      references.from:
+        force_enable: true

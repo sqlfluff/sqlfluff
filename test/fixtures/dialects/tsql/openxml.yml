@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: cd8a8efc226def7a9fc74127d4b5335806498b74dea1de7b7dc02e8000effe14
+_hash: 54b3bc2d2fdaff6e764b8c27695f1b69c2bd2c1691f90d0926e8234279690e6e
 file:
   batch:
   - statement:
@@ -20,14 +20,15 @@ file:
               table_expression:
                 openxml_segment:
                   keyword: OPENXML
-                  bracketed:
-                  - start_bracket: (
-                  - parameter: '@iDoc'
-                  - comma: ','
-                  - quoted_literal: "N'root/search'"
-                  - comma: ','
-                  - numeric_literal: '1'
-                  - end_bracket: )
+                  function_contents:
+                    bracketed:
+                    - start_bracket: (
+                    - parameter: '@iDoc'
+                    - comma: ','
+                    - quoted_literal: "N'root/search'"
+                    - comma: ','
+                    - numeric_literal: '1'
+                    - end_bracket: )
   - statement_terminator: ;
   - statement:
       select_statement:
@@ -43,14 +44,15 @@ file:
               table_expression:
                 openxml_segment:
                 - keyword: OPENXML
-                - bracketed:
-                  - start_bracket: (
-                  - parameter: '@iDoc'
-                  - comma: ','
-                  - quoted_literal: "N'root/search'"
-                  - comma: ','
-                  - numeric_literal: '1'
-                  - end_bracket: )
+                - function_contents:
+                    bracketed:
+                    - start_bracket: (
+                    - parameter: '@iDoc'
+                    - comma: ','
+                    - quoted_literal: "N'root/search'"
+                    - comma: ','
+                    - numeric_literal: '1'
+                    - end_bracket: )
                 - keyword: WITH
                 - bracketed:
                   - start_bracket: (
@@ -92,12 +94,13 @@ file:
               table_expression:
                 openxml_segment:
                 - keyword: OPENXML
-                - bracketed:
-                    start_bracket: (
-                    parameter: '@idoc'
-                    comma: ','
-                    quoted_literal: "'/ROOT/Customer/Order/OrderDetail'"
-                    end_bracket: )
+                - function_contents:
+                    bracketed:
+                      start_bracket: (
+                      parameter: '@idoc'
+                      comma: ','
+                      quoted_literal: "'/ROOT/Customer/Order/OrderDetail'"
+                      end_bracket: )
                 - keyword: WITH
                 - bracketed:
                   - start_bracket: (
@@ -153,14 +156,15 @@ file:
               table_expression:
                 openxml_segment:
                 - keyword: OPENXML
-                - bracketed:
-                  - start_bracket: (
-                  - parameter: '@docHandle'
-                  - comma: ','
-                  - quoted_literal: "'/root/Customer/Order'"
-                  - comma: ','
-                  - numeric_literal: '1'
-                  - end_bracket: )
+                - function_contents:
+                    bracketed:
+                    - start_bracket: (
+                    - parameter: '@docHandle'
+                    - comma: ','
+                    - quoted_literal: "'/root/Customer/Order'"
+                    - comma: ','
+                    - numeric_literal: '1'
+                    - end_bracket: )
                 - keyword: WITH
                 - table_reference:
                     naked_identifier: T1
@@ -180,14 +184,15 @@ file:
               table_expression:
                 openxml_segment:
                 - keyword: OPENXML
-                - bracketed:
-                  - start_bracket: (
-                  - parameter: '@idoc'
-                  - comma: ','
-                  - quoted_literal: "'/root/Customer/Order'"
-                  - comma: ','
-                  - numeric_literal: '9'
-                  - end_bracket: )
+                - function_contents:
+                    bracketed:
+                    - start_bracket: (
+                    - parameter: '@idoc'
+                    - comma: ','
+                    - quoted_literal: "'/root/Customer/Order'"
+                    - comma: ','
+                    - numeric_literal: '9'
+                    - end_bracket: )
                 - keyword: WITH
                 - bracketed:
                   - start_bracket: (

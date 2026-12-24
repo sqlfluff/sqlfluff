@@ -546,11 +546,11 @@ def test__parallel_runner__root_config_for_workers(templates_in_worker, monkeypa
     assert config.get("dialect_obj") is not None
 
 
-def _apply_in_worker(partial_tuple, root_config=None, retain_files=True):
+def _apply_in_worker(partial_tuple, root_config=None, retain_files=True, fix=True):
     """Run ParallelRunner._apply as a pool worker does, after its initializer."""
     ctx = contextvars.copy_context()
     pickled = pickle.dumps(root_config) if root_config else None
-    ctx.run(runner.ParallelRunner._init_worker, pickled, retain_files)
+    ctx.run(runner.ParallelRunner._init_worker, pickled, retain_files, fix)
     return ctx.run(runner.ParallelRunner._apply, partial_tuple)
 
 
@@ -693,17 +693,24 @@ def test__parallel_runner__worker_base_exception_skips_file(monkeypatch):
 
 
 def test__parallel_runner__apply_unpickles_root_config_once():
-    """A worker unpickles the root config for its first file, then reuses it."""
+    """A worker unpickles root_config and builds its Linter once, then reuses both."""
     fname = "test/fixtures/linter/passing.sql"
     config = FluffConfig(overrides={"dialect": "ansi"})
     ctx = contextvars.copy_context()
     ctx.run(runner.ParallelRunner._init_worker, pickle.dumps(config), True)
     task = (fname, DeferredRenderTask(fname=fname, fix=False))
     assert isinstance(ctx.run(runner.ParallelRunner._apply, task), runner.LintedFile)
-    first = ctx[runner._worker_state].root_config
+    first_config = ctx[runner._worker_state].root_config
+    first_linter = ctx[runner._worker_state].linter
+    assert first_config is not None
+    assert first_linter is not None
+    assert first_linter._dir_configs
+    assert first_linter._rulepack_cache is not None
+    first_rulepack = first_linter._rulepack_cache
     assert isinstance(ctx.run(runner.ParallelRunner._apply, task), runner.LintedFile)
-    assert first is not None
-    assert ctx[runner._worker_state].root_config is first
+    assert ctx[runner._worker_state].root_config is first_config
+    assert ctx[runner._worker_state].linter is first_linter
+    assert first_linter._rulepack_cache is first_rulepack
 
 
 def test__parallel_runner__apply_bad_root_config():
@@ -718,22 +725,27 @@ def test__parallel_runner__apply_bad_root_config():
 
 
 @pytest.mark.parametrize(
-    "fname,retain_files,tree_sent",
+    "fname,retain_files,fix,tree_sent",
     [
         # The main process won't read the tree of a clean file it doesn't keep.
-        ("test/fixtures/linter/passing.sql", False, False),
-        # It reads the tree to write fixes.
-        ("test/fixtures/linter/comma_errors.sql", False, True),
+        ("test/fixtures/linter/passing.sql", False, True, False),
+        # In fix mode, it reads the tree to write fixes.
+        ("test/fixtures/linter/comma_errors.sql", False, True, True),
+        # In lint mode, it never writes fixes, so even fixable files drop the tree.
+        ("test/fixtures/linter/comma_errors.sql", False, False, False),
         # And it may read any tree of a file it keeps.
-        ("test/fixtures/linter/passing.sql", True, True),
+        ("test/fixtures/linter/passing.sql", True, True, True),
+        ("test/fixtures/linter/comma_errors.sql", True, False, True),
     ],
 )
-def test__parallel_runner__apply_leaves_out_unused_tree(fname, retain_files, tree_sent):
+def test__parallel_runner__apply_leaves_out_unused_tree(
+    fname, retain_files, fix, tree_sent
+):
     """Workers leave out parse trees which the main process won't read."""
     config = FluffConfig(overrides={"dialect": "ansi"})
-    expected = Linter(config=config).lint_paths((fname,), fix=True).paths[0].files[0]
-    task = DeferredRenderTask(fname=fname, fix=True)
-    result = _apply_in_worker((fname, task), config, retain_files)
+    expected = Linter(config=config).lint_paths((fname,), fix=fix).paths[0].files[0]
+    task = DeferredRenderTask(fname=fname, fix=fix)
+    result = _apply_in_worker((fname, task), config, retain_files, fix=fix)
     assert (result.tree is not None) == tree_sent
     if not tree_sent:
         assert result.segment_counts == (
@@ -742,7 +754,16 @@ def test__parallel_runner__apply_leaves_out_unused_tree(fname, retain_files, tre
         )
 
 
-def test__linter__parallel_records_without_trees(monkeypatch):
+@pytest.mark.parametrize(
+    "fix,expected_trees",
+    [
+        # In fix mode, the clean file drops its tree; the fixable one keeps it.
+        (True, {"passing.sql": False, "comma_errors.sql": True}),
+        # In lint mode, no fixes are written so both files drop their trees.
+        (False, {"passing.sql": False, "comma_errors.sql": False}),
+    ],
+)
+def test__linter__parallel_records_without_trees(monkeypatch, fix, expected_trees):
     """Parallel runs which leave out trees still report the same records."""
     monkeypatch.setattr(Linter, "allow_process_parallelism", False)
     paths = (
@@ -760,14 +781,13 @@ def test__linter__parallel_records_without_trees(monkeypatch):
 
     def records(processes):
         result = Linter(dialect="ansi").lint_paths(
-            paths, fix=True, processes=processes, retain_files=False
+            paths, fix=fix, processes=processes, retain_files=False
         )
         # Timings vary from run to run.
         return [{**record, "timings": {}} for record in result.as_records()]
 
     parallel = records(2)
-    # The clean file's tree stayed in the worker. The other has fixes to write.
-    assert trees_received == {"passing.sql": False, "comma_errors.sql": True}
+    assert trees_received == expected_trees
     assert parallel == records(1)
 
 
@@ -1425,6 +1445,145 @@ def test__linter__mask_templated_violations(
 
 
 @pytest.mark.parametrize(
+    "sql,check_tuples",
+    [
+        # The root variant does not render the `if` block. The other
+        # variant renders it and fixes the line.
+        (
+            "SELECT a{% if false %}, " + "b" * 65 + "{% endif %} FROM t\n",
+            [("LT05", 1, 1)],
+        ),
+        # The second pass of the loop does not render the `if` block. The
+        # first pass renders it and fixes the line.
+        (
+            "{% for x in [1, 2] %}\n"
+            "select a from t where b = {{ x }}"
+            "{% if loop.first %} and some_really_long_column_name = 1{% endif %}\n"
+            "{% if not loop.last %}union all{% endif %}\n"
+            "{% endfor %}\n",
+            [("LT05", 2, 1)],
+        ),
+        # The `if` block starts the line, after a `{% set %}` block.
+        (
+            "{% set x = 1 %}{% if false %}select "
+            + "a" * 65
+            + " union all {% endif %}select 1\n",
+            [("LT05", 1, 1)],
+        ),
+        # The two variants measure the line with a different length.
+        (
+            "select a, b, c from tbl  -- trailing comment here"
+            "{% if false %} " + "x" * 23 + "{% endif %}\n",
+            [("LT05", 1, 1)],
+        ),
+    ],
+    ids=["skipped_if", "loop_first", "set_block", "trailing_comment"],
+)
+def test__linter__dedupe_unfixable_copy_of_fixable_violation(sql, check_tuples):
+    """A line which another rendering can fix is reported once.
+
+    LT05 reports the line with no fix where the block is not rendered, and
+    with a fix where it is.
+    """
+    lntr = Linter(dialect="ansi", rules=["LT05"])
+    linted = lntr.lint_string(sql, fix=True)
+    assert linted.check_tuples() == check_tuples
+    assert linted.get_violations(fixable=False) == []
+
+
+def test__linter__dedupe_deferred_copy_of_unfixable_violation():
+    """A comment line which every variant reports is reported once.
+
+    The variant which renders the `if` block can't fix the comment, so the
+    line stays unfixable.
+    """
+    sql = (
+        "select\n    -- a comment which is quite long {% if false %}"
+        + "x" * 37
+        + "{% endif %}\n    a\nfrom t\n"
+    )
+    lntr = Linter(dialect="ansi", rules=["LT05"])
+    linted = lntr.lint_string(sql, fix=True)
+    assert [(v.rule_code(), v.line_no, v.fixable) for v in linted.get_violations()] == [
+        ("LT05", 2, False)
+    ]
+
+
+@pytest.mark.parametrize(
+    "rules,sql,violations",
+    [
+        # Only the macro definition makes line 1 too long, so no variant fixes
+        # it. The long line 2 must not hide it.
+        (
+            ["LT05"],
+            "{% macro m() %}" + "b" * 70 + "{% endmacro %}select 1 from t;\n"
+            "select " + ", ".join(f"column_{i}" for i in range(12)) + " from t;\n",
+            [("LT05", 1, False), ("LT05", 2, True)],
+        ),
+        # The CP01 violation on line 1 must not hide the LT05 one.
+        (
+            ["LT05", "CP01"],
+            "{% macro m() %}" + "b" * 70 + "{% endmacro %}SELECT 1 from t\n",
+            [("LT05", 1, False), ("CP01", 1, True)],
+        ),
+    ],
+    ids=["other_line", "other_rule"],
+)
+def test__linter__dedupe_deferred_needs_same_rule_and_line(rules, sql, violations):
+    """A deferred violation is only dropped for the same rule on the same line."""
+    lntr = Linter(dialect="ansi", rules=rules)
+    linted = lntr.lint_string(sql, fix=True)
+    assert [
+        (v.rule_code(), v.line_no, v.fixable) for v in linted.get_violations()
+    ] == violations
+
+
+@pytest.mark.parametrize(
+    "rule,sql,line_no,line_pos",
+    [
+        # Moving the comma in the loop would span two template blocks, so
+        # one pass has its fix discarded.
+        (
+            "LT04",
+            'select\n    a\n    {% for c in ["b", "c"] %}\n    , {{ c }}\n'
+            "    {% endfor %}\nfrom t\n",
+            4,
+            5,
+        ),
+        # The variant which skips the `if` block can't move the comma safely,
+        # so its fix is discarded. The other variant moves it into the block.
+        (
+            "LT04",
+            "select\n    a{% if false %}, b{% endif %}\n    , c\nfrom t\n",
+            3,
+            5,
+        ),
+        # The comment line is too long in every variant, so the fix from the
+        # variant which renders the `if` block does not shorten it.
+        (
+            "LT05",
+            "select\n    -- " + "x" * 80 + "{% if false %}\n    b,{% endif %}\n"
+            "    c\nfrom t\n",
+            2,
+            5,
+        ),
+    ],
+    ids=["unsafe_loop_fix", "unsafe_variant_fix", "long_comment_line"],
+)
+def test__linter__dedupe_keeps_unfixable_copy(rule, sql, line_no, line_pos):
+    """An unfixable copy of a fixable violation is still reported.
+
+    That copy keeps `fix` from reporting success.
+    """
+    lntr = Linter(dialect="ansi", rules=[rule])
+    linted = lntr.lint_string(sql, fix=True)
+    assert sorted(
+        (v.rule_code(), v.line_no, v.line_pos, v.fixable)
+        for v in linted.get_violations()
+    ) == [(rule, line_no, line_pos, False), (rule, line_no, line_pos, True)]
+
+
+@pytest.mark.parametrize(
     "fname,config_encoding,lexerror",
     [
         (
@@ -1482,6 +1641,24 @@ def test_delayed_exception():
     de = runner.DelayedException(ve)
     with pytest.raises(ValueError):
         de.reraise()
+
+
+def test__linter__inline_templater() -> None:
+    """An inline templater applies only to the current SQL file (#7114)."""
+    linter = Linter()
+    parsed = linter.parse_string(
+        "-- sqlfluff:dialect:tsql\n"
+        "-- sqlfluff:templater:placeholder\n"
+        "-- sqlfluff:templater:placeholder:param_style:question_mark\n"
+        "-- sqlfluff:templater:placeholder:1:'2000-01-01'\n"
+        "-- sqlfluff:templater:placeholder:2:'2000-01-31'\n"
+        "SELECT * FROM dbo.my_table WHERE date_column BETWEEN ? AND ?;"
+    )
+    assert not parsed.violations
+    assert parsed.tree.raw.endswith("BETWEEN '2000-01-01' AND '2000-01-31';")
+
+    other = linter.parse_string("-- sqlfluff:dialect:ansi\nSELECT {{ 42 }}")
+    assert other.tree.raw.endswith("SELECT 42")
 
 
 def test__attempt_to_change_templater_warning():
@@ -1600,6 +1777,56 @@ def test_unparsable_fix_output(fix_even_unparsable):
     else:
         with pytest.raises(FileNotFoundError):
             open(predicted_fix_path, "r")
+
+
+@pytest.mark.parametrize(
+    "fix_even_unparsable,should_change",
+    [
+        (False, False),
+        (True, True),
+    ],
+)
+def test__linter__lint_string_fix_unparsable(fix_even_unparsable, should_change):
+    """Fixing a string with unparsable sections should respect `fix_even_unparsable`.
+
+    NOTE: The unparsable section in this query is the `PIVOT (...)` clause, while
+    the `PIVOT` keyword itself is (wrongly) parsed as an alias for `t`. Without
+    this guard, AL05 deletes the keyword from an otherwise unparsable file, which
+    is exactly what the CLI refuses to persist.
+    """
+    sql = "SELECT * FROM t PIVOT (SUM(a) FOR b IN ('x','y'))"
+    config = FluffConfig(
+        overrides={"fix_even_unparsable": fix_even_unparsable, "dialect": "ansi"}
+    )
+    linter = Linter(config=config)
+    linted_file = linter.lint_string(sql, fix=True)
+    # The parse error is still reported either way.
+    assert linted_file.num_violations(types=SQLParseError) == 1
+    fixed_sql, success = linted_file.fix_string()
+    if should_change:
+        assert "PIVOT" not in fixed_sql
+        assert success
+    else:
+        assert fixed_sql == sql
+        assert not success
+
+
+def test__linter__lint_string_fix_unparsable_inline_config():
+    """An inline `fix_even_unparsable` directive should also opt in to fixes.
+
+    The guard has to read the config attached to the parse result, otherwise a
+    directive in the file itself is ignored here while the CLI honours it.
+    """
+    sql = (
+        "-- sqlfluff:fix_even_unparsable:True\n"
+        "SELECT * FROM t PIVOT (SUM(a) FOR b IN ('x','y'))"
+    )
+    config = FluffConfig(overrides={"dialect": "ansi"})
+    linter = Linter(config=config)
+    linted_file = linter.lint_string(sql, fix=True)
+    fixed_sql, success = linted_file.fix_string()
+    assert "PIVOT" not in fixed_sql
+    assert success
 
 
 def test__linter__skip_large_bytes__files_skipped_count():
