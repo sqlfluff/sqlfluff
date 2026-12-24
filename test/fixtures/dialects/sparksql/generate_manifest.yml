@@ -1,0 +1,69 @@
+# YML test files are auto-generated from SQL files and should not be edited by
+# hand. To help enforce this, the "hash" field in the file must match a hash
+# computed by SQLFluff when running the tests. Please run
+# `python test/generate_parse_fixture_yml.py`  to generate them after adding or
+# altering SQL files.
+_hash: 53156078334e140c5c091cdfa30475f7906a571b8938d420021ed7d8506c1ee7
+file:
+- statement:
+    generate_manifest_file_statement:
+    - keyword: GENERATE
+    - symlink_format_manifest: symlink_format_manifest
+    - keyword: FOR
+    - keyword: TABLE
+    - file_reference:
+        keyword: delta
+        dot: .
+        quoted_identifier: '`/data/events`'
+- statement_terminator: ;
+- statement:
+    generate_manifest_file_statement:
+    - keyword: GENERATE
+    - symlink_format_manifest: symlink_format_manifest
+    - keyword: FOR
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: events
+- statement_terminator: ;
+- statement:
+    generate_manifest_file_statement:
+    - keyword: GENERATE
+    - symlink_format_manifest: symlink_format_manifest
+    - keyword: FOR
+    - keyword: TABLE
+    - file_reference:
+        keyword: delta
+        dot: .
+        quoted_identifier: '`/data/events`'
+    - where_clause:
+        keyword: WHERE
+        expression:
+          column_reference:
+            naked_identifier: dt
+          comparison_operator:
+            raw_comparison_operator: '='
+          quoted_literal: "'2026-01-01'"
+- statement_terminator: ;
+- statement:
+    generate_manifest_file_statement:
+    - keyword: GENERATE
+    - symlink_format_manifest: symlink_format_manifest
+    - keyword: FOR
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: events
+    - where_clause:
+        keyword: WHERE
+        expression:
+        - column_reference:
+            naked_identifier: dt
+        - comparison_operator:
+            raw_comparison_operator: '='
+        - quoted_literal: "'2026-01-01'"
+        - binary_operator: AND
+        - column_reference:
+            naked_identifier: region
+        - comparison_operator:
+            raw_comparison_operator: '='
+        - quoted_literal: "'us'"
+- statement_terminator: ;

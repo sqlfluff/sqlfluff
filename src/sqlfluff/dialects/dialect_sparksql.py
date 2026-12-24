@@ -3809,6 +3809,7 @@ class GenerateManifestFileStatementSegment(BaseSegment):
             Ref("FileReferenceSegment"),
             Ref("TableReferenceSegment"),
         ),
+        Ref("WhereClauseSegment", optional=True),
     )
 
 
