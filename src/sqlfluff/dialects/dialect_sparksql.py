@@ -365,10 +365,7 @@ sparksql_dialect.replace(
             Ref("RawQuotedLiteralSegment"),
             Ref("BytesQuotedLiteralSegment"),
             Ref("ParameterizedSegment"),
-            OneOf(
-                Ref("SparkVariableSegment"),
-                Ref("ParameterizedSegment"),
-            ),
+            Ref("SparkVariableSegment"),
         ]
     ),
     InOperatorGrammar=Sequence(
