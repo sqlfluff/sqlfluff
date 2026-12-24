@@ -4234,15 +4234,17 @@ class SetVariableStatementSegment(BaseSegment):
     # set var v1=val, v2=val2;
     set_kv_pair = Sequence(
         Delimited(
-            Ref("VariableNameIdentifierSegment"),
-            Ref("EqualsSegment"),
-            OneOf("DEFAULT", OptionallyBracketed(Ref("ExpressionSegment"))),
+            Sequence(
+                Ref("VariableNameIdentifierSegment"),
+                Ref("EqualsSegment"),
+                OneOf("DEFAULT", OptionallyBracketed(Ref("ExpressionSegment"))),
+            ),
         )
     )
     # set var (v1,v2) = (values(100,200))
     set_bracketed = Sequence(
         Bracketed(
-            Ref("VariableNameIdentifierSegment"),
+            Delimited(Ref("VariableNameIdentifierSegment")),
         ),
         Ref("EqualsSegment"),
         Bracketed(
