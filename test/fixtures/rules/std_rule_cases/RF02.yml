@@ -286,6 +286,16 @@ test_lambda_parameters_are_still_standalone_duckdb:
     core:
       dialect: duckdb
 
+test_lambda_keyword_parameters_are_standalone_duckdb:
+  # The same for DuckDB's `LAMBDA` keyword, which has no arrow.
+  pass_str: |
+    SELECT list_transform(t.a, LAMBDA x: x + t.b) AS r
+    FROM t
+    INNER JOIN u ON t.id = u.id
+  configs:
+    core:
+      dialect: duckdb
+
 test_lambda_parameters_are_still_standalone_snowflake:
   fail_str: |
     select filter(t1.l, x -> x > n) from t1 join t2 on t1.id = t2.id
