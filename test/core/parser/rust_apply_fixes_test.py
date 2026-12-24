@@ -11,6 +11,16 @@ pytestmark = pytest.mark.skipif(
     not _HAS_RUST_PARSER, reason="Rust parser not available"
 )
 
+# Known bug: when a fix reuses an existing container (e.g. CV11 reuses `c` and
+# `INT` in `CAST(c AS INT)` -> `c::INT`), Rust's arena_fix keeps the
+# container's old position. Python repositions it, because LintFix strips
+# positions from edits. Strict, so these fail as soon as the bug is fixed
+# (#9638), and the fix must remove this marker.
+copied_container_position_bug = pytest.mark.xfail(
+    strict=True,
+    reason="Rust arena_fix keeps a copied container's position (#9638)",
+)
+
 
 def _run_fix(monkeypatch, sql: str, rules: str, use_rust_apply: bool, **extra_core):
     if not use_rust_apply:
@@ -100,6 +110,16 @@ def _run_fix(monkeypatch, sql: str, rules: str, use_rust_apply: bool, **extra_co
             "CV03,LT01,LT02,LT05,LT14",
             {"max_line_length": 60},
             True,
+        ),
+        # An expression which spans a loop, and whose start CV11 removes. This
+        # only checks parity: CV11 alone leaves an extra cast in the file here.
+        pytest.param(
+            "SELECT\n    a::INT AS b,\n    {% for x in [1, 2] %}\n"
+            "    CAST(c AS INT) +\n    {% endfor %}\n    1 AS d\nFROM tbl\n",
+            "CV11,LT01,LT02",
+            {"dialect": "postgres"},
+            True,
+            marks=copied_container_position_bug,
         ),
         # New-leaf fixes: AM05 (insert INNER KeywordSegment), RF06 (unquote
         # IdentifierSegment), RF03 (insert table qualifier + '.' SymbolSegment).
@@ -195,6 +215,56 @@ def test__rust_apply_fixes__matches_python_parity(
         assert rs_tree is not None
     if rs_tree is not None:
         assert rs_tree.raw == rs_tree_raw
+
+
+@pytest.mark.parametrize(
+    "sql,expected",
+    [
+        (
+            "SELECT\n  a::INT AS b,\n  CAST(c AS INT) + {{ 1 }} AS d\nFROM tbl\n",
+            "SELECT\n    a::INT AS b,\n    c::INT + {{ 1 }} AS d\nFROM tbl\n",
+        ),
+        (
+            "SELECT\n    a::INT AS b,\n    {% for x in [1, 2] %}\n"
+            "    CAST(c AS INT) AS d{{ x }},\n    {% endfor %}\n    e\nFROM tbl\n",
+            "SELECT\n    a::INT AS b,\n    {% for x in [1, 2] %}\n"
+            "        c::INT AS d{{ x }},\n    {% endfor %}\n    e\nFROM tbl\n",
+        ),
+    ],
+)
+@copied_container_position_bug
+def test__rust_apply_fixes__indent_before_segment_with_changed_start(
+    monkeypatch, sql, expected
+):
+    """A new indent doesn't delete the code after it, in Rust or in Python.
+
+    CV11 (applied in Python) removes the start of the segment after the indent,
+    then LT02 (applied in Rust) changes that indent.
+    """
+    calls = 0
+    orig = rust_parser.apply_fixes_rust
+
+    def spy(*args, **kwargs):
+        nonlocal calls
+        res = orig(*args, **kwargs)
+        if res is not None:
+            calls += 1
+        return res
+
+    monkeypatch.setattr(rust_parser, "apply_fixes_rust", spy)
+    rules = "CV11,LT01,LT02"
+    rs_fixed, _, rs_leaves, rs_tree = _run_fix(
+        monkeypatch, sql, rules, use_rust_apply=True, dialect="postgres"
+    )
+    py_fixed, _, py_leaves, _ = _run_fix(
+        monkeypatch, sql, rules, use_rust_apply=False, dialect="postgres"
+    )
+
+    assert calls > 0
+    assert rs_fixed == expected
+    assert py_fixed == expected
+    assert rs_leaves == py_leaves
+    assert rs_tree is not None
 
 
 @pytest.mark.parametrize("fix_even_unparsable", [False, True])
