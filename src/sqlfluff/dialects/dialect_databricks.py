@@ -2986,6 +2986,26 @@ class AnalyzeStorageMetricsStatementSegment(BaseSegment):
     )
 
 
+class AnalyzeDropStatisticsStatementSegment(BaseSegment):
+    """An `ANALYZE TABLE ... DROP STATISTICS` statement.
+
+    https://docs.databricks.com/aws/en/sql/language-manual/sql-ref-syntax-aux-analyze-drop-statistics
+    """
+
+    type = "analyze_drop_statistics_statement"
+    match_grammar = Sequence(
+        "ANALYZE",
+        "TABLE",
+        Ref("TableReferenceSegment"),
+        "DROP",
+        Sequence(
+            OneOf("MANUAL", "AUTO", "ALL"),
+            optional=True,
+        ),
+        "STATISTICS",
+    )
+
+
 class CopyIntoTableStatementSegment(BaseSegment):
     """A `COPY INTO` statement.
 
@@ -3651,6 +3671,7 @@ class StatementSegment(sparksql.StatementSegment):
                 Ref("UndropStatementSegment"),
                 Ref("SyncStatementSegment"),
                 Ref("AnalyzeStorageMetricsStatementSegment"),
+                Ref("AnalyzeDropStatisticsStatementSegment"),
                 Ref("CopyIntoTableStatementSegment"),
                 Ref("ListStatementSegment"),
                 Ref("CreateDatabricksFunctionStatementSegment"),

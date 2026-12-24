@@ -87,6 +87,7 @@ UNRESERVED_KEYWORDS = [
     "HOURS",
     "IDENTIFIER",
     "MANAGED",
+    "MANUAL",
     "MASK",
     "METASTORE",
     "METRICS",
