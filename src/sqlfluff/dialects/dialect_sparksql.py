@@ -2604,6 +2604,11 @@ class SamplingExpressionSegment(ansi.SamplingExpressionSegment):
                 Ref("NumericLiteralSegment"),
             ),
         ),
+        Sequence(
+            "REPEATABLE",
+            Bracketed(Ref("NumericLiteralSegment")),
+            optional=True,
+        ),
     )
 
 
