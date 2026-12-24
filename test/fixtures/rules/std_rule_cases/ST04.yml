@@ -605,3 +605,40 @@ test_fail_nested_end_on_same_line:
   fix_str: |
     SELECT CASE WHEN x = 1 THEN a
             WHEN x = 2 THEN b END AS y FROM t
+
+test_fail_retain_inline_comment_before_nested_end:
+  # Without a newline after it, the comment would swallow the outer END.
+  fail_str: |
+    SELECT
+        CASE
+            WHEN a = 1 THEN 'x'
+            ELSE CASE WHEN a = 2 THEN 'y' ELSE 'z' -- the rest
+            END END AS b
+    FROM t
+  fix_str: |
+    SELECT
+        CASE
+            WHEN a = 1 THEN 'x'
+            WHEN a = 2 THEN 'y'
+            ELSE 'z' -- the rest
+        END AS b
+    FROM t
+
+test_fail_retain_inline_comments_around_nested_end:
+  fail_str: |
+    SELECT
+        CASE
+            WHEN a = 1 THEN 'x'
+            ELSE CASE WHEN a = 2 THEN 'y' ELSE 'z' -- the rest
+            END -- nested
+        END AS b
+    FROM t
+  fix_str: |
+    SELECT
+        CASE
+            WHEN a = 1 THEN 'x'
+            WHEN a = 2 THEN 'y'
+            ELSE 'z' -- the rest
+        -- nested
+        END AS b
+    FROM t

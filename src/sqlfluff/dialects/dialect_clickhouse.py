@@ -707,6 +707,56 @@ class AccessPermissionSegment(ansi.AccessPermissionSegment):
     )
 
 
+class PrefixWildcardIdentifierSegment(ansi.WildcardIdentifierSegment):
+    """A name prefix followed by `*`: `db*.*`, `db.table*` or `table*`.
+
+    https://clickhouse.com/docs/sql-reference/statements/grant#wildcard-grants
+    """
+
+    # As in the inherited `db.*`, a space may come before the dot but not
+    # after it, and the `*` has to follow the name.
+    match_grammar: Matchable = OneOf(
+        # db*.*
+        Sequence(
+            Sequence(
+                Sequence(
+                    Ref("SingleIdentifierGrammar"),
+                    Ref("StarSegment"),
+                    allow_gaps=False,
+                ),
+                Ref("DotSegment"),
+            ),
+            Ref("StarSegment"),
+            allow_gaps=False,
+        ),
+        # db.table* or table*
+        Sequence(
+            Sequence(
+                Ref("SingleIdentifierGrammar"),
+                Ref("DotSegment"),
+                optional=True,
+            ),
+            Ref("SingleIdentifierGrammar"),
+            Ref("StarSegment"),
+            allow_gaps=False,
+        ),
+    )
+
+
+class AccessObjectSegment(ansi.AccessObjectSegment):
+    """The object of a `GRANT`, `REVOKE` or `CHECK GRANT`.
+
+    ClickHouse also takes a name prefix followed by `*`.
+
+    https://clickhouse.com/docs/sql-reference/statements/grant#wildcard-grants
+    """
+
+    match_grammar: Matchable = OneOf(
+        Ref("PrefixWildcardIdentifierSegment"),
+        ansi.AccessObjectSegment.match_grammar,
+    )
+
+
 class IntoOutfileClauseSegment(BaseSegment):
     """An `INTO OUTFILE` clause like in `SELECT`."""
 
@@ -2860,7 +2910,8 @@ class CreateSettingProfileStatementSegment(BaseSegment):
 
     type = "create_setting_profile_statement"
 
-    # TO {role [, ...] | NONE | ALL | ALL EXCEPT role [, ...]}, shared with ALTER.
+    # TO {role [, ...] | NONE | ALL | ALL EXCEPT role [, ...]}, shared with ALTER
+    # PROFILE and with CREATE and ALTER QUOTA.
     _to_clause = Sequence(
         "TO",
         OneOf(
@@ -2933,6 +2984,176 @@ class AlterSettingProfileStatementSegment(BaseSegment):
             Sequence("DROP", "ALL", OneOf("SETTINGS", "PROFILES")),
             CreateSettingProfileStatementSegment._to_clause,
         ),
+    )
+
+
+class QuotaIntervalSegment(BaseSegment):
+    """One interval of a quota and its limits.
+
+    `FOR [RANDOMIZED] [INTERVAL] number unit
+    {MAX resource [=] number [, ...] | NO LIMITS | TRACKING ONLY}`
+
+    https://clickhouse.com/docs/sql-reference/statements/create/quota
+    """
+
+    type = "quota_interval"
+
+    match_grammar: Matchable = Sequence(
+        "FOR",
+        Ref.keyword("RANDOMIZED", optional=True),
+        Ref.keyword("INTERVAL", optional=True),
+        Ref("NumericLiteralSegment"),
+        Ref("DatetimeUnitSegment"),
+        OneOf(
+            Sequence("NO", "LIMITS"),
+            Sequence("TRACKING", "ONLY"),
+            Sequence(
+                "MAX",
+                Delimited(
+                    Sequence(
+                        # ClickHouse also takes `MAX` again before each limit.
+                        Ref.keyword("MAX", optional=True),
+                        # A resource such as `queries` or a profile event name.
+                        Ref("NakedIdentifierSegment"),
+                        Ref("EqualsSegment", optional=True),
+                        OneOf(
+                            Ref("NumericLiteralSegment"),
+                            Ref("QuotedLiteralSegment"),
+                        ),
+                    ),
+                ),
+            ),
+        ),
+    )
+
+
+class CreateQuotaStatementSegment(BaseSegment):
+    """A `CREATE QUOTA` statement.
+
+    https://clickhouse.com/docs/sql-reference/statements/create/quota
+    """
+
+    type = "create_quota_statement"
+
+    # The clauses shared with ALTER QUOTA, which can come in any order.
+    _quota_clause = OneOf(
+        Ref("OnClusterClauseSegment"),
+        # IN access_storage_type
+        Sequence("IN", Ref("SingleIdentifierGrammar")),
+        Sequence("NOT", "KEYED"),
+        Sequence(
+            OneOf("KEYED", "KEY"),
+            "BY",
+            # user_name, ip_address, client_key, client_key,user_name, ...
+            Delimited(
+                OneOf(Ref("NakedIdentifierSegment"), Ref("QuotedLiteralSegment"))
+            ),
+        ),
+        Sequence(
+            OneOf("IPV4_PREFIX_BITS", "IPV6_PREFIX_BITS"),
+            Ref("NumericLiteralSegment"),
+        ),
+        Delimited(Ref("QuotaIntervalSegment")),
+        CreateSettingProfileStatementSegment._to_clause,
+    )
+
+    match_grammar: Matchable = Sequence(
+        "CREATE",
+        "QUOTA",
+        OneOf(
+            Ref("IfNotExistsGrammar"),
+            Ref("OrReplaceGrammar"),
+            optional=True,
+        ),
+        Delimited(Ref("ObjectReferenceSegment")),
+        AnyNumberOf(_quota_clause),
+    )
+
+
+class AlterQuotaStatementSegment(BaseSegment):
+    """An `ALTER QUOTA` statement.
+
+    https://clickhouse.com/docs/sql-reference/statements/alter/quota
+    """
+
+    type = "alter_quota_statement"
+
+    match_grammar: Matchable = Sequence(
+        "ALTER",
+        "QUOTA",
+        Ref("IfExistsGrammar", optional=True),
+        Delimited(Ref("ObjectReferenceSegment")),
+        AnyNumberOf(
+            CreateQuotaStatementSegment._quota_clause,
+            Sequence("RENAME", "TO", Ref("ObjectReferenceSegment")),
+        ),
+    )
+
+
+class CreateNamedCollectionStatementSegment(BaseSegment):
+    """A `CREATE NAMED COLLECTION` statement.
+
+    https://clickhouse.com/docs/sql-reference/statements/create/named-collection
+    """
+
+    type = "create_named_collection_statement"
+    # key = value [[NOT] OVERRIDABLE], shared with ALTER NAMED COLLECTION
+    _key_value = Sequence(
+        Ref("SingleIdentifierGrammar"),
+        Ref("EqualsSegment"),
+        Ref("LiteralGrammar"),
+        Sequence(Ref.keyword("NOT", optional=True), "OVERRIDABLE", optional=True),
+    )
+    match_grammar: Matchable = Sequence(
+        "CREATE",
+        OneOf(
+            Sequence(Ref("OrReplaceGrammar"), "NAMED", "COLLECTION"),
+            Sequence("NAMED", "COLLECTION", Ref("IfNotExistsGrammar", optional=True)),
+        ),
+        Ref("ObjectReferenceSegment"),
+        Ref("OnClusterClauseSegment", optional=True),
+        "AS",
+        Delimited(_key_value),
+    )
+
+
+class AlterNamedCollectionStatementSegment(BaseSegment):
+    """An `ALTER NAMED COLLECTION` statement.
+
+    https://clickhouse.com/docs/sql-reference/statements/alter/named-collection
+    """
+
+    type = "alter_named_collection_statement"
+    match_grammar: Matchable = Sequence(
+        "ALTER",
+        "NAMED",
+        "COLLECTION",
+        Ref("IfExistsGrammar", optional=True),
+        Ref("ObjectReferenceSegment"),
+        Ref("OnClusterClauseSegment", optional=True),
+        Sequence(
+            "SET",
+            Delimited(CreateNamedCollectionStatementSegment._key_value),
+            optional=True,
+        ),
+        Sequence("DELETE", Delimited(Ref("SingleIdentifierGrammar")), optional=True),
+    )
+
+
+class DropNamedCollectionStatementSegment(BaseSegment):
+    """A `DROP NAMED COLLECTION` statement.
+
+    https://clickhouse.com/docs/sql-reference/statements/drop#drop-named-collection
+    """
+
+    type = "drop_named_collection_statement"
+    match_grammar: Matchable = Sequence(
+        "DROP",
+        "NAMED",
+        "COLLECTION",
+        Ref("IfExistsGrammar", optional=True),
+        Ref("ObjectReferenceSegment"),
+        Ref("OnClusterClauseSegment", optional=True),
     )
 
 
@@ -4071,6 +4292,78 @@ class ShowStatementSegment(BaseSegment):
             ),
             # SHOW {TABLE | VIEW | DICTIONARY | DATABASE} name: CREATE is optional
             _object,
+            # SHOW USERS, SHOW [CURRENT | ENABLED] ROLES, SHOW [SETTINGS] PROFILES,
+            # SHOW QUOTAS, SHOW [CURRENT] QUOTA, SHOW ACCESS, SHOW PRIVILEGES
+            "USERS",
+            Sequence(OneOf("CURRENT", "ENABLED", optional=True), "ROLES"),
+            Sequence(Ref.keyword("SETTINGS", optional=True), "PROFILES"),
+            "QUOTAS",
+            Sequence(Ref.keyword("CURRENT", optional=True), "QUOTA"),
+            "ACCESS",
+            "PRIVILEGES",
+            # SHOW [ROW | MASKING] POLICIES [name | ON [db.]table]
+            Sequence(
+                OneOf("ROW", "MASKING", optional=True),
+                "POLICIES",
+                OneOf(
+                    Sequence(
+                        "ON",
+                        OneOf(
+                            Ref("TableReferenceSegment"),
+                            Ref("WildcardIdentifierSegment"),
+                        ),
+                    ),
+                    Ref("QuotedLiteralSegment"),
+                    Ref(
+                        "ObjectReferenceSegment",
+                        exclude=OneOf("FORMAT", "INTO", "LIMIT", "SETTINGS"),
+                    ),
+                    optional=True,
+                ),
+            ),
+            # SHOW GRANTS [FOR {user | role | CURRENT_USER} [, ...] | ALL
+            # [EXCEPT ...]] [WITH IMPLICIT] [FINAL]
+            Sequence(
+                "GRANTS",
+                Sequence(
+                    "FOR",
+                    OneOf(
+                        Sequence(
+                            "ALL",
+                            Sequence(
+                                "EXCEPT",
+                                Delimited("CURRENT_USER", Ref("RoleReferenceSegment")),
+                                optional=True,
+                            ),
+                        ),
+                        Delimited("CURRENT_USER", Ref("RoleReferenceSegment")),
+                    ),
+                    optional=True,
+                ),
+                AnySetOf(Sequence("WITH", "IMPLICIT"), "FINAL"),
+            ),
+            # SHOW CLUSTERS, SHOW MERGES, SHOW FUNCTIONS, SHOW ENGINES,
+            # SHOW PROCESSLIST, SHOW FILESYSTEM CACHES
+            "CLUSTERS",
+            "MERGES",
+            "FUNCTIONS",
+            "ENGINES",
+            "PROCESSLIST",
+            Sequence("FILESYSTEM", "CACHES"),
+            # SHOW CLUSTER name
+            Sequence(
+                "CLUSTER",
+                OneOf(Ref("QuotedLiteralSegment"), Ref("SingleIdentifierGrammar")),
+            ),
+            # SHOW [CHANGED] SETTINGS {LIKE | ILIKE} 'pattern'
+            Sequence(
+                Ref.keyword("CHANGED", optional=True),
+                "SETTINGS",
+                OneOf("LIKE", "ILIKE"),
+                Ref("QuotedLiteralSegment"),
+            ),
+            # SHOW SETTING name
+            Sequence("SETTING", Ref("NakedIdentifierSegment")),
         ),
         OneOf(
             Sequence(
@@ -4144,6 +4437,39 @@ class CheckGrantStatementSegment(BaseSegment):
     )
 
 
+class SetStatementSegment(BaseSegment):
+    """A `SET` statement, for settings and query parameters.
+
+    https://clickhouse.com/docs/sql-reference/statements/set
+    """
+
+    type = "set_statement"
+    match_grammar: Matchable = Sequence(
+        "SET",
+        OneOf(
+            # SET TIME ZONE [=] 'timezone'
+            Sequence(
+                "TIME",
+                "ZONE",
+                Ref("EqualsSegment", optional=True),
+                Ref("QuotedLiteralSegment"),
+            ),
+            # SET name [= {value | DEFAULT}] [, ...], where a name alone means
+            # `= 1`. A `param_` name sets a query parameter.
+            Delimited(
+                Sequence(
+                    Ref("NakedIdentifierSegment"),
+                    Sequence(
+                        Ref("EqualsSegment"),
+                        OneOf("DEFAULT", Ref("ExpressionSegment")),
+                        optional=True,
+                    ),
+                ),
+            ),
+        ),
+    )
+
+
 class StatementSegment(ansi.StatementSegment):
     """Overriding StatementSegment to allow for additional segment parsing."""
 
@@ -4159,6 +4485,11 @@ class StatementSegment(ansi.StatementSegment):
             Ref("DropSettingProfileStatementSegment"),
             Ref("CreateSettingProfileStatementSegment"),
             Ref("AlterSettingProfileStatementSegment"),
+            Ref("CreateQuotaStatementSegment"),
+            Ref("AlterQuotaStatementSegment"),
+            Ref("CreateNamedCollectionStatementSegment"),
+            Ref("AlterNamedCollectionStatementSegment"),
+            Ref("DropNamedCollectionStatementSegment"),
             Ref("SystemStatementSegment"),
             Ref("RenameStatementSegment"),
             Ref("AlterTableStatementSegment"),
@@ -4172,6 +4503,7 @@ class StatementSegment(ansi.StatementSegment):
             Ref("ShowStatementSegment"),
             Ref("CheckStatementSegment"),
             Ref("CheckGrantStatementSegment"),
+            Ref("SetStatementSegment"),
         ]
     )
 

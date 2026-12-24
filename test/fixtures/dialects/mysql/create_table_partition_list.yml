@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: 34a0888016bca73d84a7cae841053e921163507b0d7ba12ef1b36a2e6fd45599
+_hash: 1a169d7a2980b84b5a385446203bafeb2adca5ed22731100322f1fa905a0d666
 file:
 - statement:
     create_table_statement:
@@ -192,5 +192,54 @@ file:
       - keyword: LESS
       - keyword: THAN
       - keyword: MAXVALUE
+      - end_bracket: )
+- statement_terminator: ;
+- statement:
+    create_table_statement:
+    - keyword: CREATE
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - bracketed:
+        start_bracket: (
+        column_definition:
+          naked_identifier: id
+          data_type:
+            data_type_identifier: INT
+        end_bracket: )
+    - keyword: PARTITION
+    - keyword: BY
+    - keyword: RANGE
+    - expression:
+        bracketed:
+          start_bracket: (
+          expression:
+            column_reference:
+              naked_identifier: id
+          end_bracket: )
+    - bracketed:
+      - start_bracket: (
+      - keyword: PARTITION
+      - column_reference:
+          naked_identifier: p0
+      - keyword: VALUES
+      - keyword: LESS
+      - keyword: THAN
+      - bracketed:
+          start_bracket: (
+          expression:
+            numeric_literal: '10'
+          end_bracket: )
+      - comma: ','
+      - keyword: PARTITION
+      - column_reference:
+          naked_identifier: p1
+      - keyword: VALUES
+      - keyword: LESS
+      - keyword: THAN
+      - bracketed:
+          start_bracket: (
+          keyword: MAXVALUE
+          end_bracket: )
       - end_bracket: )
 - statement_terminator: ;

@@ -2529,6 +2529,7 @@ class AnalyzeStatementSegment(BaseSegment):
     """An `ANALYZE` statement.
 
     ANALYZE [ VERBOSE ] [ table_name [ ( column_name [, ...] ) ] ]
+    [ PREDICATE COLUMNS | ALL COLUMNS ]
 
     As specified in
     https://docs.aws.amazon.com/redshift/latest/dg/r_ANALYZE.html
@@ -2540,10 +2541,15 @@ class AnalyzeStatementSegment(BaseSegment):
         OneOf("ANALYZE", "ANALYSE"),
         Ref.keyword("VERBOSE", optional=True),
         Sequence(
-            Ref("TableReferenceSegment"),
+            Ref(
+                "TableReferenceSegment",
+                # Don't read `PREDICATE COLUMNS` as a table called `PREDICATE`.
+                exclude=Sequence("PREDICATE", "COLUMNS"),
+            ),
             Bracketed(Delimited(Ref("ColumnReferenceSegment")), optional=True),
             optional=True,
         ),
+        Sequence(OneOf("PREDICATE", "ALL"), "COLUMNS", optional=True),
     )
 
 
