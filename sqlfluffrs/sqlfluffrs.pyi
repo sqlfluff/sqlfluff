@@ -206,61 +206,19 @@ class RsMatchResult:
         current_parse_nodes: int = 0,
     ) -> Tuple[Tuple[Any, ...], int]: ...
 
-class RsHandle:
-    """A lightweight cursor into an :class:`RsTree` arena node.
-
-    Every accessor runs Rust-side; only thin handles and scalars cross FFI.
-    Wrapped by the Python ``RsSegment`` facade.
-    """
-
-    uuid: int
-    raw: str
-    raw_upper: str
-    type: str
-    segment_class: Optional[str]
-    is_code: bool
-    is_whitespace: bool
-    is_comment: bool
-    is_meta: bool
-    is_templated: bool
-    pos_marker: Optional[RsPositionMarker]
-    children: List["RsHandle"]
-    parent: Optional["RsHandle"]
-
-    def class_type(self) -> str: ...
-    def is_type(self, seg_type: List[str]) -> bool: ...
-    def is_raw(self) -> bool: ...
-    def class_types(self) -> List[str]: ...
-    def instance_types(self) -> List[str]: ...
-    def is_implicit(self) -> Optional[bool]: ...
-    def trim_chars(self) -> Optional[List[str]]: ...
-    def trim_start(self) -> Optional[tuple[str, ...]]: ...
-    def casefold(self) -> Optional[str]: ...
-    def block_type(self) -> Optional[str]: ...
-    def block_uuid(self) -> Optional[int]: ...
-    def quoted_value(self) -> Optional[tuple[str, str]]: ...
-    def escape_replacements(self) -> Optional[List[tuple[str, str]]]: ...
-    def descendant_type_set(self) -> List[str]: ...
-    def get_parent(self) -> Optional[tuple["RsHandle", int]]: ...
-    def get_child(self, seg_type: List[str]) -> Optional["RsHandle"]: ...
-    def get_children(self, seg_type: List[str]) -> List["RsHandle"]: ...
-    def raw_segments(self) -> List["RsHandle"]: ...
-    def recursive_crawl(
-        self,
-        seg_type: List[str],
-        recurse_into: bool = True,
-        no_recursive_seg_type: List[str] = ...,
-        allow_self: bool = True,
-    ) -> List["RsHandle"]: ...
-    def recursive_crawl_all(self) -> List["RsHandle"]: ...
-    def path_to(
-        self, other: "RsHandle"
-    ) -> List[tuple["RsHandle", int, int, List[int]]]: ...
-
 class RsTree:
-    """Owner of a mutable arena parse tree, used by the ``RsSegment`` facade."""
+    """Owner of an immutable, lock-free arena parse tree."""
 
-    root: RsHandle
+    @property
+    def raw(self) -> str: ...
+    @property
+    def has_unparsable(self) -> bool: ...
+    @property
+    def has_comments(self) -> bool: ...
+    @property
+    def segment_counts(self) -> Tuple[int, int]:
+        """``(total_segments, raw_segments)``, matching ``BaseSegment.count_segments``."""
+        ...
 
     @staticmethod
     def from_segments(
@@ -274,7 +232,53 @@ class RsTree:
         positions: List[int],
     ) -> Optional[RsTree]: ...
     def __len__(self) -> int: ...
-    def node_by_uuid(self, uuid: int) -> Optional[RsHandle]: ...
+    def _debug_leaves(
+        self,
+    ) -> List[
+        Tuple[
+            str,
+            str,
+            str,
+            List[str],
+            bool,
+            bool,
+            bool,
+            Optional[Tuple[int, int, int, int, int, int]],
+        ]
+    ]: ...
+    def start_leaf_edit_batch(
+        self, edits: List[Tuple[int, str]]
+    ) -> Optional[Tuple["RsLeafEditBatch", str]]: ...
+    def to_python_segments(
+        self,
+        py_template: Optional[Any],
+        pos_marker_cls: Any,
+        obj_new: Any,
+        class_cache: Dict[str, Any],
+        resolve_class: Any,
+        indent_cls: Any,
+        implicit_indent_cls: Any,
+        dedent_cls: Any,
+        end_of_file_cls: Any,
+        template_seg_cls: Any,
+        template_loop_cls: Any,
+        unparsable_cls: Any,
+        uuid_cls: Any,
+        str_upper: Any,
+        str_lower: Any,
+        fname: Optional[str] = None,
+    ) -> Any: ...
+
+class RsLeafEditBatch:
+    """Mutable transaction over a single cloned arena for leaf text edits."""
+
+    @property
+    def tree(self) -> RsTree:
+        """Immutable ``RsTree`` snapshot of this batch's current arena state."""
+        ...
+    def apply(self, edits: List[Tuple[int, str]]) -> Optional[str]: ...
+    def rollback(self) -> None: ...
+    def finish(self) -> RsTree: ...
 
 class RsParseError(Exception):
     """Exception raised by Rust parser when parsing fails.
@@ -444,6 +448,14 @@ def cp05_violations(
 
     Same contract as ``cp01_violations``; ``policy`` additionally accepts
     ``pascal``/``camel``/``snake``.
+    """
+    ...
+
+def cv02_violations(tree: RsTree) -> Optional[List[int]]:
+    """Detect CV02 (``convention.coalesce``) violations natively over the arena.
+
+    Returns leaf indices into ``raw_segments`` for each unqualified ``IFNULL``
+    or ``NVL`` function call, or ``None`` to fall back to Python.
     """
     ...
 

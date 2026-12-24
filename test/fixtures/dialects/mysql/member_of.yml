@@ -1,0 +1,249 @@
+# YML test files are auto-generated from SQL files and should not be edited by
+# hand. To help enforce this, the "hash" field in the file must match a hash
+# computed by SQLFluff when running the tests. Please run
+# `python test/generate_parse_fixture_yml.py`  to generate them after adding or
+# altering SQL files.
+_hash: 21f52aab6ef30735e9e8dfa1be0d71d7d0b785ef2cd6fa26beb0214e6567e175
+file:
+- statement:
+    select_statement:
+      select_clause:
+        keyword: SELECT
+        select_clause_element:
+          expression:
+          - numeric_literal: '17'
+          - keyword: MEMBER
+          - keyword: OF
+          - bracketed:
+              start_bracket: (
+              expression:
+                quoted_literal: "'[23, \"abc\", 17, \"ab\", 10]'"
+              end_bracket: )
+- statement_terminator: ;
+- statement:
+    select_statement:
+      select_clause:
+        keyword: SELECT
+        select_clause_element:
+          expression:
+          - quoted_literal: "'ab'"
+          - keyword: MEMBER
+          - keyword: OF
+          - bracketed:
+              start_bracket: (
+              expression:
+                quoted_literal: "'[23, \"abc\", 17, \"ab\", 10]'"
+              end_bracket: )
+- statement_terminator: ;
+- statement:
+    select_statement:
+      select_clause:
+        keyword: SELECT
+        select_clause_element:
+          column_reference:
+            naked_identifier: id
+      from_clause:
+        keyword: FROM
+        from_expression:
+          from_expression_element:
+            table_expression:
+              table_reference:
+                naked_identifier: t
+      where_clause:
+        keyword: WHERE
+        expression:
+        - numeric_literal: '3'
+        - keyword: MEMBER
+        - keyword: OF
+        - bracketed:
+            start_bracket: (
+            expression:
+              column_reference:
+              - naked_identifier: t
+              - dot: .
+              - naked_identifier: tags
+            end_bracket: )
+- statement_terminator: ;
+- statement:
+    select_statement:
+      select_clause:
+        keyword: SELECT
+        select_clause_element:
+          column_reference:
+            naked_identifier: id
+      from_clause:
+        keyword: FROM
+        from_expression:
+          from_expression_element:
+            table_expression:
+              table_reference:
+                naked_identifier: t
+      where_clause:
+        keyword: WHERE
+        expression:
+        - function:
+            function_name:
+              function_name_identifier: JSON_ARRAY
+            function_contents:
+              bracketed:
+              - start_bracket: (
+              - expression:
+                  numeric_literal: '4'
+              - comma: ','
+              - expression:
+                  numeric_literal: '5'
+              - end_bracket: )
+        - keyword: MEMBER
+        - keyword: OF
+        - bracketed:
+            start_bracket: (
+            expression:
+              function:
+                function_name:
+                  function_name_identifier: JSON_ARRAY
+                function_contents:
+                  bracketed:
+                  - start_bracket: (
+                  - expression:
+                      numeric_literal: '1'
+                  - comma: ','
+                  - expression:
+                      numeric_literal: '2'
+                  - comma: ','
+                  - expression:
+                      function:
+                        function_name:
+                          function_name_identifier: JSON_ARRAY
+                        function_contents:
+                          bracketed:
+                          - start_bracket: (
+                          - expression:
+                              numeric_literal: '4'
+                          - comma: ','
+                          - expression:
+                              numeric_literal: '5'
+                          - end_bracket: )
+                  - end_bracket: )
+            end_bracket: )
+- statement_terminator: ;
+- statement:
+    select_statement:
+      select_clause:
+        keyword: SELECT
+        select_clause_element:
+          column_reference:
+            naked_identifier: id
+      from_clause:
+        keyword: FROM
+        from_expression:
+          from_expression_element:
+            table_expression:
+              table_reference:
+                naked_identifier: t
+      where_clause:
+        keyword: WHERE
+        expression:
+          keyword: NOT
+          bracketed:
+            start_bracket: (
+            expression:
+            - numeric_literal: '3'
+            - keyword: MEMBER
+            - keyword: OF
+            - bracketed:
+                start_bracket: (
+                expression:
+                  column_reference:
+                  - naked_identifier: t
+                  - dot: .
+                  - naked_identifier: tags
+                end_bracket: )
+            end_bracket: )
+          binary_operator: AND
+          column_reference:
+            naked_identifier: id
+          comparison_operator:
+            raw_comparison_operator: '>'
+          numeric_literal: '1'
+- statement_terminator: ;
+- statement:
+    select_statement:
+      select_clause:
+        keyword: SELECT
+        select_clause_element:
+          expression:
+          - function:
+              function_name:
+                function_name_identifier: CAST
+              function_contents:
+                bracketed:
+                  start_bracket: (
+                  expression:
+                    quoted_literal: "'[4,5]'"
+                  keyword: AS
+                  data_type:
+                    data_type_identifier: JSON
+                  end_bracket: )
+          - keyword: MEMBER
+          - keyword: OF
+          - bracketed:
+              start_bracket: (
+              expression:
+                quoted_literal: "'[[3,4],[4,5]]'"
+              end_bracket: )
+- statement_terminator: ;
+- statement:
+    select_statement:
+      select_clause:
+      - keyword: SELECT
+      - select_clause_element:
+          column_reference:
+            naked_identifier: member
+      - comma: ','
+      - select_clause_element:
+          column_reference:
+          - naked_identifier: t
+          - dot: .
+          - naked_identifier: member
+      from_clause:
+        keyword: FROM
+        from_expression:
+          from_expression_element:
+            table_expression:
+              table_reference:
+                naked_identifier: t
+- statement_terminator: ;
+- statement:
+    select_statement:
+      select_clause:
+        keyword: SELECT
+        select_clause_element:
+          column_reference:
+            naked_identifier: a
+          alias_expression:
+            alias_operator:
+              keyword: AS
+            naked_identifier: member
+      from_clause:
+        keyword: FROM
+        from_expression:
+          from_expression_element:
+            table_expression:
+              table_reference:
+                naked_identifier: t
+      where_clause:
+        keyword: WHERE
+        expression:
+        - column_reference:
+            naked_identifier: member
+        - keyword: MEMBER
+        - keyword: OF
+        - bracketed:
+            start_bracket: (
+            expression:
+              column_reference:
+              - naked_identifier: t
+              - dot: .
+              - naked_identifier: tags
+            end_bracket: )
+- statement_terminator: ;

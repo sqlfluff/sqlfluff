@@ -270,9 +270,12 @@ def validate_config_dict_for_removed(
         # If it's a section, recurse
         if isinstance(removed_value, dict):
             config_section = config[key]
-            assert isinstance(config_section, dict), (
-                f"Expected `{key}` to be a section not a value."
-            )
+            if not isinstance(config_section, dict):
+                raise SQLFluffUserError(
+                    f"Config file {logging_reference!r} set an invalid `{key}` "
+                    f"value: {config_section!r}. Expected a section rather than "
+                    "a value."
+                )
             validate_config_dict_for_removed(
                 config_section,
                 logging_reference=logging_reference,

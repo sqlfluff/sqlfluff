@@ -597,7 +597,10 @@ class ReflowPoint(ReflowElement):
 
             return [
                 LintResult(
-                    indent_seg,
+                    # Anchor on the segment after the placeholder newline so
+                    # reported line numbers and inline noqa directives match
+                    # the indented line.
+                    before if before else indent_seg,
                     fixes,
                     description=description
                     or f"Expected {_indent_description(desired_indent)}.",

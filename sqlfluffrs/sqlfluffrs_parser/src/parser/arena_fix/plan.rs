@@ -169,9 +169,10 @@ impl<'a> Fixer<'a> {
                     .ok_or(FallbackReason::MissingPositionMarker)?;
                 if pos.working_loc() == at {
                     plan.push_op(PlanOp::ReuseSubtree, id.index(), 0, at);
-                    let raw = arena.raw(id);
-                    advance_working_loc(loc, &raw);
-                    plan.raw.push_str(&raw);
+                    arena.for_each_leaf_raw(id, &mut |raw| {
+                        advance_working_loc(loc, raw);
+                        plan.raw.push_str(raw);
+                    });
                     Ok((dst.copy_subtree_from(arena, id, parent, parent_idx), None))
                 } else if arena.children(id).is_empty() {
                     plan.push_op(PlanOp::RepositionLeaf, id.index(), 0, at);

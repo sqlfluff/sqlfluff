@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: 867ab4cd4f7555cfb4a6efffb82fc4a1283f45d4c4c36668aa5a999045ba3288
+_hash: 37410704167aa4d4853685356e2bc63bbe2f68c9dc9eb2aee96d8ca9ba497579
 file:
 - statement:
     select_statement:
@@ -791,9 +791,9 @@ file:
       - select_clause_element:
           expression:
           - interval_expression:
-              keyword: INTERVAL
-              quoted_literal: "'1'"
-              date_part: HOUR
+            - keyword: INTERVAL
+            - quoted_literal: "'1'"
+            - keyword: HOUR
           - binary_operator: '*'
           - numeric_literal: '3.5'
           - binary_operator: +
