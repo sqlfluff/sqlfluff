@@ -61,6 +61,9 @@ from sqlfluff.core.parser import BaseSegment
 from sqlfluff.core.parser.grammar import (
     Sequence, OneOf, Ref, Bracketed, Delimited, AnyNumberOf, Optional
 )
+from sqlfluff.dialects.dialect_tsql_keywords import (
+    RESERVED_KEYWORDS, UNRESERVED_KEYWORDS
+)
 
 # Load parent dialect
 ansi_dialect = load_raw_dialect("ansi")
@@ -68,10 +71,10 @@ ansi_dialect = load_raw_dialect("ansi")
 # Create new dialect as copy
 tsql_dialect = ansi_dialect.copy_as("tsql")
 
-# Set keywords (usually from a separate keywords file)
-tsql_dialect.extend_keywords(
-    reserved=["CLUSTERED", "NONCLUSTERED", "ROWGUIDCOL", "TOP"],
-    unreserved=[],
+# Set keywords (lists imported from dialect_tsql_keywords.py)
+tsql_dialect.set_keywords(
+    reserved=RESERVED_KEYWORDS,
+    unreserved=UNRESERVED_KEYWORDS,
 )
 
 # Define new segments specific to T-SQL
@@ -321,9 +324,8 @@ from sqlfluff.dialects.dialect_tsql_keywords import (
     RESERVED_KEYWORDS, UNRESERVED_KEYWORDS
 )
 
-tsql_dialect.extend_keywords(
+tsql_dialect.set_keywords(
     reserved=RESERVED_KEYWORDS,
-    replace_reserved=True,
     unreserved=UNRESERVED_KEYWORDS,
 )
 ```

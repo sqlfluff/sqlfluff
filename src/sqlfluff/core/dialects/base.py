@@ -205,8 +205,8 @@ class Dialect:
             # Refuse strings because they would be treated as a sequence of letters.
             raise TypeError(
                 f"{function}() takes {argument} as a list of words, not a string. "
-                'Pass one word as a list, e.g. ["LIBRARY"]; split a keyword file\'s '
-                "multi-line string with .split() in that file."
+                'Pass one word as a list, e.g. ["LIBRARY"]; for a keyword file\'s '
+                "multi-line string, use keywords_set_from_multiline_string()."
             )
         return {word.upper() for word in words}
 

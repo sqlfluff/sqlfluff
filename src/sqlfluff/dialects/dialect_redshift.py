@@ -57,8 +57,8 @@ The dialect for `Redshift`_ on Amazon Web Services (AWS).
 )
 
 # Set Keywords
-# Redshift's lists are complete, so it uses set_keywords(). A word in
-# both of redshift's lists stays reserved, as it always behaved.
+# Redshift's lists are treated as complete, so it uses set_keywords(). A word
+# in both of redshift's lists stays reserved, as it always behaved.
 redshift_reserved = redshift_dialect.keywords_set_from_multiline_string(
     redshift_reserved_keywords
 )

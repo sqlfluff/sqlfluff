@@ -1440,8 +1440,8 @@ snowflake_dialect.replace(
 )
 
 # Add all Snowflake keywords
-# snowflake's lists are complete, so it uses set_keywords(). A word in both
-# of snowflake's lists stays reserved, as it always behaved.
+# snowflake's lists are treated as complete, so it uses set_keywords(). A word
+# in both of snowflake's lists stays reserved, as it always behaved.
 snowflake_reserved = snowflake_dialect.keywords_set_from_multiline_string(
     snowflake_reserved_keywords
 )

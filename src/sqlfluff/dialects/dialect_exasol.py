@@ -52,7 +52,8 @@ exasol_dialect = ansi_dialect.copy_as(
     docstring="The dialect for `Exasol <https://www.exasol.com/>`_.",
 )
 
-# EXASOL's keywords. Its lists are complete, so it uses set_keywords().
+# EXASOL's keywords. Its lists are treated as complete, so it uses
+# set_keywords().
 exasol_dialect.set_keywords(
     reserved=RESERVED_KEYWORDS,
     unreserved=UNRESERVED_KEYWORDS,

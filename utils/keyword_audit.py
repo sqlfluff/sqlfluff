@@ -438,8 +438,7 @@ def _words_with_status(dialect: Dialect, status: KeywordStatus) -> frozenset[str
 def _declared_words(dialect: Dialect) -> Optional[frozenset[str]]:
     """The words the dialect's own declaration lists, or None if it never declared.
 
-    Its reserved, unreserved and exclude lists. A dialect with no parent never
-    declares, and all its words are its own.
+    Its reserved, unreserved and exclude lists.
     """
     spec = dialect._keyword_spec
     if spec is None:
@@ -2188,7 +2187,7 @@ def _switched_off_message(dialect: Dialect, switched_off: dict[str, set[Owner]])
     """List inherited grammar that stops matching, unlisted by complete lists."""
     name = dialect.name
     lines = [
-        f"{name}'s keyword lists are complete for its server, and these words "
+        f"{name}'s keyword lists are treated as complete, and these words "
         "its parent has aren't on them, so inherited grammar that needs them "
         f"stops matching in {name}. Nobody listed them one by one, so check "
         "that the server really lacks them. Step 3 of the guide at the top of "

@@ -538,8 +538,8 @@ bigquery_dialect.replace(
 
 
 # Set Keywords
-# bigquery's lists are complete, so it uses set_keywords(). A word in both
-# of bigquery's lists stays reserved, as it always behaved.
+# bigquery's lists are treated as complete, so it uses set_keywords(). A word
+# in both of bigquery's lists stays reserved, as it always behaved.
 bigquery_reserved = bigquery_dialect.keywords_set_from_multiline_string(
     bigquery_reserved_keywords
 )
