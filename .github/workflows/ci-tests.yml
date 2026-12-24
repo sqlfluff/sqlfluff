@@ -1021,9 +1021,21 @@ jobs:
     name: Combine & check 100% coverage.
     runs-on: ubuntu-latest
     needs: [python-version-tests, python-version-tests-rust, dbt-tests, python-windows-tests, dialect-tests, dialect-tests-rust]
+    # Run even when a job in `needs` failed. Otherwise this job is skipped, and
+    # GitHub counts a skipped required check as passing, so the merge queue
+    # merges a pull request whose tests failed (it merged #9531 like that).
+    if: always()
     permissions:
       contents: read
     steps:
+
+      - name: Fail if a job this check needs didn't succeed.
+        # None of the jobs in `needs` is skipped on purpose, so anything
+        # but success (failure, cancelled, or skipped because a build it
+        # needs failed) is a failure here.
+        # https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/collaborating-on-repositories-with-code-quality-features/troubleshooting-required-status-checks#handling-skipped-but-required-checks
+        if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || contains(needs.*.result, 'skipped')
+        run: exit 1
 
       - name: Checkout code
         uses: actions/checkout@v7
@@ -1068,7 +1080,7 @@ jobs:
         with:
           name: html-report
           path: htmlcov
-        if: failure() && github.event_name == 'pull_request'
+        if: failure() && steps.report_coverage.outcome == 'failure' && github.event_name == 'pull_request'
 
       - name: Write coverage report to job summary.
         if: always() && steps.report_coverage.outcome != 'skipped'
