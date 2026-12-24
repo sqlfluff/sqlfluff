@@ -1715,6 +1715,18 @@ class JsonArrayaggFunctionContentsSegment(BaseSegment):
     )
 
 
+class ShutdownStatementSegment(mysql.ShutdownStatementSegment):
+    """A `SHUTDOWN` statement with MariaDB's optional replica wait clause.
+
+    https://mariadb.com/docs/server/reference/sql-statements/administrative-sql-statements/shutdown
+    """
+
+    match_grammar: Matchable = Sequence(
+        "SHUTDOWN",
+        Sequence("WAIT", "FOR", "ALL", OneOf("REPLICAS", "SLAVES"), optional=True),
+    )
+
+
 class KillStatementSegment(mysql.KillStatementSegment):
     """A `KILL` statement, with MariaDB's additional forms.
 
