@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: 8b29fd86d31248ab7697bfc18069b45f56f707874e0afcab5dd702fce04c9068
+_hash: a44d0925ab80776f97a3119d9b0cde07e1751fe50430dc8738e34857f258f532
 file:
 - statement:
     analyze_drop_statistics_statement:
@@ -56,53 +56,4 @@ file:
     - keyword: DROP
     - keyword: ALL
     - keyword: STATISTICS
-- statement_terminator: ;
-- statement:
-    analyze_drop_statistics_statement:
-    - keyword: ANALYZE
-    - keyword: TABLE
-    - table_reference:
-        naked_identifier: customer
-    - keyword: DROP
-    - keyword: STATISTICS
-    - keyword: FOR
-    - keyword: COLUMNS
-    - column_reference:
-        naked_identifier: name
-- statement_terminator: ;
-- statement:
-    analyze_drop_statistics_statement:
-    - keyword: ANALYZE
-    - keyword: TABLE
-    - table_reference:
-        naked_identifier: customer
-    - keyword: DROP
-    - keyword: STATISTICS
-    - keyword: FOR
-    - keyword: COLUMNS
-    - column_reference:
-        naked_identifier: name
-    - comma: ','
-    - column_reference:
-        naked_identifier: id
-- statement_terminator: ;
-- statement:
-    analyze_drop_statistics_statement:
-    - keyword: ANALYZE
-    - keyword: TABLE
-    - table_reference:
-        naked_identifier: customer
-    - keyword: DROP
-    - keyword: MANUAL
-    - keyword: STATISTICS
-    - keyword: FOR
-    - keyword: COLUMNS
-    - column_reference:
-        naked_identifier: name
-    - comma: ','
-    - column_reference:
-        naked_identifier: id
-    - comma: ','
-    - column_reference:
-        naked_identifier: email
 - statement_terminator: ;

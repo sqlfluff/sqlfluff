@@ -2996,12 +2996,6 @@ class AnalyzeDropStatisticsStatementSegment(BaseSegment):
             optional=True,
         ),
         "STATISTICS",
-        Sequence(
-            "FOR",
-            "COLUMNS",
-            Delimited(Ref("ColumnReferenceSegment")),
-            optional=True,
-        ),
     )
 
 
