@@ -130,17 +130,30 @@ pub(crate) enum NewLeafKind {
     Custom(usize),
 }
 
+/// Position state of a newly created leaf or copied container before and after
+/// [`Fixer::position_new`].
+#[derive(Clone, Copy)]
+pub(crate) enum NewPos {
+    /// Needs slice inference in `position_new`.
+    Unset,
+    /// Inherited `anchor.pos_marker` via a raw-matching `replace` (`fix.py:215-217`).
+    Anchor(NodeId),
+    /// Slices assigned by `position_new`.
+    Assigned(Slice, Slice),
+}
+
 /// Intermediate tree node produced by [`Fixer::apply`] before final
 /// working-position assignment and arena/plan emission.
 pub(crate) enum WorkNode {
     /// Unchanged subtree from the source arena.
     Old(NodeId),
-    /// Newly created or edited leaf. Starts with `pos: None` until
-    /// `position_new` assigns its `(source_slice, templated_slice)`.
+    /// Newly created or edited leaf. Starts with `NewPos::Unset` (or
+    /// `NewPos::Anchor` on a raw-matching replace) until `position_new` assigns
+    /// its `(source_slice, templated_slice)`.
     New {
         kind: NewLeafKind,
         text: String,
-        pos: Option<(Slice, Slice)>,
+        pos: NewPos,
     },
     /// Rebuilt container whose children changed.
     Container {
@@ -150,12 +163,9 @@ pub(crate) enum WorkNode {
     /// Relocated existing container subtree (e.g. `LintFix.replace` copying an
     /// existing container). Mirrors `LintFix.__init__` clearing `pos_marker` on
     /// top-level edit segments while leaving descendant positions intact: starts
-    /// with `pos: None` (or `anchor`'s slices on a raw-matching replace) until
-    /// `position_new` assigns its `(source_slice, templated_slice)`.
-    CopiedContainer {
-        from: NodeId,
-        pos: Option<(Slice, Slice)>,
-    },
+    /// with `NewPos::Unset` (or `NewPos::Anchor` on a raw-matching replace)
+    /// until `position_new` assigns its `(source_slice, templated_slice)`.
+    CopiedContainer { from: NodeId, pos: NewPos },
 }
 
 enum LeafRef<'w> {
@@ -225,6 +235,7 @@ impl Fixer<'_> {
         };
         match spec {
             LeafSpec::EditAnchor { from, .. } => *from == anchor,
+            LeafSpec::CopyNode(src) => same_class_types(self.arena.class_types(*src).as_ref()),
             LeafSpec::NewLeaf(idx) => self
                 .new_leaves
                 .get(*idx)
@@ -235,7 +246,6 @@ impl Fixer<'_> {
             LeafSpec::Newline => {
                 self.arena.children(anchor).is_empty() && same_class_types(&self.newline.2)
             }
-            _ => false,
         }
     }
 
@@ -470,10 +480,12 @@ impl Fixer<'_> {
             }
             matches
         };
-        let anchor_slices = || {
-            self.arena
-                .pos_marker_ref(anchor)
-                .map(|p| (p.source_slice, p.templated_slice))
+        let anchor_pos = |matched: bool| {
+            if matched && self.arena.pos_marker_ref(anchor).is_some() {
+                NewPos::Anchor(anchor)
+            } else {
+                NewPos::Unset
+            }
         };
 
         match spec {
@@ -485,7 +497,7 @@ impl Fixer<'_> {
                     buf.push(WorkNode::New {
                         kind: NewLeafKind::Whitespace,
                         text: text.clone(),
-                        pos: matched.then(anchor_slices).flatten(),
+                        pos: anchor_pos(matched),
                     });
                 }
             }
@@ -497,7 +509,7 @@ impl Fixer<'_> {
                     buf.push(WorkNode::New {
                         kind: NewLeafKind::Newline,
                         text: "\n".to_string(),
-                        pos: matched.then(anchor_slices).flatten(),
+                        pos: anchor_pos(matched),
                     });
                 }
             }
@@ -508,7 +520,7 @@ impl Fixer<'_> {
                     buf.push(WorkNode::New {
                         kind: NewLeafKind::Edit(*from),
                         text: raw.clone(),
-                        pos: None,
+                        pos: NewPos::Unset,
                     });
                 }
             }
@@ -524,7 +536,7 @@ impl Fixer<'_> {
                     } else {
                         buf.push(WorkNode::CopiedContainer {
                             from: *src,
-                            pos: matched.then(anchor_slices).flatten(),
+                            pos: anchor_pos(matched),
                         });
                     }
                 } else {
@@ -536,14 +548,14 @@ impl Fixer<'_> {
                         buf.push(WorkNode::New {
                             kind: NewLeafKind::Copy(*src),
                             text: raw,
-                            pos: matched.then(anchor_slices).flatten(),
+                            pos: anchor_pos(matched),
                         });
                     }
                 }
             }
             LeafSpec::NewLeaf(idx) => {
                 let meta = &self.new_leaves[*idx];
-                let pos = take_anchor_match(&meta.raw).then(anchor_slices).flatten();
+                let pos = anchor_pos(take_anchor_match(&meta.raw));
                 buf.push(WorkNode::New {
                     kind: NewLeafKind::Custom(*idx),
                     text: meta.raw.clone(),
@@ -1751,5 +1763,312 @@ mod tests {
             .filter(|c| c[0] == PlanOp::CopyContainer as i64)
             .count();
         assert_eq!(copy_cont_ops, 2);
+    }
+
+    #[test]
+    fn ancestor_shift_updates_forward_sibling_working_loc() {
+        // Original templated SQL has a newline at 1..2 and indent at 4..8 that
+        // were already deleted by an earlier pass, so `c` currently sits at
+        // working_loc (2, 1) while its original templated start at 4 is (3, 1).
+        let sql = "a\nb\n    c";
+        let tf = Arc::new(TemplatedFile::new(
+            sql.to_string(),
+            "<test>".to_string(),
+            None,
+            None,
+            None,
+        ));
+        let a = make_raw(
+            "NakedIdentifierSegment",
+            "naked_identifier",
+            "a",
+            0,
+            1,
+            1,
+            1,
+            &tf,
+        );
+        let b = make_raw(
+            "NakedIdentifierSegment",
+            "naked_identifier",
+            "b",
+            2,
+            3,
+            1,
+            2,
+            &tf,
+        );
+        let nl = make_raw("NewlineSegment", "newline", "\n", 3, 4, 1, 3, &tf);
+        let c = make_raw(
+            "NakedIdentifierSegment",
+            "naked_identifier",
+            "c",
+            8,
+            9,
+            2,
+            1,
+            &tf,
+        );
+        let inner = Node::Segment {
+            segment_class: "SelectStatementSegment".into(),
+            segment_type: Some("select_statement".into()),
+            pos_marker: Some(PositionMarker::new(
+                Slice { start: 2, stop: 9 },
+                Slice { start: 2, stop: 9 },
+                &tf,
+                Some(1),
+                Some(2),
+            )),
+            class_types: vec!["select_statement".to_string()],
+            children: vec![b, nl, c],
+        };
+        let file = Node::Segment {
+            segment_class: "FileSegment".into(),
+            segment_type: Some("file".into()),
+            pos_marker: Some(PositionMarker::new(
+                Slice { start: 0, stop: 9 },
+                Slice { start: 0, stop: 9 },
+                &tf,
+                Some(1),
+                Some(1),
+            )),
+            class_types: vec!["file".to_string()],
+            children: vec![a, inner],
+        };
+
+        let arena = Arena::from_node(&file);
+        let inner_id = arena.children(arena.root())[1];
+        let nl_id = arena.children(inner_id)[1];
+
+        // Ancestor inserts `\n` before `inner` (shifting `inner` to (2, 1) and
+        // its child `c` to (3, 1)), while `inner` replaces `\n` with `\n    `.
+        let mut fixes = HashMap::new();
+        fixes.insert(
+            inner_id,
+            vec![EditOp::CreateBefore(vec![LeafSpec::Newline])],
+        );
+        fixes.insert(
+            nl_id,
+            vec![EditOp::Replace(vec![
+                LeafSpec::Newline,
+                LeafSpec::Whitespace("    ".to_string()),
+            ])],
+        );
+        let marked = mark_ancestors(&arena, fixes.keys().copied());
+        let loose_ends = HashSet::from([
+            "FileSegment".to_string(),
+            "SelectStatementSegment".to_string(),
+        ]);
+        let no_match_grammar = HashSet::new();
+        let ws_c = ws_cls();
+        let nl_c = nl_cls();
+        let mut validate = |_: &str, _: Vec<Token>, _: bool| -> Result<Option<bool>, ParseError> {
+            Ok(Some(true))
+        };
+
+        let (new_arena, plan) = Fixer {
+            arena: &arena,
+            fixes,
+            marked,
+            loose_ends: &loose_ends,
+            no_match_grammar: &no_match_grammar,
+            whitespace: &ws_c,
+            newline: &nl_c,
+            new_leaves: &[],
+            templated_file: tf,
+            validate: &mut validate,
+        }
+        .run()
+        .expect("ancestor-shifted fix should succeed");
+
+        assert_eq!(plan.raw, "a\nb\n    c");
+        // The inserted whitespace sits between `\n` (end at (3, 1)) and `c`
+        // (shifted to (3, 1)), so it must get zero-length slice 4..4, not 4..8.
+        let leaves = new_arena.raw_segments(new_arena.root());
+        let ws_leaf = leaves[4];
+        assert_eq!(new_arena.leaf_raw(ws_leaf), "    ");
+        assert_eq!(
+            new_arena.pos_marker(ws_leaf).unwrap().source_slice,
+            Slice { start: 4, stop: 4 }
+        );
+    }
+
+    #[test]
+    fn new_leaf_with_anchor_pos_works_as_forward_sibling() {
+        let (arena, tf) = sample_arena();
+        let col_id = arena.children(arena.root())[2]; // "a" at 8..9
+
+        let make_meta = |raw: &str, seg_type: &str| NewLeafMeta {
+            segment_class: "SymbolSegment".to_string(),
+            segment_type: seg_type.to_string(),
+            class_type: seg_type.to_string(),
+            raw: raw.to_string(),
+            instance_types: vec![seg_type.to_string()],
+            class_types: vec![seg_type.to_string(), "raw".to_string()],
+            kwargs: RawSegmentKwargs::default(),
+            is_code: true,
+            is_comment: false,
+            is_whitespace: false,
+        };
+        let new_leaves = vec![
+            make_meta("(", "start_bracket"),
+            make_meta("a", "symbol"),
+            make_meta(")", "end_bracket"),
+        ];
+
+        let mut fixes = HashMap::new();
+        fixes.insert(
+            col_id,
+            vec![EditOp::Replace(vec![
+                LeafSpec::NewLeaf(0),
+                LeafSpec::NewLeaf(1),
+                LeafSpec::NewLeaf(2),
+            ])],
+        );
+        let marked = mark_ancestors(&arena, fixes.keys().copied());
+        let loose_ends = HashSet::from(["FileSegment".to_string()]);
+        let no_match_grammar = HashSet::new();
+        let ws_c = ws_cls();
+        let nl_c = nl_cls();
+        let mut validate = |_: &str, _: Vec<Token>, _: bool| -> Result<Option<bool>, ParseError> {
+            Ok(Some(true))
+        };
+
+        let (new_arena, plan) = Fixer {
+            arena: &arena,
+            fixes,
+            marked,
+            loose_ends: &loose_ends,
+            no_match_grammar: &no_match_grammar,
+            whitespace: &ws_c,
+            newline: &nl_c,
+            new_leaves: &new_leaves,
+            templated_file: tf,
+            validate: &mut validate,
+        }
+        .run()
+        .expect("NewLeaf inheriting anchor pos should work as forward sibling");
+
+        assert_eq!(plan.raw, "select  (a)");
+        let leaves = new_arena.raw_segments(new_arena.root());
+        assert_eq!(
+            new_arena.pos_marker(leaves[2]).unwrap().source_slice,
+            Slice { start: 8, stop: 8 }
+        );
+        assert_eq!(
+            new_arena.pos_marker(leaves[3]).unwrap().source_slice,
+            Slice { start: 8, stop: 9 }
+        );
+        assert_eq!(
+            new_arena.pos_marker(leaves[4]).unwrap().source_slice,
+            Slice { start: 9, stop: 9 }
+        );
+    }
+
+    #[test]
+    fn copy_node_like_for_like_replace_skips_validation() {
+        let sql = "a, b";
+        let tf = Arc::new(TemplatedFile::new(
+            sql.to_string(),
+            "<test>".to_string(),
+            None,
+            None,
+            None,
+        ));
+        let a = Node::Segment {
+            segment_class: "SelectClauseElementSegment".into(),
+            segment_type: Some("select_clause_element".into()),
+            pos_marker: Some(PositionMarker::new(
+                Slice { start: 0, stop: 1 },
+                Slice { start: 0, stop: 1 },
+                &tf,
+                Some(1),
+                Some(1),
+            )),
+            class_types: vec!["select_clause_element".to_string()],
+            children: vec![make_raw(
+                "NakedIdentifierSegment",
+                "naked_identifier",
+                "a",
+                0,
+                1,
+                1,
+                1,
+                &tf,
+            )],
+        };
+        let comma = make_raw("SymbolSegment", "comma", ",", 1, 2, 1, 2, &tf);
+        let ws = make_raw("WhitespaceSegment", "whitespace", " ", 2, 3, 1, 3, &tf);
+        let b = Node::Segment {
+            segment_class: "SelectClauseElementSegment".into(),
+            segment_type: Some("select_clause_element".into()),
+            pos_marker: Some(PositionMarker::new(
+                Slice { start: 3, stop: 4 },
+                Slice { start: 3, stop: 4 },
+                &tf,
+                Some(1),
+                Some(4),
+            )),
+            class_types: vec!["select_clause_element".to_string()],
+            children: vec![make_raw(
+                "NakedIdentifierSegment",
+                "naked_identifier",
+                "b",
+                3,
+                4,
+                1,
+                4,
+                &tf,
+            )],
+        };
+        let file = Node::Segment {
+            segment_class: "FileSegment".into(),
+            segment_type: Some("file".into()),
+            pos_marker: Some(PositionMarker::new(
+                Slice { start: 0, stop: 4 },
+                Slice { start: 0, stop: 4 },
+                &tf,
+                Some(1),
+                Some(1),
+            )),
+            class_types: vec!["file".to_string()],
+            children: vec![a, comma, ws, b],
+        };
+
+        let arena = Arena::from_node(&file);
+        let kids = arena.children(arena.root());
+        let (a_id, b_id) = (kids[0], kids[3]);
+
+        let mut fixes = HashMap::new();
+        fixes.insert(a_id, vec![EditOp::Replace(vec![LeafSpec::CopyNode(b_id)])]);
+        fixes.insert(b_id, vec![EditOp::Replace(vec![LeafSpec::CopyNode(a_id)])]);
+        let marked = mark_ancestors(&arena, fixes.keys().copied());
+        let loose_ends = HashSet::from(["FileSegment".to_string()]);
+        let no_match_grammar = HashSet::new();
+        let ws_c = ws_cls();
+        let nl_c = nl_cls();
+        let mut validate_calls = 0usize;
+        let mut validate = |_: &str, _: Vec<Token>, _: bool| -> Result<Option<bool>, ParseError> {
+            validate_calls += 1;
+            Ok(Some(true))
+        };
+
+        let (_, plan) = Fixer {
+            arena: &arena,
+            fixes,
+            marked,
+            loose_ends: &loose_ends,
+            no_match_grammar: &no_match_grammar,
+            whitespace: &ws_c,
+            newline: &nl_c,
+            new_leaves: &[],
+            templated_file: tf,
+            validate: &mut validate,
+        }
+        .run()
+        .expect("like-for-like container CopyNode swap should succeed");
+
+        assert_eq!(plan.raw, "b, a");
+        assert_eq!(validate_calls, 0);
     }
 }

@@ -196,7 +196,9 @@ impl<'a> Fixer<'a> {
                 }
             }
             EmitNode::Work(WorkNode::New { kind, text, pos }) => {
-                let (source, templated) = pos.ok_or(FallbackReason::MissingPositionMarker)?;
+                let (source, templated) = self
+                    .resolve_new_pos(*pos)
+                    .ok_or(FallbackReason::MissingPositionMarker)?;
                 let pos_marker = PositionMarker::new(
                     source,
                     templated,
@@ -288,7 +290,9 @@ impl<'a> Fixer<'a> {
                 Ok((new_id, Some(ChildSource::Work(children))))
             }
             EmitNode::Work(WorkNode::CopiedContainer { from, pos }) => {
-                let (source, templated) = pos.ok_or(FallbackReason::MissingPositionMarker)?;
+                let (source, templated) = self
+                    .resolve_new_pos(*pos)
+                    .ok_or(FallbackReason::MissingPositionMarker)?;
                 let pos_marker = PositionMarker::new(
                     source,
                     templated,
