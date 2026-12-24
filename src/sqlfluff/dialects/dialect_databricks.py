@@ -3190,7 +3190,7 @@ class ScriptingBodyGrammar(BaseSegment):
     type = "scripting_body"
     match_grammar = AnyNumberOf(
         Sequence(
-            Ref("StatementSegment"),
+            Ref("ScriptingStatementSegment"),
             Ref("DelimiterGrammar"),
         ),
         min_times=1,
@@ -3233,7 +3233,7 @@ class ScriptingDeclareStatementSegment(BaseSegment):
                 "HANDLER",
                 "FOR",
                 Ref("ScriptingConditionValuesGrammar"),
-                Ref("StatementSegment"),
+                Ref("ScriptingStatementSegment"),
             ),
             # DECLARE condition_name CONDITION [ FOR SQLSTATE [ VALUE ] sqlstate ]
             Sequence(
@@ -3680,6 +3680,20 @@ class StatementSegment(sparksql.StatementSegment):
             insert=[Ref("UseCatalogStatementSegment")],
             before=Ref("UseStatementSegment"),
         )
+    )
+
+
+class ScriptingStatementSegment(StatementSegment):
+    """A statement inside a script.
+
+    `SET name = value` assigns to a variable here. A `SET` which can't be that
+    (e.g. of a dotted config property) is still a `SetStatementSegment`.
+    """
+
+    match_grammar = StatementSegment.match_grammar.copy(
+        # First, since the first of two equally long matches is taken.
+        insert=[Ref("ScriptingSetStatementSegment")],
+        at=0,
     )
 
 
@@ -4241,15 +4255,17 @@ class SetVariableStatementSegment(BaseSegment):
     # set var v1=val, v2=val2;
     set_kv_pair = Sequence(
         Delimited(
-            Ref("VariableNameIdentifierSegment"),
-            Ref("EqualsSegment"),
-            OneOf("DEFAULT", OptionallyBracketed(Ref("ExpressionSegment"))),
+            Sequence(
+                Ref("VariableNameIdentifierSegment"),
+                Ref("EqualsSegment"),
+                OneOf("DEFAULT", OptionallyBracketed(Ref("ExpressionSegment"))),
+            ),
         )
     )
     # set var (v1,v2) = (values(100,200))
     set_bracketed = Sequence(
         Bracketed(
-            Ref("VariableNameIdentifierSegment"),
+            Delimited(Ref("VariableNameIdentifierSegment")),
         ),
         Ref("EqualsSegment"),
         Bracketed(
@@ -4271,6 +4287,26 @@ class SetVariableStatementSegment(BaseSegment):
             set_bracketed,
         ),
         allow_gaps=True,
+    )
+
+
+class ScriptingSetStatementSegment(BaseSegment):
+    """A `SET` statement which assigns to variables inside a script.
+
+    Here `VAR` is optional. Outside a script, a `SET` without it is parsed by
+    `SetStatementSegment`, whose value is a config value and not an expression.
+
+    https://docs.databricks.com/aws/en/sql/language-manual/sql-ref-syntax-aux-set-variable
+    """
+
+    type = "set_variable_statement"
+
+    match_grammar = Sequence(
+        "SET",
+        OneOf(
+            SetVariableStatementSegment.set_kv_pair,
+            SetVariableStatementSegment.set_bracketed,
+        ),
     )
 
 
