@@ -253,6 +253,26 @@ It also understands the dbt `{% test %}` and `{% materialization %}` blocks,
 so files which define generic tests or custom materializations can be linted
 like other macro files.
 
+When linting dbt projects with the Jinja templater (for example in environments
+without warehouse connectivity), you can also load variables from the `vars`
+section of `dbt_project.yml` into the `var()` builtin by enabling
+`load_dbt_project_vars`:
+
+```ini
+[sqlfluff:templater:jinja]
+apply_dbt_builtins = True
+load_dbt_project_vars = True
+# Optional: specify a directory containing dbt_project.yml instead of searching upward
+# dbt_project_dir = .  (resolved relative to the current working directory,
+# not the config file)
+```
+
+When enabled, `var('name')` resolves global and project-scoped variables from
+`dbt_project.yml`, falls back to an explicit `default` argument if provided,
+and otherwise falls back to the mock `VarEmulator` placeholder. Explicit `var`
+overrides in `[sqlfluff:templater:jinja:context]`, `library_path`, or macros
+continue to take precedence.
+
 ::: tip NOTE
 If there are other builtin macros which would make your life easier,
 consider submitting the idea (or even better a pull request) on [github](https://www.github.com/sqlfluff/sqlfluff).

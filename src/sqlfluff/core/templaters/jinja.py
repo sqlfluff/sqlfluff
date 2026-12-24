@@ -50,6 +50,8 @@ from sqlfluff.core.templaters.builtins.dbt import (
     DBT_BUILTINS,
     DbtMacroWrapper,
     DbtSandboxedEnvironment,
+    load_dbt_project_vars,
+    make_dbt_var_builtin,
 )
 from sqlfluff.core.templaters.python import PythonTemplater
 from sqlfluff.core.templaters.slicers.tracer import JinjaAnalyzer, JinjaTrace
@@ -699,6 +701,64 @@ class JinjaTemplater(PythonTemplater):
             return apply_dbt_builtins
         return False
 
+    def _load_dbt_project_vars_enabled(self, config: FluffConfig) -> bool:
+        """Return whether `load_dbt_project_vars` is enabled in Jinja config."""
+        load_vars = config.get_section(
+            (self.templater_selector, self.name, "load_dbt_project_vars")
+        )
+        if load_vars is None:
+            return False
+        if not isinstance(load_vars, bool):
+            raise SQLFluffUserError(
+                f"`load_dbt_project_vars` for {self.templater_selector}."
+                f"{self.name} must be True/False, not {load_vars!r}"
+            )
+        return load_vars
+
+    def _find_dbt_project_yml(
+        self, fname: Optional[str], config: FluffConfig
+    ) -> Optional[str]:
+        """Locate `dbt_project.yml` from explicit config or parent directories."""
+        project_dir = config.get_section(
+            (self.templater_selector, self.name, "dbt_project_dir")
+        )
+        if project_dir is not None:
+            if not isinstance(project_dir, str) or not project_dir.strip():
+                raise SQLFluffUserError(
+                    f"`dbt_project_dir` for {self.templater_selector}.{self.name} "
+                    f"must be a non-empty path, not {project_dir!r}"
+                )
+            candidate = (
+                project_dir
+                if os.path.isfile(project_dir)
+                else os.path.join(project_dir, "dbt_project.yml")
+            )
+            if not os.path.isfile(candidate):
+                raise SQLFluffUserError(
+                    f"Could not find dbt_project.yml at configured "
+                    f"`dbt_project_dir`: {project_dir!r}"
+                )
+            return candidate
+
+        if fname and fname != "stdin":
+            start_dir = (
+                os.path.abspath(fname)
+                if os.path.isdir(fname)
+                else os.path.dirname(os.path.abspath(fname))
+            )
+        else:
+            start_dir = os.getcwd()
+
+        current = start_dir
+        while True:
+            candidate = os.path.join(current, "dbt_project.yml")
+            if os.path.isfile(candidate):
+                return candidate
+            parent = os.path.dirname(current)
+            if parent == current:
+                return None
+            current = parent
+
     def _get_env_context(
         self,
         fname: Optional[str],
@@ -736,7 +796,22 @@ class JinjaTemplater(PythonTemplater):
                 for name in DBT_BUILTINS:
                     # Only apply if it hasn't already been set at this stage.
                     if name not in live_context:
-                        live_context[name] = DBT_BUILTINS[name]
+                        if name == "var" and self._load_dbt_project_vars_enabled(
+                            config
+                        ):
+                            project_yml = self._find_dbt_project_yml(fname, config)
+                            if project_yml is not None:
+                                dbt_vars = load_dbt_project_vars(project_yml)
+                            else:
+                                templater_logger.debug(
+                                    "load_dbt_project_vars is enabled, but no "
+                                    "dbt_project.yml was found for %r.",
+                                    fname,
+                                )
+                                dbt_vars = {}
+                            live_context[name] = make_dbt_var_builtin(dbt_vars)
+                        else:
+                            live_context[name] = DBT_BUILTINS[name]
 
         # Load macros from path (if applicable)
         if config:

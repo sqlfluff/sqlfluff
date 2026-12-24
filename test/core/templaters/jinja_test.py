@@ -26,6 +26,7 @@ from sqlfluff.core.errors import SQLFluffSkipFile, SQLFluffUserError, SQLTemplat
 from sqlfluff.core.parser import BaseSegment
 from sqlfluff.core.templaters import JinjaTemplater
 from sqlfluff.core.templaters.base import RawFileSlice, TemplatedFile
+from sqlfluff.core.templaters.builtins.dbt import load_dbt_project_vars
 from sqlfluff.core.templaters.jinja import DummyUndefined, UndefinedRecorder
 from sqlfluff.core.templaters.slicers.tracer import JinjaAnalyzer, JinjaTagConfiguration
 
@@ -2722,3 +2723,361 @@ def test__templater_jinja_library_available_in_macro(tmp_path, macro_source):
     )
     assert not violations
     assert str(templated) == "SELECT 42 AS result;\n"
+
+
+def test__templater_jinja_load_dbt_project_vars_disabled_by_default(tmp_path):
+    """By default, dbt_project.yml is ignored and var() returns VarEmulator."""
+    (tmp_path / "dbt_project.yml").write_text(
+        "name: demo\nvars:\n  my_col: real_col\n", encoding="utf-8"
+    )
+    model_file = tmp_path / "models" / "m.sql"
+    model_file.parent.mkdir()
+    config = FluffConfig(
+        configs={
+            "core": {"dialect": "ansi"},
+            "templater": {"jinja": {"apply_dbt_builtins": True}},
+        }
+    )
+    templated, violations = JinjaTemplater().process(
+        in_str="SELECT {{ var('my_col') }} FROM tbl\n",
+        fname=str(model_file),
+        config=config,
+    )
+    assert not violations
+    assert str(templated) == "SELECT item FROM tbl\n"
+
+
+def test__templater_jinja_load_dbt_project_vars_from_parent_and_scoped(tmp_path):
+    """Loads global, list, and project-scoped vars from parent dbt_project.yml."""
+    (tmp_path / "dbt_project.yml").write_text(
+        "name: analytics\n"
+        "vars:\n"
+        "  schema_name: global_schema\n"
+        "  columns:\n"
+        "    - col_a\n"
+        "    - col_b\n"
+        "  flag: false\n"
+        "  analytics:\n"
+        "    schema_name: scoped_schema\n"
+        "    project_only: 42\n",
+        encoding="utf-8",
+    )
+    model_file = tmp_path / "models" / "marts" / "orders.sql"
+    model_file.parent.mkdir(parents=True)
+    config = FluffConfig(
+        configs={
+            "core": {"dialect": "ansi"},
+            "templater": {
+                "jinja": {
+                    "apply_dbt_builtins": True,
+                    "load_dbt_project_vars": True,
+                }
+            },
+        }
+    )
+    sql = (
+        "SELECT\n"
+        "{% for col in var('columns') %}"
+        "    {{ col }},\n"
+        "{% endfor %}"
+        "    {{ var('project_only') }} AS n,\n"
+        "    {{ var('missing_with_default', 'fallback_col') }} AS fb,\n"
+        "    {{ var('missing_falsy', 0) }} AS z,\n"
+        "    {{ var('missing_no_default') }} AS stub\n"
+        "FROM {{ var('schema_name') }}.orders\n"
+        "{% if not var('flag') %}WHERE 1 = 1{% endif %}\n"
+    )
+    templated, violations = JinjaTemplater().process(
+        in_str=sql, fname=str(model_file), config=config
+    )
+    assert not violations
+    assert str(templated) == (
+        "SELECT\n"
+        "    col_a,\n"
+        "    col_b,\n"
+        "    42 AS n,\n"
+        "    fallback_col AS fb,\n"
+        "    0 AS z,\n"
+        "    item AS stub\n"
+        "FROM scoped_schema.orders\n"
+        "WHERE 1 = 1\n"
+    )
+
+
+def test__templater_jinja_load_dbt_project_vars_respects_overrides_and_builtins_flag(
+    tmp_path,
+):
+    """apply_dbt_builtins=False skips var; explicit overrides take precedence."""
+    (tmp_path / "dbt_project.yml").write_text(
+        "name: demo\nvars:\n  x: from_yaml\n", encoding="utf-8"
+    )
+    model_file = tmp_path / "m.sql"
+
+    # apply_dbt_builtins=False must not inject var()
+    disabled_cfg = FluffConfig(
+        configs={
+            "core": {"dialect": "ansi"},
+            "templater": {
+                "jinja": {
+                    "apply_dbt_builtins": False,
+                    "load_dbt_project_vars": True,
+                }
+            },
+        }
+    )
+    _, ctx, _ = JinjaTemplater().construct_render_func(
+        fname=str(model_file), config=disabled_cfg
+    )
+    assert "var" not in ctx
+
+    # Custom override_context takes precedence over dbt_project.yml
+    enabled_cfg = FluffConfig(
+        configs={
+            "core": {"dialect": "ansi"},
+            "templater": {
+                "jinja": {
+                    "apply_dbt_builtins": True,
+                    "load_dbt_project_vars": True,
+                }
+            },
+        }
+    )
+    templated, violations = JinjaTemplater(
+        override_context={"var": lambda name: "from_override"}
+    ).process(
+        in_str="SELECT {{ var('x') }}\n", fname=str(model_file), config=enabled_cfg
+    )
+    assert not violations
+    assert str(templated) == "SELECT from_override\n"
+
+
+def test__templater_jinja_load_dbt_project_vars_explicit_dir_and_isolation(
+    tmp_path, monkeypatch
+):
+    """Supports explicit dbt_project_dir, stdin cwd lookup, and isolates mutations."""
+    proj_dir = tmp_path / "dbt_proj"
+    proj_dir.mkdir()
+    (proj_dir / "dbt_project.yml").write_text(
+        "name: demo\nvars:\n  cols:\n    - a\n", encoding="utf-8"
+    )
+
+    # Configured via .sqlfluff with relative dbt_project_dir
+    (tmp_path / ".sqlfluff").write_text(
+        "[sqlfluff]\n"
+        "dialect = ansi\n"
+        "templater = jinja\n"
+        "[sqlfluff:templater:jinja]\n"
+        "apply_dbt_builtins = True\n"
+        "load_dbt_project_vars = True\n"
+        "dbt_project_dir = dbt_proj\n",
+        encoding="utf-8",
+    )
+    config = FluffConfig.from_path(str(tmp_path))
+
+    # Mutating a returned list inside one template must not leak into the next render
+    t1, v1 = JinjaTemplater().process(
+        in_str="{% set c = var('cols') %}{% do c.append('b') %}"
+        "SELECT {{ c | join(', ') }}\n",
+        fname=str(tmp_path / "one.sql"),
+        config=config,
+    )
+    t2, v2 = JinjaTemplater().process(
+        in_str="SELECT {{ var('cols') | join(', ') }}\n",
+        fname=str(tmp_path / "two.sql"),
+        config=config,
+    )
+    assert not v1 and not v2
+    assert str(t1) == "SELECT a, b\n"
+    assert str(t2) == "SELECT a\n"
+
+    # stdin falls back to searching upward from CWD
+    monkeypatch.chdir(proj_dir)
+    stdin_cfg = FluffConfig(
+        configs={
+            "core": {"dialect": "ansi"},
+            "templater": {
+                "jinja": {
+                    "apply_dbt_builtins": True,
+                    "load_dbt_project_vars": True,
+                }
+            },
+        }
+    )
+    t_stdin, v_stdin = JinjaTemplater().process(
+        in_str="SELECT {{ var('cols')[0] }}\n", fname="stdin", config=stdin_cfg
+    )
+    assert not v_stdin
+    assert str(t_stdin) == "SELECT a\n"
+
+
+def test__templater_jinja_load_dbt_project_vars_missing_and_empty(
+    tmp_path, monkeypatch
+):
+    """Handles missing dbt_project.yml, empty YAML, and absent vars gracefully."""
+    empty_dir = tmp_path / "no_project"
+    empty_dir.mkdir()
+    monkeypatch.chdir(empty_dir)
+    cfg = FluffConfig(
+        configs={
+            "core": {"dialect": "ansi"},
+            "templater": {
+                "jinja": {
+                    "apply_dbt_builtins": True,
+                    "load_dbt_project_vars": True,
+                }
+            },
+        }
+    )
+    # Missing dbt_project.yml falls back cleanly
+    t_missing, v_missing = JinjaTemplater().process(
+        in_str="SELECT {{ var('a', 'fb') }}, {{ var('b') }}\n",
+        fname=str(empty_dir / "q.sql"),
+        config=cfg,
+    )
+    assert not v_missing
+    assert str(t_missing) == "SELECT fb, item\n"
+
+    # Empty dbt_project.yml
+    (empty_dir / "dbt_project.yml").write_text("", encoding="utf-8")
+    t_empty, v_empty = JinjaTemplater().process(
+        in_str="SELECT {{ var('a', 'fb') }}\n",
+        fname=str(empty_dir / "q.sql"),
+        config=cfg,
+    )
+    assert not v_empty
+    assert str(t_empty) == "SELECT fb\n"
+
+    # dbt_project.yml without vars key
+    (empty_dir / "dbt_project.yml").write_text("name: demo\n", encoding="utf-8")
+    t_novars, v_novars = JinjaTemplater().process(
+        in_str="SELECT {{ var('a', 'fb') }}\n",
+        fname=str(empty_dir / "q.sql"),
+        config=cfg,
+    )
+    assert not v_novars
+    assert str(t_novars) == "SELECT fb\n"
+
+
+@pytest.mark.parametrize(
+    "yml_content,err_match",
+    [
+        ("vars: [not, a, mapping]\n", "to be a YAML mapping"),
+        ("- list_root\n", "Expected a YAML mapping"),
+        ("vars: [\n", "Unable to parse dbt_project.yml"),
+    ],
+)
+def test__templater_jinja_load_dbt_project_vars_invalid_yaml(
+    tmp_path, yml_content, err_match
+):
+    """Malformed or non-mapping dbt_project.yml raises SQLFluffUserError."""
+    (tmp_path / "dbt_project.yml").write_text(yml_content, encoding="utf-8")
+    cfg = FluffConfig(
+        configs={
+            "core": {"dialect": "ansi"},
+            "templater": {
+                "jinja": {
+                    "apply_dbt_builtins": True,
+                    "load_dbt_project_vars": True,
+                }
+            },
+        }
+    )
+    with pytest.raises(SQLFluffUserError, match=err_match):
+        JinjaTemplater().process(
+            in_str="SELECT {{ var('x') }}\n",
+            fname=str(tmp_path / "q.sql"),
+            config=cfg,
+        )
+
+
+def test__templater_jinja_load_dbt_project_vars_invalid_config(tmp_path):
+    """Invalid load_dbt_project_vars or missing dbt_project_dir raises user error."""
+    bad_bool_cfg = FluffConfig(
+        configs={
+            "core": {"dialect": "ansi"},
+            "templater": {
+                "jinja": {
+                    "apply_dbt_builtins": True,
+                    "load_dbt_project_vars": "yes",
+                }
+            },
+        }
+    )
+    with pytest.raises(SQLFluffUserError, match="must be True/False"):
+        JinjaTemplater().process(
+            in_str="SELECT {{ var('x') }}\n", fname="test.sql", config=bad_bool_cfg
+        )
+
+    bad_dir_cfg = FluffConfig(
+        configs={
+            "core": {"dialect": "ansi"},
+            "templater": {
+                "jinja": {
+                    "apply_dbt_builtins": True,
+                    "load_dbt_project_vars": True,
+                    "dbt_project_dir": str(tmp_path / "does_not_exist"),
+                }
+            },
+        }
+    )
+    with pytest.raises(SQLFluffUserError, match="Could not find dbt_project.yml"):
+        JinjaTemplater().process(
+            in_str="SELECT {{ var('x') }}\n", fname="test.sql", config=bad_dir_cfg
+        )
+
+    blank_dir_cfg = FluffConfig(
+        configs={
+            "core": {"dialect": "ansi"},
+            "templater": {
+                "jinja": {
+                    "apply_dbt_builtins": True,
+                    "load_dbt_project_vars": True,
+                    "dbt_project_dir": "   ",
+                }
+            },
+        }
+    )
+    with pytest.raises(SQLFluffUserError, match="must be a non-empty path"):
+        JinjaTemplater().process(
+            in_str="SELECT {{ var('x') }}\n", fname="test.sql", config=blank_dir_cfg
+        )
+
+
+def test__templater_jinja_load_dbt_project_vars_unreadable_file(tmp_path):
+    """Undecodable or vanished dbt_project.yml raises a user error."""
+    bad_file = tmp_path / "dbt_project.yml"
+    bad_file.write_bytes(b"name: \xff\xfe\n")
+    with pytest.raises(SQLFluffUserError, match="Unable to read dbt_project.yml"):
+        load_dbt_project_vars(str(bad_file))
+
+    with pytest.raises(SQLFluffUserError, match="Unable to read dbt_project.yml"):
+        load_dbt_project_vars(str(tmp_path / "missing.yml"))
+
+
+def test__templater_jinja_load_dbt_project_vars_absent_in_plugin_subclass(tmp_path):
+    """Plugin templaters omitting load_dbt_project_vars default to disabled."""
+
+    class CustomJinjaTemplater(JinjaTemplater):
+        name = "custom_jinja"
+
+    (tmp_path / "dbt_project.yml").write_text(
+        "name: demo\nvars:\n  x: from_project\n", encoding="utf-8"
+    )
+    cfg = FluffConfig(
+        configs={
+            "core": {"dialect": "ansi"},
+            "templater": {
+                "custom_jinja": {
+                    "apply_dbt_builtins": True,
+                }
+            },
+        }
+    )
+    templater = CustomJinjaTemplater()
+    t, v = templater.process(
+        in_str="SELECT {{ var('x', 'fallback') }}\n",
+        fname=str(tmp_path / "q.sql"),
+        config=cfg,
+    )
+    assert not v
+    assert str(t) == "SELECT item\n"
