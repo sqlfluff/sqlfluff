@@ -392,6 +392,13 @@ duckdb_dialect.replace(
             Sequence(Ref.keyword("WHERE", optional=True), Ref("ExpressionSegment"))
         ),
     ),
+    AccessorGrammar=postgres_dialect.get_grammar("AccessorGrammar").copy(
+        insert=[
+            Ref("ChainedFunctionSegment"),
+        ],
+        # The semi-structured accessor would match the dot and the name.
+        before=Ref("SemiStructuredAccessorSegment"),
+    ),
     BaseExpressionElementGrammar=OneOf(
         Ref("MapLiteralSegment"),
         postgres_dialect.get_grammar("BaseExpressionElementGrammar"),
@@ -1043,6 +1050,30 @@ class LambdaExpressionSegment(BaseSegment):
             Ref("ColonSegment"),
             Ref("ExpressionSegment"),
         ),
+    )
+
+
+class ChainedFunctionSegment(BaseSegment):
+    """A function called with the dot operator on the value before it.
+
+    https://duckdb.org/docs/stable/sql/functions/overview#function-chaining-via-the-dot-operator
+    """
+
+    type = "function"
+    match_grammar = Sequence(
+        Ref("DotSegment"),
+        Ref("ChainedFunctionNameSegment"),
+        Ref("FunctionContentsSegment"),
+    )
+
+
+class ChainedFunctionNameSegment(BaseSegment):
+    """The name of a chained function, which can't have a schema."""
+
+    type = "function_name"
+    match_grammar = OneOf(
+        Ref("FunctionNameIdentifierSegment"),
+        Ref("QuotedIdentifierSegment"),
     )
 
 
