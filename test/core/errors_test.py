@@ -14,8 +14,14 @@ from sqlfluff.core.errors import (
     SQLParseError,
     _SQLRuleError,
 )
-from sqlfluff.core.parser import PositionMarker, RawSegment, WhitespaceSegment
+from sqlfluff.core.parser import (
+    Lexer,
+    PositionMarker,
+    RawSegment,
+    WhitespaceSegment,
+)
 from sqlfluff.core.parser.context import ParseContext
+from sqlfluff.core.parser.rust_parser import _HAS_RUST_PARSER
 from sqlfluff.core.rules import BaseRule, LintFix
 from sqlfluff.core.templaters import TemplatedFile
 from sqlfluff.core.templaters.base import RawFileSlice, TemplatedFileSlice
@@ -220,6 +226,55 @@ def test__linter_surfaces_parse_budget_error_with_ignore_parsing():
     ]
     assert norm_parse_errors
     assert all(v.ignore for v in norm_parse_errors)
+
+
+def test__parse_budget_error_ignored_by_parse_budget():
+    """The parse_budget ignore category hides SQLParseBudgetError."""
+    err = SQLParseBudgetError("Maximum parse node count exceeded (limit 10).")
+    err.ignore_if_in(["parse_budget"])
+    assert err.ignore is True
+
+
+@pytest.mark.parametrize(
+    "use_rust_parser,use_rust_rules",
+    [
+        (False, False),
+        pytest.param(
+            True,
+            False,
+            marks=pytest.mark.skipif(not _HAS_RUST_PARSER, reason="No Rust parser"),
+        ),
+        pytest.param(
+            True,
+            True,
+            marks=pytest.mark.skipif(not _HAS_RUST_PARSER, reason="No Rust parser"),
+        ),
+    ],
+)
+@pytest.mark.parametrize("ignore,hidden", [("parsing", False), ("parse_budget", True)])
+def test__linter_parse_budget_error_from_parser(
+    use_rust_parser, use_rust_rules, ignore, hidden
+):
+    """The node limit works past the token count check, in each parser."""
+    sql = "SELECT a, b, c FROM tbl\n"
+    max_parse_nodes = 25
+    config = FluffConfig(
+        overrides={
+            "dialect": "ansi",
+            "ignore": ignore,
+            "max_parse_nodes": max_parse_nodes,
+            "use_rust_parser": use_rust_parser,
+            "use_rust_rules": use_rust_rules,
+        }
+    )
+    # Few enough tokens to get past the check which runs before parsing.
+    tokens, _ = Lexer(config=config).lex(sql)
+    assert len(tokens) < max_parse_nodes
+
+    violations = Linter(config=config).lint_string(sql).violations
+    budget_errors = [v for v in violations if isinstance(v, SQLParseBudgetError)]
+    assert len(budget_errors) == 1
+    assert budget_errors[0].ignore is hidden
 
 
 def test__parse_budget_error__python_parser_keeps_type_and_position():

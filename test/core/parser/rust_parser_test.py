@@ -330,7 +330,8 @@ def test__rust_parser__exception_is_not_a_parse_error():
 @pytest.mark.parametrize(
     "message,error_class",
     [
-        ("Parser exceeded maximum iteration limit", SQLParseBudgetError),
+        ("Parser exceeded maximum iteration limit (5).", SQLParseBudgetError),
+        ("Unexpected iteration order in budget table", SQLParseError),
         ("Trigger position 1 is before current_idx 2", SQLParseError),
     ],
 )

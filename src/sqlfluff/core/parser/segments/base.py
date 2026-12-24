@@ -1711,9 +1711,7 @@ class BaseSegment(metaclass=SegmentMetaclass):
                     has_opening_unparsables=has_opening_unparsables,
                 )
             except RsParseError as err:  # pragma: no cover
-                if "Maximum parse node count exceeded" in str(
-                    err
-                ) or "Maximum parse depth exceeded" in str(err):
+                if SQLParseBudgetError.matches(str(err)):
                     raise SQLParseBudgetError(str(err), segment=self) from err
                 rs_valid = None
             if rs_valid is not None:

@@ -275,7 +275,7 @@ def apply_fixes_rust(
             indent_config,
         )
     except RsParseError as err:
-        if "Maximum parse node count exceeded" in str(err):
+        if SQLParseBudgetError.matches(str(err)):
             raise SQLParseBudgetError(str(err), segment=tree) from err
         return None
     if plan is None:
@@ -902,10 +902,7 @@ try:
                 # if a parse budget limit was exceeded) with position info.
                 err_cls = (
                     SQLParseBudgetError
-                    if (
-                        "Maximum parse node count exceeded" in _rs_desc
-                        or "Maximum parse depth exceeded" in _rs_desc
-                    )
+                    if SQLParseBudgetError.matches(_rs_desc)
                     else SQLParseError
                 )
                 raise err_cls.from_rs_parse_error(e, code_segments) from e
@@ -919,7 +916,7 @@ try:
                 # the panic can't be pickled, so the error couldn't leave a
                 # worker process.
                 panic = str(e)
-            if "iteration" in panic.lower() or "budget" in panic.lower():
+            if SQLParseBudgetError.matches(panic):
                 raise SQLParseBudgetError(panic)
             raise SQLParseError(panic)
 
