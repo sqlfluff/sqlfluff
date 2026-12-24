@@ -3,28 +3,26 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: 1f3a04fd4fa5dbf16f7e570010eb2a13cd4f1278f2eb8c34f2cc9738abf68a2e
+_hash: 1d074c23acd8c8f40d6b08b749717256ffd44de75c4143c86aa5dbb3e28519e7
 file:
 - statement:
     set_variable_statement:
     - keyword: SET
     - keyword: VAR
+    - naked_identifier: var1
+    - comparison_operator:
+        raw_comparison_operator: '='
     - expression:
-        column_reference:
-          naked_identifier: var1
-        comparison_operator:
-          raw_comparison_operator: '='
         numeric_literal: '5'
 - statement_terminator: ;
 - statement:
     set_variable_statement:
     - keyword: SET
     - keyword: VARIABLE
+    - naked_identifier: var1
+    - comparison_operator:
+        raw_comparison_operator: '='
     - expression:
-        column_reference:
-          naked_identifier: var1
-        comparison_operator:
-          raw_comparison_operator: '='
         bracketed:
           start_bracket: (
           select_statement:
@@ -74,59 +72,51 @@ file:
     set_variable_statement:
     - keyword: SET
     - keyword: VAR
-    - expression:
-      - column_reference:
-          naked_identifier: var1
-      - comparison_operator:
-          raw_comparison_operator: '='
-      - column_reference:
-          naked_identifier: DEFAULT
+    - naked_identifier: var1
+    - comparison_operator:
+        raw_comparison_operator: '='
+    - keyword: DEFAULT
 - statement_terminator: ;
 - statement:
     set_variable_statement:
     - keyword: SET
     - keyword: VAR
-    - expression:
-      - bracketed:
-        - start_bracket: (
-        - column_reference:
-            naked_identifier: var1
-        - comma: ','
-        - column_reference:
-            naked_identifier: var2
-        - comma: ','
-        - column_reference:
-            naked_identifier: var3
-        - end_bracket: )
-      - comparison_operator:
-          raw_comparison_operator: '='
-      - bracketed:
-          start_bracket: (
-          values_clause:
-            keyword: VALUES
-            bracketed:
-            - start_bracket: (
-            - expression:
-                numeric_literal: '100'
-            - comma: ','
-            - expression:
-                quoted_literal: "'x123'"
-            - comma: ','
-            - expression:
-                column_reference:
-                  naked_identifier: DEFAULT
-            - end_bracket: )
-          end_bracket: )
+    - bracketed:
+      - start_bracket: (
+      - naked_identifier: var1
+      - comma: ','
+      - naked_identifier: var2
+      - comma: ','
+      - naked_identifier: var3
+      - end_bracket: )
+    - comparison_operator:
+        raw_comparison_operator: '='
+    - bracketed:
+        start_bracket: (
+        values_clause:
+          keyword: VALUES
+          bracketed:
+          - start_bracket: (
+          - expression:
+              numeric_literal: '100'
+          - comma: ','
+          - expression:
+              quoted_literal: "'x123'"
+          - comma: ','
+          - expression:
+              column_reference:
+                naked_identifier: DEFAULT
+          - end_bracket: )
+        end_bracket: )
 - statement_terminator: ;
 - statement:
     set_variable_statement:
     - keyword: SET
     - keyword: VARIABLE
+    - quoted_identifier: '`foo`'
+    - comparison_operator:
+        raw_comparison_operator: '='
     - expression:
-        column_reference:
-          quoted_identifier: '`foo`'
-        comparison_operator:
-          raw_comparison_operator: '='
         select_statement:
           select_clause:
             keyword: select
@@ -137,11 +127,10 @@ file:
     set_variable_statement:
     - keyword: set
     - keyword: var
+    - naked_identifier: tz
+    - comparison_operator:
+        raw_comparison_operator: '='
     - expression:
-        column_reference:
-          naked_identifier: tz
-        comparison_operator:
-          raw_comparison_operator: '='
         function:
           function_name:
             function_name_identifier: current_timezone
@@ -154,17 +143,15 @@ file:
     set_variable_statement:
     - keyword: set
     - keyword: var
+    - naked_identifier: x1
+    - comparison_operator:
+        raw_comparison_operator: '='
     - expression:
-        column_reference:
-          naked_identifier: x1
-        comparison_operator:
-          raw_comparison_operator: '='
         numeric_literal: '12'
     - comma: ','
+    - naked_identifier: x2
+    - comparison_operator:
+        raw_comparison_operator: '='
     - expression:
-        column_reference:
-          naked_identifier: x2
-        comparison_operator:
-          raw_comparison_operator: '='
         quoted_literal: "'helloworld'"
 - statement_terminator: ;

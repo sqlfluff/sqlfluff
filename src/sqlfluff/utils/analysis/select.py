@@ -616,20 +616,24 @@ _LAMBDA_EXPRESSION_DIALECTS = ("athena", "sparksql", "databricks")
 def _get_lambda_argument_columns(
     segment: BaseSegment, dialect: Optional[Dialect]
 ) -> list[BaseSegment]:
-    if not dialect or dialect.name not in (
-        _LAMBDA_FUNCTION_DIALECTS + _LAMBDA_EXPRESSION_DIALECTS
-    ):
+    if not dialect:
+        return []
+
+    if dialect.name in _LAMBDA_FUNCTION_DIALECTS:
+        uses_lambda_function = True
+        crawl_types: tuple[str, ...] = ("lambda_function",)
+    elif dialect.name in _LAMBDA_EXPRESSION_DIALECTS:
+        uses_lambda_function = False
+        if "binary_operator" not in segment.descendant_type_set:
+            return []
+        crawl_types = ("expression",)
+    else:
         # Dialects without lambda expressions have zero lambda columns.
         return []
 
-    uses_lambda_function = dialect.name in _LAMBDA_FUNCTION_DIALECTS
-
     lambda_argument_columns: list[BaseSegment] = []
-    for potential_lambda in segment.recursive_crawl("expression", "lambda_function"):
+    for potential_lambda in segment.recursive_crawl(*crawl_types):
         if uses_lambda_function:
-            # A bare expression with a "->" is not a lambda in these dialects.
-            if not potential_lambda.is_type("lambda_function"):
-                continue
             potential_arrow = potential_lambda.get_child("lambda_arrow")
         else:
             potential_arrow = potential_lambda.get_child("binary_operator")
