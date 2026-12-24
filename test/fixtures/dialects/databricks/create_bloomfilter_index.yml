@@ -1,0 +1,98 @@
+# YML test files are auto-generated from SQL files and should not be edited by
+# hand. To help enforce this, the "hash" field in the file must match a hash
+# computed by SQLFluff when running the tests. Please run
+# `python test/generate_parse_fixture_yml.py`  to generate them after adding or
+# altering SQL files.
+_hash: 58a00245e6cbc777c9becd96ed7d4ee0814267894e31de8592d9c7e215cf2d3d
+file:
+- statement:
+    create_bloomfilter_index_statement:
+    - keyword: CREATE
+    - keyword: BLOOMFILTER
+    - keyword: INDEX
+    - keyword: 'ON'
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: events
+    - keyword: FOR
+    - keyword: COLUMNS
+    - bracketed:
+        start_bracket: (
+        column_reference:
+          naked_identifier: id
+        end_bracket: )
+- statement_terminator: ;
+- statement:
+    create_bloomfilter_index_statement:
+    - keyword: CREATE
+    - keyword: BLOOMFILTER
+    - keyword: INDEX
+    - keyword: 'ON'
+    - table_reference:
+        naked_identifier: events
+    - keyword: FOR
+    - keyword: COLUMNS
+    - bracketed:
+      - start_bracket: (
+      - column_reference:
+          naked_identifier: id
+      - comma: ','
+      - column_reference:
+          naked_identifier: user_id
+      - end_bracket: )
+- statement_terminator: ;
+- statement:
+    create_bloomfilter_index_statement:
+    - keyword: CREATE
+    - keyword: BLOOMFILTER
+    - keyword: INDEX
+    - keyword: 'ON'
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: events
+    - keyword: FOR
+    - keyword: COLUMNS
+    - bracketed:
+        start_bracket: (
+        column_reference:
+          naked_identifier: id
+        keyword: OPTIONS
+        bracketed:
+          start_bracket: (
+          naked_identifier: fpp
+          comparison_operator:
+            raw_comparison_operator: '='
+          numeric_literal: '0.05'
+          end_bracket: )
+        end_bracket: )
+- statement_terminator: ;
+- statement:
+    create_bloomfilter_index_statement:
+    - keyword: CREATE
+    - keyword: BLOOMFILTER
+    - keyword: INDEX
+    - keyword: 'ON'
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: events
+    - keyword: FOR
+    - keyword: COLUMNS
+    - bracketed:
+        start_bracket: (
+        column_reference:
+          naked_identifier: id
+        keyword: OPTIONS
+        bracketed:
+        - start_bracket: (
+        - naked_identifier: fpp
+        - comparison_operator:
+            raw_comparison_operator: '='
+        - numeric_literal: '0.05'
+        - comma: ','
+        - naked_identifier: numBits
+        - comparison_operator:
+            raw_comparison_operator: '='
+        - numeric_literal: '1024'
+        - end_bracket: )
+        end_bracket: )
+- statement_terminator: ;
