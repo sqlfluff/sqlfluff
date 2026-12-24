@@ -95,6 +95,7 @@ mariadb_dialect.replace(
         "VERSIONING",
     ),
     TriggerOrReplaceGrammar=Sequence("OR", "REPLACE"),
+    AddPartitionIfNotExistsGrammar=Ref("IfNotExistsGrammar"),
     # Extend key-part lists (UNIQUE / PRIMARY KEY) with the MariaDB
     # application-time `WITHOUT OVERLAPS` modifier. The clause is optional, so
     # previously valid key lists parse identically.
@@ -980,6 +981,7 @@ class AlterTableStatementSegment(mysql.AlterTableStatementSegment):
       clauses pick up ``IF NOT EXISTS`` via the ALTER-only
       `AlterTableConstraintSegment`; the remaining actions are handled here)
     - Partition-level ``DROP PARTITION IF EXISTS`` with comma-separated name list
+      (``ADD PARTITION IF NOT EXISTS`` comes from `AddPartitionIfNotExistsGrammar`)
 
     Every added clause is strictly optional, so previously valid statements parse
     identically. MySQL does not support these clauses, so the change is confined

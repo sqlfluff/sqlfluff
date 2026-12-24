@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: 38bfe18475b7df1fa4dafee0d8975fe800c61f1c5e9a735894f0e20e8d593092
+_hash: 4a28236ad2f5cb204995a2c6647996b8b3dfbaf4709d2aceb608ca46d8230452
 file:
 - statement:
     alter_table_statement:
@@ -387,4 +387,44 @@ file:
     - naked_identifier: p0
     - comma: ','
     - naked_identifier: p1
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - keyword: ADD
+    - keyword: PARTITION
+    - keyword: IF
+    - keyword: NOT
+    - keyword: EXISTS
+    - bracketed:
+      - start_bracket: (
+      - keyword: PARTITION
+      - column_reference:
+          naked_identifier: p3
+      - keyword: VALUES
+      - keyword: LESS
+      - keyword: THAN
+      - bracketed:
+          start_bracket: (
+          expression:
+            numeric_literal: '2002'
+          end_bracket: )
+      - end_bracket: )
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - keyword: ADD
+    - keyword: PARTITION
+    - keyword: IF
+    - keyword: NOT
+    - keyword: EXISTS
+    - keyword: PARTITIONS
+    - numeric_literal: '2'
 - statement_terminator: ;

@@ -1771,6 +1771,7 @@ mysql_dialect.add(
         Sequence(
             "ADD",
             "PARTITION",
+            Ref("AddPartitionIfNotExistsGrammar", optional=True),
             OneOf(
                 Bracketed(Delimited(Ref("PartitionDefinitionGrammar"))),
                 Sequence("PARTITIONS", Ref("NumericLiteralSegment")),
@@ -1785,6 +1786,8 @@ mysql_dialect.add(
         ),
         Sequence("REMOVE", "PARTITIONING"),
     ),
+    # ADD PARTITION IF NOT EXISTS; MariaDB only.
+    AddPartitionIfNotExistsGrammar=Nothing(),
     ReplicaChannelOptionGrammar=Sequence(
         "FOR",
         "CHANNEL",
