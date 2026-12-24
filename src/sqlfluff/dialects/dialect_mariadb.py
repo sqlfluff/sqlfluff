@@ -1177,9 +1177,8 @@ class AlterTableStatementSegment(mysql.AlterTableStatementSegment):
         Sequence(
             OneOf(
                 # MariaDB: DROP PARTITION [IF EXISTS] p1[, p2 ...]
-                # `IF EXISTS` and the comma-separated name list are MariaDB
-                # extensions kept on the DROP verb only, so ADD/TRUNCATE/etc.
-                # do not pick up the conditional. Only ``PARTITION`` is valid
+                # `IF EXISTS` is a MariaDB extension kept on the DROP verb only,
+                # so TRUNCATE/etc. do not pick it up. Only ``PARTITION`` is valid
                 # here (``DROP PARTITIONING`` is not MariaDB syntax; removing
                 # partitioning uses ``REMOVE PARTITIONING``).
                 Sequence(
@@ -1188,26 +1187,24 @@ class AlterTableStatementSegment(mysql.AlterTableStatementSegment):
                     Ref("IfExistsGrammar", optional=True),
                     Delimited(Ref("SingleIdentifierGrammar")),
                 ),
-                # All other partition actions (unchanged behaviour).
+                Ref("AlterTablePartitionDefinitionGrammar"),
+                # All other partition actions, as in MySQL.
                 Sequence(
                     OneOf(
-                        "ADD",
                         "DISCARD",
                         "IMPORT",
                         "TRUNCATE",
                         "COALESCE",
-                        "REORGANIZE",
                         "EXCHANGE",
                         "ANALYZE",
                         "CHECK",
                         "OPTIMIZE",
                         "REBUILD",
                         "REPAIR",
-                        "REMOVE",
                     ),
-                    OneOf("PARTITION", "PARTITIONING"),
+                    "PARTITION",
                     OneOf(
-                        Ref("SingleIdentifierGrammar"),
+                        Delimited(Ref("SingleIdentifierGrammar")),
                         Ref("NumericLiteralSegment"),
                         "ALL",
                         Bracketed(Delimited(Ref("ObjectReferenceSegment"))),
@@ -1224,11 +1221,6 @@ class AlterTableStatementSegment(mysql.AlterTableStatementSegment):
                     "VALIDATION",
                     optional=True,
                 ),
-                optional=True,
-            ),
-            Sequence(
-                "INTO",
-                Bracketed(Delimited(Ref("ObjectReferenceSegment"))),
                 optional=True,
             ),
             optional=True,
