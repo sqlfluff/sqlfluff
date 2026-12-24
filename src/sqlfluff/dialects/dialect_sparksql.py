@@ -183,6 +183,20 @@ sparksql_dialect.insert_lexer_matchers(
 
 sparksql_dialect.insert_lexer_matchers(
     [
+        # Spark SQL variable substitution (`${var}`, `${system:var}`,
+        # `${env:var}`), mirroring Spark's ConfigReader.REF_RE.
+        # https://spark.apache.org/docs/latest/configuration.html#runtime-sql-configuration
+        RegexLexer(
+            "spark_variable",
+            r"\$\{(?:\w+?:)?\S+?\}",
+            CodeSegment,
+        ),
+    ],
+    before="dollar_quote",
+)
+
+sparksql_dialect.insert_lexer_matchers(
+    [
         RegexLexer(
             "at_sign_literal",
             r"@\w*",
@@ -351,7 +365,25 @@ sparksql_dialect.replace(
             Ref("RawQuotedLiteralSegment"),
             Ref("BytesQuotedLiteralSegment"),
             Ref("ParameterizedSegment"),
+            Ref("SparkVariableSegment"),
         ]
+    ),
+    InOperatorGrammar=Sequence(
+        Ref.keyword("NOT", optional=True),
+        "IN",
+        OneOf(
+            Bracketed(
+                OneOf(
+                    Delimited(
+                        Ref("Expression_A_Grammar"),
+                    ),
+                    Ref("SelectableGrammar"),
+                ),
+                parse_mode=ParseMode.GREEDY,
+            ),
+            Ref("FunctionSegment"),  # E.g. UNNEST()
+            Ref("SparkVariableSegment"),
+        ),
     ),
     NaturalJoinKeywordsGrammar=Sequence(
         "NATURAL",
@@ -397,6 +429,7 @@ sparksql_dialect.replace(
         Ref("QuotedIdentifierSegment"),
         Ref("SingleQuotedIdentifierSegment"),
         Ref("BackQuotedIdentifierSegment"),
+        Ref("SparkVariableSegment"),
     ),
     WhereClauseTerminatorGrammar=OneOf(
         "LIMIT",
@@ -523,6 +556,11 @@ sparksql_dialect.replace(
 )
 
 sparksql_dialect.add(
+    SparkVariableSegment=TypedParser(
+        "spark_variable",
+        CodeSegment,
+        type="spark_variable",
+    ),
     BackQuotedIdentifierSegment=TypedParser(
         "back_quote",
         IdentifierSegment,
@@ -2367,6 +2405,7 @@ class LimitClauseSegment(ansi.LimitClauseSegment):
             "ALL",
             Ref("FunctionSegment"),
             Ref("ParameterizedSegment"),
+            Ref("SparkVariableSegment"),
         ),
         Dedent,
     )
