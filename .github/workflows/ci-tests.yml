@@ -914,8 +914,6 @@ jobs:
     # Test that using pip install works as we've missed
     # some dependencies in the past - see #1842
     runs-on: ubuntu-latest
-    # Also in the merge queue, so all_checks gates the commit that lands.
-    if: github.event_name == 'pull_request' || github.event_name == 'merge_group'
     name: pip install tests
     steps:
 
@@ -967,8 +965,6 @@ jobs:
     # maturin invokes build.rs which calls rustify.py to generate dialect files.
     name: pip install rust tests (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
-    # Also in the merge queue, so all_checks gates the commit that lands.
-    if: github.event_name == 'pull_request' || github.event_name == 'merge_group'
     strategy:
       matrix:
         os: [ubuntu-latest, windows-latest]
@@ -1134,10 +1130,9 @@ jobs:
   all_checks:
     name: All CI checks passed.
     runs-on: ubuntu-latest
-    # Every job in this workflow that runs on pull requests and in the merge
-    # queue, so one required check covers them all. Left out: the rs-build-*
-    # jobs other than rs-build-linux-x86_64, which run only on push, schedule
-    # and workflow_dispatch on purpose (#9175).
+    # Every job in this workflow, so one required check covers them all,
+    # except the rs-build-* jobs other than rs-build-linux-x86_64: they
+    # don't run on pull requests or in the merge queue, on purpose (#9175).
     needs:
       - linting
       - docs-build
