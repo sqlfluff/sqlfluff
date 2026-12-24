@@ -524,6 +524,17 @@ sparksql_dialect.replace(
 )
 
 sparksql_dialect.add(
+    # `LATERAL` lets a subquery or table-valued function refer to the tables before
+    # it. It isn't reserved, so it's only a keyword when a table expression follows
+    # it. Otherwise a table named `lateral` would be unparsable.
+    # https://spark.apache.org/docs/latest/sql-ref-syntax-qry-select-join.html
+    LateralTableExpressionGrammar=OneOf(
+        Sequence(
+            "LATERAL",
+            OptionallyBracketed(Ref("TableExpressionSegment")),
+        ),
+        OptionallyBracketed(Ref("TableExpressionSegment")),
+    ),
     BackQuotedIdentifierSegment=TypedParser(
         "back_quote",
         IdentifierSegment,
@@ -2065,7 +2076,7 @@ class FromInsertFromExpressionElementSegment(ansi.FromExpressionElementSegment):
 
     match_grammar = Sequence(
         Ref("PreTableFunctionKeywordsGrammar", optional=True),
-        OptionallyBracketed(Ref("TableExpressionSegment")),
+        Ref("LateralTableExpressionGrammar"),
         Ref("SamplingExpressionSegment", optional=True),
         Ref(
             "AliasExpressionSegment",
@@ -3514,7 +3525,7 @@ class FromExpressionElementSegment(ansi.FromExpressionElementSegment):
 
     match_grammar = Sequence(
         Ref("PreTableFunctionKeywordsGrammar", optional=True),
-        OptionallyBracketed(Ref("TableExpressionSegment")),
+        Ref("LateralTableExpressionGrammar"),
         Ref("SamplingExpressionSegment", optional=True),
         Ref(
             "AliasExpressionSegment",
