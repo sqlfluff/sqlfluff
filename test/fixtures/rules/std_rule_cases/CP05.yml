@@ -375,8 +375,14 @@ test_fail_materialize_builtin_fallback_types:
         extended_capitalisation_policy: upper
 
 test_fail_postgres_extension_types:
-  fail_str: CREATE TABLE t (a geometry, b citext, c geography, d hstore);
-  fix_str: CREATE TABLE t (a GEOMETRY, b CITEXT, c GEOGRAPHY, d HSTORE);
+  fail_str: |
+    CREATE TABLE t (
+      a geometry, b citext, c geography, d hstore, e _geometry, f _citext
+    );
+  fix_str: |
+    CREATE TABLE t (
+      a GEOMETRY, b CITEXT, c GEOGRAPHY, d HSTORE, e _GEOMETRY, f _CITEXT
+    );
   configs:
     core:
       dialect: postgres

@@ -1011,7 +1011,10 @@ test_pass_teradata_character_set:
       dialect: teradata
 
 test_pass_postgres_extension_types:
-  pass_str: create table t (a GEOMETRY, b CITEXT, c GEOGRAPHY, d HSTORE);
+  pass_str: |
+    create table t (
+      a GEOMETRY, b CITEXT, c GEOGRAPHY, d HSTORE, e _GEOMETRY, f _CITEXT
+    );
   configs:
     core:
       dialect: postgres

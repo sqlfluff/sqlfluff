@@ -481,10 +481,24 @@ postgres_dialect.sets("builtin_types").update(
     ]
 )
 
-# Keep common extension types under CP05 even when their extensions are
-# installed outside pg_catalog.
+# Keep common extension types and their array aliases under CP05.
 postgres_dialect.sets("builtin_types").update(
-    ["CITEXT", "GEOGRAPHY", "GEOMETRY", "HSTORE", "LTREE", "RASTER", "VECTOR"]
+    [
+        "CITEXT",
+        "GEOGRAPHY",
+        "GEOMETRY",
+        "HSTORE",
+        "LTREE",
+        "RASTER",
+        "VECTOR",
+        "_CITEXT",
+        "_GEOGRAPHY",
+        "_GEOMETRY",
+        "_HSTORE",
+        "_LTREE",
+        "_RASTER",
+        "_VECTOR",
+    ]
 )
 
 # Built-in array names from pg_catalog.pg_type also follow CP05. Match the
