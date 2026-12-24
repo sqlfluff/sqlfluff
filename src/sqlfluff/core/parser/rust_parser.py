@@ -55,6 +55,7 @@ class _OpenContainer:
     line_pos: int
     remaining: int
     children: list[BaseSegment] = field(default_factory=list)
+    pos_marker: Optional[PositionMarker] = None
 
 
 def _can_edit_anchor(anchor_seg: BaseSegment, edit_seg: BaseSegment) -> bool:
@@ -296,6 +297,7 @@ def apply_fixes_rust(
     op_rebuild_container = RsFixPlan.PLAN_OP_REBUILD_CONTAINER
     op_copy_leaf = RsFixPlan.PLAN_OP_COPY_LEAF
     op_new_leaf = RsFixPlan.PLAN_OP_NEW_LEAF
+    op_copy_container = RsFixPlan.PLAN_OP_COPY_CONTAINER
 
     def materialize() -> BaseSegment:
         open_containers: list[_OpenContainer] = []
@@ -338,6 +340,17 @@ def apply_fixes_rust(
                     line_pos,
                 )
                 slice_idx += 4
+                if op == op_copy_container:
+                    open_containers.append(
+                        _OpenContainer(
+                            old_segment=segs[node_idx],
+                            line_no=line_no,
+                            line_pos=line_pos,
+                            remaining=child_count,
+                            pos_marker=pos,
+                        )
+                    )
+                    continue
                 if op == op_new_whitespace:
                     new = WhitespaceSegment(texts[text_idx], pos_marker=pos)
                     text_idx += 1
@@ -364,10 +377,13 @@ def apply_fixes_rust(
                     break
                 open_containers.pop()
                 old_cont = top.old_segment
-                assert old_cont.pos_marker
-                new_pos = old_cont.pos_marker.with_working_position(
-                    top.line_no, top.line_pos
-                )
+                if top.pos_marker is not None:
+                    new_pos = top.pos_marker
+                else:
+                    assert old_cont.pos_marker
+                    new_pos = old_cont.pos_marker.with_working_position(
+                        top.line_no, top.line_pos
+                    )
                 extra_keys = old_cont.additional_kwargs
                 if extra_keys:
                     new = old_cont.__class__(

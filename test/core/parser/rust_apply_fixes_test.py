@@ -11,16 +11,6 @@ pytestmark = pytest.mark.skipif(
     not _HAS_RUST_PARSER, reason="Rust parser not available"
 )
 
-# Known bug: when a fix reuses an existing container (e.g. CV11 reuses `c` and
-# `INT` in `CAST(c AS INT)` -> `c::INT`), Rust's arena_fix keeps the
-# container's old position. Python repositions it, because LintFix strips
-# positions from edits. Strict, so these fail as soon as the bug is fixed
-# (#9638), and the fix must remove this marker.
-copied_container_position_bug = pytest.mark.xfail(
-    strict=True,
-    reason="Rust arena_fix keeps a copied container's position (#9638)",
-)
-
 
 def _run_fix(monkeypatch, sql: str, rules: str, use_rust_apply: bool, **extra_core):
     if not use_rust_apply:
@@ -113,13 +103,12 @@ def _run_fix(monkeypatch, sql: str, rules: str, use_rust_apply: bool, **extra_co
         ),
         # An expression which spans a loop, and whose start CV11 removes. This
         # only checks parity: CV11 alone leaves an extra cast in the file here.
-        pytest.param(
+        (
             "SELECT\n    a::INT AS b,\n    {% for x in [1, 2] %}\n"
             "    CAST(c AS INT) +\n    {% endfor %}\n    1 AS d\nFROM tbl\n",
             "CV11,LT01,LT02",
             {"dialect": "postgres"},
             True,
-            marks=copied_container_position_bug,
         ),
         # New-leaf fixes: AM05 (insert INNER KeywordSegment), RF06 (unquote
         # IdentifierSegment), RF03 (insert table qualifier + '.' SymbolSegment).
@@ -232,7 +221,6 @@ def test__rust_apply_fixes__matches_python_parity(
         ),
     ],
 )
-@copied_container_position_bug
 def test__rust_apply_fixes__indent_before_segment_with_changed_start(
     monkeypatch, sql, expected
 ):

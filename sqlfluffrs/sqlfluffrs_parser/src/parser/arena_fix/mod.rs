@@ -147,6 +147,15 @@ pub(crate) enum WorkNode {
         from: NodeId,
         children: Vec<WorkNode>,
     },
+    /// Relocated existing container subtree (e.g. `LintFix.replace` copying an
+    /// existing container). Mirrors `LintFix.__init__` clearing `pos_marker` on
+    /// top-level edit segments while leaving descendant positions intact: starts
+    /// with `pos: None` (or `anchor`'s slices on a raw-matching replace) until
+    /// `position_new` assigns its `(source_slice, templated_slice)`.
+    CopiedContainer {
+        from: NodeId,
+        pos: Option<(Slice, Slice)>,
+    },
 }
 
 enum LeafRef<'w> {
@@ -232,7 +241,9 @@ impl Fixer<'_> {
 
     fn is_code(&self, node: &WorkNode) -> bool {
         match node {
-            WorkNode::Old(id) => self.arena.is_code(*id),
+            WorkNode::Old(id) | WorkNode::CopiedContainer { from: id, .. } => {
+                self.arena.is_code(*id)
+            }
             WorkNode::New {
                 kind: NewLeafKind::Edit(id) | NewLeafKind::Copy(id),
                 ..
@@ -250,6 +261,7 @@ impl Fixer<'_> {
         matches!(
             node,
             WorkNode::Old(id)
+                | WorkNode::CopiedContainer { from: id, .. }
                 | WorkNode::New {
                     kind: NewLeafKind::Edit(id) | NewLeafKind::Copy(id),
                     ..
@@ -266,7 +278,7 @@ impl Fixer<'_> {
         let mut stack = vec![root];
         while let Some(node) = stack.pop() {
             match node {
-                WorkNode::Old(id) => self
+                WorkNode::Old(id) | WorkNode::CopiedContainer { from: id, .. } => self
                     .arena
                     .for_each_leaf_raw(*id, &mut |raw| advance_working_loc(loc, raw)),
                 WorkNode::New { text, .. } => advance_working_loc(loc, text),
@@ -279,7 +291,7 @@ impl Fixer<'_> {
         let mut stack = vec![root];
         while let Some(node) = stack.pop() {
             match node {
-                WorkNode::Old(id) => {
+                WorkNode::Old(id) | WorkNode::CopiedContainer { from: id, .. } => {
                     out.extend(self.arena.raw_segments(*id).into_iter().map(LeafRef::Old));
                 }
                 WorkNode::Container { children, .. } => {
@@ -502,11 +514,19 @@ impl Fixer<'_> {
             }
             LeafSpec::CopyNode(src) => {
                 if !self.arena.children(*src).is_empty() {
-                    // Relocating an existing container subtree preserves its
-                    // original source/templated slices; `emit_into` updates
-                    // working positions recursively.
-                    let _ = take_anchor_match(&self.arena.raw(*src));
-                    buf.push(WorkNode::Old(*src));
+                    // `LintFix.__init__` clears `pos_marker` on every top-level
+                    // edit segment (leaving descendants' markers untouched), and
+                    // `apply_fixes` only restores `anchor.pos_marker` on the
+                    // first raw-matching segment in a `replace`.
+                    let matched = take_anchor_match(&self.arena.raw(*src));
+                    if matched && *src == anchor {
+                        buf.push(WorkNode::Old(anchor));
+                    } else {
+                        buf.push(WorkNode::CopiedContainer {
+                            from: *src,
+                            pos: matched.then(anchor_slices).flatten(),
+                        });
+                    }
                 } else {
                     let raw = self.arena.leaf_raw(*src).to_string();
                     let matched = take_anchor_match(&raw);
@@ -1529,5 +1549,207 @@ mod tests {
             new_arena.pos_marker(new_leaves[3]).unwrap().working_loc(),
             (1, 4)
         );
+    }
+
+    #[test]
+    fn copied_container_recomputes_top_level_slices_like_python() {
+        // Mirrors CV11 replacing `CAST(c AS INT)` (0..14) with
+        // `[CopyNode(Expr(c)), NewLeaf("::"), CopyNode(DataType(INT))]`
+        // followed by ` + 1` (14..18). Python clears pos_marker on top-level
+        // edit segments so `Expr(c)` takes 0..14, `::` takes 14..14, and
+        // `DataType(INT)` takes 14..14 while descendant leaves keep their
+        // original 5..6 and 10..13 slices.
+        let sql = "CAST(c AS INT) + 1";
+        let tf = Arc::new(TemplatedFile::new(
+            sql.to_string(),
+            "<test>".to_string(),
+            None,
+            None,
+            None,
+        ));
+        let cast_kw = make_raw("KeywordSegment", "keyword", "CAST", 0, 4, 1, 1, &tf);
+        let lparen = make_raw("SymbolSegment", "start_bracket", "(", 4, 5, 1, 5, &tf);
+        let c_leaf = make_raw(
+            "NakedIdentifierSegment",
+            "naked_identifier",
+            "c",
+            5,
+            6,
+            1,
+            6,
+            &tf,
+        );
+        let expr_c = Node::Segment {
+            segment_class: "ExpressionSegment".into(),
+            segment_type: Some("expression".into()),
+            pos_marker: Some(PositionMarker::new(
+                Slice { start: 5, stop: 6 },
+                Slice { start: 5, stop: 6 },
+                &tf,
+                Some(1),
+                Some(6),
+            )),
+            class_types: vec!["expression".to_string()],
+            children: vec![c_leaf],
+        };
+        let sp1 = make_raw("WhitespaceSegment", "whitespace", " ", 6, 7, 1, 7, &tf);
+        let as_kw = make_raw("KeywordSegment", "keyword", "AS", 7, 9, 1, 8, &tf);
+        let sp2 = make_raw("WhitespaceSegment", "whitespace", " ", 9, 10, 1, 10, &tf);
+        let int_leaf = make_raw("KeywordSegment", "keyword", "INT", 10, 13, 1, 11, &tf);
+        let dt_int = Node::Segment {
+            segment_class: "DatatypeSegment".into(),
+            segment_type: Some("data_type".into()),
+            pos_marker: Some(PositionMarker::new(
+                Slice {
+                    start: 10,
+                    stop: 13,
+                },
+                Slice {
+                    start: 10,
+                    stop: 13,
+                },
+                &tf,
+                Some(1),
+                Some(11),
+            )),
+            class_types: vec!["data_type".to_string()],
+            children: vec![int_leaf],
+        };
+        let rparen = make_raw("SymbolSegment", "end_bracket", ")", 13, 14, 1, 14, &tf);
+        let func = Node::Segment {
+            segment_class: "FunctionSegment".into(),
+            segment_type: Some("function".into()),
+            pos_marker: Some(PositionMarker::new(
+                Slice { start: 0, stop: 14 },
+                Slice { start: 0, stop: 14 },
+                &tf,
+                Some(1),
+                Some(1),
+            )),
+            class_types: vec!["function".to_string()],
+            children: vec![cast_kw, lparen, expr_c, sp1, as_kw, sp2, dt_int, rparen],
+        };
+        let sp3 = make_raw("WhitespaceSegment", "whitespace", " ", 14, 15, 1, 15, &tf);
+        let plus = make_raw("SymbolSegment", "binary_operator", "+", 15, 16, 1, 16, &tf);
+        let sp4 = make_raw("WhitespaceSegment", "whitespace", " ", 16, 17, 1, 17, &tf);
+        let one = make_raw("LiteralSegment", "numeric_literal", "1", 17, 18, 1, 18, &tf);
+        let file = Node::Segment {
+            segment_class: "FileSegment".into(),
+            segment_type: Some("file".into()),
+            pos_marker: Some(PositionMarker::new(
+                Slice { start: 0, stop: 18 },
+                Slice { start: 0, stop: 18 },
+                &tf,
+                Some(1),
+                Some(1),
+            )),
+            class_types: vec!["file".to_string()],
+            children: vec![func, sp3, plus, sp4, one],
+        };
+
+        let arena = Arena::from_node(&file);
+        let func_id = arena.children(arena.root())[0];
+        let func_kids = arena.children(func_id);
+        let expr_c_id = func_kids[2];
+        let dt_int_id = func_kids[6];
+
+        let colon_leaf = NewLeafMeta {
+            segment_class: "SymbolSegment".to_string(),
+            segment_type: "casting_operator".to_string(),
+            class_type: "casting_operator".to_string(),
+            raw: "::".to_string(),
+            instance_types: vec!["casting_operator".to_string()],
+            class_types: vec![
+                "casting_operator".to_string(),
+                "symbol".to_string(),
+                "raw".to_string(),
+            ],
+            kwargs: RawSegmentKwargs::default(),
+            is_code: true,
+            is_comment: false,
+            is_whitespace: false,
+        };
+
+        let mut fixes = HashMap::new();
+        fixes.insert(
+            func_id,
+            vec![EditOp::Replace(vec![
+                LeafSpec::CopyNode(expr_c_id),
+                LeafSpec::NewLeaf(0),
+                LeafSpec::CopyNode(dt_int_id),
+            ])],
+        );
+        let marked = mark_ancestors(&arena, fixes.keys().copied());
+        let loose_ends = HashSet::from(["FileSegment".to_string()]);
+        let no_match_grammar = HashSet::new();
+        let ws_c = ws_cls();
+        let nl_c = nl_cls();
+        let mut validate = |_: &str, _: Vec<Token>, _: bool| -> Result<Option<bool>, ParseError> {
+            Ok(Some(true))
+        };
+
+        let (new_arena, plan) = Fixer {
+            arena: &arena,
+            fixes,
+            marked,
+            loose_ends: &loose_ends,
+            no_match_grammar: &no_match_grammar,
+            whitespace: &ws_c,
+            newline: &nl_c,
+            new_leaves: &[colon_leaf],
+            templated_file: tf,
+            validate: &mut validate,
+        }
+        .run()
+        .expect("CV11-style replace with copied containers should succeed");
+
+        assert_eq!(plan.raw, "c::INT + 1");
+        let root_kids = new_arena.children(new_arena.root());
+        // Copied containers got recomputed top-level slices matching Python.
+        assert_eq!(
+            new_arena.pos_marker(root_kids[0]).unwrap().source_slice,
+            Slice { start: 0, stop: 14 }
+        );
+        assert_eq!(
+            new_arena.pos_marker(root_kids[1]).unwrap().source_slice,
+            Slice {
+                start: 14,
+                stop: 14
+            }
+        );
+        assert_eq!(
+            new_arena.pos_marker(root_kids[2]).unwrap().source_slice,
+            Slice {
+                start: 14,
+                stop: 14
+            }
+        );
+        // Inner leaves preserved their original source slices.
+        let leaves = new_arena.raw_segments(new_arena.root());
+        assert_eq!(
+            new_arena.pos_marker(leaves[0]).unwrap().source_slice,
+            Slice { start: 5, stop: 6 }
+        );
+        assert_eq!(
+            new_arena.pos_marker(leaves[1]).unwrap().source_slice,
+            Slice {
+                start: 14,
+                stop: 14
+            }
+        );
+        assert_eq!(
+            new_arena.pos_marker(leaves[2]).unwrap().source_slice,
+            Slice {
+                start: 10,
+                stop: 13
+            }
+        );
+        // Plan emitted CopyContainer ops for the two copied containers.
+        let copy_cont_ops = plan
+            .ops
+            .chunks_exact(5)
+            .filter(|c| c[0] == PlanOp::CopyContainer as i64)
+            .count();
+        assert_eq!(copy_cont_ops, 2);
     }
 }
