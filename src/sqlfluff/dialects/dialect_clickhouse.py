@@ -4275,6 +4275,28 @@ class ShowStatementSegment(BaseSegment):
                 ),
                 AnySetOf(Sequence("WITH", "IMPLICIT"), "FINAL"),
             ),
+            # SHOW CLUSTERS, SHOW MERGES, SHOW FUNCTIONS, SHOW ENGINES,
+            # SHOW PROCESSLIST, SHOW FILESYSTEM CACHES
+            "CLUSTERS",
+            "MERGES",
+            "FUNCTIONS",
+            "ENGINES",
+            "PROCESSLIST",
+            Sequence("FILESYSTEM", "CACHES"),
+            # SHOW CLUSTER name
+            Sequence(
+                "CLUSTER",
+                OneOf(Ref("QuotedLiteralSegment"), Ref("SingleIdentifierGrammar")),
+            ),
+            # SHOW [CHANGED] SETTINGS {LIKE | ILIKE} 'pattern'
+            Sequence(
+                Ref.keyword("CHANGED", optional=True),
+                "SETTINGS",
+                OneOf("LIKE", "ILIKE"),
+                Ref("QuotedLiteralSegment"),
+            ),
+            # SHOW SETTING name
+            Sequence("SETTING", Ref("NakedIdentifierSegment")),
         ),
         OneOf(
             Sequence(
