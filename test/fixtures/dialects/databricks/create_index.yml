@@ -1,0 +1,136 @@
+# YML test files are auto-generated from SQL files and should not be edited by
+# hand. To help enforce this, the "hash" field in the file must match a hash
+# computed by SQLFluff when running the tests. Please run
+# `python test/generate_parse_fixture_yml.py`  to generate them after adding or
+# altering SQL files.
+_hash: c92c63737a19c35cc905acd63c9f0ea885b78a47c1ec58ce796ea424f72c4363
+file:
+- statement:
+    create_index_statement:
+    - keyword: CREATE
+    - keyword: INDEX
+    - index_reference:
+        naked_identifier: idx
+    - keyword: 'ON'
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: events
+    - bracketed:
+        start_bracket: (
+        column_reference:
+          naked_identifier: id
+        end_bracket: )
+- statement_terminator: ;
+- statement:
+    create_index_statement:
+    - keyword: CREATE
+    - keyword: INDEX
+    - index_reference:
+        naked_identifier: idx
+    - keyword: 'ON'
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: events
+    - bracketed:
+      - start_bracket: (
+      - column_reference:
+          naked_identifier: id
+      - comma: ','
+      - column_reference:
+          naked_identifier: user_id
+      - end_bracket: )
+- statement_terminator: ;
+- statement:
+    create_index_statement:
+    - keyword: CREATE
+    - keyword: INDEX
+    - keyword: IF
+    - keyword: NOT
+    - keyword: EXISTS
+    - index_reference:
+        naked_identifier: idx
+    - keyword: 'ON'
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: events
+    - bracketed:
+        start_bracket: (
+        column_reference:
+          naked_identifier: id
+        end_bracket: )
+- statement_terminator: ;
+- statement:
+    create_index_statement:
+    - keyword: CREATE
+    - keyword: INDEX
+    - index_reference:
+        naked_identifier: idx
+    - keyword: 'ON'
+    - table_reference:
+        naked_identifier: events
+    - bracketed:
+        start_bracket: (
+        column_reference:
+          naked_identifier: id
+        end_bracket: )
+- statement_terminator: ;
+- statement:
+    drop_index_statement:
+    - keyword: DROP
+    - keyword: INDEX
+    - index_reference:
+        naked_identifier: idx
+    - keyword: 'ON'
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: events
+- statement_terminator: ;
+- statement:
+    drop_index_statement:
+    - keyword: DROP
+    - keyword: INDEX
+    - keyword: IF
+    - keyword: EXISTS
+    - index_reference:
+        naked_identifier: idx
+    - keyword: 'ON'
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: events
+- statement_terminator: ;
+- statement:
+    drop_index_statement:
+    - keyword: DROP
+    - keyword: INDEX
+    - index_reference:
+        naked_identifier: idx
+    - keyword: 'ON'
+    - table_reference:
+        naked_identifier: events
+- statement_terminator: ;
+- statement:
+    show_index_statement:
+    - keyword: SHOW
+    - keyword: INDEXES
+    - keyword: 'ON'
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: events
+- statement_terminator: ;
+- statement:
+    show_index_statement:
+    - keyword: SHOW
+    - keyword: INDEX
+    - keyword: 'ON'
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: events
+- statement_terminator: ;
+- statement:
+    show_index_statement:
+    - keyword: SHOW
+    - keyword: INDEXES
+    - keyword: 'ON'
+    - table_reference:
+        naked_identifier: events
+- statement_terminator: ;

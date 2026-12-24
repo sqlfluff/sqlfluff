@@ -2819,6 +2819,63 @@ class CacheSelectStatementSegment(BaseSegment):
     )
 
 
+class CreateIndexStatementSegment(BaseSegment):
+    """A `CREATE INDEX` statement.
+
+    https://docs.databricks.com/en/sql/language-manual/sql-ref-syntax-ddl-create-index.html
+    """
+
+    type = "create_index_statement"
+    match_grammar = Sequence(
+        "CREATE",
+        "INDEX",
+        Ref("IfNotExistsGrammar", optional=True),
+        Ref("IndexReferenceSegment"),
+        "ON",
+        Ref.keyword("TABLE", optional=True),
+        Ref("TableReferenceSegment"),
+        Bracketed(
+            Delimited(Ref("ColumnReferenceSegment")),
+        ),
+    )
+
+
+class DropIndexStatementSegment(ansi.DropIndexStatementSegment):
+    """A `DROP INDEX` statement with Databricks ON TABLE clause.
+
+    https://docs.databricks.com/en/sql/language-manual/sql-ref-syntax-ddl-drop-index.html
+    """
+
+    match_grammar = Sequence(
+        "DROP",
+        "INDEX",
+        Ref("IfExistsGrammar", optional=True),
+        Ref("IndexReferenceSegment"),
+        Sequence(
+            "ON",
+            Ref.keyword("TABLE", optional=True),
+            Ref("TableReferenceSegment"),
+            optional=True,
+        ),
+    )
+
+
+class ShowIndexStatementSegment(BaseSegment):
+    """A `SHOW INDEX` or `SHOW INDEXES` statement.
+
+    https://docs.databricks.com/en/sql/language-manual/sql-ref-syntax-aux-show-index.html
+    """
+
+    type = "show_index_statement"
+    match_grammar = Sequence(
+        "SHOW",
+        OneOf("INDEX", "INDEXES"),
+        "ON",
+        Ref.keyword("TABLE", optional=True),
+        Ref("TableReferenceSegment"),
+    )
+
+
 class DropBloomFilterIndexStatementSegment(BaseSegment):
     """A `DROP BLOOMFILTER INDEX` statement.
 
@@ -3647,6 +3704,9 @@ class StatementSegment(sparksql.StatementSegment):
                 Ref("FsckRepairTableStatementSegment"),
                 Ref("ReorgTableStatementSegment"),
                 Ref("CacheSelectStatementSegment"),
+                Ref("CreateIndexStatementSegment"),
+                Ref("DropIndexStatementSegment"),
+                Ref("ShowIndexStatementSegment"),
                 Ref("DropBloomFilterIndexStatementSegment"),
                 Ref("UndropStatementSegment"),
                 Ref("SyncStatementSegment"),
