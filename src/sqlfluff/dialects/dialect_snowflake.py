@@ -11784,6 +11784,7 @@ class UnsetStatementSegment(BaseSegment):
 class UndropStatementSegment(BaseSegment):
     """`UNDROP` statement.
 
+    AGENT: https://docs.snowflake.com/en/sql-reference/sql/undrop-agent
     DATABASE: https://docs.snowflake.com/en/sql-reference/sql/undrop-database.html
     SCHEMA: https://docs.snowflake.com/en/sql-reference/sql/undrop-schema.html
     TABLE: https://docs.snowflake.com/en/sql-reference/sql/undrop-table.html
@@ -11795,6 +11796,10 @@ class UndropStatementSegment(BaseSegment):
     match_grammar = Sequence(
         "UNDROP",
         OneOf(
+            Sequence(
+                "AGENT",
+                Ref("ObjectReferenceSegment"),
+            ),
             Sequence(
                 "DATABASE",
                 Ref("DatabaseReferenceSegment"),
