@@ -5,13 +5,18 @@ any children, and the output of the lexer.
 """
 
 import functools
+import weakref
 from typing import TYPE_CHECKING, Any, Callable, Optional, Union, cast
 
 import regex as re
 
 from sqlfluff.core.helpers.identity import get_next_id
 from sqlfluff.core.parser.markers import PositionMarker
-from sqlfluff.core.parser.segments.base import BaseSegment, SourceFix
+from sqlfluff.core.parser.segments.base import (
+    BaseSegment,
+    SourceFix,
+    _cached_property,
+)
 
 if TYPE_CHECKING:  # pragma: no cover
     from sqlfluff.core.templaters import TemplatedFile
@@ -24,6 +29,21 @@ def _merge_class_types(
 ) -> frozenset[str]:
     """Merge class and instance types; bounded cache is safe for immutable inputs."""
     return base_types.union(instance_types)
+
+
+_RAW_INIT_KWARGS = frozenset(
+    {
+        "type",
+        "instance_types",
+        "trim_start",
+        "trim_chars",
+        "source_fixes",
+        "uuid",
+        "quoted_value",
+        "escape_replacements",
+        "casefold",
+    }
+)
 
 
 class RawSegment(BaseSegment):
@@ -114,9 +134,18 @@ class RawSegment(BaseSegment):
         d["quoted_value"] = quoted_value
         d["escape_replacements"] = escape_replacements
         d["casefold"] = casefold
-        d["_raw_value"] = self.normalize()
+        d["_raw_value"] = (
+            self.normalize()
+            if (
+                quoted_value
+                or escape_replacements
+                or self.__class__.normalize is not RawSegment.normalize
+                or self.__class__.raw is not RawSegment.raw
+            )
+            else _raw
+        )
 
-    @functools.cached_property
+    @_cached_property
     def representation(self) -> str:
         """Lazy string representation, computed once on first access."""
         return "<{}: ({}) {!r}>".format(
@@ -132,8 +161,12 @@ class RawSegment(BaseSegment):
     def __setattr__(self, key: str, value: Any) -> None:
         """Overwrite BaseSegment's __setattr__ with BaseSegment's superclass."""
         if key == "pos_marker":
-            self._recalculate_caches()
-        super(BaseSegment, self).__setattr__(key, value)
+            d = self.__dict__
+            for prop in self._pos_cached_property_names:
+                d.pop(prop, None)
+            d["pos_marker"] = value
+            return
+        object.__setattr__(self, key, value)
 
     # ################ PUBLIC PROPERTIES
 
@@ -188,6 +221,27 @@ class RawSegment(BaseSegment):
         """Overwrite superclass functionality."""
         pass
 
+    def copy(
+        self,
+        segments: Optional[tuple[BaseSegment, ...]] = None,
+        parent: Optional[BaseSegment] = None,
+        parent_idx: Optional[int] = None,
+    ) -> "RawSegment":
+        """Copy this raw segment directly without segment-tree recursion."""
+        cls = self.__class__
+        assert not segments, (
+            f"Cannot provide `segments` argument to {cls.__name__} `.copy()`\n"
+        )
+        new_segment = cls.__new__(cls)
+        new_dict = self.__dict__.copy()
+        new_dict.pop("_rs_tree", None)
+        if parent is not None:
+            assert parent_idx is not None, "parent_idx must be provided it parent is."
+            new_dict["_parent"] = weakref.ref(parent)
+            new_dict["_parent_idx"] = parent_idx
+        object.__setattr__(new_segment, "__dict__", new_dict)
+        return new_segment
+
     def get_type(self) -> str:
         """Returns the type of this segment as a string."""
         if self.instance_types:
@@ -197,6 +251,16 @@ class RawSegment(BaseSegment):
     def is_type(self, *seg_type: str) -> bool:
         """Extend the parent class method with the surrogate types."""
         # NOTE: This is one of the most called functions in sqlfluff.
+        if not self._custom_class_is_type:
+            if len(seg_type) == 1:
+                t = seg_type[0]
+                return t in self._class_types or t in self.instance_types
+            instance_types = self.instance_types
+            if instance_types:
+                for instance_type in instance_types:
+                    if instance_type in seg_type:
+                        return True
+            return not self._class_types.isdisjoint(seg_type)
         for instance_type in self.instance_types:
             if instance_type in seg_type:
                 return True
@@ -341,6 +405,70 @@ class RawSegment(BaseSegment):
         """Create a RawSegment from result segments."""
         assert len(result_segments) == 1
         raw_seg = cast("RawSegment", result_segments[0])
+        allowed_kwargs: Optional[frozenset[str]]
+        if cls.__init__ is RawSegment.__init__:
+            allowed_kwargs = _RAW_INIT_KWARGS
+        elif cls.__init__ is getattr(cls, "_base_raw_init_fn", None):
+            allowed_kwargs = getattr(cls, "_base_raw_init_kwargs", _RAW_INIT_KWARGS)
+        else:
+            allowed_kwargs = None
+
+        raw_cls = type(raw_seg)
+        if (
+            allowed_kwargs is not None
+            and cls.__new__ is object.__new__
+            and cls.normalize is RawSegment.normalize
+            and cls.raw is RawSegment.raw
+            and raw_cls.normalize is RawSegment.normalize
+            and raw_cls.raw is RawSegment.raw
+            and raw_cls._get_raw_segment_kwargs is RawSegment._get_raw_segment_kwargs
+            and (not segment_kwargs or segment_kwargs.keys() <= allowed_kwargs)
+        ):
+            # Populate __dict__ directly to avoid copying kwargs, unpacking
+            # **kwargs, and recomputing _raw_upper / normalize().
+            seg_type = segment_kwargs.get("type")
+            instance_types = segment_kwargs.get("instance_types", ())
+            if seg_type:
+                assert not instance_types, "Cannot set `type` and `instance_types`."
+                instance_types = (seg_type,)
+            rd = raw_seg.__dict__
+            raw = rd["_raw"]
+            has_qv_override = "quoted_value" in segment_kwargs
+            has_er_override = "escape_replacements" in segment_kwargs
+            qv = (
+                segment_kwargs["quoted_value"]
+                if has_qv_override
+                else rd["quoted_value"]
+            )
+            er = (
+                segment_kwargs["escape_replacements"]
+                if has_er_override
+                else rd["escape_replacements"]
+            )
+            cf = (
+                segment_kwargs["casefold"]
+                if "casefold" in segment_kwargs
+                else rd["casefold"]
+            )
+            seg = object.__new__(cls)
+            d = seg.__dict__
+            d["pos_marker"] = rd["pos_marker"]
+            d["_raw"] = raw
+            d["_raw_upper"] = rd["_raw_upper"]
+            d["segments"] = ()
+            d["instance_types"] = instance_types
+            d["trim_start"] = segment_kwargs.get("trim_start")
+            d["trim_chars"] = segment_kwargs.get("trim_chars")
+            d["_source_fixes"] = segment_kwargs.get("source_fixes")
+            d["uuid"] = segment_kwargs.get("uuid") or get_next_id()
+            d["quoted_value"] = qv
+            d["escape_replacements"] = er
+            d["casefold"] = cf
+            if has_qv_override or has_er_override:
+                d["_raw_value"] = seg.normalize() if (qv or er) else raw
+            else:
+                d["_raw_value"] = rd["_raw_value"]
+            return seg
         new_segment_kwargs = raw_seg._get_raw_segment_kwargs()
         new_segment_kwargs.update(segment_kwargs)
         return cls(
@@ -382,7 +510,7 @@ class RawSegment(BaseSegment):
             escape_replacements=token.escape_replacements,
         )
         # Cache the original RsToken for efficient round-trip to Rust parser
-        segment._rstoken = token
+        segment.__dict__["_rstoken"] = token
         return segment
 
 

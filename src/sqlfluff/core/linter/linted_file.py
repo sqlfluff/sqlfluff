@@ -11,9 +11,9 @@ import shutil
 import stat
 import tempfile
 from collections import defaultdict
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
-from typing import NamedTuple, Optional
+from typing import Any, Optional
 
 from sqlfluff.core.errors import (
     CheckTuple,
@@ -63,13 +63,14 @@ class FileTimings:
         return dict(total_times.items())
 
 
-class LintedFile(NamedTuple):
+@dataclass
+class LintedFile:
     """A class to store the idea of a linted file."""
 
     path: str
     violations: list[SQLBaseError]
     timings: Optional[FileTimings]
-    tree: Optional[BaseSegment]
+    _tree: Optional[BaseSegment]
     ignore_mask: Optional[IgnoreMask]
     templated_file: Optional[TemplatedFile]
     encoding: str
@@ -77,6 +78,87 @@ class LintedFile(NamedTuple):
     # The (all, raw) segment counts of the tree, set by parallel workers when
     # they leave out a tree which the main process won't otherwise need.
     segment_counts: Optional[tuple[int, int]] = None
+    _rs_tree: Optional[Any] = None
+    _materialize_tree: Optional[Callable[[Any], BaseSegment]] = None
+
+    def __init__(
+        self,
+        path: str,
+        violations: list[SQLBaseError],
+        timings: Optional[FileTimings],
+        tree: Optional[BaseSegment],
+        ignore_mask: Optional[IgnoreMask],
+        templated_file: Optional[TemplatedFile],
+        encoding: str,
+        source_patches: Optional[list[FixPatch]] = None,
+        segment_counts: Optional[tuple[int, int]] = None,
+        *,
+        rs_tree: Optional[Any] = None,
+        materialize_tree: Optional[Callable[[Any], BaseSegment]] = None,
+    ) -> None:
+        self.path = path
+        self.violations = violations
+        self.timings = timings
+        self._tree = tree
+        self.ignore_mask = ignore_mask
+        self.templated_file = templated_file
+        self.encoding = encoding
+        self.source_patches = source_patches
+        self.segment_counts = segment_counts
+        self._rs_tree = rs_tree
+        self._materialize_tree = materialize_tree
+
+    @property
+    def tree(self) -> Optional[BaseSegment]:
+        """Return the parsed tree, materializing lazily from ``_rs_tree`` if needed."""
+        if (
+            self._tree is None
+            and self._rs_tree is not None
+            and self._materialize_tree is not None
+        ):
+            self._tree = self._materialize_tree(self._rs_tree)
+        return self._tree
+
+    def has_unmaterialized_rs_tree(self) -> bool:
+        """Return True if an arena is present and ``tree`` has not been built yet."""
+        return self._tree is None and self._rs_tree is not None
+
+    def _replace(self, **kwargs: Any) -> "LintedFile":
+        """NamedTuple-compatible copy helper."""
+        return LintedFile(
+            path=kwargs.get("path", self.path),
+            violations=kwargs.get("violations", self.violations),
+            timings=kwargs.get("timings", self.timings),
+            tree=kwargs["tree"] if "tree" in kwargs else self._tree,
+            ignore_mask=kwargs.get("ignore_mask", self.ignore_mask),
+            templated_file=kwargs.get("templated_file", self.templated_file),
+            encoding=kwargs.get("encoding", self.encoding),
+            source_patches=kwargs.get("source_patches", self.source_patches),
+            segment_counts=kwargs.get("segment_counts", self.segment_counts),
+            rs_tree=None if "tree" in kwargs else self._rs_tree,
+            materialize_tree=None if "tree" in kwargs else self._materialize_tree,
+        )
+
+    def __getstate__(self) -> dict[str, Any]:
+        """Ensure pickle safety across parallel workers (closures can't be pickled)."""
+        tree = (
+            self.tree
+            if self._tree is None and self._rs_tree is not None
+            else self._tree
+        )
+        return {
+            "path": self.path,
+            "violations": self.violations,
+            "timings": self.timings,
+            "_tree": tree,
+            "ignore_mask": self.ignore_mask,
+            "templated_file": self.templated_file,
+            "encoding": self.encoding,
+            "source_patches": self.source_patches,
+            "segment_counts": self.segment_counts,
+            "_rs_tree": None,
+            "_materialize_tree": None,
+        }
 
     def check_tuples(
         self, raise_on_non_linting_violations: bool = True
@@ -95,9 +177,12 @@ class LintedFile(NamedTuple):
                 raise v
         return vs
 
-    @staticmethod
+    @classmethod
     def deduplicate_in_source_space(
+        cls,
         violations: list[SQLBaseError],
+        source_patches: list[FixPatch] | None = None,
+        max_line_length: int = 0,
     ) -> list[SQLBaseError]:
         """Removes duplicates in the source space.
 
@@ -109,18 +194,102 @@ class LintedFile(NamedTuple):
         output *and* and more efficient fixing routine (by handling
         fewer fixes).
         """
+        # A violation which defers to a fix is also a duplicate of a violation
+        # without the flag for the same rule on the same line. This happens
+        # when one variant (or loop pass) does not render a block, so it can't
+        # fix the line, but another one renders the block. The two can give a
+        # different position and length. The other violation either carries
+        # the fix or keeps the line reported. If it only fixes part of the
+        # line, keep the unfixable violation for the rest of the line.
+        reported = {
+            (v.rule_code(), v.line_no)
+            for v in violations
+            if not (isinstance(v, SQLLintError) and v.defer_to_fix)
+        }
+        unfixable = {
+            (v.rule_code(), v.line_no)
+            for v in violations
+            if isinstance(v, SQLLintError) and not v.defer_to_fix and not v.fixable
+        }
+        line_fits: dict[int, bool] = {}
         new_violations = []
         dedupe_buffer = set()
         for v in violations:
             signature = v.source_signature()
-            if signature not in dedupe_buffer:
+            rule_and_line = (v.rule_code(), v.line_no)
+            duplicate = False
+            if (
+                isinstance(v, SQLLintError)
+                and v.defer_to_fix
+                and rule_and_line in reported
+            ):
+                if source_patches is None or rule_and_line in unfixable:
+                    duplicate = True
+                else:
+                    if v.line_no not in line_fits:
+                        line_fits[v.line_no] = cls._fixed_source_line_fits(
+                            v, source_patches, max_line_length
+                        )
+                    duplicate = line_fits[v.line_no]
+            if signature in dedupe_buffer or duplicate:
+                linter_logger.debug("Removing duplicate source violation: %r", v)
+            else:
                 new_violations.append(v)
                 dedupe_buffer.add(signature)
-            else:
-                linter_logger.debug("Removing duplicate source violation: %r", v)
         # Sort on return so that if any are out of order, they're now ordered
         # appropriately. This happens most often when linting multiple variants.
         return sorted(new_violations, key=lambda v: (v.line_no, v.line_pos))
+
+    @staticmethod
+    def _fixed_source_line_fits(
+        violation: SQLLintError, source_patches: list[FixPatch], max_line_length: int
+    ) -> bool:
+        """Check the source fragments produced by fixes on the original line."""
+        pos = violation.segment.pos_marker
+        assert pos
+        source = pos.templated_file.source_str
+        offset = pos.source_slice.start
+        start = source.rfind("\n", 0, offset) + 1
+        stop = source.find("\n", offset)
+        if stop == -1:
+            stop = len(source)
+
+        parts: list[str] = []
+        cursor = start
+        for patch in source_patches:
+            patch_start, patch_stop = patch.source_slice.start, patch.source_slice.stop
+            if patch_start < start and (
+                patch_stop < start
+                or (patch_stop == start and patch.fixed_raw.endswith("\n"))
+            ):
+                continue
+            if patch_start > stop or (
+                patch_start == stop
+                and patch.fixed_raw.startswith("\n")
+                and patch_start != patch_stop
+            ):
+                break
+            fixed_raw = patch.fixed_raw
+            # A patch can cross the line boundary and keep the text outside the
+            # line, for example a fix that starts on the previous line and keeps
+            # its newline. Trim that text so that only this line is checked.
+            if patch_start < start:
+                outside = source[patch_start:start]
+                if not fixed_raw.startswith(outside):
+                    return False
+                patch_start, fixed_raw = start, fixed_raw[len(outside) :]
+            if patch_stop > stop:
+                outside = source[stop:patch_stop]
+                if not fixed_raw.endswith(outside):
+                    return False
+                patch_stop, fixed_raw = stop, fixed_raw[: len(fixed_raw) - len(outside)]
+            if patch_start < cursor:
+                # Keep the report if patches overlap.
+                return False
+            parts.extend((source[cursor:patch_start], fixed_raw))
+            cursor = patch_stop
+        parts.append(source[cursor:stop])
+        return all(len(line) <= max_line_length for line in "".join(parts).split("\n"))
 
     def get_violations(
         self,

@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: 043cf4d9bc51a7119f2cfbe528c75b0dd2f8850dba653edbf120337875f618b0
+_hash: 92d27e0bc26b33bd02db43cce3935b0557d95ad3dd928604c2f36dbd31b7ce40
 file:
 - statement:
     alter_aggregation_policy_statement:
@@ -22,8 +22,8 @@ file:
           function_contents:
             bracketed:
               start_bracket: (
-              snowflake_keyword_expression:
-                parameter: MIN_GROUP_SIZE
+              named_argument:
+                naked_identifier: MIN_GROUP_SIZE
                 parameter_assigner: =>
                 numeric_literal: '2'
               end_bracket: )

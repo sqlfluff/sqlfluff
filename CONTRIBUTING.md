@@ -65,17 +65,26 @@ that is useful for the community.
 
 ### Maintainers
 
-A small group of people volunteer their time to maintain the project and
-share the responsibility for responding to issues and reviewing any proposed
-changes via pull requests. Each one of them will be trying to follow
-the process above and keep development work on the project moving. That
-means for smaller changes and improvements they may review changes as
-individuals and merge them into the project in a very lightweight way.
-For larger changes, especially if not already part of the current major
-release process the expectation is that they will involve other members
-or the maintainer community or the project admins before merging in
-larger changes or giving the green light to major structural project
-changes.
+SQLFluff's volunteer maintainers share responsibility for responding to issues,
+reviewing pull requests, and keeping development moving.
+
+| Project role | GitHub access | Responsibilities |
+| --- | --- | --- |
+| Contributors | Public repository access | Report issues, propose changes, and take part in reviews and project discussions. |
+| Maintainers | **Maintain** through `sqlfluff-maintainers` | Triage issues, approve pull requests, and queue eligible changes for merge once the required reviews and checks pass. |
+| Project admins | **Admin** through `sqlfluff-admins` | Manage repository access and rules, review changes to files listed in [CODEOWNERS](.github/CODEOWNERS), and stage and publish official releases. |
+
+Sharing routine review and merge work keeps contributions moving. Giving
+admins responsibility for CI, release tooling, and publishing provides
+additional oversight for changes that affect security and resilience of the project.
+
+Contributors are eligible to be onboarded as Maintainers after a period of sustained
+high quality contributions to the project, combined with a demonstrated understanding
+of the project and its architecture.
+
+Project Administrators are largely a _governance_ function and as such are chosen
+from long tenured Maintainers primarily on the basis of their judgement and ability
+to blend both the technical, security and human governance aspects of the project.
 
 ## Pull Request Acceptance Principles
 
@@ -84,9 +93,14 @@ accept, and merge.
 
 - Pull requests are merged only after review and explicit approval from a
   maintainer.
-- Maintainers will normally only review pull requests once the automated check
-  suite is passing. If your contribution requires changes to CI to be handled
-  correctly, call this out clearly in the pull request description.
+- Before merging a breaking change or a substantial architectural change,
+  involve other maintainers or project admins, especially if the change is
+  outside the agreed release plan.
+- Maintainers will normally only review pull requests once the automated checks
+  have passed. That includes both the CI test suite and the automated code
+  review (currently `cubic`), which comments on the pull request shortly after
+  it is opened and after each push. If your contribution requires changes to CI
+  to be handled correctly, call this out clearly in the pull request description.
 - Pull requests containing dialect updates will normally be accepted directly
   when they include appropriate YAML test cases and the implemented syntax
   matches (or moves SQLFluff closer to) the published syntax of that dialect.
@@ -99,8 +113,39 @@ accept, and merge.
   trade-offs were considered. Architectural changes that do not pass the full
   test suite (including dbt templater tests) will not generally be reviewed.
 - Contributions that become stale (for example, where the author is no longer
-  responsive) may be closed or modified by the maintainer team without further
-  notice.
+  responsive) may be closed by the maintainer team. See *Responding to
+  Automated Review* below for the normal reminder and closure timeline.
+
+### Responding to Automated Review
+
+The automated reviewer is a first pass, not a gatekeeper of taste: it catches
+missing tests, unhandled branches and obvious mistakes so that maintainer time
+goes on design and dialect correctness. Its comments are also where most pull
+requests stall, so please treat them as part of getting the pull request ready
+for review rather than something to leave for the maintainer.
+
+For each comment the reviewer leaves:
+
+- If it is right, fix it and resolve the thread.
+- If it is wrong, or not worth doing, reply briefly saying why and resolve the
+  thread. A one-line reply is fine. You do not need to agree with the reviewer,
+  but a maintainer needs to be able to see that you considered it.
+- If you are not sure, reply with the question and leave the thread open. A
+  maintainer will pick it up when they review.
+
+A thread that is still open with no reply from you tells the maintainers that
+the pull request is not ready. It will be treated as waiting on you and will not
+be reviewed until the thread is addressed. Pushing new commits does not count as
+a response: the reviewer's comment may become *outdated* when the lines it
+points at change, but the thread stays open until someone resolves it, and the
+maintainers cannot tell an addressed comment from an ignored one.
+
+If a pull request has had no response from the author for two weeks, a
+maintainer will normally leave a reminder. If there is still no response two
+weeks after that, the pull request will be closed as stale. You are welcome to
+reopen it, or open a fresh one, whenever you have time to pick it up again. A
+closed pull request is not a judgement on the contribution, only on whether
+anyone is currently working on it.
 
 ### AI-Assisted Contributions
 
@@ -293,6 +338,13 @@ for development, and which parts of the test suite you may find most useful.
      called via `tox -e py310 -- test/cli`.
    - When working with the templaters (i.e. `sqlfluff.core.templaters`), the
      corresponding test suite is found via `tox -e py310 -- test/core/templaters`.
+   - To generate a Jinja test fixture's expected YAML, run
+     `python test/generate_jinja_fixture_yml.py test/fixtures/templater/jinja_a/jinja.sql`.
+     The command uses the fixture's configuration and writes a `.yml` file next
+     to the SQL file. Review its parse tree before committing it. Match the
+     options to the case in `test__templater_full`: the default is code only,
+     `--include-whitespace` keeps non-code segments, and `--include-meta` also
+     keeps placeholders, indents and dedents.
    - This rough guidance and may however not apply for all of the internals.
      For example, changes to the internals of the parsing module (`sqlfluff.core.parser`)
      are very likely to have knock-on implications across the rest of the test
@@ -351,13 +403,17 @@ New versions of SQLFluff will be published to PyPI automatically via
 [GitHub Actions](.github/workflows/publish-sqlfluff-release-to-pypi.yaml)
 whenever a new release is published to GitHub.
 
-#### Release checklist:
+#### Release checklist
+
+Project admins run this checklist. Maintainers can review the release pull
+request and help prepare release notes. The admin running the release is
+responsible for staging it, publishing it, and checking the uploads.
 
 The [release page](https://github.com/sqlfluff/sqlfluff/releases) shows
 maintainers all merges since last release. Once we have a long enough list,
 we should prepare a release.
 
-A release PR can be created by maintainers via the
+The admin running the release creates the release PR via the
 ["Create release pull request" GitHub Action](https://github.com/sqlfluff/sqlfluff/actions/workflows/create-release-pull-request.yaml). Once this is done, it's a good idea to
 put a short post on the #contributing channel on slack so that people know
 there will be a release soon.
@@ -374,34 +430,35 @@ need a [GitHub Personal Access Token](https://docs.github.com/en/authentication/
 scope, and read permissions on the "Metadata" scope. The reason we need
 both read & write access on the "Content" scope is that only tokens with
 write access can see _draft_ releases, which is what we need access to).
-All maintainers should have sufficient access to generate such a token. Once
-generated, store it in your env (zshrc, etc) as `SQLFLUFF_GITHUB_TOKEN`. Then:
+Set the token as `SQLFLUFF_GITHUB_TOKEN` in the environment before running
+these commands.
 
 ```shell
 make shell
 make release 3.4.2 # Change to your release number
 ```
 
-When all of the changes planned for the release have been merged, and
-the release PR is up to date. The maintainer running the release should
-write a short commentary in the `CHANGELOG.md` file, describing any features
+When all planned changes have been merged and the release PR is up to date,
+the admin running the release should write a short commentary in
+`CHANGELOG.md`, describing any features
 of note, and also celebrating new contributors. Check out old releases
 for inspiration!
 
-When the PR is ready. Merge it. Once merged, follow these steps to actually
-publish the final release.
+Once the release PR has been reviewed and merged, the admin running the
+release follows these steps to publish it.
 
 1. Edit the draft release on GitHub. Copy across the summary from the
    `CHANGELOG.md`
 2. Update the title of the release to include the current date.
-3. Check that the tag for the release is set to the release version. The tag
-   will not have been created yet, so click the option to create the tag on
-   release.
+3. Check that the tag matches the release version and targets the intended
+   commit on `main`, including the merged release PR. Select the option to
+   create the tag on release.
 4. If this is an alpha release, make sure to set the "this is a pre-release"
    option on the release. Otherwise leave it blank.
 5. When you're ready, click "Publish Release" and that will set off the automated
-   processes to publish the release to PyPi and Dockerhub.
-6. Finally, drop a note on #general on slack to let the community know there's
-   a new release out.
+   processes to publish the release to PyPI and Docker Hub.
+6. Check that the publishing workflows succeeded and that the expected
+   version is available on PyPI and Docker Hub.
+7. Post in #general on Slack to let the community know the release is out.
 
 Then you're done!

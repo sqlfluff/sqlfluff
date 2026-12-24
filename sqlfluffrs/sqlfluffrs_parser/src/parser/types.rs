@@ -1,6 +1,5 @@
 //! Core types for the parser: Grammar, Node, ParseMode
 
-use hashbrown::HashSet;
 use serde_yaml_ng::{Mapping, Value};
 use sqlfluffrs_types::token::CaseFold;
 use sqlfluffrs_types::{GrammarId, PositionMarker};
@@ -167,25 +166,24 @@ impl Node {
 
     /// Merge ``instance_types``, ``segment_type``, and ``raw_class_class_types``
     /// into a deduplicated ``class_types`` vector.
-    fn build_class_types(
+    pub(crate) fn build_class_types(
         segment_type: &str,
         instance_types: &[String],
         raw_class_class_types: &[String],
     ) -> Vec<String> {
         let capacity = instance_types.len() + raw_class_class_types.len() + 1;
         let mut ct: Vec<String> = Vec::with_capacity(capacity);
-        let mut seen: HashSet<String> = HashSet::with_capacity(capacity);
 
         for t in instance_types {
-            if seen.insert(t.clone()) {
+            if !ct.iter().any(|s| s == t) {
                 ct.push(t.clone());
             }
         }
-        if seen.insert(segment_type.to_string()) {
+        if !ct.iter().any(|s| s == segment_type) {
             ct.push(segment_type.to_string());
         }
         for t in raw_class_class_types {
-            if seen.insert(t.clone()) {
+            if !ct.iter().any(|s| s == t) {
                 ct.push(t.clone());
             }
         }

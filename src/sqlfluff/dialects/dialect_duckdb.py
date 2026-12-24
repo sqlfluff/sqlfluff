@@ -337,8 +337,8 @@ duckdb_dialect.replace(
         OneOf(
             Bracketed(
                 OneOf(
-                    Delimited(Ref("Expression_A_Grammar"), allow_trailing=True),
                     Ref("SelectableGrammar"),
+                    Delimited(Ref("Expression_A_Grammar"), allow_trailing=True),
                 ),
                 parse_mode=ParseMode.GREEDY,
             ),
@@ -909,7 +909,12 @@ class WildcardReplaceExpressionSegment(BaseSegment):
             ),
             Sequence(
                 Ref("BaseExpressionElementGrammar"),
-                Ref("AliasExpressionSegment", optional=True),
+                Ref(
+                    "AliasExpressionSegment",
+                    # A following `RENAME` clause isn't an implicit alias.
+                    exclude=Ref.keyword("RENAME"),
+                    optional=True,
+                ),
             ),
         ),
     )
@@ -2032,6 +2037,19 @@ class SetStatementSegment(postgres.SetStatementSegment):
                 ),
             ),
         ),
+    )
+
+
+class ResetStatementSegment(BaseSegment):
+    """DuckDB also supports resetting SQL variables.
+
+    https://duckdb.org/docs/current/sql/statements/set_variable
+    """
+
+    type = "reset_statement"
+    match_grammar = OneOf(
+        Sequence("RESET", "VARIABLE", Ref("SingleIdentifierGrammar")),
+        postgres.ResetStatementSegment.match_grammar,
     )
 
 

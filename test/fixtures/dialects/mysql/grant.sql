@@ -22,3 +22,8 @@ SET ROLE 'reader', 'writer';
 SET ROLE 'reader'@'localhost';
 SET ROLE ALL EXCEPT 'writer';
 SET ROLE ALL EXCEPT 'reader'@'localhost', 'writer';
+
+-- Proxy grants: GRANT PROXY ON user TO user
+GRANT PROXY ON 'u'@'host' TO 'v'@'host';
+GRANT PROXY ON ''@'' TO 'u'@'localhost';
+GRANT PROXY ON 'admin'@'localhost' TO 'proxy_user'@'%' WITH GRANT OPTION;

@@ -26,6 +26,7 @@ sqlfluffrs_parser = { path = "../sqlfluffrs_parser" }
 
 [dev-dependencies]
 criterion.workspace = true
+env_logger.workspace = true
 
 [build-dependencies]
 # Lightweight, blocking HTTP client (rustls, no OpenSSL) used only to fetch

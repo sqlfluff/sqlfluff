@@ -555,3 +555,34 @@ test_single_target_negative_max_line_length_rejoins:
   configs:
     core:
       max_line_length: -1
+
+test_fail_single_target_after_jinja_block_on_select_line:
+  # The target doesn't move past the tags, so it is safe to move.
+  fail_str: |
+    select {% if true %}distinct{% endif %}
+        a
+    from t
+  fix_str: |
+    select {% if true %}distinct{% endif %} a
+    from t
+  configs:
+    core:
+      ignore_templated_areas: false
+
+test_fail_modifier_and_target_in_same_jinja_block:
+  # The modifier and the target both stay in their block.
+  fail_str: |
+    SELECT{% if true %}
+        DISTINCT a
+        {% else %}
+        ALL b
+        {% endif %}
+    FROM t
+  fix_str: |
+    SELECT{% if true %} DISTINCT a
+        {% else %} ALL b
+        {% endif %}
+    FROM t
+  configs:
+    core:
+      ignore_templated_areas: false

@@ -1,0 +1,232 @@
+# YML test files are auto-generated from SQL files and should not be edited by
+# hand. To help enforce this, the "hash" field in the file must match a hash
+# computed by SQLFluff when running the tests. Please run
+# `python test/generate_parse_fixture_yml.py`  to generate them after adding or
+# altering SQL files.
+_hash: b2664272b9ce15f0354ea040e52608dc9d3125a536a910617de4260fb3051efa
+file:
+- statement:
+    show_statement:
+    - keyword: SHOW
+    - keyword: CREATE
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: events_by_day
+- statement_terminator: ;
+- statement:
+    show_statement:
+    - keyword: SHOW
+    - keyword: CREATE
+    - keyword: TABLE
+    - table_reference:
+      - naked_identifier: db
+      - dot: .
+      - naked_identifier: events_by_day
+    - format_clause:
+        keyword: FORMAT
+        format_name:
+          format_name_identifier: TSVRaw
+- statement_terminator: ;
+- statement:
+    show_statement:
+    - keyword: SHOW
+    - keyword: CREATE
+    - keyword: TEMPORARY
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: tmp
+- statement_terminator: ;
+- statement:
+    show_statement:
+    - keyword: SHOW
+    - keyword: CREATE
+    - keyword: VIEW
+    - table_reference:
+      - naked_identifier: db
+      - dot: .
+      - naked_identifier: v
+    - into_outfile_clause:
+      - keyword: INTO
+      - keyword: OUTFILE
+      - quoted_literal: "'v.sql'"
+- statement_terminator: ;
+- statement:
+    show_statement:
+    - keyword: SHOW
+    - keyword: CREATE
+    - keyword: TEMPORARY
+    - keyword: VIEW
+    - table_reference:
+        naked_identifier: tview
+- statement_terminator: ;
+- statement:
+    show_statement:
+    - keyword: SHOW
+    - keyword: CREATE
+    - keyword: DICTIONARY
+    - table_reference:
+      - naked_identifier: db
+      - dot: .
+      - naked_identifier: dict
+- statement_terminator: ;
+- statement:
+    show_statement:
+    - keyword: SHOW
+    - keyword: CREATE
+    - keyword: DATABASE
+    - database_reference:
+        naked_identifier: example_database
+- statement_terminator: ;
+- statement:
+    show_statement:
+    - keyword: SHOW
+    - keyword: CREATE
+    - table_reference:
+        naked_identifier: insert_select_testtable
+- statement_terminator: ;
+- statement:
+    show_statement:
+    - keyword: SHOW
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: a
+- statement_terminator: ;
+- statement:
+    show_statement:
+    - keyword: SHOW
+    - keyword: DICTIONARY
+    - table_reference:
+      - naked_identifier: db
+      - dot: .
+      - naked_identifier: dict
+- statement_terminator: ;
+- statement:
+    show_statement:
+    - keyword: SHOW
+    - keyword: DATABASE
+    - database_reference:
+        naked_identifier: example_database
+- statement_terminator: ;
+- statement:
+    show_statement:
+    - keyword: SHOW
+    - keyword: CREATE
+    - keyword: USER
+- statement_terminator: ;
+- statement:
+    show_statement:
+    - keyword: SHOW
+    - keyword: CREATE
+    - keyword: USER
+    - keyword: CURRENT_USER
+- statement_terminator: ;
+- statement:
+    show_statement:
+    - keyword: SHOW
+    - keyword: CREATE
+    - keyword: USER
+    - role_reference:
+        naked_identifier: robin
+    - comma: ','
+    - role_reference:
+        naked_identifier: mira
+- statement_terminator: ;
+- statement:
+    show_statement:
+    - keyword: SHOW
+    - keyword: CREATE
+    - keyword: ROLE
+    - role_reference:
+        naked_identifier: accountant
+    - comma: ','
+    - role_reference:
+        naked_identifier: analyst
+- statement_terminator: ;
+- statement:
+    show_statement:
+    - keyword: SHOW
+    - keyword: CREATE
+    - keyword: QUOTA
+- statement_terminator: ;
+- statement:
+    show_statement:
+    - keyword: SHOW
+    - keyword: CREATE
+    - keyword: QUOTA
+    - keyword: CURRENT
+- statement_terminator: ;
+- statement:
+    show_statement:
+    - keyword: SHOW
+    - keyword: CREATE
+    - keyword: QUOTA
+    - object_reference:
+        naked_identifier: q1
+    - comma: ','
+    - object_reference:
+        naked_identifier: q2
+- statement_terminator: ;
+- statement:
+    show_statement:
+    - keyword: SHOW
+    - keyword: CREATE
+    - keyword: SETTINGS
+    - keyword: PROFILE
+    - object_reference:
+        naked_identifier: p
+- statement_terminator: ;
+- statement:
+    show_statement:
+    - keyword: SHOW
+    - keyword: CREATE
+    - keyword: PROFILE
+    - object_reference:
+        naked_identifier: p1
+    - comma: ','
+    - object_reference:
+        naked_identifier: p2
+- statement_terminator: ;
+- statement:
+    show_statement:
+    - keyword: SHOW
+    - keyword: CREATE
+    - keyword: ROW
+    - keyword: POLICY
+    - object_reference:
+        naked_identifier: pol1
+    - keyword: 'ON'
+    - table_reference:
+      - naked_identifier: db
+      - dot: .
+      - naked_identifier: table1
+- statement_terminator: ;
+- statement:
+    show_statement:
+    - keyword: SHOW
+    - keyword: CREATE
+    - keyword: POLICY
+    - object_reference:
+        naked_identifier: pol1
+    - keyword: 'ON'
+    - table_reference:
+      - naked_identifier: db
+      - dot: .
+      - naked_identifier: table1
+    - comma: ','
+    - table_reference:
+      - naked_identifier: db
+      - dot: .
+      - naked_identifier: table2
+- statement_terminator: ;
+- statement:
+    show_statement:
+    - keyword: SHOW
+    - keyword: CREATE
+    - keyword: MASKING
+    - keyword: POLICY
+    - object_reference:
+        naked_identifier: mask_high_salaries
+    - keyword: 'ON'
+    - table_reference:
+        naked_identifier: employees
+- statement_terminator: ;

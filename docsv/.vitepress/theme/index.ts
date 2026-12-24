@@ -3,15 +3,19 @@ import type { Theme } from 'vitepress'
 import redirects from '../redirects.json'
 import { normalizeBase, normalizePath, toRedirectPath } from '../path-utils'
 import ThemeLayout from './ThemeLayout.vue'
+import SqlfluffDemo from './components/home/SqlfluffDemo.vue'
 
 // Imported after the default theme so the shared token mapping wins on cascade.
 import './design-adapter.css'
 import './params-table.css'
+import './demo.css'
 
 export default {
     extends: DefaultTheme,
     Layout: ThemeLayout,
     enhanceApp({ app, router, siteData }) {
+        app.component('SqlfluffDemo', SqlfluffDemo)
+
         // Only run in browser
         if (typeof window === 'undefined') return
 

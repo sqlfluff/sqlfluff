@@ -570,91 +570,6 @@ def test__rust_parser__trailing_non_code_segments():
 
 
 @pytest.mark.skipif(not _HAS_RUST_PARSER, reason="Rust parser not available")
-def test__rust_parser__rs_node_class_types_match_python():
-    """Regression: arena leaf class_types must mirror Python's class_types.
-
-    A quoted-string MultiStringParser match (snowflake's quoted compression
-    value, e.g. ``'GZIP'``) previously lost its keyword class hierarchy in the
-    Rust node because aux_end was derived from the next grammar's offset, which
-    can be 0 and wrongly truncated the count-prefixed class_types read.
-    """
-    from sqlfluff.core import FluffConfig
-    from sqlfluff.core.parser import Lexer
-
-    config = FluffConfig(
-        overrides={
-            "dialect": "snowflake",
-            "use_rust_parser": True,
-            "use_rust_rules": True,
-        }
-    )
-    sql = (
-        "alter file format if exists my_avro_format set "
-        "type = AVRO compression = 'GZIP'"
-    )
-    segments, _ = Lexer(config=config).lex(sql)
-    tree = RustParser(config=config).parse(segments, fname="t.sql")
-
-    # Flatten the Rust arena to its leaves (1:1 with raw_segments).
-    leaves = []
-
-    def _flatten(handle):
-        children = handle.children
-        if not children:
-            leaves.append(handle)
-        else:
-            for child in children:
-                _flatten(child)
-
-    _flatten(tree._rs_tree.root)
-    raws = tree.raw_segments
-    assert len(leaves) == len(raws)
-
-    # The quoted compression value carries the full keyword hierarchy and
-    # matches Python's class_types exactly.
-    checked_gzip = False
-    for leaf, raw_seg in zip(leaves, raws):
-        if raw_seg.raw.upper() == "'GZIP'":
-            checked_gzip = True
-            assert set(leaf.class_types() or []) == set(raw_seg.class_types)
-            assert "keyword" in (leaf.class_types() or [])
-    assert checked_gzip, "expected a quoted 'GZIP' compression value in the parse"
-
-
-@pytest.mark.skipif(not _HAS_RUST_PARSER, reason="Rust parser not available")
-def test__rust_parser__rs_handle_metadata_matches_python():
-    """Arena leaves carry Python's ``.type``, casefold, trim_start and block info."""
-    from sqlfluff.core import FluffConfig, Linter
-
-    config = FluffConfig(
-        overrides={"dialect": "ansi", "use_rust_parser": True, "use_rust_rules": True}
-    )
-    tree = (
-        Linter(config=config)
-        .parse_string("{% if true %}SELECT 1, a -- note\n{% endif %}\n")
-        .tree
-    )
-    raws, leaves = tree.raw_segments, tree._rs_tree.root.raw_segments()
-    assert len(leaves) == len(raws)
-
-    fold_names = {None: None, str.upper: "upper", str.lower: "lower"}
-    for leaf, seg in zip(leaves, raws):
-        assert leaf.class_type() == seg.type, seg
-        assert leaf.casefold() == fold_names[getattr(seg, "casefold", None)], seg
-        assert leaf.trim_start() == getattr(seg, "trim_start", None), seg
-        assert leaf.block_type() == getattr(seg, "block_type", None), seg
-        uuid = getattr(seg, "block_uuid", None)
-        assert leaf.block_uuid() == (uuid.int if uuid else None), seg
-
-    # The SQL exercises every field with a non-default value.
-    assert any(leaf.class_type() != leaf.type for leaf in leaves)
-    assert any(leaf.casefold() == "upper" for leaf in leaves)
-    assert any(leaf.trim_start() for leaf in leaves)
-    assert any(leaf.block_type() for leaf in leaves)
-    assert any(leaf.block_uuid() for leaf in leaves)
-
-
-@pytest.mark.skipif(not _HAS_RUST_PARSER, reason="Rust parser not available")
 def test__rust_parser__rs_token_getters_return_expected_container_types():
     """RsToken collection getters return the expected Python container types.
 
@@ -681,27 +596,6 @@ def test__rust_parser__rs_token_getters_return_expected_container_types():
     quoted_token = tokens["'it''s'"]
     assert isinstance(quoted_token.escape_replacements, list)
     assert quoted_token.escape_replacements
-
-
-@pytest.mark.skipif(not _HAS_RUST_PARSER, reason="Rust parser not available")
-def test__rust_parser__rs_handle_getters_return_expected_container_types():
-    """RsHandle collection getters return the expected Python container types.
-
-    Covers `descendant_type_set` and `class_types`, both cached behind an `Arc`,
-    and two `RsHandle` getters which now use the shared helpers.
-    """
-    from sqlfluff.core import FluffConfig
-    from sqlfluff.core.parser import Lexer
-
-    config = FluffConfig(
-        overrides={"dialect": "ansi", "use_rust_parser": True, "use_rust_rules": True}
-    )
-    segments, _ = Lexer(config=config).lex("SELECT a FROM my_table\n")
-    tree = RustParser(config=config).parse(segments, fname="t.sql")
-
-    root = tree._rs_tree.root
-    assert isinstance(root.descendant_type_set(), list)
-    assert isinstance(root.class_types(), list)
 
 
 @pytest.mark.skipif(not _HAS_RUST_PARSER, reason="Rust parser not available")
@@ -767,8 +661,10 @@ def test__rust_parser__profiling_records_stage_timings():
     from sqlfluff.core import FluffConfig
     from sqlfluff.core.parser import Lexer
     from sqlfluff.core.parser.rust_parser import (
+        get_native_ast,
         get_parse_profile,
         reset_parse_profile,
+        set_native_ast,
         set_profiling,
     )
 
@@ -777,18 +673,34 @@ def test__rust_parser__profiling_records_stage_timings():
     lexer = Lexer(config=config)
     segments, _ = lexer.lex("SELECT 1 FROM my_table")
 
+    prev_native = get_native_ast()
     set_profiling(True)
-    reset_parse_profile()  # profile accumulates; isolate from other tests
     try:
+        # Default (native AST) path skips the separate convert stage.
+        set_native_ast(True)
+        reset_parse_profile()  # profile accumulates; isolate from other tests
         result = parser.parse(segments, fname="test.sql")
         profile = get_parse_profile()
-    finally:
-        set_profiling(False)
+        assert result is not None
+        assert set(profile) == {"rust_core", "apply", "apply_as_tree"}
+        assert all(v >= 0.0 for v in profile.values())
 
-    assert result is not None
-    # All four stages should be recorded, each a non-negative duration.
-    assert set(profile) == {"rust_core", "convert", "apply", "apply_as_tree"}
-    assert all(v >= 0.0 for v in profile.values())
+        # Legacy convert+apply path records all four stages.
+        set_native_ast(False)
+        reset_parse_profile()
+        result_legacy = parser.parse(segments, fname="test.sql")
+        profile_legacy = get_parse_profile()
+        assert result_legacy is not None
+        assert set(profile_legacy) == {
+            "rust_core",
+            "convert",
+            "apply",
+            "apply_as_tree",
+        }
+        assert all(v >= 0.0 for v in profile_legacy.values())
+    finally:
+        set_native_ast(prev_native)
+        set_profiling(False)
 
 
 @pytest.mark.skipif(not _HAS_RUST_PARSER, reason="Rust parser not available")
@@ -852,36 +764,22 @@ _FIXTURE_DIR = Path(__file__).resolve().parents[3] / "test" / "fixtures" / "dial
 
 @pytest.mark.skipif(not _HAS_RUST_PARSER, reason="Rust parser not available")
 def test__rust_parser__native_ast_recursion_depth_asymmetry():
-    """native_ast=True and native_ast=False now tolerate the same bracket nesting depth.
+    """native_ast=True and native_ast=False stay in parity on deeply nested brackets.
 
-    _convert_rs_match_result (native_ast=False) and _apply_rs_match_result
-    (native_ast=True) should fail at the same input size for identical SQL
-    and config, since they should cost the same number of Python stack
-    frames per nesting level. With max_parse_depth raised well above its
-    default (600) so the depth guard doesn't mask the difference first,
-    this checks the two paths stay in parity.
-
-    NOTE: at this depth (70) both paths simply succeed - the interesting
-    parity holds deeper too, confirmed manually: from ~140 bracket levels
-    both raise a clean RecursionError (Python's own recursion-limit check,
-    inside _apply_rs_match_result/_convert_rs_match_result), and from ~400
-    both raise SQLParseError (the Rust matcher's own counted max_parse_depth
-    check). There is also a narrow band (~120-140 bracket levels, with
-    max_parse_depth raised this high) where the shared Rust grammar matcher
-    overflows its native call stack and hard-crashes the process for both
-    settings alike - unprotected by either language's recursion guard. That
-    band isn't asserted here since its exact location is native-stack-size
-    dependent (platform/OS/Rust build), not a stable cross-platform value;
-    under the shipped default max_parse_depth (600) it's unreachable, since
-    the counted guard trips at a much shallower physical depth first.
+    ``apply_to_python`` (native_ast=True) runs iteratively on an explicit
+    heap stack, so it does not consume Python or native call-stack frames
+    per nesting level. With max_parse_depth raised well above its default
+    (600), this verifies identical trees at depth 70 between the native and
+    legacy paths.
     """
     from sqlfluff.core import FluffConfig
     from sqlfluff.core.parser import Lexer
-    from sqlfluff.core.parser.rust_parser import set_native_ast
+    from sqlfluff.core.parser.rust_parser import get_native_ast, set_native_ast
 
     sql = "SELECT " + "(" * 70 + "1" + ")" * 70
     config = FluffConfig(overrides={"dialect": "ansi", "max_parse_depth": 2000})
     segments, _ = Lexer(config=config).lex(sql)
+    prev_native = get_native_ast()
 
     def build(native):
         set_native_ast(native)
@@ -894,7 +792,7 @@ def test__rust_parser__native_ast_recursion_depth_asymmetry():
         except BaseException as err:  # PanicException/RecursionError, etc.
             return ("exc", type(err).__name__)
         finally:
-            set_native_ast(False)
+            set_native_ast(prev_native)
 
     assert build(native=True) == build(native=False)
 
@@ -1385,6 +1283,7 @@ def test__rust_parser__native_ast_profile_has_no_convert_stage():
     from sqlfluff.core import FluffConfig
     from sqlfluff.core.parser import Lexer
     from sqlfluff.core.parser.rust_parser import (
+        get_native_ast,
         get_parse_profile,
         reset_parse_profile,
         set_native_ast,
@@ -1394,6 +1293,7 @@ def test__rust_parser__native_ast_profile_has_no_convert_stage():
     config = FluffConfig(overrides={"dialect": "ansi"})
     segments, _ = Lexer(config=config).lex("SELECT a, b FROM my_table WHERE a = 1")
 
+    prev_native = get_native_ast()
     set_profiling(True)
     set_native_ast(True)
     reset_parse_profile()  # profile accumulates; scope to this parse
@@ -1401,7 +1301,7 @@ def test__rust_parser__native_ast_profile_has_no_convert_stage():
         RustParser(config=config).parse(segments, fname="test.sql")
         profile = get_parse_profile()
     finally:
-        set_native_ast(False)
+        set_native_ast(prev_native)
         set_profiling(False)
 
     # rust_core + the fused build are timed; convert no longer runs.
@@ -1411,14 +1311,8 @@ def test__rust_parser__native_ast_profile_has_no_convert_stage():
 
 
 @pytest.mark.skipif(not _HAS_RUST_PARSER, reason="Rust parser not available")
-def test__rust_parser__rs_tree_arena_navigation():
-    """The Rust arena (``_rs_tree``) mirrors the Python tree for navigation.
-
-    Smoke test for the RsTree/RsHandle façade substrate: the arena is ingested
-    from the same node as the BaseSegment tree, so walking it to its leaves is
-    1:1 with ``raw_segments``, handle accessors return the expected scalars, and
-    parent/child links are consistent.
-    """
+def test__rust_parser__rs_tree_smoke():
+    """The Rust arena (``_rs_tree``) mirrors the Python tree's raw text."""
     from sqlfluff.core import FluffConfig
     from sqlfluff.core.parser import Lexer
 
@@ -1431,45 +1325,8 @@ def test__rust_parser__rs_tree_arena_navigation():
 
     rs_tree = tree._rs_tree
     assert rs_tree is not None
-    root = rs_tree.root
-
-    # Root handle basics.
-    assert root.type == "file"
-    assert root.parent is None
-    assert root.raw == tree.raw
-
-    # Flatten the arena to its leaves (nodes with no children).
-    leaves = []
-
-    def _flatten(handle):
-        children = handle.children
-        if not children:
-            leaves.append(handle)
-        else:
-            for child in children:
-                # Parent links round-trip with child links.
-                assert child.parent == handle
-                _flatten(child)
-
-    _flatten(root)
-
-    raws = tree.raw_segments
-    assert len(leaves) == len(raws)
-
-    # Leaf scalars line up with the Python raw_segments, position by position.
-    # NOTE: class_types is a subset, not equality — the arena faithfully carries
-    # whatever the node tree has, but the full keyword hierarchy enrichment
-    # (e.g. the inherited ``word`` type) is a separate fidelity fix not assumed
-    # by this substrate test.
-    for leaf, raw_seg in zip(leaves, raws):
-        assert leaf.raw == raw_seg.raw
-        assert leaf.type == raw_seg.get_type()
-        assert set(leaf.class_types() or []) <= set(raw_seg.class_types)
-
-    # The "FROM" keyword is reachable and typed.
-    assert any(
-        leaf.raw.upper() == "FROM" and leaf.is_type(["keyword"]) for leaf in leaves
-    )
+    assert rs_tree.raw == tree.raw
+    assert len(rs_tree) > len(tree.raw_segments)
 
 
 @pytest.mark.skipif(not _HAS_RUST_PARSER, reason="Rust parser not available")
@@ -1509,24 +1366,6 @@ def test__rust_parser__tsql_datatype_method_case_sensitive(method, is_datatype_m
     native_ids = method_ids(False)
     assert rust_ids == native_ids  # parity with native
     assert (method in rust_ids) is is_datatype_method
-
-
-@pytest.mark.skipif(not _HAS_RUST_PARSER, reason="Rust parser not available")
-def test__rust_parser__arena_class_types_match_python_tree():
-    """Arena leaves carry the same class types as the Python tree.
-
-    Doris closing brackets used to lose ``symbol`` in the arena.
-    """
-    from sqlfluff.core import FluffConfig, Linter
-
-    config = FluffConfig(
-        overrides={"dialect": "doris", "use_rust_parser": True, "use_rust_rules": True}
-    )
-    tree = Linter(config=config).parse_string("SELECT (1)\n").tree
-    segs, handles = tree.raw_segments, tree._rs_tree.root.raw_segments()
-    assert segs and len(handles) == len(segs)
-    for seg, handle in zip(segs, handles):
-        assert set(handle.class_types()) == set(seg.class_types), seg.raw
 
 
 @pytest.mark.skipif(not _HAS_RUST_PARSER, reason="Rust parser not available")
@@ -1624,3 +1463,989 @@ def test__rust_parser__greedy_sequence_trailing_non_code(dialect, tail, expected
             )
         )
     assert observations[0] == observations[1]
+
+
+@pytest.mark.skipif(not _HAS_RUST_PARSER, reason="Rust parser not available")
+def test__rust_parser__extract_tokens_template_segment_without_rstoken():
+    """Python-constructed TemplateSegment without cached _rstoken still converts."""
+    from sqlfluff.core import FluffConfig
+    from sqlfluff.core.parser.markers import PositionMarker
+    from sqlfluff.core.parser.segments import TemplateSegment
+    from sqlfluff.core.templaters import TemplatedFile
+
+    config = FluffConfig(overrides={"dialect": "ansi"})
+    tf = TemplatedFile.from_string("{{ x }}")
+    placeholder = TemplateSegment(
+        pos_marker=PositionMarker(slice(0, 7), slice(0, 0), tf),
+        source_str="{{ x }}",
+        block_type="templated",
+    )
+    extracted = RustParser(config=config)._extract_tokens_from_segments((placeholder,))
+    assert len(extracted) == 1
+    assert extracted[0].block_type == "templated"
+    assert extracted[0].source_str == "{{ x }}"
+
+
+@pytest.fixture
+def _enable_native_ast():
+    from sqlfluff.core.parser.rust_parser import get_native_ast, set_native_ast
+
+    prev = get_native_ast()
+    set_native_ast(True)
+    try:
+        yield
+    finally:
+        set_native_ast(prev)
+
+
+@pytest.mark.skipif(not _HAS_RUST_PARSER, reason="Rust parser not available")
+def test__rust_parser__native_ast_enabled_by_default():
+    """Native apply_to_python AST construction is enabled by default."""
+    import os
+
+    from sqlfluff.core.parser.rust_parser import get_native_ast
+
+    if "SQLFLUFF_RS_NATIVE_AST" in os.environ:
+        pytest.skip("SQLFLUFF_RS_NATIVE_AST explicitly overridden in environment")
+    assert get_native_ast() is True
+
+
+def _make_custom_segment_subclasses():
+    from sqlfluff.core.parser.segments import (
+        BaseSegment,
+        BracketedSegment,
+        KeywordSegment,
+        RawSegment,
+    )
+
+    class CustomContainer(BaseSegment):
+        type = "custom_container"
+
+        def __init__(self, segments, pos_marker=None):
+            self.custom = True
+            super().__init__(segments=segments, pos_marker=pos_marker)
+
+    class CustomKeyword(KeywordSegment):
+        def __init__(self, *args, **kwargs):
+            self.custom = True
+            super().__init__(*args, **kwargs)
+
+    class RestrictedRaw(RawSegment):
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args, **kwargs)
+
+        _base_raw_init_fn = __init__
+        _base_raw_init_kwargs = frozenset(("instance_types",))
+
+    class NonCodeRawByProp(RawSegment):
+        @property
+        def is_code(self) -> bool:
+            return False
+
+    class CustomIsCodeOrMeta(BaseSegment):
+        type = "custom_is_code_or_meta"
+
+        def _is_code_or_meta(self) -> bool:
+            return False
+
+    class DeprecatedBracketed(BracketedSegment):
+        parse_grammar = object()
+
+    class CustomNew(BaseSegment):
+        type = "custom_new"
+
+        def __new__(cls, *args, **kwargs):
+            return super().__new__(cls)
+
+    class CustomValidate(BaseSegment):
+        type = "custom_validate"
+
+        def validate_non_code_ends(self):
+            super().validate_non_code_ends()
+
+    class CustomRawProp(RawSegment):
+        @property
+        def raw(self) -> str:
+            return self._raw.upper()
+
+    return {
+        "custom_container": CustomContainer,
+        "custom_keyword": CustomKeyword,
+        "restricted_raw": RestrictedRaw,
+        "non_code_raw_by_prop": NonCodeRawByProp,
+        "custom_is_code_or_meta": CustomIsCodeOrMeta,
+        "deprecated_bracketed": DeprecatedBracketed,
+        "custom_new": CustomNew,
+        "custom_validate": CustomValidate,
+        "custom_raw_prop": CustomRawProp,
+    }
+
+
+@pytest.mark.skipif(not _HAS_RUST_PARSER, reason="Rust parser not available")
+@pytest.mark.parametrize(
+    "case_name",
+    [
+        "custom_container",
+        "custom_keyword",
+        "restricted_raw",
+        "non_code_raw_by_prop",
+        "custom_is_code_or_meta",
+        "deprecated_bracketed",
+        "custom_new",
+        "custom_validate",
+        "custom_raw_prop",
+    ],
+)
+def test__rust_parser__classify_segment_class_custom_subclasses(case_name):
+    """Segment subclasses overriding hooks classify as _KIND_CUSTOM."""
+    from sqlfluff.core.parser.rust_parser import (
+        _KIND_CUSTOM,
+        _classify_segment_class,
+    )
+
+    cls = _make_custom_segment_subclasses()[case_name]
+    assert _classify_segment_class(cls) == _KIND_CUSTOM
+
+
+@pytest.mark.skipif(not _HAS_RUST_PARSER, reason="Rust parser not available")
+def test__rust_parser__apply_to_python_enforces_max_parse_nodes(
+    _enable_native_ast, monkeypatch
+):
+    """apply_to_python enforces max_parse_nodes during materialization."""
+    from sqlfluff.core import FluffConfig
+    from sqlfluff.core.parser import Lexer
+
+    # Leading comments are trimmed before RsParser runs, so RsParser sees only
+    # "SELECT 1" while parse_context.seed_parse_nodes() seeds len(segments).
+    # Setting limit slightly above len(segments) ensures both seed_parse_nodes()
+    # and RsParser succeed and the error is raised inside apply_to_python().
+    sql = ("-- comment\n" * 60) + "SELECT 1"
+    lex_config = FluffConfig(overrides={"dialect": "ansi"})
+    segments, _ = Lexer(config=lex_config).lex(sql)
+    limit = len(segments) + 3
+    parse_config = FluffConfig(overrides={"dialect": "ansi", "max_parse_nodes": limit})
+    parser = RustParser(config=parse_config)
+    orig_resolve = parser._resolve_segment_class
+    resolved_names: list[str] = []
+
+    def _spy_resolve(segment_name: str):
+        resolved_names.append(segment_name)
+        return orig_resolve(segment_name)
+
+    monkeypatch.setattr(parser, "_resolve_segment_class", _spy_resolve)
+    with pytest.raises(
+        SQLParseError, match=rf"Maximum parse node count exceeded \(limit {limit}\)"
+    ):
+        parser.parse(segments, fname="t.sql")
+    assert resolved_names
+
+
+@pytest.mark.skipif(not _HAS_RUST_PARSER, reason="Rust parser not available")
+def test__rust_parser__apply_to_python_iterative_on_small_stack(_enable_native_ast):
+    """apply_to_python materializes a deep MatchResult on a 512 KiB thread stack.
+
+    Parsing runs on the main thread with a finite max_parse_depth guard so
+    recursive bracket matching in the Rust parser never runs on the small
+    worker stack; only apply_to_python runs on the 512 KiB stack.
+    """
+    import threading
+
+    from sqlfluff.core import FluffConfig
+    from sqlfluff.core.parser import Lexer
+    from sqlfluff.core.parser.markers import PositionMarker
+    from sqlfluff.core.parser.match_result import _get_point_pos_at_idx
+    from sqlfluff.core.parser.segments import Dedent, ImplicitIndent, Indent
+
+    deep_sql = "SELECT " + "(" * 70 + "1" + ")" * 70
+    deep_cfg = FluffConfig(
+        overrides={"dialect": "ansi", "max_parse_depth": 2000, "max_parse_nodes": 0}
+    )
+    deep_segs, _ = Lexer(config=deep_cfg).lex(deep_sql)
+    parser = RustParser(config=deep_cfg)
+    tokens = parser._extract_tokens_from_segments(deep_segs)
+    rs_match, _ = parser._rs_parser.parse_match_result_with_stats(tokens)
+    py_template = deep_segs[0].pos_marker.templated_file
+    thread_result: list[object] = []
+
+    def _run_apply():
+        try:
+            matched, _ = rs_match.apply_to_python(
+                deep_segs,
+                tokens,
+                py_template,
+                PositionMarker,
+                object.__new__,
+                parser._segment_class_cache,
+                parser._resolve_segment_class,
+                Indent,
+                ImplicitIndent,
+                Dedent,
+                _get_point_pos_at_idx,
+                SQLParseError,
+                str.upper,
+                str.lower,
+                0,
+                0,
+            )
+            thread_result.append("".join(seg.raw for seg in matched))
+        except BaseException as exc:  # pragma: no cover
+            thread_result.append(exc)
+
+    prev_stack = threading.stack_size(512 * 1024)
+    try:
+        t = threading.Thread(target=_run_apply)
+        t.start()
+        t.join()
+    finally:
+        threading.stack_size(prev_stack)
+    assert thread_result == [deep_sql]
+
+
+@pytest.mark.skipif(not _HAS_RUST_PARSER, reason="Rust parser not available")
+def test__rust_parser__apply_to_python_retype_non_code_validates_ends(
+    _enable_native_ast, monkeypatch
+):
+    """Re-typing a code token to a non-code RawSegment triggers end validation."""
+    from sqlfluff.core import FluffConfig
+    from sqlfluff.core.parser import Lexer
+    from sqlfluff.core.parser.segments import CommentSegment
+
+    retype_cfg = FluffConfig(overrides={"dialect": "ansi"})
+    retype_segs, _ = Lexer(config=retype_cfg).lex("SELECT 1;")
+    retype_parser = RustParser(config=retype_cfg)
+    orig_get_cls = retype_parser._get_segment_class_by_name
+
+    def _get_cls_retyped(segment_name: str):
+        if segment_name == "KeywordSegment":
+            return CommentSegment
+        return orig_get_cls(segment_name)
+
+    monkeypatch.setattr(retype_parser, "_get_segment_class_by_name", _get_cls_retyped)
+    with pytest.raises(AssertionError, match="starts with"):
+        retype_parser.parse(retype_segs, fname="retype.sql")
+
+
+@pytest.mark.skipif(not _HAS_RUST_PARSER, reason="Rust parser not available")
+def test__rust_parser__apply_to_python_custom_source_token_falls_back(
+    _enable_native_ast, monkeypatch
+):
+    """Re-typing a source token with overridden normalize() falls back to Python.
+
+    Without the is_std_raw_source guard in build_raw_segment, re-typing
+    CustomNormWord into KeywordSegment would copy CustomNormWord._raw_value
+    ("CUSTOM") instead of calling KeywordSegment.from_result_segments().
+    """
+    from sqlfluff.core import FluffConfig
+    from sqlfluff.core.parser import Lexer
+    from sqlfluff.core.parser.segments import RawSegment
+
+    class CustomNormWord(RawSegment):
+        type = "word"
+
+        def normalize(self, value=None) -> str:
+            return "CUSTOM"
+
+    src_cfg = FluffConfig(overrides={"dialect": "ansi"})
+    src_segs, _ = Lexer(config=src_cfg).lex("SELECT 1;")
+    custom_first = CustomNormWord.from_rstoken(
+        src_segs[0].__dict__["_rstoken"],
+        src_segs[0].pos_marker.templated_file,
+    )
+    assert custom_first.raw_normalized() == "CUSTOM"
+
+    # Spy on RawSegment._get_raw_segment_kwargs without changing class identity
+    # (subclasses inherit it from RawSegment, so KeywordSegment still classifies
+    # as _KIND_RAW and the fallback triggers solely on CustomNormWord.normalize).
+    fallback_sources: list[RawSegment] = []
+    orig_get_kwargs = RawSegment._get_raw_segment_kwargs
+
+    def _spy_get_kwargs(self):
+        fallback_sources.append(self)
+        return orig_get_kwargs(self)
+
+    monkeypatch.setattr(RawSegment, "_get_raw_segment_kwargs", _spy_get_kwargs)
+    remapped_tree = RustParser(config=src_cfg).parse(
+        (custom_first, *src_segs[1:]), fname="custom_src.sql"
+    )
+    assert remapped_tree is not None
+    assert fallback_sources == [custom_first]
+    first_kw = next(remapped_tree.recursive_crawl("keyword"))
+    assert first_kw.raw_normalized() == "SELECT"
+
+
+@pytest.mark.skipif(not _HAS_RUST_PARSER, reason="Rust parser not available")
+@pytest.mark.parametrize(
+    "dialect,sql",
+    [
+        ("ansi", "SELECT a FROM (SELECT 1) t WHERE x = 'foo'"),
+        ("ansi", "SELECT FROM WHERE"),
+        ("ansi", "SELECT 1 )"),
+        ("bigquery", "SELECT `a` FROM t"),
+        ("postgres", 'SELECT "MyCol", foo FROM my_table'),
+        ("snowflake", 'SELECT "MyCol", foo FROM my_table'),
+    ],
+)
+def test__rust_parser__native_and_legacy_parity(dialect, sql):
+    """Native apply_to_python and legacy convert+apply produce identical trees."""
+    from sqlfluff.core import FluffConfig
+    from sqlfluff.core.parser import Lexer
+    from sqlfluff.core.parser.rust_parser import get_native_ast, set_native_ast
+
+    config = FluffConfig(overrides={"dialect": dialect})
+    segments, _ = Lexer(config=config).lex(sql)
+    parser = RustParser(config=config)
+    prev_native = get_native_ast()
+    try:
+        set_native_ast(True)
+        native_tree = parser.parse(segments, fname="t.sql")
+        set_native_ast(False)
+        legacy_tree = parser.parse(segments, fname="t.sql")
+    finally:
+        set_native_ast(prev_native)
+
+    assert native_tree is not None and legacy_tree is not None
+    assert native_tree.to_tuple(
+        code_only=False, show_raw=True, include_meta=True, include_position=True
+    ) == legacy_tree.to_tuple(
+        code_only=False, show_raw=True, include_meta=True, include_position=True
+    )
+
+
+@pytest.mark.skipif(not _HAS_RUST_PARSER, reason="Rust parser not available")
+@pytest.mark.parametrize(
+    "dialect,sql",
+    [
+        ("ansi", "WITH cte AS (SELECT 1 AS a) SELECT a FROM cte;\n"),
+        ("postgres", 'SELECT "MyCol", foo FROM my_table WHERE x = 1;\n'),
+        ("bigquery", "SELECT `a`, SAFE.myFunc(1) FROM t;\n"),
+        ("snowflake", "SELECT col1::INT FROM my_table;\n"),
+    ],
+)
+def test__validate_segment_with_reparse__rust_matches_python(dialect, sql):
+    """Rust validate_segment_with_reparse matches Python on root and sub-segments."""
+    from unittest import mock
+
+    from sqlfluff.core import FluffConfig, Linter
+    from sqlfluffrs import RsParser
+
+    cfg = FluffConfig(overrides={"dialect": dialect, "use_rust_parser": True})
+    parsed = Linter(config=cfg).parse_string(sql)
+    assert parsed.tree is not None
+    dialect_obj = cfg.get("dialect_obj")
+    max_depth = cfg.get("max_parse_depth")
+
+    orig_validate = RsParser.validate_segment_with_reparse
+    rs_results: list[bool | None] = []
+
+    def recording_validate(*args, **kwargs):
+        result = orig_validate(*args, **kwargs)
+        rs_results.append(result)
+        return result
+
+    with mock.patch.object(
+        RsParser,
+        "validate_segment_with_reparse",
+        side_effect=recording_validate,
+    ):
+        segments_checked = (
+            parsed.tree,
+            *parsed.tree.recursive_crawl(
+                "common_table_expression", "select_statement", "with_compound_statement"
+            ),
+        )
+        for seg in segments_checked:
+            rs_ok = seg.validate_segment_with_reparse(
+                dialect_obj, max_parse_depth=max_depth, use_rust_parser=True
+            )
+            py_ok = seg.validate_segment_with_reparse(
+                dialect_obj, max_parse_depth=max_depth, use_rust_parser=False
+            )
+            assert rs_ok is True
+            assert rs_ok == py_ok
+    assert len(rs_results) == len(segments_checked)
+    assert all(r is True for r in rs_results)
+
+
+@pytest.mark.skipif(not _HAS_RUST_PARSER, reason="Rust parser not available")
+def test__validate_segment_with_reparse__rust_node_limit_and_invalid():
+    """Rust reparse validation enforces max_parse_nodes and rejects broken edits."""
+    from unittest import mock
+
+    from sqlfluff.core import FluffConfig, Linter
+    from sqlfluff.core.errors import SQLParseError
+    from sqlfluff.core.parser import SymbolSegment
+    from sqlfluffrs import RsParser
+
+    cfg = FluffConfig(overrides={"dialect": "ansi", "use_rust_parser": True})
+    parsed = Linter(config=cfg).parse_string("SELECT a, b, c FROM t\n")
+    assert parsed.tree is not None
+    dialect_obj = cfg.get("dialect_obj")
+    max_depth = cfg.get("max_parse_depth")
+
+    # Node limit raises SQLParseError identically to Python.
+    with pytest.raises(SQLParseError) as exc_info:
+        parsed.tree.validate_segment_with_reparse(
+            dialect_obj,
+            max_parse_depth=max_depth,
+            max_parse_nodes=1,
+            use_rust_parser=True,
+        )
+    assert "Maximum parse node count exceeded" in exc_info.value.desc()
+
+    orig_validate = RsParser.validate_segment_with_reparse
+    rs_results: list[bool | None] = []
+
+    def recording_validate(*args, **kwargs):
+        result = orig_validate(*args, **kwargs)
+        rs_results.append(result)
+        return result
+
+    # Corrupted select_statement (stray closing paren) fails validation natively
+    # in Rust (returning False, not None fallback) and matches Python.
+    select_stmt = next(parsed.tree.recursive_crawl("select_statement"))
+    pm = select_stmt.raw_segments[-1].pos_marker
+    broken = select_stmt.__class__(
+        segments=select_stmt.segments + (SymbolSegment(")", pos_marker=pm),),
+        pos_marker=select_stmt.pos_marker,
+    )
+    with mock.patch.object(
+        RsParser,
+        "validate_segment_with_reparse",
+        side_effect=recording_validate,
+    ):
+        assert (
+            broken.validate_segment_with_reparse(
+                dialect_obj, max_parse_depth=max_depth, use_rust_parser=True
+            )
+            is False
+        )
+        assert rs_results == [False]
+
+    assert (
+        broken.validate_segment_with_reparse(
+            dialect_obj, max_parse_depth=max_depth, use_rust_parser=False
+        )
+        is False
+    )
+
+    # Pre-existing unparsable returns None from Rust so Python performs the
+    # segment-level set comparison, and matches Python's result.
+    rs_results.clear()
+    unparsable_parsed = Linter(config=cfg).parse_string("SELECT FROM WHERE ???;\n")
+    assert unparsable_parsed.tree is not None
+    with mock.patch.object(
+        RsParser,
+        "validate_segment_with_reparse",
+        side_effect=recording_validate,
+    ):
+        rs_unparsable = unparsable_parsed.tree.validate_segment_with_reparse(
+            dialect_obj, max_parse_depth=max_depth, use_rust_parser=True
+        )
+        assert rs_results == [None]
+
+    assert rs_unparsable == unparsable_parsed.tree.validate_segment_with_reparse(
+        dialect_obj, max_parse_depth=max_depth, use_rust_parser=False
+    )
+
+
+@pytest.mark.skipif(not _HAS_RUST_PARSER, reason="Rust parser not available")
+@pytest.mark.parametrize(
+    "dialect,sql",
+    [
+        ("ansi", "SELECT a + 1 AS b FROM my_table WHERE x = 'foo';\n"),
+        (
+            "ansi",
+            "SELECT\n    {% if true %}a{% endif %},\n    {{ col }}\nFROM tbl\n",
+        ),
+        (
+            "ansi",
+            "SELECT {% for c in ['a', 'b'] %}{{ c }}{% if not loop.last %}, {% endif %}{% endfor %} FROM t\n",
+        ),
+        ("ansi", "SELECT FROM WHERE\n"),
+        ("snowflake", 'SELECT "MyCol", foo FROM my_table -- inline\n'),
+    ],
+)
+def test__rust_parser__rebuild_rs_tree_matches_parsed_arena(dialect, sql):
+    """rebuild_rs_tree matches the parser-built arena across SQL shapes."""
+    from sqlfluff.core import FluffConfig, Linter
+    from sqlfluff.core.parser.rust_parser import rebuild_rs_tree
+
+    config = FluffConfig(
+        configs={
+            "core": {
+                "dialect": dialect,
+                "use_rust_parser": True,
+                "use_rust_rules": True,
+                "templater": "jinja",
+            },
+            "templater": {
+                "jinja": {
+                    "context": {"col": "b"},
+                }
+            },
+        }
+    )
+    parsed = Linter(config=config).parse_string(sql)
+    tree = parsed.tree
+    assert tree is not None
+    orig_arena = tree._rs_tree
+    assert orig_arena is not None
+
+    templated_file = parsed.parsed_variants[0].templated_file
+    rebuilt = rebuild_rs_tree(tree, templated_file)
+    assert rebuilt is not None
+    assert len(rebuilt) == len(orig_arena)
+    assert rebuilt.raw == orig_arena.raw == tree.raw
+
+    orig_leaves = orig_arena._debug_leaves()
+    rebuilt_leaves = rebuilt._debug_leaves()
+    assert len(rebuilt_leaves) == len(orig_leaves) == len(tree.raw_segments)
+
+    for orig, new in zip(orig_leaves, rebuilt_leaves):
+        # (raw, type, class_type, class_types, is_code, is_meta, is_templated, pos)
+        assert new[0] == orig[0]
+        assert new[1] == orig[1]
+        assert new[2] == orig[2]
+        assert set(new[3]) == set(orig[3])
+        assert new[4:] == orig[4:]
+
+    # Running Rust rules over the rebuilt arena matches the parser-built arena.
+    import sqlfluffrs
+
+    assert sqlfluffrs.cp01_violations(
+        rebuilt, "lower", [], False
+    ) == sqlfluffrs.cp01_violations(orig_arena, "lower", [], False)
+    assert sqlfluffrs.cp02_violations(
+        rebuilt, "lower", "all", dialect, []
+    ) == sqlfluffrs.cp02_violations(orig_arena, "lower", "all", dialect, [])
+
+
+@pytest.mark.skipif(not _HAS_RUST_PARSER, reason="Rust parser not available")
+def test__rust_parser__from_segments_rejects_malformed():
+    """RsTree.from_segments returns None cleanly on malformed inputs."""
+    import sqlfluffrs
+    from sqlfluff.core.templaters import TemplatedFile
+
+    tf = TemplatedFile.from_string("SELECT 1")
+    # Empty kinds.
+    assert sqlfluffrs.RsTree.from_segments(tf, [], [], [], [], [[]], [], []) is None
+    # Mismatched positions length.
+    assert (
+        sqlfluffrs.RsTree.from_segments(tf, [6], [0], [0], [], [[]], [], [0, 0]) is None
+    )
+    # Unknown kind.
+    assert (
+        sqlfluffrs.RsTree.from_segments(
+            tf, [99], [0], [0], [], [[]], [], [-1, -1, -1, -1, -1, -1]
+        )
+        is None
+    )
+    # Child count exceeding remaining nodes must be rejected before allocation.
+    assert (
+        sqlfluffrs.RsTree.from_segments(
+            tf,
+            [0],
+            [0],
+            [1_000_000],
+            [("FileSegment", "file", ["file", "base"])],
+            [[]],
+            [],
+            [-1, -1, -1, -1, -1, -1],
+        )
+        is None
+    )
+
+
+@pytest.mark.skipif(not _HAS_RUST_PARSER, reason="Rust parser not available")
+def test__rust_parser__rebuild_rs_tree_edge_cases():
+    """rebuild_rs_tree handles missing pos_markers and declines unsupported shapes."""
+    from sqlfluff.core.parser.rust_parser import rebuild_rs_tree
+    from sqlfluff.core.parser.segments import BaseSegment, MetaSegment, RawSegment
+    from sqlfluff.core.templaters import TemplatedFile
+
+    tf = TemplatedFile.from_string("SELECT")
+
+    # Segment with pos_marker=None still rebuilds cleanly.
+    unpositioned = BaseSegment(segments=(RawSegment("SELECT", pos_marker=None),))
+    rebuilt = rebuild_rs_tree(unpositioned, tf)
+    assert rebuilt is not None
+    assert len(rebuilt) == 2
+    assert rebuilt.raw == "SELECT"
+
+    # Empty non-raw container is declined so leaf alignment is preserved.
+    class _EmptyContainer(BaseSegment):
+        type = "empty_container"
+
+        def __init__(self) -> None:
+            self.segments = ()
+            self.pos_marker = None
+
+    assert rebuild_rs_tree(_EmptyContainer(), tf) is None
+
+    # Unknown meta segment type is declined cleanly.
+    class _CustomMeta(MetaSegment):
+        type = "custom_unknown_meta"
+
+    assert rebuild_rs_tree(_CustomMeta(), tf) is None
+
+
+@pytest.mark.skipif(not _HAS_RUST_PARSER, reason="Rust parser not available")
+def test__rust_parser__lazy_rebuild_keeps_rust_rules_active_after_fix(monkeypatch):
+    """After a fix replaces the tree, Rust rules lazily rebuild _rs_tree."""
+    from sqlfluff.core import FluffConfig, Linter
+    from sqlfluff.rules.capitalisation.CP01 import Rule_CP01
+
+    config = FluffConfig(
+        configs={
+            "core": {
+                "dialect": "ansi",
+                "use_rust_parser": True,
+                "use_rust_rules": True,
+                "rules": "AL01,CP01",
+            },
+            "rules": {
+                "capitalisation.keywords": {"capitalisation_policy": "upper"},
+            },
+        }
+    )
+    rust_calls = []
+    orig_eval_rust = Rule_CP01._eval_rust
+    orig_eval_rust_leaf_edits = Rule_CP01._eval_rust_leaf_edits
+
+    def spy_eval_rust(self, context):
+        rust_calls.append(getattr(context.segment, "_rs_tree", None))
+        return orig_eval_rust(self, context)
+
+    def spy_eval_rust_leaf_edits(self, rs_tree, dialect, config):
+        rust_calls.append(rs_tree)
+        return orig_eval_rust_leaf_edits(self, rs_tree, dialect, config)
+
+    monkeypatch.setattr(Rule_CP01, "_eval_rust", spy_eval_rust)
+    monkeypatch.setattr(Rule_CP01, "_eval_rust_leaf_edits", spy_eval_rust_leaf_edits)
+
+    # AL01 fixes `tbl t` -> `tbl AS t` first, replacing the tree before CP01
+    # runs. CP01 must lazily rebuild `_rs_tree` and still execute in Rust.
+    res = Linter(config=config).lint_string("select 1 from tbl t\n", fix=True)
+    fixed, _ = res.fix_string()
+    assert fixed == "SELECT 1 FROM tbl AS t\n"
+    assert len(rust_calls) >= 2
+    assert all(tree is not None for tree in rust_calls)
+
+
+@pytest.mark.skipif(not _HAS_RUST_PARSER, reason="Rust parser not available")
+@pytest.mark.parametrize(
+    "dialect,sql",
+    [
+        ("ansi", "SELECT a + 1 AS b, COALESCE(c, 'hi') FROM tbl WHERE x = (1 + 2);\n"),
+        (
+            "ansi",
+            "SELECT\n    {% if true %}a{% endif %},\n    {{ col }}\nFROM tbl -- note\n",
+        ),
+        (
+            "ansi",
+            "SELECT {% for c in ['a', 'b'] %}{{ c }}{% if not loop.last %}, {% endif %}{% endfor %} FROM t\n",
+        ),
+        ("snowflake", 'SELECT "MyCol", foo FROM my_table -- inline\n'),
+        ("bigquery", "SELECT `my_col`, 'it\\'s' FROM `proj.ds.tbl`\n"),
+        ("tsql", "SELECT TOP 10 [a], col.value('/x', 'int') FROM dbo.tbl;\n"),
+        ("postgres", "SELECT a::INT, ARRAY[1, 2] FROM tbl;\n"),
+        ("doris", "SELECT (1)\n"),
+    ],
+)
+def test__rust_parser__to_python_segments_parity(dialect, sql):
+    """RsTree.to_python_segments matches apply_to_python 1:1 across dialects."""
+    from sqlfluff.core import FluffConfig, Linter
+    from sqlfluff.core.parser.segments import BracketedSegment, RawSegment
+
+    config = FluffConfig(
+        configs={
+            "core": {
+                "dialect": dialect,
+                "use_rust_parser": True,
+                "use_rust_rules": True,
+                "templater": "jinja",
+            },
+            "templater": {
+                "jinja": {
+                    "context": {"col": "b"},
+                }
+            },
+        }
+    )
+    rendered = Linter(config=config).render_string(
+        sql, fname="parity.sql", config=config, encoding="utf8"
+    )
+    tf = rendered.templated_variants[0]
+    tokens, _ = Linter._lex_templated_file(tf, config)
+    assert tokens is not None
+    parser = RustParser(config=config)
+
+    eager = parser.parse(tuple(tokens), fname="parity.sql")
+    assert eager is not None
+    lazy_tree, rs_tree, materializer = parser.parse_lazy(
+        tuple(tokens), fname="parity.sql"
+    )
+    assert lazy_tree is None
+    assert rs_tree is not None and materializer is not None
+    materialized = materializer(rs_tree)
+
+    assert materialized.file_path == eager.file_path == "parity.sql"
+
+    def _assert_nodes_equal(a, b):
+        assert type(a) is type(b), (a, b)
+        assert a.raw == b.raw
+        assert a.raw_upper == b.raw_upper
+        assert a.get_type() == b.get_type()
+        assert a.class_types == b.class_types
+        assert a.is_code == b.is_code
+        assert a.is_whitespace == b.is_whitespace
+        assert a.is_comment == b.is_comment
+        assert a.is_meta == b.is_meta
+        if a.pos_marker is None:
+            assert b.pos_marker is None
+        else:
+            assert b.pos_marker is not None
+            assert a.pos_marker.source_slice == b.pos_marker.source_slice
+            assert a.pos_marker.templated_slice == b.pos_marker.templated_slice
+            assert a.pos_marker.working_loc == b.pos_marker.working_loc
+        if isinstance(a, RawSegment):
+            assert isinstance(b, RawSegment)
+            assert a.instance_types == b.instance_types
+            assert a.trim_start == b.trim_start
+            assert a.trim_chars == b.trim_chars
+            assert a.quoted_value == b.quoted_value
+            assert a.escape_replacements == b.escape_replacements
+            assert a.casefold == b.casefold
+            assert a.raw_normalized() == b.raw_normalized()
+        if isinstance(a, BracketedSegment):
+            assert isinstance(b, BracketedSegment)
+            assert len(a.start_bracket) == len(b.start_bracket)
+            assert len(a.end_bracket) == len(b.end_bracket)
+            assert a.start_bracket[0].raw == b.start_bracket[0].raw
+            assert a.end_bracket[0].raw == b.end_bracket[0].raw
+        assert len(a.segments) == len(b.segments)
+        for idx, (ca, cb) in enumerate(zip(a.segments, b.segments)):
+            assert cb.get_parent() == (b, idx)
+            _assert_nodes_equal(ca, cb)
+
+    _assert_nodes_equal(eager, materialized)
+
+
+@pytest.mark.skipif(not _HAS_RUST_PARSER, reason="Rust parser not available")
+@pytest.mark.parametrize("fix", [False, True])
+def test__rust_parser__lazy_materialization_skipped_on_clean_rust_lint(
+    monkeypatch, fix
+):
+    """Pure-Rust clean lint/fix skips Python BaseSegment construction until .tree."""
+    import pickle
+
+    from sqlfluff.core import FluffConfig, Linter
+    from sqlfluff.core.linter.runner import ParallelRunner
+    from sqlfluff.core.parser.segments import BaseSegment
+
+    sql = "SELECT a, b FROM tbl WHERE c = 1;\n"
+    config = FluffConfig(
+        overrides={
+            "dialect": "ansi",
+            "use_rust_parser": True,
+            "use_rust_rules": True,
+            "rules": "CP01,CP02,CP03,CP04,CP05,LT01",
+        }
+    )
+    mat_calls = 0
+    orig_mat = RustParser.materialize_rs_tree
+
+    def spy_mat(self, *args, **kwargs):
+        nonlocal mat_calls
+        mat_calls += 1
+        return orig_mat(self, *args, **kwargs)
+
+    monkeypatch.setattr(RustParser, "materialize_rs_tree", spy_mat)
+
+    res = Linter(config=config).lint_string(sql, fix=fix)
+    assert res.violations == []
+    assert res.has_unmaterialized_rs_tree()
+    assert mat_calls == 0
+
+    # Parallel worker tree-stripping uses rs_tree.segment_counts without materializing.
+    stripped = ParallelRunner._without_unused_tree(res, fix=fix)
+    assert stripped._tree is None
+    assert stripped.segment_counts is not None
+    assert stripped.segment_counts[0] > stripped.segment_counts[1] > 0
+    assert mat_calls == 0
+    # Stripped LintedFile is picklable.
+    assert (
+        pickle.loads(pickle.dumps(stripped)).segment_counts == stripped.segment_counts
+    )
+
+    # Accessing .tree materializes on demand exactly once.
+    tree = res.tree
+    assert isinstance(tree, BaseSegment)
+    assert tree.raw == sql
+    assert mat_calls == 1
+    assert res.tree is tree
+    assert mat_calls == 1
+
+
+@pytest.mark.skipif(not _HAS_RUST_PARSER, reason="Rust parser not available")
+@pytest.mark.parametrize("fix", [False, True])
+def test__rust_parser__lazy_materialization_plugin_and_fallback(monkeypatch, fix):
+    """Python plugin rules and Rust fallbacks trigger lazy BaseSegment materialization."""
+    from sqlfluff.core import FluffConfig, Linter
+    from sqlfluff.core.parser.segments import KeywordSegment
+    from sqlfluff.core.rules import BaseRule, RuleContext
+    from sqlfluff.core.rules.crawlers import SegmentSeekerCrawler
+    from sqlfluff.rules.capitalisation.CP01 import Rule_CP01
+
+    seen_keywords = []
+
+    class Rule_TestPlugin_PL01(BaseRule):
+        """Test plugin rule that inspects real KeywordSegment instances."""
+
+        groups = ("all",)
+        crawl_behaviour = SegmentSeekerCrawler({"keyword"})
+
+        def _eval(self, context: RuleContext):
+            assert isinstance(context.segment, KeywordSegment)
+            seen_keywords.append(context.segment.raw)
+            return None
+
+    sql = "SELECT a FROM tbl;\n"
+    config = FluffConfig(
+        overrides={
+            "dialect": "ansi",
+            "use_rust_parser": True,
+            "use_rust_rules": True,
+            "rules": "CP01,LT01,TestPlugin_PL01",
+        }
+    )
+    linter = Linter(config=config, user_rules=[Rule_TestPlugin_PL01])
+    res = linter.lint_string(sql, fix=fix)
+    assert res.violations == []
+    assert seen_keywords == ["SELECT", "FROM"]
+
+    # Also verify a Rust rule returning None mid-pass triggers lazy materialization.
+    mat_calls = 0
+    orig_mat = RustParser.materialize_rs_tree
+
+    def spy_mat(self, *args, **kwargs):
+        nonlocal mat_calls
+        mat_calls += 1
+        return orig_mat(self, *args, **kwargs)
+
+    monkeypatch.setattr(RustParser, "materialize_rs_tree", spy_mat)
+    monkeypatch.setattr(Rule_CP01, "_eval_rust_leaf_edits", lambda *a, **kw: None)
+
+    cfg_fb = FluffConfig(
+        overrides={
+            "dialect": "ansi",
+            "use_rust_parser": True,
+            "use_rust_rules": True,
+            "rules": "CP01,LT01",
+        }
+    )
+    fb_res = Linter(config=cfg_fb).lint_string("SELECT a FROM tbl;\n", fix=fix)
+    assert fb_res.violations == []
+    assert mat_calls == 1
+
+
+@pytest.mark.skipif(not _HAS_RUST_PARSER, reason="Rust parser not available")
+def test__rust_parser__parse_lazy_edge_cases_and_profiling():
+    """Cover parse_lazy early fallback, profiling, max_parse_nodes, formatter, and LintedDir."""
+    from unittest import mock
+
+    from sqlfluff.core import FluffConfig, Linter
+    from sqlfluff.core.errors import SQLParseError
+    from sqlfluff.core.linter.linted_dir import LintedDir
+    from sqlfluff.core.parser.rust_parser import (
+        get_parse_profile,
+        reset_parse_profile,
+        set_profiling,
+    )
+
+    cfg = FluffConfig(
+        overrides={
+            "dialect": "ansi",
+            "use_rust_parser": True,
+            "use_rust_rules": True,
+            "rules": "CP01,LT01",
+        }
+    )
+
+    # 1. Early fallback on empty segments, comment-only SQL, and empty _parse_tokens_lazy.
+    parser = RustParser(config=cfg)
+    assert parser.parse_lazy(()) == (None, None, None)
+    assert Linter._parse_tokens_lazy((), cfg) == (None, [], None, None)
+
+    comment_rendered = Linter(config=cfg).render_string(
+        "-- only a comment\n", fname="comment.sql", config=cfg, encoding="utf8"
+    )
+    comment_tokens, _ = Linter._lex_templated_file(
+        comment_rendered.templated_variants[0], cfg
+    )
+    assert comment_tokens is not None
+    c_tree, c_rs, c_mat = parser.parse_lazy(tuple(comment_tokens), fname="comment.sql")
+    assert c_tree is not None and c_rs is None and c_mat is None
+
+    # 2. Profiling records rust_core and apply_as_tree on the lazy path.
+    rendered = Linter(config=cfg).render_string(
+        "\n\nSELECT 1\n\n", fname="prof.sql", config=cfg, encoding="utf8"
+    )
+    tokens, _ = Linter._lex_templated_file(rendered.templated_variants[0], cfg)
+    assert tokens is not None
+    set_profiling(True)
+    try:
+        reset_parse_profile()
+        lazy_tree, rs_tree, mat = parser.parse_lazy(tuple(tokens), fname="prof.sql")
+        assert lazy_tree is None and rs_tree is not None and mat is not None
+        profile = get_parse_profile()
+        assert "rust_core" in profile
+        assert "apply_as_tree" in profile
+    finally:
+        set_profiling(False)
+
+    # 3. max_parse_nodes exceeded by token count in _parse_tokens_lazy.
+    cfg_tok_limit = FluffConfig(
+        overrides={
+            "dialect": "ansi",
+            "use_rust_parser": True,
+            "use_rust_rules": True,
+            "max_parse_nodes": 1,
+        }
+    )
+    t_tree, t_errs, t_rs, t_mat = Linter._parse_tokens_lazy(
+        tuple(tokens), cfg_tok_limit
+    )
+    assert t_tree is None and t_rs is None and t_mat is None
+    assert len(t_errs) == 1 and isinstance(t_errs[0], SQLParseError)
+
+    # 4. max_parse_nodes exceeded by arena node count inside parse_lazy
+    # (leading/trailing non-code tokens push len(rs_tree) over the limit
+    # even after parse_match_result_from_tokens succeeds).
+    cfg_node_limit = FluffConfig(
+        overrides={
+            "dialect": "ansi",
+            "use_rust_parser": True,
+            "use_rust_rules": True,
+            "max_parse_nodes": len(rs_tree) - 1,
+        }
+    )
+    n_tree, n_errs, n_rs, n_mat = Linter._parse_tokens_lazy(
+        tuple(tokens), cfg_node_limit
+    )
+    assert n_tree is None and n_rs is None and n_mat is None
+    assert len(n_errs) == 1 and isinstance(n_errs[0], SQLParseError)
+
+    # 5. Clean unmaterialized lint with formatter + LintedDir.add stays lazy.
+    formatter = mock.MagicMock()
+    linted_file = Linter(config=cfg, formatter=formatter).lint_string(
+        "SELECT 1\n", fname="clean.sql"
+    )
+    assert linted_file.has_unmaterialized_rs_tree()
+    formatter.dispatch_lint_header.assert_called_once()
+
+    linted_dir = LintedDir(".")
+    linted_dir.add(linted_file)
+    assert linted_file.has_unmaterialized_rs_tree()
+    assert linted_dir._records[0]["statistics"]["segments"] > 0
+    assert linted_dir._records[0]["statistics"]["raw_segments"] > 0

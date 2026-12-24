@@ -187,10 +187,7 @@ def _get_with_expression_refs(segment: BaseSegment) -> set[int]:
 
 def _get_object_references(
     segment: BaseSegment,
-    # Segment uuids to exclude (hint/struct-alias/except refs). Keyed by uuid,
-    # not id(): the RsSegment arena façade yields a fresh wrapper per crawl, so
-    # object identity isn't stable across the two crawls — uuid is (and it's
-    # exact per node on the native path too).
+    # Segment uuids to exclude (hint/struct-alias/except refs).
     exclude_ids: Optional[set[int]] = None,
 ) -> list[ObjectReferenceSegment]:
     return list(
@@ -199,9 +196,10 @@ def _get_object_references(
             "object_reference",
             no_recursive_seg_type=["select_statement", "merge_statement"],
         )
-        # Exclude collation references - they inherit from ObjectReferenceSegment
-        # but should not be treated as column/table references for linting purposes
-        if not _seg.is_type("collation_reference")
+        # Exclude collation and model references - they inherit from
+        # ObjectReferenceSegment but should not be treated as column/table
+        # references for linting purposes
+        if not _seg.is_type("collation_reference", "model_reference")
         # Exclude references that are aliases inside STRUCT() functions
         and (exclude_ids is None or _seg.uuid not in exclude_ids)
     )
@@ -366,6 +364,80 @@ def _get_select_statement_info(
     )
 
 
+def get_variable_names(
+    parent_stack: tuple[BaseSegment, ...], dialect_name: str
+) -> set[str]:
+    """Get the names of the variables and parameters which a query can use.
+
+    ``parent_stack`` holds the segments around the query, from the file down. In
+    BigQuery, the names include the variables of the ``DECLARE`` statements at the
+    top of the file and in the ``BEGIN`` blocks around the query, assuming that a
+    variable is declared before it is used. In the body of a function or
+    procedure, the variables of the script around it don't count. The names are
+    in lower case and without backticks.
+    """
+    sql_variables: set[str] = set()
+
+    # Check for bigquery declared variables. These may only exist at the top of
+    # the file or at the beginning of a `BEGIN` block, and are only visible within
+    # that block, including the blocks nested in it. The body of a function or
+    # procedure can't see the variables of the script around it.
+    if dialect_name == "bigquery":
+        routine = max(
+            (
+                idx
+                for idx, segment in enumerate(parent_stack)
+                if segment.is_type(
+                    "create_function_statement",
+                    "create_procedure_statement",
+                    "create_table_function_statement",
+                )
+            ),
+            default=0,
+        )
+        sql_variables |= {
+            identifier.raw.strip("`").lower()
+            for block in parent_stack[routine:]
+            if block is parent_stack[0] or block.is_type("begin_statement")
+            for declare in block.recursive_crawl(
+                "declare_segment", no_recursive_seg_type="begin_statement"
+            )
+            for identifier in declare.get_children("identifier")
+        }
+        sql_variables |= {
+            name.raw.strip("`").lower()
+            for name in _iter_bigquery_parameters(parent_stack[routine:])
+        }
+
+    # TODO: Add any additional dialect specific variable names
+
+    return sql_variables
+
+
+def _iter_bigquery_parameters(
+    parent_stack: tuple[BaseSegment, ...],
+) -> Iterator[BaseSegment]:
+    """Get the names of the parameters and loop variables visible in a query.
+
+    Parameters are only visible within the function or procedure which defines
+    them, and loop variables only within the body of the loop.
+    """
+    for idx, parent in enumerate(parent_stack):
+        if parent.is_type("create_function_statement", "create_procedure_statement"):
+            for parameter_list in parent.get_children(
+                "function_parameter_list", "procedure_parameter_list"
+            ):
+                for bracketed in parameter_list.get_children("bracketed"):
+                    yield from bracketed.get_children("parameter")
+        elif parent.is_type("create_table_function_statement"):
+            for bracketed in parent.get_children("bracketed"):
+                for definition in bracketed.get_children("column_definition"):
+                    yield from definition.get_children("identifier")
+        elif parent.is_type("for_in_statements"):
+            # The loop itself is the parent of its body.
+            yield from parent_stack[idx - 1].get_children("identifier")
+
+
 def get_aliases_from_select(
     segment: BaseSegment, dialect: Optional[Dialect] = None
 ) -> tuple[Optional[list[AliasInfo]], Optional[list[BaseSegment]]]:
@@ -379,8 +451,6 @@ def get_aliases_from_select(
     if not fc:
         # If there's no from clause then just abort.
         return None, None
-    # Duck-type-safe check: works for both a native ``BaseSegment`` and the
-    # Rust-arena ``RsSegment`` façade (which is not an instance of these classes).
     assert fc.is_type(FromClauseSegment.type, JoinClauseSegment.type)
     dialect_name = dialect.name if dialect else None
     aliases = get_from_clause_aliases(fc, dialect_name)
@@ -391,6 +461,7 @@ def get_aliases_from_select(
     standalone_aliases += _get_pivot_table_aliases(segment, dialect)
     standalone_aliases += _get_lambda_argument_columns(segment, dialect)
     standalone_aliases += _get_unpivot_table_aliases(segment, dialect)
+    standalone_aliases += _get_join_using_aliases(fc)
 
     table_aliases = []
     for table_expr, alias_info in aliases:
@@ -440,6 +511,24 @@ def _get_pivot_table_aliases(
                 pivot_table_aliases.append(pivot_table_alias)
 
     return pivot_table_aliases
+
+
+def _get_join_using_aliases(from_clause: BaseSegment) -> list[BaseSegment]:
+    """Get the aliases of USING join columns, as in Postgres ``USING (id) AS j``.
+
+    Such an alias names only the join columns, not a table, and the joined
+    tables keep their own names, so it is a standalone alias.
+    """
+    join_using_aliases: list[BaseSegment] = []
+    for join_clause in from_clause.recursive_crawl(
+        "join_clause",
+        no_recursive_seg_type=["select_statement", "merge_statement"],
+    ):
+        for alias_expression in join_clause.get_children("alias_expression"):
+            alias = alias_expression.get_child("identifier")
+            if alias and alias.raw not in [a.raw for a in join_using_aliases]:
+                join_using_aliases.append(alias)
+    return join_using_aliases
 
 
 def _get_unpivot_table_aliases(

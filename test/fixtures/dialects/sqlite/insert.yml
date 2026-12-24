@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: 6f8514936a7469d9632fa8a551be77b6a186f6870a9b6e97abc85ffbd0565c40
+_hash: 1002cfc10b64bf9ccf1f4ef9661170418473543398ca0e3bd46d31991e84f28c
 file:
 - statement:
     insert_statement:
@@ -571,4 +571,82 @@ file:
         wildcard_expression:
           wildcard_identifier:
             star: '*'
+- statement_terminator: ;
+- statement:
+    insert_statement:
+    - keyword: INSERT
+    - keyword: INTO
+    - table_reference:
+        naked_identifier: counters
+    - alias_expression:
+        alias_operator:
+          keyword: AS
+        naked_identifier: tally
+    - bracketed:
+      - start_bracket: (
+      - column_reference:
+          naked_identifier: id
+      - comma: ','
+      - column_reference:
+          naked_identifier: n
+      - end_bracket: )
+    - values_clause:
+        keyword: VALUES
+        bracketed:
+        - start_bracket: (
+        - expression:
+            numeric_literal: '1'
+        - comma: ','
+        - expression:
+            numeric_literal: '2'
+        - end_bracket: )
+    - upsert_clause:
+      - keyword: 'ON'
+      - keyword: CONFLICT
+      - conflict_target:
+          index_column_definition:
+            expression:
+              bracketed:
+                start_bracket: (
+                expression:
+                  column_reference:
+                    naked_identifier: id
+                end_bracket: )
+      - keyword: DO
+      - keyword: UPDATE
+      - keyword: SET
+      - naked_identifier: n
+      - comparison_operator:
+          raw_comparison_operator: '='
+      - expression:
+        - column_reference:
+          - naked_identifier: tally
+          - dot: .
+          - naked_identifier: n
+        - binary_operator: +
+        - column_reference:
+          - naked_identifier: excluded
+          - dot: .
+          - naked_identifier: n
+- statement_terminator: ;
+- statement:
+    insert_statement:
+    - keyword: REPLACE
+    - keyword: INTO
+    - table_reference:
+        naked_identifier: counters
+    - alias_expression:
+        alias_operator:
+          keyword: AS
+        quoted_identifier: '"target row"'
+    - values_clause:
+        keyword: VALUES
+        bracketed:
+        - start_bracket: (
+        - expression:
+            numeric_literal: '2'
+        - comma: ','
+        - expression:
+            numeric_literal: '3'
+        - end_bracket: )
 - statement_terminator: ;

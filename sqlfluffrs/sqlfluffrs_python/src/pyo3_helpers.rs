@@ -6,7 +6,8 @@
 //! copy-pasted at each call site.
 
 use pyo3::prelude::*;
-use pyo3::types::{PyFrozenSet, PyList, PyTuple};
+use pyo3::types::{PyFrozenSet, PyList, PySlice, PyTuple};
+use sqlfluffrs_types::regex::RegexModeGroup;
 
 /// Build a `PyList` of Python strings from a slice of owned `String`s.
 pub fn pylist_of_strs<'py>(py: Python<'py>, items: &[String]) -> PyResult<Bound<'py, PyList>> {
@@ -46,4 +47,29 @@ pub fn pylist_of_str_pairs<'py>(
             .map(|(a, b)| PyTuple::new(py, [a.as_str(), b.as_str()]))
             .collect::<PyResult<Vec<_>>>()?,
     )
+}
+
+/// Build a 2-arg Python `slice(start, stop)` (with `step = None`).
+#[inline]
+pub fn make_py_slice<'py>(
+    py: Python<'py>,
+    start: usize,
+    stop: usize,
+) -> PyResult<Bound<'py, PySlice>> {
+    let obj = py.get_type::<PySlice>().call1((start, stop))?;
+    obj.cast_into::<PySlice>().map_err(PyErr::from)
+}
+
+/// Convert a `(pattern, RegexModeGroup)` pair into a Python `(str, int | str)` tuple.
+#[inline]
+pub fn py_quoted_value<'py>(
+    py: Python<'py>,
+    pattern: &str,
+    group: &RegexModeGroup,
+) -> PyResult<Bound<'py, PyAny>> {
+    let py_group: Py<PyAny> = match group {
+        RegexModeGroup::Index(idx) => idx.into_pyobject(py)?.into(),
+        RegexModeGroup::Name(name) => name.as_str().into_pyobject(py)?.into(),
+    };
+    Ok((pattern, py_group).into_pyobject(py)?.into_any())
 }

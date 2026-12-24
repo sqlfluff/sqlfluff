@@ -16,6 +16,7 @@ from sqlfluff.core.config.loader import load_config_string, load_config_up_to_pa
 from sqlfluff.core.config.validate import validate_config_dict
 from sqlfluff.core.errors import SQLFluffUserError
 from sqlfluff.core.helpers.dict import (
+    NestedStringDict,
     dict_diff,
     iter_records_from_nested_dict,
     nested_combine,
@@ -142,7 +143,12 @@ class FluffConfig:
             validate_config_dict(configs, "<provided configs>")
         empty_config: ConfigMappingType = {"core": {}}
         empty_overrides: ConfigMappingType = {}
-        self._configs = nested_combine(
+        # Declared, not inferred: the stored config holds more than config
+        # values (the dialect and templater objects, parsed rule lists), so
+        # it can't be ConfigMappingType. Inferring it from nested_combine()
+        # depends on how mypy combines the plugin hook's Any with the other
+        # arguments, which changed in mypy 2.5.
+        self._configs: NestedStringDict[Any] = nested_combine(
             defaults, configs or empty_config, overrides or empty_overrides
         )
         # Some configs require special treatment
@@ -158,6 +164,7 @@ class FluffConfig:
         self._initialise_dialect(_dialect, require_dialect)
 
         self._configs["core"]["templater_obj"] = self.get_templater()
+        self.templater_set_inline = False
 
         # Guard against an impossible Rust configuration.
         self._verify_rust_config()
@@ -218,16 +225,7 @@ class FluffConfig:
         considered enabled for ``auto`` too (matching the linter's own logic).
         """
         core = self._configs["core"]
-        # Mirror the linter's parser-enable test (linter.py).
-        parser_enabled = core.get("use_rust_parser") in (
-            "auto",
-            "Auto",
-            "AUTO",
-            True,
-            "True",
-            "true",
-            1,
-        )
+        parser_enabled = self.rust_parser_enabled()
         rules_forced_on = core.get("use_rust_rules") in (True, "True", "true", 1)
         if rules_forced_on and not parser_enabled:
             raise SQLFluffUserError(
@@ -244,6 +242,7 @@ class FluffConfig:
         state = self.__dict__.copy()
         # Remove the unpicklable entries.
         del state["_plugin_manager"]
+        state.pop("_reflow_config", None)
         # The dbt templater doesn't pickle well, but isn't required
         # within threaded operations. If it was, it could easily be
         # rehydrated within the thread. For rules which want to determine
@@ -290,6 +289,9 @@ class FluffConfig:
 
         config_copy = copy(self)
         config_copy._configs = configs_attribute_copy
+        cached_reflow_config = self.__dict__.get("_reflow_config")
+        if cached_reflow_config is not None:
+            config_copy.__dict__["_reflow_config"] = cached_reflow_config
         return config_copy
 
     @classmethod
@@ -610,6 +612,22 @@ class FluffConfig:
 
         return section_dict.get(val, default)
 
+    def _rust_flag_enabled(self, key: str) -> bool:
+        """Check whether a ``core.use_rust_*`` config flag is enabled."""
+        return self.get_section(["core", key]) in (
+            "auto",
+            "Auto",
+            "AUTO",
+            True,
+            "True",
+            "true",
+            1,
+        )
+
+    def rust_parser_enabled(self) -> bool:
+        """Check whether the Rust parser is enabled in config."""
+        return self._rust_flag_enabled("use_rust_parser")
+
     def rust_rules_enabled(self) -> bool:
         """Check whether Rust-native rule detection is enabled.
 
@@ -621,15 +639,7 @@ class FluffConfig:
                 ``"Auto"``, ``"AUTO"``, ``True``, ``"True"``, ``"true"`` or
                 ``1``, otherwise False.
         """
-        return self.get_section(["core", "use_rust_rules"]) in (
-            "auto",
-            "Auto",
-            "AUTO",
-            True,
-            "True",
-            "true",
-            1,
-        )
+        return self._rust_flag_enabled("use_rust_rules")
 
     def get_section(self, section: str | Iterable[str]) -> Any:
         """Return a whole section of config as a dict.
@@ -700,6 +710,7 @@ class FluffConfig:
             dict_elem = dict_buff.pop()
             dict_buff[-1][elem] = dict_elem
         self._configs = dict_buff[0]
+        self.__dict__.pop("_reflow_config", None)
 
     def iter_vals(
         self, cfg: Optional[ConfigMappingType] = None
@@ -794,11 +805,14 @@ class FluffConfig:
 
         # Set the value
         self.set_value(config_key, config_value)
-        # If the config is for dialect, initialise the dialect.
+        # Keep the cached objects in sync with inline directives.
         if config_val[0] == ("core", "dialect"):
             dialect_value = config_val[1]
             assert isinstance(dialect_value, str)
             self._initialise_dialect(dialect_value)
+        elif config_val[0] == ("core", "templater"):
+            self._configs["core"]["templater_obj"] = self.get_templater()
+            self.templater_set_inline = True
 
     def process_raw_file_for_config(self, raw_str: str, fname: str) -> None:
         """Process a full raw file for inline config and update self.

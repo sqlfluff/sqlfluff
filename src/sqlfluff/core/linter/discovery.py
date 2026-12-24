@@ -96,11 +96,15 @@ def _load_configfile(dirpath: str, filename: str) -> Optional[IgnoreSpecRecord]:
     # than a string or list) then we assume there's no ignore pattern
     # to process and just return None.
     if isinstance(patterns, str):
-        pattern_lines = patterns.split(",")
+        # Strip whitespace so that the natural "a.sql, b.sql" spelling
+        # in ini config files honours every pattern, not just the first.
+        pattern_lines = [
+            stripped for p in patterns.split(",") if (stripped := p.strip())
+        ]
     elif not patterns or not isinstance(patterns, list):
         return None
     else:
-        pattern_lines = [str(p) for p in patterns]
+        pattern_lines = [str(p).strip() for p in patterns if str(p).strip()]
     # By reaching here, we think there is a valid set of ignore patterns
     # to process.
     spec = _load_specs_from_lines(pattern_lines, filepath)
