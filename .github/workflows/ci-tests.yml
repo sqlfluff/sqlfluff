@@ -914,7 +914,8 @@ jobs:
     # Test that using pip install works as we've missed
     # some dependencies in the past - see #1842
     runs-on: ubuntu-latest
-    if: github.event_name == 'pull_request'
+    # Also in the merge queue, so all_checks gates the commit that lands.
+    if: github.event_name == 'pull_request' || github.event_name == 'merge_group'
     name: pip install tests
     steps:
 
@@ -966,7 +967,8 @@ jobs:
     # maturin invokes build.rs which calls rustify.py to generate dialect files.
     name: pip install rust tests (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
-    if: github.event_name == 'pull_request'
+    # Also in the merge queue, so all_checks gates the commit that lands.
+    if: github.event_name == 'pull_request' || github.event_name == 'merge_group'
     strategy:
       matrix:
         os: [ubuntu-latest, windows-latest]
@@ -1128,3 +1130,43 @@ jobs:
           # A raw upload uses the file's basename as the artifact name.
           path: ${{ runner.temp }}/coverage-comment-${{ github.run_attempt }}.json
           archive: false
+
+  all_checks:
+    name: All CI checks passed.
+    runs-on: ubuntu-latest
+    # Every job in this workflow that runs on pull requests and in the merge
+    # queue, so one required check covers them all. Left out: the rs-build-*
+    # jobs other than rs-build-linux-x86_64, which run only on push, schedule
+    # and workflow_dispatch on purpose (#9175).
+    needs:
+      - linting
+      - docs-build
+      - rust-lint
+      - rs-build-linux-x86_64
+      - python-version-tests
+      - python-version-tests-rust
+      - dbt-tests
+      - dbt2-tests
+      - sqlmesh-tests
+      - dialect-tests
+      - dialect-tests-rust
+      - ymlchecks
+      - examples
+      - python-windows-tests
+      - python-windows-dbt-tests
+      - pip-test-pull-request
+      - pip-test-pull-request-rust
+      - coverage_check
+    # Run even when a job in `needs` failed. Otherwise this job is skipped,
+    # and GitHub counts a skipped required check as passing.
+    if: always()
+    permissions: {}
+    steps:
+
+      - name: Fail if a job this check needs didn't succeed.
+        # None of the jobs in `needs` is skipped on purpose, so anything
+        # but success (failure, cancelled, or skipped because a job it
+        # needs failed) is a failure here.
+        # https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/collaborating-on-repositories-with-code-quality-features/troubleshooting-required-status-checks#handling-skipped-but-required-checks
+        if: always() && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || contains(needs.*.result, 'skipped'))
+        run: exit 1
