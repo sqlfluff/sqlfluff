@@ -656,7 +656,9 @@ sparksql_dialect.add(
             # can be fully qualified column after table is listed
             # [database.][table.][column]
             Sequence(
-                Ref("SingleIdentifierGrammar"),
+                # `AS` is not reserved in Databricks, so don't read the start
+                # of `AS JSON` as a column name.
+                Ref("SingleIdentifierGrammar", exclude=Sequence("AS", "JSON")),
                 AnyNumberOf(
                     Sequence(
                         Ref("DotSegment"),
@@ -669,6 +671,7 @@ sparksql_dialect.add(
                 optional=True,
                 allow_gaps=False,
             ),
+            Sequence("AS", "JSON", optional=True),
         ),
         Sequence(
             Ref.keyword("QUERY", optional=True),
