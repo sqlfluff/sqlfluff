@@ -517,6 +517,17 @@ test_pass_trino_lambda_expression:
     core:
       dialect: trino
 
+test_pass_duckdb_lambda_keyword:
+  # This used to be "fixed" to `LAMBDA x: t.x + 1`, which DuckDB rejects.
+  pass_str: |
+    SELECT
+        t.a,
+        list_transform(t.b, LAMBDA x: x + 1) AS r
+    FROM t
+  configs:
+    core:
+      dialect: duckdb
+
 test_pass_snowflake_lambda_expression:
   pass_str: |
     select
