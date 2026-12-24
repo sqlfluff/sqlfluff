@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: 46cdcd6df22d21ad4a6206ae824c21c3599c2a7147ad7c9f221a054651816994
+_hash: 9f215c6a518d07f0a356f3cf54e588c63803d5ef3ec448540053e42742190962
 file:
 - statement:
     select_statement:
@@ -140,4 +140,35 @@ file:
                   - expression:
                       quoted_literal: "'...$'"
                   - end_bracket: )
+- statement_terminator: ;
+- statement:
+    select_statement:
+      select_clause:
+        keyword: select
+        select_clause_element:
+          function:
+            function_name:
+              function_name_identifier: substring
+            function_contents:
+              bracketed:
+              - start_bracket: (
+              - expression:
+                  column_reference:
+                    naked_identifier: a
+              - keyword: SIMILAR
+              - expression:
+                  column_reference:
+                    naked_identifier: b
+              - keyword: ESCAPE
+              - expression:
+                  column_reference:
+                    naked_identifier: c
+              - end_bracket: )
+      from_clause:
+        keyword: from
+        from_expression:
+          from_expression_element:
+            table_expression:
+              table_reference:
+                naked_identifier: t
 - statement_terminator: ;

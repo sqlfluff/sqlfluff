@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: da1428305bad035ff7668a3104c3fdf209af204ec2fd1292be60657c41b736df
+_hash: 03ad048e3afd56510fe55c328fdf8ab2cdc2a1612ee16ad940a1d69f7e48d770
 file:
 - statement:
     create_function_statement:
@@ -1547,7 +1547,7 @@ file:
                           naked_identifier: _pt
                         casting_operator: '::'
                         data_type:
-                          naked_identifier: geometry
+                          data_type_identifier: geometry
                     end_bracket: )
       - statement_terminator: ;
       - keyword: end

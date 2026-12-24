@@ -1003,3 +1003,28 @@ test_fail_postgres_escape_type:
     rules:
       capitalisation.identifiers:
         extended_capitalisation_policy: lower
+
+test_pass_teradata_character_set:
+  pass_str: create table t (a varchar(10) character set LATIN);
+  configs:
+    core:
+      dialect: teradata
+
+test_pass_postgres_extension_types:
+  pass_str: create table t (a GEOMETRY, b CITEXT, c GEOGRAPHY, d HSTORE);
+  configs:
+    core:
+      dialect: postgres
+
+test_pass_postgres_quoted_aggregate_options:
+  pass_str: |
+    CREATE AGGREGATE agg(numeric) (
+      SFUNC = f, STYPE = numeric, FINALFUNC = g,
+      FINALFUNC_MODIFY = 'read_only', PARALLEL = 'safe'
+    );
+  configs:
+    core:
+      dialect: postgres
+    rules:
+      capitalisation.identifiers:
+        extended_capitalisation_policy: lower

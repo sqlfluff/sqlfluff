@@ -373,3 +373,23 @@ test_fail_materialize_builtin_fallback_types:
     rules:
       capitalisation.types:
         extended_capitalisation_policy: upper
+
+test_fail_postgres_extension_types:
+  fail_str: CREATE TABLE t (a geometry, b citext, c geography, d hstore);
+  fix_str: CREATE TABLE t (a GEOMETRY, b CITEXT, c GEOGRAPHY, d HSTORE);
+  configs:
+    core:
+      dialect: postgres
+    rules:
+      capitalisation.types:
+        extended_capitalisation_policy: upper
+
+test_fail_materialize_native_types:
+  fail_str: CREATE TABLE t (a double, b mz_timestamp, c mz_aclitem);
+  fix_str: CREATE TABLE t (a DOUBLE, b MZ_TIMESTAMP, c MZ_ACLITEM);
+  configs:
+    core:
+      dialect: materialize
+    rules:
+      capitalisation.types:
+        extended_capitalisation_policy: upper

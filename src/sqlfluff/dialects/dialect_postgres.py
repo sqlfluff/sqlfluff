@@ -413,36 +413,165 @@ postgres_dialect.sets("cannot_be_type_keywords").update(
 # Native types handled by the generic datatype branch still follow CP05.
 # https://www.postgresql.org/docs/current/datatype.html
 postgres_dialect.sets("builtin_types").update(
-    """
-    ACLITEM ANYARRAY ANYCOMPATIBLE ANYCOMPATIBLEARRAY ANYCOMPATIBLEMULTIRANGE
-    ANYCOMPATIBLENONARRAY ANYCOMPATIBLERANGE ANYELEMENT ANYENUM ANYMULTIRANGE
-    ANYNONARRAY ANYRANGE CID CSTRING DATEMULTIRANGE EVENT_TRIGGER FDW_HANDLER
-    GTSVECTOR INDEX_AM_HANDLER INT2VECTOR INT4MULTIRANGE INT8MULTIRANGE INTERNAL
-    JSONPATH LANGUAGE_HANDLER NAME NUMMULTIRANGE OID OID8 OIDVECTOR
-    PG_BRIN_BLOOM_SUMMARY PG_BRIN_MINMAX_MULTI_SUMMARY PG_DDL_COMMAND
-    PG_DEPENDENCIES PG_MCV_LIST PG_NDISTINCT PG_NODE_TREE PG_SNAPSHOT RECORD
-    REFCURSOR REGCLASS REGCOLLATION REGCONFIG REGDATABASE REGDICTIONARY
-    REGNAMESPACE REGOPER REGOPERATOR REGPROC REGPROCEDURE REGROLE REGTYPE
-    TABLE_AM_HANDLER TID TRIGGER TSM_HANDLER TSMULTIRANGE TSTZMULTIRANGE
-    TXID_SNAPSHOT UNKNOWN VARBIT VOID XID XID8
-    """.split()
+    [
+        "ACLITEM",
+        "ANYARRAY",
+        "ANYCOMPATIBLE",
+        "ANYCOMPATIBLEARRAY",
+        "ANYCOMPATIBLEMULTIRANGE",
+        "ANYCOMPATIBLENONARRAY",
+        "ANYCOMPATIBLERANGE",
+        "ANYELEMENT",
+        "ANYENUM",
+        "ANYMULTIRANGE",
+        "ANYNONARRAY",
+        "ANYRANGE",
+        "CID",
+        "CSTRING",
+        "DATEMULTIRANGE",
+        "EVENT_TRIGGER",
+        "FDW_HANDLER",
+        "GTSVECTOR",
+        "INDEX_AM_HANDLER",
+        "INT2VECTOR",
+        "INT4MULTIRANGE",
+        "INT8MULTIRANGE",
+        "INTERNAL",
+        "JSONPATH",
+        "LANGUAGE_HANDLER",
+        "NAME",
+        "NUMMULTIRANGE",
+        "OID",
+        "OID8",
+        "OIDVECTOR",
+        "PG_BRIN_BLOOM_SUMMARY",
+        "PG_BRIN_MINMAX_MULTI_SUMMARY",
+        "PG_DDL_COMMAND",
+        "PG_DEPENDENCIES",
+        "PG_MCV_LIST",
+        "PG_NDISTINCT",
+        "PG_NODE_TREE",
+        "PG_SNAPSHOT",
+        "RECORD",
+        "REFCURSOR",
+        "REGCLASS",
+        "REGCOLLATION",
+        "REGCONFIG",
+        "REGDATABASE",
+        "REGDICTIONARY",
+        "REGNAMESPACE",
+        "REGOPER",
+        "REGOPERATOR",
+        "REGPROC",
+        "REGPROCEDURE",
+        "REGROLE",
+        "REGTYPE",
+        "TABLE_AM_HANDLER",
+        "TID",
+        "TRIGGER",
+        "TSM_HANDLER",
+        "TSMULTIRANGE",
+        "TSTZMULTIRANGE",
+        "TXID_SNAPSHOT",
+        "UNKNOWN",
+        "VARBIT",
+        "VOID",
+        "XID",
+        "XID8",
+    ]
+)
+
+# Keep common extension types under CP05 even when their extensions are
+# installed outside pg_catalog.
+postgres_dialect.sets("builtin_types").update(
+    ["CITEXT", "GEOGRAPHY", "GEOMETRY", "HSTORE", "LTREE", "RASTER", "VECTOR"]
 )
 
 # Built-in array names from pg_catalog.pg_type also follow CP05. Match the
 # catalog names explicitly so custom types such as _mood still follow CP02.
 postgres_dialect.sets("builtin_types").update(
-    """
-    _ACLITEM _BIT _BOOL _BOX _BPCHAR _BYTEA _CHAR _CID _CIDR _CIRCLE _CSTRING
-    _DATE _DATEMULTIRANGE _DATERANGE _FLOAT4 _FLOAT8 _GTSVECTOR _INET _INT2
-    _INT2VECTOR _INT4 _INT4MULTIRANGE _INT4RANGE _INT8 _INT8MULTIRANGE _INT8RANGE
-    _INTERVAL _JSON _JSONB _JSONPATH _LINE _LSEG _MACADDR _MACADDR8 _MONEY _NAME
-    _NUMERIC _NUMMULTIRANGE _NUMRANGE _OID _OID8 _OIDVECTOR _PATH _PG_LSN
-    _PG_SNAPSHOT _POINT _POLYGON _RECORD _REFCURSOR _REGCLASS _REGCOLLATION
-    _REGCONFIG _REGDATABASE _REGDICTIONARY _REGNAMESPACE _REGOPER _REGOPERATOR
-    _REGPROC _REGPROCEDURE _REGROLE _REGTYPE _TEXT _TID _TIME _TIMESTAMP
-    _TIMESTAMPTZ _TIMETZ _TSMULTIRANGE _TSQUERY _TSRANGE _TSTZMULTIRANGE
-    _TSTZRANGE _TSVECTOR _TXID_SNAPSHOT _UUID _VARBIT _VARCHAR _XID _XID8 _XML
-    """.split()
+    [
+        "_ACLITEM",
+        "_BIT",
+        "_BOOL",
+        "_BOX",
+        "_BPCHAR",
+        "_BYTEA",
+        "_CHAR",
+        "_CID",
+        "_CIDR",
+        "_CIRCLE",
+        "_CSTRING",
+        "_DATE",
+        "_DATEMULTIRANGE",
+        "_DATERANGE",
+        "_FLOAT4",
+        "_FLOAT8",
+        "_GTSVECTOR",
+        "_INET",
+        "_INT2",
+        "_INT2VECTOR",
+        "_INT4",
+        "_INT4MULTIRANGE",
+        "_INT4RANGE",
+        "_INT8",
+        "_INT8MULTIRANGE",
+        "_INT8RANGE",
+        "_INTERVAL",
+        "_JSON",
+        "_JSONB",
+        "_JSONPATH",
+        "_LINE",
+        "_LSEG",
+        "_MACADDR",
+        "_MACADDR8",
+        "_MONEY",
+        "_NAME",
+        "_NUMERIC",
+        "_NUMMULTIRANGE",
+        "_NUMRANGE",
+        "_OID",
+        "_OID8",
+        "_OIDVECTOR",
+        "_PATH",
+        "_PG_LSN",
+        "_PG_SNAPSHOT",
+        "_POINT",
+        "_POLYGON",
+        "_RECORD",
+        "_REFCURSOR",
+        "_REGCLASS",
+        "_REGCOLLATION",
+        "_REGCONFIG",
+        "_REGDATABASE",
+        "_REGDICTIONARY",
+        "_REGNAMESPACE",
+        "_REGOPER",
+        "_REGOPERATOR",
+        "_REGPROC",
+        "_REGPROCEDURE",
+        "_REGROLE",
+        "_REGTYPE",
+        "_TEXT",
+        "_TID",
+        "_TIME",
+        "_TIMESTAMP",
+        "_TIMESTAMPTZ",
+        "_TIMETZ",
+        "_TSMULTIRANGE",
+        "_TSQUERY",
+        "_TSRANGE",
+        "_TSTZMULTIRANGE",
+        "_TSTZRANGE",
+        "_TSVECTOR",
+        "_TXID_SNAPSHOT",
+        "_UUID",
+        "_VARBIT",
+        "_VARCHAR",
+        "_XID",
+        "_XID8",
+        "_XML",
+    ]
 )
 
 # `SOURCE` and `TARGET` are not PostgreSQL keywords in general, but the
@@ -1921,16 +2050,19 @@ class CreateAggregateStatementSegment(BaseSegment):
                         KeywordSegment,
                     ),
                     Ref("EqualsSegment"),
-                    MultiStringParser(
-                        [
-                            "READ_ONLY",
-                            "SHAREABLE",
-                            "READ_WRITE",
-                            "SAFE",
-                            "RESTRICTED",
-                            "UNSAFE",
-                        ],
-                        KeywordSegment,
+                    OneOf(
+                        Ref("QuotedLiteralSegment"),
+                        MultiStringParser(
+                            [
+                                "READ_ONLY",
+                                "SHAREABLE",
+                                "READ_WRITE",
+                                "SAFE",
+                                "RESTRICTED",
+                                "UNSAFE",
+                            ],
+                            KeywordSegment,
+                        ),
                     ),
                 ),
                 Sequence(

@@ -130,7 +130,7 @@ teradata_dialect.sets("bare_functions").update(["DATE"])
 
 teradata_dialect.replace(
     CharCharacterSetGrammar=OneOf(
-        Sequence("CHARACTER", "SET", Ref("SingleIdentifierGrammar")),
+        Ref("CharacterSetClauseGrammar"),
         Sequence(
             Ref.keyword("NOT", optional=True),
             OneOf("CASESPECIFIC", "CS"),
@@ -179,6 +179,14 @@ teradata_dialect.replace(
 )
 
 teradata_dialect.add(
+    CharacterSetClauseGrammar=Sequence(
+        "CHARACTER",
+        "SET",
+        OneOf(
+            TypedParser("word", CodeSegment, type="character_set"),
+            Ref("QuotedIdentifierSegment"),
+        ),
+    ),
     # Add Teradata comparison operator extensions
     EqualsSegment_a=StringParser("EQ", ComparisonOperatorSegment),
     GreaterThanSegment_a=StringParser("GT", ComparisonOperatorSegment),
@@ -498,7 +506,7 @@ class DatatypeSegment(ansi.DatatypeSegment):
         # AnySetOf allows each attribute at most once, so duplicates such as
         # UPPERCASE UPPERCASE or repeated CHARACTER SET clauses are rejected.
         AnySetOf(
-            Sequence("CHARACTER", "SET", Ref("SingleIdentifierGrammar")),
+            Ref("CharacterSetClauseGrammar"),
             Sequence(
                 Ref.keyword("NOT", optional=True),
                 OneOf("CASESPECIFIC", "CS"),
