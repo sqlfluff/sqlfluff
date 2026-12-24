@@ -3,67 +3,53 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: 6400a9136975e904445e94cd5d0c834004f6bcfe7bce3a9ee4d14e7b482fcdad
+_hash: 6b42cebfc3c1e0be3877778c28a898edc3b5f4aa6bc227f0aef55ca02dbbd959
 file:
 - statement:
     show_statement:
     - keyword: SHOW
     - keyword: FUNCTIONS
-    - function_name:
-        function_name_identifier: trim
-- statement_terminator: ;
-- statement:
-    show_statement:
-    - keyword: SHOW
-    - keyword: ALL
-    - keyword: FUNCTIONS
-    - function_name:
-        function_name_identifier: trim
-- statement_terminator: ;
-- statement:
-    show_statement:
-    - keyword: SHOW
-    - keyword: SYSTEM
-    - keyword: FUNCTIONS
-    - function_name:
-        function_name_identifier: concat
 - statement_terminator: ;
 - statement:
     show_statement:
     - keyword: SHOW
     - keyword: USER
     - keyword: FUNCTIONS
-    - function_name:
-        function_name_identifier: concat_user
 - statement_terminator: ;
 - statement:
     show_statement:
     - keyword: SHOW
     - keyword: SYSTEM
     - keyword: FUNCTIONS
+- statement_terminator: ;
+- statement:
+    show_statement:
+    - keyword: SHOW
+    - keyword: ALL
+    - keyword: FUNCTIONS
+- statement_terminator: ;
+- statement:
+    show_statement:
+    - keyword: SHOW
+    - keyword: FUNCTIONS
+    - keyword: LIKE
+    - quoted_literal: "'trim*'"
+- statement_terminator: ;
+- statement:
+    show_statement:
+    - keyword: SHOW
+    - keyword: FUNCTIONS
     - function_name:
-        naked_identifier: salesdb
+        naked_identifier: math
         dot: .
-        function_name_identifier: max
+        function_name_identifier: abs
 - statement_terminator: ;
 - statement:
     show_statement:
     - keyword: SHOW
     - keyword: FUNCTIONS
-    - keyword: LIKE
-    - quoted_literal: "'t*'"
-- statement_terminator: ;
-- statement:
-    show_statement:
-    - keyword: SHOW
-    - keyword: FUNCTIONS
-    - keyword: LIKE
-    - quoted_literal: "'yea*|windo*'"
-- statement_terminator: ;
-- statement:
-    show_statement:
-    - keyword: SHOW
-    - keyword: FUNCTIONS
-    - keyword: LIKE
-    - quoted_literal: "'t[a-z][a-z][a-z]'"
+    - function_name:
+        naked_identifier: mydb
+        dot: .
+        function_name_identifier: my_func
 - statement_terminator: ;
