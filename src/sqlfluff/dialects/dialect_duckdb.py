@@ -159,6 +159,15 @@ duckdb_dialect.sets("datetime_units").update(
 )
 
 duckdb_dialect.add(
+    # The name of a repository can have dots, e.g. aws.amazon.com
+    ExtensionRepositoryGrammar=OneOf(
+        Delimited(
+            Ref("SingleIdentifierGrammar"),
+            delimiter=Ref("DotSegment"),
+            allow_gaps=False,
+        ),
+        Ref("QuotedLiteralSegment"),
+    ),
     LambdaArrowSegment=StringParser("->", SymbolSegment, type="lambda_arrow"),
     OrIgnoreGrammar=Sequence("OR", "IGNORE"),
     # DuckDB sampling. A percentage (`10%` / `10 PERCENT`) as opposed to a fixed
@@ -1296,7 +1305,7 @@ class ObjectLiteralElementSegment(ansi.ObjectLiteralElementSegment):
 
 
 class InstallStatementSegment(BaseSegment):
-    """An `INSTALL` statement.
+    """An `INSTALL` or `INSTALL AND LOAD` statement.
 
     https://duckdb.org/docs/stable/sql/statements/load_and_install
     """
@@ -1305,12 +1314,9 @@ class InstallStatementSegment(BaseSegment):
     match_grammar = Sequence(
         Ref.keyword("FORCE", optional=True),
         "INSTALL",
+        Sequence("AND", "LOAD", optional=True),
         OneOf(Ref("SingleIdentifierGrammar"), Ref("QuotedLiteralSegment")),
-        Sequence(
-            "FROM",
-            OneOf(Ref("SingleIdentifierGrammar"), Ref("QuotedLiteralSegment")),
-            optional=True,
-        ),
+        Sequence("FROM", Ref("ExtensionRepositoryGrammar"), optional=True),
         Sequence(
             "VERSION",
             OneOf(Ref("SingleIdentifierGrammar"), Ref("QuotedLiteralSegment")),
@@ -1329,6 +1335,7 @@ class LoadStatementSegment(postgres.LoadStatementSegment):
     match_grammar = Sequence(
         "LOAD",
         OneOf(Ref("SingleIdentifierGrammar"), Ref("QuotedLiteralSegment")),
+        Sequence("FROM", Ref("ExtensionRepositoryGrammar"), optional=True),
     )
 
 
