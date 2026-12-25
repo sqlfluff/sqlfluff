@@ -7,6 +7,7 @@ from collections import defaultdict
 from collections.abc import Sequence
 from dataclasses import asdict, dataclass, replace
 from pathlib import Path
+from urllib.parse import quote
 
 from utils.grammar_analysis.smells import GrammarFinding
 from utils.grammar_analysis.sources import SourceLocation
@@ -209,7 +210,7 @@ def review_findings(
 
 def _describe(item: ReviewFinding) -> str:
     finding = item.finding
-    text = finding.description
+    text = finding.description.replace("`", "")
     if finding.source and item.anchor != SourceLocation(
         finding.source.file, finding.source.line
     ):
@@ -219,11 +220,41 @@ def _describe(item: ReviewFinding) -> str:
     return text
 
 
+def _describe_markdown(item: ReviewFinding, source_url: str | None) -> str:
+    finding = item.finding
+    references = [("Finding", finding.source)]
+    if item.anchor and (
+        not finding.source
+        or item.anchor.file != finding.source.file
+        or item.anchor.line != finding.source.line
+    ):
+        references.append(("Changed line", item.anchor))
+    references.append(("Earlier alternative", finding.first_source))
+    parts = [finding.description]
+    for label, location in references:
+        if location:
+            reference = f"{label} at `{location.file}:{location.line}`"
+            if source_url:
+                url = (
+                    f"{source_url.rstrip('/')}/{quote(location.file)}#L{location.line}"
+                )
+                reference = f"[{reference}]({url})"
+            parts.append(reference + ".")
+    return " ".join(parts)
+
+
 def _escape(text: str) -> str:
     return text.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
 
 
-def report_review(base: Path, head: Path, diff: Path, output_format: str) -> None:
+def report_review(
+    base: Path,
+    head: Path,
+    diff: Path,
+    output_format: str,
+    *,
+    source_url: str | None = None,
+) -> None:
     """Render patch findings for local review or GitHub Actions."""
     items = review_findings(
         _read_report(base), _read_report(head), diff.read_text(encoding="utf-8")
@@ -232,7 +263,9 @@ def report_review(base: Path, head: Path, diff: Path, output_format: str) -> Non
         print(json.dumps([asdict(item) for item in items], indent=2))
         return
 
-    lines = [f"{len(items)} grammar advisories in this PR."]
+    count = f"{len(items)} grammar advisories in this PR."
+    lines = [count]
+    markdown = [count, ""]
     for item in items:
         finding = item.finding
         dialects = ", ".join(item.dialects)
@@ -243,10 +276,15 @@ def report_review(base: Path, head: Path, diff: Path, output_format: str) -> Non
                 f"::notice file={file},line={anchor.line},title={finding.rule_id}::{message}"
             )
         lines.append(f"- {finding.rule_id} ({dialects}) {_describe(item)}")
+        if output_format == "github":
+            markdown.append(
+                f"- **{finding.rule_id}** ({dialects}) "
+                f"{_describe_markdown(item, source_url)}"
+            )
     summary = "\n".join(lines) + "\n"
     if output_format == "github" and (
         summary_path := os.environ.get("GITHUB_STEP_SUMMARY")
     ):
         with Path(summary_path).open("a", encoding="utf-8") as output:
-            output.write(summary)
+            output.write("\n".join(markdown) + "\n")
     print(summary, end="")

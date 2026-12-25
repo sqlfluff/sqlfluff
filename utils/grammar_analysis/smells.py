@@ -199,13 +199,13 @@ def _walk(
         if rule and (rule != "GL02" or id(child) not in named_sequence_ids):
             outside, inside = type(matcher).__name__, type(child).__name__
             if rule == "GL01":
-                message = f"Redundant single-element {inside} wrapper."
+                message = f"Redundant single-element `{inside}` wrapper."
                 suggestion = "Replace the wrapper with its only element."
             elif rule == "GL02":
-                message = "Unnecessary nested Sequence."
-                suggestion = f"Flatten its elements into the outer {outside}."
+                message = "Unnecessary nested `Sequence`."
+                suggestion = f"Flatten its elements into the outer `{outside}`."
             else:
-                message = f"Nested OneOf within {outside}."
+                message = f"Nested `OneOf` within `{outside}`."
                 suggestion = "Consider flattening its alternatives if matching behavior is preserved."
             yield GrammarFinding(
                 rule,
@@ -230,7 +230,7 @@ def _walk(
                 dialect,
                 name,
                 child_path,
-                f"The outer {type(matcher).__name__} ignores `optional=True` on this alternative.",
+                f"The outer `{type(matcher).__name__}` ignores `optional=True` on this alternative.",
                 {"parent": type(matcher).__name__, "matcher": type(child).__name__},
                 "high",
                 "Remove the flag.",

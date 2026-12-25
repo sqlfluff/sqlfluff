@@ -40,10 +40,19 @@ def main(argv: Sequence[str] | None = None) -> int:
     review.add_argument("head", type=Path, help="Head JSON snapshot.")
     review.add_argument("diff", type=Path, help="Git diff with zero lines of context.")
     review.add_argument("--format", choices=("text", "json", "github"), default="text")
+    review.add_argument(
+        "--source-url", help="Blob URL at the head revision for summary links."
+    )
     options = parser.parse_args(argv)
     if options.command == "review":
         try:
-            report_review(options.base, options.head, options.diff, options.format)
+            report_review(
+                options.base,
+                options.head,
+                options.diff,
+                options.format,
+                source_url=options.source_url,
+            )
         except (OSError, ValueError, KeyError, TypeError) as error:
             review.error(str(error))
         return 0
@@ -96,7 +105,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             location = ".".join(
                 (finding.dialect, finding.grammar_name, *finding.node_path)
             )
-            lines.append(f"{finding.rule_id} {location}\n  {finding.description}")
+            description = finding.description.replace("`", "")
+            lines.append(f"{finding.rule_id} {location}\n  {description}")
             if finding.source:
                 lines.append(f"  Source at {finding.source.file}:{finding.source.line}")
             if first_path := finding.evidence.get("first_path"):

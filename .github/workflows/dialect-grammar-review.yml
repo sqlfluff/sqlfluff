@@ -38,6 +38,7 @@ jobs:
       - name: Compare base and head grammars
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_REPOSITORY: ${{ github.event.pull_request.head.repo.full_name }}
         run: |
           base=$(git merge-base "$BASE_SHA" HEAD)
           base_tree="$RUNNER_TEMP/grammar-base"
@@ -49,4 +50,5 @@ jobs:
           PYTHONPATH="$GITHUB_WORKSPACE/src" python -m utils.grammar_analysis smells --all-dialects \
             --format json --output "$RUNNER_TEMP/grammar-head.json"
           python -m utils.grammar_analysis review "$RUNNER_TEMP/grammar-base.json" \
-            "$RUNNER_TEMP/grammar-head.json" "$RUNNER_TEMP/grammar.diff" --format github
+            "$RUNNER_TEMP/grammar-head.json" "$RUNNER_TEMP/grammar.diff" --format github \
+            --source-url "$GITHUB_SERVER_URL/$HEAD_REPOSITORY/blob/$(git rev-parse HEAD)"

@@ -61,5 +61,7 @@ python -m utils.grammar_analysis review grammar-base.json grammar-head.json gram
 
 When running the head analyser against a different checkout, point
 `PYTHONPATH` at that checkout's `src` directory and pass its root to
-`smells --source-root`. Use `--format github` for Actions annotations or
+`smells --source-root`. Use `--format github` for plain-text Actions annotations
+and a Markdown workflow summary. Pass `--source-url` with the GitHub blob URL
+prefix at the head revision to link source lines in that summary. Use
 `--format json` for the finding and review anchor as separate fields.

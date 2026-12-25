@@ -1,6 +1,7 @@
 """Tests for the repository's advisory grammar checks."""
 
 import json
+from dataclasses import asdict, replace
 from difflib import unified_diff
 from pathlib import Path
 
@@ -24,7 +25,7 @@ from sqlfluff.core.parser.types import DialectElementType, ParseMode
 from utils.grammar_analysis.__main__ import main
 from utils.grammar_analysis.review import ReviewFinding, review_findings
 from utils.grammar_analysis.smells import GrammarFinding, find_smells
-from utils.grammar_analysis.sources import GrammarSources
+from utils.grammar_analysis.sources import GrammarSources, SourceLocation
 
 
 def _dialect(**definitions: DialectElementType) -> Dialect:
@@ -373,6 +374,66 @@ def test_review_reports_deletion_only_finding_in_summary(tmp_path: Path) -> None
     (item,) = _review_patch(tmp_path, base, head)
     assert item.finding.rule_id == "GL02"
     assert item.anchor is None
+
+
+def test_review_cli_formats_github_summary_and_notices(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Render source permalinks and code spans in the Markdown surface."""
+    source_file = "src/sqlfluff/dialects/dialect_test.py"
+    (duplicate,) = _findings(OneOf("A", "A"))
+    (nested,) = _findings(Sequence("A", Sequence("B", "C")))
+    findings = [
+        replace(
+            duplicate,
+            source=SourceLocation(source_file, 8),
+            first_source=SourceLocation(source_file, 2),
+        ),
+        replace(nested, source=SourceLocation(source_file, 12)),
+    ]
+    base, head, diff = (tmp_path / name for name in ("base.json", "head.json", "diff"))
+    base.write_text('{"schema_version": 1, "findings": []}', encoding="utf-8")
+    head.write_text(
+        json.dumps({"schema_version": 1, "findings": [asdict(f) for f in findings]}),
+        encoding="utf-8",
+    )
+    diff.write_text(
+        f"--- a/{source_file}\n+++ b/{source_file}\n"
+        '@@ -1,0 +2 @@\n+    "A",\n'
+        '@@ -10,0 +12 @@\n+    Sequence("B", "C"),\n',
+        encoding="utf-8",
+    )
+    summary = tmp_path / "summary.md"
+    monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(summary))
+    source_url = "https://github.com/sqlfluff/sqlfluff/blob/abc123"
+
+    assert (
+        main(
+            [
+                "review",
+                str(base),
+                str(head),
+                str(diff),
+                "--format",
+                "github",
+                "--source-url",
+                source_url,
+            ]
+        )
+        == 0
+    )
+
+    notices = capsys.readouterr().out
+    assert f"::notice file={source_file},line=2,title=GL04::" in notices
+    assert "Unnecessary nested Sequence." in notices
+    assert "`" not in notices
+    markdown = summary.read_text(encoding="utf-8")
+    assert "Unnecessary nested `Sequence`." in markdown
+    assert f"[Finding at `{source_file}:8`]({source_url}/{source_file}#L8)" in markdown
+    assert (
+        f"[Earlier alternative at `{source_file}:2`]({source_url}/{source_file}#L2)"
+        in markdown
+    )
 
 
 def test_grammar_analysis_cli(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
