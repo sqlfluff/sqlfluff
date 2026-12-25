@@ -1085,10 +1085,10 @@ sparksql_dialect.add(
         # SHOW COLUMNS
         Sequence(
             "COLUMNS",
-            "IN",
+            OneOf("IN", "FROM"),
             Ref("TableExpressionSegment"),
             Sequence(
-                "IN",
+                OneOf("IN", "FROM"),
                 Ref("DatabaseReferenceSegment"),
                 optional=True,
             ),
