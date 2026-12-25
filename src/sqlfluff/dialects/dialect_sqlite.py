@@ -869,14 +869,20 @@ class ConflictClauseSegment(BaseSegment):
     """
 
     type = "conflict_clause"
+    # Temporary demonstration of the dialect grammar review annotations.
     match_grammar = Sequence(
-        "ON",
-        "CONFLICT",
+        Sequence(
+            OneOf("ON"),
+            "CONFLICT",
+        ),
         OneOf(
-            "ROLLBACK",
-            "ABORT",
-            "FAIL",
-            "IGNORE",
+            OneOf(
+                "ROLLBACK",
+                "ABORT",
+                "FAIL",
+                Ref.keyword("IGNORE", optional=True),
+                "FAIL",
+            ),
             "REPLACE",
         ),
     )
