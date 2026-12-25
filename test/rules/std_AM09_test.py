@@ -2,23 +2,33 @@
 
 from types import SimpleNamespace
 
+import pytest
+
 import sqlfluff
 from sqlfluff.rules.ambiguous.AM09 import Rule_AM09
 
 
-def test__rules__std_AM09_missing_order_by() -> None:
-    """Test case for LIMIT and OFFSET without ORDER BY."""
-    sql = """
-    SELECT *
-    FROM foo
-    LIMIT 10 OFFSET 5;
-    """
-    result = sqlfluff.lint(sql)
+@pytest.mark.parametrize(
+    "dialect, clause, expected",
+    [
+        ("ansi", "LIMIT 10", "LIMIT is"),
+        ("ansi", "LIMIT /* OFFSET */ 10", "LIMIT is"),
+        ("postgres", "OFFSET 5", "OFFSET is"),
+        ("ansi", "limit 10 offset 5", "LIMIT and OFFSET are"),
+        ("trino", "OFFSET 5 LIMIT 10", "LIMIT and OFFSET are"),
+    ],
+)
+def test__rules__std_AM09_missing_order_by(
+    dialect: str, clause: str, expected: str
+) -> None:
+    """Only name clauses present in the query."""
+    sql = f"SELECT * FROM foo {clause};"
+    result = sqlfluff.lint(sql, dialect=dialect, rules=["AM09"])
 
-    results_AM09 = [r for r in result if r["code"] == "AM09"]
-    assert len(results_AM09) == 1
-    assert results_AM09[0]["description"] == (
-        "LIMIT and OFFSET are used without ORDER BY,"
+    assert len(result) == 1
+    assert result[0]["code"] == "AM09"
+    assert result[0]["description"] == (
+        f"{expected} used without ORDER BY,"
         " which may lead to non-deterministic results."
     )
 

@@ -7,10 +7,11 @@ from sqlfluff.core.rules.crawlers import SegmentSeekerCrawler
 
 
 class Rule_AM09(BaseRule):
-    """Use of LIMIT and OFFSET without ORDER BY may lead to non-deterministic results.
+    """Use of LIMIT or OFFSET without ORDER BY may lead to non-deterministic results.
 
     When using ``LIMIT`` or ``OFFSET``, it's generally recommended to include
-    an ``ORDER BY`` clause to ensure deterministic results.
+    an ``ORDER BY`` clause to ensure deterministic results. An ``ORDER BY``
+    inside a window function only orders rows within the window.
 
     **Anti-pattern**
 
@@ -41,28 +42,33 @@ class Rule_AM09(BaseRule):
     crawl_behaviour = SegmentSeekerCrawler({"select_statement"})
 
     def _eval(self, context: RuleContext) -> Optional[LintResult]:
-        """Check if LIMIT and OFFSET are used without ORDER BY."""
+        """Check if LIMIT or OFFSET is used without ORDER BY."""
         segment = context.segment
 
         # Ensure it's a SELECT statement
         if not segment.is_type("select_statement"):
             return None
 
-        # Detect presence of LIMIT and OFFSET
-        has_limit = segment.get_child("limit_clause")
-        has_offset = segment.get_child("offset_clause")
-        has_order_by = segment.get_child("orderby_clause")
+        limit = segment.get_child("limit_clause")
+        offset = segment.get_child("offset_clause")
+        anchor = limit or offset
+        if not anchor or segment.get_child("orderby_clause"):
+            return None
 
-        # If LIMIT or OFFSET exist but ORDER BY is missing, issue a warning
-        if (has_limit or has_offset) and not has_order_by:
-            # Use the first relevant segment (LIMIT or OFFSET) as the anchor
-            anchor_segment = has_limit or has_offset
-            return LintResult(
-                anchor=anchor_segment,
-                description=(
-                    "LIMIT and OFFSET are used without ORDER BY,"
-                    " which may lead to non-deterministic results."
-                ),
-            )
+        # Some dialects parse OFFSET as a keyword inside the LIMIT clause.
+        if not limit:
+            subject = "OFFSET is"
+        elif offset or any(
+            keyword.raw_upper == "OFFSET" for keyword in limit.get_children("keyword")
+        ):
+            subject = "LIMIT and OFFSET are"
+        else:
+            subject = "LIMIT is"
 
-        return None  # No issues found
+        return LintResult(
+            anchor=anchor,
+            description=(
+                f"{subject} used without ORDER BY,"
+                " which may lead to non-deterministic results."
+            ),
+        )
