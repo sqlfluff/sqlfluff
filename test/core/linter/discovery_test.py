@@ -160,18 +160,25 @@ def test__linter__load_configfile__ignore_paths_with_spaces(tmp_path):
     assert not spec.match_file("other.sql")
 
 
-@pytest.mark.parametrize(
-    "lines",
-    [
-        12345,  # Something not iterable
-        ["!"],  # An iterable, with an invalid pattern in it.
-    ],
-)
-def test__linter__load_specs_from_lines(lines):
+def test__linter__load_specs_from_lines():
     """Test the unhappy path of _load_specs_from_lines.
 
-    This is typically if we pass something un-iterable,
-    or an invalid pattern
+    This is typically if we pass something un-iterable.
     """
     with pytest.raises(SQLFluffUserError):
-        _load_specs_from_lines(lines, "<test>")
+        _load_specs_from_lines(12345, "<test>")
+
+
+def test__linter__load_specs_from_lines__bare_exclamation():
+    """A bare "!" is a no-op, as in gitignore.
+
+    pathspec>=1.2 treats it that way, older versions raise an error,
+    so _load_specs_from_lines drops it for consistent behaviour.
+    """
+    spec = _load_specs_from_lines(["!", "ignored.sql"], "<test>")
+    assert not spec.match_file("query.sql")
+    assert spec.match_file("ignored.sql")
+
+    # As read from an ignore file, the line keeps its newline.
+    spec = _load_specs_from_lines(["!\n"], "<test>")
+    assert not spec.match_file("query.sql")
