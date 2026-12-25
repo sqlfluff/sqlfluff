@@ -2286,6 +2286,7 @@ class StatementSegment(ansi.StatementSegment):
             Ref("ResetBinaryLogsAndGtidsStatementSegment"),
             Ref("ResetMasterStatementSegment"),
             Ref("ResetPersistStatementSegment"),
+            Ref("ChangeReplicationSourceStatementSegment"),
             Ref("ResetReplicaStatementSegment"),
             Ref("StartGroupReplicationStatementSegment"),
             Ref("StartReplicaStatementSegment"),
@@ -4157,6 +4158,81 @@ class ResetPersistStatementSegment(BaseSegment):
             Ref("SingleIdentifierGrammar"),
             optional=True,
         ),
+    )
+
+
+class ChangeReplicationSourceStatementSegment(BaseSegment):
+    """A `CHANGE REPLICATION SOURCE TO` statement.
+
+    https://dev.mysql.com/doc/refman/8.4/en/change-replication-source-to.html
+    """
+
+    type = "change_replication_source_statement"
+    match_grammar = Sequence(
+        "CHANGE",
+        "REPLICATION",
+        "SOURCE",
+        "TO",
+        Delimited(
+            Sequence(
+                "PRIVILEGE_CHECKS_USER",
+                Ref("EqualsSegment"),
+                OneOf("NULL", Ref("RoleReferenceSegment")),
+            ),
+            Sequence(
+                OneOf(
+                    "SOURCE_BIND",
+                    "SOURCE_HOST",
+                    "SOURCE_USER",
+                    "SOURCE_PASSWORD",
+                    "SOURCE_PORT",
+                    "REQUIRE_ROW_FORMAT",
+                    "REQUIRE_TABLE_PRIMARY_KEY_CHECK",
+                    "ASSIGN_GTIDS_TO_ANONYMOUS_TRANSACTIONS",
+                    "SOURCE_LOG_FILE",
+                    "SOURCE_LOG_POS",
+                    "SOURCE_AUTO_POSITION",
+                    "RELAY_LOG_FILE",
+                    "RELAY_LOG_POS",
+                    "SOURCE_HEARTBEAT_PERIOD",
+                    "SOURCE_CONNECT_RETRY",
+                    "SOURCE_RETRY_COUNT",
+                    "SOURCE_CONNECTION_AUTO_FAILOVER",
+                    "SOURCE_DELAY",
+                    "SOURCE_COMPRESSION_ALGORITHMS",
+                    "SOURCE_ZSTD_COMPRESSION_LEVEL",
+                    "SOURCE_SSL",
+                    "SOURCE_SSL_CA",
+                    "SOURCE_SSL_CAPATH",
+                    "SOURCE_SSL_CERT",
+                    "SOURCE_SSL_CRL",
+                    "SOURCE_SSL_CRLPATH",
+                    "SOURCE_SSL_KEY",
+                    "SOURCE_SSL_CIPHER",
+                    "SOURCE_SSL_VERIFY_SERVER_CERT",
+                    "SOURCE_TLS_VERSION",
+                    "SOURCE_TLS_CIPHERSUITES",
+                    "SOURCE_PUBLIC_KEY_PATH",
+                    "GET_SOURCE_PUBLIC_KEY",
+                    "NETWORK_NAMESPACE",
+                    "IGNORE_SERVER_IDS",
+                    "GTID_ONLY",
+                ),
+                Ref("EqualsSegment"),
+                OneOf(
+                    Ref("QuotedLiteralSegment"),
+                    Ref("NumericLiteralSegment"),
+                    "NULL",
+                    "ON",
+                    "OFF",
+                    "STREAM",
+                    "GENERATE",
+                    "LOCAL",
+                    Bracketed(Delimited(Ref("NumericLiteralSegment"), optional=True)),
+                ),
+            ),
+        ),
+        Ref("ReplicaChannelOptionGrammar", optional=True),
     )
 
 
