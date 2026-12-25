@@ -14,6 +14,8 @@ from sqlfluff.rules.ambiguous.AM09 import Rule_AM09
         ("ansi", "LIMIT 10", "LIMIT is"),
         ("ansi", "LIMIT /* OFFSET */ 10", "LIMIT is"),
         ("postgres", "OFFSET 5", "OFFSET is"),
+        ("snowflake", "OFFSET 5 FETCH NEXT 10 ROWS ONLY", "OFFSET is"),
+        ("snowflake", "FETCH FIRST 10 ROWS", "FETCH is"),
         ("ansi", "limit 10 offset 5", "LIMIT and OFFSET are"),
         ("trino", "OFFSET 5 LIMIT 10", "LIMIT and OFFSET are"),
     ],
