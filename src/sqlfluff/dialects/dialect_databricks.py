@@ -2855,6 +2855,7 @@ class CreateBloomfilterIndexStatementSegment(BaseSegment):
                 ),
             ),
         ),
+        Ref("OptionsGrammar", optional=True),
     )
 
 
