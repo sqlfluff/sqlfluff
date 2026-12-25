@@ -9653,23 +9653,33 @@ class MergeStatementSegment(ansi.MergeStatementSegment):
     given row.
     """
 
-    match_grammar = ansi.MergeStatementSegment.match_grammar.copy(
-        insert=[
-            Sequence(
-                "RETURNING",
-                Ref("ReturningOldNewAliasesGrammar", optional=True),
-                Indent,
-                Delimited(
-                    OneOf(
-                        Ref("StarSegment"),
-                        Sequence(
-                            Ref("ExpressionSegment"),
-                            Ref("AliasExpressionSegment", optional=True),
+    match_grammar = (
+        ansi.MergeStatementSegment.match_grammar.copy(
+            insert=[Ref.keyword("ONLY", optional=True)],
+            at=1,
+        )
+        .copy(
+            insert=[Ref.keyword("ONLY", optional=True)],
+            at=6,
+        )
+        .copy(
+            insert=[
+                Sequence(
+                    "RETURNING",
+                    Ref("ReturningOldNewAliasesGrammar", optional=True),
+                    Indent,
+                    Delimited(
+                        OneOf(
+                            Ref("StarSegment"),
+                            Sequence(
+                                Ref("ExpressionSegment"),
+                                Ref("AliasExpressionSegment", optional=True),
+                            ),
                         ),
                     ),
+                    Dedent,
+                    optional=True,
                 ),
-                Dedent,
-                optional=True,
-            ),
-        ],
+            ],
+        )
     )
