@@ -194,6 +194,13 @@ test_pass_set_variables_databricks:
     core:
       dialect: databricks
 
+test_pass_set_variables_sparksql:
+  pass_str: |
+    SET VAR (a, b) = (SELECT max(w), x FROM s GROUP BY x);
+  configs:
+    core:
+      dialect: sparksql
+
 test_pass_copy_into_snowflake:
   pass_str: |
     COPY INTO t (a, b) FROM (SELECT upper($1), $2 FROM @s);
