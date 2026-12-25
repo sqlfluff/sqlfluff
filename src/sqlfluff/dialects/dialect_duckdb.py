@@ -16,6 +16,7 @@ from sqlfluff.core.parser import (
     IdentifierSegment,
     ImplicitIndent,
     Indent,
+    LiteralSegment,
     Matchable,
     Nothing,
     OneOf,
@@ -67,6 +68,7 @@ duckdb_dialect.sets("reserved_keywords").update(
 
 duckdb_dialect.sets("unreserved_keywords").update(
     [
+        "EXTENSIONS",
         "ANTI",
         "APPEND",
         "ASOF",
@@ -428,6 +430,33 @@ duckdb_dialect.insert_lexer_matchers(
         RegexLexer("column_index", r"#[0-9]+", CodeSegment),
     ],
     before="divide",
+)
+
+# Named prepared statement parameters, e.g. `$name`. Inserted before the dollar
+# numeric literal, so `$tag$...$tag$` strings still lex as dollar quotes.
+# https://duckdb.org/docs/stable/sql/query_syntax/prepared_statements
+duckdb_dialect.insert_lexer_matchers(
+    [
+        RegexLexer(
+            "dollar_named_parameter",
+            r"\$[A-Za-z_]\w*",
+            CodeSegment,
+        ),
+    ],
+    before="dollar_numeric_literal",
+)
+
+duckdb_dialect.add(
+    QuestionMarkSegment=StringParser("?", SymbolSegment, type="question_mark"),
+    DollarNamedParameterSegment=TypedParser(
+        "dollar_named_parameter", LiteralSegment, type="dollar_named_parameter"
+    ),
+)
+
+duckdb_dialect.replace(
+    LiteralGrammar=duckdb_dialect.get_grammar("LiteralGrammar").copy(
+        insert=[Ref("ParameterizedSegment")]
+    ),
 )
 
 duckdb_dialect.patch_lexer_matchers(
@@ -1319,6 +1348,47 @@ class InstallStatementSegment(BaseSegment):
     )
 
 
+class ParameterizedSegment(BaseSegment):
+    """An auto-incremented (`?`) or named (`$name`) statement parameter.
+
+    Positional parameters (`$1`) are inherited from PostgreSQL.
+    https://duckdb.org/docs/stable/sql/query_syntax/prepared_statements
+    """
+
+    type = "parameterized_expression"
+    match_grammar = OneOf(
+        Ref("QuestionMarkSegment"),
+        Ref("DollarNamedParameterSegment"),
+    )
+
+
+class ExecuteStatementSegment(postgres.ExecuteStatementSegment):
+    """An `EXECUTE` statement, which may pass named parameters.
+
+    https://duckdb.org/docs/stable/sql/query_syntax/prepared_statements
+    """
+
+    match_grammar = Sequence(
+        "EXECUTE",
+        Ref("ObjectReferenceSegment"),
+        Bracketed(Delimited(Ref("FunctionContentsExpressionGrammar")), optional=True),
+    )
+
+
+class UpdateExtensionsStatementSegment(BaseSegment):
+    """An `UPDATE EXTENSIONS` statement.
+
+    https://duckdb.org/docs/stable/sql/statements/update_extensions
+    """
+
+    type = "update_extensions_statement"
+    match_grammar = Sequence(
+        "UPDATE",
+        "EXTENSIONS",
+        Bracketed(Delimited(Ref("SingleIdentifierGrammar")), optional=True),
+    )
+
+
 class LoadStatementSegment(postgres.LoadStatementSegment):
     """A `LOAD` statement.
 
@@ -1491,6 +1561,7 @@ class StatementSegment(postgres.StatementSegment):
             Ref("DropSecretStatementSegment"),
             Ref("AttachStatementSegment"),
             Ref("DetachStatementSegment"),
+            Ref("UpdateExtensionsStatementSegment"),
         ]
     )
 
