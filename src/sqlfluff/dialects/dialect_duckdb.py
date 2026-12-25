@@ -1193,15 +1193,42 @@ class CTEDefinitionSegment(postgres.CTEDefinitionSegment):
     )
 
 
+class SchemaReferenceSegment(ansi.SchemaReferenceSegment):
+    """A reference to a schema, with keywords allowed after the catalog."""
+
+    match_grammar: Matchable = postgres.TableReferenceSegment.match_grammar
+
+
+class DatabaseReferenceSegment(ansi.DatabaseReferenceSegment):
+    """A reference to a database, or to one of its schemas in a USE statement."""
+
+    match_grammar: Matchable = postgres.TableReferenceSegment.match_grammar
+
+
 class TableReferenceSegment(ansi.TableReferenceSegment):
     """A reference to an table, CTE, subquery or alias.
 
     Overload for DuckDB as only tables can be single quoted identifiers
-    when used by the httpfs extension.
+    when used by the httpfs extension. As in Postgres, keywords are allowed after
+    the first part of a qualified name (e.g. ``my_catalog.default.my_table``).
     """
 
-    match_grammar = ansi.TableReferenceSegment.match_grammar.copy(
-        insert=[Ref("SingleQuotedIdentifierSegment")],
+    match_grammar: Matchable = Sequence(
+        OneOf(
+            Ref("SingleIdentifierGrammar"),
+            Ref("SingleQuotedIdentifierSegment"),
+        ),
+        AnyNumberOf(
+            Sequence(
+                Ref("ObjectReferenceDelimiterGrammar"),
+                OneOf(
+                    Ref("SingleIdentifierFullGrammar"),
+                    Ref("SingleQuotedIdentifierSegment"),
+                ),
+                allow_gaps=False,
+            ),
+        ),
+        allow_gaps=False,
     )
 
 
