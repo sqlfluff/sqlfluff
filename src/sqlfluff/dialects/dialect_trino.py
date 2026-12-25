@@ -91,6 +91,7 @@ trino_dialect.bracket_sets("bracket_pairs").update(
 
 trino_dialect.add(
     RightArrowOperator=StringParser("->", SymbolSegment, type="binary_operator"),
+    RightArrowSegment=StringParser("=>", SymbolSegment, type="right_arrow"),
     LambdaArrowSegment=StringParser("->", SymbolSegment, type="lambda_arrow"),
     ExecuteArrowSegment=StringParser("=>", SymbolSegment, type="execute_arrow"),
     StartAngleBracketSegment=StringParser(
@@ -412,6 +413,7 @@ trino_dialect.replace(
     ),
     FunctionContentsExpressionGrammar=OneOf(
         Ref("LambdaExpressionSegment"),
+        Ref("NamedArgumentSegment"),
         Ref("ExpressionSegment"),
     ),
     TemporaryTransientGrammar=Nothing(),
@@ -717,6 +719,10 @@ class StatementSegment(ansi.StatementSegment):
         Ref("SetSessionStatementSegment"),
         Ref("SetSessionAuthorizationStatementSegment"),
         Ref("ResetSessionStatementSegment"),
+        Ref("SetRoleStatementSegment"),
+        Ref("SetTimeZoneStatementSegment"),
+        Ref("SetPathStatementSegment"),
+        Ref("CallStatementSegment"),
         terminators=[Ref("DelimiterGrammar")],
     )
 
@@ -1341,6 +1347,77 @@ class ResetSessionStatementSegment(BaseSegment):
                 Ref("ParameterNameSegment"),
             ),
         ),
+    )
+
+
+class NamedArgumentSegment(BaseSegment):
+    """Named argument to a function or procedure.
+
+    https://trino.io/docs/current/sql/call.html
+    """
+
+    type = "named_argument"
+    match_grammar: Matchable = Sequence(
+        Ref("SingleIdentifierGrammar"),
+        Ref("RightArrowSegment"),
+        Ref("ExpressionSegment"),
+    )
+
+
+class SetRoleStatementSegment(BaseSegment):
+    """A `SET ROLE` statement.
+
+    https://trino.io/docs/current/sql/set-role.html
+    """
+
+    type = "set_role_statement"
+    match_grammar: Matchable = Sequence(
+        "SET",
+        "ROLE",
+        OneOf("ALL", "NONE", Ref("RoleReferenceSegment")),
+        Sequence("IN", Ref("SingleIdentifierGrammar"), optional=True),
+    )
+
+
+class SetTimeZoneStatementSegment(BaseSegment):
+    """A `SET TIME ZONE` statement.
+
+    https://trino.io/docs/current/sql/set-time-zone.html
+    """
+
+    type = "set_time_zone_statement"
+    match_grammar: Matchable = Sequence(
+        "SET",
+        "TIME",
+        "ZONE",
+        OneOf("LOCAL", Ref("ExpressionSegment")),
+    )
+
+
+class SetPathStatementSegment(BaseSegment):
+    """A `SET PATH` statement.
+
+    https://trino.io/docs/current/sql/set-path.html
+    """
+
+    type = "set_path_statement"
+    match_grammar: Matchable = Sequence(
+        "SET",
+        "PATH",
+        Delimited(Ref("SchemaReferenceSegment")),
+    )
+
+
+class CallStatementSegment(BaseSegment):
+    """A `CALL` statement.
+
+    https://trino.io/docs/current/sql/call.html
+    """
+
+    type = "call_statement"
+    match_grammar: Matchable = Sequence(
+        "CALL",
+        Ref("FunctionSegment"),
     )
 
 

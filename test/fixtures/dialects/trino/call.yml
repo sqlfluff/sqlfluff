@@ -1,0 +1,71 @@
+# YML test files are auto-generated from SQL files and should not be edited by
+# hand. To help enforce this, the "hash" field in the file must match a hash
+# computed by SQLFluff when running the tests. Please run
+# `python test/generate_parse_fixture_yml.py`  to generate them after adding or
+# altering SQL files.
+_hash: 18c7d1b02a6b83597bbe6400c57e0f4a571dfd0c7555afb71231dc50485511da
+file:
+- statement:
+    call_statement:
+      keyword: CALL
+      function:
+        function_name:
+          function_name_identifier: test
+        function_contents:
+          bracketed:
+            start_bracket: (
+            end_bracket: )
+- statement_terminator: ;
+- statement:
+    call_statement:
+      keyword: CALL
+      function:
+        function_name:
+          function_name_identifier: test
+        function_contents:
+          bracketed:
+          - start_bracket: (
+          - expression:
+              numeric_literal: '123'
+          - comma: ','
+          - expression:
+              quoted_literal: "'apple'"
+          - end_bracket: )
+- statement_terminator: ;
+- statement:
+    call_statement:
+      keyword: CALL
+      function:
+        function_name:
+          function_name_identifier: test
+        function_contents:
+          bracketed:
+          - start_bracket: (
+          - named_argument:
+              naked_identifier: name
+              right_arrow: =>
+              expression:
+                quoted_literal: "'apple'"
+          - comma: ','
+          - named_argument:
+              naked_identifier: id
+              right_arrow: =>
+              expression:
+                numeric_literal: '123'
+          - end_bracket: )
+- statement_terminator: ;
+- statement:
+    call_statement:
+      keyword: CALL
+      function:
+        function_name:
+        - naked_identifier: catalog_a
+        - dot: .
+        - naked_identifier: schema_a
+        - dot: .
+        - function_name_identifier: test
+        function_contents:
+          bracketed:
+            start_bracket: (
+            end_bracket: )
+- statement_terminator: ;
