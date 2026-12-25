@@ -55,7 +55,7 @@ class Rule_AM09(BaseRule):
         if not anchor or segment.get_child("orderby_clause"):
             return None
 
-            # Snowflake can parse OFFSET ... FETCH or FETCH alone as a limit_clause.
+        # Snowflake can parse OFFSET ... FETCH or FETCH alone as a limit_clause.
         keywords = {kw.raw_upper for kw in anchor.get_children("keyword")}
         has_offset = offset is not None or "OFFSET" in keywords
         if "LIMIT" in keywords:
