@@ -1,0 +1,260 @@
+# YML test files are auto-generated from SQL files and should not be edited by
+# hand. To help enforce this, the "hash" field in the file must match a hash
+# computed by SQLFluff when running the tests. Please run
+# `python test/generate_parse_fixture_yml.py`  to generate them after adding or
+# altering SQL files.
+_hash: 6f249c16d884dc9b9c5db995107617479e99193d0576661a082f08be13f0a01c
+file:
+- statement:
+    prepare_statement:
+    - keyword: PREPARE
+    - object_reference:
+        naked_identifier: my_select1
+    - keyword: FROM
+    - statement:
+        select_statement:
+          select_clause:
+            keyword: SELECT
+            select_clause_element:
+              wildcard_expression:
+                wildcard_identifier:
+                  star: '*'
+          from_clause:
+            keyword: FROM
+            from_expression:
+              from_expression_element:
+                table_expression:
+                  table_reference:
+                    naked_identifier: nation
+- statement_terminator: ;
+- statement:
+    prepare_statement:
+    - keyword: PREPARE
+    - object_reference:
+        naked_identifier: my_select2
+    - keyword: FROM
+    - statement:
+        select_statement:
+          select_clause:
+            keyword: SELECT
+            select_clause_element:
+              column_reference:
+                naked_identifier: name
+          from_clause:
+            keyword: FROM
+            from_expression:
+              from_expression_element:
+                table_expression:
+                  table_reference:
+                    naked_identifier: nation
+          where_clause:
+            keyword: WHERE
+            expression:
+            - column_reference:
+                naked_identifier: regionkey
+            - comparison_operator:
+                raw_comparison_operator: '='
+            - parameterized_expression:
+                question_mark: '?'
+            - binary_operator: AND
+            - column_reference:
+                naked_identifier: nationkey
+            - comparison_operator:
+                raw_comparison_operator: <
+            - parameterized_expression:
+                question_mark: '?'
+- statement_terminator: ;
+- statement:
+    prepare_statement:
+    - keyword: PREPARE
+    - object_reference:
+        naked_identifier: my_insert
+    - keyword: FROM
+    - statement:
+        insert_statement:
+        - keyword: INSERT
+        - keyword: INTO
+        - table_reference:
+            naked_identifier: cities
+        - values_clause:
+            keyword: VALUES
+            expression:
+              bracketed:
+              - start_bracket: (
+              - parameterized_expression:
+                  question_mark: '?'
+              - comma: ','
+              - parameterized_expression:
+                  question_mark: '?'
+              - end_bracket: )
+- statement_terminator: ;
+- statement:
+    prepare_statement:
+    - keyword: PREPARE
+    - object_reference:
+        naked_identifier: my_update
+    - keyword: FROM
+    - statement:
+        update_statement:
+          keyword: UPDATE
+          table_reference:
+            naked_identifier: nation
+          set_clause_list:
+            keyword: SET
+            set_clause:
+              column_reference:
+                naked_identifier: name
+              comparison_operator:
+                raw_comparison_operator: '='
+              parameterized_expression:
+                question_mark: '?'
+          where_clause:
+            keyword: WHERE
+            expression:
+              column_reference:
+                naked_identifier: nationkey
+              comparison_operator:
+                raw_comparison_operator: '='
+              parameterized_expression:
+                question_mark: '?'
+- statement_terminator: ;
+- statement:
+    prepare_statement:
+    - keyword: PREPARE
+    - object_reference:
+        naked_identifier: my_page
+    - keyword: FROM
+    - statement:
+        select_statement:
+          select_clause:
+          - keyword: SELECT
+          - select_clause_element:
+              function:
+                function_name:
+                  function_name_identifier: coalesce
+                function_contents:
+                  bracketed:
+                  - start_bracket: (
+                  - expression:
+                      column_reference:
+                        naked_identifier: name
+                  - comma: ','
+                  - expression:
+                      parameterized_expression:
+                        question_mark: '?'
+                  - end_bracket: )
+              alias_expression:
+                alias_operator:
+                  keyword: AS
+                naked_identifier: name
+          - comma: ','
+          - select_clause_element:
+              parameterized_expression:
+                question_mark: '?'
+              alias_expression:
+                alias_operator:
+                  keyword: AS
+                naked_identifier: label
+          from_clause:
+            keyword: FROM
+            from_expression:
+              from_expression_element:
+                table_expression:
+                  table_reference:
+                    naked_identifier: nation
+          where_clause:
+            keyword: WHERE
+            expression:
+            - column_reference:
+                naked_identifier: regionkey
+            - keyword: IN
+            - bracketed:
+              - start_bracket: (
+              - parameterized_expression:
+                  question_mark: '?'
+              - comma: ','
+              - parameterized_expression:
+                  question_mark: '?'
+              - end_bracket: )
+            - binary_operator: AND
+            - column_reference:
+                naked_identifier: nationkey
+            - keyword: BETWEEN
+            - parameterized_expression:
+                question_mark: '?'
+            - keyword: AND
+            - parameterized_expression:
+                question_mark: '?'
+          orderby_clause:
+          - keyword: ORDER
+          - keyword: BY
+          - column_reference:
+              naked_identifier: name
+          offset_clause:
+            keyword: OFFSET
+            expression:
+              parameterized_expression:
+                question_mark: '?'
+          limit_clause:
+            keyword: LIMIT
+            expression:
+              parameterized_expression:
+                question_mark: '?'
+- statement_terminator: ;
+- statement:
+    execute_statement:
+      keyword: EXECUTE
+      object_reference:
+        naked_identifier: my_select1
+- statement_terminator: ;
+- statement:
+    execute_statement:
+    - keyword: EXECUTE
+    - object_reference:
+        naked_identifier: my_select2
+    - keyword: USING
+    - expression:
+        numeric_literal: '1'
+    - comma: ','
+    - expression:
+        numeric_literal: '3'
+- statement_terminator: ;
+- statement:
+    execute_statement:
+    - keyword: EXECUTE
+    - object_reference:
+        naked_identifier: my_insert
+    - keyword: USING
+    - expression:
+        quoted_literal: "'Warsaw'"
+    - comma: ','
+    - expression:
+        keyword: DATE
+        date_constructor_literal: "'2024-01-01'"
+- statement_terminator: ;
+- statement:
+    execute_statement:
+    - keyword: EXECUTE
+    - keyword: IMMEDIATE
+    - quoted_literal: "'SELECT name FROM nation'"
+- statement_terminator: ;
+- statement:
+    execute_statement:
+    - keyword: EXECUTE
+    - keyword: IMMEDIATE
+    - quoted_literal: "'SELECT name FROM nation WHERE regionkey = ? and nationkey\
+        \ < ?'"
+    - keyword: USING
+    - expression:
+        numeric_literal: '1'
+    - comma: ','
+    - expression:
+        numeric_literal: '3'
+- statement_terminator: ;
+- statement:
+    deallocate_statement:
+    - keyword: DEALLOCATE
+    - keyword: PREPARE
+    - object_reference:
+        naked_identifier: my_select1
+- statement_terminator: ;
