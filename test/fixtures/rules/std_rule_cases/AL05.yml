@@ -1820,3 +1820,11 @@ test_fail_comment_in_alias:
     FROM orders AS -- all orders
         o
     WHERE id > 5
+
+test_pass_mysql_derived_table_from_table_statement:
+  # MySQL requires an alias on every derived table.
+  pass_str: |
+    SELECT * FROM (TABLE t1) AS x
+  configs:
+    core:
+      dialect: mysql

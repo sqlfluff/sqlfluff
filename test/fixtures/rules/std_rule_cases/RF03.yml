@@ -2516,3 +2516,11 @@ test_pass_bigquery_model_argument_consistent:
     rules:
       references.consistent:
         force_enable: true
+
+test_pass_mysql_table_statement_in_subquery:
+  # The table in a TABLE statement is not a column reference.
+  pass_str: |
+    SELECT t1.n FROM t1 WHERE t1.n IN (TABLE t2 LIMIT 1)
+  configs:
+    core:
+      dialect: mysql

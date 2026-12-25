@@ -511,6 +511,14 @@ mysql_dialect.replace(
     ComparisonOperatorGrammar=ansi_dialect.get_grammar(
         "ComparisonOperatorGrammar"
     ).copy(insert=[Ref("NullSafeEqualsSegment")]),
+    # The TABLE statement can be used wherever a SELECT can.
+    NonWithSelectableGrammar=ansi_dialect.get_grammar("NonWithSelectableGrammar").copy(
+        insert=[Ref("ExplicitTableSegment")],
+        before=Ref("NonSetSelectableGrammar"),
+    ),
+    NonSetSelectableGrammar=ansi_dialect.get_grammar("NonSetSelectableGrammar").copy(
+        insert=[Ref("UnorderedExplicitTableSegment")],
+    ),
 )
 
 
@@ -1327,15 +1335,7 @@ class InsertStatementSegment(BaseSegment):
             OneOf(
                 Ref("ValuesClauseSegment"),
                 Ref("SetClauseListSegment"),
-                Sequence(
-                    OneOf(
-                        Ref("SelectableGrammar"),
-                        Sequence(
-                            "TABLE",
-                            Ref("TableReferenceSegment"),
-                        ),
-                    ),
-                ),
+                Ref("SelectableGrammar"),
                 optional=False,
             ),
             Ref("InsertRowAliasSegment", optional=True),
@@ -2269,6 +2269,9 @@ class StatementSegment(ansi.StatementSegment):
             Ref("XATransactionStatementSegment"),
             Ref("DoStatementSegment"),
             Ref("CacheIndexStatementSegment"),
+            Ref("LoadIndexIntoCacheStatementSegment"),
+            Ref("HandlerStatementSegment"),
+            Ref("BinlogStatementSegment"),
             Ref("ImportTableStatementSegment"),
             Ref("PrepareSegment"),
             Ref("ExecuteSegment"),
@@ -3494,6 +3497,37 @@ class SelectStatementSegment(ansi.SelectStatementSegment):
         # Overwrite the terminators, because we want to remove some from the
         # expression above.
         replace_terminators=True,
+    )
+
+
+class UnorderedExplicitTableSegment(BaseSegment):
+    """A `TABLE` statement, short for `SELECT * FROM table_name`.
+
+    This version has no ORDER BY, LIMIT etc., so that in a set expression
+    those clauses belong to the set expression.
+
+    https://dev.mysql.com/doc/refman/8.4/en/table.html
+    """
+
+    type = "explicit_table"
+    match_grammar: Matchable = Sequence(
+        "TABLE",
+        Ref("TableReferenceSegment"),
+    )
+
+
+class ExplicitTableSegment(UnorderedExplicitTableSegment):
+    """A `TABLE` statement, which can be followed by ORDER BY, LIMIT and INTO.
+
+    https://dev.mysql.com/doc/refman/8.4/en/table.html
+    """
+
+    match_grammar: Matchable = UnorderedExplicitTableSegment.match_grammar.copy(
+        insert=[
+            Ref("OrderByClauseSegment", optional=True),
+            Ref("LimitClauseSegment", optional=True),
+            Ref("IntoClauseSegment", optional=True),
+        ],
     )
 
 
@@ -4919,13 +4953,7 @@ class ReplaceSegment(BaseSegment):
                 Indent,
                 Ref("BracketedColumnReferenceListGrammar", optional=True),
                 Dedent,
-                OneOf(
-                    Ref("SelectableGrammar"),
-                    Sequence(
-                        "TABLE",
-                        Ref("TableReferenceSegment"),
-                    ),
-                ),
+                Ref("SelectableGrammar"),
             ),
         ),
     )
@@ -5615,3 +5643,85 @@ class CacheIndexStatementSegment(BaseSegment):
         "IN",
         OneOf("DEFAULT", Ref("SingleIdentifierGrammar")),
     )
+
+
+class LoadIndexIntoCacheStatementSegment(BaseSegment):
+    """A LOAD INDEX INTO CACHE statement.
+
+    https://dev.mysql.com/doc/refman/8.4/en/load-index.html
+    """
+
+    type = "load_index_into_cache_statement"
+    match_grammar = Sequence(
+        "LOAD",
+        "INDEX",
+        "INTO",
+        "CACHE",
+        Delimited(
+            Sequence(
+                Ref("TableReferenceSegment"),
+                Ref("CacheIndexPartitionClauseSegment", optional=True),
+                Sequence(
+                    OneOf("INDEX", "KEY"),
+                    Bracketed(Delimited(Ref("IndexReferenceSegment"))),
+                    optional=True,
+                ),
+                Sequence("IGNORE", "LEAVES", optional=True),
+            ),
+        ),
+    )
+
+
+class HandlerStatementSegment(BaseSegment):
+    """A HANDLER statement.
+
+    https://dev.mysql.com/doc/refman/8.4/en/handler.html
+    """
+
+    type = "handler_statement"
+    match_grammar = Sequence(
+        "HANDLER",
+        Ref("TableReferenceSegment"),
+        OneOf(
+            Sequence("OPEN", Ref("AliasExpressionSegment", optional=True)),
+            Sequence(
+                "READ",
+                OneOf(
+                    "FIRST",
+                    "NEXT",
+                    Sequence(
+                        Ref("IndexReferenceSegment"),
+                        OneOf(
+                            "FIRST",
+                            "NEXT",
+                            "PREV",
+                            "LAST",
+                            Sequence(
+                                OneOf(
+                                    Ref("EqualsSegment"),
+                                    Ref("LessThanOrEqualToSegment"),
+                                    Ref("GreaterThanOrEqualToSegment"),
+                                    Ref("LessThanSegment"),
+                                    Ref("GreaterThanSegment"),
+                                ),
+                                Bracketed(Delimited(Ref("ExpressionSegment"))),
+                            ),
+                        ),
+                    ),
+                ),
+                Ref("WhereClauseSegment", optional=True),
+                Ref("LimitClauseSegment", optional=True),
+            ),
+            "CLOSE",
+        ),
+    )
+
+
+class BinlogStatementSegment(BaseSegment):
+    """A BINLOG statement.
+
+    https://dev.mysql.com/doc/refman/8.4/en/binlog.html
+    """
+
+    type = "binlog_statement"
+    match_grammar = Sequence("BINLOG", Ref("QuotedLiteralSegment"))

@@ -341,7 +341,10 @@ class Rule_AL05(BaseRule):
                     )
                 elif any(
                     seg.is_type(
-                        "select_statement", "set_expression", "with_compound_statement"
+                        "select_statement",
+                        "set_expression",
+                        "with_compound_statement",
+                        "explicit_table",
                     )
                     for seg in segment.iter_segments(expanding=("bracketed",))
                 ):
