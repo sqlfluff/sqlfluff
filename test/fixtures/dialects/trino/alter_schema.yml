@@ -1,0 +1,66 @@
+# YML test files are auto-generated from SQL files and should not be edited by
+# hand. To help enforce this, the "hash" field in the file must match a hash
+# computed by SQLFluff when running the tests. Please run
+# `python test/generate_parse_fixture_yml.py`  to generate them after adding or
+# altering SQL files.
+_hash: 4291290d74313c6a95d510cc71cbb93e70c3da0e528706a9ee9eacdfe73727f0
+file:
+- statement:
+    alter_schema_statement:
+    - keyword: ALTER
+    - keyword: SCHEMA
+    - schema_reference:
+        naked_identifier: web
+    - keyword: RENAME
+    - keyword: TO
+    - schema_reference:
+        naked_identifier: traffic
+- statement_terminator: ;
+- statement:
+    alter_schema_statement:
+    - keyword: ALTER
+    - keyword: SCHEMA
+    - schema_reference:
+      - naked_identifier: hive
+      - dot: .
+      - naked_identifier: web
+    - keyword: RENAME
+    - keyword: TO
+    - schema_reference:
+        naked_identifier: traffic
+- statement_terminator: ;
+- statement:
+    alter_schema_statement:
+    - keyword: ALTER
+    - keyword: SCHEMA
+    - schema_reference:
+        naked_identifier: web
+    - keyword: SET
+    - keyword: AUTHORIZATION
+    - role_reference:
+        naked_identifier: alice
+- statement_terminator: ;
+- statement:
+    alter_schema_statement:
+    - keyword: ALTER
+    - keyword: SCHEMA
+    - schema_reference:
+        naked_identifier: web
+    - keyword: SET
+    - keyword: AUTHORIZATION
+    - keyword: USER
+    - role_reference:
+        naked_identifier: alice
+- statement_terminator: ;
+- statement:
+    alter_schema_statement:
+    - keyword: ALTER
+    - keyword: SCHEMA
+    - schema_reference:
+        naked_identifier: web
+    - keyword: SET
+    - keyword: AUTHORIZATION
+    - keyword: ROLE
+    - role_reference:
+        naked_identifier: PUBLIC
+- statement_terminator: ;

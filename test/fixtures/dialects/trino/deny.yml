@@ -1,0 +1,104 @@
+# YML test files are auto-generated from SQL files and should not be edited by
+# hand. To help enforce this, the "hash" field in the file must match a hash
+# computed by SQLFluff when running the tests. Please run
+# `python test/generate_parse_fixture_yml.py`  to generate them after adding or
+# altering SQL files.
+_hash: afbf526163f66519d832aaebe3a82d03088ba1fda5ec6262d6f7b03ad299c072
+file:
+- statement:
+    deny_statement:
+    - keyword: DENY
+    - keyword: INSERT
+    - comma: ','
+    - keyword: SELECT
+    - keyword: 'ON'
+    - table_reference:
+        naked_identifier: orders
+    - keyword: TO
+    - role_reference:
+        naked_identifier: alice
+- statement_terminator: ;
+- statement:
+    deny_statement:
+    - keyword: DENY
+    - keyword: DELETE
+    - keyword: 'ON'
+    - keyword: SCHEMA
+    - schema_reference:
+        naked_identifier: finance
+    - keyword: TO
+    - role_reference:
+        naked_identifier: bob
+- statement_terminator: ;
+- statement:
+    deny_statement:
+    - keyword: DENY
+    - keyword: SELECT
+    - keyword: 'ON'
+    - table_reference:
+        naked_identifier: orders
+    - keyword: TO
+    - keyword: ROLE
+    - role_reference:
+        naked_identifier: PUBLIC
+- statement_terminator: ;
+- statement:
+    deny_statement:
+    - keyword: DENY
+    - keyword: INSERT
+    - keyword: 'ON'
+    - keyword: BRANCH
+    - naked_identifier: audit
+    - keyword: IN
+    - table_reference:
+        naked_identifier: orders
+    - keyword: TO
+    - role_reference:
+        naked_identifier: alice
+- statement_terminator: ;
+- statement:
+    deny_statement:
+    - keyword: DENY
+    - keyword: ALL
+    - keyword: PRIVILEGES
+    - keyword: 'ON'
+    - keyword: TABLE
+    - table_reference:
+      - naked_identifier: hive
+      - dot: .
+      - naked_identifier: sales
+      - dot: .
+      - naked_identifier: orders
+    - keyword: TO
+    - keyword: USER
+    - role_reference:
+        naked_identifier: alice
+- statement_terminator: ;
+- statement:
+    deny_statement:
+    - keyword: DENY
+    - keyword: CREATE
+    - comma: ','
+    - keyword: UPDATE
+    - keyword: 'ON'
+    - keyword: SCHEMA
+    - schema_reference:
+      - naked_identifier: hive
+      - dot: .
+      - naked_identifier: finance
+    - keyword: TO
+    - keyword: ROLE
+    - role_reference:
+        naked_identifier: analyst
+- statement_terminator: ;
+- statement:
+    deny_statement:
+    - keyword: DENY
+    - keyword: SELECT
+    - keyword: 'ON'
+    - table_reference:
+        naked_identifier: branch
+    - keyword: TO
+    - role_reference:
+        naked_identifier: alice
+- statement_terminator: ;
