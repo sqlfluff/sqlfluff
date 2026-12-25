@@ -5374,6 +5374,7 @@ class AlterDefaultPrivilegesObjectPrivilegesSegment(BaseSegment):
             "DELETE",
             "EXECUTE",
             "INSERT",
+            "MAINTAIN",
             "REFERENCES",
             "SELECT",
             "TRIGGER",
@@ -5399,6 +5400,7 @@ class AlterDefaultPrivilegesSchemaObjectsSegment(BaseSegment):
         "SEQUENCES",
         "TYPES",
         "SCHEMAS",
+        Sequence("LARGE", "OBJECTS"),
     )
 
 
