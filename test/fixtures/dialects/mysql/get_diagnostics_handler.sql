@@ -1,0 +1,14 @@
+DELIMITER //
+CREATE PROCEDURE log_errors()
+BEGIN
+    DECLARE v_errno INT;
+    DECLARE v_text TEXT;
+    DECLARE EXIT HANDLER FOR SQLEXCEPTION
+    BEGIN
+        GET STACKED DIAGNOSTICS CONDITION 1
+            v_errno = MYSQL_ERRNO, v_text = MESSAGE_TEXT;
+        SELECT v_errno, v_text;
+    END;
+    INSERT INTO t1 VALUES (1);
+END//
+DELIMITER ;

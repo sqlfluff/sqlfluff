@@ -3627,7 +3627,7 @@ class GetDiagnosticsSegment(BaseSegment):
 
     match_grammar = Sequence(
         "GET",
-        Sequence("CURRENT", "STACKED", optional=True),
+        OneOf("CURRENT", "STACKED", optional=True),
         "DIAGNOSTICS",
         Delimited(
             Sequence(
@@ -3639,33 +3639,37 @@ class GetDiagnosticsSegment(BaseSegment):
             ),
             optional=True,
         ),
-        "CONDITION",
-        OneOf(
-            Ref("SessionVariableNameSegment"),
-            Ref("LocalVariableNameSegment"),
-            Ref("NumericLiteralSegment"),
-        ),
-        Delimited(
-            Sequence(
-                OneOf(
-                    Ref("SessionVariableNameSegment"), Ref("LocalVariableNameSegment")
+        Sequence(
+            "CONDITION",
+            OneOf(
+                Ref("NumericLiteralSegment"),
+                Ref("SessionVariableNameSegment"),
+                Ref("LocalVariableNameSegment"),
+            ),
+            Delimited(
+                Sequence(
+                    OneOf(
+                        Ref("SessionVariableNameSegment"),
+                        Ref("LocalVariableNameSegment"),
+                    ),
+                    Ref("EqualsSegment"),
+                    OneOf(
+                        "CLASS_ORIGIN",
+                        "SUBCLASS_ORIGIN",
+                        "RETURNED_SQLSTATE",
+                        "MESSAGE_TEXT",
+                        "MYSQL_ERRNO",
+                        "CONSTRAINT_CATALOG",
+                        "CONSTRAINT_SCHEMA",
+                        "CONSTRAINT_NAME",
+                        "CATALOG_NAME",
+                        "SCHEMA_NAME",
+                        "TABLE_NAME",
+                        "COLUMN_NAME",
+                        "CURSOR_NAME",
+                    ),
                 ),
-                Ref("EqualsSegment"),
-                OneOf(
-                    "CLASS_ORIGIN",
-                    "SUBCLASS_ORIGIN",
-                    "RETURNED_SQLSTATE",
-                    "MESSAGE_TEXT",
-                    "MYSQL_ERRNO",
-                    "CONSTRAINT_CATALOG",
-                    "CONSTRAINT_SCHEMA",
-                    "CONSTRAINT_NAME",
-                    "CATALOG_NAME",
-                    "SCHEMA_NAME",
-                    "TABLE_NAME",
-                    "COLUMN_NAME",
-                    "CURSOR_NAME",
-                ),
+                optional=True,
             ),
             optional=True,
         ),
