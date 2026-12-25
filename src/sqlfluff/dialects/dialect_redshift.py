@@ -3164,6 +3164,22 @@ class CreateMaterializedViewStatementSegment(
     )
 
 
+class RefreshMaterializedViewStatementSegment(
+    postgres.RefreshMaterializedViewStatementSegment
+):
+    """A `REFRESH MATERIALIZED VIEW` statement.
+
+    `RESTRICT` and `CASCADE` set whether dependent materialized views are
+    refreshed too.
+
+    https://docs.aws.amazon.com/redshift/latest/dg/materialized-view-refresh-sql-command.html
+    """
+
+    match_grammar = postgres.RefreshMaterializedViewStatementSegment.match_grammar.copy(
+        insert=[Ref("DropBehaviorGrammar", optional=True)],
+    )
+
+
 class CreateExternalFunctionStatementSegment(BaseSegment):
     """A `CREATE EXTERNAL FUNCTION` segment.
 
