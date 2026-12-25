@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: 345a8a26081492c5e23d7a3bad66ad23eaf1c291b9bdf9f70ec4e9772a087c9a
+_hash: d85603c2e4b6dae411f921adbd68197185101d9cc71576dae1ed447ba939b144
 file:
 - statement:
     set_session_statement:
@@ -26,4 +26,27 @@ file:
         raw_comparison_operator: '='
     - expression:
         numeric_literal: '100'
+- statement_terminator: ;
+- statement:
+    set_session_authorization_statement:
+    - keyword: SET
+    - keyword: SESSION
+    - keyword: AUTHORIZATION
+    - quoted_literal: "'John'"
+- statement_terminator: ;
+- statement:
+    set_session_authorization_statement:
+    - keyword: SET
+    - keyword: SESSION
+    - keyword: AUTHORIZATION
+    - user_reference:
+        quoted_identifier: '"John"'
+- statement_terminator: ;
+- statement:
+    set_session_authorization_statement:
+    - keyword: SET
+    - keyword: SESSION
+    - keyword: AUTHORIZATION
+    - user_reference:
+        naked_identifier: John
 - statement_terminator: ;

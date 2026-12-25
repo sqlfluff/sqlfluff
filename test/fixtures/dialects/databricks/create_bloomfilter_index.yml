@@ -1,0 +1,153 @@
+# YML test files are auto-generated from SQL files and should not be edited by
+# hand. To help enforce this, the "hash" field in the file must match a hash
+# computed by SQLFluff when running the tests. Please run
+# `python test/generate_parse_fixture_yml.py`  to generate them after adding or
+# altering SQL files.
+_hash: 712dbeb2f5c4285ccd56d4ff914b3e8f81fac2e92fb0bafecaed401e0548319b
+file:
+- statement:
+    create_bloomfilter_index_statement:
+    - keyword: CREATE
+    - keyword: BLOOMFILTER
+    - keyword: INDEX
+    - keyword: 'ON'
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: events
+    - keyword: FOR
+    - keyword: COLUMNS
+    - bracketed:
+        start_bracket: (
+        column_reference:
+          naked_identifier: id
+        end_bracket: )
+- statement_terminator: ;
+- statement:
+    create_bloomfilter_index_statement:
+    - keyword: CREATE
+    - keyword: BLOOMFILTER
+    - keyword: INDEX
+    - keyword: 'ON'
+    - table_reference:
+        naked_identifier: events
+    - keyword: FOR
+    - keyword: COLUMNS
+    - bracketed:
+      - start_bracket: (
+      - column_reference:
+          naked_identifier: id
+      - comma: ','
+      - column_reference:
+          naked_identifier: user_id
+      - end_bracket: )
+- statement_terminator: ;
+- statement:
+    create_bloomfilter_index_statement:
+    - keyword: CREATE
+    - keyword: BLOOMFILTER
+    - keyword: INDEX
+    - keyword: 'ON'
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: events
+    - keyword: FOR
+    - keyword: COLUMNS
+    - bracketed:
+        start_bracket: (
+        column_reference:
+          naked_identifier: id
+        keyword: OPTIONS
+        bracketed:
+          start_bracket: (
+          naked_identifier: fpp
+          comparison_operator:
+            raw_comparison_operator: '='
+          numeric_literal: '0.05'
+          end_bracket: )
+        end_bracket: )
+- statement_terminator: ;
+- statement:
+    create_bloomfilter_index_statement:
+    - keyword: CREATE
+    - keyword: BLOOMFILTER
+    - keyword: INDEX
+    - keyword: 'ON'
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: events
+    - keyword: FOR
+    - keyword: COLUMNS
+    - bracketed:
+        start_bracket: (
+        column_reference:
+          naked_identifier: id
+        keyword: OPTIONS
+        bracketed:
+        - start_bracket: (
+        - naked_identifier: fpp
+        - comparison_operator:
+            raw_comparison_operator: '='
+        - numeric_literal: '0.05'
+        - comma: ','
+        - naked_identifier: numItems
+        - comparison_operator:
+            raw_comparison_operator: '='
+        - numeric_literal: '1024'
+        - end_bracket: )
+        end_bracket: )
+- statement_terminator: ;
+- statement:
+    create_bloomfilter_index_statement:
+    - keyword: CREATE
+    - keyword: BLOOMFILTER
+    - keyword: INDEX
+    - keyword: 'ON'
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: events
+    - keyword: FOR
+    - keyword: COLUMNS
+    - bracketed:
+        start_bracket: (
+        column_reference:
+          naked_identifier: id
+        keyword: OPTIONS
+        bracketed:
+        - start_bracket: (
+        - naked_identifier: fpp
+        - numeric_literal: '0.05'
+        - comma: ','
+        - naked_identifier: numItems
+        - numeric_literal: '1024'
+        - end_bracket: )
+        end_bracket: )
+- statement_terminator: ;
+- statement:
+    create_bloomfilter_index_statement:
+    - keyword: CREATE
+    - keyword: BLOOMFILTER
+    - keyword: INDEX
+    - keyword: 'ON'
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: events
+    - keyword: FOR
+    - keyword: COLUMNS
+    - bracketed:
+      - start_bracket: (
+      - column_reference:
+          naked_identifier: id
+      - comma: ','
+      - column_reference:
+          naked_identifier: user_id
+      - end_bracket: )
+    - keyword: OPTIONS
+    - bracketed:
+        start_bracket: (
+        property_name_identifier:
+          properties_naked_identifier: maxExpectedFpp
+        comparison_operator:
+          raw_comparison_operator: '='
+        numeric_literal: '0.1'
+        end_bracket: )
+- statement_terminator: ;

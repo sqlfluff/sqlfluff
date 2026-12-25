@@ -9,7 +9,12 @@ import pytest
 
 from sqlfluff.core.parser import KeywordSegment, StringParser, SymbolSegment
 from sqlfluff.core.parser.context import ParseContext
-from sqlfluff.core.parser.grammar import Anything, Delimited, Nothing
+from sqlfluff.core.parser.grammar import (
+    Anything,
+    Delimited,
+    Nothing,
+    OptionallyDelimited,
+)
 from sqlfluff.core.parser.grammar.lookbehind import PrecededByMatcher
 from sqlfluff.core.parser.grammar.noncode import NonCodeMatcher
 from sqlfluff.core.parser.match_algorithms import next_match
@@ -64,6 +69,33 @@ def test__parser__grammar_delimited(
         # Matching with whitespace shouldn't match if we need at least one delimiter
         m = g.match(test_segments, 0, ctx)
 
+    assert len(m) == match_len
+
+
+@pytest.mark.parametrize(
+    "token_list,match_len",
+    [
+        (["bar", " ", "bar"], 3),
+        (["bar", ".", "bar"], 3),
+        # A delimited element followed by an undelimited one. The first
+        # delimiter must not be added to the match a second time.
+        (["bar", ".", "bar", " ", "bar"], 5),
+        (["bar", " ", "bar", ".", "bar", " ", "bar"], 7),
+        # Trailing delimiters are not allowed by default.
+        (["bar", ".", "bar", " ", "bar", "."], 5),
+    ],
+)
+def test__parser__grammar_optionally_delimited(
+    token_list, match_len, generate_test_segments, fresh_ansi_dialect
+):
+    """Test the OptionallyDelimited grammar."""
+    test_segments = generate_test_segments(token_list)
+    g = OptionallyDelimited(
+        StringParser("bar", KeywordSegment),
+        delimiter=StringParser(".", SymbolSegment),
+    )
+    ctx = ParseContext(dialect=fresh_ansi_dialect, max_parse_depth=0)
+    m = g.match(test_segments, 0, ctx)
     assert len(m) == match_len
 
 
