@@ -1910,6 +1910,33 @@ class DropProcedureStatementSegment(BaseSegment):
     )
 
 
+class AlterDefaultPrivilegesObjectPrivilegesSegment(
+    postgres.AlterDefaultPrivilegesObjectPrivilegesSegment
+):
+    """`ALTER DEFAULT PRIVILEGES` object privileges.
+
+    As in PostgreSQL, but without `MAINTAIN`, which Redshift doesn't have.
+    https://docs.aws.amazon.com/redshift/latest/dg/r_ALTER_DEFAULT_PRIVILEGES.html
+    """
+
+    match_grammar = OneOf(
+        Sequence("ALL", Ref.keyword("PRIVILEGES", optional=True)),
+        Delimited(
+            "CREATE",
+            "DELETE",
+            "EXECUTE",
+            "INSERT",
+            "REFERENCES",
+            "SELECT",
+            "TRIGGER",
+            "TRUNCATE",
+            "UPDATE",
+            "USAGE",
+            terminators=["ON"],
+        ),
+    )
+
+
 class AlterDefaultPrivilegesSchemaObjectsSegment(
     postgres.AlterDefaultPrivilegesSchemaObjectsSegment
 ):
@@ -1920,7 +1947,9 @@ class AlterDefaultPrivilegesSchemaObjectsSegment(
 
     match_grammar = (
         postgres.AlterDefaultPrivilegesSchemaObjectsSegment.match_grammar.copy(
-            insert=[Sequence("PROCEDURES")]
+            insert=[Sequence("PROCEDURES")],
+            # `LARGE OBJECTS` is PostgreSQL only.
+            remove=[Sequence("LARGE", "OBJECTS")],
         )
     )
 
