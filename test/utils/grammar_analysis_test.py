@@ -312,8 +312,8 @@ def _review_patch(tmp_path: Path, base: str, head: str) -> list[ReviewFinding]:
         unified_diff(
             base.splitlines(),
             head.splitlines(),
-            f"a/{sources_path}",
-            f"b/{sources_path}",
+            f"a/{sources_path.as_posix()}",
+            f"b/{sources_path.as_posix()}",
             n=0,
             lineterm="",
         )

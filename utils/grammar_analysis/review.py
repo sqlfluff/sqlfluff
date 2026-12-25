@@ -209,7 +209,7 @@ def review_findings(
 
 def _describe(item: ReviewFinding) -> str:
     finding = item.finding
-    text = finding.message
+    text = finding.description
     if finding.source and item.anchor != SourceLocation(
         finding.source.file, finding.source.line
     ):

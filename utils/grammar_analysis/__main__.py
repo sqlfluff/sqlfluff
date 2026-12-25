@@ -96,7 +96,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             location = ".".join(
                 (finding.dialect, finding.grammar_name, *finding.node_path)
             )
-            lines.append(f"{finding.rule_id} {location}\n  {finding.message}")
+            lines.append(f"{finding.rule_id} {location}\n  {finding.description}")
             if finding.source:
                 lines.append(f"  Source at {finding.source.file}:{finding.source.line}")
             if first_path := finding.evidence.get("first_path"):

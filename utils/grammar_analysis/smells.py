@@ -61,6 +61,13 @@ class GrammarFinding:
     parent_source: SourceLocation | None = None
     fingerprint: str | None = None
 
+    @property
+    def description(self) -> str:
+        """Combine the problem and the suggested edit for display."""
+        if self.suggested_change:
+            return f"{self.message} {self.suggested_change}"
+        return self.message
+
 
 def _fingerprint(matcher: Matchable) -> str | None:
     structure = fingerprint(matcher)
@@ -164,13 +171,13 @@ def _walk(
                 dialect,
                 name,
                 (*path, f"elements[{later}]"),
-                "This alternative has the same structure as an earlier alternative.",
+                "This alternative duplicates an earlier one.",
                 {
                     "first_path": ".".join((*path, f"elements[{first}]")),
                     "matcher": kind,
                 },
                 "high",
-                "Review the later alternative for removal.",
+                "Remove the later alternative.",
                 source=sources.child_location(matcher, later),
                 first_source=sources.child_location(matcher, first),
                 parent_source=sources.location(matcher),
@@ -191,19 +198,24 @@ def _walk(
         rule = _wrapper_rule(child, matcher, index)
         if rule and (rule != "GL02" or id(child) not in named_sequence_ids):
             outside, inside = type(matcher).__name__, type(child).__name__
+            if rule == "GL01":
+                message = f"Redundant single-element {inside} wrapper."
+                suggestion = "Replace the wrapper with its only element."
+            elif rule == "GL02":
+                message = "Unnecessary nested Sequence."
+                suggestion = f"Flatten its elements into the outer {outside}."
+            else:
+                message = f"Nested OneOf within {outside}."
+                suggestion = "Consider flattening its alternatives if matching behavior is preserved."
             yield GrammarFinding(
                 rule,
                 dialect,
                 name,
                 child_path,
-                f"{inside} within {outside} adds a matching layer.",
+                message,
                 {"parent": outside, "matcher": inside},
                 "medium",
-                (
-                    "Check whether the child can be used directly."
-                    if rule == "GL01"
-                    else "Check whether the elements can be moved into the parent."
-                ),
+                suggestion,
                 source=sources.child_location(matcher, index),
                 parent_source=sources.location(matcher),
                 fingerprint=_fingerprint(child),
@@ -218,10 +230,10 @@ def _walk(
                 dialect,
                 name,
                 child_path,
-                "The choice ignores optional=True on this alternative.",
+                f"The outer {type(matcher).__name__} ignores `optional=True` on this alternative.",
                 {"parent": type(matcher).__name__, "matcher": type(child).__name__},
                 "high",
-                "Check whether the choice itself is intended to be optional.",
+                "Remove the flag.",
                 source=sources.child_location(matcher, index),
                 parent_source=sources.location(matcher),
                 fingerprint=_fingerprint(child),
