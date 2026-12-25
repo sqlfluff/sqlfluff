@@ -103,6 +103,16 @@ def test_lambda_argument_columns_duckdb_json_arrow_not_lambda():
     assert select._get_lambda_argument_columns(json_seg, json_dialect) == []
 
 
+def test_lambda_argument_columns_duckdb_lambda_keyword():
+    """DuckDB's `LAMBDA` keyword declares arguments without an arrow."""
+    _, seg, dialect = _select_dialect(
+        "SELECT list_transform(a, LAMBDA x: list_filter(x, LAMBDA y: y > 1)) FROM t",
+        "duckdb",
+    )
+    cols = select._get_lambda_argument_columns(seg, dialect)
+    assert [c.raw for c in cols] == ["x", "y"]
+
+
 @pytest.mark.parametrize("dialect_name", ["athena", "sparksql", "databricks"])
 def test_lambda_argument_columns_expression_dialects(monkeypatch, dialect_name):
     """Expression-lambda dialects skip crawling when no binary_operator exists."""

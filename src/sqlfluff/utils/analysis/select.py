@@ -598,9 +598,10 @@ def _get_unpivot_table_aliases(
 
 
 # Dialects whose grammar has a dedicated lambda function, so that a lambda always
-# parses as a "lambda_function" holding a "lambda_arrow". In these dialects a plain
-# "->" binary operator is something else - duckdb and trino also use it for JSON
-# extraction - and must not be read as a lambda.
+# parses as a "lambda_function". It holds a "lambda_arrow", unless it's written with
+# duckdb's `LAMBDA` keyword. In these dialects a plain "->" binary operator is
+# something else - duckdb and trino also use it for JSON extraction - and must not
+# be read as a lambda.
 _LAMBDA_FUNCTION_DIALECTS = ("duckdb", "trino", "snowflake")
 
 # Dialects that parse a lambda as an ordinary expression with a "->" binary operator.
@@ -635,6 +636,10 @@ def _get_lambda_argument_columns(
     for potential_lambda in segment.recursive_crawl(*crawl_types):
         if uses_lambda_function:
             potential_arrow = potential_lambda.get_child("lambda_arrow")
+            if not potential_arrow:
+                # DuckDB's `LAMBDA x: x + 1` has no arrow.
+                lambda_argument_columns += potential_lambda.get_children("parameter")
+                continue
         else:
             potential_arrow = potential_lambda.get_child("binary_operator")
 

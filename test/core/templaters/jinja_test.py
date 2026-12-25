@@ -27,7 +27,12 @@ from sqlfluff.core.parser import BaseSegment
 from sqlfluff.core.templaters import JinjaTemplater
 from sqlfluff.core.templaters.base import RawFileSlice, TemplatedFile
 from sqlfluff.core.templaters.jinja import DummyUndefined, UndefinedRecorder
-from sqlfluff.core.templaters.slicers.tracer import JinjaAnalyzer, JinjaTagConfiguration
+from sqlfluff.core.templaters.slicers.tracer import (
+    JinjaAnalyzer,
+    JinjaTagConfiguration,
+    JinjaTracer,
+    RawSliceInfo,
+)
 
 JINJA_STRING = (
     "SELECT * FROM {% for c in blah %}{{c}}{% if not loop.last %}, "
@@ -2722,3 +2727,110 @@ def test__templater_jinja_library_available_in_macro(tmp_path, macro_source):
     )
     assert not violations
     assert str(templated) == "SELECT 42 AS result;\n"
+
+
+def test__jinja_analyzer_avoids_recompiling_set_and_block_tags(monkeypatch):
+    """JinjaAnalyzer classifies set/block/macro/call tags without env.from_string."""
+    env = SandboxedEnvironment(keep_trailing_newline=True)
+
+    def fail_from_string(*args, **kwargs):
+        raise AssertionError("JinjaAnalyzer should not call env.from_string")
+
+    def fail_parse(*args, **kwargs):
+        raise AssertionError(
+            "JinjaAnalyzer should not call env.parse for standard tags"
+        )
+
+    monkeypatch.setattr(env, "from_string", fail_from_string)
+    monkeypatch.setattr(env, "parse", fail_parse)
+
+    sql = (
+        "{% set x = 1 %}\n"
+        "{%- set tight=2 -%}\n"
+        "{% set a, b = 1, 2 %}\n"
+        "{% set (c, d) = (3, 4) %}\n"
+        "{% set ns = namespace(v=0) %}\n"
+        "{% set ns.v = 5 %}\n"
+        "{% set filtered | default(default_value='ok') %}hello{% endset %}\n"
+        "{% set plain_block %}world{% endset %}\n"
+        "{% macro m() %}{{ caller() }}{% endmacro %}\n"
+        "{% call m() %}SELECT {{ x }}{% endcall %}\n"
+        "{% block b %}SELECT 1{% endblock %}\n"
+    )
+    tracer = JinjaAnalyzer(sql, env).analyze(lambda s: s)
+    tag_types = {
+        rs.raw.strip(): rs.slice_type
+        for rs in tracer.raw_sliced
+        if rs.slice_type != "literal"
+    }
+    assert tag_types["{% set x = 1 %}"] == "templated"
+    assert tag_types["{%- set tight=2 -%}"] == "templated"
+    assert tag_types["{% set a, b = 1, 2 %}"] == "templated"
+    assert tag_types["{% set (c, d) = (3, 4) %}"] == "templated"
+    assert tag_types["{% set ns = namespace(v=0) %}"] == "templated"
+    assert tag_types["{% set ns.v = 5 %}"] == "templated"
+    assert (
+        tag_types["{% set filtered | default(default_value='ok') %}"] == "block_start"
+    )
+    assert tag_types["{% set plain_block %}"] == "block_start"
+    assert tag_types["{% macro m() %}"] == "block_start"
+    assert tag_types["{% call m() %}"] == "block_start"
+    assert tag_types["{% block b %}"] == "block_start"
+
+    # Verify stateful side effects: block body marks inside_block=True, call
+    # tag tracks alternate code while suppressing tracking inside its body.
+    by_raw = {rs.raw: rs for rs in tracer.raw_sliced}
+    assert tracer.raw_slice_info[by_raw["SELECT 1"]].inside_block is True
+    assert tracer.raw_slice_info[by_raw["{% call m() %}"]].unique_alternate_id
+    assert tracer.raw_slice_info[by_raw["SELECT "]].unique_alternate_id is None
+
+
+def test__jinja_analyzer_set_fallback_and_tracer_index():
+    """Fallback handles edge-case set tokens and JinjaTracer indexes slices in O(1)."""
+    env = SandboxedEnvironment(keep_trailing_newline=True)
+    analyzer = JinjaAnalyzer("", env)
+    assert JinjaAnalyzer._is_inline_set_statement(["set", ")"]) is None
+    assert JinjaAnalyzer._is_inline_set_statement(["set", "x=1"]) is None
+    assert JinjaAnalyzer._is_inline_set_statement(["set", "x", "!"]) is None
+
+    # Valid empty-tuple set hits the env.parse fallback through analyze().
+    empty_tuple_tracer = JinjaAnalyzer("{% set () = () %}", env).analyze(lambda s: s)
+    assert empty_tuple_tracer.raw_sliced[0].slice_type == "templated"
+
+    # Fallback parses an unsplit inline set as templated.
+    _, block_type = analyzer.update_inside_set_call_macro_or_block(
+        "block_start", ["set", "x=1"], None, None, ["set", "x=1"]
+    )
+    assert block_type == "templated"
+
+    # Fallback parses an unsplit filtered block set as block_start.
+    _, block_type = analyzer.update_inside_set_call_macro_or_block(
+        "block_start", ["set", "x|upper"], None, None, ["set", "x|upper"]
+    )
+    assert block_type == "block_start"
+    assert analyzer.inside_set_macro_or_call is True
+
+    # JinjaTracer.find_slice_index returns unique indices and rejects duplicates/missing.
+    rs0 = RawFileSlice("a", "literal", 0, 0)
+    rs1 = RawFileSlice("b", "literal", 1, 0)
+    rs2 = RawFileSlice("c", "literal", 2, 0)
+    rs3 = RawFileSlice("d", "literal", 3, 0)
+    rs4 = RawFileSlice("e", "literal", 4, 0)
+    tracer = JinjaTracer(
+        "abcde",
+        [rs0, rs1, rs2, rs3, rs4],
+        {
+            rs0: RawSliceInfo("id0", None),
+            rs1: RawSliceInfo("dup", None),
+            rs2: RawSliceInfo("dup", None),
+            rs3: RawSliceInfo("dup", None),
+            rs4: RawSliceInfo(None, None),
+        },
+        [],
+        lambda s: s,
+    )
+    assert tracer.find_slice_index("id0") == 0
+    with pytest.raises(ValueError, match="Unable to locate slice"):
+        tracer.find_slice_index("missing")
+    with pytest.raises(ValueError, match="Unable to locate slice"):
+        tracer.find_slice_index("dup")

@@ -11,6 +11,7 @@ tracking.
 https://stackoverflow.com/questions/49715881/how-to-pickle-inherited-exceptions
 """
 
+import logging
 from typing import TYPE_CHECKING, Any, Optional, Union
 
 if TYPE_CHECKING:  # pragma: no cover
@@ -167,9 +168,15 @@ class SQLTemplaterError(SQLBaseError):
 
 
 class SQLFluffSkipFile(RuntimeError):
-    """An error returned from a templater to skip a file."""
+    """Signal a skipped file and carry its logging preference back to the caller."""
 
-    pass
+    def __init__(self, *args: Any, warn: bool = True) -> None:
+        super().__init__(*args)
+        self.warn = warn
+
+    def log(self, logger: logging.Logger) -> None:
+        """Report the skip using the setting from the file that was skipped."""
+        logger.log(logging.WARNING if self.warn else logging.DEBUG, "%s", self)
 
 
 class SQLLexError(SQLBaseError):
