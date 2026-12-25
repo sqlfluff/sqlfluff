@@ -410,6 +410,11 @@ bigquery_dialect.replace(
         Ref("NamedArgumentSegment"),
         Ref("TableOrModelArgumentGrammar"),
     ),
+    # https://cloud.google.com/bigquery/docs/reference/standard-sql/operators#like_operator_quantified
+    LikeGrammar=ansi_dialect.get_grammar("LikeGrammar").copy(
+        insert=[Sequence("LIKE", OneOf("ANY", "SOME", "ALL"))],
+        at=0,
+    ),
     # Extend the ANSI FunctionContentsGrammar to allow a FORMAT clause
     # after the CAST-style "AS <datatype>" pattern, e.g.:
     #   CAST(x AS STRING FORMAT 'ASCII')
