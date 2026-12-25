@@ -20,6 +20,12 @@ _ORDER_SENSITIVE_PARENT_TYPES = frozenset(
         "create_table_statement",
         "create_table_as_statement",
         "merge_statement",
+        "copy_into_table_statement",
+        # Setting columns or variables, e.g. `SET (a, b) = (SELECT ...)`.
+        "set_clause",
+        "set_segment",
+        "set_statement",
+        "set_variable_statement",
     }
 )
 _SELECT_STATEMENT_TYPES = frozenset(
@@ -549,7 +555,7 @@ class Rule_ST06(BaseRule):
         create_view: Optional[BaseSegment] = None
         for idx, seg in enumerate(parent_stack):
             ctypes = seg.class_types
-            # insert, merge, create table, union are order-sensitive
+            # insert, merge, create table, union, set are order-sensitive
             if not ctypes.isdisjoint(_ORDER_SENSITIVE_PARENT_TYPES):
                 return None
             if "common_table_expression" in ctypes:
