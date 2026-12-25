@@ -199,7 +199,7 @@ class DepthMap:
                         (
                             child,
                             hashes + (child_hash,),
-                            class_types + (child._class_types,),
+                            class_types + (child.class_types,),
                             positions,
                             next_depth,
                         )
@@ -272,7 +272,7 @@ class DepthMap:
                         (
                             child,
                             hashes + (child_hash,),
-                            class_types + (child._class_types,),
+                            class_types + (child.class_types,),
                             child_positions,
                             next_depth,
                         )

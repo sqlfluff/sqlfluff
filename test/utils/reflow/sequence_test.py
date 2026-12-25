@@ -632,6 +632,8 @@ def test_reflow_sequence_respace_single_block_and_leading_point(default_config):
 
 def test_reflow_block_type_config_cache_parent_spacing_parity(default_config):
     """_from_config_cached() with type_config_cache matches from_config()."""
+    from sqlfluff.utils.reflow import elements as elements_mod
+
     # Covers both a parent claiming spacing_before (function_contents bracket)
     # and a configured parent without spacing_before/spacing_after
     # (_EMPTY_LIST_BLOCK_CONFIG path).
@@ -639,17 +641,21 @@ def test_reflow_block_type_config_cache_parent_spacing_parity(default_config):
     seq = ReflowSequence.from_root(root, config=default_config)
     parent_config_cache = {(): ({}, {}, {}, {})}
     type_config_cache = {}
-    for elem in seq.elements:
-        if not isinstance(elem, ReflowBlock):
-            continue
-        expected = ReflowBlock.from_config(
-            segments=elem.segments,
-            config=seq.reflow_config,
-            depth_info=elem.depth_info,
-        )
-        # First call populates type_config_cache; second hits it.
-        for _ in range(2):
-            actual = ReflowBlock._from_config_cached(
+    with patch.object(
+        elements_mod,
+        "_populate_type_config_cache",
+        wraps=elements_mod._populate_type_config_cache,
+    ) as spy_populate:
+        for elem in seq.elements:
+            if not isinstance(elem, ReflowBlock):
+                continue
+            expected = ReflowBlock.from_config(
+                segments=elem.segments,
+                config=seq.reflow_config,
+                depth_info=elem.depth_info,
+            )
+            # First call populates type_config_cache; second must reuse it.
+            first = ReflowBlock._from_config_cached(
                 segments=elem.segments,
                 config=seq.reflow_config,
                 depth_info=elem.depth_info,
@@ -657,6 +663,18 @@ def test_reflow_block_type_config_cache_parent_spacing_parity(default_config):
                 block_class_types=elem.class_types,
                 type_config_cache=type_config_cache,
             )
-            assert actual == expected
-            assert actual.class_types is elem.class_types
-    assert type_config_cache
+            calls_after_first = spy_populate.call_count
+            second = ReflowBlock._from_config_cached(
+                segments=elem.segments,
+                config=seq.reflow_config,
+                depth_info=elem.depth_info,
+                parent_config_cache=parent_config_cache,
+                block_class_types=elem.class_types,
+                type_config_cache=type_config_cache,
+            )
+            assert spy_populate.call_count == calls_after_first
+            assert first == expected
+            assert second == expected
+            assert first.class_types is elem.class_types
+            assert second.class_types is elem.class_types
+    assert spy_populate.call_count == len(type_config_cache) > 0
