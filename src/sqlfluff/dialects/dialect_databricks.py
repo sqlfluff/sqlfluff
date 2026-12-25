@@ -2916,13 +2916,17 @@ class UndropStatementSegment(BaseSegment):
     match_grammar = Sequence(
         "UNDROP",
         OneOf(
-            Sequence("MATERIALIZED", "VIEW"),
-            "TABLE",
-            OneOf("SCHEMA", "DATABASE"),
-        ),
-        OneOf(
-            Sequence("WITH", "ID", Ref("QuotedLiteralSegment")),
-            Ref("TableReferenceSegment"),
+            Sequence(
+                OneOf(Sequence("MATERIALIZED", "VIEW"), "TABLE"),
+                OneOf(
+                    Sequence("WITH", "ID", Ref("QuotedLiteralSegment")),
+                    Ref("TableReferenceSegment"),
+                ),
+            ),
+            Sequence(
+                OneOf("SCHEMA", "DATABASE"),
+                Ref("DatabaseReferenceSegment"),
+            ),
         ),
     )
 
