@@ -1,0 +1,172 @@
+# YML test files are auto-generated from SQL files and should not be edited by
+# hand. To help enforce this, the "hash" field in the file must match a hash
+# computed by SQLFluff when running the tests. Please run
+# `python test/generate_parse_fixture_yml.py`  to generate them after adding or
+# altering SQL files.
+_hash: 16055a6adb42cc15c337161805570ae6f3d90b708ed9abf1e81ad3b34453c35f
+file:
+- statement:
+    alter_materialized_view_statement:
+    - keyword: ALTER
+    - keyword: MATERIALIZED
+    - keyword: VIEW
+    - table_reference:
+        naked_identifier: people
+    - keyword: RENAME
+    - keyword: TO
+    - table_reference:
+        naked_identifier: users
+- statement_terminator: ;
+- statement:
+    alter_materialized_view_statement:
+    - keyword: ALTER
+    - keyword: MATERIALIZED
+    - keyword: VIEW
+    - keyword: IF
+    - keyword: EXISTS
+    - table_reference:
+        naked_identifier: people
+    - keyword: RENAME
+    - keyword: TO
+    - table_reference:
+        naked_identifier: users
+- statement_terminator: ;
+- statement:
+    alter_materialized_view_statement:
+    - keyword: ALTER
+    - keyword: MATERIALIZED
+    - keyword: VIEW
+    - table_reference:
+        naked_identifier: people
+    - keyword: SET
+    - keyword: PROPERTIES
+    - parameter: x
+    - comparison_operator:
+        raw_comparison_operator: '='
+    - expression:
+        quoted_literal: "'y'"
+- statement_terminator: ;
+- statement:
+    alter_materialized_view_statement:
+    - keyword: ALTER
+    - keyword: MATERIALIZED
+    - keyword: VIEW
+    - table_reference:
+        naked_identifier: people
+    - keyword: SET
+    - keyword: PROPERTIES
+    - parameter: foo
+    - comparison_operator:
+        raw_comparison_operator: '='
+    - expression:
+        numeric_literal: '123'
+    - comma: ','
+    - quoted_identifier: '"foo bar"'
+    - comparison_operator:
+        raw_comparison_operator: '='
+    - expression:
+        numeric_literal: '456'
+- statement_terminator: ;
+- statement:
+    alter_materialized_view_statement:
+    - keyword: ALTER
+    - keyword: MATERIALIZED
+    - keyword: VIEW
+    - table_reference:
+        naked_identifier: people
+    - keyword: SET
+    - keyword: PROPERTIES
+    - parameter: x
+    - comparison_operator:
+        raw_comparison_operator: '='
+    - keyword: DEFAULT
+- statement_terminator: ;
+- statement:
+    alter_materialized_view_statement:
+    - keyword: ALTER
+    - keyword: MATERIALIZED
+    - keyword: VIEW
+    - table_reference:
+        naked_identifier: people
+    - keyword: SET
+    - keyword: AUTHORIZATION
+    - role_reference:
+        naked_identifier: alice
+- statement_terminator: ;
+- statement:
+    alter_materialized_view_statement:
+    - keyword: ALTER
+    - keyword: MATERIALIZED
+    - keyword: VIEW
+    - table_reference:
+        naked_identifier: people
+    - keyword: SET
+    - keyword: AUTHORIZATION
+    - keyword: USER
+    - role_reference:
+        naked_identifier: alice
+- statement_terminator: ;
+- statement:
+    alter_materialized_view_statement:
+    - keyword: ALTER
+    - keyword: MATERIALIZED
+    - keyword: VIEW
+    - table_reference:
+      - naked_identifier: hive
+      - dot: .
+      - naked_identifier: sales
+      - dot: .
+      - naked_identifier: people
+    - keyword: SET
+    - keyword: AUTHORIZATION
+    - keyword: ROLE
+    - role_reference:
+        naked_identifier: public
+- statement_terminator: ;
+- statement:
+    alter_materialized_view_statement:
+    - keyword: ALTER
+    - keyword: MATERIALIZED
+    - keyword: VIEW
+    - table_reference:
+        naked_identifier: people
+    - keyword: EXECUTE
+    - function_name:
+        function_name_identifier: optimize
+- statement_terminator: ;
+- statement:
+    alter_materialized_view_statement:
+    - keyword: ALTER
+    - keyword: MATERIALIZED
+    - keyword: VIEW
+    - table_reference:
+        naked_identifier: people
+    - keyword: EXECUTE
+    - function_name:
+        function_name_identifier: optimize
+    - bracketed:
+        start_bracket: (
+        parameter: file_size_threshold
+        execute_arrow: =>
+        expression:
+          quoted_literal: "'10MB'"
+        end_bracket: )
+- statement_terminator: ;
+- statement:
+    alter_materialized_view_statement:
+    - keyword: ALTER
+    - keyword: MATERIALIZED
+    - keyword: VIEW
+    - table_reference:
+        naked_identifier: people
+    - keyword: EXECUTE
+    - function_name:
+        function_name_identifier: optimize
+    - keyword: WHERE
+    - expression:
+        column_reference:
+          naked_identifier: id
+        comparison_operator:
+          raw_comparison_operator: '='
+        numeric_literal: '1'
+- statement_terminator: ;

@@ -1,0 +1,27 @@
+# YML test files are auto-generated from SQL files and should not be edited by
+# hand. To help enforce this, the "hash" field in the file must match a hash
+# computed by SQLFluff when running the tests. Please run
+# `python test/generate_parse_fixture_yml.py`  to generate them after adding or
+# altering SQL files.
+_hash: 5bd09881b35bcf496c575367b82ba8a12e16b48528bbac1b53c3051591fec042
+file:
+- statement:
+    refresh_materialized_view_statement:
+    - keyword: REFRESH
+    - keyword: MATERIALIZED
+    - keyword: VIEW
+    - table_reference:
+        naked_identifier: orders_by_date
+- statement_terminator: ;
+- statement:
+    refresh_materialized_view_statement:
+    - keyword: REFRESH
+    - keyword: MATERIALIZED
+    - keyword: VIEW
+    - table_reference:
+      - naked_identifier: hive
+      - dot: .
+      - naked_identifier: sales
+      - dot: .
+      - naked_identifier: orders_by_date
+- statement_terminator: ;

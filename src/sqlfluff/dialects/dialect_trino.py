@@ -687,6 +687,7 @@ class StatementSegment(ansi.StatementSegment):
 
     type = "statement"
     match_grammar: Matchable = OneOf(
+        Ref("AlterMaterializedViewStatementSegment"),
         Ref("AlterTableStatementSegment"),
         Ref("AnalyzeStatementSegment"),
         Ref("CommentOnStatementSegment"),
@@ -707,6 +708,7 @@ class StatementSegment(ansi.StatementSegment):
         Ref("ExplainStatementSegment"),
         Ref("InsertStatementSegment"),
         Ref("MergeStatementSegment"),
+        Ref("RefreshMaterializedViewStatementSegment"),
         Ref("SelectableGrammar"),
         Ref("SetSchemaStatementSegment"),
         Ref("ShowStatementSegment"),
@@ -1181,6 +1183,83 @@ class DropMaterializedViewStatementSegment(BaseSegment):
         "MATERIALIZED",
         "VIEW",
         Ref("IfExistsGrammar", optional=True),
+        Ref("TableReferenceSegment"),
+    )
+
+
+class AlterMaterializedViewStatementSegment(BaseSegment):
+    """An `ALTER MATERIALIZED VIEW` statement.
+
+    https://trino.io/docs/current/sql/alter-materialized-view.html
+    """
+
+    type = "alter_materialized_view_statement"
+    match_grammar: Matchable = Sequence(
+        "ALTER",
+        "MATERIALIZED",
+        "VIEW",
+        Ref("IfExistsGrammar", optional=True),
+        Ref("TableReferenceSegment"),
+        OneOf(
+            Sequence(
+                "RENAME",
+                "TO",
+                Ref("TableReferenceSegment"),
+            ),
+            Sequence(
+                "SET",
+                "PROPERTIES",
+                Delimited(
+                    Sequence(
+                        OneOf(
+                            Ref("ParameterNameSegment"),
+                            Ref("QuotedIdentifierSegment"),
+                        ),
+                        Ref("EqualsSegment"),
+                        OneOf("DEFAULT", Ref("ExpressionSegment")),
+                    ),
+                ),
+            ),
+            Sequence(
+                "SET",
+                "AUTHORIZATION",
+                OneOf("USER", "ROLE", optional=True),
+                Ref("RoleReferenceSegment"),
+            ),
+            Sequence(
+                "EXECUTE",
+                Ref("FunctionNameSegment"),
+                Bracketed(
+                    Delimited(
+                        Sequence(
+                            Ref("ParameterNameSegment"),
+                            Ref("ExecuteArrowSegment"),
+                            Ref("ExpressionSegment"),
+                        ),
+                    ),
+                    optional=True,
+                ),
+                Sequence(
+                    "WHERE",
+                    Ref("ExpressionSegment"),
+                    optional=True,
+                ),
+            ),
+        ),
+    )
+
+
+class RefreshMaterializedViewStatementSegment(BaseSegment):
+    """A `REFRESH MATERIALIZED VIEW` statement.
+
+    https://trino.io/docs/current/sql/refresh-materialized-view.html
+    """
+
+    type = "refresh_materialized_view_statement"
+    match_grammar: Matchable = Sequence(
+        "REFRESH",
+        "MATERIALIZED",
+        "VIEW",
         Ref("TableReferenceSegment"),
     )
 
