@@ -112,3 +112,33 @@ test_fail_simple_fix_bigquery_intersect_distinct_before_and_after:
 
 # NOTE: We used to exclude TSQL from fixing these queries, but
 # the reflow logic now enables this.
+
+test_pass_bigquery_pipe_set_operator:
+  pass_str: |
+      FROM orders
+      |> UNION ALL (SELECT * FROM archived_orders);
+  configs:
+    core:
+      dialect: bigquery
+
+test_pass_sparksql_pipe_set_operator:
+  pass_str: |
+      FROM orders
+      |> WHERE a > 1
+      |> UNION ALL (SELECT * FROM archived_orders);
+  configs:
+    core:
+      dialect: sparksql
+
+test_fail_bigquery_set_operator_inside_pipe_operand:
+  fail_str: |
+      FROM orders
+      |> UNION ALL (SELECT 1 UNION ALL SELECT 2);
+  fix_str: |
+      FROM orders
+      |> UNION ALL (SELECT 1
+      UNION ALL
+      SELECT 2);
+  configs:
+    core:
+      dialect: bigquery

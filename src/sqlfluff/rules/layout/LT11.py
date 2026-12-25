@@ -25,6 +25,9 @@ class Rule_LT11(BaseRule):
         UNION ALL
         SELECT 'b' AS col
 
+    Set operators in pipe syntax (``|> UNION ALL (...)``) are not checked,
+    as they belong on the same line as the pipe operator.
+
     """
 
     name = "layout.set_operators"
@@ -41,6 +44,11 @@ class Rule_LT11(BaseRule):
 
         In particular, as part of this rule we allow multiple NewLineSegments.
         """
+        # In pipe syntax the operator follows `|>` (e.g. `|> UNION ALL (...)`),
+        # so it shouldn't be on a line of its own.
+        if context.parent_stack[-1].is_type("set_operator_clause"):
+            return []
+
         return (
             ReflowSequence.from_around_target(
                 context.segment,
