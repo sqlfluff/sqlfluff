@@ -77,8 +77,9 @@ dependencies = [
     # Used for diffcover plugin
     "diff-cover>=2.5.0",
     "Jinja2",
-    # Used for .sqlfluffignore
-    "pathspec",
+    # Used for .sqlfluffignore. pathspec 2.0 will intentionally change
+    # pattern matching, so cap below it until that is reviewed.
+    "pathspec<2",
     # We require pyyaml >= 5.1 so that we can preserve the ordering of keys.
     "pyyaml>=5.1",
     # The new regex module to allow for more complex pattern matching,
