@@ -59,7 +59,7 @@ def _load_specs_from_lines(lines: Iterable[str], logging_reference: str) -> Igno
         # A bare "!" is a no-op in gitignore (and in pathspec>=1.2),
         # but older pathspec versions raise an error for it. Drop it
         # so that behaviour does not depend on the pathspec version.
-        cleaned_lines = [line for line in lines if line.rstrip("\r\n") != "!"]
+        cleaned_lines = [line for line in lines if line.rstrip() != "!"]
         return pathspec.PathSpec.from_lines("gitignore", cleaned_lines)
     except Exception:
         _error_msg = f"Error parsing ignore patterns in {logging_reference}"
