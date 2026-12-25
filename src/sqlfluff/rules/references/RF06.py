@@ -186,9 +186,8 @@ class Rule_RF06(BaseRule):
             identifier_contents = identifier_contents[1:-1]
 
         identifier_is_keyword = (
-            identifier_contents.upper() in context.dialect.sets("reserved_keywords")
-            or identifier_contents.upper()
-            in context.dialect.sets("unreserved_keywords")
+            identifier_contents.upper() in context.dialect.keywords.reserved
+            or identifier_contents.upper() in context.dialect.keywords.unreserved
             or identifier_contents.upper()
             in context.dialect.sets("future_reserved_keywords")
         )

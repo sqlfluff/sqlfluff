@@ -136,6 +136,7 @@ UNRESERVED_KEYWORDS = [
     "LIVE",
     "LOCAL",
     "LOGS",
+    "MANAGEMENT",
     "MASK",
     "MATERIALIZE",
     "MATERIALIZED",

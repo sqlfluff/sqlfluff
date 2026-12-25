@@ -46,13 +46,11 @@ databricks_dialect = sparksql_dialect.copy_as(
     docstring="The dialect for `Databricks <https://databricks.com/>`_.",
 )
 
-databricks_dialect.sets("unreserved_keywords").update(UNRESERVED_KEYWORDS)
-databricks_dialect.sets("unreserved_keywords").update(
-    sparksql_dialect.sets("reserved_keywords")
+databricks_dialect.extend_keywords(
+    reserved=RESERVED_KEYWORDS,
+    replace_reserved=True,
+    unreserved=UNRESERVED_KEYWORDS,
 )
-databricks_dialect.sets("unreserved_keywords").difference_update(RESERVED_KEYWORDS)
-databricks_dialect.sets("reserved_keywords").clear()
-databricks_dialect.sets("reserved_keywords").update(RESERVED_KEYWORDS)
 
 databricks_dialect.sets("date_part_function_name").update(["TIMEDIFF"])
 
