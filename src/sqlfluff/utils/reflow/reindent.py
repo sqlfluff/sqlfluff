@@ -23,6 +23,7 @@ from sqlfluff.utils.reflow.elements import (
     ReflowBlock,
     ReflowPoint,
     ReflowSequenceType,
+    _indent_description,
 )
 from sqlfluff.utils.reflow.helpers import fixes_from_results
 from sqlfluff.utils.reflow.rebreak import _RebreakSpan, identify_rebreak_spans
@@ -1411,12 +1412,59 @@ def _deduce_line_current_indent(
         )
 
 
+def _exceeds_max_line_length_after_indent(
+    line_elements: ReflowSequenceType,
+    current_indent: str,
+    desired_indent: str,
+    max_line_length: int,
+) -> bool:
+    """Would re-indenting this line push it over max_line_length?
+
+    Only True when the line fits at its current indent but not at the
+    desired one. A line already too long is not affected, as indenting
+    it doesn't create the violation.
+    """
+    if max_line_length <= 0:
+        return False
+    content_len = _source_char_len(line_elements, include_unrendered=True)
+    return (
+        len(current_indent) + content_len
+        <= max_line_length
+        < len(desired_indent) + content_len
+    )
+
+
+def _previous_line_skipped_for_length(
+    elements: ReflowSequenceType,
+    prev_line_break_idx: Optional[int],
+    line_break_idx: int,
+    desired_indent: str,
+    max_line_length: int,
+) -> bool:
+    """Was the previous line a block comment left unindented for length?
+
+    `prev_line_break_idx` is the line break which starts the previous line
+    and `line_break_idx` the one which starts the current line.
+    """
+    if max_line_length <= 0 or prev_line_break_idx is None:
+        return False
+    if "block_comment" not in elements[line_break_idx - 1].class_types:
+        return False
+    return _exceeds_max_line_length_after_indent(
+        elements[prev_line_break_idx + 1 : line_break_idx],
+        _deduce_line_current_indent(elements, prev_line_break_idx),
+        desired_indent,
+        max_line_length,
+    )
+
+
 def _lint_line_starting_indent(
     elements: ReflowSequenceType,
     indent_line: _IndentLine,
     single_indent: str,
     forced_indents: list[int],
     starting_indent_compensation_spaces: int,
+    max_line_length: int = 0,
 ) -> list[LintResult]:
     """Lint the indent at the start of a line.
 
@@ -1450,7 +1498,17 @@ def _lint_line_starting_indent(
             last_indent = _deduce_line_current_indent(
                 elements, indent_points[0].last_line_break_idx
             )
-            if len(current_indent) == len(last_indent):
+            # If the previous line was only left at its indent because indenting
+            # it would exceed max_line_length, don't match it here.
+            if len(current_indent) == len(last_indent) and not (
+                _previous_line_skipped_for_length(
+                    elements,
+                    indent_points[0].last_line_break_idx,
+                    initial_point_idx,
+                    desired_starting_indent,
+                    max_line_length,
+                )
+            ):
                 reflow_logger.debug("    Indent matches previous line. OK.")
                 return []
 
@@ -1481,6 +1539,33 @@ def _lint_line_starting_indent(
             if len(current_indent) > len(desired_starting_indent):
                 reflow_logger.debug("    Indent is bigger than required. OK.")
                 return []
+            # The content of a multiline comment can't be wrapped by the line
+            # length logic. So if adding the indent would push the line over
+            # the length limit, we'd be swapping this violation for a line
+            # length one. Report it, but leave the line as it is.
+            if _exceeds_max_line_length_after_indent(
+                elements[initial_point_idx + 1 : indent_points[-1].idx],
+                current_indent,
+                desired_starting_indent,
+                max_line_length,
+            ):
+                reflow_logger.debug("    Indenting would exceed max line length.")
+                results, _ = initial_point.indent_to(
+                    desired_starting_indent,
+                    description=(
+                        f"Expected {_indent_description(desired_starting_indent)}, "
+                        "but the line would then be too long."
+                    ),
+                    source="reflow.indent.existing",
+                    **anchor,
+                )
+                # Drop the fixes, and don't update `elements`.
+                return [
+                    LintResult(
+                        res.anchor, description=res.description, source=res.source
+                    )
+                    for res in results
+                ]
 
     # NOTE: If the reindent code is flagging an indent change here that you
     # don't agree with for a line with templated elements, especially in a
@@ -1799,6 +1884,7 @@ def _lint_line_buffer_indents(
     imbalanced_indent_locs: list[int],
     starting_indent_compensation_spaces: int,
     implicit_indent_locs: set[int],
+    max_line_length: int = 0,
 ) -> list[LintResult]:
     """Evaluate a single set of indent points on one line.
 
@@ -1860,6 +1946,7 @@ def _lint_line_buffer_indents(
         single_indent=single_indent,
         forced_indents=forced_indents,
         starting_indent_compensation_spaces=starting_indent_compensation_spaces,
+        max_line_length=max_line_length,
     )
 
     # Second, handle potential missing positive indents.
@@ -1958,6 +2045,7 @@ def lint_indent_points(
     implicit_indents: str = "forbid",
     ignore_comment_lines: bool = False,
     indentation_align_following: Optional[dict[str, int]] = None,
+    max_line_length: int = 0,
 ) -> tuple[ReflowSequenceType, list[LintResult]]:
     """Lint the indent points to check we have line breaks where we should.
 
@@ -2046,6 +2134,7 @@ def lint_indent_points(
             imbalanced_indent_locs=imbalanced_indent_locs,
             starting_indent_compensation_spaces=compensate_spaces,
             implicit_indent_locs=implicit_indent_locs,
+            max_line_length=max_line_length,
         )
         if line_results:
             reflow_logger.info("      PROBLEMS:")
