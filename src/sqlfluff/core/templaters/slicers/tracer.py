@@ -314,11 +314,16 @@ class JinjaAnalyzer:
 
         # Internal bookkeeping
         self.slice_id: int = 0
-        # {% set %} or {% macro %} or {% call %}
-        self.inside_set_macro_or_call: bool = False
+        # Nesting depth of block {% set %}, {% macro %}, and {% call %} tags.
+        self._set_macro_or_call_depth: int = 0
         self.inside_block = False  # {% block %}
         self.stack: list[int] = []
         self.idx_raw: int = 0
+
+    @property
+    def inside_set_macro_or_call(self) -> bool:
+        """Whether inside a block {% set %}, {% macro %}, or {% call %}."""
+        return self._set_macro_or_call_depth > 0
 
     __known_tag_configurations: ClassVar[dict[str, JinjaTagConfiguration]] = {
         # Conditional blocks: "if/elif/else/endif" blocks
@@ -556,12 +561,14 @@ class JinjaAnalyzer:
                 if trimmed_parts[0] == "call":
                     assert m_open and m_close
                     result = self.track_call(m_open, m_close, tag_contents)
-                self.inside_set_macro_or_call = True
+                self._set_macro_or_call_depth += 1
                 return result, block_type
         elif block_type == "block_end":
             if trimmed_parts[0] in ("endcall", "endmacro", "endset"):
-                # Exiting a set or macro or block.
-                self.inside_set_macro_or_call = False
+                # Exiting a set, macro, or call block.
+                self._set_macro_or_call_depth = max(
+                    0, self._set_macro_or_call_depth - 1
+                )
             elif trimmed_parts[0] == "endblock":
                 # Exiting a {% block %} block.
                 self.inside_block = False
@@ -867,6 +874,8 @@ class JinjaAnalyzer:
         self, slice_idx: int, block_type: str, tag_name: str
     ) -> None:
         """Based on block, update conditional jump info."""
+        if self.inside_set_macro_or_call:
+            return None
         if (
             block_type == "block_start"
             and self._get_tag_configuration(tag_name).block_tracking
@@ -891,17 +900,16 @@ class JinjaAnalyzer:
             block_type == "block_end"
             and self._get_tag_configuration(tag_name).block_tracking
         ):
-            if not self.inside_set_macro_or_call:
-                # Record potential forward jump over this block.
-                _slice_info.next_slice_indices.append(slice_idx)
-                self.stack.pop()
-                if _raw_slice.slice_type == "block_start":
-                    assert _raw_slice.tag
-                    if self._get_tag_configuration(_raw_slice.tag).block_may_loop:
-                        # Record potential backward jump to the loop beginning.
-                        self.raw_slice_info[
-                            self.raw_sliced[slice_idx]
-                        ].next_slice_indices.append(_idx + 1)
+            # Record potential forward jump over this block.
+            _slice_info.next_slice_indices.append(slice_idx)
+            self.stack.pop()
+            if _raw_slice.slice_type == "block_start":
+                assert _raw_slice.tag
+                if self._get_tag_configuration(_raw_slice.tag).block_may_loop:
+                    # Record potential backward jump to the loop beginning.
+                    self.raw_slice_info[
+                        self.raw_sliced[slice_idx]
+                    ].next_slice_indices.append(_idx + 1)
 
     def handle_left_whitespace_stripping(self, token: str, block_idx: int) -> None:
         """If block open uses whitespace stripping, record it.

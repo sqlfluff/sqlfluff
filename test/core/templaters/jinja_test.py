@@ -2834,3 +2834,49 @@ def test__jinja_analyzer_set_fallback_and_tracer_index():
         tracer.find_slice_index("missing")
     with pytest.raises(ValueError, match="Unable to locate slice"):
         tracer.find_slice_index("dup")
+
+
+def test__jinja_analyzer_nested_set_inside_macro():
+    """Nested {% set %} inside {% macro %} keeps block tracing suppressed."""
+    sql = (
+        "{% macro create_tables(items) %}\n"
+        "{% for item in items %}\n"
+        "{% set body %}\n"
+        "{% if item %}\n"
+        "SELECT 1\n"
+        "{% endif %}\n"
+        "{% endset %}\n"
+        "{% endfor %}\n"
+        "{% endmacro %}\n"
+    )
+    config = FluffConfig.from_string(
+        "[sqlfluff]\ndialect = ansi\ntemplater = jinja\n"
+        "[sqlfluff:indentation]\ntab_space_size = 4\ntemplate_blocks_indent = true\n"
+    )
+    linter = Linter(config=config)
+    rendered = linter.render_string(
+        sql, fname="macro.sql", config=config, encoding="utf-8"
+    )
+    templated_file = rendered.templated_variants[0]
+
+    # Regression for #6701: {% endset %} must not clear macro nesting depth and
+    # let {% endfor %} link from the inner {% if %}, which drops block_end slices.
+    assert [
+        templated_file.source_str[tfs.source_slice]
+        for tfs in templated_file.sliced_file
+        if tfs.slice_type == "block_end"
+    ] == ["{% endif %}", "{% endset %}", "{% endfor %}", "{% endmacro %}"]
+
+    result = linter.lint_string(sql)
+    lt02_messages = [
+        (v.line_no, v.desc())
+        for v in result.get_violations()
+        if v.rule_code() == "LT02"
+    ]
+    assert lt02_messages == [
+        (2, "Expected indent of 4 spaces."),
+        (3, "Expected indent of 8 spaces."),
+        (4, "Expected indent of 12 spaces."),
+        (7, "Expected indent of 8 spaces."),
+        (8, "Expected indent of 4 spaces."),
+    ]
