@@ -160,31 +160,39 @@ def test__linter__load_configfile__ignore_paths_with_spaces(tmp_path):
     assert not spec.match_file("other.sql")
 
 
-def test__linter__load_specs_from_lines():
+@pytest.mark.parametrize(
+    ("lines", "expected_msg"),
+    [
+        (12345, "Error parsing ignore patterns in <test>"),
+        (["\\"], r"Error parsing ignore patterns in <test>: ['\\']"),
+    ],
+)
+def test__linter__load_specs_from_lines(lines, expected_msg):
     """Test the unhappy path of _load_specs_from_lines.
 
-    This is typically if we pass something un-iterable.
+    This is typically if we pass something un-iterable,
+    or an invalid pattern.
     """
-    with pytest.raises(SQLFluffUserError):
-        _load_specs_from_lines(12345, "<test>")
-
-    # An invalid pattern in a list also raises, with the patterns
-    # included in the error message.
-    with pytest.raises(SQLFluffUserError):
-        _load_specs_from_lines(["\\"], "<test>")
+    with pytest.raises(SQLFluffUserError) as exc_info:
+        _load_specs_from_lines(lines, "<test>")
+    assert str(exc_info.value) == expected_msg
 
 
-def test__linter__load_specs_from_lines__bare_exclamation():
+@pytest.mark.parametrize(
+    "lines",
+    [
+        ["ignored.sql", "!"],
+        # As read from an ignore file, the line keeps its newline,
+        # and trailing whitespace does not change the meaning.
+        ["ignored.sql", "! \n"],
+    ],
+)
+def test__linter__load_specs_from_lines__bare_exclamation(lines):
     """A bare "!" is a no-op, as in gitignore.
 
     pathspec>=1.2 treats it that way, older versions raise an error,
     so _load_specs_from_lines drops it for consistent behaviour.
     """
-    spec = _load_specs_from_lines(["ignored.sql", "!"], "<test>")
+    spec = _load_specs_from_lines(lines, "<test>")
     assert not spec.match_file("query.sql")
     assert spec.match_file("ignored.sql")
-
-    # As read from an ignore file, the line keeps its newline,
-    # and trailing whitespace does not change the meaning.
-    spec = _load_specs_from_lines(["! \n"], "<test>")
-    assert not spec.match_file("query.sql")
