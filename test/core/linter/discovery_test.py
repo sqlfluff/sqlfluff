@@ -168,6 +168,11 @@ def test__linter__load_specs_from_lines():
     with pytest.raises(SQLFluffUserError):
         _load_specs_from_lines(12345, "<test>")
 
+    # An invalid pattern in a list also raises, with the patterns
+    # included in the error message.
+    with pytest.raises(SQLFluffUserError):
+        _load_specs_from_lines(["\\"], "<test>")
+
 
 def test__linter__load_specs_from_lines__bare_exclamation():
     """A bare "!" is a no-op, as in gitignore.
