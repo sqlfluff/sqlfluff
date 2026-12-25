@@ -2845,7 +2845,7 @@ class CreateBloomfilterIndexStatementSegment(BaseSegment):
                             Delimited(
                                 Sequence(
                                     Ref("NakedIdentifierSegment"),
-                                    Ref("EqualsSegment"),
+                                    Ref("EqualsSegment", optional=True),
                                     Ref("LiteralGrammar"),
                                 ),
                             ),
