@@ -2160,7 +2160,12 @@ def test__linter__dir_config_ignore_local_symlink_and_env_changes(
     assert cfg_after.get("dialect") == "duckdb"
     assert cfg_after is not cfg_before
 
-    # Changing HOME invalidates cached configs so new ~/.sqlfluff takes effect.
+    # Changing HOME / USERPROFILE invalidates cached configs (including
+    # ignore_local_config=True with a ~-prefixed extra_config_path).
+    def set_home(path):
+        monkeypatch.setenv("HOME", str(path))
+        monkeypatch.setenv("USERPROFILE", str(path))
+
     home1 = tmp_path / "home1"
     home2 = tmp_path / "home2"
     plain_dir = tmp_path / "plain" / "sub"
@@ -2173,35 +2178,48 @@ def test__linter__dir_config_ignore_local_symlink_and_env_changes(
     monkeypatch.chdir(plain_dir.parent)
     home_root = FluffConfig(require_dialect=False)
     lntr_home = Linter(config=home_root)
-    monkeypatch.setenv("HOME", str(home1))
+    set_home(home1)
     cfg_h1 = lntr_home.render_file(str(plain_dir / "q.sql"), home_root).config
     assert cfg_h1.get("dialect") == "ansi"
-    monkeypatch.setenv("HOME", str(home2))
+    set_home(home2)
     cfg_h2 = lntr_home.render_file(str(plain_dir / "q.sql"), home_root).config
     assert cfg_h2.get("dialect") == "postgres"
     assert cfg_h2 is not cfg_h1
+
+    ign_home_root = FluffConfig(
+        extra_config_path="~/.sqlfluff",
+        ignore_local_config=True,
+        require_dialect=False,
+    )
+    lntr_ign_home = Linter(config=ign_home_root)
+    set_home(home1)
+    cfg_ih1 = lntr_ign_home.render_file(str(plain_dir / "q.sql"), ign_home_root).config
+    assert cfg_ih1.get("dialect") == "ansi"
+    set_home(home2)
+    cfg_ih2 = lntr_ign_home.render_file(str(plain_dir / "q.sql"), ign_home_root).config
+    assert cfg_ih2.get("dialect") == "postgres"
+    assert cfg_ih2 is not cfg_ih1
 
     # Simulated cross-drive paths (Windows) must not climb into parent dirs.
     monkeypatch.chdir(root_a)
     drive_root = FluffConfig(require_dialect=False)
     drive_calls: list[str] = []
-    orig_drive = drive_root.make_child_from_path
-    monkeypatch.setattr(
-        drive_root,
-        "make_child_from_path",
-        lambda path, require_dialect=True: (
-            drive_calls.append(path)
-            or orig_drive(path, require_dialect=require_dialect)
-        ),
-    )
+    stub_cfg = FluffConfig(overrides={"dialect": "ansi"})
+
+    def fake_make_child(path, require_dialect=True):
+        drive_calls.append(path)
+        return stub_cfg
+
+    monkeypatch.setattr(drive_root, "make_child_from_path", fake_make_child)
+    orig_splitdrive = os.path.splitdrive
     monkeypatch.setattr(
         os.path,
         "splitdrive",
         lambda p: (
-            ("D:", p) if "nested" in p else (("C:", p) if os.path.isabs(p) else ("", p))
+            ("Z:", orig_splitdrive(p)[1]) if "nested" in p else orig_splitdrive(p)
         ),
     )
     lntr_drive = Linter(config=drive_root)
     target_file = str(nested_b / "q.sql")
-    lntr_drive.render_file(target_file, drive_root)
+    assert lntr_drive._dir_config(target_file, drive_root) is stub_cfg
     assert drive_calls == [target_file]

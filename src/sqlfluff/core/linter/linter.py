@@ -472,21 +472,21 @@ class Linter:
         It is shared, so it must not be changed.
         """
         cwd = os.getcwd()
+        home = os.path.abspath(os.path.expanduser("~"))
         if root_config._ignore_local_config:
             shared = self._dir_configs.get("")
             if (
                 shared is not None
                 and shared[0] is root_config
                 and shared[1] == cwd
-                and shared[2] == ""
+                and shared[2] == home
             ):
                 return shared[3]
             file_config = root_config.make_child_from_path(fname, require_dialect=False)
-            self._dir_configs[""] = (root_config, cwd, "", file_config)
+            self._dir_configs[""] = (root_config, cwd, home, file_config)
             return file_config
 
         directory = os.path.dirname(os.path.abspath(fname))
-        home = os.path.abspath(os.path.expanduser("~"))
         cached = self._dir_configs.get(directory)
         if (
             cached is not None
