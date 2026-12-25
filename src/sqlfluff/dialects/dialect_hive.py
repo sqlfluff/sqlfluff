@@ -857,7 +857,15 @@ class SetStatementSegment(BaseSegment):
                         Ref("ParameterNameSegment"),
                         AnyNumberOf(
                             Sequence(
-                                Ref("MinusSegment"),
+                                # A hyphen inside a property name (e.g.
+                                # `tez.runtime.enable.final-merge.in.output`) is
+                                # part of the name, not a binary operator, so
+                                # spacing rules must leave it alone.
+                                StringParser(
+                                    "-",
+                                    SymbolSegment,
+                                    type="parameter_separator",
+                                ),
                                 Ref("ParameterNameSegment"),
                                 allow_gaps=False,
                             ),

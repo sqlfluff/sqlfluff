@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: 01080dc0de2134424e169a92ba18294a0643b0a4b88f46b3459b6f907d21735e
+_hash: e313ca3021ab170212677fdfc48f7e748b4843553b8e65c0cd96924c858655c5
 file:
 - statement:
     set_statement:
@@ -78,7 +78,7 @@ file:
     - parameter: enable
     - dot: .
     - parameter: final
-    - binary_operator: '-'
+    - parameter_separator: '-'
     - parameter: merge
     - dot: .
     - parameter: in
