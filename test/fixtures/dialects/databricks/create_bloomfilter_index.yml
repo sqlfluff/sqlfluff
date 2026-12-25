@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: 1682ebf0fbf2395d03c3b829f0cfb8c4370fdc38d3d0cf3678a8cf6e524ef8c3
+_hash: 712dbeb2f5c4285ccd56d4ff914b3e8f81fac2e92fb0bafecaed401e0548319b
 file:
 - statement:
     create_bloomfilter_index_statement:
@@ -145,11 +145,7 @@ file:
     - bracketed:
         start_bracket: (
         property_name_identifier:
-        - properties_naked_identifier: delta
-        - dot: .
-        - properties_naked_identifier: bloomFilter
-        - dot: .
-        - properties_naked_identifier: maxExpectedFpp
+          properties_naked_identifier: maxExpectedFpp
         comparison_operator:
           raw_comparison_operator: '='
         numeric_literal: '0.1'
