@@ -172,8 +172,6 @@ class DepthMap:
             seg, hashes, class_types, positions, stack_depth = pop()
             segments = seg.segments
             num_children = len(segments)
-            if not num_children:
-                continue
             parent_hash = hashes[-1]
             next_depth = stack_depth + 1
 

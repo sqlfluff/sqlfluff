@@ -2,7 +2,7 @@
 
 import logging
 import weakref
-from collections.abc import Callable, Iterator, Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from itertools import chain, islice
 from typing import Literal, Optional, Union, cast
@@ -216,14 +216,13 @@ class ReflowSequence:
                 # Add a point before we add the block. NOTE: It may be empty.
                 append_elem(point_cls(tuple(seg_buff)))
             # Add the block, with config info.
-            di = depth_info_map.get(seg.uuid)
-            if di is None:
-                di = depth_map.get_depth_info(seg)
             append_elem(
                 from_config_cached(
                     segments=(seg,),
                     config=reflow_config,
-                    depth_info=di,
+                    depth_info=(
+                        depth_info_map.get(seg.uuid) or depth_map.get_depth_info(seg)
+                    ),
                     parent_config_cache=parent_config_cache,
                     block_class_types=seg_types,
                     type_config_cache=type_config_cache,
@@ -605,20 +604,6 @@ class ReflowSequence:
             depth_map=self.depth_map,
             lint_results=[LintResult(target, [LintFix.replace(target, edit)])],
         )
-
-    def _iter_points_with_constraints(
-        self,
-    ) -> Iterator[tuple[ReflowPoint, Optional[ReflowBlock], Optional[ReflowBlock]]]:
-        for idx, elem in enumerate(self.elements):
-            # Only evaluate points.
-            if isinstance(elem, ReflowPoint):
-                pre = None
-                post = None
-                if idx > 0:
-                    pre = cast(ReflowBlock, self.elements[idx - 1])
-                if idx < len(self.elements) - 1:
-                    post = cast(ReflowBlock, self.elements[idx + 1])
-                yield elem, pre, post
 
     def respace(
         self, strip_newlines: bool = False, filter: str = "all"

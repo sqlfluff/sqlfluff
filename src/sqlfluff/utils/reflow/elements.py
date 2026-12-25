@@ -75,8 +75,6 @@ class ReflowElement:
 
     @staticmethod
     def _class_types(segments: Sequence[RawSegment]) -> frozenset[str]:
-        if len(segments) == 1:
-            return segments[0].class_types
         if not segments:
             return _EMPTY_FROZENSET
         return frozenset(chain.from_iterable(seg.class_types for seg in segments))
@@ -93,10 +91,8 @@ class ReflowElement:
         segs = self.segments
         if len(segs) == 1:
             cached = segs[0].class_types
-        elif not segs:
-            cached = _EMPTY_FROZENSET
         else:
-            cached = frozenset(chain.from_iterable(seg.class_types for seg in segs))
+            cached = self._class_types(segs)
         object.__setattr__(self, "_cached_class_types", cached)
         return cached
 
@@ -274,7 +270,6 @@ class ReflowBlock(ReflowElement):
         config: ReflowConfig,
         depth_info: DepthInfo,
         parent_configs: ParentStackConfigs,
-        allow_default: bool = False,
     ) -> "ReflowBlock":
         """Build a ReflowBlock from resolved block config and parent-stack dicts."""
         block_class_types = (
@@ -282,9 +277,7 @@ class ReflowBlock(ReflowElement):
             if len(segments) == 1
             else cls._class_types(segments)
         )
-        block_config = config._get_block_config(
-            block_class_types, depth_info, allow_default=allow_default
-        )
+        block_config = config.get_block_config(block_class_types, depth_info)
         (
             stack_spacing_configs,
             line_position_configs,
@@ -316,8 +309,8 @@ class ReflowBlock(ReflowElement):
         config: ReflowConfig,
         depth_info: DepthInfo,
         parent_config_cache: dict[tuple[int, ...], ParentStackConfigs],
-        block_class_types: Optional[frozenset[str]] = None,
-        type_config_cache: Optional[TypeConfigCache] = None,
+        block_class_types: frozenset[str],
+        type_config_cache: TypeConfigCache,
     ) -> "ReflowBlock":
         """Construct a ReflowBlock reusing cached parent-stack config dicts."""
         stack_hashes = depth_info.stack_hashes
@@ -330,32 +323,17 @@ class ReflowBlock(ReflowElement):
             configs = parent_config_cache[stack_hashes[:i]]
             sc, lpc, klpc, klpec = configs
             stack_class_types = depth_info.stack_class_types
-            if type_config_cache is not None:
-                for j in range(i, n):
-                    h = stack_hashes[j]
-                    p_ct = stack_class_types[j]
-                    p_key = id(p_ct)
-                    p_entry = type_config_cache.get(p_key)
-                    if p_entry is None:
-                        p_entry = _populate_type_config_cache(
-                            type_config_cache, p_key, p_ct, config
-                        )
-                    if p_entry[1]:
-                        cfg = p_entry[4]
-                        if cfg.spacing_within:
-                            sc = {**sc, h: cfg.spacing_within}
-                        if cfg.line_position:
-                            lpc = {**lpc, h: cfg.line_position}
-                        if cfg.keyword_line_position:
-                            klpc = {**klpc, h: cfg.keyword_line_position}
-                        if cfg.keyword_line_position_exclusions:
-                            klpec = {**klpec, h: cfg.keyword_line_position_exclusions}
-                    configs = (sc, lpc, klpc, klpec)
-                    parent_config_cache[stack_hashes[: j + 1]] = configs
-            else:
-                for j in range(i, n):
-                    h = stack_hashes[j]
-                    cfg = config.get_parent_block_config(stack_class_types[j])
+            for j in range(i, n):
+                h = stack_hashes[j]
+                p_ct = stack_class_types[j]
+                p_key = id(p_ct)
+                p_entry = type_config_cache.get(p_key)
+                if p_entry is None:
+                    p_entry = _populate_type_config_cache(
+                        type_config_cache, p_key, p_ct, config
+                    )
+                if p_entry[1]:
+                    cfg = p_entry[4]
                     if cfg.spacing_within:
                         sc = {**sc, h: cfg.spacing_within}
                     if cfg.line_position:
@@ -364,17 +342,12 @@ class ReflowBlock(ReflowElement):
                         klpc = {**klpc, h: cfg.keyword_line_position}
                     if cfg.keyword_line_position_exclusions:
                         klpec = {**klpec, h: cfg.keyword_line_position_exclusions}
-                    configs = (sc, lpc, klpc, klpec)
-                    parent_config_cache[stack_hashes[: j + 1]] = configs
+                configs = (sc, lpc, klpc, klpec)
+                parent_config_cache[stack_hashes[: j + 1]] = configs
             cached = configs
 
-        if block_class_types is None or type_config_cache is None:
-            return cls._build_from_config(
-                segments, config, depth_info, cached, allow_default=True
-            )
-
         # Resolve block spacing config using the unified per-sequence type
-        # config cache, delegating to `config._get_block_config()` only when a
+        # config cache, delegating to `config.get_block_config()` only when a
         # parent actually claims spacing_before or spacing_after.
         stack_positions = depth_info.stack_positions
         stack_class_types = depth_info.stack_class_types
@@ -394,13 +367,7 @@ class ReflowBlock(ReflowElement):
                 break
             if not (parent_start or parent_end):
                 break
-            p_ct = stack_class_types[idx]
-            p_key = id(p_ct)
-            p_entry = type_config_cache.get(p_key)
-            if p_entry is None:
-                p_entry = _populate_type_config_cache(
-                    type_config_cache, p_key, p_ct, config
-                )
+            p_entry = type_config_cache[id(stack_class_types[idx])]
             if p_entry[1]:
                 had_configured_parent = True
                 if (parent_start and p_entry[2]) or (parent_end and p_entry[3]):
@@ -408,9 +375,7 @@ class ReflowBlock(ReflowElement):
                     break
 
         if claimed_parent_spacing:
-            block_config = config._get_block_config(
-                block_class_types, depth_info, allow_default=True
-            )
+            block_config = config.get_block_config(block_class_types, depth_info)
         else:
             o_key = id(block_class_types)
             o_entry = type_config_cache.get(o_key)

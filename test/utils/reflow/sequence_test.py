@@ -678,3 +678,63 @@ def test_reflow_block_type_config_cache_parent_spacing_parity(default_config):
             assert first.class_types is elem.class_types
             assert second.class_types is elem.class_types
     assert spy_populate.call_count == len(type_config_cache) > 0
+
+
+def test_reflow_sequence_edge_cases_for_cache_validation_and_respace(
+    default_config, empty_from_root_cache
+):
+    """Cover validation, subclass caching, partial-cache fallback, and respace_point."""
+    from sqlfluff.utils.reflow import sequence as seq_mod
+
+    # Empty elements pass validation cleanly.
+    ReflowSequence._validate_reflow_sequence([])
+
+    # Subclass of ReflowSequence caches and hits without bypassing validation.
+    class _SubSequence(ReflowSequence):
+        pass
+
+    root = parse_ansi_string("SELECT a + b FROM t\n", default_config)
+    sub1 = _SubSequence.from_root(root, config=default_config)
+    sub2 = _SubSequence.from_root(root, config=default_config)
+    assert isinstance(sub1, _SubSequence)
+    assert isinstance(sub2, _SubSequence)
+    assert all(a is b for a, b in zip(sub1.elements, sub2.elements))
+
+    # If the cached DepthMap is missing a target segment UUID, from_around_target
+    # falls back cleanly to DepthMap.from_raws_and_root().
+    target = next(seg for seg in root.raw_segments if seg.raw == "+")
+    assert seq_mod._from_root_cache is not None
+    cached_entry = seq_mod._from_root_cache[id(root)]
+    cached_entry.depth_map.depth_info.pop(target.uuid)
+    around = ReflowSequence.from_around_target(target, root, config=default_config)
+    assert any(
+        target in elem.segments
+        for elem in around.elements
+        if isinstance(elem, ReflowBlock)
+    )
+
+    # ReflowPoint.respace_point with next_block=None and with a multi-segment block.
+    blocks = [e for e in sub1.elements if isinstance(e, ReflowBlock)]
+    pt = ReflowPoint((WhitespaceSegment(" "),))
+    results_none, new_pt_none = pt.respace_point(
+        prev_block=blocks[0],
+        next_block=None,
+        root_segment=root,
+        lint_results=[],
+    )
+    assert results_none == []
+    assert new_pt_none is pt
+
+    multi_block = ReflowBlock.from_config(
+        segments=(blocks[0].segments[0], blocks[1].segments[0]),
+        config=sub1.reflow_config,
+        depth_info=blocks[0].depth_info,
+    )
+    results_multi, new_pt_multi = pt.respace_point(
+        prev_block=blocks[0],
+        next_block=multi_block,
+        root_segment=root,
+        lint_results=[],
+    )
+    assert results_multi == []
+    assert new_pt_multi is pt

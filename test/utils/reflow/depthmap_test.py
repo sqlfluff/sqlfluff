@@ -182,3 +182,13 @@ def test_reflow_depthmap_from_parent_complex_parity(default_config):
         assert list(dm_warm.depth_info[uuid].stack_positions.items()) == list(
             expected.stack_positions.items()
         )
+
+
+def test_reflow_depthmap_from_parent_non_code_containers(default_config):
+    """DepthMap.from_parent handles warm non-code multi-child containers."""
+    # Comment-only file: multi-child container with zero code children.
+    comment_root = parse_ansi_string("-- just a comment\n", default_config)
+    dm_ref = DepthMap.from_raws_and_root(comment_root.raw_segments, comment_root)
+    # _code_indices is now warm (empty tuple) on comment_root.
+    dm_warm = DepthMap.from_parent(comment_root)
+    assert dm_warm.depth_info == dm_ref.depth_info
