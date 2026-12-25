@@ -2910,7 +2910,10 @@ def test__templater_jinja_plain_sql_fast_path_with_config_macros(monkeypatch):
     monkeypatch.undo()
 
     class CustomFilterTemplater(JinjaTemplater):
+        called = False
+
         def _get_env_context(self, fname, config, env):
+            self.called = True
             env.filters["my_custom_filter"] = lambda s: s
             return super()._get_env_context(fname, config, env)
 
@@ -2926,13 +2929,38 @@ def test__templater_jinja_plain_sql_fast_path_with_config_macros(monkeypatch):
         },
         overrides={"dialect": "ansi"},
     )
-    out_cf, viols_cf = CustomFilterTemplater().process(
+    custom_filter_templater = CustomFilterTemplater()
+    out_cf, viols_cf = custom_filter_templater.process(
         in_str="SELECT 1;\n",
         fname="test.sql",
         config=custom_filter_cfg,
     )
+    assert custom_filter_templater.called
     assert not viols_cf
     assert str(out_cf) == "SELECT 1;\n"
+
+    # Subclass overriding slice_file must also bypass the plain-SQL fast path.
+    class CustomPlainSliceTemplater(JinjaTemplater):
+        called = False
+
+        def slice_file(self, raw_str, render_func, config=None, append_to_templated=""):
+            self.called = True
+            return super().slice_file(
+                raw_str,
+                render_func,
+                config=config,
+                append_to_templated=append_to_templated,
+            )
+
+    custom_plain_slice = CustomPlainSliceTemplater()
+    out_ps, viols_ps = custom_plain_slice.process(
+        in_str="SELECT 1;\n",
+        fname="test.sql",
+        config=valid_cfg,
+    )
+    assert custom_plain_slice.called
+    assert not viols_ps
+    assert str(out_ps) == "SELECT 1;\n"
 
 
 def test__templater_jinja_renders_from_ast_and_short_circuits_errors(monkeypatch):

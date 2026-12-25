@@ -968,8 +968,12 @@ class JinjaTemplater(PythonTemplater):
             is JinjaTemplater._extract_macros_from_config
             and type(self)._extract_macros_from_template
             is JinjaTemplater._extract_macros_from_template
+            and type(self).slice_file is JinjaTemplater.slice_file
             and "construct_render_func" not in self.__dict__
             and "_get_env_context" not in self.__dict__
+            and "_extract_macros_from_config" not in self.__dict__
+            and "_extract_macros_from_template" not in self.__dict__
+            and "slice_file" not in self.__dict__
         )
         if (
             in_str
