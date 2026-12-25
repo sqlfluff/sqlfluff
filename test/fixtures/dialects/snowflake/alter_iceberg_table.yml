@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: 7421d132e6f06c8f924a36da5bdceebed9f441eeb266b49b628c7e4942043fa8
+_hash: f6e0d946ef95264c7825c84299ee05402789578b524283bed5bb5c761270dcf8
 file:
 - statement:
     alter_table_statement:
@@ -80,4 +80,23 @@ file:
       - keyword: COLUMN
       - column_reference:
           naked_identifier: c
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: ICEBERG
+    - keyword: TABLE
+    - table_reference:
+      - naked_identifier: mydb
+      - dot: .
+      - naked_identifier: myschema
+      - dot: .
+      - naked_identifier: my_table
+    - alter_table_table_column_action:
+      - keyword: ADD
+      - keyword: COLUMN
+      - column_reference:
+          naked_identifier: audit_ts
+      - data_type:
+          keyword: TIMESTAMP
 - statement_terminator: ;

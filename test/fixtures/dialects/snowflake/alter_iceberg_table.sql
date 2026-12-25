@@ -7,3 +7,5 @@ ALTER ICEBERG TABLE my_table RENAME COLUMN old_name TO new_name;
 ALTER ICEBERG TABLE my_schema.my_table ADD COLUMN ts TIMESTAMP;
 
 ALTER ICEBERG TABLE IF EXISTS my_table DROP COLUMN c;
+
+ALTER ICEBERG TABLE mydb.myschema.my_table ADD COLUMN audit_ts TIMESTAMP;
