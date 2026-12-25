@@ -348,8 +348,14 @@ def _get_select_statement_info(
     # not a column, and can appear in any clause. See:
     # https://github.com/sqlfluff/sqlfluff/issues/8608
     with_expression_ref_ids = _get_with_expression_refs(segment)
+    # A table_reference (e.g. SQLite's ``x IN tbl``) names a table, not a
+    # column, so keep it out of reference_buffer (which column-reference rules
+    # like RF01, RF02, and RF03 inspect).
     reference_buffer = [
-        ref for ref in reference_buffer if ref.uuid not in with_expression_ref_ids
+        ref
+        for ref in reference_buffer
+        if ref.uuid not in with_expression_ref_ids
+        and not ref.is_type("table_reference")
     ]
 
     return SelectStatementColumnsAndTables(
