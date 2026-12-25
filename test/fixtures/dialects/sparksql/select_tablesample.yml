@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: f09761e889c886491b737cfa6a4c0ae9b099fe041dd26de40095bb8d6119924f
+_hash: 2ccc0da86b987582c2fd698eac7db28d8d53ada1d9471c9af43678314c78b43c
 file:
 - statement:
     select_statement:
@@ -300,6 +300,141 @@ file:
                 - keyword: OF
                 - numeric_literal: '10'
                 - end_bracket: )
+              alias_expression:
+                alias_operator:
+                  keyword: AS
+                naked_identifier: t2
+- statement_terminator: ;
+- statement:
+    select_statement:
+      select_clause:
+      - keyword: SELECT
+      - select_clause_element:
+          column_reference:
+            naked_identifier: a
+      - comma: ','
+      - select_clause_element:
+          column_reference:
+            naked_identifier: b
+      from_clause:
+        keyword: FROM
+        from_expression:
+          from_expression_element:
+            table_expression:
+              table_reference:
+                naked_identifier: test
+            sample_expression:
+            - keyword: TABLESAMPLE
+            - bracketed:
+                start_bracket: (
+                numeric_literal: '30'
+                keyword: PERCENT
+                end_bracket: )
+            - keyword: REPEATABLE
+            - bracketed:
+                start_bracket: (
+                numeric_literal: '123'
+                end_bracket: )
+- statement_terminator: ;
+- statement:
+    select_statement:
+      select_clause:
+      - keyword: SELECT
+      - select_clause_element:
+          column_reference:
+          - naked_identifier: t
+          - dot: .
+          - naked_identifier: a
+      - comma: ','
+      - select_clause_element:
+          column_reference:
+          - naked_identifier: t
+          - dot: .
+          - naked_identifier: b
+      from_clause:
+        keyword: FROM
+        from_expression:
+          from_expression_element:
+            table_expression:
+              table_reference:
+                naked_identifier: test
+            sample_expression:
+            - keyword: TABLESAMPLE
+            - bracketed:
+                start_bracket: (
+                numeric_literal: '5'
+                keyword: ROWS
+                end_bracket: )
+            - keyword: REPEATABLE
+            - bracketed:
+                start_bracket: (
+                numeric_literal: '123'
+                end_bracket: )
+            alias_expression:
+              alias_operator:
+                keyword: AS
+              naked_identifier: t
+- statement_terminator: ;
+- statement:
+    select_statement:
+      select_clause:
+      - keyword: SELECT
+      - select_clause_element:
+          column_reference:
+          - naked_identifier: t1
+          - dot: .
+          - naked_identifier: a
+      - comma: ','
+      - select_clause_element:
+          column_reference:
+          - naked_identifier: t2
+          - dot: .
+          - naked_identifier: b
+      from_clause:
+        keyword: FROM
+        from_expression:
+          from_expression_element:
+            table_expression:
+              table_reference:
+                naked_identifier: test_1
+            sample_expression:
+            - keyword: TABLESAMPLE
+            - bracketed:
+                start_bracket: (
+                numeric_literal: '5'
+                keyword: ROWS
+                end_bracket: )
+            - keyword: REPEATABLE
+            - bracketed:
+                start_bracket: (
+                numeric_literal: '123'
+                end_bracket: )
+            alias_expression:
+              alias_operator:
+                keyword: AS
+              naked_identifier: t1
+          join_clause:
+          - keyword: NATURAL
+          - keyword: JOIN
+          - from_expression_element:
+              table_expression:
+                table_reference:
+                  naked_identifier: test_2
+              sample_expression:
+              - keyword: TABLESAMPLE
+              - bracketed:
+                - start_bracket: (
+                - keyword: BUCKET
+                - numeric_literal: '4'
+                - keyword: OUT
+                - keyword: OF
+                - numeric_literal: '10'
+                - end_bracket: )
+              - keyword: REPEATABLE
+              - bracketed:
+                  start_bracket: (
+                  numeric_literal: '456'
+                  end_bracket: )
               alias_expression:
                 alias_operator:
                   keyword: AS

@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: 1679d751b6d6583438db92eea5d8eef1d021a865ce1c95a45e5d8e3736316040
+_hash: f559be14c2747c56c6033281de66a28d057f83c371c2e9de84e72602ecb37463
 file:
   batch:
   - statement:
@@ -43,21 +43,22 @@ file:
                 table_expression:
                   ml_table_expression:
                   - keyword: PREDICT
-                  - bracketed:
-                    - start_bracket: (
-                    - keyword: MODEL
-                    - comparison_operator:
-                        raw_comparison_operator: '='
-                    - parameter: '@model'
-                    - comma: ','
-                    - keyword: DATA
-                    - comparison_operator:
-                        raw_comparison_operator: '='
-                    - table_reference:
-                        naked_identifier: d
-                    - keyword: AS
-                    - naked_identifier: data
-                    - end_bracket: )
+                  - function_contents:
+                      bracketed:
+                      - start_bracket: (
+                      - keyword: MODEL
+                      - comparison_operator:
+                          raw_comparison_operator: '='
+                      - parameter: '@model'
+                      - comma: ','
+                      - keyword: DATA
+                      - comparison_operator:
+                          raw_comparison_operator: '='
+                      - table_reference:
+                          naked_identifier: d
+                      - keyword: AS
+                      - naked_identifier: data
+                      - end_bracket: )
                   - keyword: WITH
                   - bracketed:
                       start_bracket: (
@@ -107,22 +108,23 @@ file:
                 table_expression:
                   ml_table_expression:
                   - keyword: PREDICT
-                  - bracketed:
-                    - start_bracket: (
-                    - keyword: MODEL
-                    - comparison_operator:
-                        raw_comparison_operator: '='
-                    - object_reference:
-                        naked_identifier: my_model
-                    - comma: ','
-                    - keyword: DATA
-                    - comparison_operator:
-                        raw_comparison_operator: '='
-                    - table_reference:
-                        naked_identifier: d
-                    - keyword: AS
-                    - naked_identifier: input_data
-                    - end_bracket: )
+                  - function_contents:
+                      bracketed:
+                      - start_bracket: (
+                      - keyword: MODEL
+                      - comparison_operator:
+                          raw_comparison_operator: '='
+                      - object_reference:
+                          naked_identifier: my_model
+                      - comma: ','
+                      - keyword: DATA
+                      - comparison_operator:
+                          raw_comparison_operator: '='
+                      - table_reference:
+                          naked_identifier: d
+                      - keyword: AS
+                      - naked_identifier: input_data
+                      - end_bracket: )
                   - keyword: WITH
                   - bracketed:
                     - start_bracket: (
@@ -154,23 +156,24 @@ file:
               table_expression:
                 ml_table_expression:
                 - keyword: PREDICT
-                - bracketed:
-                  - start_bracket: (
-                  - keyword: MODEL
-                  - comparison_operator:
-                      raw_comparison_operator: '='
-                  - parameter: '@classification_model'
-                  - comma: ','
-                  - keyword: DATA
-                  - comparison_operator:
-                      raw_comparison_operator: '='
-                  - table_reference:
-                    - naked_identifier: dbo
-                    - dot: .
-                    - naked_identifier: test_data
-                  - keyword: AS
-                  - naked_identifier: input
-                  - end_bracket: )
+                - function_contents:
+                    bracketed:
+                    - start_bracket: (
+                    - keyword: MODEL
+                    - comparison_operator:
+                        raw_comparison_operator: '='
+                    - parameter: '@classification_model'
+                    - comma: ','
+                    - keyword: DATA
+                    - comparison_operator:
+                        raw_comparison_operator: '='
+                    - table_reference:
+                      - naked_identifier: dbo
+                      - dot: .
+                      - naked_identifier: test_data
+                    - keyword: AS
+                    - naked_identifier: input
+                    - end_bracket: )
                 - keyword: WITH
                 - bracketed:
                   - start_bracket: (
@@ -228,22 +231,23 @@ file:
                 table_expression:
                   ml_table_expression:
                   - keyword: PREDICT
-                  - bracketed:
-                    - start_bracket: (
-                    - keyword: MODEL
-                    - comparison_operator:
-                        raw_comparison_operator: '='
-                    - object_reference:
-                        naked_identifier: churn_model
-                    - comma: ','
-                    - keyword: DATA
-                    - comparison_operator:
-                        raw_comparison_operator: '='
-                    - table_reference:
-                        naked_identifier: c
-                    - keyword: AS
-                    - naked_identifier: customer_features
-                    - end_bracket: )
+                  - function_contents:
+                      bracketed:
+                      - start_bracket: (
+                      - keyword: MODEL
+                      - comparison_operator:
+                          raw_comparison_operator: '='
+                      - object_reference:
+                          naked_identifier: churn_model
+                      - comma: ','
+                      - keyword: DATA
+                      - comparison_operator:
+                          raw_comparison_operator: '='
+                      - table_reference:
+                          naked_identifier: c
+                      - keyword: AS
+                      - naked_identifier: customer_features
+                      - end_bracket: )
                   - keyword: WITH
                   - bracketed:
                     - start_bracket: (

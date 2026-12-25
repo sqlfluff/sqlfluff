@@ -1,0 +1,421 @@
+# YML test files are auto-generated from SQL files and should not be edited by
+# hand. To help enforce this, the "hash" field in the file must match a hash
+# computed by SQLFluff when running the tests. Please run
+# `python test/generate_parse_fixture_yml.py`  to generate them after adding or
+# altering SQL files.
+_hash: 74fe0888ca782e99f849df0153ac43d44ecc017fc4991a67f648c23f33c7397b
+file:
+- statement:
+    create_materialized_view_statement:
+    - keyword: CREATE
+    - keyword: MATERIALIZED
+    - keyword: VIEW
+    - table_reference:
+        naked_identifier: mv
+    - refresh_clause:
+      - keyword: REFRESH
+      - keyword: EVERY
+      - numeric_literal: '1'
+      - date_part: DAY
+    - engine:
+        keyword: ENGINE
+        comparison_operator:
+          raw_comparison_operator: '='
+        table_engine_function:
+          function_name:
+            function_name_identifier: MergeTree
+        merge_tree_order_by_clause:
+        - keyword: ORDER
+        - keyword: BY
+        - keyword: tuple
+        - bracketed:
+            start_bracket: (
+            end_bracket: )
+    - keyword: AS
+    - select_statement:
+        select_clause:
+          keyword: SELECT
+          select_clause_element:
+            function:
+              function_name:
+                function_name_identifier: now
+              function_contents:
+                bracketed:
+                  start_bracket: (
+                  end_bracket: )
+            alias_expression:
+              alias_operator:
+                keyword: AS
+              naked_identifier: ts
+- statement_terminator: ;
+- statement:
+    create_materialized_view_statement:
+    - keyword: CREATE
+    - keyword: MATERIALIZED
+    - keyword: VIEW
+    - keyword: IF
+    - keyword: NOT
+    - keyword: EXISTS
+    - table_reference:
+      - naked_identifier: db
+      - dot: .
+      - naked_identifier: mv
+    - on_cluster_clause:
+      - keyword: 'ON'
+      - keyword: CLUSTER
+      - naked_identifier: my_cluster
+    - refresh_clause:
+      - keyword: REFRESH
+      - keyword: EVERY
+      - numeric_literal: '1'
+      - date_part: MONTH
+      - keyword: OFFSET
+      - numeric_literal: '5'
+      - date_part: DAY
+      - numeric_literal: '2'
+      - date_part: HOUR
+    - keyword: TO
+    - table_reference:
+      - naked_identifier: db
+      - dot: .
+      - naked_identifier: target
+    - keyword: AS
+    - select_statement:
+        select_clause:
+          keyword: SELECT
+          select_clause_element:
+            numeric_literal: '1'
+            alias_expression:
+              alias_operator:
+                keyword: AS
+              naked_identifier: x
+- statement_terminator: ;
+- statement:
+    create_materialized_view_statement:
+    - keyword: CREATE
+    - keyword: MATERIALIZED
+    - keyword: VIEW
+    - table_reference:
+        naked_identifier: mv
+    - refresh_clause:
+      - keyword: REFRESH
+      - keyword: EVERY
+      - numeric_literal: '2'
+      - date_part: WEEK
+      - keyword: OFFSET
+      - numeric_literal: '5'
+      - date_part: DAY
+      - numeric_literal: '15'
+      - date_part: HOUR
+      - numeric_literal: '10'
+      - date_part: MINUTE
+    - keyword: TO
+    - table_reference:
+        naked_identifier: target
+    - keyword: AS
+    - select_statement:
+        select_clause:
+          keyword: SELECT
+          select_clause_element:
+            numeric_literal: '1'
+            alias_expression:
+              alias_operator:
+                keyword: AS
+              naked_identifier: x
+- statement_terminator: ;
+- statement:
+    create_materialized_view_statement:
+    - keyword: CREATE
+    - keyword: MATERIALIZED
+    - keyword: VIEW
+    - table_reference:
+        naked_identifier: mv
+    - refresh_clause:
+      - keyword: REFRESH
+      - keyword: AFTER
+      - numeric_literal: '30'
+      - date_part: MINUTE
+    - keyword: TO
+    - table_reference:
+        naked_identifier: target
+    - keyword: AS
+    - select_statement:
+        select_clause:
+          keyword: SELECT
+          select_clause_element:
+            numeric_literal: '1'
+            alias_expression:
+              alias_operator:
+                keyword: AS
+              naked_identifier: x
+- statement_terminator: ;
+- statement:
+    create_materialized_view_statement:
+    - keyword: CREATE
+    - keyword: MATERIALIZED
+    - keyword: VIEW
+    - table_reference:
+        naked_identifier: mv
+    - refresh_clause:
+      - keyword: REFRESH
+      - keyword: EVERY
+      - numeric_literal: '1'
+      - date_part: DAY
+      - keyword: OFFSET
+      - numeric_literal: '2'
+      - date_part: HOUR
+      - keyword: RANDOMIZE
+      - keyword: FOR
+      - numeric_literal: '1'
+      - date_part: HOUR
+    - keyword: TO
+    - table_reference:
+        naked_identifier: target
+    - keyword: AS
+    - select_statement:
+        select_clause:
+          keyword: SELECT
+          select_clause_element:
+            numeric_literal: '1'
+            alias_expression:
+              alias_operator:
+                keyword: AS
+              naked_identifier: x
+- statement_terminator: ;
+- statement:
+    create_materialized_view_statement:
+    - keyword: CREATE
+    - keyword: MATERIALIZED
+    - keyword: VIEW
+    - table_reference:
+        naked_identifier: current_batch_v
+    - refresh_clause:
+      - keyword: REFRESH
+      - keyword: EVERY
+      - numeric_literal: '10'
+      - date_part: SECOND
+      - keyword: DEPENDS
+      - keyword: 'ON'
+      - table_reference:
+          naked_identifier: batch_log_v
+      - comma: ','
+      - table_reference:
+          naked_identifier: stats_v
+    - keyword: TO
+    - table_reference:
+        naked_identifier: current_batch
+    - keyword: AS
+    - select_statement:
+        select_clause:
+        - keyword: SELECT
+        - select_clause_element:
+            column_reference:
+              naked_identifier: number
+            alias_expression:
+              alias_operator:
+                keyword: AS
+              naked_identifier: t
+        - comma: ','
+        - select_clause_element:
+            expression:
+              column_reference:
+                naked_identifier: number
+              binary_operator: '*'
+              numeric_literal: '10'
+            alias_expression:
+              alias_operator:
+                keyword: AS
+              naked_identifier: v
+        from_clause:
+          keyword: FROM
+          from_expression:
+            from_expression_element:
+              table_expression:
+                table_reference:
+                - naked_identifier: system
+                - dot: .
+                - naked_identifier: numbers
+        limit_clause:
+          keyword: LIMIT
+          limit_clause_component:
+            numeric_literal: '10'
+- statement_terminator: ;
+- statement:
+    create_materialized_view_statement:
+    - keyword: CREATE
+    - keyword: MATERIALIZED
+    - keyword: VIEW
+    - table_reference:
+        naked_identifier: batch_log_v
+    - refresh_clause:
+      - keyword: REFRESH
+      - keyword: DEPENDS
+      - keyword: 'ON'
+      - table_reference:
+          naked_identifier: current_batch_v
+      - keyword: APPEND
+    - keyword: TO
+    - table_reference:
+        naked_identifier: batch_log
+    - keyword: AS
+    - select_statement:
+        select_clause:
+          keyword: SELECT
+          select_clause_element:
+            function:
+              function_name:
+                function_name_identifier: max
+              function_contents:
+                bracketed:
+                  start_bracket: (
+                  expression:
+                    column_reference:
+                      naked_identifier: t
+                  end_bracket: )
+            alias_expression:
+              alias_operator:
+                keyword: AS
+              naked_identifier: max_t
+        from_clause:
+          keyword: FROM
+          from_expression:
+            from_expression_element:
+              table_expression:
+                table_reference:
+                  naked_identifier: current_batch
+- statement_terminator: ;
+- statement:
+    create_materialized_view_statement:
+    - keyword: CREATE
+    - keyword: MATERIALIZED
+    - keyword: VIEW
+    - table_reference:
+        naked_identifier: mv
+    - refresh_clause:
+      - keyword: REFRESH
+      - keyword: EVERY
+      - numeric_literal: '1'
+      - date_part: HOUR
+      - settings_clause:
+        - keyword: SETTINGS
+        - naked_identifier: refresh_retries
+        - comparison_operator:
+            raw_comparison_operator: '='
+        - numeric_literal: '5'
+        - comma: ','
+        - naked_identifier: refresh_retry_initial_backoff_ms
+        - comparison_operator:
+            raw_comparison_operator: '='
+        - numeric_literal: '500'
+      - keyword: APPEND
+      - keyword: INCREMENTAL
+    - keyword: TO
+    - table_reference:
+        naked_identifier: target
+    - keyword: AS
+    - select_statement:
+        select_clause:
+          keyword: SELECT
+          select_clause_element:
+            numeric_literal: '1'
+            alias_expression:
+              alias_operator:
+                keyword: AS
+              naked_identifier: x
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: rmv
+    - keyword: MODIFY
+    - refresh_clause:
+      - keyword: REFRESH
+      - keyword: EVERY
+      - numeric_literal: '30'
+      - date_part: MINUTE
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+      - naked_identifier: db
+      - dot: .
+      - naked_identifier: rmv
+    - keyword: MODIFY
+    - refresh_clause:
+      - keyword: REFRESH
+      - keyword: AFTER
+      - numeric_literal: '1'
+      - date_part: HOUR
+      - keyword: OFFSET
+      - numeric_literal: '1'
+      - date_part: MINUTE
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: rmv
+    - keyword: MODIFY
+    - refresh_clause:
+      - keyword: REFRESH
+      - keyword: EVERY
+      - numeric_literal: '30'
+      - date_part: MINUTE
+      - settings_clause:
+        - keyword: SETTINGS
+        - naked_identifier: refresh_retries
+        - comparison_operator:
+            raw_comparison_operator: '='
+        - numeric_literal: '5'
+        - comma: ','
+        - naked_identifier: refresh_retry_initial_backoff_ms
+        - comparison_operator:
+            raw_comparison_operator: '='
+        - numeric_literal: '500'
+        - comma: ','
+        - naked_identifier: refresh_retry_max_backoff_ms
+        - comparison_operator:
+            raw_comparison_operator: '='
+        - numeric_literal: '60000'
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: rmv
+    - keyword: MODIFY
+    - refresh_clause:
+      - keyword: REFRESH
+      - keyword: EVERY
+      - numeric_literal: '6'
+      - date_part: HOUR
+      - keyword: DEPENDS
+      - keyword: 'ON'
+      - table_reference:
+          naked_identifier: other_rmv
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: rmv
+    - keyword: MODIFY
+    - refresh_clause:
+      - keyword: REFRESH
+      - keyword: EVERY
+      - numeric_literal: '6'
+      - date_part: HOUR
+      - settings_clause:
+          keyword: SETTINGS
+          naked_identifier: allow_refresh
+          comparison_operator:
+            raw_comparison_operator: '='
+          numeric_literal: '0'
+- statement_terminator: ;

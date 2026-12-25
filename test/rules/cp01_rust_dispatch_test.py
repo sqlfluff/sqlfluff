@@ -21,10 +21,10 @@ except ImportError:  # pragma: no cover
     _HAS_RUST_PARSER = False
 
 
-def _linter(policy, use_rust_rules, ignore_words=None):
+def _linter(policy, use_rust_rules, ignore_words=None, dialect="ansi"):
     lines = [
         "[sqlfluff]",
-        "dialect=ansi",
+        f"dialect={dialect}",
         "rules=CP01",
         "use_rust_parser=True",
         f"use_rust_rules={use_rust_rules}",
@@ -36,8 +36,10 @@ def _linter(policy, use_rust_rules, ignore_words=None):
     return Linter(config=FluffConfig.from_string("\n".join(lines) + "\n"))
 
 
-def _fixed(policy, use_rust_rules, sql, ignore_words=None):
-    res = _linter(policy, use_rust_rules, ignore_words).lint_string(sql, fix=True)
+def _fixed(policy, use_rust_rules, sql, ignore_words=None, dialect="ansi"):
+    res = _linter(policy, use_rust_rules, ignore_words, dialect).lint_string(
+        sql, fix=True
+    )
     return res.fix_string()[0]
 
 
@@ -59,6 +61,19 @@ _SAMPLES = [
 def test__cp01_dispatch__fix_parity(policy, sql):
     """Fixing through the linter is identical with use_rust_rules on vs off."""
     assert _fixed(policy, "True", sql) == _fixed(policy, "False", sql)
+
+
+@pytest.mark.skipif(not _HAS_RUST_PARSER, reason="Rust parser not available")
+@pytest.mark.parametrize("policy", ["consistent", "upper", "lower", "capitalise"])
+def test__cp01_dispatch__multi_keyword_operator_parity(policy):
+    """Both paths check an operator of several keywords, one keyword at a time.
+
+    Oracle's ``MULTISET UNION`` is one ``binary_operator`` made of keywords.
+    """
+    sql = "SELECT a multiset union b, a MULTISET except ALL b AS c from t WHERE x = 1"
+    assert _fixed(policy, "True", sql, dialect="oracle") == _fixed(
+        policy, "False", sql, dialect="oracle"
+    )
 
 
 @pytest.mark.skipif(not _HAS_RUST_PARSER, reason="Rust parser not available")

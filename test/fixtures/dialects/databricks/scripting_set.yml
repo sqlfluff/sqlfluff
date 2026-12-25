@@ -1,0 +1,267 @@
+# YML test files are auto-generated from SQL files and should not be edited by
+# hand. To help enforce this, the "hash" field in the file must match a hash
+# computed by SQLFluff when running the tests. Please run
+# `python test/generate_parse_fixture_yml.py`  to generate them after adding or
+# altering SQL files.
+_hash: 669b8686846dc6e827dff8602696dc1ef26904e49b8096a75f660a38541c35dc
+file:
+  statement:
+    create_procedure_statement:
+    - keyword: CREATE
+    - keyword: PROCEDURE
+    - object_reference:
+        naked_identifier: greet
+    - bracketed:
+      - start_bracket: (
+      - procedure_parameter:
+          naked_identifier: first_name
+          data_type:
+            primitive_type:
+              keyword: STRING
+      - comma: ','
+      - procedure_parameter:
+          naked_identifier: last_name
+          data_type:
+            primitive_type:
+              keyword: STRING
+      - end_bracket: )
+    - keyword: LANGUAGE
+    - keyword: SQL
+    - keyword: AS
+    - statement:
+        scripting_block_statement:
+        - keyword: BEGIN
+        - scripting_body:
+          - statement:
+              declare_or_replace_variable_statement:
+                keyword: DECLARE
+                naked_identifier: full_name
+                data_type:
+                  primitive_type:
+                    keyword: STRING
+          - statement_terminator: ;
+          - statement:
+              declare_or_replace_variable_statement:
+              - keyword: DECLARE
+              - naked_identifier: is_short
+              - comma: ','
+              - naked_identifier: is_long
+              - data_type:
+                  primitive_type:
+                    keyword: BOOLEAN
+          - statement_terminator: ;
+          - statement:
+              scripting_declare_statement:
+              - keyword: DECLARE
+              - keyword: EXIT
+              - keyword: HANDLER
+              - keyword: FOR
+              - scripting_condition_values:
+                  keyword: SQLEXCEPTION
+              - statement:
+                  set_variable_statement:
+                    keyword: SET
+                    naked_identifier: full_name
+                    comparison_operator:
+                      raw_comparison_operator: '='
+                    expression:
+                    - quoted_literal: "'n'"
+                    - binary_operator:
+                      - pipe: '|'
+                      - pipe: '|'
+                    - quoted_literal: "'a'"
+          - statement_terminator: ;
+          - statement:
+              set_variable_statement:
+                keyword: SET
+                naked_identifier: full_name
+                comparison_operator:
+                  raw_comparison_operator: '='
+                expression:
+                - column_reference:
+                    naked_identifier: first_name
+                - binary_operator:
+                  - pipe: '|'
+                  - pipe: '|'
+                - quoted_literal: "' '"
+                - binary_operator:
+                  - pipe: '|'
+                  - pipe: '|'
+                - column_reference:
+                    naked_identifier: last_name
+          - statement_terminator: ;
+          - statement:
+              set_variable_statement:
+                keyword: SET
+                naked_identifier: is_short
+                comparison_operator:
+                  raw_comparison_operator: '='
+                expression:
+                  function:
+                    function_name:
+                      function_name_identifier: length
+                    function_contents:
+                      bracketed:
+                        start_bracket: (
+                        expression:
+                          column_reference:
+                            naked_identifier: full_name
+                        end_bracket: )
+                  comparison_operator:
+                  - raw_comparison_operator: <
+                  - raw_comparison_operator: '='
+                  numeric_literal: '10'
+          - statement_terminator: ;
+          - statement:
+              set_variable_statement:
+              - keyword: SET
+              - naked_identifier: is_short
+              - comparison_operator:
+                  raw_comparison_operator: '='
+              - keyword: DEFAULT
+              - comma: ','
+              - naked_identifier: is_long
+              - comparison_operator:
+                  raw_comparison_operator: '='
+              - expression:
+                  column_reference:
+                    naked_identifier: full_name
+                  comparison_operator:
+                  - raw_comparison_operator: <
+                  - raw_comparison_operator: '>'
+                  quoted_literal: "'x'"
+          - statement_terminator: ;
+          - statement:
+              set_variable_statement:
+                keyword: SET
+                naked_identifier: full_name
+                comparison_operator:
+                  raw_comparison_operator: '='
+                bracketed:
+                  start_bracket: (
+                  expression:
+                    select_statement:
+                      select_clause:
+                        keyword: SELECT
+                        select_clause_element:
+                          function:
+                            function_name:
+                              function_name_identifier: max
+                            function_contents:
+                              bracketed:
+                                start_bracket: (
+                                expression:
+                                  column_reference:
+                                    naked_identifier: name
+                                end_bracket: )
+                      from_clause:
+                        keyword: FROM
+                        from_expression:
+                          from_expression_element:
+                            table_expression:
+                              table_reference:
+                                naked_identifier: people
+                  end_bracket: )
+          - statement_terminator: ;
+          - statement:
+              set_variable_statement:
+              - keyword: SET
+              - bracketed:
+                - start_bracket: (
+                - naked_identifier: full_name
+                - comma: ','
+                - naked_identifier: last_name
+                - end_bracket: )
+              - comparison_operator:
+                  raw_comparison_operator: '='
+              - bracketed:
+                  start_bracket: (
+                  select_statement:
+                    select_clause:
+                    - keyword: SELECT
+                    - select_clause_element:
+                        function:
+                          function_name:
+                            function_name_identifier: max
+                          function_contents:
+                            bracketed:
+                              start_bracket: (
+                              expression:
+                                column_reference:
+                                  naked_identifier: name
+                              end_bracket: )
+                    - comma: ','
+                    - select_clause_element:
+                        function:
+                          function_name:
+                            function_name_identifier: min
+                          function_contents:
+                            bracketed:
+                              start_bracket: (
+                              expression:
+                                column_reference:
+                                  naked_identifier: name
+                              end_bracket: )
+                    from_clause:
+                      keyword: FROM
+                      from_expression:
+                        from_expression_element:
+                          table_expression:
+                            table_reference:
+                              naked_identifier: people
+                  end_bracket: )
+          - statement_terminator: ;
+          - statement:
+              set_statement:
+                keyword: SET
+                property_name_identifier:
+                - properties_naked_identifier: spark
+                - dot: .
+                - properties_naked_identifier: sql
+                - dot: .
+                - properties_naked_identifier: shuffle
+                - dot: .
+                - properties_naked_identifier: partitions
+                comparison_operator:
+                  raw_comparison_operator: '='
+                set_config_value:
+                  numeric_literal: '10'
+          - statement_terminator: ;
+          - statement:
+              set_statement:
+                keyword: SET
+                property_name_identifier:
+                - properties_naked_identifier: spark
+                - dot: .
+                - properties_naked_identifier: sql
+                - dot: .
+                - properties_naked_identifier: session
+                - dot: .
+                - properties_naked_identifier: timeZone
+                comparison_operator:
+                  raw_comparison_operator: '='
+                set_config_value:
+                - word: America
+                - divide: /
+                - word: New_York
+          - statement_terminator: ;
+          - statement:
+              set_statement:
+                keyword: SET
+                property_name_identifier:
+                - properties_naked_identifier: spark
+                - dot: .
+                - properties_naked_identifier: sql
+                - dot: .
+                - properties_naked_identifier: sources
+                - dot: .
+                - properties_naked_identifier: partitionOverwriteMode
+                comparison_operator:
+                  raw_comparison_operator: '='
+                set_config_value:
+                - word: dynamic
+                - comma: ','
+                - word: static
+          - statement_terminator: ;
+        - keyword: END
+  statement_terminator: ;

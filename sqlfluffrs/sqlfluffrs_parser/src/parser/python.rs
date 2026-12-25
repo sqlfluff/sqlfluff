@@ -741,7 +741,7 @@ impl PyParser {
         let Ok(dialect) = Dialect::from_str(dialect_name) else {
             return Ok(None);
         };
-        if dialect.get_segment_grammar(segment_name).is_none() {
+        if segment_name != "Root" && dialect.get_segment_grammar(segment_name).is_none() {
             return Ok(None);
         }
 
@@ -1110,4 +1110,6 @@ impl PyFixPlan {
     const PLAN_OP_COPY_LEAF: i64 = super::arena_fix::PlanOp::CopyLeaf as i64;
     #[classattr]
     const PLAN_OP_NEW_LEAF: i64 = super::arena_fix::PlanOp::NewLeaf as i64;
+    #[classattr]
+    const PLAN_OP_COPY_CONTAINER: i64 = super::arena_fix::PlanOp::CopyContainer as i64;
 }

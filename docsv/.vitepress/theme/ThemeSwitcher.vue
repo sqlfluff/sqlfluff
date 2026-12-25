@@ -62,7 +62,7 @@ onUnmounted(() => unsubscribe?.())
         :data-sqlfluff-theme-value="option.value"
         :aria-label="option.label"
         :title="option.title"
-        :aria-pressed="String(preference === option.value)"
+        :aria-pressed="preference === option.value"
       >
         <span
           class="sqlfluff-theme-icon"

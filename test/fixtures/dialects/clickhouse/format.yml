@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: 83bf6a5cb8c39ac3d5b8205be5497c373428cfbd439102c96cbb97196d931807
+_hash: bc715464e8cf044cc3fb1d892ef5b7893b3a9a30a625cfe716a8a342a8f90d82
 file:
 - statement:
     select_statement:
@@ -20,8 +20,9 @@ file:
               table_reference:
                 naked_identifier: toto
       format_clause:
-      - keyword: FORMAT
-      - keyword: CSV
+        keyword: FORMAT
+        format_name:
+          format_name_identifier: CSV
 - statement_terminator: ;
 - statement:
     select_statement:
@@ -30,8 +31,9 @@ file:
         select_clause_element:
           numeric_literal: '1'
       format_clause:
-      - keyword: FORMAT
-      - keyword: CSV
+        keyword: FORMAT
+        format_name:
+          format_name_identifier: CSV
 - statement_terminator: ;
 - statement:
     select_statement:
@@ -44,8 +46,9 @@ file:
               keyword: as
             naked_identifier: test
       format_clause:
-      - keyword: FORMAT
-      - keyword: CSV
+        keyword: FORMAT
+        format_name:
+          format_name_identifier: CSV
 - statement_terminator: ;
 - statement:
     select_statement:
@@ -70,8 +73,9 @@ file:
             raw_comparison_operator: '='
           quoted_literal: "'1'"
       format_clause:
-      - keyword: FORMAT
-      - keyword: CSV
+        keyword: FORMAT
+        format_name:
+          format_name_identifier: CSV
 - statement_terminator: ;
 - statement:
     select_statement:
@@ -96,12 +100,85 @@ file:
             raw_comparison_operator: '='
           quoted_literal: "'1'"
       format_clause:
-      - keyword: FORMAT
-      - keyword: CSV
-      - settings_clause:
+        keyword: FORMAT
+        format_name:
+          format_name_identifier: CSV
+        settings_clause:
           keyword: SETTINGS
           naked_identifier: format_csv_delimiter
           comparison_operator:
             raw_comparison_operator: '='
           quoted_literal: "','"
+- statement_terminator: ;
+- statement:
+    select_statement:
+      select_clause:
+        keyword: SELECT
+        select_clause_element:
+          numeric_literal: '1'
+      format_clause:
+        keyword: FORMAT
+        format_name:
+          format_name_identifier: TSV
+- statement_terminator: ;
+- statement:
+    select_statement:
+      select_clause:
+        keyword: SELECT
+        select_clause_element:
+          numeric_literal: '1'
+      format_clause:
+        keyword: FORMAT
+        format_name:
+          format_name_identifier: jsoneachrow
+- statement_terminator: ;
+- statement:
+    select_statement:
+      select_clause:
+        keyword: SELECT
+        select_clause_element:
+          numeric_literal: '1'
+      format_clause:
+        keyword: FORMAT
+        format_name:
+          quoted_identifier: '`JSONEachRow`'
+- statement_terminator: ;
+- statement:
+    select_statement:
+      select_clause:
+        keyword: SELECT
+        select_clause_element:
+          numeric_literal: '1'
+      format_clause:
+        keyword: FORMAT
+        format_name:
+          quoted_identifier: '"JSONEachRow"'
+- statement_terminator: ;
+- statement:
+    select_statement:
+      select_clause:
+        keyword: SELECT
+        select_clause_element:
+          numeric_literal: '1'
+      format_clause:
+        keyword: FORMAT
+        format_name:
+          format_name_identifier: 'Null'
+- statement_terminator: ;
+- statement:
+    select_statement:
+      select_clause:
+        keyword: SELECT
+        select_clause_element:
+          numeric_literal: '1'
+      format_clause:
+        keyword: FORMAT
+        format_name:
+          format_name_identifier: JSONLines
+        settings_clause:
+          keyword: SETTINGS
+          naked_identifier: output_format_json_quote_64bit_integers
+          comparison_operator:
+            raw_comparison_operator: '='
+          numeric_literal: '0'
 - statement_terminator: ;

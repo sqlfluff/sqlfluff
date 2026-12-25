@@ -715,6 +715,8 @@ class StatementSegment(ansi.StatementSegment):
         Ref("UpdateStatementSegment"),
         Ref("UseStatementSegment"),
         Ref("SetSessionStatementSegment"),
+        Ref("SetSessionAuthorizationStatementSegment"),
+        Ref("ResetSessionStatementSegment"),
         terminators=[Ref("DelimiterGrammar")],
     )
 
@@ -1296,6 +1298,49 @@ class SetSessionStatementSegment(BaseSegment):
         Ref("ParameterNameSegment"),
         Ref("EqualsSegment"),
         Ref("ExpressionSegment"),
+    )
+
+
+class SetSessionAuthorizationStatementSegment(BaseSegment):
+    """A `SET SESSION AUTHORIZATION` statement.
+
+    https://trino.io/docs/current/sql/set-session-authorization.html
+    """
+
+    type = "set_session_authorization_statement"
+    match_grammar: Matchable = Sequence(
+        "SET",
+        "SESSION",
+        "AUTHORIZATION",
+        OneOf(
+            Ref("UserReferenceSegment"),
+            Ref("QuotedLiteralSegment"),
+        ),
+    )
+
+
+class ResetSessionStatementSegment(BaseSegment):
+    """A `RESET SESSION` or `RESET SESSION AUTHORIZATION` statement.
+
+    https://trino.io/docs/current/sql/reset-session.html
+    https://trino.io/docs/current/sql/reset-session-authorization.html
+    """
+
+    type = "reset_session_statement"
+    match_grammar: Matchable = Sequence(
+        "RESET",
+        "SESSION",
+        OneOf(
+            "AUTHORIZATION",
+            Sequence(
+                Sequence(
+                    Ref("ParameterNameSegment"),
+                    Ref("DotSegment"),
+                    optional=True,
+                ),
+                Ref("ParameterNameSegment"),
+            ),
+        ),
     )
 
 

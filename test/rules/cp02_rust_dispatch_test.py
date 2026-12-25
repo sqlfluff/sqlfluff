@@ -84,6 +84,18 @@ def test__cp02_dispatch__fix_parity(policy, sql):
 
 @pytest.mark.skipif(not _HAS_RUST_PARSER, reason="Rust parser not available")
 @pytest.mark.parametrize(
+    "policy", ["consistent", "upper", "lower", "capitalise", "pascal", "camel", "snake"]
+)
+def test__cp02_dispatch__non_ascii_fix_parity(policy):
+    """Both paths change the case of ASCII letters only."""
+    sql = "SELECT _1, москва, größe, LÄNGE, Ärger, LäNGE, ärger_Wert FROM Maße"
+    assert _fixed(policy, "True", sql, dialect="postgres") == _fixed(
+        policy, "False", sql, dialect="postgres"
+    )
+
+
+@pytest.mark.skipif(not _HAS_RUST_PARSER, reason="Rust parser not available")
+@pytest.mark.parametrize(
     "unquoted_policy", ["all", "none", "aliases", "column_aliases", "table_aliases"]
 )
 @pytest.mark.parametrize("policy", ["consistent", "upper", "lower"])
@@ -206,7 +218,7 @@ def test__cp02_dispatch__not_hijacked_by_cp01_rust_path():
 def test__cp02_dispatch__templated_identifier_falls_back_at_parity(
     sql, policy, ignore_templated
 ):
-    """Partly and fully templated identifiers fall back cleanly with exact parity."""
+    """Partly and fully templated identifiers maintain exact parity with Python."""
 
     def run(use_rust_rules):
         cfg = FluffConfig.from_string(
@@ -223,6 +235,75 @@ def test__cp02_dispatch__templated_identifier_falls_back_at_parity(
         return [v.to_dict() for v in res.get_violations()], res.fix_string()[0]
 
     assert run("True") == run("False")
+
+
+@pytest.mark.skipif(not _HAS_RUST_PARSER, reason="Rust parser not available")
+def test__cp02_dispatch__fully_templated_stays_in_rust_while_partly_falls_back():
+    """Fully templated identifiers stay in Rust; partly templated ones fall back."""
+    cfg = FluffConfig.from_string(
+        "[sqlfluff]\ndialect=ansi\nrules=CP02\nuse_rust_parser=True\n"
+        "use_rust_rules=True\n"
+        "[sqlfluff:rules:capitalisation.identifiers]\n"
+        "extended_capitalisation_policy=lower\n"
+        "[sqlfluff:templater:jinja:context]\n"
+        "env_type=DEV\n"
+        "db_name=MY_DB\n"
+    )
+    from sqlfluff.rules.capitalisation.CP02 import Rule_CP02
+
+    with mock.patch.object(
+        Rule_CP02, "_eval", autospec=True, side_effect=Rule_CP02._eval
+    ) as py_eval:
+        res_full = Linter(config=cfg).lint_string(
+            "SELECT MyCol FROM {{ db_name }};", fix=True
+        )
+    assert not py_eval.called, "fully templated identifier should not fall back"
+    assert res_full.fix_string()[0] == "SELECT mycol FROM {{ db_name }};"
+
+    with mock.patch.object(
+        Rule_CP02, "_eval", autospec=True, side_effect=Rule_CP02._eval
+    ) as py_eval:
+        res_part = Linter(config=cfg).lint_string(
+            "SELECT a FROM {{ env_type }}_MY_DB;", fix=True
+        )
+    assert py_eval.called, "partly templated identifier must fall back to Python"
+    assert res_part.fix_string()[0] == "SELECT a FROM {{ env_type }}_my_db;"
+
+    # Leading fully templated uppercase identifier must not pollute `consistent`,
+    # and ignore_templated_areas=False still stays in Rust.
+    cfg_consistent = FluffConfig.from_string(
+        "[sqlfluff]\ndialect=ansi\nrules=CP02\nuse_rust_parser=True\n"
+        "use_rust_rules=True\nignore_templated_areas=False\n"
+        "[sqlfluff:rules:capitalisation.identifiers]\n"
+        "extended_capitalisation_policy=consistent\n"
+        "[sqlfluff:templater:jinja:context]\n"
+        "db_name=MY_DB\n"
+    )
+    with mock.patch.object(
+        Rule_CP02, "_eval", autospec=True, side_effect=Rule_CP02._eval
+    ) as py_eval:
+        res_cons = Linter(config=cfg_consistent).lint_string(
+            "SELECT {{ db_name }}, my_col, UPPER_COL FROM t;", fix=True
+        )
+    assert not py_eval.called
+    assert res_cons.fix_string()[0] == "SELECT {{ db_name }}, my_col, upper_col FROM t;"
+
+    # Placeholder templater (fully templated :accountId) also stays in Rust.
+    cfg_placeholder = FluffConfig.from_string(
+        "[sqlfluff]\ndialect=ansi\ntemplater=placeholder\nrules=CP02\n"
+        "use_rust_parser=True\nuse_rust_rules=True\n"
+        "[sqlfluff:templater:placeholder]\nparam_style=colon\naccountId=MY_ID\n"
+        "[sqlfluff:rules:capitalisation.identifiers]\n"
+        "extended_capitalisation_policy=lower\n"
+    )
+    with mock.patch.object(
+        Rule_CP02, "_eval", autospec=True, side_effect=Rule_CP02._eval
+    ) as py_eval:
+        res_ph = Linter(config=cfg_placeholder).lint_string(
+            "SELECT MyCol FROM t WHERE x = :accountId;", fix=True
+        )
+    assert not py_eval.called
+    assert res_ph.fix_string()[0] == "SELECT mycol FROM t WHERE x = :accountId;"
 
 
 @pytest.mark.skipif(not _HAS_RUST_PARSER, reason="Rust parser not available")

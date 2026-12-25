@@ -120,3 +120,104 @@ def test__parser__raw_from_result_segments():
     remapped_from_prop = RawSegment.from_result_segments((raw_prop_seg,), {})
     assert remapped_from_prop.raw == "ABC"
     assert remapped_from_prop.raw_normalized() == "ABC"
+
+
+def test__parser__raw_is_type_fast_path_and_overrides():
+    """RawSegment.is_type handles 0/1/N args, instance_types, and overrides."""
+    plain = RawSegment(raw="x")
+    assert not plain.is_type()
+    assert plain.is_type("raw")
+    assert plain.is_type("base")
+    assert not plain.is_type("identifier")
+    assert plain.is_type("foo", "raw")
+    assert not plain.is_type("foo", "bar")
+
+    inst = RawSegment(raw="x", instance_types=("naked_identifier", "column"))
+    assert not inst.is_type()
+    assert inst.is_type("naked_identifier")
+    assert inst.is_type("column")
+    assert inst.is_type("raw")
+    assert not inst.is_type("keyword")
+    assert inst.is_type("keyword", "column")
+    assert not inst.is_type("keyword", "whitespace")
+
+    class CustomClassIsTypeRaw(RawSegment):
+        @classmethod
+        def class_is_type(cls, *seg_type: str) -> bool:
+            return "virtual_type" in seg_type or super().class_is_type(*seg_type)
+
+    custom = CustomClassIsTypeRaw(raw="x", instance_types=("inst_only",))
+    assert custom.is_type("virtual_type")
+    assert custom.is_type("other", "virtual_type")
+    assert custom.is_type("inst_only")
+    assert custom.is_type("other", "inst_only")
+    assert not custom.is_type("nope")
+
+    class PropInstanceTypesRaw(RawSegment):
+        @property
+        def instance_types(self) -> tuple[str, ...]:  # type: ignore[override]
+            return ("dynamic_type",)
+
+    prop_raw = PropInstanceTypesRaw(raw="x")
+    assert prop_raw.is_type("dynamic_type")
+    assert prop_raw.is_type("other", "dynamic_type")
+    assert not prop_raw.is_type("other")
+
+
+def test__parser__raw_copy_semantics(DummySegment):
+    """RawSegment.copy preserves uuid, source_fixes, isolation, parent, and subclass."""
+    from sqlfluff.core.parser.markers import PositionMarker
+    from sqlfluff.core.parser.segments.base import SourceFix
+    from sqlfluff.core.templaters import TemplatedFile
+
+    tf = TemplatedFile.from_string("foobar")
+    pm1 = PositionMarker(slice(0, 6), slice(0, 6), tf)
+    pm2 = PositionMarker(slice(0, 6), slice(0, 6), tf, 3, 2)
+    fixes = [SourceFix("FOOBAR", slice(0, 6), slice(0, 6))]
+    seg = RawSegment(
+        raw="foobar",
+        pos_marker=pm1,
+        instance_types=("naked_identifier",),
+        source_fixes=fixes,
+    )
+    orig_repr = repr(seg)
+    orig_hash = seg._hash
+
+    copied = seg.copy()
+    assert copied is not seg
+    assert type(copied) is RawSegment
+    assert copied.uuid == seg.uuid
+    assert copied.source_fixes == fixes
+    assert copied.instance_types == ("naked_identifier",)
+    assert copied.pos_marker is pm1
+
+    # Reassigning pos_marker invalidates representation and _hash cleanly.
+    copied.pos_marker = pm2
+    assert "representation" not in copied.__dict__
+    assert "_hash" not in copied.__dict__
+    assert seg.pos_marker is pm1
+    assert seg._hash == orig_hash
+    assert repr(seg) == orig_repr
+
+    # Parent linking and validation.
+    parent = DummySegment((seg,))
+    with_parent = seg.copy(parent=parent, parent_idx=0)
+    assert with_parent.get_parent() == (parent, 0)
+    with pytest.raises(AssertionError):
+        seg.copy(parent=parent)
+    with pytest.raises(AssertionError):
+        seg.copy(segments=(seg,))
+
+    # Subclass with custom __new__ is respected.
+    class CustomNewRaw(RawSegment):
+        new_calls = 0
+
+        def __new__(cls, *args, **kwargs):
+            cls.new_calls += 1
+            return super().__new__(cls)
+
+    cn = CustomNewRaw(raw="abc", pos_marker=pm1)
+    assert CustomNewRaw.new_calls == 1
+    cn_copy = cn.copy()
+    assert isinstance(cn_copy, CustomNewRaw)
+    assert CustomNewRaw.new_calls == 2

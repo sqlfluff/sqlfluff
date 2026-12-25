@@ -1,0 +1,430 @@
+# YML test files are auto-generated from SQL files and should not be edited by
+# hand. To help enforce this, the "hash" field in the file must match a hash
+# computed by SQLFluff when running the tests. Please run
+# `python test/generate_parse_fixture_yml.py`  to generate them after adding or
+# altering SQL files.
+_hash: 4a28236ad2f5cb204995a2c6647996b8b3dfbaf4709d2aceb608ca46d8230452
+file:
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - keyword: ADD
+    - keyword: PARTITION
+    - bracketed:
+      - start_bracket: (
+      - keyword: PARTITION
+      - column_reference:
+          naked_identifier: p3
+      - keyword: VALUES
+      - keyword: LESS
+      - keyword: THAN
+      - bracketed:
+          start_bracket: (
+          expression:
+            numeric_literal: '2002'
+          end_bracket: )
+      - end_bracket: )
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - keyword: ADD
+    - keyword: PARTITION
+    - bracketed:
+      - start_bracket: (
+      - keyword: PARTITION
+      - column_reference:
+          naked_identifier: p3
+      - keyword: VALUES
+      - keyword: LESS
+      - keyword: THAN
+      - keyword: MAXVALUE
+      - end_bracket: )
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - keyword: ADD
+    - keyword: PARTITION
+    - bracketed:
+      - start_bracket: (
+      - keyword: PARTITION
+      - column_reference:
+          naked_identifier: p3
+      - keyword: VALUES
+      - keyword: LESS
+      - keyword: THAN
+      - bracketed:
+          start_bracket: (
+          expression:
+            function:
+              function_name:
+                function_name_identifier: TO_DAYS
+              function_contents:
+                bracketed:
+                  start_bracket: (
+                  expression:
+                    quoted_literal: "'2025-01-01'"
+                  end_bracket: )
+          end_bracket: )
+      - parameter: ENGINE
+      - comparison_operator:
+          raw_comparison_operator: '='
+      - parameter: InnoDB
+      - parameter: COMMENT
+      - comparison_operator:
+          raw_comparison_operator: '='
+      - quoted_literal: "'x'"
+      - end_bracket: )
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - keyword: ADD
+    - keyword: PARTITION
+    - bracketed:
+      - start_bracket: (
+      - keyword: PARTITION
+      - column_reference:
+          naked_identifier: p3
+      - keyword: VALUES
+      - keyword: LESS
+      - keyword: THAN
+      - bracketed:
+        - start_bracket: (
+        - expression:
+            quoted_literal: "'2025-01-01'"
+        - comma: ','
+        - expression:
+            numeric_literal: '10'
+        - end_bracket: )
+      - comma: ','
+      - keyword: PARTITION
+      - column_reference:
+          naked_identifier: p4
+      - keyword: VALUES
+      - keyword: LESS
+      - keyword: THAN
+      - bracketed:
+        - start_bracket: (
+        - keyword: MAXVALUE
+        - comma: ','
+        - keyword: MAXVALUE
+        - end_bracket: )
+      - end_bracket: )
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - keyword: ADD
+    - keyword: PARTITION
+    - bracketed:
+      - start_bracket: (
+      - keyword: PARTITION
+      - column_reference:
+          naked_identifier: p3
+      - keyword: VALUES
+      - keyword: IN
+      - bracketed:
+        - start_bracket: (
+        - numeric_literal: '7'
+        - comma: ','
+        - numeric_literal: '14'
+        - comma: ','
+        - numeric_literal: '21'
+        - end_bracket: )
+      - comma: ','
+      - keyword: PARTITION
+      - column_reference:
+          naked_identifier: p4
+      - keyword: VALUES
+      - keyword: IN
+      - bracketed:
+        - start_bracket: (
+        - quoted_literal: "'a'"
+        - comma: ','
+        - quoted_literal: "'b'"
+        - end_bracket: )
+      - end_bracket: )
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - keyword: ADD
+    - keyword: PARTITION
+    - keyword: PARTITIONS
+    - numeric_literal: '6'
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - keyword: REORGANIZE
+    - keyword: PARTITION
+    - naked_identifier: p0
+    - keyword: INTO
+    - bracketed:
+      - start_bracket: (
+      - keyword: PARTITION
+      - column_reference:
+          naked_identifier: n0
+      - keyword: VALUES
+      - keyword: LESS
+      - keyword: THAN
+      - bracketed:
+          start_bracket: (
+          expression:
+            numeric_literal: '1960'
+          end_bracket: )
+      - comma: ','
+      - keyword: PARTITION
+      - column_reference:
+          naked_identifier: n1
+      - keyword: VALUES
+      - keyword: LESS
+      - keyword: THAN
+      - bracketed:
+          start_bracket: (
+          expression:
+            numeric_literal: '1970'
+          end_bracket: )
+      - end_bracket: )
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        quoted_identifier: '`t`'
+    - keyword: REORGANIZE
+    - keyword: PARTITION
+    - quoted_identifier: '`p0`'
+    - comma: ','
+    - quoted_identifier: '`p1`'
+    - keyword: INTO
+    - bracketed:
+      - start_bracket: (
+      - keyword: PARTITION
+      - column_reference:
+          quoted_identifier: '`p0`'
+      - keyword: VALUES
+      - keyword: LESS
+      - keyword: THAN
+      - bracketed:
+          start_bracket: (
+          expression:
+            numeric_literal: '1970'
+          end_bracket: )
+      - end_bracket: )
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - keyword: REMOVE
+    - keyword: PARTITIONING
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - table_options:
+        keyword: ENGINE
+        comparison_operator:
+          raw_comparison_operator: '='
+        naked_identifier: InnoDB
+    - keyword: REMOVE
+    - keyword: PARTITIONING
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - keyword: DROP
+    - keyword: PARTITION
+    - naked_identifier: p0
+    - comma: ','
+    - naked_identifier: p1
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - keyword: TRUNCATE
+    - keyword: PARTITION
+    - naked_identifier: p0
+    - comma: ','
+    - naked_identifier: p1
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - keyword: TRUNCATE
+    - keyword: PARTITION
+    - keyword: ALL
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - keyword: COALESCE
+    - keyword: PARTITION
+    - numeric_literal: '4'
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - keyword: DISCARD
+    - keyword: PARTITION
+    - naked_identifier: p0
+    - comma: ','
+    - naked_identifier: p1
+    - keyword: TABLESPACE
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - keyword: IMPORT
+    - keyword: PARTITION
+    - keyword: ALL
+    - keyword: TABLESPACE
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - keyword: ANALYZE
+    - keyword: PARTITION
+    - naked_identifier: p0
+    - comma: ','
+    - naked_identifier: p1
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - keyword: CHECK
+    - keyword: PARTITION
+    - naked_identifier: p0
+    - comma: ','
+    - naked_identifier: p1
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - keyword: OPTIMIZE
+    - keyword: PARTITION
+    - naked_identifier: p0
+    - comma: ','
+    - naked_identifier: p1
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - keyword: REBUILD
+    - keyword: PARTITION
+    - naked_identifier: p0
+    - comma: ','
+    - naked_identifier: p1
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - keyword: REPAIR
+    - keyword: PARTITION
+    - naked_identifier: p0
+    - comma: ','
+    - naked_identifier: p1
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - keyword: ADD
+    - keyword: PARTITION
+    - keyword: IF
+    - keyword: NOT
+    - keyword: EXISTS
+    - bracketed:
+      - start_bracket: (
+      - keyword: PARTITION
+      - column_reference:
+          naked_identifier: p3
+      - keyword: VALUES
+      - keyword: LESS
+      - keyword: THAN
+      - bracketed:
+          start_bracket: (
+          expression:
+            numeric_literal: '2002'
+          end_bracket: )
+      - end_bracket: )
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - keyword: ADD
+    - keyword: PARTITION
+    - keyword: IF
+    - keyword: NOT
+    - keyword: EXISTS
+    - keyword: PARTITIONS
+    - numeric_literal: '2'
+- statement_terminator: ;

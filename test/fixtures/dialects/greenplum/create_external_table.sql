@@ -90,3 +90,27 @@ LOCATION ('gpfdist://etlhost-1:8081/data.txt')
 FORMAT 'TEXT' (DELIMITER '|')
 LOG ERRORS
 SEGMENT REJECT LIMIT 10 PERCENT;
+
+CREATE EXTERNAL TEMP TABLE ext_temp
+(id int)
+LOCATION ('gpfdist://etlhost-1:8081/data.txt')
+FORMAT 'TEXT' (DELIMITER '|');
+
+CREATE READABLE EXTERNAL TEMPORARY TABLE ext_read_temporary
+(id int)
+LOCATION ('gpfdist://etlhost-1:8081/data.txt')
+FORMAT 'TEXT' (DELIMITER '|');
+
+CREATE WRITABLE EXTERNAL WEB TEMP TABLE ext_write_web_temp
+(id int)
+EXECUTE '/usr/local/bin/mycommand' ON ALL
+FORMAT 'TEXT' (DELIMITER '|');
+
+CREATE EXTERNAL TABLE ext_like_tbl (LIKE tbl)
+LOCATION ('gpfdist://etlhost-1:8081/data.txt')
+FORMAT 'TEXT' (DELIMITER '|');
+
+CREATE WRITABLE EXTERNAL TABLE ext_write_like_tbl (LIKE tbl)
+LOCATION ('gpfdist://etlhost-1:8081/data.txt')
+FORMAT 'TEXT' (DELIMITER '|')
+DISTRIBUTED BY (txn_id);

@@ -1,5 +1,14 @@
 -- Form 1: Named index reference
 
+ALTER TABLE t ADD CONSTRAINT pk PRIMARY KEY (id) USING INDEX parallel;
+ALTER TABLE t ADD CONSTRAINT uq UNIQUE (code) USING INDEX noparallel;
+ALTER TABLE t ADD CONSTRAINT pk_local PRIMARY KEY (id) USING INDEX "LOCAL";
+ALTER TABLE t ADD CONSTRAINT uq_local UNIQUE (code) USING INDEX s.local;
+ALTER TABLE t ADD CONSTRAINT pk_partitioned PRIMARY KEY (id)
+    USING INDEX LOCAL STORE IN (ts1, ts2) ENABLE;
+ALTER TABLE t ADD CONSTRAINT uq_partitioned UNIQUE (code)
+    USING INDEX (CREATE INDEX ix_code ON t (code) LOCAL);
+
 CREATE TABLE t_pk_named_idx (
     id NUMBER,
     CONSTRAINT pk_t_pk_named_idx PRIMARY KEY (id)
@@ -24,6 +33,42 @@ CREATE TABLE t_pk_tablespace (
     id NUMBER,
     CONSTRAINT pk_t_pk_tablespace PRIMARY KEY (id)
         USING INDEX TABLESPACE idx_ts
+);
+
+CREATE TABLE t_pk_local_tablespace (
+    id NUMBER,
+    CONSTRAINT pk_t_pk_local_tablespace PRIMARY KEY (id)
+        USING INDEX LOCAL TABLESPACE idx_ts
+);
+
+CREATE TABLE t_pk_local_bare (
+    id NUMBER,
+    CONSTRAINT pk_t_pk_local_bare PRIMARY KEY (id)
+        USING INDEX LOCAL
+);
+
+CREATE TABLE t_pk_tablespace_local (
+    id NUMBER,
+    CONSTRAINT pk_t_pk_tablespace_local PRIMARY KEY (id)
+        USING INDEX TABLESPACE idx_ts LOCAL
+);
+
+CREATE TABLE t_pk_global_tablespace (
+    id NUMBER,
+    CONSTRAINT pk_t_pk_global_tablespace PRIMARY KEY (id)
+        USING INDEX GLOBAL TABLESPACE idx_ts
+);
+
+CREATE TABLE t_pk_global_bare (
+    id NUMBER,
+    CONSTRAINT pk_t_pk_global_bare PRIMARY KEY (id)
+        USING INDEX GLOBAL
+);
+
+CREATE TABLE t_uq_local_partitions (
+    code VARCHAR2(10),
+    CONSTRAINT uq_t_uq_local_partitions UNIQUE (code)
+        USING INDEX LOCAL (PARTITION p1 TABLESPACE idx_ts, PARTITION p2)
 );
 
 CREATE TABLE t_uq_nologging (
@@ -221,6 +266,24 @@ CREATE TABLE t_col_pk_tablespace (
     id NUMBER
         CONSTRAINT pk_t_col_pk_tablespace PRIMARY KEY
         USING INDEX TABLESPACE idx_ts
+);
+
+CREATE TABLE t_col_pk_local_tablespace (
+    id NUMBER
+    CONSTRAINT pk_t_col_local_tablespace PRIMARY KEY
+    USING INDEX LOCAL TABLESPACE idx_ts
+);
+
+CREATE TABLE t_col_pk_tablespace_local (
+    id NUMBER
+        CONSTRAINT pk_t_col_tablespace_local PRIMARY KEY
+        USING INDEX TABLESPACE idx_ts LOCAL
+);
+
+CREATE TABLE t_col_pk_global_tablespace (
+    id NUMBER NOT NULL
+        CONSTRAINT pk_t_col_global_tablespace PRIMARY KEY
+        USING INDEX GLOBAL TABLESPACE idx_ts
 );
 
 CREATE TABLE t_col_pk_multi_attrs (

@@ -274,6 +274,39 @@ def test__templater_raw():
             {"test.nrows": "100"},
         ),
         (
+            "SELECT * FROM sales.orders${suffix};",
+            "databricks",
+            "SELECT * FROM sales.orders_2026;",
+            {"suffix": "_2026"},
+        ),
+        (
+            "SELECT * FROM orders_${year}, orders${env.name};",
+            "databricks",
+            "SELECT * FROM orders_2026, orders_prod;",
+            {"year": "2026", "env.name": "_prod"},
+        ),
+        (
+            "SELECT orders$year, orders{{ year }}, $year, {{ year }};",
+            "databricks",
+            "SELECT orders$year, orders{{ year }}, 2026, 2026;",
+            {"year": "2026"},
+        ),
+        (
+            # Unset braced widget after a word character falls back to its name.
+            "CREATE OR REFRESH MATERIALIZED VIEW orders${suffix} AS SELECT 1;",
+            "databricks",
+            "CREATE OR REFRESH MATERIALIZED VIEW orderssuffix AS SELECT 1;",
+            {},
+        ),
+        (
+            # Backslash-escaped Databricks placeholders remain literal,
+            # including after word characters.
+            r"SELECT \${a}, \{{ b }}, \$c FROM sales.orders\${suffix};",
+            "databricks",
+            r"SELECT \${a}, \{{ b }}, \$c FROM sales.orders\${suffix};",
+            {"a": "1", "b": "2", "c": "3", "suffix": "_2026"},
+        ),
+        (
             """
             SELECT user_mail, city_id
             FROM users_data
@@ -429,6 +462,11 @@ def test__templater_raw():
         "dollar",
         "databricks_widgets_and_dashboard",
         "databricks_unset_and_empty",
+        "databricks_identifier_suffix",
+        "databricks_adjacent_dotted_widget",
+        "databricks_preserve_unbraced_boundaries",
+        "databricks_unset_braced_after_word_char",
+        "databricks_escaped_placeholders",
         "numeric_dollar",
         "numeric_dollar_with_braces",
         "numeric_dollar_with_braces_and_string",
@@ -537,4 +575,124 @@ def test__templater_clear_inherited_style(
         in_str=sql, fname=str(nested_path / "query.sql"), config=config
     )
     assert str(outstr) == "SELECT 'john'"
+    assert not violations
+
+
+@pytest.mark.parametrize(
+    "instr,param_style,expected_outstr,values",
+    [
+        (
+            "SELECT * FROM tbl WHERE a = %(a)s AND b = %s AND c = :c;",
+            "pyformat, percent, colon",
+            "SELECT * FROM tbl WHERE a = 1 AND b = 2 AND c = 3;",
+            {"a": 1, "1": 2, "c": 3},
+        ),
+        (
+            "SELECT * FROM tbl WHERE a = %(a)s AND b = :b;",
+            ["pyformat", "colon"],
+            "SELECT * FROM tbl WHERE a = 1 AND b = 2;",
+            {"a": 1, "b": 2},
+        ),
+        (
+            # Leading/trailing whitespace and duplicate styles are handled cleanly.
+            "SELECT * FROM tbl WHERE a = :a AND b = :b;",
+            " colon , colon ",
+            "SELECT * FROM tbl WHERE a = 1 AND b = 2;",
+            {"a": 1, "b": 2},
+        ),
+        (
+            # Named and positional styles share the 1-based positional counter
+            # only for unnamed placeholders.
+            "SELECT * FROM tbl WHERE a = :a AND b = ? AND c = %s;",
+            "colon, question_mark, percent",
+            "SELECT * FROM tbl WHERE a = 'x' AND b = 10 AND c = 20;",
+            {"a": "'x'", "1": 10, "2": 20},
+        ),
+        (
+            # Combining another style before colon_optional_quotes exercises
+            # both the named backreference (?P=quotation) and quotation=None.
+            """SELECT :"col" FROM :tbl WHERE a = %(a)s AND b = :'b';""",
+            "pyformat, colon_optional_quotes",
+            """SELECT "id" FROM users WHERE a = 1 AND b = 'val';""",
+            {"col": "id", "tbl": "users", "a": 1, "b": "val"},
+        ),
+        (
+            'SELECT :"col" FROM :tbl WHERE a = %(a)s;',
+            "colon_optional_quotes, pyformat",
+            'SELECT "id" FROM users WHERE a = 1;',
+            {"col": "id", "tbl": "users", "a": 1},
+        ),
+        (
+            # Styles are matched in the order listed (more specific first).
+            "USE ${flyway:database}.$schema_name;",
+            "flyway_var, dollar",
+            "USE prod.public;",
+            {"flyway:database": "prod", "schema_name": "public"},
+        ),
+    ],
+)
+def test__templater_multiple_param_styles(instr, param_style, expected_outstr, values):
+    """Test specifying multiple param_style values."""
+    t = PlaceholderTemplater(override_context={**values, "param_style": param_style})
+    outstr, violations = t.process(
+        in_str=instr, fname="test", config=FluffConfig(overrides={"dialect": "ansi"})
+    )
+    assert str(outstr) == expected_outstr
+    assert not violations
+
+
+@pytest.mark.parametrize(
+    "param_style",
+    [
+        "colon, unknown_style",
+        " , ",
+        [],
+        ["colon", "unknown_style"],
+        ["colon", 123],
+        123,
+    ],
+)
+def test__templater_multiple_param_styles_invalid(param_style):
+    """Invalid entries or empty lists in param_style raise ValueError."""
+    t = PlaceholderTemplater(override_context={"param_style": param_style})
+    with pytest.raises(ValueError, match=r"Unknown param_style"):
+        t.process(in_str="SELECT 2+2", fname="test")
+
+
+def test__templater_multiple_param_styles_from_ini_config():
+    """Multiple comma-separated param_style values work from INI config."""
+    config = FluffConfig.from_string(
+        "[sqlfluff]\n"
+        "dialect = ansi\n"
+        "templater = placeholder\n"
+        "[sqlfluff:templater:placeholder]\n"
+        "param_style = pyformat, colon, question_mark\n"
+        "a = 1\n"
+        "b = 'two'\n"
+        "1 = 3\n"
+    )
+    outstr, violations = PlaceholderTemplater().process(
+        in_str="SELECT %(a)s, :b, ?;", fname="test.sql", config=config
+    )
+    assert str(outstr) == "SELECT 1, 'two', 3;"
+    assert not violations
+
+
+def test__templater_multiple_param_styles_from_pyproject_toml(tmp_path):
+    """Multiple param_style values work as a TOML list in pyproject.toml."""
+    (tmp_path / "pyproject.toml").write_text(
+        "[tool.sqlfluff.core]\n"
+        'dialect = "ansi"\n'
+        'templater = "placeholder"\n'
+        "[tool.sqlfluff.templater.placeholder]\n"
+        'param_style = ["pyformat", "colon"]\n'
+        "a = 1\n"
+        "b = 2\n",
+        encoding="utf-8",
+    )
+    config = FluffConfig.from_path(str(tmp_path))
+    outstr, violations = PlaceholderTemplater().process(
+        in_str="SELECT %(a)s, :b;", fname=str(tmp_path / "test.sql"), config=config
+    )
+    assert str(outstr) == "SELECT 1, 2;"
     assert not violations

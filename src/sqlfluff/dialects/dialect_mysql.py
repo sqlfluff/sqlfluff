@@ -319,6 +319,7 @@ mysql_dialect.sets("bare_functions").update(
 )
 
 mysql_dialect.replace(
+    JoinKeywordsGrammar=OneOf("JOIN", "STRAIGHT_JOIN"),
     # A function parameter: name type, with no direction (`sp_fdparam`).
     FunctionParameterGrammar=Sequence(
         Ref("ParameterNameSegment"),
@@ -504,6 +505,8 @@ mysql_dialect.replace(
         )
     ),
     LikeGrammar=OneOf("LIKE", "RLIKE", "REGEXP"),
+    # https://dev.mysql.com/doc/refman/8.4/en/json-search-functions.html#operator_member-of
+    PatternMatchingGrammar=Sequence("MEMBER", "OF"),
     CollateGrammar=Sequence("COLLATE", Ref("CollationReferenceSegment")),
     ComparisonOperatorGrammar=ansi_dialect.get_grammar(
         "ComparisonOperatorGrammar"
@@ -912,13 +915,6 @@ class CreateTableStatementSegment(ansi.CreateTableStatementSegment):
     https://dev.mysql.com/doc/refman/8.0/en/create-table.html
     """
 
-    ES = Ref("ExpressionSegment")
-    CRS = Ref("ColumnReferenceSegment")
-    NLS = Ref("NumericLiteralSegment")
-    ORS = Ref("ObjectReferenceSegment")
-    TRS = Ref("TableReferenceSegment")
-    SQIS = Ref("SingleQuotedIdentifierSegment")
-
     match_grammar = Sequence(
         "CREATE",
         Ref("OrReplaceGrammar", optional=True),
@@ -1037,121 +1033,7 @@ class CreateTableStatementSegment(ansi.CreateTableStatementSegment):
                 AnyNumberOf(
                     Bracketed(
                         Delimited(
-                            Sequence(
-                                "PARTITION",
-                                Ref("ColumnReferenceSegment"),
-                                AnyNumberOf(
-                                    Sequence(
-                                        "VALUES",
-                                        OneOf(
-                                            Sequence(
-                                                "LESS",
-                                                "THAN",
-                                                OneOf(
-                                                    "MAXVALUE",
-                                                    Bracketed(
-                                                        OneOf(
-                                                            ES,
-                                                            CRS,
-                                                            NLS,
-                                                            Ref("LiteralGrammar"),
-                                                        ),
-                                                    ),
-                                                ),
-                                            ),
-                                            Sequence(
-                                                "IN",
-                                                Bracketed(
-                                                    Delimited(
-                                                        OneOf(
-                                                            Ref("LiteralGrammar"),
-                                                            Ref(
-                                                                "ObjectReferenceSegment"
-                                                            ),
-                                                        ),
-                                                    ),
-                                                ),
-                                            ),
-                                        ),
-                                    ),
-                                    Sequence(
-                                        OneOf(
-                                            Ref("ParameterNameSegment"),
-                                            Ref("CharsetGrammar"),
-                                            Sequence(
-                                                OneOf("DATA", "INDEX"),
-                                                "DIRECTORY",
-                                            ),
-                                            Sequence("WITH", "SYSTEM"),
-                                        ),
-                                        Ref("EqualsSegment", optional=True),
-                                        OneOf(
-                                            Ref("LiteralGrammar"),
-                                            Ref("ParameterNameSegment"),
-                                            Ref("QuotedLiteralSegment"),
-                                            Ref("SingleQuotedIdentifierSegment"),
-                                            Ref("NumericLiteralSegment"),
-                                            "DEFAULT",
-                                            # Union option
-                                            Bracketed(
-                                                Delimited(Ref("TableReferenceSegment")),
-                                            ),
-                                        ),
-                                    ),
-                                    # optional subpartition_definition(s)
-                                    Sequence(
-                                        Ref.keyword("SUBPARTITION", optional=True),
-                                        Ref("LiteralGrammar"),
-                                        AnyNumberOf(
-                                            Sequence(
-                                                "VALUES",
-                                                OneOf(
-                                                    Sequence(
-                                                        "LESS",
-                                                        "THAN",
-                                                        OneOf(
-                                                            "MAXVALUE",
-                                                            Bracketed(ES),
-                                                            Bracketed(CRS),
-                                                        ),
-                                                    ),
-                                                    Sequence(
-                                                        "IN",
-                                                        Bracketed(ORS),
-                                                    ),
-                                                ),
-                                            ),
-                                            Sequence(
-                                                OneOf(
-                                                    Ref("ParameterNameSegment"),
-                                                    Ref("CharsetGrammar"),
-                                                    Sequence(
-                                                        OneOf("DATA", "INDEX"),
-                                                        "DIRECTORY",
-                                                    ),
-                                                    Sequence("WITH", "SYSTEM"),
-                                                ),
-                                                Ref(
-                                                    "EqualsSegment",
-                                                    optional=True,
-                                                ),
-                                                OneOf(
-                                                    Ref("LiteralGrammar"),
-                                                    Ref("ParameterNameSegment"),
-                                                    Ref("QuotedLiteralSegment"),
-                                                    SQIS,
-                                                    Ref("NumericLiteralSegment"),
-                                                    "DEFAULT",
-                                                    # Union option
-                                                    Bracketed(
-                                                        Delimited(TRS),
-                                                    ),
-                                                ),
-                                            ),
-                                        ),
-                                    ),
-                                ),
-                            ),
+                            Ref("PartitionDefinitionGrammar"),
                         ),
                     ),
                 ),
@@ -1537,6 +1419,22 @@ class ColumnConstraintSegment(ansi.ColumnConstraintSegment):
 
     match_grammar: Matchable = OneOf(
         ansi.ColumnConstraintSegment.match_grammar,
+        # [CONSTRAINT [symbol]] CHECK (expr) [[NOT] ENFORCED]
+        # https://dev.mysql.com/doc/refman/8.4/en/create-table-check-constraints.html
+        Sequence(
+            Sequence(
+                "CONSTRAINT",
+                Ref("ObjectReferenceSegment", optional=True),
+                optional=True,
+            ),
+            "CHECK",
+            Bracketed(Ref("ExpressionSegment")),
+            OneOf(
+                "ENFORCED",
+                Sequence("NOT", "ENFORCED"),
+                optional=True,
+            ),
+        ),
         Sequence(
             Ref("CharsetGrammar"),
             OneOf(
@@ -1750,14 +1648,191 @@ class IntervalExpressionSegment(BaseSegment):
 
 mysql_dialect.add(
     AddDropSystemVersioningGrammar=Nothing(),
+    # partition_definition, shared by CREATE TABLE and ALTER TABLE.
+    # https://dev.mysql.com/doc/refman/8.4/en/create-table.html
+    PartitionDefinitionGrammar=Sequence(
+        "PARTITION",
+        Ref("ColumnReferenceSegment"),
+        AnyNumberOf(
+            Sequence(
+                "VALUES",
+                OneOf(
+                    Sequence(
+                        "LESS",
+                        "THAN",
+                        OneOf(
+                            "MAXVALUE",
+                            Bracketed(
+                                # RANGE COLUMNS takes a list, one value per column.
+                                Delimited(
+                                    "MAXVALUE",
+                                    Ref("ExpressionSegment"),
+                                    Ref("ColumnReferenceSegment"),
+                                    Ref("NumericLiteralSegment"),
+                                    Ref("LiteralGrammar"),
+                                ),
+                            ),
+                        ),
+                    ),
+                    Sequence(
+                        "IN",
+                        Bracketed(
+                            Delimited(
+                                OneOf(
+                                    Ref("LiteralGrammar"),
+                                    Ref("ObjectReferenceSegment"),
+                                ),
+                            ),
+                        ),
+                    ),
+                ),
+            ),
+            Sequence(
+                OneOf(
+                    Ref("ParameterNameSegment"),
+                    Ref("CharsetGrammar"),
+                    Sequence(
+                        OneOf("DATA", "INDEX"),
+                        "DIRECTORY",
+                    ),
+                    Sequence("WITH", "SYSTEM"),
+                ),
+                Ref("EqualsSegment", optional=True),
+                OneOf(
+                    Ref("LiteralGrammar"),
+                    Ref("ParameterNameSegment"),
+                    Ref("QuotedLiteralSegment"),
+                    Ref("SingleQuotedIdentifierSegment"),
+                    Ref("NumericLiteralSegment"),
+                    "DEFAULT",
+                    # Union option
+                    Bracketed(
+                        Delimited(Ref("TableReferenceSegment")),
+                    ),
+                ),
+            ),
+            # optional subpartition_definition(s)
+            Sequence(
+                Ref.keyword("SUBPARTITION", optional=True),
+                Ref("LiteralGrammar"),
+                AnyNumberOf(
+                    Sequence(
+                        "VALUES",
+                        OneOf(
+                            Sequence(
+                                "LESS",
+                                "THAN",
+                                OneOf(
+                                    "MAXVALUE",
+                                    Bracketed(Ref("ExpressionSegment")),
+                                    Bracketed(Ref("ColumnReferenceSegment")),
+                                ),
+                            ),
+                            Sequence(
+                                "IN",
+                                Bracketed(Ref("ObjectReferenceSegment")),
+                            ),
+                        ),
+                    ),
+                    Sequence(
+                        OneOf(
+                            Ref("ParameterNameSegment"),
+                            Ref("CharsetGrammar"),
+                            Sequence(
+                                OneOf("DATA", "INDEX"),
+                                "DIRECTORY",
+                            ),
+                            Sequence("WITH", "SYSTEM"),
+                        ),
+                        Ref(
+                            "EqualsSegment",
+                            optional=True,
+                        ),
+                        OneOf(
+                            Ref("LiteralGrammar"),
+                            Ref("ParameterNameSegment"),
+                            Ref("QuotedLiteralSegment"),
+                            Ref("SingleQuotedIdentifierSegment"),
+                            Ref("NumericLiteralSegment"),
+                            "DEFAULT",
+                            # Union option
+                            Bracketed(
+                                Delimited(Ref("TableReferenceSegment")),
+                            ),
+                        ),
+                    ),
+                ),
+            ),
+        ),
+    ),
+    # The ALTER TABLE partition options which don't just name existing partitions.
+    # https://dev.mysql.com/doc/refman/8.4/en/alter-table-partition-operations.html
+    AlterTablePartitionDefinitionGrammar=OneOf(
+        Sequence(
+            "ADD",
+            "PARTITION",
+            Ref("AddPartitionIfNotExistsGrammar", optional=True),
+            OneOf(
+                Bracketed(Delimited(Ref("PartitionDefinitionGrammar"))),
+                Sequence("PARTITIONS", Ref("NumericLiteralSegment")),
+            ),
+        ),
+        Sequence(
+            "REORGANIZE",
+            "PARTITION",
+            Delimited(Ref("SingleIdentifierGrammar")),
+            "INTO",
+            Bracketed(Delimited(Ref("PartitionDefinitionGrammar"))),
+        ),
+        Sequence("REMOVE", "PARTITIONING"),
+    ),
+    # ADD PARTITION IF NOT EXISTS; MariaDB only.
+    AddPartitionIfNotExistsGrammar=Nothing(),
     ReplicaChannelOptionGrammar=Sequence(
         "FOR",
         "CHANNEL",
         OneOf(Ref("QuotedLiteralSegment"), Ref("ObjectReferenceSegment")),
     ),
+    ServerOptionsGrammar=Sequence(
+        "OPTIONS",
+        Bracketed(
+            Delimited(
+                Sequence(
+                    OneOf(
+                        "HOST",
+                        "DATABASE",
+                        "USER",
+                        "PASSWORD",
+                        "SOCKET",
+                        "OWNER",
+                        "PORT",
+                    ),
+                    OneOf(Ref("QuotedLiteralSegment"), Ref("NumericLiteralSegment")),
+                )
+            )
+        ),
+    ),
     TriggerOrReplaceGrammar=Nothing(),
     # A trailing LIMIT on GROUP_CONCAT; MariaDB only.
     AggregateLimitClauseGrammar=Nothing(),
+    # Transaction characteristics, shared by `START TRANSACTION` and
+    # `SET TRANSACTION` so the accepted forms cannot drift apart. MySQL only
+    # allows the access mode (and WITH CONSISTENT SNAPSHOT) on START; the
+    # isolation level belongs to SET TRANSACTION (15.3.1 / 15.3.7).
+    TransactionAccessModeGrammar=Sequence("READ", OneOf("WRITE", "ONLY")),
+    TransactionIsolationLevelGrammar=Sequence(
+        "ISOLATION",
+        "LEVEL",
+        OneOf(
+            Sequence("READ", OneOf("COMMITTED", "UNCOMMITTED")),
+            Sequence("REPEATABLE", "READ"),
+            "SERIALIZABLE",
+        ),
+    ),
+    # A trailing `WAIT n` / `NOWAIT` on LOCK TABLES; MariaDB only. Declared
+    # here as a no-op so the shared grammar can reference it, and replaced by
+    # WaitOptionSegment in dialect_mariadb.py.
+    WaitOptionSegment=Nothing(),
     OutputParameterSegment=StringParser(
         "OUT", SymbolSegment, type="parameter_direction"
     ),
@@ -1993,6 +2068,12 @@ class GrantStatementSegment(ansi.GrantStatementSegment):
                 "ON",
                 Ref("AccessObjectSegment"),
             ),
+            # Proxy grant: GRANT PROXY ON 'user'@'host' TO 'user'@'host'
+            Sequence(
+                "PROXY",
+                "ON",
+                Ref("RoleReferenceSegment"),
+            ),
             # Role grant: GRANT 'role'@'host' TO 'user'@'host'
             Delimited(Ref("RoleReferenceSegment")),
         ),
@@ -2175,6 +2256,7 @@ class StatementSegment(ansi.StatementSegment):
             Ref("CreateProcedureStatementSegment"),
             Ref("DeclareStatement"),
             Ref("SetTransactionStatementSegment"),
+            Ref("SetPasswordStatementSegment"),
             Ref("SetAssignmentStatementSegment"),
             Ref("IfExpressionStatement"),
             Ref("CaseStatementSegment"),
@@ -2184,7 +2266,10 @@ class StatementSegment(ansi.StatementSegment):
             Ref("RepeatStatementSegment"),
             Ref("LoopStatementSegment"),
             Ref("CallStoredProcedureSegment"),
+            Ref("XATransactionStatementSegment"),
             Ref("DoStatementSegment"),
+            Ref("CacheIndexStatementSegment"),
+            Ref("ImportTableStatementSegment"),
             Ref("PrepareSegment"),
             Ref("ExecuteSegment"),
             Ref("DeallocateSegment"),
@@ -2202,7 +2287,9 @@ class StatementSegment(ansi.StatementSegment):
             Ref("ResetMasterStatementSegment"),
             Ref("ResetPersistStatementSegment"),
             Ref("ResetReplicaStatementSegment"),
+            Ref("StartGroupReplicationStatementSegment"),
             Ref("StartReplicaStatementSegment"),
+            Ref("StopGroupReplicationStatementSegment"),
             Ref("StopReplicaStatementSegment"),
             Ref("PurgeBinaryLogsStatementSegment"),
             Ref("HelpStatementSegment"),
@@ -2214,6 +2301,16 @@ class StatementSegment(ansi.StatementSegment):
             Ref("UpsertClauseListSegment"),
             Ref("InsertRowAliasSegment"),
             Ref("FlushStatementSegment"),
+            Ref("LockTablesStatementSegment"),
+            Ref("UnlockTablesStatementSegment"),
+            Ref("LockInstanceStatementSegment"),
+            Ref("UnlockInstanceStatementSegment"),
+            Ref("AlterInstanceStatementSegment"),
+            Ref("RestartStatementSegment"),
+            Ref("ShutdownStatementSegment"),
+            Ref("CreateServerStatementSegment"),
+            Ref("AlterServerStatementSegment"),
+            Ref("DropServerStatementSegment"),
             Ref("InstallPluginStatementSegment"),
             Ref("UninstallPluginStatementSegment"),
             Ref("InstallComponentStatementSegment"),
@@ -2804,27 +2901,29 @@ class AlterTableStatementSegment(BaseSegment):
         ),
         Sequence(
             OneOf(
-                "ADD",
-                "DROP",
-                "DISCARD",
-                "IMPORT",
-                "TRUNCATE",
-                "COALESCE",
-                "REORGANIZE",
-                "EXCHANGE",
-                "ANALYZE",
-                "CHECK",
-                "OPTIMIZE",
-                "REBUILD",
-                "REPAIR",
-                "REMOVE",
-            ),
-            OneOf("PARTITION", "PARTITIONING"),
-            OneOf(
-                Ref("SingleIdentifierGrammar"),
-                Ref("NumericLiteralSegment"),
-                "ALL",
-                Bracketed(Delimited(Ref("ObjectReferenceSegment"))),
+                Ref("AlterTablePartitionDefinitionGrammar"),
+                Sequence(
+                    OneOf(
+                        "DROP",
+                        "DISCARD",
+                        "IMPORT",
+                        "TRUNCATE",
+                        "COALESCE",
+                        "EXCHANGE",
+                        "ANALYZE",
+                        "CHECK",
+                        "OPTIMIZE",
+                        "REBUILD",
+                        "REPAIR",
+                    ),
+                    "PARTITION",
+                    OneOf(
+                        Delimited(Ref("SingleIdentifierGrammar")),
+                        Ref("NumericLiteralSegment"),
+                        "ALL",
+                        Bracketed(Delimited(Ref("ObjectReferenceSegment"))),
+                    ),
+                ),
             ),
             Ref.keyword("TABLESPACE", optional=True),
             Sequence(
@@ -2836,11 +2935,6 @@ class AlterTableStatementSegment(BaseSegment):
                     "VALIDATION",
                     optional=True,
                 ),
-                optional=True,
-            ),
-            Sequence(
-                "INTO",
-                Bracketed(Delimited(Ref("ObjectReferenceSegment"))),
                 optional=True,
             ),
             optional=True,
@@ -2986,31 +3080,115 @@ class SetAssignmentStatementSegment(BaseSegment):
     )
 
 
+class SetPasswordStatementSegment(BaseSegment):
+    """A `SET PASSWORD` statement.
+
+    https://dev.mysql.com/doc/refman/8.4/en/set-password.html
+    """
+
+    type = "set_password_statement"
+
+    match_grammar = Sequence(
+        "SET",
+        "PASSWORD",
+        Sequence("FOR", Ref("RoleReferenceSegment"), optional=True),
+        OneOf(
+            Sequence(
+                Ref("EqualsSegment"),
+                OneOf(Ref("QuotedLiteralSegment"), Ref("FunctionSegment")),
+            ),
+            Sequence("TO", "RANDOM"),
+        ),
+        Sequence("REPLACE", Ref("QuotedLiteralSegment"), optional=True),
+        Sequence("RETAIN", "CURRENT", "PASSWORD", optional=True),
+    )
+
+
+class XATransactionStatementSegment(BaseSegment):
+    """An XA transaction statement.
+
+    https://dev.mysql.com/doc/refman/8.4/en/xa-statements.html
+    """
+
+    type = "xa_transaction_statement"
+    _xid = Sequence(
+        Ref("LiteralGrammar"),
+        Sequence(
+            Ref("CommaSegment"),
+            Ref("LiteralGrammar"),
+            Sequence(Ref("CommaSegment"), Ref("NumericLiteralSegment"), optional=True),
+            optional=True,
+        ),
+    )
+    match_grammar = Sequence(
+        "XA",
+        OneOf(
+            Sequence(
+                OneOf("START", "BEGIN"),
+                _xid,
+                OneOf("JOIN", "RESUME", optional=True),
+            ),
+            Sequence(
+                "END",
+                _xid,
+                Sequence(
+                    "SUSPEND", Sequence("FOR", "MIGRATE", optional=True), optional=True
+                ),
+            ),
+            Sequence(OneOf("PREPARE", "ROLLBACK"), _xid),
+            Sequence("COMMIT", _xid, Sequence("ONE", "PHASE", optional=True)),
+            Sequence("RECOVER", Sequence("CONVERT", "XID", optional=True)),
+        ),
+    )
+
+
 class TransactionStatementSegment(BaseSegment):
-    """A `COMMIT`, `ROLLBACK` or `TRANSACTION` statement.
+    """A `COMMIT`, `ROLLBACK`, `SAVEPOINT` or `TRANSACTION` statement.
 
     Transaction control only. `BEGIN ... END` blocks are handled by
     `CompoundStatementSegment`, and `LEAVE` by `LeaveStatementSegment`.
 
+    `START TRANSACTION` accepts only the characteristics documented for it
+    (`WITH CONSISTENT SNAPSHOT`, `READ WRITE`, `READ ONLY`). `ISOLATION LEVEL`
+    is a `SET TRANSACTION` characteristic and must not be accepted here.
+
     https://dev.mysql.com/doc/refman/8.0/en/commit.html
+    https://dev.mysql.com/doc/refman/8.0/en/savepoint.html
     """
 
     type = "transaction_statement"
 
     match_grammar = OneOf(
-        Sequence("START", "TRANSACTION"),
+        Sequence(
+            "START",
+            "TRANSACTION",
+            Delimited(
+                Sequence("WITH", "CONSISTENT", "SNAPSHOT"),
+                Ref("TransactionAccessModeGrammar"),
+                optional=True,
+            ),
+        ),
         Sequence(
             "BEGIN",
             Ref.keyword("WORK", optional=True),
         ),
         Sequence(
-            "COMMIT",
+            OneOf("COMMIT", "ROLLBACK"),
             Ref.keyword("WORK", optional=True),
             Sequence("AND", Ref.keyword("NO", optional=True), "CHAIN", optional=True),
+            Sequence(Ref.keyword("NO", optional=True), "RELEASE", optional=True),
         ),
         Sequence(
             "ROLLBACK",
             Ref.keyword("WORK", optional=True),
+            "TO",
+            Ref.keyword("SAVEPOINT", optional=True),
+            Ref("SingleIdentifierGrammar"),
+        ),
+        Sequence(
+            Ref.keyword("RELEASE", optional=True),
+            "SAVEPOINT",
+            Ref("SingleIdentifierGrammar"),
         ),
     )
 
@@ -3302,6 +3480,10 @@ class SelectStatementSegment(ansi.SelectStatementSegment):
             Ref("LimitClauseSegment", optional=True),
             Ref("NamedWindowSegment", optional=True),
             Ref("IntoClauseSegment", optional=True),
+            # The locking clause follows ORDER BY and LIMIT, e.g.
+            # `SELECT ... LIMIT 1 FOR UPDATE`, and INTO may follow it.
+            Ref("ForClauseSegment", optional=True),
+            Ref("IntoClauseSegment", optional=True),
         ],
         terminators=[
             Ref("SetOperatorSegment"),
@@ -3455,7 +3637,7 @@ class GetDiagnosticsSegment(BaseSegment):
 
     match_grammar = Sequence(
         "GET",
-        Sequence("CURRENT", "STACKED", optional=True),
+        OneOf("CURRENT", "STACKED", optional=True),
         "DIAGNOSTICS",
         Delimited(
             Sequence(
@@ -3467,33 +3649,37 @@ class GetDiagnosticsSegment(BaseSegment):
             ),
             optional=True,
         ),
-        "CONDITION",
-        OneOf(
-            Ref("SessionVariableNameSegment"),
-            Ref("LocalVariableNameSegment"),
-            Ref("NumericLiteralSegment"),
-        ),
-        Delimited(
-            Sequence(
-                OneOf(
-                    Ref("SessionVariableNameSegment"), Ref("LocalVariableNameSegment")
+        Sequence(
+            "CONDITION",
+            OneOf(
+                Ref("NumericLiteralSegment"),
+                Ref("SessionVariableNameSegment"),
+                Ref("LocalVariableNameSegment"),
+            ),
+            Delimited(
+                Sequence(
+                    OneOf(
+                        Ref("SessionVariableNameSegment"),
+                        Ref("LocalVariableNameSegment"),
+                    ),
+                    Ref("EqualsSegment"),
+                    OneOf(
+                        "CLASS_ORIGIN",
+                        "SUBCLASS_ORIGIN",
+                        "RETURNED_SQLSTATE",
+                        "MESSAGE_TEXT",
+                        "MYSQL_ERRNO",
+                        "CONSTRAINT_CATALOG",
+                        "CONSTRAINT_SCHEMA",
+                        "CONSTRAINT_NAME",
+                        "CATALOG_NAME",
+                        "SCHEMA_NAME",
+                        "TABLE_NAME",
+                        "COLUMN_NAME",
+                        "CURSOR_NAME",
+                    ),
                 ),
-                Ref("EqualsSegment"),
-                OneOf(
-                    "CLASS_ORIGIN",
-                    "SUBCLASS_ORIGIN",
-                    "RETURNED_SQLSTATE",
-                    "MESSAGE_TEXT",
-                    "MYSQL_ERRNO",
-                    "CONSTRAINT_CATALOG",
-                    "CONSTRAINT_SCHEMA",
-                    "CONSTRAINT_NAME",
-                    "CATALOG_NAME",
-                    "SCHEMA_NAME",
-                    "TABLE_NAME",
-                    "COLUMN_NAME",
-                    "CURSOR_NAME",
-                ),
+                optional=True,
             ),
             optional=True,
         ),
@@ -4050,6 +4236,37 @@ class StopReplicaStatementSegment(BaseSegment):
     )
 
 
+class StartGroupReplicationStatementSegment(BaseSegment):
+    """A `START GROUP_REPLICATION` statement.
+
+    https://dev.mysql.com/doc/refman/8.4/en/start-group-replication.html
+    """
+
+    type = "start_group_replication_statement"
+    match_grammar = Sequence(
+        "START",
+        "GROUP_REPLICATION",
+        Delimited(
+            Sequence(
+                OneOf("USER", "PASSWORD", "DEFAULT_AUTH"),
+                Ref("EqualsSegment"),
+                Ref("QuotedLiteralSegment"),
+            ),
+            optional=True,
+        ),
+    )
+
+
+class StopGroupReplicationStatementSegment(BaseSegment):
+    """A `STOP GROUP_REPLICATION` statement.
+
+    https://dev.mysql.com/doc/refman/8.4/en/stop-group-replication.html
+    """
+
+    type = "stop_group_replication_statement"
+    match_grammar = Sequence("STOP", "GROUP_REPLICATION")
+
+
 class PurgeBinaryLogsStatementSegment(BaseSegment):
     """A `PURGE BINARY LOGS` statement.
 
@@ -4300,6 +4517,163 @@ class UninstallComponentStatementSegment(BaseSegment):
     type = "uninstall_component_statement"
     match_grammar: Matchable = Sequence(
         "UNINSTALL", "COMPONENT", Delimited(Ref("QuotedLiteralSegment"))
+    )
+
+
+class LockTablesStatementSegment(BaseSegment):
+    """A `LOCK TABLES` statement.
+
+    As per https://dev.mysql.com/doc/refman/8.0/en/lock-tables.html
+    MariaDB also supports a trailing `WAIT n` / `NOWAIT` clause, provided by
+    the `WaitOptionSegment` hook (a no-op in MySQL):
+    https://mariadb.com/kb/en/lock-tables/
+    """
+
+    type = "lock_tables_statement"
+    match_grammar: Matchable = Sequence(
+        "LOCK",
+        OneOf("TABLE", "TABLES"),
+        Delimited(
+            Sequence(
+                Ref("TableReferenceSegment"),
+                Ref("AliasExpressionSegment", optional=True),
+                OneOf(
+                    Sequence("READ", Ref.keyword("LOCAL", optional=True)),
+                    Sequence(Ref.keyword("LOW_PRIORITY", optional=True), "WRITE"),
+                ),
+            ),
+        ),
+        # MariaDB only: a no-op here, replaced by dialect_mariadb.py.
+        Ref("WaitOptionSegment", optional=True),
+    )
+
+
+class UnlockTablesStatementSegment(BaseSegment):
+    """An `UNLOCK TABLES` statement.
+
+    As per https://dev.mysql.com/doc/refman/8.0/en/lock-tables.html
+    """
+
+    type = "unlock_tables_statement"
+    match_grammar: Matchable = Sequence("UNLOCK", OneOf("TABLE", "TABLES"))
+
+
+class LockInstanceStatementSegment(BaseSegment):
+    """A `LOCK INSTANCE FOR BACKUP` statement.
+
+    https://dev.mysql.com/doc/refman/8.4/en/lock-instance-for-backup.html
+    """
+
+    type = "lock_instance_statement"
+    match_grammar: Matchable = Sequence("LOCK", "INSTANCE", "FOR", "BACKUP")
+
+
+class UnlockInstanceStatementSegment(BaseSegment):
+    """An `UNLOCK INSTANCE` statement.
+
+    https://dev.mysql.com/doc/refman/8.4/en/lock-instance-for-backup.html
+    """
+
+    type = "unlock_instance_statement"
+    match_grammar: Matchable = Sequence("UNLOCK", "INSTANCE")
+
+
+class AlterInstanceStatementSegment(BaseSegment):
+    """An `ALTER INSTANCE` statement.
+
+    https://dev.mysql.com/doc/refman/8.4/en/alter-instance.html
+    """
+
+    type = "alter_instance_statement"
+    match_grammar: Matchable = Sequence(
+        "ALTER",
+        "INSTANCE",
+        OneOf(
+            Sequence(OneOf("ENABLE", "DISABLE"), "INNODB", "REDO_LOG"),
+            Sequence("ROTATE", OneOf("INNODB", "BINLOG"), "MASTER", "KEY"),
+            Sequence(
+                "RELOAD",
+                "TLS",
+                Ref("ReplicaChannelOptionGrammar", optional=True),
+                Sequence("NO", "ROLLBACK", "ON", "ERROR", optional=True),
+            ),
+            Sequence("RELOAD", "KEYRING"),
+        ),
+    )
+
+
+class RestartStatementSegment(BaseSegment):
+    """A `RESTART` statement.
+
+    https://dev.mysql.com/doc/refman/8.4/en/restart.html
+    """
+
+    type = "restart_statement"
+    match_grammar: Matchable = Sequence("RESTART")
+
+
+class ShutdownStatementSegment(BaseSegment):
+    """A `SHUTDOWN` statement.
+
+    https://dev.mysql.com/doc/refman/8.4/en/shutdown.html
+    """
+
+    type = "shutdown_statement"
+    match_grammar: Matchable = Sequence("SHUTDOWN")
+
+
+class ServerReferenceSegment(ansi.ObjectReferenceSegment):
+    """A reference to a server."""
+
+    type = "server_reference"
+
+
+class CreateServerStatementSegment(BaseSegment):
+    """A `CREATE SERVER` statement.
+
+    https://dev.mysql.com/doc/refman/8.4/en/create-server.html
+    """
+
+    type = "create_server_statement"
+    match_grammar: Matchable = Sequence(
+        "CREATE",
+        "SERVER",
+        OneOf(Ref("ServerReferenceSegment"), Ref("QuotedLiteralSegment")),
+        "FOREIGN",
+        "DATA",
+        "WRAPPER",
+        OneOf(Ref("ObjectReferenceSegment"), Ref("QuotedLiteralSegment")),
+        Ref("ServerOptionsGrammar"),
+    )
+
+
+class AlterServerStatementSegment(BaseSegment):
+    """An `ALTER SERVER` statement.
+
+    https://dev.mysql.com/doc/refman/8.4/en/alter-server.html
+    """
+
+    type = "alter_server_statement"
+    match_grammar: Matchable = Sequence(
+        "ALTER",
+        "SERVER",
+        OneOf(Ref("ServerReferenceSegment"), Ref("QuotedLiteralSegment")),
+        Ref("ServerOptionsGrammar"),
+    )
+
+
+class DropServerStatementSegment(BaseSegment):
+    """A `DROP SERVER` statement.
+
+    https://dev.mysql.com/doc/refman/8.4/en/drop-server.html
+    """
+
+    type = "drop_server_statement"
+    match_grammar: Matchable = Sequence(
+        "DROP",
+        "SERVER",
+        Ref("IfExistsGrammar", optional=True),
+        OneOf(Ref("ServerReferenceSegment"), Ref("QuotedLiteralSegment")),
     )
 
 
@@ -4658,19 +5032,8 @@ class SetTransactionStatementSegment(BaseSegment):
         OneOf("GLOBAL", "SESSION", optional=True),
         "TRANSACTION",
         Delimited(
-            Sequence(
-                "ISOLATION",
-                "LEVEL",
-                OneOf(
-                    Sequence(
-                        "READ",
-                        OneOf("COMMITTED", "UNCOMMITTED"),
-                    ),
-                    Sequence("REPEATABLE", "READ"),
-                    "SERIALIZABLE",
-                ),
-            ),
-            Sequence("READ", OneOf("WRITE", "ONLY")),
+            Ref("TransactionIsolationLevelGrammar"),
+            Ref("TransactionAccessModeGrammar"),
         ),
     )
 
@@ -5121,4 +5484,58 @@ class ShowStatementSegment(BaseSegment):
                 "WARNINGS",
             ),
         ),
+    )
+
+
+class ImportTableStatementSegment(BaseSegment):
+    """An IMPORT TABLE statement.
+
+    https://dev.mysql.com/doc/refman/8.4/en/import-table.html
+    """
+
+    type = "import_table_statement"
+    match_grammar = Sequence(
+        "IMPORT",
+        "TABLE",
+        "FROM",
+        Delimited(Ref("QuotedLiteralSegment")),
+    )
+
+
+class CacheIndexPartitionClauseSegment(SelectPartitionClauseSegment):
+    """A CACHE INDEX partition clause, which also accepts ALL."""
+
+    match_grammar = Sequence(
+        "PARTITION",
+        Bracketed(OneOf("ALL", Delimited(Ref("ObjectReferenceSegment")))),
+    )
+
+
+class CacheIndexStatementSegment(BaseSegment):
+    """A CACHE INDEX statement.
+
+    https://dev.mysql.com/doc/refman/8.4/en/cache-index.html
+    """
+
+    type = "cache_index_statement"
+    _table_indexes = Sequence(
+        Ref("TableReferenceSegment"),
+        Sequence(
+            OneOf("INDEX", "KEY"),
+            Bracketed(Delimited(Ref("IndexReferenceSegment"))),
+            optional=True,
+        ),
+    )
+    match_grammar = Sequence(
+        "CACHE",
+        "INDEX",
+        OneOf(
+            Sequence(
+                Ref("TableReferenceSegment"),
+                Ref("CacheIndexPartitionClauseSegment"),
+            ),
+            Delimited(_table_indexes),
+        ),
+        "IN",
+        OneOf("DEFAULT", Ref("SingleIdentifierGrammar")),
     )

@@ -439,6 +439,9 @@ databricks_dialect.replace(
         before=Ref.keyword("STREAMING", optional=True),
         remove=[Ref.keyword("STREAMING", optional=True)],
     ),
+    # `ANALYZE TABLE ... COMPUTE DELTA STATISTICS`
+    # https://docs.databricks.com/aws/en/sql/language-manual/sql-ref-syntax-aux-analyze-table
+    AnalyzeTableDeltaGrammar=Ref.keyword("DELTA"),
     # https://docs.databricks.com/en/sql/language-manual/sql-ref-syntax-aux-describe-volume.html
     DescribeObjectGrammar=sparksql_dialect.get_grammar("DescribeObjectGrammar").copy(
         insert=[
@@ -849,12 +852,12 @@ class IdentifierClauseSegment(BaseSegment):
 class ObjectReferenceSegment(ansi.ObjectReferenceSegment):
     """A reference to an object."""
 
-    # Allow whitespace
+    # Allow whitespace around the dots, e.g. `cat . sch . tbl`
     match_grammar: Matchable = Delimited(
         OneOf(Ref("SingleIdentifierGrammar"), Ref("IdentifierClauseSegment")),
         delimiter=Ref("ObjectReferenceDelimiterGrammar"),
         terminators=[Ref("ObjectReferenceTerminatorGrammar")],
-        allow_gaps=False,
+        allow_gaps=True,
     )
 
 
@@ -902,19 +905,23 @@ class TableExpressionSegment(sparksql.TableExpressionSegment):
 
 
 class FromExpressionElementSegment(sparksql.FromExpressionElementSegment):
-    """A table in a FROM clause, with Databricks `STREAM` support.
+    """A table in a FROM clause, with Databricks `STREAM` and `LATERAL` support.
 
     `STREAM` marks a streaming read (`FROM STREAM read_files(…)`,
     `FROM STREAM source`), but it may only be a prefix keyword when a table
     expression follows it. Making it a plain optional prefix, as the shared
     grammar allows, makes a table named `stream` unparsable.
+
+    `LATERAL` lets a table function or subquery refer to the tables before it
+    (`CROSS JOIN LATERAL EXPLODE(s.x)`).
+    https://docs.databricks.com/aws/en/sql/language-manual/sql-ref-syntax-qry-select-table-reference
     """
 
     match_grammar = sparksql.FromExpressionElementSegment.match_grammar.copy(
         insert=[
             OneOf(
                 Sequence(
-                    "STREAM",
+                    OneOf("STREAM", "LATERAL"),
                     OptionallyBracketed(Ref("TableExpressionSegment")),
                 ),
                 OptionallyBracketed(Ref("TableExpressionSegment")),
@@ -923,7 +930,7 @@ class FromExpressionElementSegment(sparksql.FromExpressionElementSegment):
         at=0,
         remove=[
             Ref("PreTableFunctionKeywordsGrammar", optional=True),
-            OptionallyBracketed(Ref("TableExpressionSegment")),
+            Ref("LateralTableExpressionGrammar"),
         ],
     )
 
@@ -942,7 +949,7 @@ class CatalogReferenceSegment(ansi.ObjectReferenceSegment):
             OneOf(Ref("SingleIdentifierGrammar"), Ref("IdentifierClauseSegment")),
             delimiter=Ref("ObjectReferenceDelimiterGrammar"),
             terminators=[Ref("ObjectReferenceTerminatorGrammar")],
-            allow_gaps=False,
+            allow_gaps=True,
         ),
         Ref("ParameterizedSegment"),
     )
@@ -2979,6 +2986,26 @@ class AnalyzeStorageMetricsStatementSegment(BaseSegment):
     )
 
 
+class AnalyzeDropStatisticsStatementSegment(BaseSegment):
+    """An `ANALYZE TABLE ... DROP STATISTICS` statement.
+
+    https://docs.databricks.com/aws/en/sql/language-manual/sql-ref-syntax-aux-analyze-drop-statistics
+    """
+
+    type = "analyze_drop_statistics_statement"
+    match_grammar = Sequence(
+        "ANALYZE",
+        "TABLE",
+        Ref("TableReferenceSegment"),
+        "DROP",
+        Sequence(
+            OneOf("MANUAL", "AUTO", "ALL"),
+            optional=True,
+        ),
+        "STATISTICS",
+    )
+
+
 class CopyIntoTableStatementSegment(BaseSegment):
     """A `COPY INTO` statement.
 
@@ -3183,7 +3210,7 @@ class ScriptingBodyGrammar(BaseSegment):
     type = "scripting_body"
     match_grammar = AnyNumberOf(
         Sequence(
-            Ref("StatementSegment"),
+            Ref("ScriptingStatementSegment"),
             Ref("DelimiterGrammar"),
         ),
         min_times=1,
@@ -3226,7 +3253,7 @@ class ScriptingDeclareStatementSegment(BaseSegment):
                 "HANDLER",
                 "FOR",
                 Ref("ScriptingConditionValuesGrammar"),
-                Ref("StatementSegment"),
+                Ref("ScriptingStatementSegment"),
             ),
             # DECLARE condition_name CONDITION [ FOR SQLSTATE [ VALUE ] sqlstate ]
             Sequence(
@@ -3644,6 +3671,7 @@ class StatementSegment(sparksql.StatementSegment):
                 Ref("UndropStatementSegment"),
                 Ref("SyncStatementSegment"),
                 Ref("AnalyzeStorageMetricsStatementSegment"),
+                Ref("AnalyzeDropStatisticsStatementSegment"),
                 Ref("CopyIntoTableStatementSegment"),
                 Ref("ListStatementSegment"),
                 Ref("CreateDatabricksFunctionStatementSegment"),
@@ -3673,6 +3701,20 @@ class StatementSegment(sparksql.StatementSegment):
             insert=[Ref("UseCatalogStatementSegment")],
             before=Ref("UseStatementSegment"),
         )
+    )
+
+
+class ScriptingStatementSegment(StatementSegment):
+    """A statement inside a script.
+
+    `SET name = value` assigns to a variable here. A `SET` which can't be that
+    (e.g. of a dotted config property) is still a `SetStatementSegment`.
+    """
+
+    match_grammar = StatementSegment.match_grammar.copy(
+        # First, since the first of two equally long matches is taken.
+        insert=[Ref("ScriptingSetStatementSegment")],
+        at=0,
     )
 
 
@@ -4126,17 +4168,23 @@ class FunctionNameSegment(BaseSegment):
         # Project name, schema identifier, etc.
         AnyNumberOf(
             Sequence(
-                Ref("SingleIdentifierGrammar"),
+                OneOf(
+                    Ref("SingleIdentifierGrammar"),
+                    Ref("IdentifierClauseSegment"),
+                ),
                 Ref("DotSegment"),
             ),
             terminators=[Ref("BracketedSegment")],
         ),
         # Base function name. `TABLE(...)` is a table argument, not a function
         # call, and Databricks' function names would otherwise accept it.
-        Ref(
-            "FunctionNameIdentifierSegment",
-            terminators=[Ref("BracketedSegment")],
-            exclude=Ref.keyword("TABLE"),
+        OneOf(
+            Ref(
+                "FunctionNameIdentifierSegment",
+                terminators=[Ref("BracketedSegment")],
+                exclude=Ref.keyword("TABLE"),
+            ),
+            Ref("IdentifierClauseSegment"),
         ),
         allow_gaps=False,
     )
@@ -4228,15 +4276,17 @@ class SetVariableStatementSegment(BaseSegment):
     # set var v1=val, v2=val2;
     set_kv_pair = Sequence(
         Delimited(
-            Ref("VariableNameIdentifierSegment"),
-            Ref("EqualsSegment"),
-            OneOf("DEFAULT", OptionallyBracketed(Ref("ExpressionSegment"))),
+            Sequence(
+                Ref("VariableNameIdentifierSegment"),
+                Ref("EqualsSegment"),
+                OneOf("DEFAULT", OptionallyBracketed(Ref("ExpressionSegment"))),
+            ),
         )
     )
     # set var (v1,v2) = (values(100,200))
     set_bracketed = Sequence(
         Bracketed(
-            Ref("VariableNameIdentifierSegment"),
+            Delimited(Ref("VariableNameIdentifierSegment")),
         ),
         Ref("EqualsSegment"),
         Bracketed(
@@ -4258,6 +4308,26 @@ class SetVariableStatementSegment(BaseSegment):
             set_bracketed,
         ),
         allow_gaps=True,
+    )
+
+
+class ScriptingSetStatementSegment(BaseSegment):
+    """A `SET` statement which assigns to variables inside a script.
+
+    Here `VAR` is optional. Outside a script, a `SET` without it is parsed by
+    `SetStatementSegment`, whose value is a config value and not an expression.
+
+    https://docs.databricks.com/aws/en/sql/language-manual/sql-ref-syntax-aux-set-variable
+    """
+
+    type = "set_variable_statement"
+
+    match_grammar = Sequence(
+        "SET",
+        OneOf(
+            SetVariableStatementSegment.set_kv_pair,
+            SetVariableStatementSegment.set_bracketed,
+        ),
     )
 
 
@@ -4296,7 +4366,7 @@ class CDCSpecificationSegment(BaseSegment):
         Sequence(
             "SEQUENCE",
             "BY",
-            Ref("ColumnReferenceSegment"),
+            OneOf(Ref("FunctionSegment"), Ref("ColumnReferenceSegment")),
         ),
         Sequence(
             "COLUMNS",
