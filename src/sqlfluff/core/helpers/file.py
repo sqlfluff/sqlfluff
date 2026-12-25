@@ -46,7 +46,9 @@ def iter_intermediate_paths(inner_path: Path, outer_path: Path) -> Iterator[Path
     paths. This is a superset of the originally intended logic, but is convenient
     until we have a good solution for the dbt templater project root path.
 
-    * If there is not common path, the outer path and inner path are yielded *only*.
+    * If there is no common path (e.g. different drives on Windows), the outer
+      path is yielded first, then the paths from the root of the inner path's
+      drive down to the inner path.
     * If there is a common path, then that common path is yielded first, and then
       paths leading up to the inner path are yielded. Unless the inner path is a
       subdirectory of the outer path, the *outer path is not yielded*.
@@ -69,7 +71,10 @@ def iter_intermediate_paths(inner_path: Path, outer_path: Path) -> Iterator[Path
         # Getting a value error means that we're likely on a windows system
         # and have been provided a `inner_path` and `outer_path` which are
         # in different drives. In this situation, there's no shared path,
-        # so just yield the given path.
+        # so we can't walk between the two. Instead we walk the inner
+        # path's own drive (see below), so that config files on that drive
+        # are still picked up.
+        # https://github.com/sqlfluff/sqlfluff/issues/7091
         common_path = None
 
     # NOTE: I think the following logic here isn't correct. It is too expansive
@@ -79,19 +84,28 @@ def iter_intermediate_paths(inner_path: Path, outer_path: Path) -> Iterator[Path
     # be made available here.
 
     if not common_path:
+        # There's no shared path (e.g. different drives on Windows), so we
+        # can't walk between the two paths. Still yield the outer path (it
+        # may hold relevant config, e.g. the working directory), then walk
+        # from the root of the inner path's drive down to the inner path, so
+        # that config files in intermediate directories on that drive are
+        # also found.
+        # https://github.com/sqlfluff/sqlfluff/issues/7091
         yield outer_path.resolve()
+        path_to_visit = Path(inner_path.anchor)
     else:
         # we have a sub path! We can load nested paths
         path_to_visit = common_path
-        while path_to_visit != inner_path:
-            yield path_to_visit.resolve()
-            next_path_to_visit = (
-                path_to_visit / inner_path.relative_to(path_to_visit).parts[0]
-            )
-            if next_path_to_visit == path_to_visit:  # pragma: no cover
-                # we're not making progress...
-                # [prevent infinite loop]
-                break
-            path_to_visit = next_path_to_visit
+
+    while path_to_visit != inner_path:
+        yield path_to_visit.resolve()
+        next_path_to_visit = (
+            path_to_visit / inner_path.relative_to(path_to_visit).parts[0]
+        )
+        if next_path_to_visit == path_to_visit:  # pragma: no cover
+            # we're not making progress...
+            # [prevent infinite loop]
+            break
+        path_to_visit = next_path_to_visit
 
     yield inner_path.resolve()

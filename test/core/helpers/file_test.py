@@ -163,6 +163,26 @@ def test__config__iter_config_paths_exc_win():
     assert list(cfg_paths) == [Path("C:\\\\"), Path("J:\\\\")]
 
 
+@pytest.mark.skipif(sys.platform != "win32", reason="Only applicable on Windows")
+def test__config__iter_config_paths_cross_drive_win():
+    """Test nested config discovery when paths are on different drives.
+
+    With no common path, the outer path is yielded first, then the inner
+    path's drive is walked from its root down to the target, so config
+    files in intermediate directories on that drive are still found.
+    https://github.com/sqlfluff/sqlfluff/issues/7091
+    """
+    cfg_paths = iter_intermediate_paths(
+        Path("J:\\project\\nested\\file.sql"), Path("C:\\Users\\someone")
+    )
+    assert list(cfg_paths) == [
+        Path("C:\\Users\\someone"),
+        Path("J:\\"),
+        Path("J:\\project"),
+        Path("J:\\project\\nested"),
+    ]
+
+
 @pytest.mark.skipif(sys.platform == "win32", reason="Not applicable on Windows")
 def test__config__iter_config_paths_exc_unix():
     """Test that config path resolution exception handling works on linux."""
