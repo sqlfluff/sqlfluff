@@ -175,10 +175,11 @@ def test__linter__load_specs_from_lines__bare_exclamation():
     pathspec>=1.2 treats it that way, older versions raise an error,
     so _load_specs_from_lines drops it for consistent behaviour.
     """
-    spec = _load_specs_from_lines(["!", "ignored.sql"], "<test>")
+    spec = _load_specs_from_lines(["ignored.sql", "!"], "<test>")
     assert not spec.match_file("query.sql")
     assert spec.match_file("ignored.sql")
 
-    # As read from an ignore file, the line keeps its newline.
-    spec = _load_specs_from_lines(["!\n"], "<test>")
+    # As read from an ignore file, the line keeps its newline,
+    # and trailing whitespace does not change the meaning.
+    spec = _load_specs_from_lines(["! \n"], "<test>")
     assert not spec.match_file("query.sql")
