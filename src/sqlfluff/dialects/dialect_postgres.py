@@ -5287,6 +5287,20 @@ class AccessPermissionSegment(ansi.AccessPermissionSegment):
     )
 
 
+class AccessTargetSegment(ansi.AccessTargetSegment):
+    """The roles that a `GRANT` or `REVOKE` applies to.
+
+    Adds `CURRENT_ROLE`, `CURRENT_USER` and `SESSION_USER`, which can be mixed
+    with role names and `PUBLIC` in one list.
+    https://www.postgresql.org/docs/current/sql-grant.html
+    """
+
+    match_grammar = ansi.AccessTargetSegment.match_grammar.copy(
+        insert=[Delimited("PUBLIC", Ref("RoleSpecificationGrammar"))],
+        at=0,
+    )
+
+
 class AccessObjectSegment(ansi.AccessObjectSegment):
     """An access object, with `PARAMETER` for configuration parameters.
 
