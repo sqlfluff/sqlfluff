@@ -9,7 +9,7 @@ from sqlfluff.core.rules.base import BaseRule
 from sqlfluff.core.rules.crawlers import RootOnlyCrawler
 from sqlfluff.utils.reflow.sequence import ReflowSequence
 
-_URL_COMMENT_RE = re.compile(r"https?://\S+", re.IGNORECASE)
+_URL_COMMENT_RE = re.compile(r"[a-z][a-z0-9+.-]*://\S+", re.IGNORECASE)
 
 
 class Rule_LT05(BaseRule):
