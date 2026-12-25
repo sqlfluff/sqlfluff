@@ -164,7 +164,45 @@ ParentStackConfigs = tuple[
 
 # Per-sequence cache entry keyed by `id(class_types)`:
 # (class_types_ref, is_configured, has_spacing_before, has_spacing_after, block_config)
-TypeConfigCache = dict[int, tuple[frozenset[str], bool, bool, bool, BlockConfig]]
+_TypeConfigEntry = tuple[frozenset[str], bool, bool, bool, BlockConfig]
+TypeConfigCache = dict[int, _TypeConfigEntry]
+
+
+def _populate_type_config_cache(
+    type_config_cache: TypeConfigCache,
+    key: int,
+    class_types: frozenset[str],
+    config: ReflowConfig,
+) -> _TypeConfigEntry:
+    """Compute and store a `TypeConfigCache` entry on a cache miss."""
+    config_types = config.config_types
+    if config_types.isdisjoint(class_types):
+        entry: _TypeConfigEntry = (
+            class_types,
+            False,
+            False,
+            False,
+            _DEFAULT_BLOCK_CONFIG,
+        )
+    else:
+        config_dict = config._config_dict
+        has_before = False
+        has_after = False
+        for seg_type in config_types.intersection(class_types):
+            seg_cfg = config_dict[seg_type]
+            if seg_cfg.get("spacing_before"):
+                has_before = True
+            if seg_cfg.get("spacing_after"):
+                has_after = True
+        entry = (
+            class_types,
+            True,
+            has_before,
+            has_after,
+            config.get_parent_block_config(class_types),
+        )
+    type_config_cache[key] = entry
+    return entry
 
 
 @dataclass(frozen=True, slots=True)
@@ -293,39 +331,15 @@ class ReflowBlock(ReflowElement):
             sc, lpc, klpc, klpec = configs
             stack_class_types = depth_info.stack_class_types
             if type_config_cache is not None:
-                config_types = config.config_types
-                config_dict = config._config_dict
                 for j in range(i, n):
                     h = stack_hashes[j]
                     p_ct = stack_class_types[j]
                     p_key = id(p_ct)
                     p_entry = type_config_cache.get(p_key)
                     if p_entry is None:
-                        if config_types.isdisjoint(p_ct):
-                            p_entry = (
-                                p_ct,
-                                False,
-                                False,
-                                False,
-                                _DEFAULT_BLOCK_CONFIG,
-                            )
-                        else:
-                            has_before = False
-                            has_after = False
-                            for seg_type in config_types.intersection(p_ct):
-                                seg_cfg = config_dict[seg_type]
-                                if seg_cfg.get("spacing_before"):
-                                    has_before = True
-                                if seg_cfg.get("spacing_after"):
-                                    has_after = True
-                            p_entry = (
-                                p_ct,
-                                True,
-                                has_before,
-                                has_after,
-                                config.get_parent_block_config(p_ct),
-                            )
-                        type_config_cache[p_key] = p_entry
+                        p_entry = _populate_type_config_cache(
+                            type_config_cache, p_key, p_ct, config
+                        )
                     if p_entry[1]:
                         cfg = p_entry[4]
                         if cfg.spacing_within:
@@ -362,8 +376,6 @@ class ReflowBlock(ReflowElement):
         # Resolve block spacing config using the unified per-sequence type
         # config cache, delegating to `config._get_block_config()` only when a
         # parent actually claims spacing_before or spacing_after.
-        config_types = config.config_types
-        config_dict = config._config_dict
         stack_positions = depth_info.stack_positions
         stack_class_types = depth_info.stack_class_types
         parent_start = True
@@ -386,25 +398,9 @@ class ReflowBlock(ReflowElement):
             p_key = id(p_ct)
             p_entry = type_config_cache.get(p_key)
             if p_entry is None:
-                if config_types.isdisjoint(p_ct):
-                    p_entry = (p_ct, False, False, False, _DEFAULT_BLOCK_CONFIG)
-                else:
-                    has_before = False
-                    has_after = False
-                    for seg_type in config_types.intersection(p_ct):
-                        seg_cfg = config_dict[seg_type]
-                        if seg_cfg.get("spacing_before"):
-                            has_before = True
-                        if seg_cfg.get("spacing_after"):
-                            has_after = True
-                    p_entry = (
-                        p_ct,
-                        True,
-                        has_before,
-                        has_after,
-                        config.get_parent_block_config(p_ct),
-                    )
-                type_config_cache[p_key] = p_entry
+                p_entry = _populate_type_config_cache(
+                    type_config_cache, p_key, p_ct, config
+                )
             if p_entry[1]:
                 had_configured_parent = True
                 if (parent_start and p_entry[2]) or (parent_end and p_entry[3]):
@@ -419,31 +415,9 @@ class ReflowBlock(ReflowElement):
             o_key = id(block_class_types)
             o_entry = type_config_cache.get(o_key)
             if o_entry is None:
-                if config_types.isdisjoint(block_class_types):
-                    o_entry = (
-                        block_class_types,
-                        False,
-                        False,
-                        False,
-                        _DEFAULT_BLOCK_CONFIG,
-                    )
-                else:
-                    has_before = False
-                    has_after = False
-                    for seg_type in config_types.intersection(block_class_types):
-                        seg_cfg = config_dict[seg_type]
-                        if seg_cfg.get("spacing_before"):
-                            has_before = True
-                        if seg_cfg.get("spacing_after"):
-                            has_after = True
-                    o_entry = (
-                        block_class_types,
-                        True,
-                        has_before,
-                        has_after,
-                        config.get_parent_block_config(block_class_types),
-                    )
-                type_config_cache[o_key] = o_entry
+                o_entry = _populate_type_config_cache(
+                    type_config_cache, o_key, block_class_types, config
+                )
             if o_entry[1]:
                 block_config = o_entry[4]
             else:

@@ -607,3 +607,56 @@ def test_reflow_point_lazy_indent_stats():
     assert indent_b._stats is None
     assert indent_a == indent_b
     assert hash(indent_a) == hash(indent_b)
+
+
+def test_reflow_sequence_respace_single_block_and_leading_point(default_config):
+    """respace() handles single-block and point-leading sequences correctly."""
+    # Single ReflowBlock (EOF only) produces an empty sequence.
+    empty_root = parse_ansi_string("", default_config)
+    empty_seq = ReflowSequence.from_root(empty_root, config=default_config)
+    assert len(empty_seq.elements) == 1
+    assert isinstance(empty_seq.elements[0], ReflowBlock)
+    respaced_empty = empty_seq.respace()
+    assert respaced_empty.elements == []
+    assert respaced_empty.get_results() == []
+
+    # Leading whitespace starts the sequence with a ReflowPoint (start_idx=0).
+    leading_root = parse_ansi_string("  SELECT  1", default_config)
+    leading_seq = ReflowSequence.from_root(leading_root, config=default_config)
+    assert isinstance(leading_seq.elements[0], ReflowPoint)
+    respaced_leading = leading_seq.respace(filter="inline")
+    assert isinstance(respaced_leading.elements[0], ReflowPoint)
+    assert respaced_leading.get_raw() == " SELECT 1"
+    assert len(respaced_leading.get_results()) == 2
+
+
+def test_reflow_block_type_config_cache_parent_spacing_parity(default_config):
+    """_from_config_cached() with type_config_cache matches from_config()."""
+    # Covers both a parent claiming spacing_before (function_contents bracket)
+    # and a configured parent without spacing_before/spacing_after
+    # (_EMPTY_LIST_BLOCK_CONFIG path).
+    root = parse_ansi_string("SELECT COALESCE(a, b) FROM t\n", default_config)
+    seq = ReflowSequence.from_root(root, config=default_config)
+    parent_config_cache = {(): ({}, {}, {}, {})}
+    type_config_cache = {}
+    for elem in seq.elements:
+        if not isinstance(elem, ReflowBlock):
+            continue
+        expected = ReflowBlock.from_config(
+            segments=elem.segments,
+            config=seq.reflow_config,
+            depth_info=elem.depth_info,
+        )
+        # First call populates type_config_cache; second hits it.
+        for _ in range(2):
+            actual = ReflowBlock._from_config_cached(
+                segments=elem.segments,
+                config=seq.reflow_config,
+                depth_info=elem.depth_info,
+                parent_config_cache=parent_config_cache,
+                block_class_types=elem.class_types,
+                type_config_cache=type_config_cache,
+            )
+            assert actual == expected
+            assert actual.class_types is elem.class_types
+    assert type_config_cache
