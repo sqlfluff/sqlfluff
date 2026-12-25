@@ -1946,7 +1946,7 @@ mysql_dialect.insert_lexer_matchers(
     [
         RegexLexer(
             "at_sign",
-            r"@@?[a-zA-Z0-9_$]*(\.[a-zA-Z0-9_$]+)?",
+            r"@@?[a-zA-Z0-9_$]*(\.[a-zA-Z0-9_$]+)*",
             CodeSegment,
             segment_kwargs={"type": "at_sign_literal", "trim_chars": ("@",)},
         ),
@@ -2036,12 +2036,14 @@ class RoleReferenceSegment(ansi.RoleReferenceSegment):
                 Ref("DoubleQuotedLiteralSegment"),
             ),
             Sequence(
+                # An unquoted host is part of this token, e.g. `@localhost`.
                 Ref("AtSignLiteralSegment"),
                 OneOf(
                     Ref("NakedIdentifierSegment"),
                     Ref("QuotedIdentifierSegment"),
                     Ref("SingleQuotedIdentifierSegment"),
                     Ref("DoubleQuotedLiteralSegment"),
+                    optional=True,
                 ),
                 optional=True,
                 allow_gaps=False,
