@@ -157,6 +157,59 @@ test_merge_statement_with_cte_ignored:
     WHEN NOT MATCHED THEN
     INSERT (b) VALUES (c)
 
+# These statements take the query's values by position, so reordering the
+# targets would write them to the wrong columns or variables.
+test_pass_update_set_column_list_postgres:
+  pass_str: |
+    UPDATE t SET (a, b) = (SELECT max(w), x FROM s GROUP BY x);
+  configs:
+    core:
+      dialect: postgres
+
+test_pass_update_set_column_list_sqlite:
+  pass_str: |
+    UPDATE t SET (a, b) = (SELECT max(w), x FROM s GROUP BY x);
+  configs:
+    core:
+      dialect: sqlite
+
+test_pass_set_variables_bigquery:
+  pass_str: |
+    SET (a, b) = (SELECT AS STRUCT max(w), x FROM s GROUP BY x);
+  configs:
+    core:
+      dialect: bigquery
+
+test_pass_set_variables_snowflake:
+  pass_str: |
+    SET (a, b) = (SELECT max(w), x FROM s GROUP BY x);
+  configs:
+    core:
+      dialect: snowflake
+
+test_pass_set_variables_databricks:
+  pass_str: |
+    SET VAR (a, b) = (SELECT max(w), x FROM s GROUP BY x);
+  configs:
+    core:
+      dialect: databricks
+
+test_pass_copy_into_snowflake:
+  pass_str: |
+    COPY INTO t (a, b) FROM (SELECT upper($1), $2 FROM @s);
+  configs:
+    core:
+      dialect: snowflake
+
+test_fail_update_where_subquery_still_reordered:
+  fail_str: |
+    UPDATE t SET a = 1 WHERE EXISTS (SELECT max(w), x FROM s GROUP BY x);
+  fix_str: |
+    UPDATE t SET a = 1 WHERE EXISTS (SELECT x, max(w) FROM s GROUP BY x);
+  configs:
+    core:
+      dialect: postgres
+
 test_create_table_as_select_statements_ignored:
   pass_str: |
     CREATE TABLE new_table AS (

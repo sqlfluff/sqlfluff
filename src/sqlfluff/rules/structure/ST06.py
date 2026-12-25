@@ -275,7 +275,8 @@ class Rule_ST06(BaseRule):
 
         assert context.segment.is_type("select_clause")
 
-        # insert, merge, create table, union are order-sensitive
+        # insert, merge, create table, union are order-sensitive, and so is
+        # setting columns or variables, e.g. `SET (a, b) = (SELECT ...)`
         for seg in reversed(context.parent_stack):
             if seg.is_type(
                 "insert_statement",
@@ -283,6 +284,11 @@ class Rule_ST06(BaseRule):
                 "create_table_statement",
                 "create_table_as_statement",
                 "merge_statement",
+                "copy_into_table_statement",
+                "set_clause",
+                "set_segment",
+                "set_statement",
+                "set_variable_statement",
             ):
                 return None
 
