@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: c92c63737a19c35cc905acd63c9f0ea885b78a47c1ec58ce796ea424f72c4363
+_hash: 87dd290dcbf34280b66856b22492e20b41a7b2f7978693f281f91511c6d56b5e
 file:
 - statement:
     create_index_statement:
@@ -133,4 +133,13 @@ file:
     - keyword: 'ON'
     - table_reference:
         naked_identifier: events
+- statement_terminator: ;
+- statement:
+    drop_index_statement:
+    - keyword: DROP
+    - keyword: INDEX
+    - keyword: IF
+    - keyword: EXISTS
+    - index_reference:
+        naked_identifier: idx
 - statement_terminator: ;
