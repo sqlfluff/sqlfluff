@@ -2909,6 +2909,7 @@ class UndropStatementSegment(BaseSegment):
     """An `UNDROP` statement.
 
     https://docs.databricks.com/aws/en/sql/language-manual/sql-ref-syntax-ddl-undrop-table
+    https://docs.databricks.com/aws/en/sql/language-manual/sql-ref-syntax-ddl-undrop-schema
     """
 
     type = "undrop_statement"
@@ -2917,6 +2918,7 @@ class UndropStatementSegment(BaseSegment):
         OneOf(
             Sequence("MATERIALIZED", "VIEW"),
             "TABLE",
+            OneOf("SCHEMA", "DATABASE"),
         ),
         OneOf(
             Sequence("WITH", "ID", Ref("QuotedLiteralSegment")),
