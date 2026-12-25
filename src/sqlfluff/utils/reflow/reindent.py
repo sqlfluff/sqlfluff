@@ -1411,6 +1411,52 @@ def _deduce_line_current_indent(
         )
 
 
+def _exceeds_max_line_length_after_indent(
+    line_elements: ReflowSequenceType,
+    current_indent: str,
+    desired_indent: str,
+    max_line_length: int,
+) -> bool:
+    """Would re-indenting this line push it over max_line_length?
+
+    Only True when the line fits at its current indent but not at the
+    desired one. A line already too long is not affected, as indenting
+    it doesn't create the violation.
+    """
+    if max_line_length <= 0:
+        return False
+    content_len = _source_char_len(line_elements, include_unrendered=True)
+    return (
+        len(current_indent) + content_len
+        <= max_line_length
+        < len(desired_indent) + content_len
+    )
+
+
+def _previous_line_skipped_for_length(
+    elements: ReflowSequenceType,
+    prev_line_break_idx: Optional[int],
+    line_break_idx: int,
+    desired_indent: str,
+    max_line_length: int,
+) -> bool:
+    """Was the previous line a block comment left unindented for length?
+
+    `prev_line_break_idx` is the line break which starts the previous line
+    and `line_break_idx` the one which starts the current line.
+    """
+    if max_line_length <= 0 or prev_line_break_idx is None:
+        return False
+    if "block_comment" not in elements[line_break_idx - 1].class_types:
+        return False
+    return _exceeds_max_line_length_after_indent(
+        elements[prev_line_break_idx + 1 : line_break_idx],
+        _deduce_line_current_indent(elements, prev_line_break_idx),
+        desired_indent,
+        max_line_length,
+    )
+
+
 def _lint_line_starting_indent(
     elements: ReflowSequenceType,
     indent_line: _IndentLine,
@@ -1451,7 +1497,17 @@ def _lint_line_starting_indent(
             last_indent = _deduce_line_current_indent(
                 elements, indent_points[0].last_line_break_idx
             )
-            if len(current_indent) == len(last_indent):
+            # If the previous line was only left at its indent because indenting
+            # it would exceed max_line_length, don't match it here either.
+            if len(current_indent) == len(last_indent) and not (
+                _previous_line_skipped_for_length(
+                    elements,
+                    indent_points[0].last_line_break_idx,
+                    initial_point_idx,
+                    desired_starting_indent,
+                    max_line_length,
+                )
+            ):
                 reflow_logger.debug("    Indent matches previous line. OK.")
                 return []
 
@@ -1487,18 +1543,14 @@ def _lint_line_starting_indent(
             # line over the length limit, we'd be swapping a fixable indent
             # violation for an _unfixable_ line length one (and the two rules
             # then disagree). Leave the comment content as it is.
-            if max_line_length > 0:
-                line_len = len(desired_starting_indent) + _source_char_len(
-                    elements[initial_point_idx + 1 : indent_points[-1].idx],
-                    include_unrendered=True,
-                )
-                if line_len > max_line_length:
-                    reflow_logger.debug(
-                        "    Indenting would exceed max line length (%s > %s). OK.",
-                        line_len,
-                        max_line_length,
-                    )
-                    return []
+            if _exceeds_max_line_length_after_indent(
+                elements[initial_point_idx + 1 : indent_points[-1].idx],
+                current_indent,
+                desired_starting_indent,
+                max_line_length,
+            ):
+                reflow_logger.debug("    Indenting would exceed max line length. OK.")
+                return []
 
     # NOTE: If the reindent code is flagging an indent change here that you
     # don't agree with for a line with templated elements, especially in a
