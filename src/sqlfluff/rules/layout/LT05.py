@@ -1,5 +1,6 @@
 """Implementation of Rule LT05."""
 
+import re
 from typing import cast
 
 from sqlfluff.core.parser.segments import TemplateSegment
@@ -7,6 +8,8 @@ from sqlfluff.core.rules import LintResult, RuleContext
 from sqlfluff.core.rules.base import BaseRule
 from sqlfluff.core.rules.crawlers import RootOnlyCrawler
 from sqlfluff.utils.reflow.sequence import ReflowSequence
+
+_URL_COMMENT_RE = re.compile(r"[a-z][a-z0-9+.-]*://\S+", re.IGNORECASE)
 
 
 class Rule_LT05(BaseRule):
@@ -24,12 +27,14 @@ class Rule_LT05(BaseRule):
 
     config_keywords = [
         "ignore_comment_lines",
+        "ignore_url_comment_lines",
         "ignore_comment_clauses",
     ]
 
     def _eval(self, context: RuleContext) -> list[LintResult]:
         """Line is too long."""
         self.ignore_comment_lines: bool
+        self.ignore_url_comment_lines: bool
         self.ignore_comment_clauses: bool
         # Reflow and generate fixes.
         results = (
@@ -37,6 +42,43 @@ class Rule_LT05(BaseRule):
             .break_long_lines()
             .get_results()
         )
+
+        # Ignore lines which contain only a URL comment if appropriate.
+        if self.ignore_url_comment_lines and results:
+            assert context.segment.pos_marker
+            templated_file = context.segment.pos_marker.templated_file
+            source_lines = templated_file.source_str.split("\n")
+            templated_lines = templated_file.templated_str.split("\n")
+            url_comment_lines: set[int] = set()
+            for seg in context.segment.raw_segments:
+                if not seg.is_type("inline_comment"):
+                    continue
+                assert seg.pos_marker
+                comment_content = seg.raw
+                for prefix in seg.trim_start or ():
+                    if comment_content.startswith(prefix):
+                        comment_content = comment_content[len(prefix) :]
+                        break
+                if (
+                    seg.pos_marker.is_literal()
+                    and source_lines[seg.pos_marker.source_position()[0] - 1].strip()
+                    == seg.raw.strip()
+                    and templated_lines[
+                        seg.pos_marker.templated_position()[0] - 1
+                    ].strip()
+                    == seg.raw.strip()
+                    and _URL_COMMENT_RE.fullmatch(comment_content.strip())
+                ):
+                    url_comment_lines.add(seg.pos_marker.working_line_no)
+            for res in results[:]:
+                assert res.anchor
+                assert res.anchor.pos_marker
+                if res.anchor.pos_marker.working_line_no in url_comment_lines:
+                    self.logger.debug(
+                        "Purging result on long line with URL-only comment: %s",
+                        res.anchor.pos_marker.working_line_no,
+                    )
+                    results.remove(res)
 
         # Ignore any comment line if appropriate.
         if self.ignore_comment_lines:
