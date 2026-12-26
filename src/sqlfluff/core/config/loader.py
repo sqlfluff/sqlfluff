@@ -125,12 +125,120 @@ def load_config_file(
     Returns:
         :obj:`ConfigMappingType`: A nested dictionary of config values.
     """
-    file_path = os.path.join(file_dir, file_name)
-    raw_config = load_config_file_as_dict(file_path)
+    raw_config = _load_config_file_with_extends(os.path.join(file_dir, file_name))
     # We always run `nested_combine()` because it has the side effect
     # of making a copy of the objects provided. This prevents us
     # from editing items which also sit within the cache.
     return nested_combine(configs or {}, raw_config)
+
+
+def _parse_extends_value(raw_value: object, source_path: str) -> list[str]:
+    """Normalize an ``extends`` config value into a list of raw path strings."""
+    if raw_value is None:
+        return []
+    if isinstance(raw_value, bool):
+        raise SQLFluffUserError(
+            f"Config file '{source_path}' set an invalid `extends` value: "
+            f"{raw_value!r}. Expected a file path or list of file paths."
+        )
+    if isinstance(raw_value, str):
+        return [
+            part
+            for chunk in raw_value.replace("\n", ",").split(",")
+            if (part := chunk.strip())
+        ]
+    if isinstance(raw_value, list):
+        entries: list[str] = []
+        for item in raw_value:
+            if isinstance(item, bool) or not isinstance(item, str) or not item.strip():
+                raise SQLFluffUserError(
+                    f"Config file '{source_path}' set an invalid `extends` entry: "
+                    f"{item!r}. Expected non-empty file path strings."
+                )
+            entries.append(item.strip())
+        return entries
+    raise SQLFluffUserError(
+        f"Config file '{source_path}' set an invalid `extends` value: "
+        f"{raw_value!r}. Expected a file path or list of file paths."
+    )
+
+
+def _extract_extends_and_strip(
+    raw_config: ConfigMappingType, source_path: str
+) -> tuple[list[str], ConfigMappingType]:
+    """Extract ``extends`` paths and return a copy of ``raw_config`` without it."""
+    has_top_extends = "extends" in raw_config
+    core_section = raw_config.get("core")
+    has_core_extends = isinstance(core_section, dict) and "extends" in core_section
+
+    if has_top_extends and has_core_extends:
+        raise SQLFluffUserError(
+            f"Config file '{source_path}' sets `extends` in both `[tool.sqlfluff]` "
+            "and `[tool.sqlfluff.core]`; specify it in one place only."
+        )
+
+    if has_top_extends:
+        raw_value = raw_config["extends"]
+    elif has_core_extends and isinstance(core_section, dict):
+        raw_value = core_section["extends"]
+    else:
+        return [], raw_config
+
+    extends_entries = _parse_extends_value(raw_value, source_path)
+
+    # Do not mutate dicts cached by `load_config_file_as_dict`.
+    cleaned: ConfigMappingType = {k: v for k, v in raw_config.items() if k != "extends"}
+    if has_core_extends and isinstance(core_section, dict):
+        cleaned["core"] = {k: v for k, v in core_section.items() if k != "extends"}
+    return extends_entries, cleaned
+
+
+def _resolve_extended_config_path(entry: str, source_path: str) -> str:
+    """Resolve an ``extends`` path relative to the directory of ``source_path``."""
+    expanded = os.path.expanduser(entry)
+    target = Path(expanded)
+    if not target.is_absolute():
+        target = Path(source_path).resolve().parent / target
+    resolved = target.resolve()
+    if resolved.is_dir():
+        raise SQLFluffUserError(
+            f"Extended config path '{entry}' referenced from '{source_path}' "
+            "is a directory, not a config file."
+        )
+    if not resolved.is_file():
+        raise SQLFluffUserError(
+            f"Extended config path '{entry}' referenced from '{source_path}' "
+            "does not exist."
+        )
+    return str(resolved)
+
+
+def _load_config_file_with_extends(
+    file_path: str, seen: tuple[str, ...] = ()
+) -> ConfigMappingType:
+    """Load a config file and recursively combine any base files via ``extends``."""
+    canonical_path = str(Path(os.path.expanduser(file_path)).resolve())
+    if canonical_path in seen:
+        cycle_start = seen.index(canonical_path)
+        cycle = " -> ".join([*seen[cycle_start:], canonical_path])
+        raise SQLFluffUserError(f"Circular `extends` configuration detected: {cycle}")
+
+    raw_config = load_config_file_as_dict(canonical_path)
+    extends_entries, cleaned_config = _extract_extends_and_strip(
+        raw_config, canonical_path
+    )
+    if not extends_entries:
+        return cleaned_config
+
+    next_seen = (*seen, canonical_path)
+    base_configs = [
+        _load_config_file_with_extends(
+            _resolve_extended_config_path(entry, canonical_path),
+            next_seen,
+        )
+        for entry in extends_entries
+    ]
+    return nested_combine(*base_configs, cleaned_config)
 
 
 def load_config_resource(package: str, file_name: str) -> ConfigMappingType:
@@ -344,7 +452,7 @@ def load_config_up_to_path(
                 "not a config file."
             )
         try:
-            extra_config = load_config_file_as_dict(
+            extra_config = _load_config_file_with_extends(
                 str(Path(expanded_config_path).resolve())
             )
         except FileNotFoundError:
