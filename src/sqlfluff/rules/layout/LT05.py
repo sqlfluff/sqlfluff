@@ -1,15 +1,24 @@
 """Implementation of Rule LT05."""
 
 import re
-from typing import cast
+from typing import Any, Optional, cast
 
+from sqlfluff.core.config import FluffConfig
 from sqlfluff.core.parser.segments import TemplateSegment
 from sqlfluff.core.rules import LintResult, RuleContext
-from sqlfluff.core.rules.base import BaseRule
+from sqlfluff.core.rules.base import ArenaRuleResult, BaseRule
 from sqlfluff.core.rules.crawlers import RootOnlyCrawler
+from sqlfluff.utils.reflow.helpers import eval_rust_reflow, eval_rust_reflow_raw
 from sqlfluff.utils.reflow.sequence import ReflowSequence
 
 _URL_COMMENT_RE = re.compile(r"[a-z][a-z0-9+.-]*://\S+", re.IGNORECASE)
+
+try:
+    import sqlfluffrs
+
+    _HAS_RUST_BREAK_LONG_LINES = hasattr(sqlfluffrs, "reflow_break_long_lines")
+except ImportError:  # pragma: no cover
+    _HAS_RUST_BREAK_LONG_LINES = False
 
 
 class Rule_LT05(BaseRule):
@@ -30,6 +39,43 @@ class Rule_LT05(BaseRule):
         "ignore_url_comment_lines",
         "ignore_comment_clauses",
     ]
+
+    def _eval_rust_arena(
+        self,
+        rs_tree: Any,
+        dialect: Any,
+        config: FluffConfig,
+    ) -> Optional[list[ArenaRuleResult]]:
+        """Run line-length checks directly on an unmaterialized arena."""
+        if not _HAS_RUST_BREAK_LONG_LINES:
+            return None  # pragma: no cover
+        if self.ignore_url_comment_lines and rs_tree.has_comments:
+            return None
+        return eval_rust_reflow_raw(
+            rs_tree,
+            config,
+            sqlfluffrs.reflow_break_long_lines,
+            bool(self.ignore_comment_lines),
+            bool(self.ignore_comment_clauses),
+        )
+
+    def _eval_rust(self, context: RuleContext) -> Optional[list[LintResult]]:
+        """Run line-length checks on the arena, falling back for unsupported cases."""
+        if not _HAS_RUST_BREAK_LONG_LINES:
+            return None  # pragma: no cover
+        rs_tree = getattr(context.segment, "_rs_tree", None)
+        if (
+            self.ignore_url_comment_lines
+            and rs_tree is not None
+            and rs_tree.has_comments
+        ):
+            return None
+        return eval_rust_reflow(
+            context,
+            sqlfluffrs.reflow_break_long_lines,
+            bool(self.ignore_comment_lines),
+            bool(self.ignore_comment_clauses),
+        )
 
     def _eval(self, context: RuleContext) -> list[LintResult]:
         """Line is too long."""

@@ -67,6 +67,17 @@ pub(crate) fn is_literal(arena: &Arena, seg: NodeId) -> bool {
     arena.pos_marker_ref(seg).is_none_or(|pm| pm.is_literal())
 }
 
+/// `elements.get_consumed_whitespace`: `source_str` for a literal `placeholder`, else `None`.
+pub(crate) fn consumed_whitespace(arena: &Arena, seg: NodeId) -> Option<&str> {
+    if !arena.is_type(seg, "placeholder") {
+        return None;
+    }
+    if arena.block_type(seg).as_deref() != Some("literal") {
+        return None;
+    }
+    arena.source_str(seg)
+}
+
 /// Return `true` if any leaf in `seq` is templated, a template placeholder,
 /// or a template loop marker. Used by plain-SQL Rust reflow passes to decline
 /// templated files cleanly back to Python.
