@@ -22,8 +22,46 @@ class DbtModules(dict[str, dict[str, Any]]):
     def __init__(self, modules: dict[str, dict[str, Any]]) -> None:
         super().__init__(modules)
         # Templates can mutate their namespaces. Only original exports count.
-        self._exports = tuple(v for ns in modules.values() for v in ns.values())
-        self._tz_type = modules.get("pytz", {}).get("BaseTzInfo")
+        self._namespaces = tuple(modules.values())
+        self._exports = tuple(v for ns in self._namespaces for v in ns.values())
+        pytz = modules.get("pytz", {})
+        self._tz_type = pytz.get("BaseTzInfo")
+        self._countries = tuple(
+            pytz[name]
+            for name in ("country_names", "country_timezones")
+            if name in pytz
+        )
+
+    def snapshot_for_trace(self) -> Callable[[], None]:
+        """Save builtin state after macro initialization for repeated renders."""
+        # Only follow original containers. Macros can add user-owned values.
+        mappings = [(ns, ns.copy()) for ns in (self, *self._namespaces)]
+        lists = [(v, v.copy()) for v in self._exports if isinstance(v, list)]
+        sets = [(v, v.copy()) for v in self._exports if isinstance(v, set)]
+
+        # Reading .data leaves unused pytz mappings lazy. Already loaded country
+        # dictionaries and timezone lists may be referenced by compiled macros.
+        countries = [(mapping, mapping.data) for mapping in self._countries]
+        for _, data in countries:
+            if data is not None:
+                mappings.append((data, data.copy()))
+                lists.extend(
+                    (v, v.copy()) for v in data.values() if isinstance(v, list)
+                )
+
+        def restore() -> None:
+            for mapping, data in countries:
+                mapping.data = data
+            for namespace, original in mappings:
+                namespace.clear()
+                namespace.update(original)
+            for sequence, items in lists:
+                sequence[:] = items
+            for collection, members in sets:
+                collection.clear()
+                collection.update(members)
+
+        return restore
 
     def owns(self, obj: Any) -> bool:
         """Check actual exports and their methods, only on the error path."""

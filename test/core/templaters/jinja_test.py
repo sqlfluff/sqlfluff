@@ -944,6 +944,88 @@ def test__templater_jinja_dbt_modules_context_override():
     assert not violations
 
 
+@pytest.mark.parametrize(
+    "sql",
+    [
+        "{% set date = modules.datetime.pop('date') %}SELECT '{{ date(2024, 1, 2) }}'",
+        "SELECT '{{ modules.pop('datetime').date(2024, 1, 2) }}'",
+        "SELECT '{{ consume_date() }}'",
+    ],
+)
+def test__templater_jinja_dbt_modules_trace(sql):
+    """Trace and final SQL can consume the same builtin, including macro aliases."""
+    config = FluffConfig(overrides={"dialect": "ansi"})
+    config.set_value(
+        ("templater", "jinja", "macros", "consume_date"),
+        "{% set dates = modules.datetime %}"
+        "{% macro consume_date() %}{{ dates.pop('date')(2024, 1, 2) }}{% endmacro %}",
+    )
+    outstr, violations = JinjaTemplater().process(
+        in_str=sql, fname="test.sql", config=config
+    )
+    assert str(outstr) == "SELECT '2024-01-02'"
+    assert not violations
+
+
+@pytest.mark.parametrize("name", ["all_timezones", "all_timezones_set"])
+def test__templater_jinja_dbt_modules_trace_collections(name):
+    """Trace and final SQL see the same collections captured by a macro."""
+    pytz = pytest.importorskip("pytz")
+    expected = len(getattr(pytz, name))
+    config = FluffConfig(overrides={"dialect": "ansi"})
+    config.set_value(
+        ("templater", "jinja", "macros", "count_zones"),
+        "{% set zones = modules.pytz." + name + " %}"
+        "{% macro count_zones() %}{{ zones | length }}"
+        "{% do zones.clear() %}{% endmacro %}",
+    )
+    outstr, violations = JinjaTemplater().process(
+        in_str="SELECT {{ count_zones() }}", fname="test.sql", config=config
+    )
+    assert str(outstr) == f"SELECT {expected}"
+    assert not violations
+
+
+@pytest.mark.parametrize("warm", [False, True])
+@pytest.mark.parametrize(
+    "sql, expected",
+    [
+        (
+            "SELECT {{ modules.pytz.country_timezones['NZ'] | length }}"
+            "{% do modules.pytz.country_timezones['NZ'].clear() %}",
+            "SELECT 2",
+        ),
+        (
+            "SELECT '{{ modules.pytz.country_names['NZ'] }}'"
+            "{% do modules.pytz.country_names.data.clear() %}",
+            "SELECT 'New Zealand'",
+        ),
+        ("SELECT '{{ last_zone() }}'", "SELECT 'Pacific/Chatham'"),
+    ],
+)
+def test__templater_jinja_dbt_modules_trace_countries(monkeypatch, warm, sql, expected):
+    """Country mappings can load before or during a render, including in macros."""
+    pytz = pytest.importorskip("pytz")
+    for name in ("country_timezones", "country_names"):
+        countries = deepcopy(getattr(pytz, name))
+        countries.data = None
+        if warm:
+            list(countries)
+        monkeypatch.setattr(pytz, name, countries)
+    config = FluffConfig(overrides={"dialect": "ansi"})
+    if "last_zone()" in sql:
+        config.set_value(
+            ("templater", "jinja", "macros", "last_zone"),
+            "{% set zones = modules.pytz.country_timezones('nz') %}"
+            "{% macro last_zone() %}{{ zones.pop() }}{% endmacro %}",
+        )
+    outstr, violations = JinjaTemplater().process(
+        in_str=sql, fname="test.sql", config=config
+    )
+    assert str(outstr) == expected
+    assert not violations
+
+
 def test__templater_jinja_dbt_modules_isolated():
     """Template-side dictionary updates cannot leak into other constructions."""
     config = FluffConfig(overrides={"dialect": "ansi"})
