@@ -1071,3 +1071,95 @@ def test_reflow_empty_inline_loop_comma(dialect, count):
         fixed = linter.lint_string(sql, fix=True)
         assert not fixed.violations
         assert fixed.fix_string()[0] == sql
+
+
+@pytest.mark.parametrize(
+    "sql,max_line_length,list_wrapping,context,expected_line,expected_len",
+    [
+        (
+            "{% macro foo() %}SELECT very_long_column_name_one, "
+            "very_long_column_name_two{% endmacro %} SELECT 1\n",
+            80,
+            "one_per_line",
+            {},
+            1,
+            99,
+        ),
+        (
+            "{% macro foo() %}SELECT very_long_column_name_one, "
+            "very_long_column_name_two{% endmacro %}\n",
+            80,
+            "one_per_line",
+            {},
+            1,
+            90,
+        ),
+        (
+            "SELECT a FROM t\n"
+            "{% if flag %}WHERE b_column_with_a_long_name = 1"
+            "{% else %}WHERE c_column_with_a_long_name = 2{% endif %}\n",
+            80,
+            "one_per_line",
+            {},
+            2,
+            104,
+        ),
+        (
+            "SELECT 1\n"
+            "{% for x in [] %}SELECT very_long_column_name_one, "
+            "very_long_column_name_two FROM t{% endfor %}\n",
+            80,
+            "one_per_line",
+            {},
+            2,
+            95,
+        ),
+        (
+            "    {%- if true %}SELECT very_long_column_name_one, "
+            "very_long_column_name_two_x{% endif %}\n",
+            80,
+            "one_per_line",
+            {},
+            1,
+            90,
+        ),
+        (
+            " {%- if true %}SELECT very_long_column_name_one, "
+            "very_long_column_name_two_xx {%- endif %}\n",
+            80,
+            "one_per_line",
+            {},
+            1,
+            90,
+        ),
+        (
+            "select a\nfrom tbl\n"
+            "group by col_a, {% if flag %}col_b{% else %}col_c{% endif %}, "
+            "col_d, long_column_name1, long_column_name2\n",
+            46,
+            "fill",
+            {"flag": True},
+            3,
+            105,
+        ),
+    ],
+)
+def test_lt05_counts_unrendered_jinja_source_length(
+    sql, max_line_length, list_wrapping, context, expected_line, expected_len
+):
+    """LT05 includes unrendered Jinja placeholder source in line lengths (#8603)."""
+    config = FluffConfig(
+        configs={
+            "core": {
+                "dialect": "ansi",
+                "rules": "LT05",
+                "max_line_length": max_line_length,
+            },
+            "indentation": {"list_wrapping": list_wrapping},
+            "templater": {"jinja": {"context": context}},
+        }
+    )
+    violations = Linter(config=config).lint_string(sql).get_violations()
+    assert [(v.line_no, v.desc()) for v in violations] == [
+        (expected_line, f"Line is too long ({expected_len} > {max_line_length}).")
+    ]

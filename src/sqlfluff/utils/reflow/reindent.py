@@ -2236,7 +2236,7 @@ def _source_char_len(
             # because it might be an edit. Any part of the slice
             # already counted (e.g. a placeholder inside it) is
             # not counted again.
-            elif seg.pos_marker.is_literal():
+            elif seg.pos_marker.is_literal() and not seg.is_type("placeholder"):
                 char_len += max(
                     len(seg.raw) - (max(slice_len, 0) - _uncovered_len(source_slice)), 0
                 )
@@ -2741,14 +2741,18 @@ def _is_templated_safe_break(elements: ReflowSequenceType, e_idx: int) -> bool:
     before_literal = True
     if e_idx > 0 and elements[e_idx - 1].segments:
         seg_before = elements[e_idx - 1].segments[-1]
-        if seg_before.pos_marker and not seg_before.pos_marker.is_literal():
+        if seg_before.is_type("placeholder") or (
+            seg_before.pos_marker and not seg_before.pos_marker.is_literal()
+        ):
             before_literal = False
 
     # Check the segment after the break point.
     after_literal = True
     if e_idx + 1 < len(elements) and elements[e_idx + 1].segments:
         seg_after = elements[e_idx + 1].segments[0]
-        if seg_after.pos_marker and not seg_after.pos_marker.is_literal():
+        if seg_after.is_type("placeholder") or (
+            seg_after.pos_marker and not seg_after.pos_marker.is_literal()
+        ):
             after_literal = False
 
     # Unsafe only if BOTH sides are non-literal (within template expansion).
