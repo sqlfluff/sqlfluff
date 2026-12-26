@@ -1,0 +1,104 @@
+# YML test files are auto-generated from SQL files and should not be edited by
+# hand. To help enforce this, the "hash" field in the file must match a hash
+# computed by SQLFluff when running the tests. Please run
+# `python test/generate_parse_fixture_yml.py`  to generate them after adding or
+# altering SQL files.
+_hash: 32898f69c8b36935bd48609d3201e19d86e7790b9800832a7488b043cf92a132
+file:
+- statement:
+    set_statement:
+      keyword: SET
+      naked_identifier: mutations_sync
+      comparison_operator:
+        raw_comparison_operator: '='
+      expression:
+        numeric_literal: '2'
+- statement_terminator: ;
+- statement:
+    set_statement:
+      keyword: SET
+      naked_identifier: union_default_mode
+      comparison_operator:
+        raw_comparison_operator: '='
+      expression:
+        quoted_literal: "'DISTINCT'"
+- statement_terminator: ;
+- statement:
+    set_statement:
+    - keyword: SET
+    - naked_identifier: allow_insert_into_iceberg
+    - comparison_operator:
+        raw_comparison_operator: '='
+    - expression:
+        numeric_literal: '1'
+    - comma: ','
+    - naked_identifier: allow_expire_snapshots
+    - comparison_operator:
+        raw_comparison_operator: '='
+    - expression:
+        numeric_literal: '1'
+- statement_terminator: ;
+- statement:
+    set_statement:
+    - keyword: SET
+    - naked_identifier: max_threads
+    - comparison_operator:
+        raw_comparison_operator: '='
+    - keyword: DEFAULT
+- statement_terminator: ;
+- statement:
+    set_statement:
+      keyword: SET
+      naked_identifier: force_index_by_date
+- statement_terminator: ;
+- statement:
+    set_statement:
+      keyword: SET
+      naked_identifier: param_user
+      comparison_operator:
+        raw_comparison_operator: '='
+      expression:
+        column_reference:
+          naked_identifier: john
+- statement_terminator: ;
+- statement:
+    set_statement:
+      keyword: SET
+      naked_identifier: param_id
+      comparison_operator:
+        raw_comparison_operator: '='
+      expression:
+        numeric_literal: '42'
+- statement_terminator: ;
+- statement:
+    set_statement:
+      keyword: SET
+      naked_identifier: param_arr
+      comparison_operator:
+        raw_comparison_operator: '='
+      expression:
+        array_literal:
+        - start_square_bracket: '['
+        - numeric_literal: '1'
+        - comma: ','
+        - numeric_literal: '2'
+        - comma: ','
+        - numeric_literal: '3'
+        - end_square_bracket: ']'
+- statement_terminator: ;
+- statement:
+    set_statement:
+    - keyword: SET
+    - keyword: TIME
+    - keyword: ZONE
+    - quoted_literal: "'Europe/Berlin'"
+- statement_terminator: ;
+- statement:
+    set_statement:
+    - keyword: SET
+    - keyword: TIME
+    - keyword: ZONE
+    - comparison_operator:
+        raw_comparison_operator: '='
+    - quoted_literal: "'UTC'"
+- statement_terminator: ;

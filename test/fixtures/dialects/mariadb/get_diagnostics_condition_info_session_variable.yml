@@ -3,14 +3,14 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: 57cdf831e601b7330259c2fb2a9896682094508706204a3dfc889ab5ee7de24d
+_hash: d1a0baa6044f9a99a200b88f955f07c41451977da54c7424b5d66ba678314d19
 file:
   statement:
     get_diagnostics_segment:
     - keyword: GET
     - keyword: DIAGNOSTICS
     - keyword: CONDITION
-    - variable: '1'
+    - numeric_literal: '1'
     - variable: '@test'
     - comparison_operator:
         raw_comparison_operator: '='

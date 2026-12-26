@@ -16,6 +16,7 @@ from sqlfluff.core.parser import (
     IdentifierSegment,
     ImplicitIndent,
     Indent,
+    LiteralSegment,
     Matchable,
     Nothing,
     OneOf,
@@ -67,6 +68,7 @@ duckdb_dialect.sets("reserved_keywords").update(
 
 duckdb_dialect.sets("unreserved_keywords").update(
     [
+        "EXTENSIONS",
         "ANTI",
         "APPEND",
         "ASOF",
@@ -159,6 +161,15 @@ duckdb_dialect.sets("datetime_units").update(
 )
 
 duckdb_dialect.add(
+    # The name of a repository can have dots, e.g. aws.amazon.com
+    ExtensionRepositoryGrammar=OneOf(
+        Delimited(
+            Ref("SingleIdentifierGrammar"),
+            delimiter=Ref("DotSegment"),
+            allow_gaps=False,
+        ),
+        Ref("QuotedLiteralSegment"),
+    ),
     LambdaArrowSegment=StringParser("->", SymbolSegment, type="lambda_arrow"),
     OrIgnoreGrammar=Sequence("OR", "IGNORE"),
     # DuckDB sampling. A percentage (`10%` / `10 PERCENT`) as opposed to a fixed
@@ -392,6 +403,13 @@ duckdb_dialect.replace(
             Sequence(Ref.keyword("WHERE", optional=True), Ref("ExpressionSegment"))
         ),
     ),
+    AccessorGrammar=postgres_dialect.get_grammar("AccessorGrammar").copy(
+        insert=[
+            Ref("ChainedFunctionSegment"),
+        ],
+        # The semi-structured accessor would match the dot and the name.
+        before=Ref("SemiStructuredAccessorSegment"),
+    ),
     BaseExpressionElementGrammar=OneOf(
         Ref("MapLiteralSegment"),
         postgres_dialect.get_grammar("BaseExpressionElementGrammar"),
@@ -428,6 +446,33 @@ duckdb_dialect.insert_lexer_matchers(
         RegexLexer("column_index", r"#[0-9]+", CodeSegment),
     ],
     before="divide",
+)
+
+# Named prepared statement parameters, e.g. `$name`. Inserted before the dollar
+# numeric literal, so `$tag$...$tag$` strings still lex as dollar quotes.
+# https://duckdb.org/docs/stable/sql/query_syntax/prepared_statements
+duckdb_dialect.insert_lexer_matchers(
+    [
+        RegexLexer(
+            "dollar_named_parameter",
+            r"\$[A-Za-z_]\w*",
+            CodeSegment,
+        ),
+    ],
+    before="dollar_numeric_literal",
+)
+
+duckdb_dialect.add(
+    QuestionMarkSegment=StringParser("?", SymbolSegment, type="question_mark"),
+    DollarNamedParameterSegment=TypedParser(
+        "dollar_named_parameter", LiteralSegment, type="dollar_named_parameter"
+    ),
+)
+
+duckdb_dialect.replace(
+    LiteralGrammar=duckdb_dialect.get_grammar("LiteralGrammar").copy(
+        insert=[Ref("ParameterizedSegment")]
+    ),
 )
 
 duckdb_dialect.patch_lexer_matchers(
@@ -1037,12 +1082,36 @@ class LambdaExpressionSegment(BaseSegment):
         Sequence(
             "LAMBDA",
             OneOf(
-                Ref("ParameterNameSegment"),
+                Delimited(Ref("ParameterNameSegment")),
                 Bracketed(Delimited(Ref("ParameterNameSegment"))),
             ),
             Ref("ColonSegment"),
             Ref("ExpressionSegment"),
         ),
+    )
+
+
+class ChainedFunctionSegment(BaseSegment):
+    """A function called with the dot operator on the value before it.
+
+    https://duckdb.org/docs/stable/sql/functions/overview#function-chaining-via-the-dot-operator
+    """
+
+    type = "function"
+    match_grammar = Sequence(
+        Ref("DotSegment"),
+        Ref("ChainedFunctionNameSegment"),
+        Ref("FunctionContentsSegment"),
+    )
+
+
+class ChainedFunctionNameSegment(BaseSegment):
+    """The name of a chained function, which can't have a schema."""
+
+    type = "function_name"
+    match_grammar = OneOf(
+        Ref("FunctionNameIdentifierSegment"),
+        Ref("QuotedIdentifierSegment"),
     )
 
 
@@ -1205,6 +1274,57 @@ class TableReferenceSegment(ansi.TableReferenceSegment):
     )
 
 
+class TemporalQuerySegment(ansi.TemporalQuerySegment):
+    """An `AT` clause to query an earlier version of a table.
+
+    https://duckdb.org/docs/stable/sql/query_syntax/from#time-travel
+    """
+
+    match_grammar: Matchable = Sequence(
+        "AT",
+        Bracketed(
+            OneOf("VERSION", "TIMESTAMP"),
+            Ref("RightArrowSegment"),
+            Ref("ExpressionSegment"),
+        ),
+    )
+
+
+class FromExpressionElementSegment(ansi.FromExpressionElementSegment):
+    """A table expression.
+
+    Unlike in other dialects, the time travel clause follows the alias.
+    """
+
+    _base_from_expression_element = Sequence(
+        Ref("PreTableFunctionKeywordsGrammar", optional=True),
+        OptionallyBracketed(Ref("TableExpressionSegment")),
+        Ref(
+            "AliasExpressionSegment",
+            exclude=OneOf(
+                Ref("FromClauseTerminatorGrammar"),
+                Ref("TemporalQuerySegment"),
+                Ref("SamplingExpressionSegment"),
+                Ref("JoinLikeClauseGrammar"),
+                Ref("JoinClauseSegment"),
+            ),
+            optional=True,
+        ),
+        Ref("TemporalQuerySegment", optional=True),
+        Ref("SamplingExpressionSegment", optional=True),
+    )
+
+    match_grammar: Matchable = OneOf(
+        _base_from_expression_element,
+        Bracketed(
+            Sequence(
+                _base_from_expression_element,
+                AnyNumberOf(Ref("JoinClauseSegment")),
+            ),
+        ),
+    )
+
+
 class AliasExpressionSegment(ansi.AliasExpressionSegment):
     """A reference to an object with an `AS` clause.
 
@@ -1296,7 +1416,7 @@ class ObjectLiteralElementSegment(ansi.ObjectLiteralElementSegment):
 
 
 class InstallStatementSegment(BaseSegment):
-    """An `INSTALL` statement.
+    """An `INSTALL` or `INSTALL AND LOAD` statement.
 
     https://duckdb.org/docs/stable/sql/statements/load_and_install
     """
@@ -1305,17 +1425,55 @@ class InstallStatementSegment(BaseSegment):
     match_grammar = Sequence(
         Ref.keyword("FORCE", optional=True),
         "INSTALL",
+        Sequence("AND", "LOAD", optional=True),
         OneOf(Ref("SingleIdentifierGrammar"), Ref("QuotedLiteralSegment")),
-        Sequence(
-            "FROM",
-            OneOf(Ref("SingleIdentifierGrammar"), Ref("QuotedLiteralSegment")),
-            optional=True,
-        ),
+        Sequence("FROM", Ref("ExtensionRepositoryGrammar"), optional=True),
         Sequence(
             "VERSION",
             OneOf(Ref("SingleIdentifierGrammar"), Ref("QuotedLiteralSegment")),
             optional=True,
         ),
+    )
+
+
+class ParameterizedSegment(BaseSegment):
+    """An auto-incremented (`?`) or named (`$name`) statement parameter.
+
+    Positional parameters (`$1`) are inherited from PostgreSQL.
+    https://duckdb.org/docs/stable/sql/query_syntax/prepared_statements
+    """
+
+    type = "parameterized_expression"
+    match_grammar = OneOf(
+        Ref("QuestionMarkSegment"),
+        Ref("DollarNamedParameterSegment"),
+    )
+
+
+class ExecuteStatementSegment(postgres.ExecuteStatementSegment):
+    """An `EXECUTE` statement, which may pass named parameters.
+
+    https://duckdb.org/docs/stable/sql/query_syntax/prepared_statements
+    """
+
+    match_grammar = Sequence(
+        "EXECUTE",
+        Ref("ObjectReferenceSegment"),
+        Bracketed(Delimited(Ref("FunctionContentsExpressionGrammar")), optional=True),
+    )
+
+
+class UpdateExtensionsStatementSegment(BaseSegment):
+    """An `UPDATE EXTENSIONS` statement.
+
+    https://duckdb.org/docs/stable/sql/statements/update_extensions
+    """
+
+    type = "update_extensions_statement"
+    match_grammar = Sequence(
+        "UPDATE",
+        "EXTENSIONS",
+        Bracketed(Delimited(Ref("SingleIdentifierGrammar")), optional=True),
     )
 
 
@@ -1329,6 +1487,7 @@ class LoadStatementSegment(postgres.LoadStatementSegment):
     match_grammar = Sequence(
         "LOAD",
         OneOf(Ref("SingleIdentifierGrammar"), Ref("QuotedLiteralSegment")),
+        Sequence("FROM", Ref("ExtensionRepositoryGrammar"), optional=True),
     )
 
 
@@ -1491,6 +1650,7 @@ class StatementSegment(postgres.StatementSegment):
             Ref("DropSecretStatementSegment"),
             Ref("AttachStatementSegment"),
             Ref("DetachStatementSegment"),
+            Ref("UpdateExtensionsStatementSegment"),
         ]
     )
 

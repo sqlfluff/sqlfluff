@@ -2922,11 +2922,11 @@ class CreateRoleStatementSegment(ansi.CreateRoleStatementSegment):
                     OneOf(Ref("QuotedLiteralSegment"), "NULL"),
                 ),
                 Sequence("VALID", "UNTIL", Ref("QuotedLiteralSegment")),
-                Sequence("IN", "ROLE", Ref("RoleReferenceSegment")),
-                Sequence("IN", "GROUP", Ref("RoleReferenceSegment")),
-                Sequence("ROLE", Ref("RoleReferenceSegment")),
-                Sequence("ADMIN", Ref("RoleReferenceSegment")),
-                Sequence("USER", Ref("RoleReferenceSegment")),
+                Sequence("IN", "ROLE", Delimited(Ref("RoleReferenceSegment"))),
+                Sequence("IN", "GROUP", Delimited(Ref("RoleReferenceSegment"))),
+                Sequence("ROLE", Delimited(Ref("RoleReferenceSegment"))),
+                Sequence("ADMIN", Delimited(Ref("RoleReferenceSegment"))),
+                Sequence("USER", Delimited(Ref("RoleReferenceSegment"))),
                 Sequence("SYSID", Ref("NumericLiteralSegment")),
             ),
             optional=True,
@@ -5287,6 +5287,20 @@ class AccessPermissionSegment(ansi.AccessPermissionSegment):
     )
 
 
+class AccessTargetSegment(ansi.AccessTargetSegment):
+    """The roles that a `GRANT` or `REVOKE` applies to.
+
+    Adds `CURRENT_ROLE`, `CURRENT_USER` and `SESSION_USER`, which can be mixed
+    with role names and `PUBLIC` in one list.
+    https://www.postgresql.org/docs/current/sql-grant.html
+    """
+
+    match_grammar = ansi.AccessTargetSegment.match_grammar.copy(
+        insert=[Delimited("PUBLIC", Ref("RoleSpecificationGrammar"))],
+        at=0,
+    )
+
+
 class AccessObjectSegment(ansi.AccessObjectSegment):
     """An access object, with `PARAMETER` for configuration parameters.
 
@@ -5374,6 +5388,7 @@ class AlterDefaultPrivilegesObjectPrivilegesSegment(BaseSegment):
             "DELETE",
             "EXECUTE",
             "INSERT",
+            "MAINTAIN",
             "REFERENCES",
             "SELECT",
             "TRIGGER",
@@ -5399,6 +5414,7 @@ class AlterDefaultPrivilegesSchemaObjectsSegment(BaseSegment):
         "SEQUENCES",
         "TYPES",
         "SCHEMAS",
+        Sequence("LARGE", "OBJECTS"),
     )
 
 
@@ -9637,23 +9653,33 @@ class MergeStatementSegment(ansi.MergeStatementSegment):
     given row.
     """
 
-    match_grammar = ansi.MergeStatementSegment.match_grammar.copy(
-        insert=[
-            Sequence(
-                "RETURNING",
-                Ref("ReturningOldNewAliasesGrammar", optional=True),
-                Indent,
-                Delimited(
-                    OneOf(
-                        Ref("StarSegment"),
-                        Sequence(
-                            Ref("ExpressionSegment"),
-                            Ref("AliasExpressionSegment", optional=True),
+    match_grammar = (
+        ansi.MergeStatementSegment.match_grammar.copy(
+            insert=[Ref.keyword("ONLY", optional=True)],
+            at=1,
+        )
+        .copy(
+            insert=[Ref.keyword("ONLY", optional=True)],
+            at=6,
+        )
+        .copy(
+            insert=[
+                Sequence(
+                    "RETURNING",
+                    Ref("ReturningOldNewAliasesGrammar", optional=True),
+                    Indent,
+                    Delimited(
+                        OneOf(
+                            Ref("StarSegment"),
+                            Sequence(
+                                Ref("ExpressionSegment"),
+                                Ref("AliasExpressionSegment", optional=True),
+                            ),
                         ),
                     ),
+                    Dedent,
+                    optional=True,
                 ),
-                Dedent,
-                optional=True,
-            ),
-        ],
+            ],
+        )
     )

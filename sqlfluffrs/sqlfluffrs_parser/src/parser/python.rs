@@ -1110,4 +1110,6 @@ impl PyFixPlan {
     const PLAN_OP_COPY_LEAF: i64 = super::arena_fix::PlanOp::CopyLeaf as i64;
     #[classattr]
     const PLAN_OP_NEW_LEAF: i64 = super::arena_fix::PlanOp::NewLeaf as i64;
+    #[classattr]
+    const PLAN_OP_COPY_CONTAINER: i64 = super::arena_fix::PlanOp::CopyContainer as i64;
 }

@@ -112,9 +112,10 @@ fn cp01_violations(
 ///
 /// Same `(leaf_index, fixed_raw, concrete_policy)` contract as
 /// [`cp01_violations`]; `policy` additionally accepts `pascal`/`camel`/`snake`
-/// (CP02 reads `extended_capitalisation_policy`). Returns `None` if an
-/// applicable target identifier is templated so the Python rule handles
-/// `_literal_spans` / `SourceFix`.
+/// (CP02 reads `extended_capitalisation_policy`). Skips entirely templated
+/// identifiers in Rust and returns `None` only if an applicable target
+/// identifier is partly templated so the Python rule handles `_literal_spans` /
+/// `SourceFix`.
 #[pyfunction]
 #[pyo3(signature = (tree, policy, unquoted_identifiers_policy="all", dialect="ansi", ignore_words=vec![]))]
 fn cp02_violations(

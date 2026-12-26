@@ -319,6 +319,7 @@ class RsFixPlan:
     PLAN_OP_REBUILD_CONTAINER: int
     PLAN_OP_COPY_LEAF: int
     PLAN_OP_NEW_LEAF: int
+    PLAN_OP_COPY_CONTAINER: int
     @property
     def tree(self) -> RsTree: ...
     @property
