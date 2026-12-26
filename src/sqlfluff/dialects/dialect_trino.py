@@ -11,9 +11,11 @@ from sqlfluff.core.parser import (
     BaseSegment,
     Bracketed,
     CodeSegment,
+    Conditional,
     Dedent,
     Delimited,
     IdentifierSegment,
+    ImplicitIndent,
     Indent,
     LiteralSegment,
     Matchable,
@@ -1012,7 +1014,8 @@ class GroupByClauseSegment(BaseSegment):
     match_grammar: Matchable = Sequence(
         "GROUP",
         "BY",
-        Indent,
+        Conditional(Indent, implicit_indents_group_order_by=False),
+        Conditional(ImplicitIndent, implicit_indents_group_order_by=True),
         OneOf(
             "ALL",
             Ref("CubeRollupClauseSegment"),

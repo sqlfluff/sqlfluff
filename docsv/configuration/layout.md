@@ -546,6 +546,25 @@ To enable them, set the `implicit_indents` flag in
 `case_expression`) excludes specific element types from
 collapsing.
 
+By default, `GROUP BY` and `ORDER BY` clauses use a normal
+indent rather than an implicit one. To treat them in the same
+way as `WHERE` and `HAVING`, also set
+`implicit_indents_group_order_by = True`. This has no effect
+unless `implicit_indents` is set to `allow` or `require`.
+
+```sql
+-- Allowed with implicit_indents = allow and
+-- implicit_indents_group_order_by = True.
+SELECT
+   a,
+   b
+FROM my_table
+GROUP BY a,
+   b
+ORDER BY a,
+   b
+```
+
 ### Templated Indents
 
 SQLFluff supports templated elements in code, such as those

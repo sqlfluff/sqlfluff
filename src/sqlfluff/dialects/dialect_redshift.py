@@ -12,6 +12,7 @@ from sqlfluff.core.parser import (
     BaseSegment,
     Bracketed,
     CodeSegment,
+    Conditional,
     Dedent,
     Delimited,
     IdentifierSegment,
@@ -3335,7 +3336,8 @@ class GroupByClauseSegment(postgres.GroupByClauseSegment):
     match_grammar = Sequence(
         "GROUP",
         "BY",
-        Indent,
+        Conditional(Indent, implicit_indents_group_order_by=False),
+        Conditional(ImplicitIndent, implicit_indents_group_order_by=True),
         Delimited(
             OneOf(
                 "ALL",
