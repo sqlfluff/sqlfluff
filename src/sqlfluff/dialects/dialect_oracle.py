@@ -2655,6 +2655,64 @@ class TableExpressionSegment(ansi.TableExpressionSegment):
     )
 
 
+class PartitionExtensionClauseSegment(BaseSegment):
+    """A `PARTITION` or `SUBPARTITION` clause after a table name.
+
+    https://docs.oracle.com/en/database/oracle/oracle-database/26/sqlrf/SELECT.html
+    """
+
+    type = "partition_extension_clause"
+    match_grammar: Matchable = Sequence(
+        OneOf("PARTITION", "SUBPARTITION"),
+        OneOf(
+            Bracketed(Ref("ObjectReferenceSegment")),
+            Sequence("FOR", Bracketed(Delimited(Ref("ExpressionSegment")))),
+        ),
+    )
+
+
+class SamplingExpressionSegment(ansi.SamplingExpressionSegment):
+    """A `SAMPLE` clause.
+
+    https://docs.oracle.com/en/database/oracle/oracle-database/26/sqlrf/SELECT.html
+    """
+
+    match_grammar: Matchable = Sequence(
+        "SAMPLE",
+        Ref.keyword("BLOCK", optional=True),
+        Bracketed(Ref("ExpressionSegment")),
+        Sequence("SEED", Bracketed(Ref("ExpressionSegment")), optional=True),
+    )
+
+
+class FromExpressionElementSegment(ansi.FromExpressionElementSegment):
+    """A table expression.
+
+    In Oracle the partition and the sample come before the flashback query
+    clause and the alias.
+    """
+
+    _base_from_expression_element = (
+        ansi.FromExpressionElementSegment._base_from_expression_element.copy(
+            insert=[
+                Ref("PartitionExtensionClauseSegment", optional=True),
+                Ref("SamplingExpressionSegment", optional=True),
+            ],
+            before=Ref("TemporalQuerySegment", optional=True),
+        )
+    )
+
+    match_grammar: Matchable = OneOf(
+        _base_from_expression_element,
+        Bracketed(
+            Sequence(
+                _base_from_expression_element,
+                AnyNumberOf(Ref("JoinClauseSegment")),
+            ),
+        ),
+    )
+
+
 class TemporalQuerySegment(ansi.TemporalQuerySegment):
     """A flashback query `AS OF TIMESTAMP|SCN <expr>` clause.
 
@@ -4199,7 +4257,10 @@ class InsertStatementSegment(BaseSegment):
         "INTO",
         Indent,
         OneOf(
-            Ref("TableReferenceSegment"),
+            Sequence(
+                Ref("TableReferenceSegment"),
+                Ref("PartitionExtensionClauseSegment", optional=True),
+            ),
             Bracketed(
                 Sequence(
                     Ref("SelectableGrammar"),
@@ -4673,7 +4734,10 @@ class UpdateStatementSegment(ansi.UpdateStatementSegment):
         "UPDATE",
         Indent,
         OneOf(
-            Ref("TableReferenceSegment"),
+            Sequence(
+                Ref("TableReferenceSegment"),
+                Ref("PartitionExtensionClauseSegment", optional=True),
+            ),
             Bracketed(
                 Sequence(
                     Ref("SelectableGrammar"),

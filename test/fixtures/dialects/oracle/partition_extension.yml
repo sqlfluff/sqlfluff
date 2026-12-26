@@ -1,0 +1,335 @@
+# YML test files are auto-generated from SQL files and should not be edited by
+# hand. To help enforce this, the "hash" field in the file must match a hash
+# computed by SQLFluff when running the tests. Please run
+# `python test/generate_parse_fixture_yml.py`  to generate them after adding or
+# altering SQL files.
+_hash: c44a2cc8cc0edce2cc96094e7e9ba122625ae989f8e159398f3a23206a3707d7
+file:
+  batch:
+  - statement:
+      select_statement:
+        select_clause:
+          keyword: SELECT
+          select_clause_element:
+            wildcard_expression:
+              wildcard_identifier:
+                star: '*'
+        from_clause:
+          keyword: FROM
+          from_expression:
+            from_expression_element:
+              table_expression:
+                table_reference:
+                  naked_identifier: sales
+              partition_extension_clause:
+                keyword: PARTITION
+                bracketed:
+                  start_bracket: (
+                  object_reference:
+                    naked_identifier: sales_q2_2000
+                  end_bracket: )
+  - statement_terminator: ;
+  - statement:
+      select_statement:
+        select_clause:
+          keyword: SELECT
+          select_clause_element:
+            column_reference:
+            - naked_identifier: s
+            - dot: .
+            - naked_identifier: amount_sold
+        from_clause:
+          keyword: FROM
+          from_expression:
+            from_expression_element:
+              table_expression:
+                table_reference:
+                  naked_identifier: sales
+              partition_extension_clause:
+                keyword: PARTITION
+                bracketed:
+                  start_bracket: (
+                  object_reference:
+                    naked_identifier: sales_q2_2000
+                  end_bracket: )
+              alias_expression:
+                naked_identifier: s
+        where_clause:
+          keyword: WHERE
+          expression:
+            column_reference:
+            - naked_identifier: s
+            - dot: .
+            - naked_identifier: amount_sold
+            comparison_operator:
+              raw_comparison_operator: '>'
+            numeric_literal: '1500'
+  - statement_terminator: ;
+  - statement:
+      select_statement:
+        select_clause:
+          keyword: SELECT
+          select_clause_element:
+            wildcard_expression:
+              wildcard_identifier:
+                star: '*'
+        from_clause:
+          keyword: FROM
+          from_expression:
+            from_expression_element:
+              table_expression:
+                table_reference:
+                - naked_identifier: sh
+                - dot: .
+                - naked_identifier: sales
+              partition_extension_clause:
+                keyword: SUBPARTITION
+                bracketed:
+                  start_bracket: (
+                  object_reference:
+                    naked_identifier: sales_q2_2000_east
+                  end_bracket: )
+  - statement_terminator: ;
+  - statement:
+      select_statement:
+        select_clause:
+          keyword: SELECT
+          select_clause_element:
+            wildcard_expression:
+              wildcard_identifier:
+                star: '*'
+        from_clause:
+          keyword: FROM
+          from_expression:
+            from_expression_element:
+              table_expression:
+                table_reference:
+                  naked_identifier: sales
+              partition_extension_clause:
+              - keyword: PARTITION
+              - keyword: FOR
+              - bracketed:
+                - start_bracket: (
+                - expression:
+                    data_type:
+                      data_type_identifier: DATE
+                    quoted_literal: "'2000-04-01'"
+                - comma: ','
+                - expression:
+                    numeric_literal: '10'
+                - end_bracket: )
+  - statement_terminator: ;
+  - statement:
+      select_statement:
+        select_clause:
+        - keyword: SELECT
+        - select_clause_element:
+            column_reference:
+            - naked_identifier: s
+            - dot: .
+            - naked_identifier: prod_id
+        - comma: ','
+        - select_clause_element:
+            column_reference:
+            - naked_identifier: c
+            - dot: .
+            - naked_identifier: cust_id
+        from_clause:
+          keyword: FROM
+          from_expression:
+            from_expression_element:
+              table_expression:
+                table_reference:
+                  naked_identifier: sales
+              partition_extension_clause:
+                keyword: PARTITION
+                bracketed:
+                  start_bracket: (
+                  object_reference:
+                    naked_identifier: sales_q1_2000
+                  end_bracket: )
+              alias_expression:
+                naked_identifier: s
+            join_clause:
+            - keyword: INNER
+            - keyword: JOIN
+            - from_expression_element:
+                table_expression:
+                  table_reference:
+                    naked_identifier: customers
+                partition_extension_clause:
+                - keyword: SUBPARTITION
+                - keyword: FOR
+                - bracketed:
+                    start_bracket: (
+                    expression:
+                      quoted_literal: "'east'"
+                    end_bracket: )
+                alias_expression:
+                  naked_identifier: c
+            - join_on_condition:
+                keyword: 'ON'
+                expression:
+                - column_reference:
+                  - naked_identifier: s
+                  - dot: .
+                  - naked_identifier: cust_id
+                - comparison_operator:
+                    raw_comparison_operator: '='
+                - column_reference:
+                  - naked_identifier: c
+                  - dot: .
+                  - naked_identifier: cust_id
+  - statement_terminator: ;
+  - statement:
+      select_statement:
+        select_clause:
+          keyword: SELECT
+          select_clause_element:
+            wildcard_expression:
+              wildcard_identifier:
+                star: '*'
+        from_clause:
+          keyword: FROM
+          from_expression:
+            from_expression_element:
+              table_expression:
+                table_reference:
+                  naked_identifier: sales
+              partition_extension_clause:
+                keyword: PARTITION
+                bracketed:
+                  start_bracket: (
+                  object_reference:
+                    naked_identifier: sales_q2_2000
+                  end_bracket: )
+              temporal_query:
+              - keyword: AS
+              - keyword: OF
+              - keyword: TIMESTAMP
+              - expression:
+                  bare_function: SYSDATE
+                  binary_operator: '-'
+                  numeric_literal: '1'
+              alias_expression:
+                naked_identifier: s
+  - statement_terminator: ;
+  - statement:
+      insert_statement:
+      - keyword: INSERT
+      - keyword: INTO
+      - table_reference:
+          naked_identifier: sales
+      - partition_extension_clause:
+          keyword: PARTITION
+          bracketed:
+            start_bracket: (
+            object_reference:
+              naked_identifier: sales_q2_2000
+            end_bracket: )
+      - bracketed:
+        - start_bracket: (
+        - column_reference:
+            naked_identifier: prod_id
+        - comma: ','
+        - column_reference:
+            naked_identifier: cust_id
+        - end_bracket: )
+      - values_clause:
+          keyword: VALUES
+          bracketed:
+          - start_bracket: (
+          - numeric_literal: '1'
+          - comma: ','
+          - numeric_literal: '2'
+          - end_bracket: )
+  - statement_terminator: ;
+  - statement:
+      insert_statement:
+      - keyword: INSERT
+      - keyword: INTO
+      - table_reference:
+          naked_identifier: sales
+      - partition_extension_clause:
+          keyword: PARTITION
+          bracketed:
+            start_bracket: (
+            object_reference:
+              naked_identifier: sales_q2_2000
+            end_bracket: )
+      - select_statement:
+          select_clause:
+            keyword: SELECT
+            select_clause_element:
+              wildcard_expression:
+                wildcard_identifier:
+                  star: '*'
+          from_clause:
+            keyword: FROM
+            from_expression:
+              from_expression_element:
+                table_expression:
+                  table_reference:
+                    naked_identifier: new_sales
+  - statement_terminator: ;
+  - statement:
+      update_statement:
+        keyword: UPDATE
+        table_reference:
+          naked_identifier: sales
+        partition_extension_clause:
+          keyword: PARTITION
+          bracketed:
+            start_bracket: (
+            object_reference:
+              naked_identifier: sales_q1_2000
+            end_bracket: )
+        alias_expression:
+          naked_identifier: s
+        set_clause_list:
+          keyword: SET
+          set_clause:
+            column_reference:
+            - naked_identifier: s
+            - dot: .
+            - naked_identifier: promo_id
+            comparison_operator:
+              raw_comparison_operator: '='
+            numeric_literal: '494'
+        where_clause:
+          keyword: WHERE
+          expression:
+            column_reference:
+            - naked_identifier: s
+            - dot: .
+            - naked_identifier: amount_sold
+            comparison_operator:
+              raw_comparison_operator: '>'
+            numeric_literal: '1000'
+  - statement_terminator: ;
+  - statement:
+      delete_statement:
+        keyword: DELETE
+        from_clause:
+          keyword: FROM
+          from_expression:
+            from_expression_element:
+              table_expression:
+                table_reference:
+                  naked_identifier: sales
+              partition_extension_clause:
+                keyword: PARTITION
+                bracketed:
+                  start_bracket: (
+                  object_reference:
+                    naked_identifier: sales_q1_1998
+                  end_bracket: )
+        where_clause:
+          keyword: WHERE
+          expression:
+            column_reference:
+              naked_identifier: amount_sold
+            comparison_operator:
+              raw_comparison_operator: '>'
+            numeric_literal: '1000'
+  - statement_terminator: ;

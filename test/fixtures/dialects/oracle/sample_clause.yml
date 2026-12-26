@@ -1,0 +1,215 @@
+# YML test files are auto-generated from SQL files and should not be edited by
+# hand. To help enforce this, the "hash" field in the file must match a hash
+# computed by SQLFluff when running the tests. Please run
+# `python test/generate_parse_fixture_yml.py`  to generate them after adding or
+# altering SQL files.
+_hash: 98a35d81f141686347a573d3bd7226a84038d5c52c427b9cbf6e0b3a1b5392fd
+file:
+  batch:
+  - statement:
+      select_statement:
+        select_clause:
+          keyword: SELECT
+          select_clause_element:
+            expression:
+              function:
+                function_name:
+                  function_name_identifier: COUNT
+                function_contents:
+                  bracketed:
+                    start_bracket: (
+                    star: '*'
+                    end_bracket: )
+              binary_operator: '*'
+              numeric_literal: '10'
+        from_clause:
+          keyword: FROM
+          from_expression:
+            from_expression_element:
+              table_expression:
+                table_reference:
+                  naked_identifier: orders
+              sample_expression:
+                keyword: SAMPLE
+                bracketed:
+                  start_bracket: (
+                  expression:
+                    numeric_literal: '10'
+                  end_bracket: )
+  - statement_terminator: ;
+  - statement:
+      select_statement:
+        select_clause:
+          keyword: SELECT
+          select_clause_element:
+            expression:
+              function:
+                function_name:
+                  function_name_identifier: COUNT
+                function_contents:
+                  bracketed:
+                    start_bracket: (
+                    star: '*'
+                    end_bracket: )
+              binary_operator: '*'
+              numeric_literal: '10'
+        from_clause:
+          keyword: FROM
+          from_expression:
+            from_expression_element:
+              table_expression:
+                table_reference:
+                  naked_identifier: orders
+              sample_expression:
+              - keyword: SAMPLE
+              - bracketed:
+                  start_bracket: (
+                  expression:
+                    numeric_literal: '10'
+                  end_bracket: )
+              - keyword: SEED
+              - bracketed:
+                  start_bracket: (
+                  expression:
+                    numeric_literal: '1'
+                  end_bracket: )
+  - statement_terminator: ;
+  - statement:
+      select_statement:
+        select_clause:
+          keyword: SELECT
+          select_clause_element:
+            wildcard_expression:
+              wildcard_identifier:
+                star: '*'
+        from_clause:
+          keyword: FROM
+          from_expression:
+            from_expression_element:
+              table_expression:
+                table_reference:
+                  naked_identifier: orders
+              sample_expression:
+              - keyword: SAMPLE
+              - keyword: BLOCK
+              - bracketed:
+                  start_bracket: (
+                  expression:
+                    numeric_literal: '0.5'
+                  end_bracket: )
+              - keyword: SEED
+              - bracketed:
+                  start_bracket: (
+                  expression:
+                    numeric_literal: '42'
+                  end_bracket: )
+  - statement_terminator: ;
+  - statement:
+      select_statement:
+        select_clause:
+          keyword: SELECT
+          select_clause_element:
+            column_reference:
+            - naked_identifier: o
+            - dot: .
+            - naked_identifier: order_id
+        from_clause:
+          keyword: FROM
+          from_expression:
+            from_expression_element:
+              table_expression:
+                table_reference:
+                  naked_identifier: orders
+              sample_expression:
+                keyword: SAMPLE
+                bracketed:
+                  start_bracket: (
+                  expression:
+                    numeric_literal: '10'
+                  end_bracket: )
+              alias_expression:
+                naked_identifier: o
+            join_clause:
+            - keyword: INNER
+            - keyword: JOIN
+            - from_expression_element:
+                table_expression:
+                  table_reference:
+                    naked_identifier: customers
+                alias_expression:
+                  naked_identifier: c
+            - join_on_condition:
+                keyword: 'ON'
+                expression:
+                - column_reference:
+                  - naked_identifier: o
+                  - dot: .
+                  - naked_identifier: customer_id
+                - comparison_operator:
+                    raw_comparison_operator: '='
+                - column_reference:
+                  - naked_identifier: c
+                  - dot: .
+                  - naked_identifier: customer_id
+  - statement_terminator: ;
+  - statement:
+      select_statement:
+        select_clause:
+          keyword: SELECT
+          select_clause_element:
+            wildcard_expression:
+              wildcard_identifier:
+                star: '*'
+        from_clause:
+          keyword: FROM
+          from_expression:
+            from_expression_element:
+              table_expression:
+                table_reference:
+                  naked_identifier: sales
+              partition_extension_clause:
+                keyword: PARTITION
+                bracketed:
+                  start_bracket: (
+                  object_reference:
+                    naked_identifier: sales_q2_2000
+                  end_bracket: )
+              sample_expression:
+                keyword: SAMPLE
+                bracketed:
+                  start_bracket: (
+                  expression:
+                    numeric_literal: '5'
+                  end_bracket: )
+              alias_expression:
+                naked_identifier: s
+        where_clause:
+          keyword: WHERE
+          expression:
+            column_reference:
+            - naked_identifier: s
+            - dot: .
+            - naked_identifier: amount_sold
+            comparison_operator:
+              raw_comparison_operator: '>'
+            numeric_literal: '100'
+  - statement_terminator: ;
+  - statement:
+      select_statement:
+        select_clause:
+          keyword: SELECT
+          select_clause_element:
+            column_reference:
+            - naked_identifier: sample
+            - dot: .
+            - naked_identifier: id
+        from_clause:
+          keyword: FROM
+          from_expression:
+            from_expression_element:
+              table_expression:
+                table_reference:
+                  naked_identifier: orders
+              alias_expression:
+                naked_identifier: sample
+  - statement_terminator: ;
