@@ -1,5 +1,7 @@
 //! Reflow configuration, sequencing, and spacing operations.
 
+#![cfg_attr(not(feature = "python"), allow(dead_code))]
+
 mod config;
 mod depthmap;
 mod elements;

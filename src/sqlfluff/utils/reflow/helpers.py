@@ -58,19 +58,30 @@ def deduce_line_indent(raw_segment: RawSegment, root_segment: BaseSegment) -> st
     return indent_seg.raw if indent_seg else ""
 
 
-_RustReflowResult = tuple[int, str, list[tuple[str, int, list[tuple[str, object]]]]]
+_RustReflowResult = tuple[int, str, list[tuple[str, int, list[tuple[str, Any]]]]]
+
+
+def eval_rust_reflow_raw(
+    rs_tree: Any,
+    config: Any,
+    rust_fn: Callable[..., Optional[list[_RustReflowResult]]],
+    *extra_args: Any,
+) -> Optional[list[_RustReflowResult]]:
+    """Run a Rust reflow function on ``rs_tree`` using cached ``ReflowConfig``."""
+    reflow_config = ReflowConfig.from_fluff_config(config)
+    return rust_fn(rs_tree, reflow_config.get_rust_config(), *extra_args)
 
 
 def eval_rust_reflow(
     context: RuleContext,
-    rust_fn: Callable[[Any, Any], Optional[list[_RustReflowResult]]],
+    rust_fn: Callable[..., Optional[list[_RustReflowResult]]],
+    *extra_args: Any,
 ) -> Optional[list[LintResult]]:
     """Run a Rust reflow function on ``context.segment._rs_tree`` and materialize results."""
     rs_tree = getattr(context.segment, "_rs_tree", None)
     if rs_tree is None:
         return None  # pragma: no cover
-    reflow_config = ReflowConfig.from_fluff_config(context.config)
-    found = rust_fn(rs_tree, reflow_config.get_rust_config())
+    found = eval_rust_reflow_raw(rs_tree, context.config, rust_fn, *extra_args)
     if found is None:
         return None
     raws = context.segment.raw_segments

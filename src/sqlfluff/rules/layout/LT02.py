@@ -5,8 +5,7 @@ from typing import Any, Optional
 from sqlfluff.core.config import FluffConfig
 from sqlfluff.core.rules import BaseRule, LintResult, RuleContext
 from sqlfluff.core.rules.crawlers import RootOnlyCrawler
-from sqlfluff.utils.reflow.config import ReflowConfig
-from sqlfluff.utils.reflow.helpers import eval_rust_reflow
+from sqlfluff.utils.reflow.helpers import eval_rust_reflow, eval_rust_reflow_raw
 from sqlfluff.utils.reflow.sequence import ReflowSequence
 
 try:
@@ -70,8 +69,7 @@ class Rule_LT02(BaseRule):
         """Fast clean-file check on an unmaterialized arena."""
         if not _HAS_RUST_REINDENT:
             return None  # pragma: no cover
-        reflow_config = ReflowConfig.from_fluff_config(config)
-        found = sqlfluffrs.reflow_reindent(rs_tree, reflow_config.get_rust_config())
+        found = eval_rust_reflow_raw(rs_tree, config, sqlfluffrs.reflow_reindent)
         if found is not None and not found:
             return True
         return None
