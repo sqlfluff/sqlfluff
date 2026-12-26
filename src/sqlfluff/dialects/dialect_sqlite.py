@@ -300,6 +300,27 @@ sqlite_dialect.replace(
     ComparisonOperatorGrammar=ansi_dialect.get_grammar(
         "ComparisonOperatorGrammar"
     ).copy(insert=[Ref("EqualsSegment_a")]),
+    # SQLite allows empty lists, table names, and table-valued functions on
+    # the right-hand side of IN / NOT IN.
+    # https://www.sqlite.org/lang_expr.html#in_op
+    InOperatorGrammar=Sequence(
+        Ref.keyword("NOT", optional=True),
+        "IN",
+        OneOf(
+            Bracketed(
+                OneOf(
+                    Delimited(
+                        Ref("Expression_A_Grammar"),
+                    ),
+                    Ref("SelectableGrammar"),
+                    optional=True,
+                ),
+                parse_mode=ParseMode.GREEDY,
+            ),
+            Ref("FunctionSegment"),
+            Ref("InTableReferenceSegment"),
+        ),
+    ),
     IsNullGrammar=Ref.keyword("ISNULL"),
     NotNullGrammar=OneOf("NOTNULL", Sequence("NOT", "NULL")),
     BinaryOperatorGrammar=ansi_dialect.get_grammar("BinaryOperatorGrammar").copy(
@@ -569,6 +590,15 @@ class TableReferenceSegment(ansi.TableReferenceSegment):
             ),
         ]
     )
+
+
+class InTableReferenceSegment(ansi.TableReferenceSegment):
+    """A table name on the RHS of IN / NOT IN, without JSON path operators.
+
+    https://www.sqlite.org/lang_expr.html#in_op
+    """
+
+    match_grammar = ansi.TableReferenceSegment.match_grammar.copy()
 
 
 class DatatypeSegment(ansi.DatatypeSegment):
