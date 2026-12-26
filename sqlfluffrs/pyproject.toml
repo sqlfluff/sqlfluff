@@ -14,20 +14,20 @@
 #   `pip install "sqlfluffrs @ git+https://github.com/sqlfluff/sqlfluff#subdirectory=sqlfluffrs"`
 #   `uvx --with "sqlfluffrs @ git+https://github.com/sqlfluff/sqlfluff#subdirectory=sqlfluffrs" sqlfluff --version`
 #   Running `pre-commit`
-requires = ["maturin>=1.8,<2.0", "sqlfluff"]
+requires = ["maturin>=1.9.3,<2.0", "sqlfluff"]
 build-backend = "maturin"
 
 [project]
 name = "sqlfluffrs"
 readme = { file = "README.md", content-type = "text/markdown" }
-license = { file = "LICENSE.md" }
+license = "MIT"
+license-files = ["LICENSE.md"]
 description = "The SQL Linter for Humans"
 requires-python = ">=3.10"
 classifiers = [
     "Development Status :: 3 - Alpha",
     "Environment :: Console",
     "Intended Audience :: Developers",
-    "License :: OSI Approved :: MIT License",
     "Operating System :: Unix",
     "Operating System :: POSIX",
     "Operating System :: MacOS",
