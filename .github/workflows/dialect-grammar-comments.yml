@@ -1,0 +1,227 @@
+name: Publish dialect grammar review
+
+on:
+  workflow_run:
+    workflows: [Dialect grammar review]
+    types: [completed]
+
+permissions: {}
+
+concurrency:
+  group: dialect-grammar-comments-${{ github.event.workflow_run.head_repository.id }}-${{ github.event.workflow_run.head_branch }}
+  cancel-in-progress: false
+
+env:
+  REPORT_MAX_BYTES: '16384'
+
+jobs:
+  resolve-pr:
+    if: github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-slim
+    timeout-minutes: 2
+    permissions:
+      actions: read
+      pull-requests: read
+    outputs:
+      number: ${{ steps.pr.outputs.number }}
+    steps:
+      - id: pr
+        uses: $/.github/actions/resolve-comment-pr
+        with:
+          workflow-file: dialect-grammar-review.yml
+
+  read-report:
+    needs: resolve-pr
+    if: needs.resolve-pr.outputs.number != ''
+    runs-on: ubuntu-slim
+    timeout-minutes: 2
+    permissions:
+      actions: read
+    outputs:
+      report: ${{ steps.download.outputs.result }}
+    steps:
+      - name: Read candidate comments for this run attempt
+        id: download
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3  # v9.0.0
+        with:
+          result-encoding: string
+          script: |
+            const run = context.payload.workflow_run;
+            const maxBytes = Number(process.env.REPORT_MAX_BYTES);
+            const name = `dialect-grammar-comments-${run.run_attempt}.json`;
+            try {
+              const { data } = await github.rest.actions.listWorkflowRunArtifacts({
+                ...context.repo, run_id: run.id, name, per_page: 2,
+              });
+              const [artifact] = data.artifacts;
+              if (data.total_count !== 1 || artifact?.name !== name || artifact.expired ||
+                  artifact.size_in_bytes < 1 || artifact.size_in_bytes > maxBytes) {
+                return '';
+              }
+              // The producer uploads raw JSON. Keep it in memory and avoid archive extraction.
+              const { headers } = await github.rest.actions.downloadArtifact({
+                ...context.repo, artifact_id: artifact.id, archive_format: 'zip',
+                request: { redirect: 'manual' },
+              });
+              const response = await fetch(headers.location, { signal: AbortSignal.timeout(10_000) });
+              if (!response.ok || !response.body) {
+                return '';
+              }
+              const chunks = [];
+              let size = 0;
+              for await (const chunk of response.body) {
+                size += chunk.byteLength;
+                if (size > maxBytes) {
+                  return '';
+                }
+                chunks.push(chunk);
+              }
+              const bytes = Buffer.concat(chunks);
+              const report = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
+              if (report?.version !== 1 || !Array.isArray(report.findings) ||
+                  report.findings.length < 1 || report.findings.length > 10) {
+                return '';
+              }
+              return bytes.toString('base64');
+            } catch {
+              core.notice('Dialect grammar report could not be read.');
+              return '';
+            }
+
+  publish:
+    needs: [resolve-pr, read-report]
+    if: needs.read-report.outputs.report != ''
+    runs-on: ubuntu-slim
+    timeout-minutes: 2
+    permissions:
+      pull-requests: write
+    steps:
+      - name: Validate anchors and publish an advisory review
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3  # v9.0.0
+        env:
+          PR_NUMBER: ${{ needs.resolve-pr.outputs.number }}
+          GRAMMAR_REPORT: ${{ needs.read-report.outputs.report }}
+        with:
+          script: |
+            const repository = context.repo;
+            const run = context.payload.workflow_run;
+            const args = { ...repository, pull_number: Number(process.env.PR_NUMBER) };
+            const matchesRun = pull => pull.state === 'open' && pull.head.sha === run.head_sha &&
+              pull.base.repo.id === context.payload.repository.id &&
+              pull.head.repo?.id === run.head_repository.id && pull.head.ref === run.head_branch;
+            const { data: pull } = await github.rest.pulls.get(args);
+            if (!matchesRun(pull)) {
+              return core.notice('Skipping dialect review because the PR has moved or closed.');
+            }
+
+            const maxBytes = Number(process.env.REPORT_MAX_BYTES);
+            const encoded = process.env.GRAMMAR_REPORT ?? '';
+            if (encoded.length > 4 * Math.ceil(maxBytes / 3)) {
+              return;
+            }
+            const bytes = Buffer.from(encoded, 'base64');
+            if (bytes.length > maxBytes) {
+              return;
+            }
+            const report = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
+            if (report?.version !== 1 || !Array.isArray(report.findings) ||
+                report.findings.length > 10) {
+              return;
+            }
+
+            const validLocation = location =>
+              typeof location?.file === 'string' &&
+              /^src\/sqlfluff\/dialects\/dialect_[a-z0-9_]+\.py$/.test(location.file) &&
+              Number.isSafeInteger(location.line) && location.line > 0;
+            const grammarNames = new Set([
+              'AnyNumberOf', 'AnySetOf', 'Bracketed', 'Delimited', 'OneOf',
+              'OptionallyDelimited', 'Sequence',
+            ]);
+            const grammar = name => grammarNames.has(name) ? `\`${name}\`` : 'grammar';
+            const messages = {
+              GL01: item => `Redundant single-element ${grammar(item.matcher)} wrapper. Replace the wrapper with its only element.`,
+              GL02: item => `Unnecessary nested \`Sequence\`. Flatten its elements into the outer ${grammar(item.parent)}.`,
+              GL03: item => `Nested \`OneOf\` within ${grammar(item.parent)}. Consider flattening its alternatives if matching behavior is preserved.`,
+              GL04: () => 'This alternative duplicates an earlier one. Remove the later alternative.',
+              GL05: item => `The outer ${grammar(item.parent)} ignores \`optional=True\` on this alternative. Remove the flag.`,
+            };
+            const findings = report.findings.filter(item =>
+              validLocation(item?.anchor) && typeof item.rule === 'string' && Object.hasOwn(messages, item.rule));
+            if (!findings.length) {
+              return;
+            }
+
+            // GitHub supplies the current PR diff. Only added RIGHT-side lines
+            // can receive a comment, even if the artifact claims other anchors.
+            const files = await github.paginate(github.rest.pulls.listFiles, { ...args, per_page: 100 });
+            const patches = new Map(files.map(file => [file.filename, file.patch]));
+            const isAddedLine = (patch, target) => {
+              let line = 0;
+              let remaining = 0;
+              for (const entry of (patch ?? '').split('\n')) {
+                const hunk = /^@@ .* \+(\d+)(?:,(\d+))? @@/.exec(entry);
+                if (hunk) {
+                  line = Number(hunk[1]);
+                  remaining = Number(hunk[2] ?? '1');
+                } else if (remaining > 0 && (entry.startsWith('+') || entry.startsWith(' '))) {
+                  if (entry.startsWith('+') && line === target) {
+                    return true;
+                  }
+                  line += 1;
+                  remaining -= 1;
+                }
+              }
+              return false;
+            };
+            const anchored = findings.filter(item =>
+              isAddedLine(patches.get(item.anchor.file), item.anchor.line));
+            if (!anchored.length) {
+              return;
+            }
+            const marker = rule => `<!-- sqlfluff-dialect-grammar:${rule} -->`;
+            const key = (rule, path, line) => `${rule}:${path}:${line}`;
+            const previous = await github.paginate(github.rest.pulls.listReviewComments, {
+              ...args, per_page: 100,
+            });
+            const seen = new Set();
+            for (const comment of previous) {
+              if (comment.user?.id !== 41898282 || comment.line === null) {
+                continue;
+              }
+              for (const rule of Object.keys(messages)) {
+                if (comment.body?.startsWith(marker(rule) + '\n')) {
+                  seen.add(key(rule, comment.path, comment.line));
+                }
+              }
+            }
+            const sourceLink = (label, location) => validLocation(location)
+              ? ` [${label}](${process.env.GITHUB_SERVER_URL}/${pull.head.repo.full_name}/blob/${pull.head.sha}/${location.file}#L${location.line}).`
+              : '';
+            const comments = [];
+            for (const item of anchored) {
+              const { rule, anchor: { file, line } } = item;
+              const identity = key(rule, file, line);
+              if (seen.has(identity)) {
+                continue;
+              }
+              seen.add(identity);
+              let body = `${marker(rule)}\n**${rule}** ${messages[rule](item)}`;
+              if (item.finding?.file !== file || item.finding?.line !== line) {
+                body += sourceLink('Finding', item.finding);
+              }
+              if (rule === 'GL04') {
+                body += sourceLink('Earlier alternative', item.earlier);
+              }
+              comments.push({ path: file, line, side: 'RIGHT', body });
+            }
+            if (!comments.length) {
+              return;
+            }
+            const { data: current } = await github.rest.pulls.get(args);
+            if (!matchesRun(current) || current.base.sha !== pull.base.sha) {
+              return core.notice('Skipping dialect review because the PR changed during validation.');
+            }
+            await github.rest.pulls.createReview({
+              ...args, commit_id: pull.head.sha, event: 'COMMENT',
+              body: 'Advisory findings from the dialect grammar check.', comments,
+            });
