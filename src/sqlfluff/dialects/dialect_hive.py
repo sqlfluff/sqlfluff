@@ -886,6 +886,9 @@ class StatementSegment(ansi.StatementSegment):
             Ref("MsckTableStatementSegment"),
             Ref("SetStatementSegment"),
             Ref("AlterViewStatementSegment"),
+            Ref("LoadDataStatementSegment"),
+            Ref("ExportStatementSegment"),
+            Ref("ImportStatementSegment"),
         ],
         remove=[
             Ref("TransactionStatementSegment"),
@@ -1028,6 +1031,82 @@ class FromInsertStatementSegment(BaseSegment):
             Ref("FromInsertClauseSegment"),
             min_times=1,
         ),
+    )
+
+
+class LoadDataStatementSegment(BaseSegment):
+    """A `LOAD DATA` statement.
+
+    https://hive.apache.org/docs/latest/language/languagemanual-dml/
+    """
+
+    type = "load_data_statement"
+
+    match_grammar = Sequence(
+        "LOAD",
+        "DATA",
+        Ref.keyword("LOCAL", optional=True),
+        "INPATH",
+        Ref("QuotedLiteralSegment"),
+        Ref.keyword("OVERWRITE", optional=True),
+        "INTO",
+        "TABLE",
+        Ref("TableReferenceSegment"),
+        Ref("PartitionSpecGrammar", optional=True),
+        Sequence(
+            "INPUTFORMAT",
+            Ref("QuotedLiteralSegment"),
+            "SERDE",
+            Ref("QuotedLiteralSegment"),
+            optional=True,
+        ),
+    )
+
+
+class ExportStatementSegment(BaseSegment):
+    """An `EXPORT TABLE` statement.
+
+    https://hive.apache.org/docs/latest/language/languagemanual-importexport/
+    """
+
+    type = "export_statement"
+
+    match_grammar = Sequence(
+        "EXPORT",
+        "TABLE",
+        Ref("TableReferenceSegment"),
+        Ref("PartitionSpecGrammar", optional=True),
+        "TO",
+        Ref("QuotedLiteralSegment"),
+        Sequence(
+            "FOR",
+            "REPLICATION",
+            Bracketed(Ref("QuotedLiteralSegment")),
+            optional=True,
+        ),
+    )
+
+
+class ImportStatementSegment(BaseSegment):
+    """An `IMPORT` statement.
+
+    https://hive.apache.org/docs/latest/language/languagemanual-importexport/
+    """
+
+    type = "import_statement"
+
+    match_grammar = Sequence(
+        "IMPORT",
+        Sequence(
+            Ref.keyword("EXTERNAL", optional=True),
+            "TABLE",
+            Ref("TableReferenceSegment"),
+            Ref("PartitionSpecGrammar", optional=True),
+            optional=True,
+        ),
+        "FROM",
+        Ref("QuotedLiteralSegment"),
+        Ref("LocationGrammar", optional=True),
     )
 
 

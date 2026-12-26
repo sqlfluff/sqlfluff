@@ -1,0 +1,115 @@
+# YML test files are auto-generated from SQL files and should not be edited by
+# hand. To help enforce this, the "hash" field in the file must match a hash
+# computed by SQLFluff when running the tests. Please run
+# `python test/generate_parse_fixture_yml.py`  to generate them after adding or
+# altering SQL files.
+_hash: e2124a449ee1e0279c9096039e320f18bee7f5343b22101c8701e89eda81d21a
+file:
+- statement:
+    export_statement:
+    - keyword: EXPORT
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: department
+    - keyword: TO
+    - quoted_literal: "'hdfs_exports_location/department'"
+- statement_terminator: ;
+- statement:
+    export_statement:
+    - keyword: EXPORT
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: employee
+    - keyword: PARTITION
+    - bracketed:
+      - start_bracket: (
+      - column_reference:
+          naked_identifier: emp_country
+      - comparison_operator:
+          raw_comparison_operator: '='
+      - quoted_literal: "'in'"
+      - comma: ','
+      - column_reference:
+          naked_identifier: emp_state
+      - comparison_operator:
+          raw_comparison_operator: '='
+      - quoted_literal: "'ka'"
+      - end_bracket: )
+    - keyword: TO
+    - quoted_literal: "'hdfs_exports_location/employee'"
+- statement_terminator: ;
+- statement:
+    export_statement:
+    - keyword: EXPORT
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: department
+    - keyword: TO
+    - quoted_literal: "'hdfs_exports_location/department'"
+    - keyword: FOR
+    - keyword: REPLICATION
+    - bracketed:
+        start_bracket: (
+        quoted_literal: "'repl_1'"
+        end_bracket: )
+- statement_terminator: ;
+- statement:
+    import_statement:
+    - keyword: IMPORT
+    - keyword: FROM
+    - quoted_literal: "'hdfs_exports_location/department'"
+- statement_terminator: ;
+- statement:
+    import_statement:
+    - keyword: IMPORT
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: imported_dept
+    - keyword: FROM
+    - quoted_literal: "'hdfs_exports_location/department'"
+- statement_terminator: ;
+- statement:
+    import_statement:
+    - keyword: IMPORT
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: employee
+    - keyword: PARTITION
+    - bracketed:
+      - start_bracket: (
+      - column_reference:
+          naked_identifier: emp_country
+      - comparison_operator:
+          raw_comparison_operator: '='
+      - quoted_literal: '"us"'
+      - comma: ','
+      - column_reference:
+          naked_identifier: emp_state
+      - comparison_operator:
+          raw_comparison_operator: '='
+      - quoted_literal: '"tn"'
+      - end_bracket: )
+    - keyword: FROM
+    - quoted_literal: "'hdfs_exports_location/employee'"
+- statement_terminator: ;
+- statement:
+    import_statement:
+    - keyword: IMPORT
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: department
+    - keyword: FROM
+    - quoted_literal: "'hdfs_exports_location/department'"
+    - keyword: LOCATION
+    - quoted_literal: "'import_target_location/department'"
+- statement_terminator: ;
+- statement:
+    import_statement:
+    - keyword: IMPORT
+    - keyword: EXTERNAL
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: department
+    - keyword: FROM
+    - quoted_literal: "'hdfs_exports_location/department'"
+- statement_terminator: ;
