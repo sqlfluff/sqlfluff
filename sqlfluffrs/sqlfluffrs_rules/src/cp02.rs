@@ -18,11 +18,12 @@
 //!   `function_name` parents.
 //! - Skips `unparsable` subtrees (`SegmentSeekerCrawler` default
 //!   `works_on_unparsable = False`).
-//! - Returns `None` if any applicable target identifier is templated
-//!   (`arena.is_templated(id)`), so the caller falls back to Python's
-//!   `_literal_spans` / `SourceFix` logic (which inspects literal portions of
-//!   partly templated identifiers even when `ignore_templated_areas` is true,
-//!   and skips fully templated identifiers).
+//! - Skips entirely templated identifiers (zero literal source spans, e.g.,
+//!   dbt `{{ ref('...') }}` / `{{ source(...) }}`), mirroring Python's
+//!   `Rule_CP02._eval`. Returns `None` only when an applicable target
+//!   identifier is *partly* templated (has at least one literal source span,
+//!   e.g., `{{ env }}_MY_DB`), so Python's `_literal_spans` / `SourceFix`
+//!   logic handles it.
 //!
 //! Like CP03 and CP05, CP02 reads `extended_capitalisation_policy`, so
 //! `policy` may additionally be `pascal`, `camel`, or `snake`.
@@ -87,6 +88,41 @@ fn identifiers_policy_applicable(arena: &Arena, policy: &str, parent: Option<Nod
     }
 }
 
+/// Mirror Python's `bool(Rule_CP02._literal_spans(segment))` without
+/// allocating. Returns `true` when any literal `RawFileSlice` overlaps
+/// `source_slice` with positive codepoint width (partly templated identifier
+/// needing Python's `_literal_spans` / `SourceFix` path), and `false` when the
+/// identifier is entirely templated.
+fn has_literal_source_span(arena: &Arena, id: NodeId) -> bool {
+    let Some(pm) = arena.pos_marker_ref(id) else {
+        return false;
+    };
+    let source_slice = pm.source_slice;
+    if source_slice.stop <= source_slice.start {
+        return false;
+    }
+    let raw_sliced = &pm.templated_file.raw_sliced;
+    if raw_sliced.is_empty() {
+        return false;
+    }
+    let start_idx = raw_sliced
+        .partition_point(|rs| rs.source_idx <= source_slice.start)
+        .saturating_sub(1);
+    for rs in &raw_sliced[start_idx..] {
+        if rs.source_idx >= source_slice.stop {
+            break;
+        }
+        if rs.slice_type == "literal" {
+            let start = rs.source_idx.max(source_slice.start);
+            let stop = rs.end_source_idx().min(source_slice.stop);
+            if stop > start {
+                return true;
+            }
+        }
+    }
+    false
+}
+
 #[allow(clippy::too_many_arguments)]
 fn walk(
     arena: &Arena,
@@ -146,10 +182,14 @@ fn walk(
         return Ok(());
     }
 
-    // Templated identifiers (fully or partly templated) need Python's
-    // `_literal_spans` / `SourceFix` handling — signal fallback for this file.
+    // Entirely templated identifiers are skipped (mirroring Python's
+    // `not self._literal_spans(segment)`). Partly templated ones need Python's
+    // `_literal_spans` / `SourceFix` handling, so signal fallback for this file.
     if arena.is_templated(id) {
-        return Err(());
+        if has_literal_source_span(arena, id) {
+            return Err(());
+        }
+        return Ok(());
     }
 
     if let Some((fixed, concrete)) = evaluate_node(
@@ -171,8 +211,9 @@ fn walk(
 /// Returns `Some(violations)` where each entry is
 /// `(leaf_index, fixed_raw, concrete_policy)` for every unquoted identifier
 /// leaf that needs a capitalisation fix, or `None` if an applicable target
-/// identifier is templated (so the caller falls back to Python's
-/// `_literal_spans` / `SourceFix` handling).
+/// identifier is partly templated (contains at least one literal source span,
+/// so the caller falls back to Python's `_literal_spans` / `SourceFix`
+/// handling). Entirely templated identifiers are skipped in Rust.
 ///
 /// `leaf_index` is the position in the arena's depth-first leaf order, which
 /// matches Python's `raw_segments`, so the caller anchors via
@@ -630,6 +671,87 @@ mod tests {
         assert_eq!(
             cp02_violations(&arena, "upper", "aliases", "ansi", &empty),
             Some(vec![(1, "BAD_ALIAS".to_string(), "upper".to_string())])
+        );
+    }
+
+    #[test]
+    fn fully_templated_identifier_is_skipped_in_rust_without_fallback() {
+        // Mirror dbt `SELECT a, B FROM {{ ref('MY_TABLE') }}` with multi-byte
+        // UTF-8 literal text ahead of the template slice to verify codepoint
+        // indexing in `has_literal_source_span`.
+        let src = "-- café\nSELECT a, B FROM {{ ref('MY_TABLE') }}";
+        let prefix = "-- café\nSELECT a, B FROM ";
+        let prefix_chars = prefix.chars().count();
+        let tmpl_src = "{{ ref('MY_TABLE') }}";
+        let tmpl_chars = tmpl_src.chars().count();
+        let rendered = format!("{prefix}MY_TABLE");
+        let rendered_chars = rendered.chars().count();
+
+        let tf = Arc::new(TemplatedFile::new(
+            src.to_string(),
+            "test.sql".to_string(),
+            Some(rendered),
+            Some(vec![
+                TemplatedFileSlice::new(
+                    "literal".to_string(),
+                    Slice::from(0..prefix_chars),
+                    Slice::from(0..prefix_chars),
+                ),
+                TemplatedFileSlice::new(
+                    "templated".to_string(),
+                    Slice::from(prefix_chars..prefix_chars + tmpl_chars),
+                    Slice::from(prefix_chars..rendered_chars),
+                ),
+            ]),
+            Some(vec![
+                RawFileSlice::new(prefix.to_string(), "literal".to_string(), 0, None, None),
+                RawFileSlice::new(
+                    tmpl_src.to_string(),
+                    "templated".to_string(),
+                    prefix_chars,
+                    None,
+                    None,
+                ),
+            ]),
+        ));
+        let fully_templated_pm = PositionMarker::new(
+            Slice::from(prefix_chars..prefix_chars + tmpl_chars),
+            Slice::from(prefix_chars..rendered_chars),
+            &tf,
+            None,
+            None,
+        );
+
+        // Put the fully templated uppercase identifier at leaf 0 (before "a"
+        // and "B") so the `consistent` assertion also verifies it does not
+        // establish an "upper" policy before literal identifiers are seen.
+        // Leaves:
+        // 0: "MY_TABLE" -> fully templated -> skipped in Rust (no fallback, no violation)
+        // 1: "a"        -> sets consistent=lower
+        // 2: "B"        -> fixed to "b"
+        let root = container(
+            "file",
+            vec![
+                raw_with_pos(
+                    "naked_identifier",
+                    "MY_TABLE",
+                    &["identifier"],
+                    fully_templated_pm,
+                ),
+                raw("naked_identifier", "a", &["identifier"]),
+                raw("naked_identifier", "B", &["identifier"]),
+            ],
+        );
+        let arena = Arena::from_node(&root);
+        let empty = HashSet::new();
+
+        assert_eq!(
+            cp02_violations(&arena, "consistent", "all", "ansi", &empty),
+            Some(vec![(2, "b".to_string(), "lower".to_string())])
+        );
+        assert_eq!(
+            cp02_violations(&arena, "lower", "all", "ansi", &empty),
+            Some(vec![(2, "b".to_string(), "lower".to_string())])
         );
     }
 }

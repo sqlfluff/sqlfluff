@@ -171,6 +171,17 @@ def _run_fix(monkeypatch, sql: str, rules: str, use_rust_apply: bool, **extra_co
             {},
             True,
         ),
+        # Ancestor fix shifts SelectStatementSegment's working_loc in the same
+        # pass that replaces a child newline with newline + indent: forward
+        # sibling working_loc must include the ancestor shift (parity with
+        # 019_trailing_comma_to_leading).
+        (
+            "WITH first_cte AS\n(SELECT\n    id\n    , one\n    FROM first)\n"
+            "SELECT id, one FROM first_cte\n",
+            "LT01,LT02,LT04",
+            {},
+            True,
+        ),
     ],
 )
 def test__rust_apply_fixes__matches_python_parity(
@@ -427,13 +438,40 @@ def test__rust_apply_fixes__edge_cases(monkeypatch):
     info_meta = SimpleNamespace(fixes=[LintFix.replace(leaf, [Indent()])])
     assert rust_parser.apply_fixes_rust(tree, {leaf.uuid: info_meta}, tf, cfg) is None
 
-    # Modified / brand-new container AST falls back to Python.
+    # Modified / brand-new container AST falls back to Python, even when a
+    # modified child keeps the same uuid and raw text (different grandchild).
     info_container = SimpleNamespace(
         fixes=[LintFix.replace(leaf, [tree.copy(segments=(leaf, leaf))])]
     )
     assert (
         rust_parser.apply_fixes_rust(tree, {leaf.uuid: info_container}, tf, cfg) is None
     )
+    stmt = tree.segments[0]
+    select_stmt = stmt.segments[0]
+    select_clause = select_stmt.segments[0]
+    fresh_kw = select_clause.segments[0].edit(select_clause.segments[0].raw)
+    modified_clause = select_clause.copy(
+        segments=(fresh_kw, *select_clause.segments[1:])
+    )
+    info_same_uuid_child = SimpleNamespace(
+        fixes=[
+            LintFix.replace(
+                select_stmt,
+                [
+                    select_stmt.copy(
+                        segments=(modified_clause, *select_stmt.segments[1:])
+                    )
+                ],
+            )
+        ]
+    )
+    assert (
+        rust_parser.apply_fixes_rust(
+            tree, {select_stmt.uuid: info_same_uuid_child}, tf, cfg
+        )
+        is None
+    )
+    assert rust_parser._is_unmodified_copy(stmt, stmt) is True
 
     # Edit segment carrying source_fixes falls back to Python.
     from sqlfluff.core.parser.segments import SourceFix

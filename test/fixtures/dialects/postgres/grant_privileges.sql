@@ -44,3 +44,12 @@ GRANT my_user TO my_group WITH ADMIN OPTION, INHERIT FALSE, SET TRUE
     GRANTED BY CURRENT_ROLE;
 GRANT role_a, role_b TO role_c WITH ADMIN OPTION;
 GRANT role_a, role_b, role_c TO my_group WITH INHERIT FALSE GRANTED BY CURRENT_ROLE;
+
+-- Role specifications other than a role name.
+-- https://www.postgresql.org/docs/current/sql-grant.html
+GRANT role_a TO SESSION_USER;
+GRANT role_a TO CURRENT_ROLE;
+GRANT role_a TO CURRENT_USER;
+GRANT role_a TO my_user, SESSION_USER WITH ADMIN OPTION;
+GRANT SELECT ON my_table TO SESSION_USER;
+GRANT SELECT ON my_table TO PUBLIC, CURRENT_ROLE WITH GRANT OPTION;

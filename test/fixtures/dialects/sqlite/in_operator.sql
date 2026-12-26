@@ -1,0 +1,25 @@
+SELECT a FROM t WHERE a IN ();
+SELECT a FROM t WHERE a NOT IN ();
+SELECT a FROM t WHERE a IN (/* empty */);
+SELECT a FROM t WHERE a IN (1, 2, 3);
+SELECT a FROM t WHERE a IN (SELECT a FROM s);
+SELECT a FROM t WHERE a IN (VALUES (1), (2));
+SELECT a FROM t WHERE a IN s;
+SELECT a FROM t WHERE a NOT IN s;
+SELECT a FROM t WHERE a IN main.s;
+SELECT a FROM t WHERE a IN "my table";
+SELECT a FROM t WHERE a IN [my table];
+SELECT a FROM t WHERE a IN `my table`;
+SELECT a FROM t WHERE a IN 'my table';
+SELECT a FROM t WHERE a IN generate_series(1, 5);
+SELECT a FROM t WHERE a IN main.generate_series(1, 5);
+WITH s AS (SELECT 1 AS a)
+SELECT a FROM t WHERE a IN s;
+SELECT a FROM t WHERE (a, b) IN () AND (a, b) IN s;
+SELECT 1 IN s -> '$', 1 IN s ->> '$';
+SELECT a FROM t WHERE a IN s AND b = 1;
+SELECT a FROM t WHERE a IN s GROUP BY a HAVING COUNT(*) > 0 ORDER BY a LIMIT 5;
+UPDATE t SET a = 2 WHERE a IN s;
+DELETE FROM t WHERE a NOT IN main.s;
+SELECT CASE WHEN a IN s THEN 1 ELSE 0 END FROM t;
+SELECT a FROM t WHERE a IN (SELECT 1) UNION SELECT 2;

@@ -348,8 +348,14 @@ def _get_select_statement_info(
     # not a column, and can appear in any clause. See:
     # https://github.com/sqlfluff/sqlfluff/issues/8608
     with_expression_ref_ids = _get_with_expression_refs(segment)
+    # A table_reference (e.g. SQLite's ``x IN tbl``) names a table, not a
+    # column, so keep it out of reference_buffer (which column-reference rules
+    # like RF01, RF02, and RF03 inspect).
     reference_buffer = [
-        ref for ref in reference_buffer if ref.uuid not in with_expression_ref_ids
+        ref
+        for ref in reference_buffer
+        if ref.uuid not in with_expression_ref_ids
+        and not ref.is_type("table_reference")
     ]
 
     return SelectStatementColumnsAndTables(
@@ -598,9 +604,10 @@ def _get_unpivot_table_aliases(
 
 
 # Dialects whose grammar has a dedicated lambda function, so that a lambda always
-# parses as a "lambda_function" holding a "lambda_arrow". In these dialects a plain
-# "->" binary operator is something else - duckdb and trino also use it for JSON
-# extraction - and must not be read as a lambda.
+# parses as a "lambda_function". It holds a "lambda_arrow", unless it's written with
+# duckdb's `LAMBDA` keyword. In these dialects a plain "->" binary operator is
+# something else - duckdb and trino also use it for JSON extraction - and must not
+# be read as a lambda.
 _LAMBDA_FUNCTION_DIALECTS = ("duckdb", "trino", "snowflake")
 
 # Dialects that parse a lambda as an ordinary expression with a "->" binary operator.
@@ -616,21 +623,29 @@ _LAMBDA_EXPRESSION_DIALECTS = ("athena", "sparksql", "databricks")
 def _get_lambda_argument_columns(
     segment: BaseSegment, dialect: Optional[Dialect]
 ) -> list[BaseSegment]:
-    if not dialect or dialect.name not in (
-        _LAMBDA_FUNCTION_DIALECTS + _LAMBDA_EXPRESSION_DIALECTS
-    ):
+    if not dialect:
+        return []
+
+    if dialect.name in _LAMBDA_FUNCTION_DIALECTS:
+        uses_lambda_function = True
+        crawl_types: tuple[str, ...] = ("lambda_function",)
+    elif dialect.name in _LAMBDA_EXPRESSION_DIALECTS:
+        uses_lambda_function = False
+        if "binary_operator" not in segment.descendant_type_set:
+            return []
+        crawl_types = ("expression",)
+    else:
         # Dialects without lambda expressions have zero lambda columns.
         return []
 
-    uses_lambda_function = dialect.name in _LAMBDA_FUNCTION_DIALECTS
-
     lambda_argument_columns: list[BaseSegment] = []
-    for potential_lambda in segment.recursive_crawl("expression", "lambda_function"):
+    for potential_lambda in segment.recursive_crawl(*crawl_types):
         if uses_lambda_function:
-            # A bare expression with a "->" is not a lambda in these dialects.
-            if not potential_lambda.is_type("lambda_function"):
-                continue
             potential_arrow = potential_lambda.get_child("lambda_arrow")
+            if not potential_arrow:
+                # DuckDB's `LAMBDA x: x + 1` has no arrow.
+                lambda_argument_columns += potential_lambda.get_children("parameter")
+                continue
         else:
             potential_arrow = potential_lambda.get_child("binary_operator")
 

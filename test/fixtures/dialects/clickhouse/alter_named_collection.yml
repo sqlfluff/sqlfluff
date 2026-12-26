@@ -1,0 +1,74 @@
+# YML test files are auto-generated from SQL files and should not be edited by
+# hand. To help enforce this, the "hash" field in the file must match a hash
+# computed by SQLFluff when running the tests. Please run
+# `python test/generate_parse_fixture_yml.py`  to generate them after adding or
+# altering SQL files.
+_hash: 7d10225b1510390ce494618baf3be1924d986368b248f773e6e8daa79db44ca0
+file:
+- statement:
+    alter_named_collection_statement:
+    - keyword: ALTER
+    - keyword: NAMED
+    - keyword: COLLECTION
+    - object_reference:
+        naked_identifier: foobar
+    - keyword: SET
+    - naked_identifier: a
+    - comparison_operator:
+        raw_comparison_operator: '='
+    - quoted_literal: "'2'"
+    - keyword: OVERRIDABLE
+    - comma: ','
+    - naked_identifier: c
+    - comparison_operator:
+        raw_comparison_operator: '='
+    - quoted_literal: "'3'"
+- statement_terminator: ;
+- statement:
+    alter_named_collection_statement:
+    - keyword: ALTER
+    - keyword: NAMED
+    - keyword: COLLECTION
+    - object_reference:
+        naked_identifier: foobar
+    - keyword: DELETE
+    - naked_identifier: b
+- statement_terminator: ;
+- statement:
+    alter_named_collection_statement:
+    - keyword: ALTER
+    - keyword: NAMED
+    - keyword: COLLECTION
+    - keyword: IF
+    - keyword: EXISTS
+    - object_reference:
+        naked_identifier: foobar
+    - on_cluster_clause:
+      - keyword: 'ON'
+      - keyword: CLUSTER
+      - naked_identifier: my_cluster
+    - keyword: SET
+    - naked_identifier: a
+    - comparison_operator:
+        raw_comparison_operator: '='
+    - quoted_literal: "'2'"
+    - keyword: DELETE
+    - naked_identifier: b
+    - comma: ','
+    - naked_identifier: c
+- statement_terminator: ;
+- statement:
+    alter_named_collection_statement:
+    - keyword: ALTER
+    - keyword: NAMED
+    - keyword: COLLECTION
+    - object_reference:
+        naked_identifier: s3_creds
+    - keyword: SET
+    - quoted_identifier: '`access-key`'
+    - comparison_operator:
+        raw_comparison_operator: '='
+    - quoted_literal: "'def'"
+    - keyword: DELETE
+    - quoted_identifier: '`secret-key`'
+- statement_terminator: ;

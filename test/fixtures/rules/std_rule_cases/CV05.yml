@@ -129,3 +129,41 @@ test_tsql_variable_assignment:
   configs:
     core:
       dialect: tsql
+
+test_pass_mysql_on_duplicate_key_update:
+  pass_str: |
+    INSERT INTO t (a, b) VALUES (1, 2)
+    ON DUPLICATE KEY UPDATE a = 3, b = NULL;
+  configs:
+    core:
+      dialect: mysql
+
+test_pass_bigquery_set_variable:
+  pass_str: |
+    SET x = NULL;
+  configs:
+    core:
+      dialect: bigquery
+
+test_pass_databricks_set_variable:
+  pass_str: |
+    SET VAR x = NULL, y = NULL;
+  configs:
+    core:
+      dialect: databricks
+
+test_pass_mysql_load_data_set:
+  pass_str: |
+    LOAD DATA INFILE 'f.csv' INTO TABLE t (a, b) SET c = NULL;
+  configs:
+    core:
+      dialect: mysql
+
+test_fail_databricks_comparison_in_set_variable:
+  fail_str: |
+    SET VAR x = y = NULL;
+  fix_str: |
+    SET VAR x = y IS NULL;
+  configs:
+    core:
+      dialect: databricks

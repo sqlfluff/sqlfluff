@@ -517,6 +517,17 @@ test_pass_trino_lambda_expression:
     core:
       dialect: trino
 
+test_pass_duckdb_lambda_keyword:
+  # This used to be "fixed" to `LAMBDA x: t.x + 1`, which DuckDB rejects.
+  pass_str: |
+    SELECT
+        t.a,
+        list_transform(t.b, LAMBDA x: x + 1) AS r
+    FROM t
+  configs:
+    core:
+      dialect: duckdb
+
 test_pass_snowflake_lambda_expression:
   pass_str: |
     select
@@ -2502,6 +2513,16 @@ test_pass_bigquery_model_argument_consistent:
   configs:
     core:
       dialect: bigquery
+    rules:
+      references.consistent:
+        force_enable: true
+
+test_pass_sqlite_in_table_reference:
+  # A table name on the RHS of IN isn't a column reference.
+  pass_str: SELECT a FROM t WHERE a IN main.s
+  configs:
+    core:
+      dialect: sqlite
     rules:
       references.consistent:
         force_enable: true
