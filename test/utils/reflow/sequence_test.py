@@ -362,12 +362,96 @@ def test_reflow_sequence_from_root_forgets_freed_tree(
     default_config, empty_from_root_cache
 ):
     """Nothing kept from a tree stays in memory once the tree is freed."""
+    from sqlfluff.utils.reflow import sequence as seq_mod
+
     root = parse_ansi_string("select 1 +2", default_config)
+    root_id = id(root)
     ReflowSequence.from_root(root, config=default_config)
+    assert seq_mod._from_root_cache is not None
+    assert root_id in seq_mod._from_root_cache
     raw_segment = weakref.ref(root.raw_segments[0])
     del root
     gc.collect()
     assert raw_segment() is None
+    assert root_id not in seq_mod._from_root_cache
+
+
+def test_reflow_sequence_from_root_multi_tree_cache_and_gc(
+    default_config, empty_from_root_cache
+):
+    """Multiple live trees stay cached independently and evict cleanly on GC."""
+    from sqlfluff.utils.reflow import sequence as seq_mod
+
+    root_a = parse_ansi_string("SELECT 1 + 2", default_config)
+    root_b = parse_ansi_string("SELECT 1 + 2", default_config)
+    # Value-equal but distinct trees must not collide in the cache.
+    assert root_a == root_b
+    assert root_a is not root_b
+
+    seq_a1 = ReflowSequence.from_root(root_a, config=default_config)
+    seq_b1 = ReflowSequence.from_root(root_b, config=default_config)
+    seq_a2 = ReflowSequence.from_root(root_a, config=default_config)
+    seq_b2 = ReflowSequence.from_root(root_b, config=default_config)
+
+    assert all(a is b for a, b in zip(seq_a1.elements, seq_a2.elements))
+    assert all(a is b for a, b in zip(seq_b1.elements, seq_b2.elements))
+    assert not any(a is b for a, b in zip(seq_a1.elements, seq_b1.elements))
+
+    raw_a = weakref.ref(root_a.raw_segments[0])
+    id_a = id(root_a)
+    id_b = id(root_b)
+    del root_a, seq_a1, seq_a2
+    gc.collect()
+    assert raw_a() is None
+    assert seq_mod._from_root_cache is not None
+    assert id_a not in seq_mod._from_root_cache
+    assert id_b in seq_mod._from_root_cache
+
+    # root_b still hits cache cleanly after root_a is evicted.
+    seq_b3 = ReflowSequence.from_root(root_b, config=default_config)
+    assert all(a is b for a, b in zip(seq_b1.elements, seq_b3.elements))
+
+
+def test_reflow_sequence_from_around_target_reuses_cached_depth_map(
+    default_config, empty_from_root_cache
+):
+    """from_around_target reuses cached DepthMap without calling path_to."""
+    root = parse_ansi_string("SELECT a + b FROM tbl WHERE c = 1\n", default_config)
+    full_seq = ReflowSequence.from_root(root, config=default_config)
+    target = next(seg for seg in root.raw_segments if seg.raw == "+")
+
+    with patch.object(
+        root, "path_to", side_effect=AssertionError("path_to should not be called")
+    ):
+        around = ReflowSequence.from_around_target(target, root, config=default_config)
+
+    assert [seg.raw for elem in around.elements for seg in elem.segments] == [
+        "a",
+        " ",
+        "+",
+        " ",
+        "b",
+    ]
+    # Mutating the returned sequence's depth_map must not pollute the cached one.
+    extra = WhitespaceSegment(" ")
+    around.depth_map.copy_depth_info(target, extra)
+    assert extra.uuid in around.depth_map.depth_info
+    assert extra.uuid not in full_seq.depth_map.depth_info
+    fresh = ReflowSequence.from_root(root, config=default_config)
+    assert extra.uuid not in fresh.depth_map.depth_info
+
+
+def test_reflow_element_class_types_frozenset_cached(default_config):
+    """ReflowElement.class_types returns an immutable cached frozenset."""
+    root = parse_ansi_string("SELECT\n    1\n", default_config)
+    seq = ReflowSequence.from_root(root, config=default_config)
+    for elem in seq.elements:
+        ct1 = elem.class_types
+        ct2 = elem.class_types
+        assert isinstance(ct1, frozenset)
+        assert ct1 is ct2
+        expected = frozenset().union(*(seg.class_types for seg in elem.segments))
+        assert ct1 == expected
 
 
 def test_reflow_elements_parent_config_cache_matches_uncached(default_config):
@@ -523,3 +607,134 @@ def test_reflow_point_lazy_indent_stats():
     assert indent_b._stats is None
     assert indent_a == indent_b
     assert hash(indent_a) == hash(indent_b)
+
+
+def test_reflow_sequence_respace_single_block_and_leading_point(default_config):
+    """respace() handles single-block and point-leading sequences correctly."""
+    # Single ReflowBlock (EOF only) produces an empty sequence.
+    empty_root = parse_ansi_string("", default_config)
+    empty_seq = ReflowSequence.from_root(empty_root, config=default_config)
+    assert len(empty_seq.elements) == 1
+    assert isinstance(empty_seq.elements[0], ReflowBlock)
+    respaced_empty = empty_seq.respace()
+    assert respaced_empty.elements == []
+    assert respaced_empty.get_results() == []
+
+    # Leading whitespace starts the sequence with a ReflowPoint (start_idx=0).
+    leading_root = parse_ansi_string("  SELECT  1", default_config)
+    leading_seq = ReflowSequence.from_root(leading_root, config=default_config)
+    assert isinstance(leading_seq.elements[0], ReflowPoint)
+    respaced_leading = leading_seq.respace(filter="inline")
+    assert isinstance(respaced_leading.elements[0], ReflowPoint)
+    assert respaced_leading.get_raw() == " SELECT 1"
+    assert len(respaced_leading.get_results()) == 2
+
+
+def test_reflow_block_type_config_cache_parent_spacing_parity(default_config):
+    """_from_config_cached() with type_config_cache matches from_config()."""
+    from sqlfluff.utils.reflow import elements as elements_mod
+
+    # Covers both a parent claiming spacing_before (function_contents bracket)
+    # and a configured parent without spacing_before/spacing_after
+    # (_EMPTY_LIST_BLOCK_CONFIG path).
+    root = parse_ansi_string("SELECT COALESCE(a, b) FROM t\n", default_config)
+    seq = ReflowSequence.from_root(root, config=default_config)
+    parent_config_cache = {(): ({}, {}, {}, {})}
+    type_config_cache = {}
+    with patch.object(
+        elements_mod,
+        "_populate_type_config_cache",
+        wraps=elements_mod._populate_type_config_cache,
+    ) as spy_populate:
+        for elem in seq.elements:
+            if not isinstance(elem, ReflowBlock):
+                continue
+            expected = ReflowBlock.from_config(
+                segments=elem.segments,
+                config=seq.reflow_config,
+                depth_info=elem.depth_info,
+            )
+            # First call populates type_config_cache; second must reuse it.
+            first = ReflowBlock._from_config_cached(
+                segments=elem.segments,
+                config=seq.reflow_config,
+                depth_info=elem.depth_info,
+                parent_config_cache=parent_config_cache,
+                block_class_types=elem.class_types,
+                type_config_cache=type_config_cache,
+            )
+            calls_after_first = spy_populate.call_count
+            second = ReflowBlock._from_config_cached(
+                segments=elem.segments,
+                config=seq.reflow_config,
+                depth_info=elem.depth_info,
+                parent_config_cache=parent_config_cache,
+                block_class_types=elem.class_types,
+                type_config_cache=type_config_cache,
+            )
+            assert spy_populate.call_count == calls_after_first
+            assert first == expected
+            assert second == expected
+            assert first.class_types is elem.class_types
+            assert second.class_types is elem.class_types
+    assert spy_populate.call_count == len(type_config_cache) > 0
+
+
+def test_reflow_sequence_edge_cases_for_cache_validation_and_respace(
+    default_config, empty_from_root_cache
+):
+    """Cover validation, subclass caching, partial-cache fallback, and respace_point."""
+    from sqlfluff.utils.reflow import sequence as seq_mod
+
+    # Empty elements pass validation cleanly.
+    ReflowSequence._validate_reflow_sequence([])
+
+    # Subclass of ReflowSequence caches and hits without bypassing validation.
+    class _SubSequence(ReflowSequence):
+        pass
+
+    root = parse_ansi_string("SELECT a + b FROM t\n", default_config)
+    sub1 = _SubSequence.from_root(root, config=default_config)
+    sub2 = _SubSequence.from_root(root, config=default_config)
+    assert isinstance(sub1, _SubSequence)
+    assert isinstance(sub2, _SubSequence)
+    assert all(a is b for a, b in zip(sub1.elements, sub2.elements))
+
+    # If the cached DepthMap is missing a target segment UUID, from_around_target
+    # falls back cleanly to DepthMap.from_raws_and_root().
+    target = next(seg for seg in root.raw_segments if seg.raw == "+")
+    assert seq_mod._from_root_cache is not None
+    cached_entry = seq_mod._from_root_cache[id(root)]
+    cached_entry.depth_map.depth_info.pop(target.uuid)
+    around = ReflowSequence.from_around_target(target, root, config=default_config)
+    assert any(
+        target in elem.segments
+        for elem in around.elements
+        if isinstance(elem, ReflowBlock)
+    )
+
+    # ReflowPoint.respace_point with next_block=None and with a multi-segment block.
+    blocks = [e for e in sub1.elements if isinstance(e, ReflowBlock)]
+    pt = ReflowPoint((WhitespaceSegment(" "),))
+    results_none, new_pt_none = pt.respace_point(
+        prev_block=blocks[0],
+        next_block=None,
+        root_segment=root,
+        lint_results=[],
+    )
+    assert results_none == []
+    assert new_pt_none is pt
+
+    multi_block = ReflowBlock.from_config(
+        segments=(blocks[0].segments[0], blocks[1].segments[0]),
+        config=sub1.reflow_config,
+        depth_info=blocks[0].depth_info,
+    )
+    results_multi, new_pt_multi = pt.respace_point(
+        prev_block=blocks[0],
+        next_block=multi_block,
+        root_segment=root,
+        lint_results=[],
+    )
+    assert results_multi == []
+    assert new_pt_multi is pt
