@@ -293,6 +293,31 @@ class SQLParseError(SQLBaseError):
         return _base_dict
 
 
+class SQLParseBudgetError(SQLParseError):
+    """An error raised when a parser safety budget is exceeded.
+
+    Used for ``max_parse_nodes``, ``max_parse_depth``, and
+    ``rust_parser_max_iterations`` limits so callers and ``ignore = parsing``
+    can distinguish budget exhaustion from ordinary SQL syntax errors.
+    """
+
+    _code = "PRS"
+    _identifier = "parse_budget"
+
+    # How each limit's message starts. The Rust parser reports these as plain
+    # strings, so the start of the message is all we have to tell them apart.
+    _message_prefixes = (
+        "Maximum parse node count exceeded",
+        "Maximum parse depth exceeded",
+        "Parser exceeded maximum iteration limit (",
+    )
+
+    @classmethod
+    def matches(cls, description: str) -> bool:
+        """Return True if an error message comes from a parser safety budget."""
+        return description.startswith(cls._message_prefixes)
+
+
 class SQLLintError(SQLBaseError):
     """An error which occurred during linting.
 

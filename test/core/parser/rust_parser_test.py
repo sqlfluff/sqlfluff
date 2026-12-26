@@ -9,7 +9,11 @@ from unittest.mock import Mock
 
 import pytest
 
-from sqlfluff.core.errors import SQLFluffUserError, SQLParseError
+from sqlfluff.core.errors import (
+    SQLFluffUserError,
+    SQLParseBudgetError,
+    SQLParseError,
+)
 
 try:
     from sqlfluff.core.parser.rust_parser import _HAS_RUST_PARSER, RustParser
@@ -320,6 +324,36 @@ def test__rust_parser__exception_is_not_a_parse_error():
 
     with pytest.raises(RuntimeError, match="Bug"):
         parser.parse(segments, fname="test.sql")
+
+
+@pytest.mark.skipif(not _HAS_RUST_PARSER, reason="Rust parser not available")
+@pytest.mark.parametrize(
+    "message,error_class",
+    [
+        ("Parser exceeded maximum iteration limit (5).", SQLParseBudgetError),
+        ("Unexpected iteration order in budget table", SQLParseError),
+        ("Trigger position 1 is before current_idx 2", SQLParseError),
+    ],
+)
+def test__rust_parser__panic_error_class(message, error_class):
+    """Only a panic from a parser limit becomes a SQLParseBudgetError."""
+    from sqlfluff.core import FluffConfig
+    from sqlfluff.core.parser import Lexer
+
+    class FakePanic(BaseException):
+        """Like pyo3's PanicException, not a subclass of Exception."""
+
+    config = FluffConfig(overrides={"dialect": "ansi"})
+    segments, _ = Lexer(config=config).lex("SELECT 1")
+    parser = RustParser(config=config)
+    parser._rs_parser = Mock()
+    parser._rs_parser.parse_match_result_from_tokens.side_effect = FakePanic(message)
+
+    with pytest.raises(SQLParseError) as exc_info:
+        parser.parse(segments, fname="test.sql")
+
+    assert type(exc_info.value) is error_class
+    assert message in exc_info.value.desc()
 
 
 @pytest.mark.skipif(not _HAS_RUST_PARSER, reason="Rust parser not available")
@@ -2355,7 +2389,6 @@ def test__rust_parser__parse_lazy_edge_cases_and_profiling():
     from unittest import mock
 
     from sqlfluff.core import FluffConfig, Linter
-    from sqlfluff.core.errors import SQLParseError
     from sqlfluff.core.linter.linted_dir import LintedDir
     from sqlfluff.core.parser.rust_parser import (
         get_parse_profile,
@@ -2417,7 +2450,7 @@ def test__rust_parser__parse_lazy_edge_cases_and_profiling():
         tuple(tokens), cfg_tok_limit
     )
     assert t_tree is None and t_rs is None and t_mat is None
-    assert len(t_errs) == 1 and isinstance(t_errs[0], SQLParseError)
+    assert len(t_errs) == 1 and isinstance(t_errs[0], SQLParseBudgetError)
 
     # 4. max_parse_nodes exceeded by arena node count inside parse_lazy
     # (leading/trailing non-code tokens push len(rs_tree) over the limit
@@ -2434,7 +2467,7 @@ def test__rust_parser__parse_lazy_edge_cases_and_profiling():
         tuple(tokens), cfg_node_limit
     )
     assert n_tree is None and n_rs is None and n_mat is None
-    assert len(n_errs) == 1 and isinstance(n_errs[0], SQLParseError)
+    assert len(n_errs) == 1 and isinstance(n_errs[0], SQLParseBudgetError)
 
     # 5. Clean unmaterialized lint with formatter + LintedDir.add stays lazy.
     formatter = mock.MagicMock()

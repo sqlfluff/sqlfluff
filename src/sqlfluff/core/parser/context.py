@@ -18,7 +18,7 @@ from typing import TYPE_CHECKING, Any, NoReturn, Optional
 from tqdm import tqdm
 
 from sqlfluff.core.config import progress_bar_configuration
-from sqlfluff.core.errors import SQLParseError
+from sqlfluff.core.errors import SQLParseBudgetError
 from sqlfluff.core.plugin.host import is_main_process
 
 if TYPE_CHECKING:  # pragma: no cover
@@ -154,7 +154,7 @@ class ParseContext:
         assert count >= 0
         self.current_parse_nodes += count
         if self.max_parse_nodes > 0 and self.current_parse_nodes > self.max_parse_nodes:
-            raise SQLParseError(
+            raise SQLParseBudgetError(
                 f"Maximum parse node count exceeded (limit {self.max_parse_nodes}). "
                 "This may indicate unusually large SQL or a malicious input."
             )
@@ -266,7 +266,7 @@ class ParseContext:
         self.match_segment = name
         self.match_depth += 1
         if self.max_parse_depth > 0 and self.match_depth > self.max_parse_depth:
-            raise SQLParseError(
+            raise SQLParseBudgetError(
                 f"Maximum parse depth exceeded (limit {self.max_parse_depth}). "
                 "This may indicate deeply nested SQL or a malicious input."
             )
