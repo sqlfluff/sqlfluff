@@ -1,0 +1,362 @@
+# YML test files are auto-generated from SQL files and should not be edited by
+# hand. To help enforce this, the "hash" field in the file must match a hash
+# computed by SQLFluff when running the tests. Please run
+# `python test/generate_parse_fixture_yml.py`  to generate them after adding or
+# altering SQL files.
+_hash: 570c60daf66a667c4c79dae3931304e9b77766ee9c59aab0061b465ae294dc50
+file:
+- statement:
+    select_statement:
+      select_clause:
+        keyword: SELECT
+        select_clause_element:
+          wildcard_expression:
+            wildcard_identifier:
+              naked_identifier: xmltable
+              dot: .
+              star: '*'
+      from_clause:
+      - keyword: FROM
+      - from_expression:
+          from_expression_element:
+            table_expression:
+              table_reference:
+                naked_identifier: xmldata
+      - comma: ','
+      - from_expression:
+          from_expression_element:
+            table_expression:
+              function:
+                function_name:
+                  function_name_identifier: XMLTABLE
+                function_contents:
+                  bracketed:
+                  - start_bracket: (
+                  - expression:
+                      quoted_literal: "'//ROWS/ROW'"
+                  - keyword: PASSING
+                  - expression:
+                      column_reference:
+                        naked_identifier: data
+                  - keyword: COLUMNS
+                  - xml_table_column_definition:
+                      naked_identifier: id
+                      data_type:
+                        keyword: int
+                      keyword: PATH
+                      expression:
+                        quoted_literal: "'@id'"
+                  - comma: ','
+                  - xml_table_column_definition:
+                    - naked_identifier: ordinality
+                    - keyword: FOR
+                    - keyword: ORDINALITY
+                  - comma: ','
+                  - xml_table_column_definition:
+                      quoted_identifier: '"COUNTRY_NAME"'
+                      data_type:
+                        keyword: text
+                  - comma: ','
+                  - xml_table_column_definition:
+                    - naked_identifier: country_id
+                    - data_type:
+                        keyword: text
+                    - keyword: PATH
+                    - expression:
+                        quoted_literal: "'COUNTRY_ID'"
+                    - keyword: NOT
+                    - keyword: 'NULL'
+                  - comma: ','
+                  - xml_table_column_definition:
+                      naked_identifier: size_sq_km
+                      data_type:
+                        keyword: float
+                      keyword: PATH
+                      expression:
+                        quoted_literal: "'SIZE[@unit = \"sq_km\"]'"
+                  - comma: ','
+                  - xml_table_column_definition:
+                      naked_identifier: size_other
+                      data_type:
+                        keyword: text
+                      keyword: PATH
+                      expression:
+                        quoted_literal: "'concat(SIZE[@unit!=\"sq_km\"], \" \", SIZE[@unit!=\"\
+                          sq_km\"]/@unit)'"
+                  - comma: ','
+                  - xml_table_column_definition:
+                    - naked_identifier: premier_name
+                    - data_type:
+                        keyword: text
+                    - keyword: PATH
+                    - expression:
+                        quoted_literal: "'PREMIER_NAME'"
+                    - keyword: DEFAULT
+                    - expression:
+                        quoted_literal: "'not specified'"
+                  - end_bracket: )
+- statement_terminator: ;
+- statement:
+    select_statement:
+      select_clause:
+        keyword: SELECT
+        select_clause_element:
+          wildcard_expression:
+            wildcard_identifier:
+              naked_identifier: x
+              dot: .
+              star: '*'
+      from_clause:
+        keyword: FROM
+        from_expression:
+          from_expression_element:
+            table_expression:
+              function:
+                function_name:
+                  function_name_identifier: XMLTABLE
+                function_contents:
+                  bracketed:
+                  - start_bracket: (
+                  - keyword: XMLNAMESPACES
+                  - bracketed:
+                    - start_bracket: (
+                    - expression:
+                        quoted_literal: "'http://example.com/myns'"
+                    - keyword: AS
+                    - naked_identifier: x
+                    - comma: ','
+                    - expression:
+                        quoted_literal: "'http://example.com/b'"
+                    - keyword: AS
+                    - quoted_identifier: '"B"'
+                    - end_bracket: )
+                  - comma: ','
+                  - expression:
+                      quoted_literal: "'/x:example/x:item'"
+                  - keyword: PASSING
+                  - expression:
+                      bracketed:
+                        start_bracket: (
+                        expression:
+                          select_statement:
+                            select_clause:
+                              keyword: SELECT
+                              select_clause_element:
+                                column_reference:
+                                  naked_identifier: data
+                            from_clause:
+                              keyword: FROM
+                              from_expression:
+                                from_expression_element:
+                                  table_expression:
+                                    table_reference:
+                                      naked_identifier: xmldata
+                        end_bracket: )
+                  - keyword: COLUMNS
+                  - xml_table_column_definition:
+                      naked_identifier: foo
+                      data_type:
+                        keyword: int
+                      keyword: PATH
+                      expression:
+                        quoted_literal: "'@foo'"
+                  - comma: ','
+                  - xml_table_column_definition:
+                      naked_identifier: bar
+                      data_type:
+                        keyword: int
+                      keyword: PATH
+                      expression:
+                        quoted_literal: "'@B:bar'"
+                  - end_bracket: )
+            alias_expression:
+              alias_operator:
+                keyword: AS
+              naked_identifier: x
+- statement_terminator: ;
+- statement:
+    select_statement:
+      select_clause:
+        keyword: SELECT
+        select_clause_element:
+          column_reference:
+          - naked_identifier: x
+          - dot: .
+          - naked_identifier: id
+      from_clause:
+        keyword: FROM
+        from_expression:
+          from_expression_element:
+            table_expression:
+              function:
+                function_name:
+                  function_name_identifier: xmltable
+                function_contents:
+                  bracketed:
+                  - start_bracket: (
+                  - expression:
+                      quoted_literal: "'/r'"
+                  - keyword: PASSING
+                  - keyword: BY
+                  - keyword: REF
+                  - expression:
+                      bracketed:
+                        start_bracket: (
+                        expression:
+                          cast_expression:
+                            quoted_literal: "'<r/>'"
+                            casting_operator: '::'
+                            data_type:
+                              keyword: xml
+                        end_bracket: )
+                  - keyword: COLUMNS
+                  - xml_table_column_definition:
+                      naked_identifier: id
+                      data_type:
+                        keyword: int
+                      keyword: 'NULL'
+                  - end_bracket: )
+            alias_expression:
+              alias_operator:
+                keyword: AS
+              naked_identifier: x
+- statement_terminator: ;
+- statement:
+    select_statement:
+      select_clause:
+        keyword: SELECT
+        select_clause_element:
+          column_reference:
+          - naked_identifier: x
+          - dot: .
+          - naked_identifier: id
+      from_clause:
+      - keyword: FROM
+      - from_expression:
+          from_expression_element:
+            table_expression:
+              table_reference:
+                naked_identifier: t
+      - comma: ','
+      - from_expression:
+          from_expression_element:
+            table_expression:
+              function:
+                function_name:
+                  function_name_identifier: xmltable
+                function_contents:
+                  bracketed:
+                  - start_bracket: (
+                  - expression:
+                      quoted_literal: "'/r'"
+                  - keyword: PASSING
+                  - keyword: BY
+                  - keyword: VALUE
+                  - expression:
+                      column_reference:
+                      - naked_identifier: t
+                      - dot: .
+                      - naked_identifier: doc
+                  - keyword: BY
+                  - keyword: REF
+                  - keyword: COLUMNS
+                  - xml_table_column_definition:
+                      naked_identifier: id
+                      data_type:
+                        keyword: int
+                  - end_bracket: )
+            alias_expression:
+              alias_operator:
+                keyword: AS
+              naked_identifier: x
+              bracketed:
+                start_bracket: (
+                identifier_list:
+                  naked_identifier: id
+                end_bracket: )
+- statement_terminator: ;
+- statement:
+    select_statement:
+      select_clause:
+      - keyword: SELECT
+      - select_clause_element:
+          column_reference:
+          - naked_identifier: t
+          - dot: .
+          - naked_identifier: id
+      - comma: ','
+      - select_clause_element:
+          column_reference:
+          - naked_identifier: x
+          - dot: .
+          - naked_identifier: name
+      from_clause:
+        keyword: FROM
+        from_expression:
+          from_expression_element:
+            table_expression:
+              table_reference:
+                naked_identifier: t
+          join_clause:
+          - keyword: LEFT
+          - keyword: JOIN
+          - from_expression_element:
+              keyword: LATERAL
+              table_expression:
+                function:
+                  function_name:
+                    function_name_identifier: XMLTABLE
+                  function_contents:
+                    bracketed:
+                    - start_bracket: (
+                    - expression:
+                        bracketed:
+                          start_bracket: (
+                          expression:
+                            quoted_literal: "'/'"
+                            binary_operator:
+                            - pipe: '|'
+                            - pipe: '|'
+                            column_reference:
+                            - naked_identifier: t
+                            - dot: .
+                            - naked_identifier: root
+                          end_bracket: )
+                    - keyword: PASSING
+                    - expression:
+                        column_reference:
+                        - naked_identifier: t
+                        - dot: .
+                        - naked_identifier: doc
+                    - keyword: COLUMNS
+                    - xml_table_column_definition:
+                      - naked_identifier: name
+                      - data_type:
+                          keyword: text
+                      - keyword: DEFAULT
+                      - expression:
+                          function:
+                            function_name:
+                              function_name_identifier: upper
+                            function_contents:
+                              bracketed:
+                                start_bracket: (
+                                expression:
+                                  column_reference:
+                                  - naked_identifier: t
+                                  - dot: .
+                                  - naked_identifier: fallback
+                                end_bracket: )
+                      - keyword: PATH
+                      - expression:
+                          quoted_literal: "'n'"
+                    - end_bracket: )
+              alias_expression:
+                alias_operator:
+                  keyword: AS
+                naked_identifier: x
+          - join_on_condition:
+              keyword: 'ON'
+              expression:
+                boolean_literal: 'TRUE'
+- statement_terminator: ;

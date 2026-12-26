@@ -2509,6 +2509,79 @@ class JsonTableFunctionNameSegment(BaseSegment):
     )
 
 
+class XmlTableColumnDefinitionSegment(BaseSegment):
+    """A column definition in the COLUMNS clause of XMLTABLE.
+
+    As with JSON_TABLE, the names describe the table that is produced, so they
+    are identifiers rather than column references.
+
+    https://www.postgresql.org/docs/current/functions-xml.html#FUNCTIONS-XML-PROCESSING-XMLTABLE
+    """
+
+    type = "xml_table_column_definition"
+    match_grammar: Matchable = Sequence(
+        Ref("SingleIdentifierGrammar"),
+        OneOf(
+            Sequence("FOR", "ORDINALITY"),
+            Sequence(
+                Ref("DatatypeSegment"),
+                AnySetOf(
+                    Sequence("PATH", Ref("ExpressionSegment")),
+                    Sequence("DEFAULT", Ref("ExpressionSegment")),
+                    Sequence(Ref.keyword("NOT", optional=True), "NULL"),
+                ),
+            ),
+        ),
+    )
+
+
+class XmlTableFunctionContentsSegment(BaseSegment):
+    """XMLTABLE function contents.
+
+    https://www.postgresql.org/docs/current/functions-xml.html#FUNCTIONS-XML-PROCESSING-XMLTABLE
+    """
+
+    type = "function_contents"
+
+    _passing_mechanism = Sequence("BY", OneOf("REF", "VALUE"), optional=True)
+
+    match_grammar: Matchable = Bracketed(
+        Sequence(
+            "XMLNAMESPACES",
+            Bracketed(
+                Delimited(
+                    Sequence(
+                        Ref("ExpressionSegment"),
+                        "AS",
+                        Ref("SingleIdentifierGrammar"),
+                    ),
+                ),
+            ),
+            Ref("CommaSegment"),
+            optional=True,
+        ),
+        Ref("ExpressionSegment"),
+        "PASSING",
+        _passing_mechanism,
+        Ref("ExpressionSegment"),
+        _passing_mechanism,
+        "COLUMNS",
+        Delimited(Ref("XmlTableColumnDefinitionSegment")),
+    )
+
+
+class XmlTableFunctionNameSegment(BaseSegment):
+    """XMLTABLE function name segment.
+
+    Need to specify as type function_name so that linting rules identify it properly.
+    """
+
+    type = "function_name"
+    match_grammar: Matchable = StringParser(
+        "XMLTABLE", WordSegment, type="function_name_identifier"
+    )
+
+
 class JsonQueryFunctionContentsSegment(BaseSegment):
     """JSON_EXISTS, JSON_QUERY and JSON_VALUE function contents.
 
@@ -2547,13 +2620,17 @@ class JsonQueryFunctionNameSegment(BaseSegment):
 
 
 class FunctionSegment(ansi.FunctionSegment):
-    """A scalar or aggregate function, with SQL/JSON query function support."""
+    """A function, with support for the SQL/JSON functions and XMLTABLE."""
 
     match_grammar = ansi.FunctionSegment.match_grammar.copy(
         insert=[
             Sequence(
                 Ref("JsonTableFunctionNameSegment"),
                 Ref("JsonTableFunctionContentsSegment"),
+            ),
+            Sequence(
+                Ref("XmlTableFunctionNameSegment"),
+                Ref("XmlTableFunctionContentsSegment"),
             ),
             Sequence(
                 Ref("JsonQueryFunctionNameSegment"),
