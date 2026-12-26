@@ -3931,23 +3931,55 @@ class AlterTableStatementSegment(BaseSegment):
                                     "TTL",
                                 ),
                             ),
-                            # Modify setting
-                            Sequence(
-                                "MODIFY",
-                                "SETTING",
-                                Ref("SingleIdentifierGrammar"),  # Setting name
-                                Ref("EqualsSegment"),
-                                Ref("LiteralGrammar"),  # Setting value
-                            ),
-                            # Reset setting
-                            Sequence(
-                                "RESET",
-                                "SETTING",
-                                Ref("SingleIdentifierGrammar"),  # Setting name
-                            ),
                             optional=True,
                         ),
                         Ref("PositionalPlacementGrammar", optional=True),
+                    ),
+                    # ALTER TABLE ... MODIFY SETTING setting_name=value [, ...]
+                    Sequence(
+                        "MODIFY",
+                        "SETTING",
+                        Delimited(
+                            Sequence(
+                                Ref("SingleIdentifierGrammar"),
+                                Ref("EqualsSegment"),
+                                Ref("LiteralGrammar"),
+                            ),
+                        ),
+                    ),
+                    # ALTER TABLE ... RESET SETTING setting_name [, ...]
+                    Sequence(
+                        "RESET",
+                        "SETTING",
+                        Delimited(
+                            Ref(
+                                "SingleIdentifierGrammar",
+                                exclude=OneOf(
+                                    "ADD",
+                                    "ALTER",
+                                    "APPLY",
+                                    "ATTACH",
+                                    "CLEAR",
+                                    "COMMENT",
+                                    "DELETE",
+                                    "DETACH",
+                                    "DROP",
+                                    "EXECUTE",
+                                    "FETCH",
+                                    "FORGET",
+                                    "FREEZE",
+                                    "MATERIALIZE",
+                                    "MODIFY",
+                                    "MOVE",
+                                    "REMOVE",
+                                    "RENAME",
+                                    "REPLACE",
+                                    "RESET",
+                                    "UNFREEZE",
+                                    "UPDATE",
+                                ),
+                            ),
+                        ),
                     ),
                     # ALTER TABLE ... ALTER COLUMN name [TYPE] [type]
                     Sequence(
