@@ -686,6 +686,8 @@ class SelectStatementSegment(mysql.SelectStatementSegment):
     match_grammar = mysql.UnorderedSelectStatementSegment.match_grammar.copy(
         insert=[
             Ref("OrderByClauseSegment", optional=True),
+            Ref("OffsetClauseSegment", optional=True),
+            Ref("FetchClauseSegment", optional=True),
             Ref("LimitClauseSegment", optional=True),
             Ref("NamedWindowSegment", optional=True),
             Ref("IntoClauseSegment", optional=True),
@@ -703,6 +705,27 @@ class SelectStatementSegment(mysql.SelectStatementSegment):
         # Overwrite the terminators, because we want to remove some from the
         # expression above.
         replace_terminators=True,
+    )
+
+
+class LimitClauseSegment(ansi.LimitClauseSegment):
+    """A `LIMIT` clause, which can end with `ROWS EXAMINED`.
+
+    https://mariadb.com/docs/server/ha-and-performance/optimization-and-tuning/query-optimizations/limit-rows-examined
+    """
+
+    _rows_examined = Sequence(
+        "ROWS",
+        "EXAMINED",
+        OneOf(Ref("NumericLiteralSegment"), Ref("ExpressionSegment")),
+    )
+
+    match_grammar = OneOf(
+        ansi.LimitClauseSegment.match_grammar.copy(
+            insert=[Sequence(_rows_examined, optional=True)],
+            before=Dedent,
+        ),
+        Sequence("LIMIT", Indent, _rows_examined, Dedent),
     )
 
 
