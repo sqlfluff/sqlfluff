@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: 825cd369f99ef61c06244beae3c955e0f52af3aaf4cfe31f0642b25b4da29564
+_hash: ab0c079dc68dd30c6069aac0817d948d9a8fdb4e24a31c793e072e57140094b4
 file:
 - statement:
     select_statement:
@@ -141,7 +141,7 @@ file:
                       end_bracket: )
                 - keyword: CHARACTER
                 - keyword: SET
-                - naked_identifier: LATIN
+                - character_set: LATIN
                 - keyword: NOT
                 - keyword: CASESPECIFIC
                 end_bracket: )
