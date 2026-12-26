@@ -2159,6 +2159,10 @@ class ShowStatementSegment(BaseSegment):
     """A `SHOW` statement.
 
     https://docs.aws.amazon.com/redshift/latest/dg/r_SHOW.html
+    https://docs.aws.amazon.com/redshift/latest/dg/r_SHOW_COLUMNS.html
+    https://docs.aws.amazon.com/redshift/latest/dg/r_SHOW_DATABASES.html
+    https://docs.aws.amazon.com/redshift/latest/dg/r_SHOW_SCHEMAS.html
+    https://docs.aws.amazon.com/redshift/latest/dg/r_SHOW_TABLES.html
     """
 
     type = "show_statement"
@@ -2203,6 +2207,9 @@ class ShowStatementSegment(BaseSegment):
             "PRIVILEGES",
             Ref("ParameterNameSegment"),
         ),
+        # `DATABASES`, `SCHEMAS`, `TABLES` and `COLUMNS` all take these two options.
+        Sequence("LIKE", Ref("QuotedLiteralSegment"), optional=True),
+        Ref("LimitClauseSegment", optional=True),
     )
 
 
