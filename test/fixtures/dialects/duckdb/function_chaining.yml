@@ -1,0 +1,300 @@
+# YML test files are auto-generated from SQL files and should not be edited by
+# hand. To help enforce this, the "hash" field in the file must match a hash
+# computed by SQLFluff when running the tests. Please run
+# `python test/generate_parse_fixture_yml.py`  to generate them after adding or
+# altering SQL files.
+_hash: 84503f9191d2fe4468f4c1e459398fda34f7993885c461dfdca5af251f3202f5
+file:
+- statement:
+    select_statement:
+      select_clause:
+        keyword: SELECT
+        select_clause_element:
+          expression:
+          - quoted_literal: "'hello'"
+          - function:
+              dot: .
+              function_name:
+                function_name_identifier: upper
+              function_contents:
+                bracketed:
+                  start_bracket: (
+                  end_bracket: )
+          - function:
+              dot: .
+              function_name:
+                function_name_identifier: lower
+              function_contents:
+                bracketed:
+                  start_bracket: (
+                  end_bracket: )
+- statement_terminator: ;
+- statement:
+    select_statement:
+      select_clause:
+        keyword: SELECT
+        select_clause_element:
+          expression:
+            bracketed:
+              start_bracket: (
+              expression:
+              - quoted_literal: "'hello'"
+              - binary_operator:
+                - pipe: '|'
+                - pipe: '|'
+              - quoted_literal: "' world'"
+              end_bracket: )
+            function:
+              dot: .
+              function_name:
+                function_name_identifier: upper
+              function_contents:
+                bracketed:
+                  start_bracket: (
+                  end_bracket: )
+- statement_terminator: ;
+- statement:
+    select_statement:
+      select_clause:
+        keyword: SELECT
+        select_clause_element:
+          expression:
+            array_literal:
+            - start_square_bracket: '['
+            - numeric_literal: '1'
+            - comma: ','
+            - numeric_literal: '2'
+            - comma: ','
+            - numeric_literal: '3'
+            - end_square_bracket: ']'
+            function:
+              dot: .
+              function_name:
+                function_name_identifier: list_sum
+              function_contents:
+                bracketed:
+                  start_bracket: (
+                  end_bracket: )
+- statement_terminator: ;
+- statement:
+    select_statement:
+      select_clause:
+        keyword: SELECT
+        select_clause_element:
+          expression:
+          - function:
+              function_name:
+              - naked_identifier: tbl
+              - dot: .
+              - naked_identifier: name
+              - dot: .
+              - function_name_identifier: trim
+              function_contents:
+                bracketed:
+                  start_bracket: (
+                  end_bracket: )
+          - function:
+              dot: .
+              function_name:
+                function_name_identifier: replace
+              function_contents:
+                bracketed:
+                - start_bracket: (
+                - expression:
+                    quoted_literal: "'a'"
+                - comma: ','
+                - expression:
+                    quoted_literal: "'b'"
+                - end_bracket: )
+          alias_expression:
+            alias_operator:
+              keyword: AS
+            naked_identifier: name
+      from_clause:
+        keyword: FROM
+        from_expression:
+          from_expression_element:
+            table_expression:
+              table_reference:
+                naked_identifier: tbl
+- statement_terminator: ;
+- statement:
+    select_statement:
+      select_clause:
+        keyword: SELECT
+        select_clause_element:
+          expression:
+          - quoted_literal: "'a b'"
+          - function:
+              dot: .
+              function_name:
+                function_name_identifier: string_split
+              function_contents:
+                bracketed:
+                  start_bracket: (
+                  expression:
+                    quoted_literal: "' '"
+                  end_bracket: )
+          - function:
+              dot: .
+              function_name:
+                function_name_identifier: list_aggr
+              function_contents:
+                bracketed:
+                - start_bracket: (
+                - expression:
+                    quoted_literal: "'string_agg'"
+                - comma: ','
+                - expression:
+                    quoted_literal: "'|'"
+                - end_bracket: )
+          - function:
+              dot: .
+              function_name:
+                function_name_identifier: concat
+              function_contents:
+                bracketed:
+                  start_bracket: (
+                  expression:
+                    quoted_literal: "'.'"
+                  end_bracket: )
+- statement_terminator: ;
+- statement:
+    select_statement:
+      select_clause:
+        keyword: SELECT
+        select_clause_element:
+          expression:
+          - column_reference:
+              naked_identifier: names
+          - array_accessor:
+              start_square_bracket: '['
+              numeric_literal: '1'
+              end_square_bracket: ']'
+          - function:
+              dot: .
+              function_name:
+                function_name_identifier: trim
+              function_contents:
+                bracketed:
+                  start_bracket: (
+                  end_bracket: )
+          - array_accessor:
+            - start_square_bracket: '['
+            - numeric_literal: '1'
+            - slice: ':'
+            - numeric_literal: '2'
+            - end_square_bracket: ']'
+          - function:
+              dot: .
+              function_name:
+                function_name_identifier: upper
+              function_contents:
+                bracketed:
+                  start_bracket: (
+                  end_bracket: )
+      from_clause:
+        keyword: FROM
+        from_expression:
+          from_expression_element:
+            table_expression:
+              table_reference:
+                naked_identifier: tbl
+- statement_terminator: ;
+- statement:
+    select_statement:
+      select_clause:
+        keyword: SELECT
+        select_clause_element:
+          expression:
+          - array_literal:
+            - start_square_bracket: '['
+            - numeric_literal: '1'
+            - comma: ','
+            - numeric_literal: '2'
+            - end_square_bracket: ']'
+          - function:
+              dot: .
+              function_name:
+                function_name_identifier: list_transform
+              function_contents:
+                bracketed:
+                  start_bracket: (
+                  lambda_function:
+                    keyword: lambda
+                    parameter: x
+                    colon: ':'
+                    expression:
+                      column_reference:
+                        naked_identifier: x
+                      binary_operator: +
+                      numeric_literal: '1'
+                  end_bracket: )
+          - function:
+              dot: .
+              function_name:
+                function_name_identifier: list_sum
+              function_contents:
+                bracketed:
+                  start_bracket: (
+                  end_bracket: )
+- statement_terminator: ;
+- statement:
+    select_statement:
+      select_clause:
+        keyword: SELECT
+        select_clause_element:
+          expression:
+            cast_expression:
+            - function:
+                function_name:
+                  function_name_identifier: upper
+                function_contents:
+                  bracketed:
+                    start_bracket: (
+                    expression:
+                      column_reference:
+                        naked_identifier: name
+                    end_bracket: )
+            - function:
+                dot: .
+                function_name:
+                  function_name_identifier: lower
+                function_contents:
+                  bracketed:
+                    start_bracket: (
+                    end_bracket: )
+            - casting_operator: '::'
+            - data_type:
+                keyword: VARCHAR
+      from_clause:
+        keyword: FROM
+        from_expression:
+          from_expression_element:
+            table_expression:
+              table_reference:
+                naked_identifier: tbl
+      where_clause:
+        keyword: WHERE
+        expression:
+        - function:
+            function_name:
+              naked_identifier: name
+              dot: .
+              function_name_identifier: trim
+            function_contents:
+              bracketed:
+                start_bracket: (
+                end_bracket: )
+        - function:
+            dot: .
+            function_name:
+              function_name_identifier: length
+            function_contents:
+              bracketed:
+                start_bracket: (
+                end_bracket: )
+        - comparison_operator:
+            raw_comparison_operator: '>'
+        - numeric_literal: '1'
+- statement_terminator: ;
