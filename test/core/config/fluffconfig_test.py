@@ -451,6 +451,133 @@ def test__process_inline_config__malformed_equals_syntax():
 
 
 @pytest.mark.parametrize(
+    "inline_line,section,key,initial_overrides,expected",
+    [
+        # Parser & linter DoS / resource limits
+        ("-- sqlfluff:max_parse_depth:0", "core", "max_parse_depth", {}, 600),
+        ("-- sqlfluff:core:max_parse_depth:0", "core", "max_parse_depth", {}, 600),
+        ("-- sqlfluff:max_parse_nodes:0", "core", "max_parse_nodes", {}, 100000),
+        ("-- sqlfluff:core:max_parse_nodes:0", "core", "max_parse_nodes", {}, 100000),
+        ("-- sqlfluff:recursion_limit:99999", "core", "recursion_limit", {}, None),
+        (
+            "-- sqlfluff:rust_parser_max_iterations:0",
+            "core",
+            "rust_parser_max_iterations",
+            {},
+            3000000,
+        ),
+        (
+            "-- sqlfluff:rust_parser_warn_threshold:0",
+            "core",
+            "rust_parser_warn_threshold",
+            {},
+            2000000,
+        ),
+        ("-- sqlfluff:runaway_limit:99999", "core", "runaway_limit", {}, 10),
+        (
+            "-- sqlfluff:large_file_skip_byte_limit:0",
+            "core",
+            "large_file_skip_byte_limit",
+            {},
+            20000,
+        ),
+        ("-- sqlfluff:processes:64", "core", "processes", {}, 1),
+        # Invocation-level / code-loading / templater security settings
+        (
+            "-- sqlfluff:library_path:some_dir",
+            "core",
+            "library_path",
+            {"library_path": None},
+            None,
+        ),
+        (
+            "-- sqlfluff:core:library_path:some_dir",
+            "core",
+            "library_path",
+            {"library_path": "none"},
+            "none",
+        ),
+        ("-- sqlfluff:templater:raw", "core", "templater", {}, "jinja"),
+        (
+            "-- sqlfluff:templater:jinja:library_path:some_dir",
+            ("templater", "jinja"),
+            "library_path",
+            {},
+            None,
+        ),
+        (
+            "-- sqlfluff:templater:jinja:loader_search_path:some_dir",
+            ("templater", "jinja"),
+            "loader_search_path",
+            {},
+            None,
+        ),
+        (
+            "-- sqlfluff:templater:jinja:load_macros_from_path:some_dir",
+            ("templater", "jinja"),
+            "load_macros_from_path",
+            {},
+            None,
+        ),
+        (
+            "-- sqlfluff:templater:jinja:exclude_macros_from_path:some_dir",
+            ("templater", "jinja"),
+            "exclude_macros_from_path",
+            {},
+            None,
+        ),
+        (
+            "-- sqlfluff:templater:jinja:apply_dbt_builtins:True",
+            ("templater", "jinja"),
+            "apply_dbt_builtins",
+            {},
+            False,
+        ),
+        (
+            "-- sqlfluff:templater:dbt:profiles_dir:some_dir",
+            ("templater", "dbt"),
+            "profiles_dir",
+            {},
+            None,
+        ),
+        (
+            "-- sqlfluff:templater:dbt:project_dir:some_dir",
+            ("templater", "dbt"),
+            "project_dir",
+            {},
+            None,
+        ),
+        (
+            "-- sqlfluff:templater:dbt:target_path:some_dir",
+            ("templater", "dbt"),
+            "target_path",
+            {},
+            None,
+        ),
+        # Case-insensitive matching on restricted keys
+        ("-- sqlfluff:MAX_PARSE_DEPTH:0", "core", "max_parse_depth", {}, 600),
+    ],
+)
+def test__process_inline_config__disallowed_keys(
+    inline_line, section, key, initial_overrides, expected
+):
+    """Security-sensitive and resource-limit keys cannot be set inline."""
+    cfg = FluffConfig(overrides={"dialect": "ansi", **initial_overrides})
+    if key == "apply_dbt_builtins":
+        cfg.set_value(["templater", "jinja", "apply_dbt_builtins"], False)
+
+    with fluff_log_catcher(logging.WARNING, "sqlfluff.config") as caplog:
+        cfg.process_raw_file_for_config(f"{inline_line}\nSELECT 1\n", "test.sql")
+
+    assert "Disallowed inline config directive" in caplog.text
+    if isinstance(section, tuple):
+        actual = cfg.get_section((*section, key))
+    else:
+        actual = cfg.get(key, section=section)
+    assert actual == expected
+
+
+@pytest.mark.parametrize(
     "raw_sql",
     [
         (
