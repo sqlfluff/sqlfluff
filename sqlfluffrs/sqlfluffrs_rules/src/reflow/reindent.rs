@@ -151,19 +151,23 @@ impl WorkingPoint {
                 if desired_indent.is_empty() {
                     return Some((Vec::new(), self.clone()));
                 }
-                let nl_idx = self
-                    .segs
-                    .iter()
-                    .enumerate()
-                    .rev()
-                    .find(|(_, seg)| match seg {
-                        PointSeg::Existing(id) => {
-                            arena.is_type(*id, "newline") && is_literal(arena, *id)
-                        }
-                        PointSeg::SyntheticNewline => true,
-                        PointSeg::SyntheticWhitespace(_) => false,
-                    })?
-                    .0;
+                let Some((nl_idx, _)) =
+                    self.segs
+                        .iter()
+                        .enumerate()
+                        .rev()
+                        .find(|(_, seg)| match seg {
+                            PointSeg::Existing(id) => {
+                                arena.is_type(*id, "newline") && is_literal(arena, *id)
+                            }
+                            PointSeg::SyntheticNewline => true,
+                            PointSeg::SyntheticWhitespace(_) => false,
+                        })
+                else {
+                    // Every newline is templated, so there's no line start in
+                    // the source to indent.
+                    return Some((Vec::new(), self.clone()));
+                };
                 let PointSeg::Existing(nl_id) = self.segs[nl_idx] else {
                     return None;
                 };
@@ -956,7 +960,7 @@ fn lint_line_untaken_positive_indents(
             imbalanced_forced.push(ip.closing_indent_balance());
         }
     }
-    if !imbalanced_results.is_empty() {
+    if !imbalanced_forced.is_empty() {
         return Some((imbalanced_results, imbalanced_forced));
     }
 
@@ -1105,7 +1109,7 @@ fn lint_line_buffer_indents(
         imbalanced_indent_locs,
         implicit_indent_locs,
     )?;
-    if !pos_results.is_empty() {
+    if !new_indents.is_empty() {
         results.extend(pos_results);
         forced_indents.extend(new_indents);
         return Some(results);
