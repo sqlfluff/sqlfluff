@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: c468ff9f837d0da778cf4f0ed29bc80bbd5a9e70e311f99792d5633c12d0439e
+_hash: d52e42e1ce26317fdfdcee15824170beb6742448b93a86c810a1df42d7bba422
 file:
 - batch:
     statement:
@@ -541,26 +541,28 @@ file:
                     - start_bracket: (
                     - quoted_identifier: '[country_code]'
                     - data_type:
-                        keyword: VARCHAR
-                        bracketed_arguments:
-                          bracketed:
-                            start_bracket: (
-                            expression:
-                              integer_literal: '5'
-                            end_bracket: )
+                        primitive_type:
+                          data_type_identifier: VARCHAR
+                          bracketed_arguments:
+                            bracketed:
+                              start_bracket: (
+                              expression:
+                                integer_literal: '5'
+                              end_bracket: )
                     - keyword: COLLATE
                     - collation_reference:
                         naked_identifier: Latin1_General_BIN2
                     - comma: ','
                     - quoted_identifier: '[country_name]'
                     - data_type:
-                        keyword: VARCHAR
-                        bracketed_arguments:
-                          bracketed:
-                            start_bracket: (
-                            expression:
-                              integer_literal: '100'
-                            end_bracket: )
+                        primitive_type:
+                          data_type_identifier: VARCHAR
+                          bracketed_arguments:
+                            bracketed:
+                              start_bracket: (
+                              expression:
+                                integer_literal: '100'
+                              end_bracket: )
                     - keyword: COLLATE
                     - collation_reference:
                         naked_identifier: Latin1_General_BIN2
@@ -568,11 +570,13 @@ file:
                     - comma: ','
                     - quoted_identifier: '[year]'
                     - data_type:
-                        keyword: smallint
+                        primitive_type:
+                          data_type_identifier: smallint
                     - comma: ','
                     - quoted_identifier: '[population]'
                     - data_type:
-                        keyword: bigint
+                        primitive_type:
+                          data_type_identifier: bigint
                     - end_bracket: )
               alias_expression:
                 alias_operator:
@@ -618,49 +622,54 @@ file:
                     - start_bracket: (
                     - quoted_identifier: '[stateName]'
                     - data_type:
-                        keyword: VARCHAR
-                        bracketed_arguments:
-                          bracketed:
-                            start_bracket: (
-                            expression:
-                              integer_literal: '50'
-                            end_bracket: )
+                        primitive_type:
+                          data_type_identifier: VARCHAR
+                          bracketed_arguments:
+                            bracketed:
+                              start_bracket: (
+                              expression:
+                                integer_literal: '50'
+                              end_bracket: )
                     - comma: ','
                     - quoted_identifier: '[stateName_explicit_path]'
                     - data_type:
-                        keyword: VARCHAR
-                        bracketed_arguments:
-                          bracketed:
-                            start_bracket: (
-                            expression:
-                              integer_literal: '50'
-                            end_bracket: )
+                        primitive_type:
+                          data_type_identifier: VARCHAR
+                          bracketed_arguments:
+                            bracketed:
+                              start_bracket: (
+                              expression:
+                                integer_literal: '50'
+                              end_bracket: )
                     - quoted_literal: "'$.stateName'"
                     - comma: ','
                     - quoted_identifier: '[COUNTYNAME]'
                     - data_type:
-                        keyword: VARCHAR
-                        bracketed_arguments:
-                          bracketed:
-                            start_bracket: (
-                            expression:
-                              integer_literal: '50'
-                            end_bracket: )
+                        primitive_type:
+                          data_type_identifier: VARCHAR
+                          bracketed_arguments:
+                            bracketed:
+                              start_bracket: (
+                              expression:
+                                integer_literal: '50'
+                              end_bracket: )
                     - comma: ','
                     - quoted_identifier: '[countyName_explicit_path]'
                     - data_type:
-                        keyword: VARCHAR
-                        bracketed_arguments:
-                          bracketed:
-                            start_bracket: (
-                            expression:
-                              integer_literal: '50'
-                            end_bracket: )
+                        primitive_type:
+                          data_type_identifier: VARCHAR
+                          bracketed_arguments:
+                            bracketed:
+                              start_bracket: (
+                              expression:
+                                integer_literal: '50'
+                              end_bracket: )
                     - quoted_literal: "'$.COUNTYNAME'"
                     - comma: ','
                     - quoted_identifier: '[population]'
                     - data_type:
-                        keyword: bigint
+                        primitive_type:
+                          data_type_identifier: bigint
                     - quoted_literal: "'strict $.population'"
                     - end_bracket: )
               alias_expression:

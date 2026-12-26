@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: cbb77432a95f03a12ba5dda9a81d5071c31de27432bf9ce05df6e042e73ff2b3
+_hash: 019593d57957bff8e391c85ccfdd4b84d8cb8e22be086dd2d25bdb11eefbfedd
 file:
   batch:
   - statement:
@@ -11,7 +11,8 @@ file:
         keyword: DECLARE
         parameter: '@variable'
         data_type:
-          keyword: INT
+          primitive_type:
+            data_type_identifier: INT
         comparison_operator:
           raw_comparison_operator: '='
         expression:
@@ -22,7 +23,8 @@ file:
         keyword: DECLARE
         parameter: '@$variable'
         data_type:
-          keyword: INT
+          primitive_type:
+            data_type_identifier: INT
         comparison_operator:
           raw_comparison_operator: '='
         expression:
@@ -33,7 +35,8 @@ file:
         keyword: DECLARE
         parameter: '@#variable'
         data_type:
-          keyword: INT
+          primitive_type:
+            data_type_identifier: INT
         comparison_operator:
           raw_comparison_operator: '='
         expression:
@@ -44,7 +47,8 @@ file:
         keyword: DECLARE
         parameter: '@_variable'
         data_type:
-          keyword: INT
+          primitive_type:
+            data_type_identifier: INT
         comparison_operator:
           raw_comparison_operator: '='
         expression:
@@ -55,7 +59,8 @@ file:
         keyword: DECLARE
         parameter: '@var$test'
         data_type:
-          keyword: INT
+          primitive_type:
+            data_type_identifier: INT
         comparison_operator:
           raw_comparison_operator: '='
         expression:
@@ -66,7 +71,8 @@ file:
         keyword: DECLARE
         parameter: '@var#test'
         data_type:
-          keyword: INT
+          primitive_type:
+            data_type_identifier: INT
         comparison_operator:
           raw_comparison_operator: '='
         expression:
@@ -77,7 +83,8 @@ file:
         keyword: DECLARE
         parameter: '@var_test'
         data_type:
-          keyword: INT
+          primitive_type:
+            data_type_identifier: INT
         comparison_operator:
           raw_comparison_operator: '='
         expression:
@@ -94,7 +101,8 @@ file:
           column_definition:
             naked_identifier: id
             data_type:
-              keyword: INT
+              primitive_type:
+                data_type_identifier: INT
           end_bracket: )
   - statement_terminator: ;
   - statement:
@@ -108,7 +116,8 @@ file:
           column_definition:
             naked_identifier: id
             data_type:
-              keyword: INT
+              primitive_type:
+                data_type_identifier: INT
           end_bracket: )
   - statement_terminator: ;
   - statement:
@@ -122,7 +131,8 @@ file:
           column_definition:
             naked_identifier: id
             data_type:
-              keyword: INT
+              primitive_type:
+                data_type_identifier: INT
           end_bracket: )
   - statement_terminator: ;
   - statement:
@@ -136,7 +146,8 @@ file:
           column_definition:
             naked_identifier: id
             data_type:
-              keyword: INT
+              primitive_type:
+                data_type_identifier: INT
           end_bracket: )
   - statement_terminator: ;
   - statement:
@@ -150,7 +161,8 @@ file:
           column_definition:
             naked_identifier: id
             data_type:
-              keyword: INT
+              primitive_type:
+                data_type_identifier: INT
           end_bracket: )
   - statement_terminator: ;
   - statement:
@@ -164,17 +176,20 @@ file:
         - column_definition:
             naked_identifier: Column@name
             data_type:
-              keyword: INT
+              primitive_type:
+                data_type_identifier: INT
         - comma: ','
         - column_definition:
             naked_identifier: Column#test
             data_type:
-              keyword: INT
+              primitive_type:
+                data_type_identifier: INT
         - comma: ','
         - column_definition:
             naked_identifier: Column_test
             data_type:
-              keyword: INT
+              primitive_type:
+                data_type_identifier: INT
         - end_bracket: )
   - statement_terminator: ;
   - statement:

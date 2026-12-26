@@ -1115,6 +1115,9 @@ UNRESERVED_KEYWORDS = [
     "USED",
     "USER_DB",
     "USEROPTIONS",
+    # Also a built-in type name, but a keyword too: CREATE VECTOR INDEX
+    # (createVectorIndexStatement in SqlScriptDOM's TSql170.g).
+    "VECTOR",
     "VIEWS",
     "VIEW_METADATA",
     "WAIT_AT_LOW_PRIORITY",
@@ -1131,37 +1134,78 @@ UNRESERVED_KEYWORDS = [
     "XMLSCHEMA",
     "XSINIL",
     "YEARS",
-    # Data type keywords
-    # https://learn.microsoft.com/en-us/sql/t-sql/data-types/data-types-transact-sql
+    "VERIFY_CLONEDB",
+    "WAREHOUSE",
+]
+
+# Built-in data type names. T-SQL reads a data type as a name, bracketed
+# or not, and then looks the name up to decide whether it's built in, so
+# as types these are names, not keywords: `SELECT 1 AS int` and
+# `DECLARE @x [int]` are both valid. Microsoft's own parser does the same
+# (scalarDataType in SqlScriptDOM's TSql170.g; the names are in
+# ParseDataType in TSql80ParserBaseInternal.cs, ParseDataType100 and
+# ParseDataType160). Microsoft's docs call these system data types. The
+# spatial and hierarchyid types are CLR types in that parser, but the docs
+# list them as system data types, so they're listed too. CURSOR and TABLE
+# are built in as well, but they're reserved words, matched as keywords,
+# so they aren't here.
+# This list and the keyword lists above are not disjoint; they just
+# happen not to overlap that much. Being a type doesn't stop a word being a
+# keyword too: BINARY, JSON, TIME, TIMESTAMP, VECTOR and XML are keywords
+# in their own right in Microsoft's grammar, so they're in both.
+# https://learn.microsoft.com/en-us/sql/t-sql/data-types/data-types-transact-sql
+# https://github.com/microsoft/SqlScriptDOM/blob/main/SqlScriptDom/Parser/TSql/TSql170.g
+BUILTIN_DATA_TYPES = [
     # Exact numeric types
-    "TINYINT",
     "BIGINT",
+    "BIT",
+    "DEC",
+    "DECIMAL",
+    "INT",
+    "INTEGER",
     "MONEY",
+    "NUMERIC",
+    "SMALLINT",
     "SMALLMONEY",
+    "TINYINT",
     # Approximate numeric types
+    "FLOAT",
+    "REAL",
     # Date and time types
-    "SMALLDATETIME",
+    "DATE",
     "DATETIME",
     "DATETIME2",
     "DATETIMEOFFSET",
+    "SMALLDATETIME",
+    "TIME",
     # Character string types
+    "CHAR",
+    "CHARACTER",
     "TEXT",
+    "VARCHAR",
     # Unicode character string types
-    "NVARCHAR",
+    "NCHAR",
+    # Not in Microsoft's docs, which only give NATIONAL CHARACTER, but
+    # Microsoft's parser accepts it as NCHAR, the way it takes INTEGER as INT
+    # (ParseDataType in SqlScriptDOM's TSql80ParserBaseInternal.cs).
+    "NCHARACTER",
     "NTEXT",
+    "NVARCHAR",
     # Binary string types
-    "VARBINARY",
+    "BINARY",
     "IMAGE",
+    "VARBINARY",
     # Other data types
-    "SQL_VARIANT",
-    "ROWVERSION",
-    "UNIQUEIDENTIFIER",
     "GEOGRAPHY",
     "GEOMETRY",
     "HIERARCHYID",
+    "JSON",
+    "ROWVERSION",
+    "SQL_VARIANT",
+    "TIMESTAMP",
+    "UNIQUEIDENTIFIER",
     "VECTOR",
-    "VERIFY_CLONEDB",
-    "WAREHOUSE",
+    "XML",
 ]
 
 # DataType Methods

@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: de4d1cd33e3b52354b2bd975c303ffb38057f493c1bb8229abd060e636d2ab21
+_hash: e8cddfc8f15b0afd94567e46efdf49bf74bdc3fde2d435abd484099dffdb9312
 file:
   batch:
   - statement:
@@ -146,78 +146,86 @@ file:
         - column_definition:
             naked_identifier: Type
             data_type:
-              keyword: INT
+              primitive_type:
+                data_type_identifier: INT
         - comma: ','
         - column_definition:
             naked_identifier: Value
             data_type:
-              keyword: VARCHAR
-              bracketed_arguments:
-                bracketed:
-                  start_bracket: (
-                  expression:
-                    integer_literal: '50'
-                  end_bracket: )
+              primitive_type:
+                data_type_identifier: VARCHAR
+                bracketed_arguments:
+                  bracketed:
+                    start_bracket: (
+                    expression:
+                      integer_literal: '50'
+                    end_bracket: )
         - comma: ','
         - column_definition:
             naked_identifier: Format
             data_type:
-              keyword: VARCHAR
-              bracketed_arguments:
-                bracketed:
-                  start_bracket: (
-                  expression:
-                    integer_literal: '20'
-                  end_bracket: )
+              primitive_type:
+                data_type_identifier: VARCHAR
+                bracketed_arguments:
+                  bracketed:
+                    start_bracket: (
+                    expression:
+                      integer_literal: '20'
+                    end_bracket: )
         - comma: ','
         - column_definition:
             naked_identifier: Class
             data_type:
-              keyword: VARCHAR
-              bracketed_arguments:
-                bracketed:
-                  start_bracket: (
-                  expression:
-                    integer_literal: '50'
-                  end_bracket: )
+              primitive_type:
+                data_type_identifier: VARCHAR
+                bracketed_arguments:
+                  bracketed:
+                    start_bracket: (
+                    expression:
+                      integer_literal: '50'
+                    end_bracket: )
         - comma: ','
         - column_definition:
             naked_identifier: Array
             data_type:
-              keyword: VARCHAR
-              bracketed_arguments:
-                bracketed:
-                  start_bracket: (
-                  expression:
-                    integer_literal: '100'
-                  end_bracket: )
+              primitive_type:
+                data_type_identifier: VARCHAR
+                bracketed_arguments:
+                  bracketed:
+                    start_bracket: (
+                    expression:
+                      integer_literal: '100'
+                    end_bracket: )
         - comma: ','
         - column_definition:
             quoted_identifier: '[SELECT]'
             data_type:
-              keyword: INT
+              primitive_type:
+                data_type_identifier: INT
         - comma: ','
         - column_definition:
             quoted_identifier: '[UPDATE]'
             data_type:
-              keyword: VARCHAR
-              bracketed_arguments:
-                bracketed:
-                  start_bracket: (
-                  expression:
-                    integer_literal: '50'
-                  end_bracket: )
+              primitive_type:
+                data_type_identifier: VARCHAR
+                bracketed_arguments:
+                  bracketed:
+                    start_bracket: (
+                    expression:
+                      integer_literal: '50'
+                    end_bracket: )
         - comma: ','
         - column_definition:
             naked_identifier: Name
             data_type:
-              keyword: VARCHAR
-              bracketed_arguments:
-                bracketed:
-                  start_bracket: (
-                  expression:
-                    integer_literal: '100'
-                  end_bracket: )
+              primitive_type:
+                data_type_identifier: VARCHAR
+                bracketed_arguments:
+                  bracketed:
+                    start_bracket: (
+                    expression:
+                      integer_literal: '100'
+                    end_bracket: )
         - end_bracket: )
   - statement_terminator: ;
   - statement:
@@ -642,50 +650,55 @@ file:
         - column_definition:
             naked_identifier: Type
             data_type:
-              keyword: INT
+              primitive_type:
+                data_type_identifier: INT
         - comma: ','
         - column_definition:
             naked_identifier: Value
             data_type:
-              keyword: VARCHAR
-              bracketed_arguments:
-                bracketed:
-                  start_bracket: (
-                  expression:
-                    integer_literal: '50'
-                  end_bracket: )
+              primitive_type:
+                data_type_identifier: VARCHAR
+                bracketed_arguments:
+                  bracketed:
+                    start_bracket: (
+                    expression:
+                      integer_literal: '50'
+                    end_bracket: )
         - comma: ','
         - column_definition:
             naked_identifier: Name
             data_type:
-              keyword: VARCHAR
-              bracketed_arguments:
-                bracketed:
-                  start_bracket: (
-                  expression:
-                    integer_literal: '100'
-                  end_bracket: )
+              primitive_type:
+                data_type_identifier: VARCHAR
+                bracketed_arguments:
+                  bracketed:
+                    start_bracket: (
+                    expression:
+                      integer_literal: '100'
+                    end_bracket: )
         - comma: ','
         - column_definition:
             naked_identifier: Data
             data_type:
-              keyword: VARBINARY
-              bracketed_arguments:
-                bracketed:
-                  start_bracket: (
-                  keyword: MAX
-                  end_bracket: )
+              primitive_type:
+                data_type_identifier: VARBINARY
+                bracketed_arguments:
+                  bracketed:
+                    start_bracket: (
+                    keyword: MAX
+                    end_bracket: )
         - comma: ','
         - column_definition:
             naked_identifier: Format
             data_type:
-              keyword: VARCHAR
-              bracketed_arguments:
-                bracketed:
-                  start_bracket: (
-                  expression:
-                    integer_literal: '20'
-                  end_bracket: )
+              primitive_type:
+                data_type_identifier: VARCHAR
+                bracketed_arguments:
+                  bracketed:
+                    start_bracket: (
+                    expression:
+                      integer_literal: '20'
+                    end_bracket: )
         - end_bracket: )
   - statement_terminator: ;
   - statement:

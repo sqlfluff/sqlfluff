@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: 19767e80197dd371913d308c11bd553467cc35ea9cfe5a6c03208395231fb650
+_hash: 4c8e462eb0ee92b40284b232d1baf7b4eee9643eda664483184c2f062ee519b8
 file:
   batch:
   - statement:
@@ -88,13 +88,14 @@ file:
         keyword: DECLARE
         parameter: '@BinVar'
         data_type:
-          keyword: varbinary
-          bracketed_arguments:
-            bracketed:
-              start_bracket: (
-              expression:
-                integer_literal: '128'
-              end_bracket: )
+          primitive_type:
+            data_type_identifier: varbinary
+            bracketed_arguments:
+              bracketed:
+                start_bracket: (
+                expression:
+                  integer_literal: '128'
+                end_bracket: )
   - statement_terminator: ;
   - statement:
       set_local_variable_segment:
@@ -124,12 +125,13 @@ file:
                       - end_bracket: )
                 keyword: AS
                 data_type:
-                  keyword: varbinary
-                  bracketed_arguments:
-                    bracketed:
-                      start_bracket: (
-                      expression:
-                        integer_literal: '128'
-                      end_bracket: )
+                  primitive_type:
+                    data_type_identifier: varbinary
+                    bracketed_arguments:
+                      bracketed:
+                        start_bracket: (
+                        expression:
+                          integer_literal: '128'
+                        end_bracket: )
                 end_bracket: )
   - statement_terminator: ;

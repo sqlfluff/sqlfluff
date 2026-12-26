@@ -285,3 +285,14 @@ test_pass_clickhouse_case_sensitive_types_lower_policy:
     rules:
       capitalisation.types:
         extended_capitalisation_policy: lower
+
+test_fail_tsql_quoted_type_names_kept:
+  # A quoted type name is written as it's spelled, as any quoted name is:
+  # only the bare names change.
+  fail_str: |
+    DECLARE @a INT, @b varchar(10), @c [int], @d "int", @e [MyType];
+  fix_str: |
+    DECLARE @a INT, @b VARCHAR(10), @c [int], @d "int", @e [MyType];
+  configs:
+    core:
+      dialect: tsql
