@@ -1,0 +1,317 @@
+# YML test files are auto-generated from SQL files and should not be edited by
+# hand. To help enforce this, the "hash" field in the file must match a hash
+# computed by SQLFluff when running the tests. Please run
+# `python test/generate_parse_fixture_yml.py`  to generate them after adding or
+# altering SQL files.
+_hash: 2d10d6a32e804b4cdab4cf9b75e88e020fa84787c2a946f9c0c7cdb5585d2985
+file:
+- statement:
+    explicit_table:
+      keyword: TABLE
+      table_reference:
+        naked_identifier: t
+- statement_terminator: ;
+- statement:
+    explicit_table:
+      keyword: TABLE
+      table_reference:
+      - naked_identifier: db
+      - dot: .
+      - naked_identifier: t
+- statement_terminator: ;
+- statement:
+    explicit_table:
+      keyword: TABLE
+      table_reference:
+        naked_identifier: t
+      orderby_clause:
+      - keyword: ORDER
+      - keyword: BY
+      - column_reference:
+          naked_identifier: b
+      limit_clause:
+      - keyword: LIMIT
+      - numeric_literal: '3'
+      - keyword: OFFSET
+      - numeric_literal: '1'
+- statement_terminator: ;
+- statement:
+    explicit_table:
+      keyword: TABLE
+      table_reference:
+        naked_identifier: t
+      into_clause:
+      - keyword: INTO
+      - variable: '@a'
+      - comma: ','
+      - variable: '@b'
+- statement_terminator: ;
+- statement:
+    explicit_table:
+      keyword: TABLE
+      table_reference:
+        naked_identifier: t
+      orderby_clause:
+      - keyword: ORDER
+      - keyword: BY
+      - column_reference:
+          naked_identifier: b
+      limit_clause:
+        keyword: LIMIT
+        numeric_literal: '1'
+      into_clause:
+      - keyword: INTO
+      - keyword: OUTFILE
+      - quoted_literal: "'/tmp/t.txt'"
+      - keyword: FIELDS
+      - keyword: TERMINATED
+      - keyword: BY
+      - quoted_literal: "','"
+- statement_terminator: ;
+- statement:
+    explicit_table:
+      keyword: TABLE
+      table_reference:
+        naked_identifier: t
+      into_clause:
+      - keyword: INTO
+      - keyword: DUMPFILE
+      - quoted_literal: "'/tmp/t.txt'"
+- statement_terminator: ;
+- statement:
+    set_expression:
+    - explicit_table:
+        keyword: TABLE
+        table_reference:
+          naked_identifier: t1
+    - set_operator:
+        keyword: UNION
+    - explicit_table:
+        keyword: TABLE
+        table_reference:
+          naked_identifier: t2
+    - orderby_clause:
+      - keyword: ORDER
+      - keyword: BY
+      - column_reference:
+          naked_identifier: a
+    - limit_clause:
+        keyword: LIMIT
+        numeric_literal: '5'
+- statement_terminator: ;
+- statement:
+    set_expression:
+      select_statement:
+        select_clause:
+          keyword: SELECT
+          select_clause_element:
+            wildcard_expression:
+              wildcard_identifier:
+                star: '*'
+        from_clause:
+          keyword: FROM
+          from_expression:
+            from_expression_element:
+              table_expression:
+                table_reference:
+                  naked_identifier: t1
+      set_operator:
+      - keyword: UNION
+      - keyword: ALL
+      explicit_table:
+        keyword: TABLE
+        table_reference:
+          naked_identifier: t2
+- statement_terminator: ;
+- statement:
+    set_expression:
+    - bracketed:
+        start_bracket: (
+        explicit_table:
+          keyword: TABLE
+          table_reference:
+            naked_identifier: t1
+          orderby_clause:
+          - keyword: ORDER
+          - keyword: BY
+          - column_reference:
+              naked_identifier: a
+          limit_clause:
+            keyword: LIMIT
+            numeric_literal: '1'
+        end_bracket: )
+    - set_operator:
+        keyword: UNION
+    - bracketed:
+        start_bracket: (
+        explicit_table:
+          keyword: TABLE
+          table_reference:
+            naked_identifier: t2
+          limit_clause:
+            keyword: LIMIT
+            numeric_literal: '2'
+        end_bracket: )
+- statement_terminator: ;
+- statement:
+    select_statement:
+      select_clause:
+        keyword: SELECT
+        select_clause_element:
+          wildcard_expression:
+            wildcard_identifier:
+              star: '*'
+      from_clause:
+        keyword: FROM
+        from_expression:
+          from_expression_element:
+            table_expression:
+              table_reference:
+                naked_identifier: t1
+      where_clause:
+        keyword: WHERE
+        expression:
+          column_reference:
+            naked_identifier: a
+          keyword: IN
+          bracketed:
+            start_bracket: (
+            explicit_table:
+              keyword: TABLE
+              table_reference:
+                naked_identifier: t2
+            end_bracket: )
+- statement_terminator: ;
+- statement:
+    select_statement:
+      select_clause:
+        keyword: SELECT
+        select_clause_element:
+          wildcard_expression:
+            wildcard_identifier:
+              star: '*'
+      from_clause:
+        keyword: FROM
+        from_expression:
+          from_expression_element:
+            table_expression:
+              bracketed:
+                start_bracket: (
+                explicit_table:
+                  keyword: TABLE
+                  table_reference:
+                    naked_identifier: t1
+                end_bracket: )
+            alias_expression:
+              alias_operator:
+                keyword: AS
+              naked_identifier: sub
+- statement_terminator: ;
+- statement:
+    with_compound_statement:
+      keyword: WITH
+      common_table_expression:
+        naked_identifier: c
+        keyword: AS
+        bracketed:
+          start_bracket: (
+          explicit_table:
+            keyword: TABLE
+            table_reference:
+              naked_identifier: t1
+          end_bracket: )
+      explicit_table:
+        keyword: TABLE
+        table_reference:
+          naked_identifier: c
+- statement_terminator: ;
+- statement:
+    insert_statement:
+    - keyword: INSERT
+    - keyword: INTO
+    - table_reference:
+        naked_identifier: t2
+    - explicit_table:
+        keyword: TABLE
+        table_reference:
+          naked_identifier: t1
+        orderby_clause:
+        - keyword: ORDER
+        - keyword: BY
+        - column_reference:
+            naked_identifier: a
+        limit_clause:
+          keyword: LIMIT
+          numeric_literal: '5'
+- statement_terminator: ;
+- statement:
+    insert_statement:
+    - keyword: INSERT
+    - keyword: INTO
+    - table_reference:
+        naked_identifier: t2
+    - explicit_table:
+        keyword: TABLE
+        table_reference:
+          naked_identifier: t1
+    - upsert_clause_list:
+      - keyword: 'ON'
+      - keyword: DUPLICATE
+      - keyword: KEY
+      - keyword: UPDATE
+      - set_clause:
+          column_reference:
+            naked_identifier: b
+          comparison_operator:
+            raw_comparison_operator: '='
+          numeric_literal: '1'
+- statement_terminator: ;
+- statement:
+    replace_statement:
+    - keyword: REPLACE
+    - keyword: INTO
+    - table_reference:
+        naked_identifier: t2
+    - explicit_table:
+        keyword: TABLE
+        table_reference:
+          naked_identifier: t1
+        limit_clause:
+          keyword: LIMIT
+          numeric_literal: '5'
+- statement_terminator: ;
+- statement:
+    create_table_statement:
+    - keyword: CREATE
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t2
+    - explicit_table:
+        keyword: TABLE
+        table_reference:
+          naked_identifier: t1
+- statement_terminator: ;
+- statement:
+    create_table_statement:
+    - keyword: CREATE
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t2
+    - keyword: AS
+    - explicit_table:
+        keyword: TABLE
+        table_reference:
+          naked_identifier: t1
+- statement_terminator: ;
+- statement:
+    create_view_statement:
+    - keyword: CREATE
+    - keyword: VIEW
+    - table_reference:
+        naked_identifier: v
+    - keyword: AS
+    - explicit_table:
+        keyword: TABLE
+        table_reference:
+          naked_identifier: t1
+- statement_terminator: ;
