@@ -7,12 +7,16 @@ loops and placeholders.
 """
 
 import logging
+import random
+import re
+import sys
 from collections import defaultdict
+from copy import deepcopy
 from pathlib import Path
 from typing import NamedTuple, Union
 
 import pytest
-from jinja2 import Environment, TemplateSyntaxError, Undefined, nodes
+from jinja2 import Environment, TemplateSyntaxError, Undefined, nodes, pass_context
 from jinja2.compiler import CodeGenerator
 from jinja2.defaults import DEFAULT_FILTERS, DEFAULT_POLICIES
 from jinja2.exceptions import SecurityError, UndefinedError
@@ -779,6 +783,620 @@ def test__templater_jinja_dbt_conversion_context_override(name, override, call):
     )
     assert str(outstr) == "SELECT 42"
     assert not violations
+
+
+@pytest.mark.parametrize(
+    "expression,expected",
+    [
+        ("modules.datetime.date(2024, 2, 29).isoformat()", "2024-02-29"),
+        (
+            "modules.datetime.datetime(2024, 1, 2, 3, 4, 5).isoformat()",
+            "2024-01-02T03:04:05",
+        ),
+        ("modules.datetime.time(3, 4, 5).isoformat()", "03:04:05"),
+        (
+            "(modules.datetime.date(2024, 1, 2) - modules.datetime.timedelta(days=1)).isoformat()",
+            "2024-01-01",
+        ),
+        ("modules.re.sub('[0-9]+', 'x', 'abc123')", "abcx"),
+        ("modules.re.match('ABC', 'abc', modules.re.IGNORECASE).group()", "abc"),
+    ],
+)
+def test__templater_jinja_dbt_modules(expression, expected):
+    """Documented dbt modules render through the public templater."""
+    config = FluffConfig(overrides={"dialect": "ansi"})
+    outstr, violations = JinjaTemplater().process(
+        in_str="SELECT '{{ " + expression + " }}'", fname="test.sql", config=config
+    )
+    assert str(outstr) == f"SELECT '{expected}'"
+    assert not violations
+
+
+def test__templater_jinja_dbt_modules_optional_pytz(monkeypatch):
+    """The other modules render even when pytz is unavailable."""
+    monkeypatch.setitem(sys.modules, "pytz", None)
+    config = FluffConfig(overrides={"dialect": "ansi"})
+    _, context, render = JinjaTemplater().construct_render_func(config=config)
+    assert set(context["modules"]) == {"datetime", "re"}
+    assert render("{{ modules.datetime.date(2024, 2, 29) }}") == "2024-02-29"
+
+
+def test__templater_jinja_dbt_modules_broken_pytz(monkeypatch):
+    """Only suppress the absence of pytz itself, not broken dependencies."""
+    error = ModuleNotFoundError(name="pytz.tzinfo")
+
+    def broken_import(name):
+        assert name == "pytz"
+        raise error
+
+    monkeypatch.setattr(
+        "sqlfluff.core.templaters.builtins.dbt.import_module", broken_import
+    )
+    with pytest.raises(ModuleNotFoundError) as caught:
+        JinjaTemplater().construct_render_func(
+            config=FluffConfig(overrides={"dialect": "ansi"})
+        )
+    assert caught.value is error
+
+
+def test__templater_jinja_dbt_modules_timezone():
+    """A project that installed pytz can use dbt timezone lookups."""
+    pytest.importorskip("pytz")
+    _, _, render = JinjaTemplater().construct_render_func(
+        config=FluffConfig(overrides={"dialect": "ansi"})
+    )
+    assert (
+        render(
+            "{{ modules.pytz.timezone('US/Eastern').localize("
+            "modules.datetime.datetime(2002, 10, 27, 6)).isoformat() }}"
+        )
+        == "2002-10-27T06:00:00-05:00"
+    )
+
+
+@pytest.mark.parametrize("enabled", [True, False])
+def test__templater_jinja_dbt_modules_enabled(enabled):
+    """The namespace follows the existing dbt builtin switch."""
+    config = FluffConfig(
+        configs={
+            "core": {"dialect": "ansi"},
+            "templater": {"jinja": {"apply_dbt_builtins": enabled}},
+        }
+    )
+    _, context, _ = JinjaTemplater().construct_render_func(config=config)
+    assert ("modules" in context) is enabled
+
+
+@pytest.mark.parametrize("source", ["config", "path"])
+@pytest.mark.parametrize("enabled", [False, True])
+def test__templater_jinja_macro_initialization_stable(source, enabled, tmp_path):
+    """Trace and final SQL reuse initialized values, including random values."""
+    config = FluffConfig(
+        configs={
+            "core": {"dialect": "ansi"},
+            "templater": {"jinja": {"apply_dbt_builtins": enabled}},
+        }
+    )
+    macro = (
+        "{% set v = ['1', '1000'] | random %}"
+        "{% macro captured() %}{{ v }}{% endmacro %}"
+    )
+    if source == "config":
+        config.set_value(("templater", "jinja", "macros", "capture"), macro)
+    else:
+        (tmp_path / "capture.sql").write_text(macro)
+        config.set_value(("templater", "jinja", "load_macros_from_path"), str(tmp_path))
+    templater = JinjaTemplater()
+    random_state = random.getstate()
+    try:
+        for _ in range(2):
+            random.seed(1)
+            outstr, violations = templater.process(
+                in_str="SELECT {{ captured() }}\n", fname="test.sql", config=config
+            )
+            assert str(outstr) == "SELECT 1\n"
+            assert not violations
+    finally:
+        random.setstate(random_state)
+
+
+@pytest.mark.parametrize("source", ["config", "path"])
+@pytest.mark.parametrize("enabled", [False, True])
+def test__templater_jinja_macro_initialization_per_construction(
+    source, enabled, tmp_path
+):
+    """New constructions initialize macros; internal renders do not reload them."""
+    calls = []
+
+    def next_value():
+        calls.append(len(calls) + 1)
+        return str(len(calls))
+
+    config = FluffConfig(
+        configs={
+            "core": {"dialect": "ansi"},
+            "templater": {"jinja": {"apply_dbt_builtins": enabled}},
+        }
+    )
+    macro = "{% set v = next_value() %}{% macro captured() %}{{ v }}{% endmacro %}"
+    if source == "config":
+        config.set_value(("templater", "jinja", "macros", "capture"), macro)
+    else:
+        (tmp_path / "capture.sql").write_text(macro)
+        config.set_value(("templater", "jinja", "load_macros_from_path"), str(tmp_path))
+    templater = JinjaTemplater(override_context={"next_value": next_value})
+    # Keep the existing two-pass binding for cross-macro references. Each
+    # process() constructs a new renderer, rather than caching initialized values.
+    for expected in ("SELECT 2\n", "SELECT 4\n"):
+        outstr, violations = templater.process(
+            in_str="SELECT {{ captured() }}\n", fname="test.sql", config=config
+        )
+        assert str(outstr) == expected
+        assert not violations
+    assert calls == [1, 2, 3, 4]
+
+
+@pytest.mark.parametrize("source", ["config", "path"])
+def test__templater_jinja_dbt_modules_macro_discovery(source, tmp_path):
+    """Only the binding pass should consume the date constructor."""
+    config = FluffConfig(overrides={"dialect": "ansi"})
+    macro = (
+        "{% set date = modules.datetime.pop('date') %}"
+        "{% macro as_date() %}{{ date(2024, 1, 2) }}{% endmacro %}"
+    )
+    if source == "config":
+        config.set_value(("templater", "jinja", "macros", "as_date"), macro)
+    else:
+        (tmp_path / "date.sql").write_text(macro, encoding="utf-8")
+        config.set_value(("templater", "jinja", "load_macros_from_path"), str(tmp_path))
+
+    rendered, violations = JinjaTemplater().process(
+        in_str="SELECT '{{ as_date() }}', {{ 'date' in modules.datetime }}",
+        fname="test.sql",
+        config=config,
+    )
+    assert not violations
+    assert str(rendered) == "SELECT '2024-01-02', False"
+
+
+def test__templater_jinja_dbt_modules_context_override():
+    """A user-supplied namespace takes precedence over dbt defaults."""
+    outstr, violations = JinjaTemplater(
+        override_context={"modules": {"custom": lambda: 42}}
+    ).process(
+        in_str="SELECT {{ modules.custom() }}",
+        fname="test.sql",
+        config=FluffConfig(overrides={"dialect": "ansi"}),
+    )
+    assert str(outstr) == "SELECT 42"
+    assert not violations
+
+
+@pytest.mark.parametrize(
+    "sql",
+    [
+        "{% set date = modules.datetime.pop('date') %}SELECT '{{ date(2024, 1, 2) }}'",
+        "SELECT '{{ modules.pop('datetime').date(2024, 1, 2) }}'",
+        "SELECT '{{ consume_date() }}'",
+    ],
+)
+def test__templater_jinja_dbt_modules_trace(sql):
+    """Trace and final SQL can consume the same builtin, including macro aliases."""
+    config = FluffConfig(overrides={"dialect": "ansi"})
+    config.set_value(
+        ("templater", "jinja", "macros", "consume_date"),
+        "{% set dates = modules.datetime %}"
+        "{% macro consume_date() %}{{ dates.pop('date')(2024, 1, 2) }}{% endmacro %}",
+    )
+    outstr, violations = JinjaTemplater().process(
+        in_str=sql, fname="test.sql", config=config
+    )
+    assert str(outstr) == "SELECT '2024-01-02'"
+    assert not violations
+
+
+@pytest.mark.parametrize("name", ["all_timezones", "all_timezones_set"])
+def test__templater_jinja_dbt_modules_trace_collections(name):
+    """Trace and final SQL see the same collections captured by a macro."""
+    pytz = pytest.importorskip("pytz")
+    expected = len(getattr(pytz, name))
+    config = FluffConfig(overrides={"dialect": "ansi"})
+    config.set_value(
+        ("templater", "jinja", "macros", "count_zones"),
+        "{% set zones = modules.pytz." + name + " %}"
+        "{% macro count_zones() %}{{ zones | length }}"
+        "{% do zones.clear() %}{% endmacro %}",
+    )
+    outstr, violations = JinjaTemplater().process(
+        in_str="SELECT {{ count_zones() }}", fname="test.sql", config=config
+    )
+    assert str(outstr) == f"SELECT {expected}"
+    assert not violations
+
+
+@pytest.mark.parametrize("warm", [False, True])
+@pytest.mark.parametrize(
+    "sql, expected",
+    [
+        (
+            "SELECT {{ modules.pytz.country_timezones['NZ'] | length }}"
+            "{% do modules.pytz.country_timezones['NZ'].clear() %}",
+            "SELECT 2",
+        ),
+        (
+            "SELECT '{{ modules.pytz.country_names['NZ'] }}'"
+            "{% do modules.pytz.country_names.data.clear() %}",
+            "SELECT 'New Zealand'",
+        ),
+        ("SELECT '{{ last_zone() }}'", "SELECT 'Pacific/Chatham'"),
+    ],
+)
+def test__templater_jinja_dbt_modules_trace_countries(monkeypatch, warm, sql, expected):
+    """Country mappings can load before or during a render, including in macros."""
+    pytz = pytest.importorskip("pytz")
+    for name in ("country_timezones", "country_names"):
+        countries = deepcopy(getattr(pytz, name))
+        countries.data = None
+        if warm:
+            list(countries)
+        monkeypatch.setattr(pytz, name, countries)
+    config = FluffConfig(overrides={"dialect": "ansi"})
+    if "last_zone()" in sql:
+        config.set_value(
+            ("templater", "jinja", "macros", "last_zone"),
+            "{% set zones = modules.pytz.country_timezones('nz') %}"
+            "{% macro last_zone() %}{{ zones.pop() }}{% endmacro %}",
+        )
+    outstr, violations = JinjaTemplater().process(
+        in_str=sql, fname="test.sql", config=config
+    )
+    assert str(outstr) == expected
+    assert not violations
+
+
+def test__templater_jinja_dbt_modules_isolated():
+    """Template-side dictionary updates cannot leak into other constructions."""
+    config = FluffConfig(overrides={"dialect": "ansi"})
+    templater = JinjaTemplater()
+    _, first, _ = templater.construct_render_func(config=config)
+    _, second, _ = templater.construct_render_func(config=config)
+    first["modules"]["datetime"].clear()
+    first["modules"].clear()
+    assert {"datetime", "re"} <= set(second["modules"])
+    assert "itertools" not in second["modules"]
+    assert second["modules"]["datetime"]["date"](2024, 1, 2).isoformat() == "2024-01-02"
+
+
+@pytest.mark.parametrize("flag", ["unsafe_callable", "alters_data"])
+@pytest.mark.parametrize(
+    "expression",
+    [
+        "callback()",
+        "modules.re.sub('.', callback, 'x')",
+        "modules.re.subn(pattern='.', repl=callback, string='x')",
+        "modules.re.compile('.').sub(callback, 'x')",
+        "modules.re.compile('.').subn(repl=callback, string='x')",
+        "modules.re.Pattern.sub(modules.re.compile('.'), callback, 'x')",
+        "modules.re.Pattern.sub(modules.re.compile('.'), repl=callback, string='x')",
+        "modules.re.Pattern.subn(modules.re.compile('.'), callback, 'x')",
+        "modules.re.Pattern.subn(modules.re.compile('.'), repl=callback, string='x')",
+    ],
+)
+def test__templater_jinja_dbt_modules_unsafe_callbacks(flag, expression):
+    """Native callbacks must respect the same sandbox as direct calls."""
+    calls = []
+
+    def callback(*args):
+        calls.append(args)
+        return "unsafe result"
+
+    setattr(callback, flag, True)
+    with pytest.raises(SQLTemplaterError, match="not safely callable"):
+        JinjaTemplater(override_context={"callback": callback}).process(
+            in_str="SELECT {{ " + expression + " }}",
+            fname="test.sql",
+            config=FluffConfig(overrides={"dialect": "ansi"}),
+        )
+    assert not calls
+
+
+@pytest.mark.parametrize(
+    "expression,expected",
+    [
+        ("modules.re.sub('.', callback, 'xy')", "zz"),
+        ("modules.re.subn('.', callback, 'xy')", "('zz', 2)"),
+        ("modules.re.compile('.').sub(repl=callback, string='xy')", "zz"),
+        ("modules.re.compile('.').subn(callback, 'xy')", "('zz', 2)"),
+        ("modules.re.Pattern.sub(modules.re.compile('.'), callback, 'xy')", "zz"),
+        (
+            "modules.re.Pattern.subn(modules.re.compile('.'), repl=callback, string='xy')",
+            "('zz', 2)",
+        ),
+    ],
+)
+def test__templater_jinja_dbt_modules_context_callbacks(expression, expected):
+    """Safe callbacks keep Jinja context injection through native APIs."""
+
+    @pass_context
+    def callback(context, *args):
+        assert context["sentinel"] == "context available"
+        return "z"
+
+    outstr, violations = JinjaTemplater(
+        override_context={"callback": callback, "sentinel": "context available"}
+    ).process(
+        in_str="SELECT {{ " + expression + " }}",
+        fname="test.sql",
+        config=FluffConfig(overrides={"dialect": "ansi"}),
+    )
+    assert str(outstr) == "SELECT " + expected
+    assert not violations
+
+
+def test__templater_jinja_dbt_modules_macro_callbacks():
+    """A replacement macro can return without unwinding the caller."""
+    outstr, violations = JinjaTemplater().process(
+        in_str=(
+            "{% macro repl(m) %}{{ return(m.group() | upper) }}{% endmacro %}"
+            "SELECT {{ modules.re.sub('.', repl, 'ab') }}"
+        ),
+        fname="test.sql",
+        config=FluffConfig(overrides={"dialect": "ansi"}),
+    )
+    assert str(outstr) == "SELECT AB"
+    assert not violations
+
+
+@pytest.mark.parametrize(
+    "error_type", [TypeError, ValueError, KeyboardInterrupt, SystemExit]
+)
+@pytest.mark.parametrize(
+    "expression",
+    [
+        "modules.re.sub('.', callback, 'x')",
+        "modules.re.compile('.').sub(callback, 'x')",
+        "modules.re.Pattern.sub(modules.re.compile('.'), callback, 'x')",
+        "modules.re.Pattern.subn(modules.re.compile('.'), repl=callback, string='x')",
+    ],
+)
+def test__templater_jinja_dbt_modules_callback_errors(error_type, expression):
+    """Callback failures keep public templater errors and preserve interrupts."""
+
+    def callback(*args):
+        raise error_type("callback failed")
+
+    expected = (
+        SQLTemplaterError if error_type in (TypeError, ValueError) else error_type
+    )
+    with pytest.raises(expected) as caught:
+        JinjaTemplater(override_context={"callback": callback}).process(
+            in_str="SELECT {{ " + expression + " }}",
+            fname="test.sql",
+            config=FluffConfig(overrides={"dialect": "ansi"}),
+        )
+    if expected is SQLTemplaterError:
+        assert caught.value.rule_code() == "TMP"
+    else:
+        assert str(caught.value) == "callback failed"
+
+
+@pytest.mark.parametrize("error_type", [OverflowError, IndexError, re.error])
+@pytest.mark.parametrize(
+    "expression",
+    [
+        "callback()",
+        "modules.re.sub('.', callback, 'x')",
+        "modules.re.subn('.', callback, 'x')",
+        "modules.re.compile('.').sub(callback, 'x')",
+        "modules.re.compile('.').subn(callback, 'x')",
+        "modules.re.Pattern.sub(modules.re.compile('.'), callback, 'x')",
+        "modules.re.Pattern.subn(modules.re.compile('.'), repl=callback, string='x')",
+    ],
+)
+def test__templater_jinja_dbt_modules_callback_error_origin(error_type, expression):
+    """A callback's exception is preserved through native calls."""
+
+    class CallbackError(error_type):
+        pass
+
+    error = CallbackError("callback failed")
+
+    def callback(*args):
+        raise error
+
+    with pytest.raises(CallbackError) as caught:
+        JinjaTemplater(override_context={"callback": callback}).process(
+            in_str="SELECT {{ " + expression + " }}",
+            fname="test.sql",
+            config=FluffConfig(overrides={"dialect": "ansi"}),
+        )
+    assert caught.value is error
+
+
+@pytest.mark.parametrize("scope", ["for item in [1]", "block example"])
+@pytest.mark.parametrize(
+    "expression,expected",
+    [
+        ("modules.re.sub('.', callback, 'x')", "local"),
+        ("modules.re.compile('.').sub(callback, 'x')", "local"),
+        ("modules.re.Pattern.sub(modules.re.compile('.'), callback, 'x')", "local"),
+    ],
+)
+def test__templater_jinja_dbt_modules_scoped_callbacks(scope, expression, expected):
+    """Native callbacks see the same loop and block locals as direct calls."""
+
+    @pass_context
+    def callback(context, *args):
+        return context.get("marker", "missing")
+
+    template = (
+        "{% " + scope + " %}{% set marker = 'local' %}"
+        "{{ callback() }}|{{ " + expression + " }}"
+        "{% end" + scope.split()[0] + " %}"
+    )
+    outstr, violations = JinjaTemplater(
+        override_context={"callback": callback}
+    ).process(
+        in_str=template,
+        fname="test.sql",
+        config=FluffConfig(overrides={"dialect": "ansi"}),
+    )
+    assert str(outstr) == "local|" + expected
+    assert not violations
+
+
+@pytest.mark.parametrize(
+    "expression, name, detail",
+    [
+        ("modules.re.compile('[')", "compile", "unterminated character set"),
+        ("modules.datetime.date(2024, 2, 31)", "date", "range"),
+        ("modules.datetime.date.fromisoformat('bad')", "fromisoformat", "bad"),
+        ("modules.datetime.timedelta(days=1000000000)", "timedelta", "magnitude"),
+        ("modules.pytz.timezone('No/Such')", "timezone", "No/Such"),
+        (
+            "modules.pytz.timezone('US/Eastern').localize("
+            "modules.datetime.datetime(2024, 11, 3, 1, 30), is_dst=none)",
+            "localize",
+            "2024-11-03 01:30:00",
+        ),
+        (
+            "modules.pytz.timezone('US/Eastern').localize("
+            "modules.datetime.datetime(2024, 3, 10, 2, 30), is_dst=none)",
+            "localize",
+            "2024-03-10 02:30:00",
+        ),
+    ],
+)
+@pytest.mark.parametrize("source", ["inline", "config", "path"])
+def test__templater_jinja_dbt_modules_input_errors(
+    expression, name, detail, source, tmp_path
+):
+    """Report the failing function and the native error for SQL and macros."""
+    if "pytz" in expression:
+        pytest.importorskip("pytz")
+    config = FluffConfig(overrides={"dialect": "ansi"})
+    template = "SELECT {{ " + expression + " }}"
+    if source != "inline":
+        macro = (
+            "{% set value = " + expression + " %}"
+            "{% macro example() %}{{ value }}{% endmacro %}"
+        )
+        if source == "config":
+            config.set_value(("templater", "jinja", "macros", "example"), macro)
+        else:
+            (tmp_path / "example.sql").write_text(macro)
+            config.set_value(
+                ("templater", "jinja", "load_macros_from_path"), str(tmp_path)
+            )
+        template = "SELECT {{ example() }}"
+    with pytest.raises(SQLTemplaterError) as caught:
+        JinjaTemplater().process(
+            in_str=template,
+            fname="test.sql",
+            config=config,
+        )
+    assert caught.value.rule_code() == "TMP"
+    assert name in caught.value.desc()
+    assert detail in caught.value.desc()
+
+
+@pytest.mark.parametrize("setup", ["", "{% do modules.re.update({'extra': custom}) %}"])
+def test__templater_jinja_user_module_function(setup):
+    """A context function's module name does not change its error handling."""
+
+    def custom():
+        raise LookupError("context error")
+
+    custom.__module__ = "datetime"
+    with pytest.raises(LookupError, match="context error"):
+        JinjaTemplater(override_context={"custom": custom}).process(
+            in_str=setup + "{{ custom() }}",
+            fname="test.sql",
+            config=FluffConfig(overrides={"dialect": "ansi"}),
+        )
+
+
+@pytest.mark.parametrize("source", ["direct", "config", "path"])
+def test__templater_jinja_dbt_modules_renderer_lifecycle(source, tmp_path):
+    """A renderer shares module aliases; other constructions remain independent."""
+    config = FluffConfig(overrides={"dialect": "ansi"})
+    pytz = pytest.importorskip("pytz")
+    if source != "direct":
+        macro = (
+            "{% set zones = modules.pytz.all_timezones %}"
+            "{% macro read_zones() %}{{ zones | length }}{% endmacro %}"
+            "{% macro clear_zones() %}{% do zones.clear() %}{% endmacro %}"
+        )
+        if source == "config":
+            config.set_value(("templater", "jinja", "macros", "timezones"), macro)
+        else:
+            (tmp_path / "timezones.sql").write_text(macro)
+            config.set_value(
+                ("templater", "jinja", "load_macros_from_path"), str(tmp_path)
+            )
+        template = "{{ read_zones() }}{{ clear_zones() }}"
+        read_template = "{{ read_zones() }}"
+    else:
+        template = (
+            "{{ modules.pytz.all_timezones | length }}"
+            "{% do modules.pytz.all_timezones.clear() %}"
+        )
+        read_template = "{{ modules.pytz.all_timezones | length }}"
+    templater = JinjaTemplater()
+    _, _, render = templater.construct_render_func(config=config)
+    _, _, independent_render = templater.construct_render_func(config=config)
+    expected = str(len(pytz.all_timezones))
+    assert render(template) == expected
+    assert render(template) == "0"
+    assert independent_render(template) == expected
+    assert independent_render(template) == "0"
+    outstr, violations = templater.process(
+        in_str=read_template, fname="test.sql", config=config
+    )
+    assert str(outstr) == expected
+    assert not violations
+
+
+@pytest.mark.parametrize(
+    "expression,name",
+    [
+        ("modules.pytz.all_timezones.clear()", "all_timezones"),
+        ("modules.pytz.common_timezones.clear()", "common_timezones"),
+        ("modules.pytz.all_timezones_set.clear()", "all_timezones_set"),
+        ("modules.pytz.common_timezones_set.clear()", "common_timezones_set"),
+        ("modules.pytz.country_timezones['NZ'].clear()", "country_timezones"),
+        ("modules.pytz.country_timezones('nz').clear()", "country_timezones"),
+        ("modules.pytz.country_names.data.clear()", "country_names"),
+    ],
+)
+def test__templater_jinja_dbt_modules_pytz_isolated(monkeypatch, expression, name):
+    """Mutations cannot affect another render or process-wide pytz data."""
+    # Isolate the global export too, so the failing regression cannot pollute tests.
+    pytz = pytest.importorskip("pytz")
+    original = getattr(pytz, name)
+    if name.startswith("country_"):
+        list(original)  # Exercise already-initialized lazy dictionaries as well.
+    monkeypatch.setattr(pytz, name, deepcopy(original))
+    config = FluffConfig(overrides={"dialect": "ansi"})
+    templater = JinjaTemplater()
+    _, existing, _ = templater.construct_render_func(config=config)
+    templater.process(
+        in_str="{% do " + expression + " %}SELECT 1",
+        fname="test.sql",
+        config=config,
+    )
+    _, later, _ = templater.construct_render_func(config=config)
+    for namespace in (existing["modules"]["pytz"], later["modules"]["pytz"]):
+        value = namespace[name]
+        if name == "country_timezones":
+            assert value["nz"] == ["Pacific/Auckland", "Pacific/Chatham"]
+            assert value("NZ") == value["nz"]
+        elif name == "country_names":
+            assert value["nz"] == "New Zealand"
+        else:
+            assert "UTC" in value
+    value = getattr(pytz, name)
+    assert value["nz"] if name.startswith("country_") else "UTC" in value
 
 
 def test__templater_jinja_dbt_builtin_function():

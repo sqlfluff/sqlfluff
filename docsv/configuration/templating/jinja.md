@@ -249,6 +249,14 @@ these helpers too.
 SELECT {{ columns | join(', ') }} FROM my_table
 ```
 
+With `apply_dbt_builtins = True`, the [dbt modules namespace](https://docs.getdbt.com/reference/dbt-jinja-functions/modules)
+provides `modules.datetime` and `modules.re`. If you have installed `pytz`,
+you can also use `modules.pytz`.
+
+```jinja
+SELECT '{{ modules.datetime.date(2024, 1, 2).isoformat() }}' AS report_date
+```
+
 It also understands the dbt `{% test %}` and `{% materialization %}` blocks,
 so files which define generic tests or custom materializations can be linted
 like other macro files.

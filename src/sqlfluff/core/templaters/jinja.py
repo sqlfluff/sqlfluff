@@ -49,7 +49,9 @@ from sqlfluff.core.templaters.base import (
 from sqlfluff.core.templaters.builtins.dbt import (
     DBT_BUILTINS,
     DbtMacroWrapper,
+    DbtModules,
     DbtSandboxedEnvironment,
+    get_dbt_modules,
 )
 from sqlfluff.core.templaters.python import PythonTemplater
 from sqlfluff.core.templaters.slicers.tracer import JinjaAnalyzer, JinjaTrace
@@ -721,6 +723,7 @@ class JinjaTemplater(PythonTemplater):
         """
         # Load the context
         live_context = self.get_context(fname, config)
+        restore_modules = None
         # Apply dbt builtin functions if we're allowed.
         if config:
             # first make libraries available in the context
@@ -737,6 +740,10 @@ class JinjaTemplater(PythonTemplater):
                     # Only apply if it hasn't already been set at this stage.
                     if name not in live_context:
                         live_context[name] = DBT_BUILTINS[name]
+                if "modules" not in live_context:
+                    modules = get_dbt_modules()
+                    live_context["modules"] = modules
+                    restore_modules = modules.snapshot_for_trace()
 
         # Load macros from path (if applicable)
         if config:
@@ -749,6 +756,10 @@ class JinjaTemplater(PythonTemplater):
             macro_names = self._extract_macros(
                 config=config, env=env, ctx=live_context
             ).keys()
+            # Discovery runs top-level statements too. Only the binding pass
+            # should leave changes in the builtin modules.
+            if restore_modules is not None:
+                restore_modules()
             late_binding_macros = {}
             for k in macro_names:
 
@@ -812,6 +823,27 @@ class JinjaTemplater(PythonTemplater):
             return template.render()
 
         return env, live_context, render_func
+
+    def _construct_trace_renderer(
+        self, fname: str, config: Optional[FluffConfig]
+    ) -> tuple[Environment, dict[str, Any], Callable[[str], str]]:
+        """Keep builtin dbt modules stable across internal renders."""
+        env, context, render = self.construct_render_func(fname=fname, config=config)
+        modules = context.get("modules")
+        if not isinstance(modules, DbtModules) or modules is self.override_context.get(
+            "modules"
+        ):
+            return env, context, render
+
+        restore = modules.snapshot_for_trace()
+
+        def render_for_trace(in_str: str) -> str:
+            try:
+                return render(in_str)
+            finally:
+                restore()
+
+        return env, context, render_for_trace
 
     def _generate_violations_for_undefined_variables(
         self,
@@ -922,7 +954,7 @@ class JinjaTemplater(PythonTemplater):
         ):
             return TemplatedFile(in_str, fname=fname), []
 
-        env, live_context, render_func = self.construct_render_func(
+        env, live_context, render_func = self._construct_trace_renderer(
             fname=fname, config=config
         )
 
@@ -1299,7 +1331,7 @@ class JinjaTemplater(PythonTemplater):
 
         # NOTE: No validation required as all validation done in the `.process()`
         # call above.
-        _, _, render_func = self.construct_render_func(fname=fname, config=config)
+        _, _, render_func = self._construct_trace_renderer(fname=fname, config=config)
 
         for raw_sliced, sliced_file, templated_str in self._handle_unreached_code(
             in_str, render_func, uncovered_literal_idxs, config=config
