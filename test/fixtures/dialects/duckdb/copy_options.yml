@@ -1,0 +1,331 @@
+# YML test files are auto-generated from SQL files and should not be edited by
+# hand. To help enforce this, the "hash" field in the file must match a hash
+# computed by SQLFluff when running the tests. Please run
+# `python test/generate_parse_fixture_yml.py`  to generate them after adding or
+# altering SQL files.
+_hash: cb12e1d89189318d1a2159a4e9722081c8bb95039a2b9abac3c20bab766f7451
+file:
+- statement:
+    copy_statement:
+    - keyword: COPY
+    - table_reference:
+        naked_identifier: tbl
+    - keyword: FROM
+    - quoted_literal: "'input.json'"
+    - bracketed:
+        start_bracket: (
+        keyword: FORMAT
+        naked_identifier: json
+        comma: ','
+        parameter: AUTO_DETECT
+        expression:
+          boolean_literal: 'true'
+        end_bracket: )
+- statement_terminator: ;
+- statement:
+    copy_statement:
+    - keyword: COPY
+    - table_reference:
+        naked_identifier: tbl
+    - keyword: FROM
+    - quoted_literal: "'input.xlsx'"
+    - keyword: WITH
+    - bracketed:
+        start_bracket: (
+        keyword: FORMAT
+        naked_identifier: xlsx
+        comma: ','
+        parameter: SHEET
+        expression:
+          quoted_literal: "'Sheet1'"
+        end_bracket: )
+- statement_terminator: ;
+- statement:
+    copy_statement:
+    - keyword: COPY
+    - table_reference:
+        naked_identifier: tbl
+    - keyword: TO
+    - quoted_literal: "'output.xlsx'"
+    - keyword: WITH
+    - bracketed:
+      - start_bracket: (
+      - keyword: FORMAT
+      - naked_identifier: xlsx
+      - comma: ','
+      - keyword: HEADER
+      - boolean_literal: 'true'
+      - comma: ','
+      - parameter: SHEET
+      - expression:
+          quoted_literal: "'Sheet1'"
+      - end_bracket: )
+- statement_terminator: ;
+- statement:
+    copy_statement:
+    - keyword: COPY
+    - bracketed:
+        start_bracket: (
+        select_statement:
+          select_clause:
+            keyword: SELECT
+            select_clause_element:
+              numeric_literal: '1'
+              alias_expression:
+                alias_operator:
+                  keyword: AS
+                naked_identifier: id
+        end_bracket: )
+    - keyword: TO
+    - quoted_literal: "'output.lance'"
+    - bracketed:
+        start_bracket: (
+        keyword: FORMAT
+        naked_identifier: lance
+        comma: ','
+        parameter: MODE
+        expression:
+          quoted_literal: "'overwrite'"
+        end_bracket: )
+- statement_terminator: ;
+- statement:
+    copy_statement:
+    - keyword: COPY
+    - bracketed:
+        start_bracket: (
+        select_statement:
+          select_clause:
+            keyword: SELECT
+            select_clause_element:
+              numeric_literal: '1'
+              alias_expression:
+                alias_operator:
+                  keyword: AS
+                naked_identifier: id
+        end_bracket: )
+    - keyword: TO
+    - quoted_literal: "'delta_table'"
+    - bracketed:
+      - start_bracket: (
+      - keyword: FORMAT
+      - naked_identifier: delta
+      - comma: ','
+      - parameter: '"delta.columnMapping.mode"'
+      - expression:
+          quoted_literal: "'id'"
+      - comma: ','
+      - parameter: WITH_PROPERTIES
+      - expression:
+          object_literal:
+            start_curly_bracket: '{'
+            object_literal_element:
+            - quoted_literal: "'delta.appendOnly'"
+            - colon: ':'
+            - quoted_literal: "'true'"
+            end_curly_bracket: '}'
+      - end_bracket: )
+- statement_terminator: ;
+- statement:
+    copy_statement:
+    - keyword: COPY
+    - table_reference:
+        naked_identifier: tbl
+    - keyword: TO
+    - quoted_literal: "'output.geojson'"
+    - keyword: WITH
+    - bracketed:
+      - start_bracket: (
+      - keyword: FORMAT
+      - naked_identifier: gdal
+      - comma: ','
+      - parameter: DRIVER
+      - expression:
+          quoted_literal: "'GeoJSON'"
+      - comma: ','
+      - parameter: LAYER_CREATION_OPTIONS
+      - expression:
+          bracketed:
+          - start_bracket: (
+          - quoted_literal: "'WRITE_BBOX=YES'"
+          - comma: ','
+          - quoted_literal: "'DESCRIPTION=a sample'"
+          - end_bracket: )
+      - end_bracket: )
+- statement_terminator: ;
+- statement:
+    copy_statement:
+    - keyword: COPY
+    - table_reference:
+        naked_identifier: tbl
+    - keyword: TO
+    - quoted_literal: "'output.csv'"
+    - bracketed:
+        start_bracket: (
+        parameter: RETURN_COLUMN_TYPES
+        end_bracket: )
+- statement_terminator: ;
+- statement:
+    copy_statement:
+    - keyword: COPY
+    - table_reference:
+        naked_identifier: tbl
+    - keyword: FROM
+    - quoted_literal: "'input.csv'"
+    - bracketed:
+      - start_bracket: (
+      - keyword: DATEFORMAT
+      - quoted_literal: "'%d/%m/%Y'"
+      - comma: ','
+      - keyword: TIMESTAMPFORMAT
+      - quoted_literal: "'%A, %-d %B %Y - %I:%M:%S %p'"
+      - comma: ','
+      - keyword: NULLSTR
+      - quoted_literal: "'NULL'"
+      - comma: ','
+      - parameter: FORCE_NOT_NULL
+      - expression:
+          bracketed:
+          - start_bracket: (
+          - column_reference:
+              naked_identifier: col1
+          - comma: ','
+          - column_reference:
+              naked_identifier: col2
+          - end_bracket: )
+      - comma: ','
+      - parameter: SKIP
+      - expression:
+          numeric_literal: '1'
+      - end_bracket: )
+- statement_terminator: ;
+- statement:
+    copy_statement:
+    - keyword: COPY
+    - table_reference:
+        naked_identifier: tbl
+    - keyword: TO
+    - quoted_literal: "'output'"
+    - bracketed:
+        start_bracket: (
+        parameter: FORMAT
+        expression:
+          function:
+            function_name:
+              function_name_identifier: getvariable
+            function_contents:
+              bracketed:
+                start_bracket: (
+                expression:
+                  quoted_literal: "'my_format'"
+                end_bracket: )
+        end_bracket: )
+- statement_terminator: ;
+- statement:
+    copy_statement:
+    - keyword: COPY
+    - table_reference:
+        naked_identifier: tbl
+    - keyword: FROM
+    - quoted_identifier: '"input.csv"'
+- statement_terminator: ;
+- statement:
+    copy_statement:
+    - keyword: COPY
+    - table_reference:
+        naked_identifier: tbl
+    - keyword: TO
+    - quoted_identifier: '"output.csv"'
+    - bracketed:
+        start_bracket: (
+        keyword: HEADER
+        end_bracket: )
+- statement_terminator: ;
+- statement:
+    copy_statement:
+    - keyword: COPY
+    - table_reference:
+        naked_identifier: tbl
+    - keyword: FROM
+    - bracketed:
+        start_bracket: (
+        expression:
+          function:
+            function_name:
+              function_name_identifier: getvariable
+            function_contents:
+              bracketed:
+                start_bracket: (
+                expression:
+                  quoted_literal: "'source_file'"
+                end_bracket: )
+        end_bracket: )
+- statement_terminator: ;
+- statement:
+    copy_statement:
+    - keyword: COPY
+    - bracketed:
+        start_bracket: (
+        select_statement:
+          select_clause:
+            keyword: SELECT
+            select_clause_element:
+              numeric_literal: '1'
+              alias_expression:
+                alias_operator:
+                  keyword: AS
+                naked_identifier: id
+        end_bracket: )
+    - keyword: TO
+    - bracketed:
+        start_bracket: (
+        expression:
+        - quoted_literal: "'output_'"
+        - binary_operator:
+          - pipe: '|'
+          - pipe: '|'
+        - function:
+            function_name:
+              function_name_identifier: getvariable
+            function_contents:
+              bracketed:
+                start_bracket: (
+                expression:
+                  quoted_literal: "'run'"
+                end_bracket: )
+        - binary_operator:
+          - pipe: '|'
+          - pipe: '|'
+        - quoted_literal: "'.csv'"
+        end_bracket: )
+- statement_terminator: ;
+- statement:
+    copy_statement:
+    - keyword: COPY
+    - table_reference:
+        naked_identifier: tbl
+    - keyword: FROM
+    - dollar_numeric_literal: $1
+- statement_terminator: ;
+- statement:
+    copy_statement:
+    - keyword: COPY
+    - table_reference:
+        naked_identifier: tbl
+    - keyword: TO
+    - parameterized_expression:
+        question_mark: '?'
+    - bracketed:
+        start_bracket: (
+        keyword: FORMAT
+        naked_identifier: csv
+        end_bracket: )
+- statement_terminator: ;
+- statement:
+    copy_statement:
+    - keyword: COPY
+    - table_reference:
+        naked_identifier: tbl
+    - keyword: TO
+    - parameterized_expression:
+        dollar_named_parameter: $target
+- statement_terminator: ;

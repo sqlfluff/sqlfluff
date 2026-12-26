@@ -1968,8 +1968,12 @@ class CopyStatementSegment(postgres.CopyStatementSegment):
 
     type = "copy_statement"
 
-    _target_subset = OneOf(
-        Ref("QuotedLiteralSegment"), Sequence("PROGRAM", Ref("QuotedLiteralSegment"))
+    _file = OneOf(
+        Ref("QuotedLiteralSegment"),
+        Ref("QuotedIdentifierSegment"),
+        Ref("ParameterizedSegment"),
+        Ref("DollarNumericLiteralSegment"),
+        Bracketed(Ref("ExpressionSegment")),
     )
 
     _table_definition = Sequence(
@@ -1977,9 +1981,8 @@ class CopyStatementSegment(postgres.CopyStatementSegment):
         Bracketed(Delimited(Ref("ColumnReferenceSegment")), optional=True),
     )
 
-    # DuckDB COPY TO options
     # https://duckdb.org/docs/stable/sql/statements/copy.html
-    _copy_to_option = Sequence(
+    _options = Sequence(
         Ref.keyword("WITH", optional=True),
         Bracketed(
             Delimited(
@@ -2124,14 +2127,22 @@ class CopyStatementSegment(postgres.CopyStatementSegment):
                         Ref("ObjectLiteralSegment"),
                     ),
                     Sequence("ARRAY", Ref("BooleanLiteralGrammar", optional=True)),
+                    # Extensions can add formats with their own options, so any
+                    # name is valid. An option without a value means true.
+                    Sequence(
+                        Ref("ParameterNameSegment"),
+                        OneOf(
+                            Ref("ExpressionSegment"),
+                            Bracketed(Delimited(Ref("ExpressionSegment"))),
+                            Ref("StarSegment"),
+                            optional=True,
+                        ),
+                    ),
                 )
             )
         ),
         optional=True,
     )
-
-    # DuckDB COPY FROM options (keeping PostgreSQL compatibility for now)
-    _copy_from_option = postgres.CopyStatementSegment._option
 
     match_grammar = Sequence(
         "COPY",
@@ -2140,15 +2151,15 @@ class CopyStatementSegment(postgres.CopyStatementSegment):
             Sequence(
                 OneOf(_table_definition, Bracketed(Ref("SelectableGrammar"))),
                 "TO",
-                Ref("QuotedLiteralSegment"),
-                _copy_to_option,
+                _file,
+                _options,
             ),
             # COPY FROM
             Sequence(
                 _table_definition,
                 "FROM",
-                Ref("QuotedLiteralSegment"),
-                _copy_from_option,
+                _file,
+                _options,
             ),
             # COPY FROM DATABASE
             # https://duckdb.org/docs/stable/sql/statements/copy#copy-from-database--to
@@ -2178,7 +2189,7 @@ class ExportStatementSegment(BaseSegment):
         "DATABASE",
         Sequence(Ref("DatabaseReferenceSegment"), "TO", optional=True),
         Ref("QuotedLiteralSegment"),
-        CopyStatementSegment._copy_to_option,
+        CopyStatementSegment._options,
     )
 
 
