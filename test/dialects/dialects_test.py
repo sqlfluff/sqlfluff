@@ -12,6 +12,7 @@ from sqlfluff.core import FluffConfig, Linter
 from sqlfluff.core.linter import ParsedString, RenderedFile
 from sqlfluff.core.parser.segments.base import BaseSegment
 from sqlfluff.core.templaters import TemplatedFile
+from sqlfluff.utils.testing.fixes import check_fix
 
 from ..conftest import (
     compute_parse_tree_hash,
@@ -128,10 +129,19 @@ def test__dialect__base_broad_fix(
     rule_pack = linter.get_rulepack()
     # Due to "raise_critical_errors_after_fix" fixture "fix",
     # will now throw.
-    linter.lint_parsed(
+    linted = linter.lint_parsed(
         parsed,
         rule_pack,
         fix=True,
+    )
+    # Check the fixes kept what the SQL says. The fixture was parsed without
+    # templating, so the fixed SQL is too. All the rules ran, including the
+    # structure rules, which may move whole parts of a query and their
+    # strings with them, so the strings may be in a different order.
+    fixed, _ = linted.fix_string()
+    raw_config = FluffConfig(overrides={**config_overrides, "templater": "raw"})
+    assert not check_fix(
+        raw, fixed, raw_config, before_tree=parsed.tree, strings_in_order=False
     )
 
 

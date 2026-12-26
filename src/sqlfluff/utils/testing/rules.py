@@ -22,6 +22,7 @@ from sqlfluff.core.errors import (
 from sqlfluff.core.helpers.string import split_comma_separated_string
 from sqlfluff.core.rules import BaseRule, get_ruleset
 from sqlfluff.core.types import ConfigMappingType
+from sqlfluff.utils.testing.fixes import check_fix
 
 FixDictType = dict[str, Union[str, int]]
 ViolationDictType = dict[str, Union[str, int, bool, list[FixDictType]]]
@@ -184,6 +185,32 @@ def assert_rule_fail_in_sql(
             f"Rule {code} returned fixes but does not specify "
             "'is_fix_compatible = True'."
         )
+        # Check the fix kept what the SQL says.
+        rules = [
+            get_rule_from_set(rule, config=cfg)
+            for rule in split_comma_separated_string(code)
+        ]
+        rule_groups = set.intersection(*(set(rule.groups) for rule in rules))
+        snake = any(
+            getattr(rule, policy, None) == "snake"
+            for rule in rules
+            for policy in ("capitalisation_policy", "extended_capitalisation_policy")
+        )
+        problems = check_fix(
+            sql,
+            fixed_sql,
+            cfg,
+            rule_groups,
+            snake=snake,
+            # Structure rules may move whole parts of a query, and their
+            # strings with them.
+            strings_in_order=not any("structure" in rule.groups for rule in rules),
+        )
+        if problems:
+            pytest.fail(
+                "\n".join(problems) + f"\nBefore:\n{sql}\nAfter:\n{fixed_sql}",
+                pytrace=False,
+            )
 
     return fixed_sql, linted.violations
 
