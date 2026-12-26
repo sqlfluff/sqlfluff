@@ -1736,6 +1736,98 @@ test_pass_block_comment:
         foo
     FROM bar
 
+test_fail_block_comment_line_too_long_to_indent:
+  # Indenting this comment line would push it past max_line_length, which
+  # would swap an LT02 for an LT05. So report it, but don't change it.
+  # https://github.com/sqlfluff/sqlfluff/issues/9636
+  fail_str: |
+    WITH src AS (
+        /*
+    aaaa bbbb cccc dddd eeee ffff gggg
+        */
+        SELECT 1 AS x
+    )
+
+    SELECT * FROM src
+  configs:
+    core:
+      max_line_length: 37
+  violations:
+    - code: LT02
+      description: Expected indent of 4 spaces, but the line would then be too long.
+      name: layout.indent
+      warning: false
+      fixes: []
+      start_line_no: 3
+      start_line_pos: 1
+      start_file_pos: 21
+      end_line_no: 3
+      end_line_pos: 35
+      end_file_pos: 55
+
+test_fix_block_comment_line_fits_after_indent:
+  # Lines which still fit (exactly on the boundary) are still fixed.
+  # https://github.com/sqlfluff/sqlfluff/issues/9636
+  fail_str: |
+    WITH src AS (
+        /*
+    aaaa bbbb cccc dddd eeee ffff ggg
+    aaaa bbbb cccc dddd eeee ffff gggg
+        */
+        SELECT 1 AS x
+    )
+
+    SELECT * FROM src
+  fix_str: |
+    WITH src AS (
+        /*
+        aaaa bbbb cccc dddd eeee ffff ggg
+    aaaa bbbb cccc dddd eeee ffff gggg
+        */
+        SELECT 1 AS x
+    )
+
+    SELECT * FROM src
+  configs:
+    core:
+      max_line_length: 37
+  violations_after_fix:
+    - code: LT02
+      description: Expected indent of 4 spaces, but the line would then be too long.
+      name: layout.indent
+      warning: false
+      fixes: []
+      start_line_no: 4
+      start_line_pos: 1
+      start_file_pos: 59
+      end_line_no: 4
+      end_line_pos: 35
+      end_file_pos: 93
+
+test_fix_block_comment_line_no_max_line_length:
+  # With no line length limit (0), the indent is fixed as normal.
+  fail_str: |
+    WITH src AS (
+        /*
+    aaaa bbbb cccc dddd eeee ffff gggg
+        */
+        SELECT 1 AS x
+    )
+
+    SELECT * FROM src
+  fix_str: |
+    WITH src AS (
+        /*
+        aaaa bbbb cccc dddd eeee ffff gggg
+        */
+        SELECT 1 AS x
+    )
+
+    SELECT * FROM src
+  configs:
+    core:
+      max_line_length: 0
+
 test_fix_block_comment:
   # Check other comments are still fixed.
   # https://github.com/sqlfluff/sqlfluff/issues/4224
