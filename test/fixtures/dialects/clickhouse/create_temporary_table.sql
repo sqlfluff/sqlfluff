@@ -7,4 +7,6 @@ CREATE TEMPORARY TABLE IF NOT EXISTS t2
 )
 ENGINE = MergeTree
 ORDER BY (ty,t2)
-TTL c_date_time + INTERVAL  1 DAY
+TTL c_date_time + INTERVAL  1 DAY;
+
+CREATE TEMPORARY TABLE t3 (a UInt8) COMMENT 'scratch';
