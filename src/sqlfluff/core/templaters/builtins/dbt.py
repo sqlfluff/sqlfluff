@@ -33,7 +33,7 @@ class DbtModules(dict[str, dict[str, Any]]):
         )
 
     def snapshot_for_trace(self) -> Callable[[], None]:
-        """Save builtin state after macro initialization for repeated renders."""
+        """Save builtin state across repeated Jinja passes."""
         # Only follow original containers. Macros can add user-owned values.
         mappings = [(ns, ns.copy()) for ns in (self, *self._namespaces)]
         lists = [(v, v.copy()) for v in self._exports if isinstance(v, list)]

@@ -931,6 +931,29 @@ def test__templater_jinja_macro_initialization_per_construction(
     assert calls == [1, 2, 3, 4]
 
 
+@pytest.mark.parametrize("source", ["config", "path"])
+def test__templater_jinja_dbt_modules_macro_discovery(source, tmp_path):
+    """Only the binding pass should consume the date constructor."""
+    config = FluffConfig(overrides={"dialect": "ansi"})
+    macro = (
+        "{% set date = modules.datetime.pop('date') %}"
+        "{% macro as_date() %}{{ date(2024, 1, 2) }}{% endmacro %}"
+    )
+    if source == "config":
+        config.set_value(("templater", "jinja", "macros", "as_date"), macro)
+    else:
+        (tmp_path / "date.sql").write_text(macro, encoding="utf-8")
+        config.set_value(("templater", "jinja", "load_macros_from_path"), str(tmp_path))
+
+    rendered, violations = JinjaTemplater().process(
+        in_str="SELECT '{{ as_date() }}', {{ 'date' in modules.datetime }}",
+        fname="test.sql",
+        config=config,
+    )
+    assert not violations
+    assert str(rendered) == "SELECT '2024-01-02', False"
+
+
 def test__templater_jinja_dbt_modules_context_override():
     """A user-supplied namespace takes precedence over dbt defaults."""
     outstr, violations = JinjaTemplater(

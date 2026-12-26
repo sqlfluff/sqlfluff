@@ -723,6 +723,7 @@ class JinjaTemplater(PythonTemplater):
         """
         # Load the context
         live_context = self.get_context(fname, config)
+        restore_modules = None
         # Apply dbt builtin functions if we're allowed.
         if config:
             # first make libraries available in the context
@@ -740,7 +741,9 @@ class JinjaTemplater(PythonTemplater):
                     if name not in live_context:
                         live_context[name] = DBT_BUILTINS[name]
                 if "modules" not in live_context:
-                    live_context["modules"] = get_dbt_modules()
+                    modules = get_dbt_modules()
+                    live_context["modules"] = modules
+                    restore_modules = modules.snapshot_for_trace()
 
         # Load macros from path (if applicable)
         if config:
@@ -753,6 +756,10 @@ class JinjaTemplater(PythonTemplater):
             macro_names = self._extract_macros(
                 config=config, env=env, ctx=live_context
             ).keys()
+            # Discovery runs top-level statements too. Only the binding pass
+            # should leave changes in the builtin modules.
+            if restore_modules is not None:
+                restore_modules()
             late_binding_macros = {}
             for k in macro_names:
 
