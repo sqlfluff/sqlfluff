@@ -3888,3 +3888,219 @@ test_fail_sparksql_pipe_extend_multiline_fix:
   configs:
     core:
       dialect: sparksql
+
+test_fail_group_order_by_hanging_indent_default:
+  # https://github.com/sqlfluff/sqlfluff/issues/4539
+  # Without implicit_indents_group_order_by, GROUP BY and ORDER BY
+  # keep their existing behaviour even when implicit indents are allowed.
+  fail_str: |
+    SELECT
+        a,
+        b
+    FROM foo
+    GROUP BY a,
+        b
+    ORDER BY a,
+        b
+  fix_str: |
+    SELECT
+        a,
+        b
+    FROM foo
+    GROUP BY
+        a,
+        b
+    ORDER BY
+        a,
+        b
+  configs:
+    indentation:
+      implicit_indents: allow
+
+test_pass_group_order_by_hanging_indent_opt_in:
+  # https://github.com/sqlfluff/sqlfluff/issues/4539
+  pass_str: |
+    SELECT
+        a,
+        b
+    FROM foo
+    GROUP BY a,
+        b
+    ORDER BY a,
+        b
+  configs:
+    indentation:
+      implicit_indents: allow
+      implicit_indents_group_order_by: true
+
+test_pass_group_order_by_conventional_indent_opt_in_allow:
+  pass_str: |
+    SELECT
+        a,
+        b
+    FROM foo
+    GROUP BY
+        a,
+        b
+    ORDER BY
+        a,
+        b
+  configs:
+    indentation:
+      implicit_indents: allow
+      implicit_indents_group_order_by: true
+
+test_fail_group_order_by_hanging_indent_opt_in_forbid:
+  # The option has no effect unless implicit indents are allowed.
+  fail_str: |
+    SELECT
+        a,
+        b
+    FROM foo
+    GROUP BY a,
+        b
+    ORDER BY a,
+        b
+  fix_str: |
+    SELECT
+        a,
+        b
+    FROM foo
+    GROUP BY
+        a,
+        b
+    ORDER BY
+        a,
+        b
+  configs:
+    indentation:
+      implicit_indents_group_order_by: true
+
+test_pass_group_order_by_conventional_indent_require_default:
+  # implicit_indents = require must not change existing GROUP BY and
+  # ORDER BY formatting unless the option is enabled.
+  pass_str: |
+    SELECT
+        a,
+        b
+    FROM foo
+    GROUP BY
+        a,
+        b
+    ORDER BY
+        a,
+        b
+  configs:
+    indentation:
+      implicit_indents: require
+
+test_fail_group_order_by_conventional_indent_require_opt_in:
+  fail_str: |
+    SELECT
+        a,
+        b
+    FROM foo
+    GROUP BY
+        a,
+        b
+    ORDER BY
+        a,
+        b
+  fix_str: |
+    SELECT
+        a,
+        b
+    FROM foo
+    GROUP BY a,
+        b
+    ORDER BY a,
+        b
+  configs:
+    indentation:
+      implicit_indents: require
+      implicit_indents_group_order_by: true
+
+test_pass_group_order_by_hanging_indent_opt_in_postgres:
+  pass_str: |
+    SELECT
+        a,
+        b
+    FROM foo
+    GROUP BY DISTINCT a,
+        b
+    ORDER BY a,
+        b
+  configs:
+    core:
+      dialect: postgres
+    indentation:
+      implicit_indents: allow
+      implicit_indents_group_order_by: true
+
+test_pass_group_order_by_hanging_indent_opt_in_tsql:
+  pass_str: |
+    SELECT
+        a,
+        b
+    FROM foo
+    GROUP BY a,
+        b
+    ORDER BY a,
+        b
+  configs:
+    core:
+      dialect: tsql
+    indentation:
+      implicit_indents: allow
+      implicit_indents_group_order_by: true
+
+test_pass_group_order_by_hanging_indent_opt_in_snowflake:
+  pass_str: |
+    SELECT
+        a,
+        b
+    FROM foo
+    GROUP BY a,
+        b
+    ORDER BY a,
+        b
+  configs:
+    core:
+      dialect: snowflake
+    indentation:
+      implicit_indents: allow
+      implicit_indents_group_order_by: true
+
+test_pass_group_order_by_hanging_indent_opt_in_clickhouse:
+  pass_str: |
+    SELECT
+        a,
+        b
+    FROM foo
+    GROUP BY a,
+        b
+    ORDER BY a,
+        b
+  configs:
+    core:
+      dialect: clickhouse
+    indentation:
+      implicit_indents: allow
+      implicit_indents_group_order_by: true
+
+test_pass_group_order_by_hanging_indent_opt_in_trino:
+  pass_str: |
+    SELECT
+        a,
+        b
+    FROM foo
+    GROUP BY a,
+        b
+    ORDER BY a,
+        b
+  configs:
+    core:
+      dialect: trino
+    indentation:
+      implicit_indents: allow
+      implicit_indents_group_order_by: true
