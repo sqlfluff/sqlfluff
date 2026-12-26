@@ -1,0 +1,440 @@
+# YML test files are auto-generated from SQL files and should not be edited by
+# hand. To help enforce this, the "hash" field in the file must match a hash
+# computed by SQLFluff when running the tests. Please run
+# `python test/generate_parse_fixture_yml.py`  to generate them after adding or
+# altering SQL files.
+_hash: d96ca866383cee97e7127a257e02aa6adbbaa39518bd775e942498b02d1d0060
+file:
+- statement:
+    create_table_statement:
+    - keyword: CREATE
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: events
+    - bracketed:
+      - start_bracket: (
+      - column_reference:
+          naked_identifier: id
+      - data_type:
+          keyword: BIGINT
+      - comma: ','
+      - column_reference:
+          naked_identifier: region
+      - data_type:
+          keyword: VARCHAR
+      - end_bracket: )
+    - partitioned_by_clause:
+      - keyword: PARTITIONED
+      - keyword: BY
+      - bracketed:
+          start_bracket: (
+          expression:
+            column_reference:
+              naked_identifier: region
+          end_bracket: )
+- statement_terminator: ;
+- statement:
+    create_table_statement:
+    - keyword: CREATE
+    - keyword: TABLE
+    - table_reference:
+      - naked_identifier: my_catalog
+      - dot: .
+      - naked_identifier_all: default
+      - dot: .
+      - naked_identifier: events
+    - bracketed:
+      - start_bracket: (
+      - column_reference:
+          naked_identifier: event_id
+      - data_type:
+          keyword: BIGINT
+      - comma: ','
+      - column_reference:
+          naked_identifier: user_id
+      - data_type:
+          keyword: BIGINT
+      - comma: ','
+      - column_reference:
+          naked_identifier: event_time
+      - data_type:
+          datetime_type_identifier:
+            keyword: TIMESTAMP
+      - end_bracket: )
+    - partitioned_by_clause:
+      - keyword: PARTITIONED
+      - keyword: BY
+      - bracketed:
+        - start_bracket: (
+        - expression:
+            function:
+              function_name:
+                function_name_identifier: day
+              function_contents:
+                bracketed:
+                  start_bracket: (
+                  expression:
+                    column_reference:
+                      naked_identifier: event_time
+                  end_bracket: )
+        - comma: ','
+        - expression:
+            function:
+              function_name:
+                function_name_identifier: bucket
+              function_contents:
+                bracketed:
+                - start_bracket: (
+                - expression:
+                    numeric_literal: '16'
+                - comma: ','
+                - expression:
+                    column_reference:
+                      naked_identifier: user_id
+                - end_bracket: )
+        - end_bracket: )
+- statement_terminator: ;
+- statement:
+    create_table_statement:
+    - keyword: CREATE
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: events
+    - bracketed:
+      - start_bracket: (
+      - column_reference:
+          naked_identifier: id
+      - data_type:
+          keyword: BIGINT
+      - comma: ','
+      - column_reference:
+          naked_identifier: region
+      - data_type:
+          keyword: VARCHAR
+      - end_bracket: )
+    - sorted_by_clause:
+      - keyword: SORTED
+      - keyword: BY
+      - bracketed:
+        - start_bracket: (
+        - expression:
+            column_reference:
+              naked_identifier: id
+        - comma: ','
+        - expression:
+            column_reference:
+              naked_identifier: region
+        - end_bracket: )
+- statement_terminator: ;
+- statement:
+    create_table_statement:
+    - keyword: CREATE
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: events
+    - bracketed:
+      - start_bracket: (
+      - column_reference:
+          naked_identifier: id
+      - data_type:
+          keyword: BIGINT
+      - comma: ','
+      - column_reference:
+          naked_identifier: region
+      - data_type:
+          keyword: VARCHAR
+      - end_bracket: )
+    - sorted_by_clause:
+      - keyword: SORTED
+      - keyword: BY
+      - bracketed:
+          start_bracket: (
+          expression:
+            column_reference:
+              naked_identifier: id
+          end_bracket: )
+    - partitioned_by_clause:
+      - keyword: PARTITIONED
+      - keyword: BY
+      - bracketed:
+          start_bracket: (
+          expression:
+            column_reference:
+              naked_identifier: region
+          end_bracket: )
+- statement_terminator: ;
+- statement:
+    create_table_statement:
+    - keyword: CREATE
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: audit
+    - bracketed:
+      - start_bracket: (
+      - column_reference:
+          naked_identifier: id
+      - data_type:
+          keyword: BIGINT
+      - comma: ','
+      - column_reference:
+          naked_identifier: name
+      - data_type:
+          keyword: VARCHAR
+      - end_bracket: )
+    - keyword: WITH
+    - relation_options:
+        bracketed:
+        - start_bracket: (
+        - relation_option:
+          - quoted_literal: "'delta.enableDeletionVectors'"
+          - comparison_operator:
+              raw_comparison_operator: '='
+          - quoted_literal: "'true'"
+        - comma: ','
+        - relation_option:
+            quoted_literal: "'format-version'"
+            comparison_operator:
+              raw_comparison_operator: '='
+            numeric_literal: '2'
+        - comma: ','
+        - relation_option:
+            properties_naked_identifier: location
+            comparison_operator:
+              raw_comparison_operator: '='
+            quoted_literal: "'s3://bucket/audit'"
+        - comma: ','
+        - relation_option:
+            quoted_identifier: '"write.delete.mode"'
+            comparison_operator:
+              raw_comparison_operator: '='
+            quoted_literal: "'merge-on-read'"
+        - comma: ','
+        - relation_option:
+          - properties_naked_identifier: write
+          - dot: .
+          - properties_naked_identifier: update
+          - dot: .
+          - properties_naked_identifier: mode
+          - comparison_operator:
+              raw_comparison_operator: '='
+          - quoted_literal: "'merge-on-read'"
+        - end_bracket: )
+- statement_terminator: ;
+- statement:
+    create_table_statement:
+    - keyword: CREATE
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: sales
+    - partitioned_by_clause:
+      - keyword: PARTITIONED
+      - keyword: BY
+      - bracketed:
+          start_bracket: (
+          expression:
+            column_reference:
+              naked_identifier: region
+          end_bracket: )
+    - keyword: WITH
+    - relation_options:
+        bracketed:
+        - start_bracket: (
+        - relation_option:
+            properties_naked_identifier: format
+            comparison_operator:
+              raw_comparison_operator: '='
+            quoted_literal: "'csv'"
+        - comma: ','
+        - relation_option:
+            properties_naked_identifier: delimiter
+            comparison_operator:
+              raw_comparison_operator: '='
+            quoted_literal: "'|'"
+        - end_bracket: )
+    - keyword: AS
+    - select_statement:
+        select_clause:
+          keyword: SELECT
+          select_clause_element:
+            wildcard_expression:
+              wildcard_identifier:
+                star: '*'
+        from_clause:
+          keyword: FROM
+          from_expression:
+            from_expression_element:
+              table_expression:
+                function:
+                  function_name:
+                    function_name_identifier: read_parquet
+                  function_contents:
+                    bracketed:
+                      start_bracket: (
+                      expression:
+                        quoted_literal: "'sales/*.parquet'"
+                      end_bracket: )
+- statement_terminator: ;
+- statement:
+    create_table_statement:
+    - keyword: CREATE
+    - keyword: OR
+    - keyword: REPLACE
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: sales
+    - keyword: WITH
+    - relation_options:
+        bracketed:
+          start_bracket: (
+          relation_option:
+            quoted_literal: "'format-version'"
+            comparison_operator:
+              raw_comparison_operator: '='
+            numeric_literal: '3'
+          end_bracket: )
+    - keyword: AS
+    - select_statement:
+        from_clause:
+          keyword: FROM
+          from_expression:
+            from_expression_element:
+              table_expression:
+                table_reference:
+                  naked_identifier: old_sales
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: events
+    - alter_table_action_segment:
+        keyword: SET
+        partitioned_by_clause:
+        - keyword: PARTITIONED
+        - keyword: BY
+        - bracketed:
+            start_bracket: (
+            expression:
+              function:
+                function_name:
+                  function_name_identifier: month
+                function_contents:
+                  bracketed:
+                    start_bracket: (
+                    expression:
+                      column_reference:
+                        naked_identifier: event_time
+                    end_bracket: )
+            end_bracket: )
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: events
+    - alter_table_action_segment:
+      - keyword: RESET
+      - keyword: PARTITIONED
+      - keyword: BY
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: events
+    - alter_table_action_segment:
+        keyword: SET
+        sorted_by_clause:
+        - keyword: SORTED
+        - keyword: BY
+        - bracketed:
+          - start_bracket: (
+          - expression:
+              column_reference:
+                naked_identifier: event_time
+          - keyword: DESC
+          - keyword: NULLS
+          - keyword: LAST
+          - comma: ','
+          - expression:
+              column_reference:
+                naked_identifier: id
+          - end_bracket: )
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: events
+    - alter_table_action_segment:
+      - keyword: RESET
+      - keyword: SORTED
+      - keyword: BY
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: events
+    - alter_table_action_segment:
+        keyword: SET
+        relation_options:
+          bracketed:
+          - start_bracket: (
+          - relation_option:
+            - quoted_literal: "'write.update.mode'"
+            - comparison_operator:
+                raw_comparison_operator: '='
+            - quoted_literal: "'merge-on-read'"
+          - comma: ','
+          - relation_option:
+              properties_naked_identifier: owner
+              comparison_operator:
+                raw_comparison_operator: '='
+              quoted_literal: "'me'"
+          - end_bracket: )
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - keyword: IF
+    - keyword: EXISTS
+    - table_reference:
+        naked_identifier: events
+    - alter_table_action_segment:
+        keyword: RESET
+        relation_options:
+          bracketed:
+          - start_bracket: (
+          - relation_option:
+              quoted_literal: "'write.update.mode'"
+          - comma: ','
+          - relation_option:
+              properties_naked_identifier: owner
+          - end_bracket: )
+- statement_terminator: ;
+- statement:
+    select_statement:
+      select_clause:
+      - keyword: SELECT
+      - select_clause_element:
+          column_reference:
+            naked_identifier: partitioned
+      - comma: ','
+      - select_clause_element:
+          column_reference:
+            naked_identifier: sorted
+      from_clause:
+        keyword: FROM
+        from_expression:
+          from_expression_element:
+            table_expression:
+              table_reference:
+                naked_identifier: tbl
+- statement_terminator: ;
