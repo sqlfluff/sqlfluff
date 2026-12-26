@@ -12,3 +12,7 @@ DENY CREATE, UPDATE ON SCHEMA hive.finance TO ROLE analyst;
 
 -- BRANCH is not a reserved word
 DENY SELECT ON branch TO alice;
+
+DENY OWNERSHIP ON TABLE orders TO alice;
+
+DENY SELECT, CREATE BRANCH ON orders TO alice;

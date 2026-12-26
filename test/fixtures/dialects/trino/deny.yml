@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: afbf526163f66519d832aaebe3a82d03088ba1fda5ec6262d6f7b03ad299c072
+_hash: 1d1ba0842268284e33b8be738945cbccbe04eedf9d3866ee4ed8416c91e4a18d
 file:
 - statement:
     deny_statement:
@@ -98,6 +98,32 @@ file:
     - keyword: 'ON'
     - table_reference:
         naked_identifier: branch
+    - keyword: TO
+    - role_reference:
+        naked_identifier: alice
+- statement_terminator: ;
+- statement:
+    deny_statement:
+    - keyword: DENY
+    - naked_identifier: OWNERSHIP
+    - keyword: 'ON'
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: orders
+    - keyword: TO
+    - role_reference:
+        naked_identifier: alice
+- statement_terminator: ;
+- statement:
+    deny_statement:
+    - keyword: DENY
+    - keyword: SELECT
+    - comma: ','
+    - keyword: CREATE
+    - keyword: BRANCH
+    - keyword: 'ON'
+    - table_reference:
+        naked_identifier: orders
     - keyword: TO
     - role_reference:
         naked_identifier: alice

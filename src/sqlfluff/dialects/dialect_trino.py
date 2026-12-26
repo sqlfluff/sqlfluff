@@ -1741,7 +1741,17 @@ class DenyStatementSegment(BaseSegment):
         "DENY",
         OneOf(
             Sequence("ALL", "PRIVILEGES"),
-            Delimited("CREATE", "DELETE", "INSERT", "SELECT", "UPDATE"),
+            Delimited(
+                OneOf(
+                    Sequence("CREATE", Ref.keyword("BRANCH", optional=True)),
+                    "DELETE",
+                    "INSERT",
+                    "SELECT",
+                    "UPDATE",
+                    # Trino also accepts any identifier, e.g. OWNERSHIP.
+                    Ref("SingleIdentifierGrammar"),
+                ),
+            ),
         ),
         "ON",
         Sequence("BRANCH", Ref("SingleIdentifierGrammar"), "IN", optional=True),
