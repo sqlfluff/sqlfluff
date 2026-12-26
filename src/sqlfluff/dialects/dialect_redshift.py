@@ -1910,6 +1910,33 @@ class DropProcedureStatementSegment(BaseSegment):
     )
 
 
+class AlterDefaultPrivilegesObjectPrivilegesSegment(
+    postgres.AlterDefaultPrivilegesObjectPrivilegesSegment
+):
+    """`ALTER DEFAULT PRIVILEGES` object privileges.
+
+    As in PostgreSQL, but without `MAINTAIN`, which Redshift doesn't have.
+    https://docs.aws.amazon.com/redshift/latest/dg/r_ALTER_DEFAULT_PRIVILEGES.html
+    """
+
+    match_grammar = OneOf(
+        Sequence("ALL", Ref.keyword("PRIVILEGES", optional=True)),
+        Delimited(
+            "CREATE",
+            "DELETE",
+            "EXECUTE",
+            "INSERT",
+            "REFERENCES",
+            "SELECT",
+            "TRIGGER",
+            "TRUNCATE",
+            "UPDATE",
+            "USAGE",
+            terminators=["ON"],
+        ),
+    )
+
+
 class AlterDefaultPrivilegesSchemaObjectsSegment(
     postgres.AlterDefaultPrivilegesSchemaObjectsSegment
 ):
@@ -1920,7 +1947,9 @@ class AlterDefaultPrivilegesSchemaObjectsSegment(
 
     match_grammar = (
         postgres.AlterDefaultPrivilegesSchemaObjectsSegment.match_grammar.copy(
-            insert=[Sequence("PROCEDURES")]
+            insert=[Sequence("PROCEDURES")],
+            # `LARGE OBJECTS` is PostgreSQL only.
+            remove=[Sequence("LARGE", "OBJECTS")],
         )
     )
 
@@ -2130,6 +2159,10 @@ class ShowStatementSegment(BaseSegment):
     """A `SHOW` statement.
 
     https://docs.aws.amazon.com/redshift/latest/dg/r_SHOW.html
+    https://docs.aws.amazon.com/redshift/latest/dg/r_SHOW_COLUMNS.html
+    https://docs.aws.amazon.com/redshift/latest/dg/r_SHOW_DATABASES.html
+    https://docs.aws.amazon.com/redshift/latest/dg/r_SHOW_SCHEMAS.html
+    https://docs.aws.amazon.com/redshift/latest/dg/r_SHOW_TABLES.html
     """
 
     type = "show_statement"
@@ -2174,6 +2207,9 @@ class ShowStatementSegment(BaseSegment):
             "PRIVILEGES",
             Ref("ParameterNameSegment"),
         ),
+        # `DATABASES`, `SCHEMAS`, `TABLES` and `COLUMNS` all take these two options.
+        Sequence("LIKE", Ref("QuotedLiteralSegment"), optional=True),
+        Ref("LimitClauseSegment", optional=True),
     )
 
 
@@ -3132,6 +3168,22 @@ class CreateMaterializedViewStatementSegment(
             OptionallyBracketed(Sequence("EXECUTE", Ref("FunctionSegment"))),
         ),
         Ref("WithDataClauseSegment", optional=True),
+    )
+
+
+class RefreshMaterializedViewStatementSegment(
+    postgres.RefreshMaterializedViewStatementSegment
+):
+    """A `REFRESH MATERIALIZED VIEW` statement.
+
+    `RESTRICT` and `CASCADE` set whether dependent materialized views are
+    refreshed too.
+
+    https://docs.aws.amazon.com/redshift/latest/dg/materialized-view-refresh-sql-command.html
+    """
+
+    match_grammar = postgres.RefreshMaterializedViewStatementSegment.match_grammar.copy(
+        insert=[Ref("DropBehaviorGrammar", optional=True)],
     )
 
 

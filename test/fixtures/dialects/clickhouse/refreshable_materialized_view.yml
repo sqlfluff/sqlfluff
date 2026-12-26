@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: 74fe0888ca782e99f849df0153ac43d44ecc017fc4991a67f648c23f33c7397b
+_hash: 9a1441d49d9c6d8b66d4c5ca3011489c209bc30dae215d224695f32e4aa92893
 file:
 - statement:
     create_materialized_view_statement:
@@ -27,10 +27,14 @@ file:
         merge_tree_order_by_clause:
         - keyword: ORDER
         - keyword: BY
-        - keyword: tuple
-        - bracketed:
-            start_bracket: (
-            end_bracket: )
+        - expression:
+            function:
+              function_name:
+                function_name_identifier: tuple
+              function_contents:
+                bracketed:
+                  start_bracket: (
+                  end_bracket: )
     - keyword: AS
     - select_statement:
         select_clause:

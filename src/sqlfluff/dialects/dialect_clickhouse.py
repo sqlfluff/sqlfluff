@@ -871,19 +871,21 @@ class MergeTreesOrderByClauseSegment(BaseSegment):
         "ORDER",
         "BY",
         OneOf(
-            Sequence(
-                "TUPLE",
-                Bracketed(),  # tuple() not tuple
-            ),
             Bracketed(
                 Delimited(
-                    Ref("ColumnReferenceSegment"),
-                    Ref("ExpressionSegment"),
+                    Sequence(
+                        OneOf(
+                            Ref("ColumnReferenceSegment"),
+                            Ref("ExpressionSegment"),
+                        ),
+                        OneOf("ASC", "DESC", optional=True),
+                    ),
                     # The brackets might be empty i.e. `ORDER BY ()`.
                     optional=True,
                 ),
             ),
             Ref("ColumnReferenceSegment"),
+            Ref("ExpressionSegment"),
         ),
     )
 
@@ -1973,11 +1975,7 @@ class CreateDatabaseStatementSegment(ansi.CreateDatabaseStatementSegment):
         AnySetOf(
             Ref("OnClusterClauseSegment", optional=True),
             Ref("DatabaseEngineSegment", optional=True),
-            Sequence(
-                "COMMENT",
-                Ref("SingleIdentifierGrammar"),
-                optional=True,
-            ),
+            Ref("CommentClauseSegment", optional=True),
         ),
         AnyNumberOf(
             "TABLE",
@@ -2115,13 +2113,7 @@ class CreateTableStatementSegment(ansi.CreateTableStatementSegment):
                 ),
             ),
             AnySetOf(
-                Sequence(
-                    "COMMENT",
-                    OneOf(
-                        Ref("SingleIdentifierGrammar"),
-                        Ref("QuotedIdentifierSegment"),
-                    ),
-                ),
+                Ref("CommentClauseSegment"),
                 Ref("TableTTLSegment"),
                 optional=True,
             ),
@@ -2192,13 +2184,7 @@ class CreateTableStatementSegment(ansi.CreateTableStatementSegment):
                 ),
             ),
             AnySetOf(
-                Sequence(
-                    "COMMENT",
-                    OneOf(
-                        Ref("SingleIdentifierGrammar"),
-                        Ref("QuotedIdentifierSegment"),
-                    ),
-                ),
+                Ref("CommentClauseSegment"),
                 Ref("TableTTLSegment"),
                 optional=True,
             ),

@@ -2819,6 +2819,46 @@ class CacheSelectStatementSegment(BaseSegment):
     )
 
 
+class CreateBloomfilterIndexStatementSegment(BaseSegment):
+    """A `CREATE BLOOMFILTER INDEX` statement.
+
+    https://docs.databricks.com/aws/en/sql/language-manual/delta-create-bloomfilter-index
+    """
+
+    type = "create_bloomfilter_index_statement"
+    match_grammar = Sequence(
+        "CREATE",
+        "BLOOMFILTER",
+        "INDEX",
+        "ON",
+        Ref.keyword("TABLE", optional=True),
+        Ref("TableReferenceSegment"),
+        "FOR",
+        "COLUMNS",
+        Bracketed(
+            Delimited(
+                Sequence(
+                    Ref("ColumnReferenceSegment"),
+                    Sequence(
+                        "OPTIONS",
+                        Bracketed(
+                            Delimited(
+                                Sequence(
+                                    Ref("NakedIdentifierSegment"),
+                                    Ref("EqualsSegment", optional=True),
+                                    Ref("LiteralGrammar"),
+                                ),
+                            ),
+                        ),
+                        optional=True,
+                    ),
+                ),
+            ),
+        ),
+        Ref("OptionsGrammar", optional=True),
+    )
+
+
 class DropBloomFilterIndexStatementSegment(BaseSegment):
     """A `DROP BLOOMFILTER INDEX` statement.
 
@@ -2909,18 +2949,27 @@ class UndropStatementSegment(BaseSegment):
     """An `UNDROP` statement.
 
     https://docs.databricks.com/aws/en/sql/language-manual/sql-ref-syntax-ddl-undrop-table
+    https://docs.databricks.com/aws/en/sql/language-manual/sql-ref-syntax-ddl-undrop-schema
     """
 
     type = "undrop_statement"
     match_grammar = Sequence(
         "UNDROP",
         OneOf(
-            Sequence("MATERIALIZED", "VIEW"),
-            "TABLE",
-        ),
-        OneOf(
-            Sequence("WITH", "ID", Ref("QuotedLiteralSegment")),
-            Ref("TableReferenceSegment"),
+            Sequence(
+                OneOf(Sequence("MATERIALIZED", "VIEW"), "TABLE"),
+                OneOf(
+                    Sequence("WITH", "ID", Ref("QuotedLiteralSegment")),
+                    Ref("TableReferenceSegment"),
+                ),
+            ),
+            Sequence(
+                OneOf("SCHEMA", "DATABASE"),
+                OneOf(
+                    Sequence("WITH", "ID", Ref("QuotedLiteralSegment")),
+                    Ref("DatabaseReferenceSegment"),
+                ),
+            ),
         ),
     )
 
@@ -3667,6 +3716,7 @@ class StatementSegment(sparksql.StatementSegment):
                 Ref("FsckRepairTableStatementSegment"),
                 Ref("ReorgTableStatementSegment"),
                 Ref("CacheSelectStatementSegment"),
+                Ref("CreateBloomfilterIndexStatementSegment"),
                 Ref("DropBloomFilterIndexStatementSegment"),
                 Ref("UndropStatementSegment"),
                 Ref("SyncStatementSegment"),

@@ -1022,6 +1022,7 @@ sparksql_dialect.add(
     ),
     ShowFunctionsGrammar=Sequence(
         # SHOW FUNCTIONS
+        # https://spark.apache.org/docs/latest/sql-ref-syntax-aux-show-functions.html
         OneOf("USER", "SYSTEM", "ALL", optional=True),
         "FUNCTIONS",
         OneOf(
@@ -1031,15 +1032,14 @@ sparksql_dialect.add(
                 Ref("DotSegment"),
                 Ref("FunctionNameSegment"),
                 allow_gaps=False,
-                optional=True,
             ),
             # non-qualified function
-            Ref("FunctionNameSegment", optional=True),
+            Ref("FunctionNameSegment"),
             Sequence(
                 "LIKE",
                 Ref("QuotedLiteralSegment"),
-                optional=True,
             ),
+            optional=True,
         ),
     ),
     ShowTablesGrammar=Sequence(
@@ -1085,10 +1085,10 @@ sparksql_dialect.add(
         # SHOW COLUMNS
         Sequence(
             "COLUMNS",
-            "IN",
+            OneOf("IN", "FROM"),
             Ref("TableExpressionSegment"),
             Sequence(
-                "IN",
+                OneOf("IN", "FROM"),
                 Ref("DatabaseReferenceSegment"),
                 optional=True,
             ),
