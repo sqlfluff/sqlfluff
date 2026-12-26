@@ -2517,6 +2517,14 @@ test_pass_bigquery_model_argument_consistent:
       references.consistent:
         force_enable: true
 
+test_pass_mysql_table_statement_in_subquery:
+  # The table and columns in a TABLE statement do not belong to the outer select.
+  pass_str: |
+    SELECT t1.n FROM t1 WHERE t1.n IN (TABLE t2 ORDER BY a LIMIT 1)
+  configs:
+    core:
+      dialect: mysql
+
 test_pass_sqlite_in_table_reference:
   # A table name on the RHS of IN isn't a column reference.
   pass_str: SELECT a FROM t WHERE a IN main.s
