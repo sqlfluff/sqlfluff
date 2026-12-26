@@ -70,9 +70,10 @@ prefix at the head revision to link source lines in that summary. Use
 
 The read-only PR workflow uploads up to ten candidate comments as raw JSON.
 The default-branch `Publish dialect grammar review` workflow reads that
-artifact from the successful run attempt. Its publishing job identifies the PR
-from GitHub's run metadata and verifies the head repository, branch, commit and
-added lines before submitting a single advisory review. The publisher builds
+artifact from the successful run attempt. A read-only action shared with the
+coverage workflow identifies the PR from GitHub's run metadata. The publisher
+rechecks the head repository, branch and commit and verifies added lines
+before submitting a single advisory review. The publisher builds
 Markdown from its own templates and skips findings already posted at the same
 line by the bot. The Actions summary includes findings beyond the inline cap
 and findings with no added line.

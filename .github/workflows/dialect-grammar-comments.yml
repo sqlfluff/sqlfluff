@@ -15,8 +15,24 @@ env:
   REPORT_MAX_BYTES: '16384'
 
 jobs:
-  read-report:
+  resolve-pr:
     if: github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-slim
+    timeout-minutes: 2
+    permissions:
+      actions: read
+      pull-requests: read
+    outputs:
+      number: ${{ steps.pr.outputs.number }}
+    steps:
+      - id: pr
+        uses: $/.github/actions/resolve-comment-pr
+        with:
+          workflow-file: dialect-grammar-review.yml
+
+  read-report:
+    needs: resolve-pr
+    if: needs.resolve-pr.outputs.number != ''
     runs-on: ubuntu-slim
     timeout-minutes: 2
     permissions:
@@ -31,12 +47,6 @@ jobs:
           result-encoding: string
           script: |
             const run = context.payload.workflow_run;
-            const { data: workflow } = await github.rest.actions.getWorkflow({
-              ...context.repo, workflow_id: 'dialect-grammar-review.yml',
-            });
-            if (run.repository?.id !== context.payload.repository.id || run.workflow_id !== workflow.id) {
-              return '';
-            }
             const maxBytes = Number(process.env.REPORT_MAX_BYTES);
             const name = `dialect-grammar-comments-${run.run_attempt}.json`;
             try {
@@ -79,7 +89,7 @@ jobs:
             }
 
   publish:
-    needs: read-report
+    needs: [resolve-pr, read-report]
     if: needs.read-report.outputs.report != ''
     runs-on: ubuntu-slim
     timeout-minutes: 2
@@ -89,40 +99,16 @@ jobs:
       - name: Validate anchors and publish an advisory review
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3  # v9.0.0
         env:
+          PR_NUMBER: ${{ needs.resolve-pr.outputs.number }}
           GRAMMAR_REPORT: ${{ needs.read-report.outputs.report }}
         with:
           script: |
             const repository = context.repo;
-            const repositoryId = context.payload.repository.id;
             const run = context.payload.workflow_run;
-            const head = run.head_repository;
-            if (run.repository?.id !== repositoryId || run.event !== 'pull_request' ||
-                run.conclusion !== 'success' || !head?.id || !run.head_branch || !run.head_sha) {
-              return core.notice('Skipping dialect review with incomplete run metadata.');
-            }
-
-            // The report cannot select the PR. Resolve it from GitHub's run
-            // metadata and require the same fork repository, branch and head SHA.
-            const matchesBranch = pull => pull.base.repo.id === repositoryId &&
-              pull.head.repo?.id === head.id && pull.head.ref === run.head_branch;
-            const runCreatedAt = Date.parse(run.created_at);
-            const wasOpenAtRunCreation = pull => Date.parse(pull.created_at) <= runCreatedAt &&
-              (pull.closed_at === null || Date.parse(pull.closed_at) >= runCreatedAt);
-            const matchesRun = pull => matchesBranch(pull) && wasOpenAtRunCreation(pull) &&
-              pull.state === 'open' && pull.head.sha === run.head_sha;
-            let candidates = run.pull_requests ?? [];
-            if (candidates.length === 0) {
-              // GitHub may omit the PR association for a run from a fork.
-              const pulls = await github.paginate(github.rest.pulls.list, {
-                ...repository, state: 'all', head: `${head.owner.login}:${run.head_branch}`,
-                per_page: 100,
-              });
-              candidates = pulls.filter(pull => matchesBranch(pull) && wasOpenAtRunCreation(pull));
-            }
-            if (candidates.length !== 1) {
-              return core.notice('Skipping dialect review without a unique PR.');
-            }
-            const args = { ...repository, pull_number: candidates[0].number };
+            const args = { ...repository, pull_number: Number(process.env.PR_NUMBER) };
+            const matchesRun = pull => pull.state === 'open' && pull.head.sha === run.head_sha &&
+              pull.base.repo.id === context.payload.repository.id &&
+              pull.head.repo?.id === run.head_repository.id && pull.head.ref === run.head_branch;
             const { data: pull } = await github.rest.pulls.get(args);
             if (!matchesRun(pull)) {
               return core.notice('Skipping dialect review because the PR has moved or closed.');

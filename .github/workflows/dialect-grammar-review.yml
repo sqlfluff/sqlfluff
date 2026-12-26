@@ -9,6 +9,7 @@ on:
       - 'utils/grammar_analysis/**'
       - 'test/utils/grammar_analysis_test.py'
       - 'test/utils/dialect_grammar_publisher_test.py'
+      - '.github/actions/resolve-comment-pr/**'
       - '.github/workflows/dialect-grammar-comments.yml'
       - '.github/workflows/dialect-grammar-review.yml'
 
