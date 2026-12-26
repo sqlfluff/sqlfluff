@@ -1,0 +1,187 @@
+# YML test files are auto-generated from SQL files and should not be edited by
+# hand. To help enforce this, the "hash" field in the file must match a hash
+# computed by SQLFluff when running the tests. Please run
+# `python test/generate_parse_fixture_yml.py`  to generate them after adding or
+# altering SQL files.
+_hash: d491d6bb17d88c5029ff218853b8e108ee2f07654d94e550bdfe71a3d2cc8e17
+file:
+- statement:
+    select_statement:
+      select_clause:
+        keyword: SELECT
+        select_clause_element:
+          wildcard_expression:
+            wildcard_identifier:
+              star: '*'
+      from_clause:
+        keyword: FROM
+        from_expression:
+          from_expression_element:
+            table_expression:
+              table_reference:
+                naked_identifier: iceberg_table
+            temporal_query:
+            - keyword: FOR
+            - keyword: TIMESTAMP
+            - keyword: AS
+            - keyword: OF
+            - expression:
+                keyword: TIMESTAMP
+                date_constructor_literal: "'2020-01-01 10:00:00 UTC'"
+- statement_terminator: ;
+- statement:
+    select_statement:
+      select_clause:
+        keyword: SELECT
+        select_clause_element:
+          wildcard_expression:
+            wildcard_identifier:
+              star: '*'
+      from_clause:
+        keyword: FROM
+        from_expression:
+          from_expression_element:
+            table_expression:
+              table_reference:
+                naked_identifier: iceberg_table
+            temporal_query:
+            - keyword: FOR
+            - keyword: TIMESTAMP
+            - keyword: AS
+            - keyword: OF
+            - expression:
+                bracketed:
+                  start_bracket: (
+                  expression:
+                    bare_function: current_timestamp
+                    binary_operator: '-'
+                    interval_expression:
+                      keyword: interval
+                      quoted_literal: "'1'"
+                      date_part: day
+                  end_bracket: )
+- statement_terminator: ;
+- statement:
+    select_statement:
+      select_clause:
+        keyword: SELECT
+        select_clause_element:
+          wildcard_expression:
+            wildcard_identifier:
+              star: '*'
+      from_clause:
+        keyword: FROM
+        from_expression:
+          from_expression_element:
+            table_expression:
+              table_reference:
+              - naked_identifier: my_db
+              - dot: .
+              - naked_identifier: iceberg_table
+            temporal_query:
+            - keyword: FOR
+            - keyword: VERSION
+            - keyword: AS
+            - keyword: OF
+            - expression:
+                numeric_literal: '949530903748831860'
+- statement_terminator: ;
+- statement:
+    select_statement:
+      select_clause:
+      - keyword: SELECT
+      - select_clause_element:
+          wildcard_expression:
+            wildcard_identifier:
+              naked_identifier: table1
+              dot: .
+              star: '*'
+      - comma: ','
+      - select_clause_element:
+          wildcard_expression:
+            wildcard_identifier:
+              naked_identifier: table2
+              dot: .
+              star: '*'
+      from_clause:
+        keyword: FROM
+        from_expression:
+          from_expression_element:
+            table_expression:
+              table_reference:
+              - naked_identifier: my_db
+              - dot: .
+              - naked_identifier: iceberg_table
+            temporal_query:
+            - keyword: FOR
+            - keyword: TIMESTAMP
+            - keyword: AS
+            - keyword: OF
+            - expression:
+                bracketed:
+                  start_bracket: (
+                  expression:
+                    bare_function: current_timestamp
+                    binary_operator: '-'
+                    interval_expression:
+                      keyword: interval
+                      quoted_literal: "'1'"
+                      date_part: day
+                  end_bracket: )
+            alias_expression:
+              alias_operator:
+                keyword: AS
+              naked_identifier: table1
+          join_clause:
+          - keyword: FULL
+          - keyword: JOIN
+          - from_expression_element:
+              table_expression:
+                table_reference:
+                - naked_identifier: my_db
+                - dot: .
+                - naked_identifier: iceberg_table
+              temporal_query:
+              - keyword: FOR
+              - keyword: VERSION
+              - keyword: AS
+              - keyword: OF
+              - expression:
+                  numeric_literal: '5487432386996890161'
+              alias_expression:
+                alias_operator:
+                  keyword: AS
+                naked_identifier: table2
+          - join_on_condition:
+              keyword: 'ON'
+              expression:
+              - column_reference:
+                - naked_identifier: table1
+                - dot: .
+                - naked_identifier: ts
+              - comparison_operator:
+                  raw_comparison_operator: '='
+              - column_reference:
+                - naked_identifier: table2
+                - dot: .
+                - naked_identifier: ts
+      where_clause:
+        keyword: WHERE
+        bracketed:
+          start_bracket: (
+          expression:
+          - column_reference:
+            - naked_identifier: table1
+            - dot: .
+            - naked_identifier: id
+          - keyword: IS
+          - null_literal: 'NULL'
+          - binary_operator: OR
+          - column_reference:
+            - naked_identifier: table2
+            - dot: .
+            - naked_identifier: id
+          - keyword: IS
+          - null_literal: 'NULL'
+          end_bracket: )
+- statement_terminator: ;

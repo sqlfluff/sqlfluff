@@ -512,6 +512,8 @@ class StatementSegment(ansi.StatementSegment):
             Ref("ExecuteStatementSegment"),
             Ref("ShowStatementSegment"),
             Ref("UsingExternalFunctionSegment"),
+            Ref("OptimizeStatementSegment"),
+            Ref("VacuumStatementSegment"),
         ],
         remove=[
             Ref("TransactionStatementSegment"),
@@ -621,6 +623,46 @@ class MsckRepairTableStatementSegment(BaseSegment):
         "MSCK",
         "REPAIR",
         "TABLE",
+        Ref("TableReferenceSegment"),
+    )
+
+
+class TemporalQuerySegment(trino.TemporalQuerySegment):
+    """A time travel clause on an Iceberg table, the same as in Trino.
+
+    https://docs.aws.amazon.com/athena/latest/ug/querying-iceberg-time-travel-and-version-travel-queries.html
+    """
+
+
+class OptimizeStatementSegment(BaseSegment):
+    """An `OPTIMIZE` statement, which compacts an Iceberg table.
+
+    https://docs.aws.amazon.com/athena/latest/ug/optimize-statement.html
+    """
+
+    type = "optimize_statement"
+
+    match_grammar = Sequence(
+        "OPTIMIZE",
+        Ref("TableReferenceSegment"),
+        "REWRITE",
+        "DATA",
+        "USING",
+        "BIN_PACK",
+        Ref("WhereClauseSegment", optional=True),
+    )
+
+
+class VacuumStatementSegment(BaseSegment):
+    """A `VACUUM` statement, which expires snapshots of an Iceberg table.
+
+    https://docs.aws.amazon.com/athena/latest/ug/vacuum-statement.html
+    """
+
+    type = "vacuum_statement"
+
+    match_grammar = Sequence(
+        "VACUUM",
         Ref("TableReferenceSegment"),
     )
 
