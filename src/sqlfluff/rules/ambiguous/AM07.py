@@ -95,6 +95,11 @@ class Rule_AM07(BaseRule):
         for s in query.selectables:
             self.logger.debug("   ...with selectable %r", s.selectable.raw)
 
+        # A set of only VALUES clauses or TABLE statements has no selectables,
+        # so we can't count its columns.
+        if not query.selectables:
+            return 0, False
+
         # if one of the source queries for a query within the set is a
         # set expression, just use the first query. If that first query isn't
         # reflective of the others, that will be caught when that segment
