@@ -8,3 +8,7 @@ ALTER PROCEDURE check_password(text) RESET search_path;
 ALTER PROCEDURE check_password(text) SECURITY DEFINER SET search_path = admin, pg_temp;
 ALTER PROCEDURE check_password(text) EXTERNAL SECURITY INVOKER RESET ALL RESTRICT;
 ALTER PROCEDURE check_password(text) SET search_path = "$user", public SET work_mem = '1MB';
+
+-- Custom parameters have a two-part name
+ALTER PROCEDURE check_password(text) SET app.current_tenant = '42';
+ALTER PROCEDURE check_password(text) RESET app.current_tenant;

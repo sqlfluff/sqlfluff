@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: c7b979cfe81e5b4c06f38cb7be34874462d4adac02a157ce0b1f9410752d20a0
+_hash: 0d52a220fd43e7f363b862c0497c4a55de0ed4258dc41bc908de59dfe357350f
 file:
 - statement:
     alter_procedure_statement:
@@ -210,4 +210,43 @@ file:
       - comparison_operator:
           raw_comparison_operator: '='
       - quoted_literal: "'1MB'"
+- statement_terminator: ;
+- statement:
+    alter_procedure_statement:
+    - keyword: ALTER
+    - keyword: PROCEDURE
+    - function_name:
+        function_name_identifier: check_password
+    - function_parameter_list:
+        bracketed:
+          start_bracket: (
+          data_type:
+            keyword: text
+          end_bracket: )
+    - alter_procedure_action_segment:
+      - keyword: SET
+      - parameter: app
+      - dot: .
+      - parameter: current_tenant
+      - comparison_operator:
+          raw_comparison_operator: '='
+      - quoted_literal: "'42'"
+- statement_terminator: ;
+- statement:
+    alter_procedure_statement:
+    - keyword: ALTER
+    - keyword: PROCEDURE
+    - function_name:
+        function_name_identifier: check_password
+    - function_parameter_list:
+        bracketed:
+          start_bracket: (
+          data_type:
+            keyword: text
+          end_bracket: )
+    - alter_procedure_action_segment:
+      - keyword: RESET
+      - parameter: app
+      - dot: .
+      - parameter: current_tenant
 - statement_terminator: ;

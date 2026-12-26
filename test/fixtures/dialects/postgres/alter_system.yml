@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: df3d4065bb243b58e374b7ea22132ced6c5d10a4dcc43a8502b15dbdea9438d3
+_hash: c6848c39c5fa724bbd9e8733c54bb05c6e5497b66df410e977a3835cf53b1643
 file:
 - statement:
     alter_system_statement:
@@ -69,4 +69,25 @@ file:
     - keyword: SYSTEM
     - keyword: RESET
     - keyword: ALL
+- statement_terminator: ;
+- statement:
+    alter_system_statement:
+    - keyword: ALTER
+    - keyword: SYSTEM
+    - keyword: SET
+    - parameter: auto_explain
+    - dot: .
+    - parameter: log_min_duration
+    - comparison_operator:
+        raw_comparison_operator: '='
+    - quoted_literal: "'250ms'"
+- statement_terminator: ;
+- statement:
+    alter_system_statement:
+    - keyword: ALTER
+    - keyword: SYSTEM
+    - keyword: RESET
+    - parameter: auto_explain
+    - dot: .
+    - parameter: log_min_duration
 - statement_terminator: ;

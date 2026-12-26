@@ -250,3 +250,9 @@ END;
 CREATE FUNCTION größen(größe int, "Pre""fix" text, U&"d\0061t" int)
 RETURNS TABLE (größe int, "Pre""fix" text, U&"d\0061t" int)
 LANGUAGE sql AS $$ SELECT 1, 'a', 2 $$;
+
+-- Custom parameters have a two-part name
+CREATE FUNCTION tenant_count() RETURNS bigint
+LANGUAGE sql
+SET app.current_tenant = '42'
+AS 'SELECT count(*) FROM tenants';

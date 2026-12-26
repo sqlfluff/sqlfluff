@@ -18,3 +18,7 @@ ALTER SYSTEM RESET max_wal_size;
 
 -- ALTER SYSTEM RESET ALL
 ALTER SYSTEM RESET ALL;
+
+-- Custom parameters have a two-part name
+ALTER SYSTEM SET auto_explain.log_min_duration = '250ms';
+ALTER SYSTEM RESET auto_explain.log_min_duration;
