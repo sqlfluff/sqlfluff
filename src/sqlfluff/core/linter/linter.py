@@ -530,8 +530,21 @@ class Linter:
                     "to zero.",
                     warn=file_config.get("large_file_skip_warn", default=True),
                 )
-        with open(fname, encoding=encoding, errors="backslashreplace") as target_file:
-            raw_file = target_file.read()
+        # Decode strictly: undecodable bytes must never be silently
+        # replaced, because the replacement text would change the meaning
+        # of the parsed sql and `fix` would write that corruption back
+        # to disk. Surface a user error naming the file and encoding
+        # instead, so the user can fix the file or its config.
+        try:
+            with open(fname, encoding=encoding) as target_file:
+                raw_file = target_file.read()
+        except UnicodeDecodeError as decode_err:
+            raise SQLFluffUserError(
+                f"Failed to decode file {fname!r} using encoding "
+                f"{encoding!r}: {decode_err}. Check that the file is "
+                "saved in that encoding, or set the 'encoding' config "
+                "value to match the encoding of the file."
+            ) from decode_err
         if dir_config is not None:
             # No inline config, nothing to process. Over-matching costs a copy.
             if "sqlfluff" not in raw_file:

@@ -188,6 +188,35 @@ def test__linter__large_file_skip_byte_limit__invalid_raises_user_error(byte_lim
     assert "integer" in str(excinfo.value)
 
 
+def test__linter__undecodable_file_raises_user_error(tmp_path):
+    """Files which cannot be decoded raise a user error, not corruption.
+
+    Previously files were read with errors="backslashreplace", so a byte
+    which is invalid in the configured encoding was silently turned into
+    literal backslash-escape text in the parsed sql, and `fix` wrote that
+    mangled text back to disk.
+    """
+    bad_file = tmp_path / "bad.sql"
+    bad_file.write_bytes(b"SELECT * FROM t WHERE x = 'caf\xe9'\n")
+    config = FluffConfig(overrides={"dialect": "ansi", "encoding": "utf-8"})
+    with pytest.raises(SQLFluffUserError) as excinfo:
+        Linter.load_raw_file_and_config(str(bad_file), config)
+    assert "bad.sql" in str(excinfo.value)
+    assert "utf-8" in str(excinfo.value)
+    # The file on disk is left byte-identical.
+    assert bad_file.read_bytes() == b"SELECT * FROM t WHERE x = 'caf\xe9'\n"
+
+
+def test__linter__file_in_configured_encoding_loads(tmp_path):
+    """A file which is valid in its configured encoding still loads."""
+    latin_file = tmp_path / "latin.sql"
+    latin_file.write_bytes(b"SELECT * FROM t WHERE x = 'caf\xe9'\n")
+    config = FluffConfig(overrides={"dialect": "ansi", "encoding": "latin-1"})
+    raw_file, _, encoding = Linter.load_raw_file_and_config(str(latin_file), config)
+    assert encoding == "latin-1"
+    assert raw_file == "SELECT * FROM t WHERE x = 'caf\xe9'\n"
+
+
 @pytest.mark.parametrize(
     "char_lim",
     ["Not a Valid value", [1], float("inf"), 1e999, ""],
