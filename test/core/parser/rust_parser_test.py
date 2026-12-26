@@ -2249,7 +2249,7 @@ def test__rust_parser__lazy_materialization_skipped_on_clean_rust_lint(
             "dialect": "ansi",
             "use_rust_parser": True,
             "use_rust_rules": True,
-            "rules": "CP01,CP02,CP03,CP04,CP05,LT01",
+            "rules": "CP01,CP02,CP03,CP04,CP05,CV02,LT01",
         }
     )
     mat_calls = 0
