@@ -4074,3 +4074,20 @@ test_pass_group_order_by_hanging_indent_opt_in_clickhouse:
     indentation:
       implicit_indents: allow
       implicit_indents_group_order_by: true
+
+test_pass_group_order_by_hanging_indent_opt_in_trino:
+  pass_str: |
+    SELECT
+        a,
+        b
+    FROM foo
+    GROUP BY a,
+        b
+    ORDER BY a,
+        b
+  configs:
+    core:
+      dialect: trino
+    indentation:
+      implicit_indents: allow
+      implicit_indents_group_order_by: true
