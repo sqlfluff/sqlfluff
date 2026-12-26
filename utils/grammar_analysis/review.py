@@ -13,6 +13,7 @@ from utils.grammar_analysis.smells import GrammarFinding
 from utils.grammar_analysis.sources import SourceLocation
 
 _HUNK = re.compile(r"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@")
+_MAX_COMMENT_CANDIDATES = 10
 
 
 @dataclass(frozen=True)
@@ -254,11 +255,35 @@ def report_review(
     output_format: str,
     *,
     source_url: str | None = None,
+    comment_data: Path | None = None,
 ) -> None:
     """Render patch findings for local review or GitHub Actions."""
     items = review_findings(
         _read_report(base), _read_report(head), diff.read_text(encoding="utf-8")
     )
+    if comment_data is not None:
+        candidates = []
+        for item in items:
+            if item.anchor is None:
+                continue
+            finding = item.finding
+            candidates.append(
+                {
+                    "rule": finding.rule_id,
+                    "anchor": asdict(item.anchor),
+                    "finding": asdict(finding.source) if finding.source else None,
+                    "earlier": asdict(finding.first_source)
+                    if finding.first_source
+                    else None,
+                    "parent": finding.evidence.get("parent"),
+                    "matcher": finding.evidence.get("matcher"),
+                }
+            )
+            if len(candidates) == _MAX_COMMENT_CANDIDATES:
+                break
+        comment_data.write_text(
+            json.dumps({"version": 1, "findings": candidates}), encoding="utf-8"
+        )
     if output_format == "json":
         print(json.dumps([asdict(item) for item in items], indent=2))
         return

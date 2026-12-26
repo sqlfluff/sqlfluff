@@ -404,6 +404,7 @@ def test_review_cli_formats_github_summary_and_notices(
         encoding="utf-8",
     )
     summary = tmp_path / "summary.md"
+    comment_data = tmp_path / "comments.json"
     monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(summary))
     source_url = "https://github.com/sqlfluff/sqlfluff/blob/abc123"
 
@@ -418,6 +419,8 @@ def test_review_cli_formats_github_summary_and_notices(
                 "github",
                 "--source-url",
                 source_url,
+                "--comment-data",
+                str(comment_data),
             ]
         )
         == 0
@@ -434,6 +437,16 @@ def test_review_cli_formats_github_summary_and_notices(
         f"[Earlier alternative at `{source_file}:2`]({source_url}/{source_file}#L2)"
         in markdown
     )
+    report = json.loads(comment_data.read_text(encoding="utf-8"))
+    assert report["version"] == 1
+    first, second = report["findings"]
+    assert (first["rule"], first["anchor"]["line"], first["finding"]["line"]) == (
+        "GL04",
+        2,
+        8,
+    )
+    assert second["rule"] == "GL02"
+    assert set(first) == {"rule", "anchor", "finding", "earlier", "parent", "matcher"}
 
 
 def test_grammar_analysis_cli(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

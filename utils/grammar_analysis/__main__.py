@@ -43,6 +43,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     review.add_argument(
         "--source-url", help="Blob URL at the head revision for summary links."
     )
+    review.add_argument(
+        "--comment-data", type=Path, help="Write candidate inline comments as JSON."
+    )
     options = parser.parse_args(argv)
     if options.command == "review":
         try:
@@ -52,6 +55,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 options.diff,
                 options.format,
                 source_url=options.source_url,
+                comment_data=options.comment_data,
             )
         except (OSError, ValueError, KeyError, TypeError) as error:
             review.error(str(error))

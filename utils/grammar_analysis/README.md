@@ -65,3 +65,19 @@ When running the head analyser against a different checkout, point
 and a Markdown workflow summary. Pass `--source-url` with the GitHub blob URL
 prefix at the head revision to link source lines in that summary. Use
 `--format json` for the finding and review anchor as separate fields.
+
+### Native review comments
+
+The read-only PR workflow uploads up to ten candidate comments as raw JSON.
+The default-branch `Publish dialect grammar review` workflow reads that
+artifact from the successful run attempt. Its publishing job identifies the PR
+from GitHub's run metadata and verifies the head repository, branch, commit and
+added lines before submitting a single advisory review. The publisher builds
+Markdown from its own templates and skips findings already posted at the same
+line by the bot. The Actions summary includes findings beyond the inline cap
+and findings with no added line.
+
+GitHub loads the publishing workflow from the default branch. After merging
+it, test with a PR from a fork that adds a grammar advisory. Confirm the native
+review appears only on that PR and rerunning the analysis produces one thread
+per finding.
