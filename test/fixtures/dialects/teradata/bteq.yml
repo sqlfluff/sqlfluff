@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: b0619d78ca5ce85c3130a4f928668e9810e012db400fa9533d494a5d850b7571
+_hash: 1917c7141b2f29505e84edc135f482eba8be2451a6387d71ff4487cd9b247931
 file:
 - statement:
     bteq_statement:
@@ -32,3 +32,161 @@ file:
         raw_comparison_operator: '='
       bteq_file_path:
         naked_identifier: POSTING
+- statement_terminator: ;
+- statement:
+    bteq_statement:
+    - dot: .
+    - bteq_key_word_segment:
+        keyword: LOGON
+    - naked_identifier: tdps
+    - slash: /
+    - naked_identifier: user
+    - comma: ','
+    - naked_identifier: pass
+- statement_terminator: ;
+- statement:
+    bteq_statement:
+    - dot: .
+    - bteq_key_word_segment:
+        keyword: SET
+    - naked_identifier: SESSION
+    - naked_identifier: TRANSACTION
+    - naked_identifier: BTET
+- statement_terminator: ;
+- statement:
+    bteq_statement:
+      dot: .
+      bteq_key_word_segment:
+        keyword: SET
+      naked_identifier: WIDTH
+      numeric_literal: '200'
+- statement_terminator: ;
+- statement:
+    bteq_statement:
+      dot: .
+      bteq_key_word_segment:
+        keyword: SET
+      naked_identifier: SEPARATOR
+      quoted_literal: "'|'"
+- statement_terminator: ;
+- statement:
+    bteq_statement:
+      dot: .
+      bteq_key_word_segment:
+        keyword: SET
+      naked_identifier: RECORDMODE
+      keyword: 'ON'
+- statement_terminator: ;
+- statement:
+    bteq_statement:
+    - dot: .
+    - bteq_key_word_segment:
+        keyword: SET
+    - naked_identifier: ERROROUT
+    - naked_identifier: STDOUT
+- statement_terminator: ;
+- statement:
+    bteq_statement:
+      dot: .
+      bteq_key_word_segment:
+        keyword: EXPORT
+      naked_identifier: DATA
+      keyword: FILE
+      comparison_operator:
+        raw_comparison_operator: '='
+      bteq_file_path:
+      - naked_identifier: data
+      - dot: .
+      - naked_identifier: out
+- statement_terminator: ;
+- statement:
+    bteq_statement:
+      dot: .
+      bteq_key_word_segment:
+        keyword: EXPORT
+      naked_identifier: RESET
+- statement_terminator: ;
+- statement:
+    bteq_statement:
+      dot: .
+      bteq_key_word_segment:
+        keyword: IMPORT
+      naked_identifier: DATA
+      keyword: FILE
+      comparison_operator:
+        raw_comparison_operator: '='
+      bteq_file_path:
+      - naked_identifier: data
+      - dot: .
+      - naked_identifier: in
+- statement_terminator: ;
+- statement:
+    bteq_statement:
+      dot: .
+      bteq_key_word_segment:
+        keyword: LABEL
+      naked_identifier: start
+- statement_terminator: ;
+- statement:
+    bteq_statement:
+      dot: .
+      bteq_key_word_segment:
+        keyword: GOTO
+      naked_identifier: start
+- statement_terminator: ;
+- statement:
+    bteq_statement:
+      dot: .
+      bteq_key_word_segment:
+        keyword: REPEAT
+        numeric_literal: '5'
+- statement_terminator: ;
+- statement:
+    bteq_statement:
+      dot: .
+      bteq_key_word_segment:
+        keyword: HELP
+      naked_identifier: BTEQ
+- statement_terminator: ;
+- statement:
+    bteq_statement:
+    - dot: .
+    - bteq_key_word_segment:
+        keyword: IF
+    - bteq_key_word_segment:
+        keyword: ACTIVITYCOUNT
+    - comparison_operator:
+        raw_comparison_operator: '='
+    - numeric_literal: '0'
+    - bteq_key_word_segment:
+        keyword: THEN
+    - bteq_key_word_segment:
+        dot: .
+        keyword: QUIT
+- statement_terminator: ;
+- statement:
+    bteq_statement:
+      dot: .
+      bteq_key_word_segment:
+        keyword: LOGOFF
+- statement_terminator: ;
+- statement:
+    bteq_statement:
+      dot: .
+      bteq_key_word_segment:
+        keyword: EXIT
+- statement_terminator: ;
+- statement:
+    bteq_statement:
+      dot: .
+      bteq_key_word_segment:
+        keyword: QUIT
+        numeric_literal: '0'
+- statement_terminator: ;
+- statement:
+    select_statement:
+      select_clause:
+        keyword: SELECT
+        select_clause_element:
+          numeric_literal: '1'
+- statement_terminator: ;
