@@ -28,3 +28,12 @@ SELECT t.apple
 FROM tbl2 t
 ;
 END;
+
+CREATE PROCEDURE insert_data(a integer, b integer)
+LANGUAGE "plpgsql"
+AS $$
+BEGIN
+    INSERT INTO tbl VALUES (a);
+    INSERT INTO tbl VALUES (b);
+END;
+$$;

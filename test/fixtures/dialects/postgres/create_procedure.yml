@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: c27dee8201bd74584feb07a8e9d3d0c9b16aef3bf9bb6b5a196a061db5428821
+_hash: 14ad1b0d01344fcf9416f1a83f2313b43481aeaca696771ec4e4db3b09fcab12
 file:
 - statement:
     create_procedure_statement:
@@ -114,4 +114,29 @@ file:
                     naked_identifier: t
       - statement_terminator: ;
       - keyword: END
+- statement_terminator: ;
+- statement:
+    create_procedure_statement:
+    - keyword: CREATE
+    - keyword: PROCEDURE
+    - function_name:
+        function_name_identifier: insert_data
+    - function_parameter_list:
+        bracketed:
+        - start_bracket: (
+        - parameter: a
+        - data_type:
+            keyword: integer
+        - comma: ','
+        - parameter: b
+        - data_type:
+            keyword: integer
+        - end_bracket: )
+    - function_definition:
+        language_clause:
+          keyword: LANGUAGE
+          quoted_identifier: '"plpgsql"'
+        keyword: AS
+        quoted_literal: "$$\nBEGIN\n    INSERT INTO tbl VALUES (a);\n    INSERT INTO\
+          \ tbl VALUES (b);\nEND;\n$$"
 - statement_terminator: ;

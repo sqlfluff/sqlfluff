@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: f60058102cfdbfadc25b26e6235e09246c06828ad39beb4f0d79aec4618fac69
+_hash: 0d541079bad86f56bdd168f1b9433ce46d264a54d3cecf83ecbd87a0f7e4b9bf
 file:
 - statement:
     do_statement:
@@ -62,4 +62,20 @@ file:
     - keyword: DO
     - quoted_literal: "'SELECT foo'"
     - quoted_literal: "'bar'"
+- statement_terminator: ;
+- statement:
+    do_statement:
+      keyword: DO
+      language_clause:
+        keyword: LANGUAGE
+        quoted_identifier: '"plpgsql"'
+      quoted_literal: $$ BEGIN NULL; END $$
+- statement_terminator: ;
+- statement:
+    do_statement:
+      keyword: DO
+      quoted_literal: $$ BEGIN NULL; END $$
+      language_clause:
+        keyword: LANGUAGE
+        quoted_identifier: '"plpgsql"'
 - statement_terminator: ;
