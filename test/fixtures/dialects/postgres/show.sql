@@ -6,3 +6,4 @@ SHOW SERVER_ENCODING;
 SHOW SERVER_VERSION;
 SHOW DateStyle;
 SHOW geqo;
+SHOW app.current_tenant;

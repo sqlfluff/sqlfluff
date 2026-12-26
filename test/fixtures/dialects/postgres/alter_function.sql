@@ -112,3 +112,7 @@ ALTER FUNCTION fn SET search_path TO pg_catalog, 'public' SET work_mem = '64MB' 
 ALTER FUNCTION fn SET search_path = "$user", public;
 ALTER FUNCTION fn SET enable_seqscan = on;
 ALTER FUNCTION fn NOT LEAKPROOF CALLED ON NULL INPUT RESET ALL;
+
+-- Custom parameters have a two-part name
+ALTER FUNCTION fn(int) SET app.current_tenant = '42';
+ALTER FUNCTION fn(int) RESET app.current_tenant;

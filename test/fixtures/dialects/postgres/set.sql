@@ -15,3 +15,9 @@ SET ROLE "my role";
 SET ROLE NONE;
 SET LOCAL search_path = schema_name;
 SET LOCAL search_path = "schema_name";
+
+-- Custom parameters have a two-part name
+SET app.current_tenant = '42';
+SET LOCAL app.current_tenant TO '42';
+SET SESSION plpgsql.extra_warnings TO 'all';
+SET "app"."current_tenant" = DEFAULT;

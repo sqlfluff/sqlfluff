@@ -38,3 +38,7 @@ ALTER USER some_user SET default_transaction_read_only = ON;
 
 ALTER DATABASE db RESET parameter1;
 ALTER DATABASE db RESET ALL;
+
+-- Custom parameters have a two-part name
+ALTER DATABASE db SET app.current_tenant TO '42';
+ALTER DATABASE db RESET app.current_tenant;

@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: 0550e27c9498ed87b8280565546b8ce773e435fe3c169b5f553122cdd41dee6a
+_hash: ad8420cdb7272c223b183cb19c7988e703045295137eba52bea8215e45a0d592
 file:
 - statement:
     create_function_statement:
@@ -1730,4 +1730,31 @@ file:
           naked_identifier: sql
         keyword: AS
         quoted_literal: "$$ SELECT 1, 'a', 2 $$"
+- statement_terminator: ;
+- statement:
+    create_function_statement:
+    - keyword: CREATE
+    - keyword: FUNCTION
+    - function_name:
+        function_name_identifier: tenant_count
+    - function_parameter_list:
+        bracketed:
+          start_bracket: (
+          end_bracket: )
+    - keyword: RETURNS
+    - data_type:
+        keyword: bigint
+    - function_definition:
+      - language_clause:
+          keyword: LANGUAGE
+          naked_identifier: sql
+      - keyword: SET
+      - parameter: app
+      - dot: .
+      - parameter: current_tenant
+      - comparison_operator:
+          raw_comparison_operator: '='
+      - quoted_literal: "'42'"
+      - keyword: AS
+      - quoted_literal: "'SELECT count(*) FROM tenants'"
 - statement_terminator: ;
