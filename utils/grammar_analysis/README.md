@@ -52,7 +52,7 @@ annotation. A duplicate always identifies the later alternative as the finding
 and can annotate the earlier alternative when that is the line added by the PR.
 
 Given snapshots from both checkouts, pass a zero-context Git diff to reproduce
-the workflow report locally.
+the workflow's finding set as a text report.
 
 ```sh
 git diff --unified=0 BASE HEAD -- src/sqlfluff/dialects/ > grammar.diff

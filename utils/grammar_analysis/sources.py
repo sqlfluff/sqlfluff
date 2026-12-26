@@ -6,6 +6,7 @@ from collections import Counter
 from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
+from inspect import getframeinfo
 from pathlib import Path
 from types import FrameType
 
@@ -115,7 +116,9 @@ class GrammarSources:
         file = self._files[filename]
         return SourceLocation(file, frame.f_lineno) if file else None
 
-    def _call(self, location: SourceLocation, name: str) -> ast.Call | None:
+    def _call(
+        self, location: SourceLocation, name: str, caller: FrameType | None
+    ) -> ast.Call | None:
         if location.file not in self._calls:
             calls: dict[tuple[int, str], list[ast.Call]] = {}
             path = self._root / location.file
@@ -135,7 +138,22 @@ class GrammarSources:
                     calls.setdefault((node.lineno, callee), []).append(node)
             self._calls[location.file] = calls
         matches = self._calls[location.file].get((location.line, name), [])
-        return matches[0] if len(matches) == 1 else None
+        if len(matches) == 1:
+            return matches[0]
+        if not matches or caller is None:
+            return None
+        # Chained calls can start on the same line and column. Python 3.11+
+        # also exposes the end of the executing expression.
+        positions = getattr(getframeinfo(caller, context=0), "positions", None)
+        return next(
+            (
+                node
+                for node in matches
+                if (node.lineno, node.end_lineno, node.col_offset, node.end_col_offset)
+                == positions
+            ),
+            None,
+        )
 
     def _record_constructor(self, frame: FrameType, matcher: Matchable) -> None:
         caller = frame.f_back
@@ -158,7 +176,7 @@ class GrammarSources:
         if isinstance(matcher, BaseGrammar) and not isinstance(
             matcher, OptionallyBracketed
         ):
-            call = self._call(location, type(matcher).__name__)
+            call = self._call(location, type(matcher).__name__, caller)
             if call:
                 source.location = SourceLocation.from_node(location.file, call)
             if (
@@ -199,7 +217,7 @@ class GrammarSources:
         inserted_counts = Counter(map(id, inserted))
         inserted_arguments: dict[int, SourceLocation] = {}
         if location:
-            call = self._call(location, "copy")
+            call = self._call(location, "copy", frame.f_back)
             if call:
                 location = SourceLocation.from_node(location.file, call)
                 for keyword in call.keywords:

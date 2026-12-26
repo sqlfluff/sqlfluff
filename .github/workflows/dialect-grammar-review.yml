@@ -57,6 +57,7 @@ jobs:
             --comment-data "$RUNNER_TEMP/dialect-grammar-comments-$GITHUB_RUN_ATTEMPT.json"
 
       - name: Upload candidate review comments
+        continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           path: ${{ runner.temp }}/dialect-grammar-comments-${{ github.run_attempt }}.json

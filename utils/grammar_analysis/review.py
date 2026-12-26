@@ -53,7 +53,9 @@ class _FileDiff:
     def touches(self, source: SourceLocation) -> bool:
         return self.changed_line(source) is not None or any(
             not hunk.new_count
-            and source.line <= hunk.new_start <= (source.end_line or source.line)
+            and source.line
+            <= max(1, hunk.new_start)
+            <= (source.end_line or source.line)
             for hunk in self.hunks
         )
 

@@ -1,6 +1,7 @@
 """Tests for the repository's advisory grammar checks."""
 
 import json
+import sys
 from dataclasses import asdict, replace
 from difflib import unified_diff
 from pathlib import Path
@@ -302,7 +303,11 @@ def _review_patch(tmp_path: Path, base: str, head: str) -> list[ReviewFinding]:
         path.parent.mkdir(parents=True)
         path.write_text(text, encoding="utf-8")
         sources = GrammarSources(root=root)
-        namespace: dict[str, object] = {"Sequence": Sequence, "OneOf": OneOf}
+        namespace: dict[str, object] = {
+            "Sequence": Sequence,
+            "OneOf": OneOf,
+            "Ref": Ref,
+        }
         with sources.capture():
             exec(compile(text, str(path), "exec"), namespace)
         matcher = namespace["Root"]
@@ -367,12 +372,45 @@ def test_review_ignores_existing_duplicates_shifted_by_a_sibling(
     assert not _review_patch(tmp_path, base, head)
 
 
+@pytest.mark.skipif(sys.version_info < (3, 11), reason="Requires bytecode columns")
+def test_review_anchors_shared_matcher_inserted_by_chained_copy(tmp_path: Path) -> None:
+    """Use the edited insertion line when both copies start on the same line."""
+    base = (
+        'shared = Ref.keyword("A")\n'
+        'other = Ref.keyword("D")\n'
+        'Root = OneOf("A", "B").copy(insert=[Ref.keyword("C")]).copy(\n'
+        "    insert=[\n"
+        "        other,\n"
+        "    ],\n"
+        ")\n"
+    )
+    head = base.replace("        other,", "        shared,")
+    (item,) = _review_patch(tmp_path, base, head)
+    assert item.finding.rule_id == "GL04"
+    assert item.finding.source is not None and item.finding.source.line == 5
+    assert item.anchor is not None and item.anchor.line == 5
+
+
 def test_review_reports_deletion_only_finding_in_summary(tmp_path: Path) -> None:
     """Keep a finding introduced by deletion with no added line to annotate."""
     base = 'Root = Sequence(\n    "A",\n    Sequence(\n        "B",\n        "C",\n        allow_gaps=False,\n    ),\n)\n'
     head = base.replace("        allow_gaps=False,\n", "")
     (item,) = _review_patch(tmp_path, base, head)
     assert item.finding.rule_id == "GL02"
+    assert item.anchor is None
+
+
+def test_review_reports_finding_caused_by_deletion_before_first_line(
+    tmp_path: Path,
+) -> None:
+    """Attribute a zero-boundary deletion to the surviving first line."""
+    head = (
+        'Root = Sequence("A", Sequence("B", "C", '
+        'allow_gaps=globals().get("allow_gaps", True)))\n'
+    )
+    (item,) = _review_patch(tmp_path, "allow_gaps = False\n" + head, head)
+    assert item.finding.rule_id == "GL02"
+    assert item.finding.source is not None and item.finding.source.line == 1
     assert item.anchor is None
 
 
