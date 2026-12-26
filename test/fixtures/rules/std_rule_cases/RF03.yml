@@ -517,6 +517,17 @@ test_pass_trino_lambda_expression:
     core:
       dialect: trino
 
+test_pass_duckdb_lambda_keyword:
+  # This used to be "fixed" to `LAMBDA x: t.x + 1`, which DuckDB rejects.
+  pass_str: |
+    SELECT
+        t.a,
+        list_transform(t.b, LAMBDA x: x + 1) AS r
+    FROM t
+  configs:
+    core:
+      dialect: duckdb
+
 test_pass_snowflake_lambda_expression:
   pass_str: |
     select
@@ -807,6 +818,337 @@ test_fail_athena_struct_field_access_qualified_config:
 test_pass_bigquery_with_expression_variable_in_subquery:
   # A subquery inside a WITH expression can use the variables before it.
   pass_str: SELECT WITH(a AS 1, (SELECT a + t.b FROM t)) AS z
+  configs:
+    core:
+      dialect: bigquery
+    rules:
+      references.consistent:
+        force_enable: true
+
+test_pass_unqualified_wildcard_with_qualified_reference:
+  # An unqualified wildcard doesn't count as an unqualified reference.
+  pass_str: SELECT * FROM b WHERE b.z = 1
+
+test_fail_unqualified_reference_after_wildcard:
+  # A wildcard between them doesn't hide the inconsistency.
+  fail_str: SELECT b.x, *, y FROM b
+  fix_str: SELECT b.x, *, b.y FROM b
+
+test_pass_bigquery_function_parameter:
+  # Parameters can't be qualified, so they don't count as unqualified references.
+  pass_str: |
+    CREATE FUNCTION mydataset.myfunction(min_value INT64) AS ((
+      SELECT MAX(t.x) FROM t WHERE t.y > min_value
+    ));
+  configs:
+    core:
+      dialect: bigquery
+    rules:
+      references.consistent:
+        force_enable: true
+
+test_pass_bigquery_procedure_parameter_and_struct_variable:
+  pass_str: |
+    CREATE PROCEDURE mydataset.myprocedure(min_value INT64)
+    BEGIN
+      DECLARE limits STRUCT<name STRING> DEFAULT STRUCT("a");
+      SELECT t.x FROM t WHERE t.y > min_value AND t.name = limits.name;
+    END;
+  configs:
+    core:
+      dialect: bigquery
+    rules:
+      references.consistent:
+        force_enable: true
+
+test_pass_bigquery_quoted_variable:
+  pass_str: |
+    DECLARE `v` INT64;
+    SELECT t.x FROM t WHERE t.y > v;
+  configs:
+    core:
+      dialect: bigquery
+    rules:
+      references.consistent:
+        force_enable: true
+
+test_pass_bigquery_for_loop_variable:
+  pass_str: |
+    FOR record IN (SELECT c.x FROM c) DO
+      SELECT t.x FROM t WHERE t.y = record.x;
+    END FOR;
+  configs:
+    core:
+      dialect: bigquery
+    rules:
+      references.consistent:
+        force_enable: true
+
+test_fail_bigquery_for_loop_variable_in_loop_query:
+  # The loop variable is only visible within the body of the loop.
+  fail_str: |
+    FOR country IN (SELECT c.id, country FROM c) DO
+      SELECT t.x FROM t WHERE t.y = country.country;
+    END FOR;
+  fix_str: |
+    FOR country IN (SELECT c.id, c.country FROM c) DO
+      SELECT t.x FROM t WHERE t.y = country.country;
+    END FOR;
+  configs:
+    core:
+      dialect: bigquery
+    rules:
+      references.consistent:
+        force_enable: true
+
+test_fail_bigquery_function_inconsistent_column:
+  # Columns still have to be qualified consistently.
+  fail_str: |
+    CREATE FUNCTION mydataset.myfunction(min_value INT64) AS ((
+      SELECT MAX(t.x) FROM t WHERE y > min_value
+    ));
+  fix_str: |
+    CREATE FUNCTION mydataset.myfunction(min_value INT64) AS ((
+      SELECT MAX(t.x) FROM t WHERE t.y > min_value
+    ));
+  configs:
+    core:
+      dialect: bigquery
+    rules:
+      references.consistent:
+        force_enable: true
+
+test_fail_bigquery_variable_named_like_table:
+  # A reference qualified with the table keeps counting, even if a variable has
+  # the same name as the table.
+  fail_str: |
+    DECLARE t STRUCT<x INT64> DEFAULT STRUCT(1);
+    SELECT t.x, y FROM t;
+  fix_str: |
+    DECLARE t STRUCT<x INT64> DEFAULT STRUCT(1);
+    SELECT t.x, t.y FROM t;
+  configs:
+    core:
+      dialect: bigquery
+    rules:
+      references.consistent:
+        force_enable: true
+
+test_fail_bigquery_variable_named_like_quoted_table_path:
+  fail_str: |
+    DECLARE t STRUCT<x INT64> DEFAULT STRUCT(1);
+    SELECT t.x, y FROM `proj.ds.t`;
+  fix_str: |
+    DECLARE t STRUCT<x INT64> DEFAULT STRUCT(1);
+    SELECT t.x, t.y FROM `proj.ds.t`;
+  configs:
+    core:
+      dialect: bigquery
+    rules:
+      references.consistent:
+        force_enable: true
+
+test_fail_bigquery_script_variable_in_function:
+  # A function can't see the variables of the script around it, so `y` is a
+  # column.
+  fail_str: |
+    DECLARE y INT64;
+    CREATE TEMP FUNCTION f() AS ((SELECT MAX(t.x) FROM t WHERE y > 0));
+  fix_str: |
+    DECLARE y INT64;
+    CREATE TEMP FUNCTION f() AS ((SELECT MAX(t.x) FROM t WHERE t.y > 0));
+  configs:
+    core:
+      dialect: bigquery
+    rules:
+      references.consistent:
+        force_enable: true
+
+test_fail_bigquery_procedure_parameter_in_function:
+  # A function created in a procedure can't see the procedure's parameters.
+  fail_str: |
+    CREATE PROCEDURE ds.p(w INT64)
+    BEGIN
+      CREATE TEMP FUNCTION f() AS ((SELECT MAX(t.x) FROM t WHERE w > 0));
+    END;
+  fix_str: |
+    CREATE PROCEDURE ds.p(w INT64)
+    BEGIN
+      CREATE TEMP FUNCTION f() AS ((SELECT MAX(t.x) FROM t WHERE t.w > 0));
+    END;
+  configs:
+    core:
+      dialect: bigquery
+    rules:
+      references.consistent:
+        force_enable: true
+
+test_pass_bigquery_outer_table_reference:
+  # A reference to a table of the outer query is qualified, not a struct field.
+  pass_str: |
+    SELECT o.id
+    FROM orders AS o
+    WHERE EXISTS (
+      SELECT i.id FROM items AS i WHERE i.order_id = o.id
+    )
+  configs:
+    core:
+      dialect: bigquery
+    rules:
+      references.consistent:
+        force_enable: true
+
+test_fail_no_fix_bigquery_outer_table_reference_inconsistent:
+  # As in other dialects, an unqualified column next to a reference to the outer
+  # query is inconsistent.
+  fail_str: |
+    SELECT o.id
+    FROM orders AS o
+    WHERE EXISTS (
+      SELECT id FROM items AS i WHERE order_id = o.id
+    )
+  configs:
+    core:
+      dialect: bigquery
+    rules:
+      references.consistent:
+        force_enable: true
+
+test_fail_no_fix_bigquery_variable_named_like_outer_table:
+  # A reference qualified with a table of the outer query keeps counting, even if
+  # a variable has the same name as the table.
+  fail_str: |
+    DECLARE o STRUCT<id INT64> DEFAULT STRUCT(1);
+    SELECT o.id
+    FROM orders AS o
+    WHERE EXISTS (
+      SELECT id FROM items AS i WHERE order_id = o.id
+    );
+  configs:
+    core:
+      dialect: bigquery
+    rules:
+      references.consistent:
+        force_enable: true
+
+test_pass_bigquery_outer_table_reference_in_dml:
+  # A subquery of a DML statement can see the table of the statement, too.
+  pass_str: |
+    DELETE FROM orders AS o
+    WHERE EXISTS (
+      SELECT i.id FROM items AS i WHERE i.order_id = o.id
+    )
+  configs:
+    core:
+      dialect: bigquery
+    rules:
+      references.consistent:
+        force_enable: true
+
+test_pass_bigquery_correlated_join_outer_table_reference:
+  # A subquery in UNNEST can see the tables to its left, which BigQuery calls a
+  # correlated join.
+  pass_str: |
+    SELECT r.id
+    FROM roster AS r
+    INNER JOIN UNNEST(
+      ARRAY(SELECT AS STRUCT p.x FROM stats AS p WHERE p.opponent_id = r.id)
+    ) AS m
+    ON m.x = 1
+  configs:
+    core:
+      dialect: bigquery
+    rules:
+      references.consistent:
+        force_enable: true
+
+test_pass_bigquery_derived_table_struct_named_like_table_to_its_left:
+  # A derived table can't see the tables to its left, so `o.id` is a field of the
+  # struct column `o` of `t`.
+  pass_str: |
+    SELECT d.id FROM o, (SELECT o.id, x FROM t) AS d
+  configs:
+    core:
+      dialect: bigquery
+    rules:
+      references.consistent:
+        force_enable: true
+
+test_pass_bigquery_derived_table_in_subquery_struct_named_like_table_to_its_left:
+  # Likewise in a subquery, `p.id` is a field of the struct column `p` of `t`.
+  pass_str: |
+    SELECT o.id
+    FROM orders AS o
+    WHERE EXISTS (
+      SELECT 1 FROM p, (SELECT p.id, x FROM t) AS d
+    )
+  configs:
+    core:
+      dialect: bigquery
+    rules:
+      references.consistent:
+        force_enable: true
+
+test_pass_bigquery_derived_table_in_subquery_outer_table_reference:
+  # A derived table in a subquery can see the tables of the outer query.
+  pass_str: |
+    SELECT o.id
+    FROM orders AS o
+    WHERE EXISTS (
+      SELECT d.id FROM (SELECT i.id FROM items AS i WHERE i.order_id = o.id) AS d
+    )
+  configs:
+    core:
+      dialect: bigquery
+    rules:
+      references.consistent:
+        force_enable: true
+
+test_pass_bigquery_derived_table_in_subquery_outer_table_name_unqualified:
+  # Removing the qualifier would make `orders.id` a column of `items`, so RF03
+  # offers no fix, and in this mode it then reports nothing, not even `i.id`.
+  pass_str: |
+    SELECT id
+    FROM ds.orders
+    WHERE EXISTS (
+      SELECT d.id
+      FROM (SELECT i.id FROM items AS i WHERE i.order_id = orders.id) AS d
+    )
+  configs:
+    core:
+      dialect: bigquery
+    rules:
+      references.consistent:
+        force_enable: true
+        single_table_references: unqualified
+
+test_pass_bigquery_variable_of_enclosing_block:
+  pass_str: |
+    BEGIN
+      DECLARE y INT64;
+      BEGIN
+        SELECT t.x FROM t WHERE t.z = y;
+      END;
+    END;
+  configs:
+    core:
+      dialect: bigquery
+    rules:
+      references.consistent:
+        force_enable: true
+
+test_fail_bigquery_variable_of_other_block:
+  # A variable declared in a block is not visible outside of it.
+  fail_str: |
+    BEGIN
+      DECLARE y INT64;
+    END;
+    SELECT t.x, y FROM t;
+  fix_str: |
+    BEGIN
+      DECLARE y INT64;
+    END;
+    SELECT t.x, t.y FROM t;
   configs:
     core:
       dialect: bigquery
@@ -1634,3 +1976,553 @@ test_fail_sqlite_order_by_function_with_unqualified_reference:
   configs:
     core:
       dialect: sqlite
+
+test_pass_update_correlated_subquery_unqualified:
+  # https://github.com/sqlfluff/sqlfluff/issues/8714
+  # The subquery can see the target table of the UPDATE, so removing the
+  # qualifiers would turn `l.id = o.id` into the always true `id = id`.
+  pass_str: |
+    UPDATE orders AS o SET x = 1
+    WHERE EXISTS (SELECT 1 FROM lines AS l WHERE l.id = o.id)
+  configs:
+    core:
+      dialect: postgres
+    rules:
+      references.consistent:
+        single_table_references: unqualified
+
+test_pass_update_correlated_subquery_unaliased_target_unqualified:
+  pass_str: |
+    UPDATE orders SET x = 1
+    WHERE EXISTS (SELECT 1 FROM lines AS l WHERE l.id = orders.id)
+  configs:
+    core:
+      dialect: postgres
+    rules:
+      references.consistent:
+        single_table_references: unqualified
+
+test_pass_update_from_correlated_subquery_unqualified:
+  pass_str: |
+    UPDATE orders AS o SET x = 1
+    FROM src AS s
+    WHERE o.id = s.id AND EXISTS (SELECT 1 FROM lines AS l WHERE l.id = s.id)
+  configs:
+    core:
+      dialect: postgres
+    rules:
+      references.consistent:
+        single_table_references: unqualified
+
+test_pass_delete_correlated_subquery_unqualified:
+  pass_str: |
+    DELETE FROM orders AS o
+    WHERE EXISTS (SELECT 1 FROM lines AS l WHERE l.id = o.id)
+  configs:
+    core:
+      dialect: postgres
+    rules:
+      references.consistent:
+        single_table_references: unqualified
+
+test_pass_delete_using_correlated_subquery_unqualified:
+  pass_str: |
+    DELETE FROM orders AS o
+    USING src AS s
+    WHERE o.id = s.id AND EXISTS (SELECT 1 FROM lines AS l WHERE l.id = s.id)
+  configs:
+    core:
+      dialect: postgres
+    rules:
+      references.consistent:
+        single_table_references: unqualified
+
+test_pass_merge_correlated_subquery_unqualified:
+  pass_str: |
+    MERGE INTO orders AS o
+    USING src AS s ON o.id = s.id
+    WHEN MATCHED AND EXISTS (SELECT 1 FROM lines AS l WHERE l.id = o.id)
+    THEN DELETE
+  configs:
+    core:
+      dialect: postgres
+    rules:
+      references.consistent:
+        single_table_references: unqualified
+
+test_pass_tsql_update_from_correlated_subquery_unqualified:
+  pass_str: |
+    UPDATE o SET x = 1
+    FROM orders AS o
+    WHERE EXISTS (SELECT 1 FROM lines AS l WHERE l.id = o.id)
+  configs:
+    core:
+      dialect: tsql
+    rules:
+      references.consistent:
+        single_table_references: unqualified
+
+test_pass_tsql_delete_from_correlated_subquery_unqualified:
+  pass_str: |
+    DELETE o
+    FROM orders AS o
+    WHERE EXISTS (SELECT 1 FROM lines AS l WHERE l.id = o.id)
+  configs:
+    core:
+      dialect: tsql
+    rules:
+      references.consistent:
+        single_table_references: unqualified
+
+test_unfixable_update_subquery_inconsistent:
+  # Inconsistent references in a subquery of an UPDATE are still reported, but
+  # not fixed, as more than one table is visible. This matches a subquery in
+  # a SELECT.
+  fail_str: |
+    UPDATE orders AS o SET x = 1
+    WHERE EXISTS (SELECT id FROM lines AS l WHERE l.id = 5)
+  configs:
+    core:
+      dialect: postgres
+
+test_fail_update_from_derived_table_qualified:
+  # A derived table in the FROM clause of an UPDATE can't see the target
+  # table, so it is still a single table select, and can be fixed.
+  fail_str: |
+    UPDATE orders AS o SET x = s.v
+    FROM (SELECT id, v FROM src) AS s
+    WHERE o.id = s.id
+  fix_str: |
+    UPDATE orders AS o SET x = s.v
+    FROM (SELECT src.id, src.v FROM src) AS s
+    WHERE o.id = s.id
+  configs:
+    core:
+      dialect: postgres
+    rules:
+      references.consistent:
+        single_table_references: qualified
+
+test_fail_merge_using_derived_table_qualified:
+  fail_str: |
+    MERGE INTO orders AS o
+    USING (SELECT id, v FROM src) AS s ON o.id = s.id
+    WHEN MATCHED THEN UPDATE SET x = s.v;
+  fix_str: |
+    MERGE INTO orders AS o
+    USING (SELECT src.id, src.v FROM src) AS s ON o.id = s.id
+    WHEN MATCHED THEN UPDATE SET x = s.v;
+  configs:
+    core:
+      dialect: tsql
+    rules:
+      references.consistent:
+        single_table_references: qualified
+
+test_pass_update_from_function_subquery_unqualified:
+  # A subquery in a function call in the FROM clause isn't a table source of the
+  # UPDATE: it can see `u`, so removing the qualifiers would turn `v.k = u.k`
+  # into `k = k`.
+  pass_str: |
+    UPDATE t SET x = 1
+    FROM u, generate_series(1, (SELECT max(v.n) FROM v WHERE v.k = u.k)) AS g
+    WHERE t.id = u.id
+  configs:
+    core:
+      dialect: postgres
+    rules:
+      references.consistent:
+        single_table_references: unqualified
+
+test_pass_bigquery_update_from_correlated_join_qualified:
+  # The subquery in UNNEST can see `n`, so `n.k` isn't a field of a struct `p.n`.
+  pass_str: |
+    UPDATE inv AS i SET q = 1
+    FROM arrivals AS n, UNNEST(ARRAY(SELECT p.x FROM stats AS p WHERE p.k = n.k)) AS m
+    WHERE i.id = n.id
+  configs:
+    core:
+      dialect: bigquery
+    rules:
+      references.consistent:
+        force_enable: true
+        single_table_references: qualified
+
+test_fail_no_fix_bigquery_correlated_join_standalone_alias_qualified:
+  # The subquery in UNNEST can see `k`, the element of the array to its left, so
+  # `k` mustn't become `p.k`.
+  fail_str: |
+    SELECT m.x FROM UNNEST([1, 2]) AS k
+    INNER JOIN UNNEST(ARRAY(SELECT AS STRUCT p.x FROM stats AS p WHERE p.k2 = k)) AS m
+    ON TRUE
+  configs:
+    core:
+      dialect: bigquery
+    rules:
+      references.consistent:
+        force_enable: true
+        single_table_references: qualified
+
+test_pass_tsql_update_table_variable_correlated_subquery_unqualified:
+  # An unaliased table variable has no name part, but a subquery can still
+  # reference it by its bracketed name.
+  pass_str: |
+    UPDATE @orders SET x = 1
+    WHERE EXISTS (SELECT 1 FROM lines AS l WHERE l.id = [@orders].id)
+  configs:
+    core:
+      dialect: tsql
+    rules:
+      references.consistent:
+        single_table_references: unqualified
+
+test_pass_tsql_delete_table_variable_correlated_subquery_unqualified:
+  pass_str: |
+    DELETE FROM @orders
+    WHERE EXISTS (SELECT 1 FROM lines AS l WHERE l.id = [@orders].id)
+  configs:
+    core:
+      dialect: tsql
+    rules:
+      references.consistent:
+        single_table_references: unqualified
+
+test_fail_no_fix_postgres_where_subquery_outer_unnest_alias_9134:
+  # `k` is the column of the outer `unnest(...) AS k`, not of `widget`, so
+  # qualifying it with `w` would be wrong.
+  fail_str: |
+    SELECT k FROM unnest(ARRAY[1, 2]) AS k
+    WHERE NOT EXISTS (SELECT 1 FROM widget AS w WHERE w.id = k)
+  configs:
+    core:
+      dialect: postgres
+    rules:
+      references.consistent:
+        single_table_references: consistent
+
+test_fail_no_fix_postgres_where_subquery_outer_generate_series_alias_9134:
+  fail_str: |
+    SELECT k FROM generate_series(1, 3) AS k
+    WHERE NOT EXISTS (SELECT 1 FROM widget AS w WHERE w.id = k)
+  configs:
+    core:
+      dialect: postgres
+    rules:
+      references.consistent:
+        single_table_references: consistent
+
+test_fail_no_fix_postgres_where_subquery_outer_unnest_column_alias_9134:
+  # The column isn't named after the table alias here.
+  fail_str: |
+    SELECT k FROM unnest(ARRAY[1, 2]) AS u (k)
+    WHERE NOT EXISTS (SELECT 1 FROM widget AS w WHERE w.id = k)
+  configs:
+    core:
+      dialect: postgres
+    rules:
+      references.consistent:
+        single_table_references: consistent
+
+test_fail_postgres_where_subquery_outer_unnest_alias_unqualified_9134:
+  # Removing qualifiers is still safe: unqualified names resolve to the
+  # inner table first.
+  fail_str: |
+    SELECT k FROM unnest(ARRAY[1, 2]) AS k
+    WHERE NOT EXISTS (SELECT 1 FROM widget AS w WHERE w.id = 1)
+  fix_str: |
+    SELECT k FROM unnest(ARRAY[1, 2]) AS k
+    WHERE NOT EXISTS (SELECT 1 FROM widget AS w WHERE id = 1)
+  configs:
+    core:
+      dialect: postgres
+    rules:
+      references.consistent:
+        single_table_references: unqualified
+
+test_fail_postgres_derived_table_subquery_outer_unnest_alias_9134:
+  # The derived table `d` can't see `k` from the outer `unnest`, so `x`
+  # belongs to `widget` and qualifying it is safe.
+  fail_str: |
+    SELECT k FROM unnest(ARRAY[1, 2]) AS k,
+    (SELECT (SELECT 1 FROM widget AS w WHERE w.id = x) AS c) AS d
+  fix_str: |
+    SELECT k FROM unnest(ARRAY[1, 2]) AS k,
+    (SELECT (SELECT 1 FROM widget AS w WHERE w.id = w.x) AS c) AS d
+  configs:
+    core:
+      dialect: postgres
+    rules:
+      references.consistent:
+        single_table_references: consistent
+
+test_fail_no_fix_postgres_lateral_subquery_outer_unnest_alias_9134:
+  # A LATERAL subquery can see `k`, so the nested subquery can too.
+  fail_str: |
+    SELECT k FROM unnest(ARRAY[1, 2]) AS k,
+    LATERAL (SELECT (SELECT 1 FROM widget AS w WHERE w.id = k) AS c) AS d
+  configs:
+    core:
+      dialect: postgres
+    rules:
+      references.consistent:
+        single_table_references: consistent
+
+test_fail_qualify_with_quoted_table_postgres_8956:
+  # The qualifier keeps the table's quoting. Before, `"t"` was inserted as a
+  # naked identifier, failed the reparse check and the fix was dropped.
+  fail_str: SELECT c FROM "t"
+  fix_str: SELECT "t".c FROM "t"
+  configs:
+    core:
+      dialect: postgres
+    rules:
+      references.consistent:
+        single_table_references: qualified
+
+test_fail_qualify_with_escaped_quoted_alias_postgres_8956:
+  fail_str: SELECT c FROM t AS "a""b"
+  fix_str: SELECT "a""b".c FROM t AS "a""b"
+  configs:
+    core:
+      dialect: postgres
+    rules:
+      references.consistent:
+        single_table_references: qualified
+
+test_fail_qualify_with_bracketed_table_tsql_8956:
+  fail_str: SELECT c FROM [t]
+  fix_str: SELECT [t].c FROM [t]
+  configs:
+    core:
+      dialect: tsql
+    rules:
+      references.consistent:
+        single_table_references: qualified
+
+test_fail_qualify_with_backticked_keyword_table_mysql_8956:
+  # `order` is a keyword: as a naked qualifier the fix was unparsable.
+  fail_str: SELECT c FROM `order`
+  fix_str: SELECT `order`.c FROM `order`
+  configs:
+    core:
+      dialect: mysql
+    rules:
+      references.consistent:
+        single_table_references: qualified
+
+test_fail_qualify_keeps_backticks_mysql_8956:
+  fail_str: SELECT c FROM `t`
+  fix_str: SELECT `t`.c FROM `t`
+  configs:
+    core:
+      dialect: mysql
+    rules:
+      references.consistent:
+        single_table_references: qualified
+
+test_fail_qualify_with_single_quoted_alias_mysql_8956:
+  # MySQL reads 'a' as a string in a column reference, so the alias can't be
+  # reused as it is: keep the naked qualifier.
+  fail_str: SELECT c FROM t AS 'a'
+  fix_str: SELECT a.c FROM t AS 'a'
+  configs:
+    core:
+      dialect: mysql
+    rules:
+      references.consistent:
+        single_table_references: qualified
+
+test_fail_qualify_with_double_quoted_alias_mysql_8956:
+  fail_str: SELECT c FROM t AS "a"
+  fix_str: SELECT a.c FROM t AS "a"
+  configs:
+    core:
+      dialect: mysql
+    rules:
+      references.consistent:
+        single_table_references: qualified
+
+test_fail_qualify_with_backticked_table_bigquery_8956:
+  # The reused identifier keeps its quote trimming, so later passes see the
+  # reference as qualified and the fix doesn't loop.
+  fail_str: SELECT c FROM `t`
+  fix_str: SELECT `t`.c FROM `t`
+  configs:
+    core:
+      dialect: bigquery
+    rules:
+      references.consistent:
+        force_enable: true
+        single_table_references: qualified
+
+test_fail_qualify_with_quoted_table_path_bigquery_8956:
+  # One quoted identifier holds the whole path, so it can't be reused as the
+  # qualifier.
+  fail_str: SELECT c FROM `project.dataset.t`
+  fix_str: SELECT t.c FROM `project.dataset.t`
+  configs:
+    core:
+      dialect: bigquery
+    rules:
+      references.consistent:
+        force_enable: true
+        single_table_references: qualified
+
+test_fail_qualify_with_escaped_quoted_table_postgres_8956:
+  fail_str: SELECT c FROM "a""b"
+  fix_str: SELECT "a""b".c FROM "a""b"
+  configs:
+    core:
+      dialect: postgres
+    rules:
+      references.consistent:
+        single_table_references: qualified
+
+test_fail_qualify_with_quoted_schema_table_postgres_8956:
+  fail_str: SELECT c FROM "s"."t"
+  fix_str: SELECT "t".c FROM "s"."t"
+  configs:
+    core:
+      dialect: postgres
+    rules:
+      references.consistent:
+        single_table_references: qualified
+
+test_fail_consistent_with_quoted_table_postgres_8956:
+  fail_str: SELECT "t".a, b FROM "t"
+  fix_str: SELECT "t".a, "t".b FROM "t"
+  configs:
+    core:
+      dialect: postgres
+
+test_pass_whole_row_reference_to_quoted_table_postgres_8956:
+  # `"tbl"` is the whole row of the quoted table, not a column.
+  pass_str: SELECT "tbl" ->> 'k' FROM "tbl"
+  configs:
+    core:
+      dialect: postgres
+    rules:
+      references.consistent:
+        single_table_references: qualified
+
+test_pass_whole_row_reference_to_bracketed_table_tsql_8956:
+  pass_str: SELECT [t] FROM [t]
+  configs:
+    core:
+      dialect: tsql
+    rules:
+      references.consistent:
+        single_table_references: qualified
+
+test_fail_qualify_with_quoted_table_parts_bigquery_8956:
+  fail_str: SELECT c FROM `proj`.`ds`.`t`
+  fix_str: SELECT `t`.c FROM `proj`.`ds`.`t`
+  configs:
+    core:
+      dialect: bigquery
+    rules:
+      references.consistent:
+        force_enable: true
+        single_table_references: qualified
+
+test_fail_qualify_with_quoted_alias_redshift_8956:
+  # Redshift's reference parts keep their quotes. Comparing them without
+  # quotes keeps `"a".c` from looking like a struct and looping.
+  fail_str: SELECT c FROM t AS "a"
+  fix_str: SELECT "a".c FROM t AS "a"
+  configs:
+    core:
+      dialect: redshift
+    rules:
+      references.consistent:
+        force_enable: true
+        single_table_references: qualified
+
+test_fail_qualify_with_backticked_alias_hive_8956:
+  fail_str: SELECT c FROM t AS `a`
+  fix_str: SELECT `a`.c FROM t AS `a`
+  configs:
+    core:
+      dialect: hive
+    rules:
+      references.consistent:
+        force_enable: true
+        single_table_references: qualified
+
+test_pass_qualified_reference_to_quoted_table_redshift_8956:
+  # `t.x` is qualified with the quoted table `"t"`, not a struct.
+  pass_str: SELECT t.x FROM "t"
+  configs:
+    core:
+      dialect: redshift
+    rules:
+      references.consistent:
+        force_enable: true
+        single_table_references: qualified
+
+test_fail_qualify_with_single_quoted_alias_databricks_8956:
+  # Single quotes are a string in most databases, so they aren't reused.
+  fail_str: SELECT c FROM t AS 'a'
+  fix_str: SELECT a.c FROM t AS 'a'
+  configs:
+    core:
+      dialect: databricks
+    rules:
+      references.consistent:
+        single_table_references: qualified
+
+test_pass_snowflake_unaliased_stage_qualified:
+  # Only an alias can qualify the columns of a stage. `@my_stage.$1` would be
+  # read as one longer stage path, so with no alias there's nothing to add.
+  pass_str: |
+    SELECT $1, $2 FROM @my_stage;
+
+    COPY INTO my_table (a, b)
+    FROM (SELECT $1, current_timestamp() AS b FROM @my_db.my_schema.my_stage/folder);
+  configs:
+    core:
+      dialect: snowflake
+    rules:
+      references.consistent:
+        single_table_references: qualified
+
+test_fail_snowflake_aliased_stage_qualified:
+  fail_str: SELECT $1, $2 FROM @my_stage AS s
+  fix_str: SELECT s.$1, s.$2 FROM @my_stage AS s
+  configs:
+    core:
+      dialect: snowflake
+    rules:
+      references.consistent:
+        single_table_references: qualified
+
+test_pass_bigquery_model_argument_qualified:
+  # A model name isn't a column reference, so it mustn't become `p.ds.m`.
+  pass_str: SELECT p.x FROM ML.PREDICT(MODEL ds.m, TABLE ds.a) AS p
+  configs:
+    core:
+      dialect: bigquery
+    rules:
+      references.consistent:
+        force_enable: true
+        single_table_references: qualified
+
+test_pass_bigquery_model_argument_consistent:
+  # A model name doesn't count towards the kinds of references either.
+  pass_str: SELECT p.x FROM ML.PREDICT(MODEL m, TABLE a) AS p
+  configs:
+    core:
+      dialect: bigquery
+    rules:
+      references.consistent:
+        force_enable: true
+
+test_pass_sqlite_in_table_reference:
+  # A table name on the RHS of IN isn't a column reference.
+  pass_str: SELECT a FROM t WHERE a IN main.s
+  configs:
+    core:
+      dialect: sqlite
+    rules:
+      references.consistent:
+        force_enable: true

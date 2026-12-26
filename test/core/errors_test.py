@@ -6,7 +6,13 @@ import pickle
 import pytest
 
 from sqlfluff.core import Linter
-from sqlfluff.core.errors import SQLBaseError, SQLLexError, SQLLintError, SQLParseError
+from sqlfluff.core.errors import (
+    SQLBaseError,
+    SQLLexError,
+    SQLLintError,
+    SQLParseError,
+    _SQLRuleError,
+)
 from sqlfluff.core.parser import PositionMarker, RawSegment, WhitespaceSegment
 from sqlfluff.core.rules import BaseRule, LintFix
 from sqlfluff.core.templaters import TemplatedFile
@@ -139,12 +145,41 @@ def test__parse_error_pickle(ignore):
     "ignore",
     [True, False],
 )
-def test__lint_error_pickle(ignore):
+@pytest.mark.parametrize("error_class", [SQLLintError, _SQLRuleError])
+@pytest.mark.parametrize(
+    "defer_to_fix",
+    [True, False],
+)
+def test__lint_error_pickle(ignore, error_class, defer_to_fix):
     """Test lint error pickling."""
     template = TemplatedFile.from_string("foobar")
     segment = RawSegment("foobar", PositionMarker(slice(0, 6), slice(0, 6), template))
-    err = SQLLintError("Foo", segment=segment, rule=Rule_T078)
+    err = error_class("Foo", segment=segment, rule=Rule_T078, defer_to_fix=defer_to_fix)
     # Set ignore to true if configured.
     # NOTE: This not copying was one of the reasons for this test.
     err.ignore = ignore
+    assert_pickle_robust(err)
+
+
+class _SevenArgLintError(SQLLintError):
+    """A subclass which keeps the seven argument __init__ of older versions."""
+
+    def __init__(
+        self,
+        description,
+        segment,
+        rule,
+        fixes=None,
+        ignore=False,
+        fatal=False,
+        warning=None,
+    ):
+        super().__init__(description, segment, rule, fixes, ignore, fatal, warning)
+
+
+def test__lint_error_pickle_seven_arg_subclass():
+    """Test that a subclass with the older __init__ still unpickles."""
+    template = TemplatedFile.from_string("foobar")
+    segment = RawSegment("foobar", PositionMarker(slice(0, 6), slice(0, 6), template))
+    err = _SevenArgLintError("Foo", segment=segment, rule=Rule_T078)
     assert_pickle_robust(err)

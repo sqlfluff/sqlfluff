@@ -569,3 +569,135 @@ test_pass_self_referencing_cte_wildcard_no_recursion:
     select * from cte
     union
     select 1
+
+test_pass_bigquery_cte_as_table_argument:
+  desc: The columns of a CTE passed to a function are not the columns it returns.
+  pass_str: |
+    with cte as (
+      select 1 as a
+    )
+
+    select * from mydataset.mytvf(table cte)
+    union all
+    select
+      1 as a,
+      2 as b
+  configs:
+    core:
+      dialect: bigquery
+
+test_pass_select_star_except:
+  desc: Columns dropped by EXCEPT are not counted (issue 9617).
+  pass_str: |
+    WITH src AS (SELECT 1 AS x, 2 AS y)
+    SELECT * EXCEPT (y) FROM src
+    UNION ALL
+    SELECT x FROM src
+  configs:
+    core:
+      dialect: databricks
+
+test_fail_select_star_except:
+  desc: Columns dropped by EXCEPT are not counted (issue 9617).
+  fail_str: |
+    WITH src AS (SELECT 1 AS x, 2 AS y)
+    SELECT * EXCEPT (y) FROM src
+    UNION ALL
+    SELECT x, y FROM src
+  configs:
+    core:
+      dialect: databricks
+
+test_pass_select_star_except_multiple_columns_and_extra_target:
+  pass_str: |
+    WITH src AS (SELECT 1 AS a, 2 AS b, 3 AS c)
+    SELECT s.* EXCEPT (a, b), 4 AS d FROM src AS s
+    UNION ALL
+    SELECT 1, 2
+  configs:
+    core:
+      dialect: databricks
+
+test_pass_select_star_except_in_cte:
+  pass_str: |
+    WITH src AS (SELECT 1 AS x, 2 AS y),
+    trimmed AS (SELECT * EXCEPT (y) FROM src)
+    SELECT * FROM trimmed
+    UNION ALL
+    SELECT 1
+  configs:
+    core:
+      dialect: databricks
+
+test_pass_select_star_except_struct_field:
+  desc: EXCEPT (s.f) drops a field from a struct column, not a column.
+  pass_str: |
+    WITH src AS (SELECT 1 AS x, named_struct('f', 1, 'g', 2) AS s)
+    SELECT * EXCEPT (s.f) FROM src
+    UNION ALL
+    SELECT 1, 2
+  configs:
+    core:
+      dialect: databricks
+
+test_pass_select_star_except_over_join:
+  desc: EXCEPT (id) drops id from both tables, so the count is not known.
+  pass_str: |
+    WITH a AS (SELECT 1 AS id, 2 AS x),
+    b AS (SELECT 1 AS id, 3 AS y)
+    SELECT * EXCEPT (id) FROM a INNER JOIN b ON a.id = b.id
+    UNION ALL
+    SELECT 1, 2
+  configs:
+    core:
+      dialect: databricks
+
+test_pass_bigquery_select_star_except:
+  pass_str: |
+    WITH src AS (SELECT 1 AS x, 2 AS y)
+    SELECT * EXCEPT (y) FROM src
+    UNION ALL
+    SELECT x FROM src
+  configs:
+    core:
+      dialect: bigquery
+
+test_pass_clickhouse_select_star_except:
+  pass_str: |
+    WITH src AS (SELECT 1 AS x, 2 AS y)
+    SELECT * EXCEPT (y) FROM src
+    UNION ALL
+    SELECT x FROM src
+  configs:
+    core:
+      dialect: clickhouse
+
+test_pass_snowflake_select_star_exclude_without_brackets:
+  pass_str: |
+    WITH src AS (SELECT 1 AS x, 2 AS y)
+    SELECT * EXCLUDE y FROM src
+    UNION ALL
+    SELECT x FROM src
+  configs:
+    core:
+      dialect: snowflake
+
+test_fail_snowflake_select_star_exclude:
+  fail_str: |
+    WITH src AS (SELECT 1 AS x, 2 AS y)
+    SELECT * EXCLUDE (y) FROM src
+    UNION ALL
+    SELECT x, y FROM src
+  configs:
+    core:
+      dialect: snowflake
+
+test_pass_duckdb_select_star_exclude:
+  pass_str: |
+    WITH src AS (SELECT 1 AS x, 2 AS y)
+    SELECT * EXCLUDE (y) FROM src
+    UNION ALL
+    SELECT x FROM src
+  configs:
+    core:
+      dialect: duckdb

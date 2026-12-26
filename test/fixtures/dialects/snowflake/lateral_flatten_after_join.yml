@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: 6c9aa8d27592eba6eb381f95f93eec863ddd0d4af605d5d60defd9e14f8ebbb2
+_hash: 1d43823f9521dab21e485fde4747432f5ad30476e952ba775223219684bf4681
 file:
   statement:
     select_statement:
@@ -109,8 +109,8 @@ file:
                 function_contents:
                   bracketed:
                     start_bracket: (
-                    snowflake_keyword_expression:
-                      parameter: input
+                    named_argument:
+                      naked_identifier: input
                       parameter_assigner: =>
                       column_reference:
                       - naked_identifier: b

@@ -1,0 +1,63 @@
+# YML test files are auto-generated from SQL files and should not be edited by
+# hand. To help enforce this, the "hash" field in the file must match a hash
+# computed by SQLFluff when running the tests. Please run
+# `python test/generate_parse_fixture_yml.py`  to generate them after adding or
+# altering SQL files.
+_hash: 8a90a1a188ddadf49eaefa25d06dd7ff3dfd37c867809da95e6da5fd240440fd
+file:
+- statement:
+    set_time_zone_statement:
+    - keyword: SET
+    - keyword: TIME
+    - keyword: ZONE
+    - keyword: LOCAL
+- statement_terminator: ;
+- statement:
+    set_time_zone_statement:
+    - keyword: SET
+    - keyword: TIME
+    - keyword: ZONE
+    - expression:
+        quoted_literal: "'-08:00'"
+- statement_terminator: ;
+- statement:
+    set_time_zone_statement:
+    - keyword: SET
+    - keyword: TIME
+    - keyword: ZONE
+    - expression:
+        quoted_literal: "'America/Los_Angeles'"
+- statement_terminator: ;
+- statement:
+    set_time_zone_statement:
+    - keyword: SET
+    - keyword: TIME
+    - keyword: ZONE
+    - expression:
+        interval_expression:
+        - keyword: INTERVAL
+        - quoted_literal: "'10'"
+        - keyword: HOUR
+- statement_terminator: ;
+- statement:
+    set_time_zone_statement:
+    - keyword: SET
+    - keyword: TIME
+    - keyword: ZONE
+    - expression:
+        function:
+          function_name:
+            function_name_identifier: concat_ws
+          function_contents:
+            bracketed:
+            - start_bracket: (
+            - expression:
+                quoted_literal: "'/'"
+            - comma: ','
+            - expression:
+                quoted_literal: "'America'"
+            - comma: ','
+            - expression:
+                quoted_literal: "'Los_Angeles'"
+            - end_bracket: )
+- statement_terminator: ;

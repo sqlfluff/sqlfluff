@@ -56,7 +56,11 @@ def _load_specs_from_lines(lines: Iterable[str], logging_reference: str) -> Igno
     Raises SQLFluffUserError if unparsable for any reason.
     """
     try:
-        return pathspec.PathSpec.from_lines("gitignore", lines)
+        # A bare "!" is a no-op in gitignore (and in pathspec>=1.2),
+        # but older pathspec versions raise an error for it. Drop it
+        # so that behaviour does not depend on the pathspec version.
+        cleaned_lines = [line for line in lines if line.rstrip() != "!"]
+        return pathspec.PathSpec.from_lines("gitignore", cleaned_lines)
     except Exception:
         _error_msg = f"Error parsing ignore patterns in {logging_reference}"
         # If the iterable is a Sequence type, then include the patterns.
@@ -68,7 +72,8 @@ def _load_specs_from_lines(lines: Iterable[str], logging_reference: str) -> Igno
 def _load_ignorefile(dirpath: str, filename: str) -> IgnoreSpecRecord:
     """Load a sqlfluffignore file, returning the parsed spec."""
     filepath = os.path.join(dirpath, filename)
-    with open(filepath, mode="r") as f:
+    # NOTE: Always read as UTF-8, with or without a BOM, like config files.
+    with open(filepath, mode="r", encoding="utf-8-sig") as f:
         spec = _load_specs_from_lines(f, filepath)
     return dirpath, filename, spec
 
@@ -95,11 +100,15 @@ def _load_configfile(dirpath: str, filename: str) -> Optional[IgnoreSpecRecord]:
     # than a string or list) then we assume there's no ignore pattern
     # to process and just return None.
     if isinstance(patterns, str):
-        pattern_lines = patterns.split(",")
+        # Strip whitespace so that the natural "a.sql, b.sql" spelling
+        # in ini config files honours every pattern, not just the first.
+        pattern_lines = [
+            stripped for p in patterns.split(",") if (stripped := p.strip())
+        ]
     elif not patterns or not isinstance(patterns, list):
         return None
     else:
-        pattern_lines = [str(p) for p in patterns]
+        pattern_lines = [str(p).strip() for p in patterns if str(p).strip()]
     # By reaching here, we think there is a valid set of ignore patterns
     # to process.
     spec = _load_specs_from_lines(pattern_lines, filepath)

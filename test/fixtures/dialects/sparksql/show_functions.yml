@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: 6400a9136975e904445e94cd5d0c834004f6bcfe7bce3a9ee4d14e7b482fcdad
+_hash: eb838a8573154170fb0fb3a7f27e601d1263262cde97cea5bf60898f8997e486
 file:
 - statement:
     show_statement:
@@ -66,4 +66,27 @@ file:
     - keyword: FUNCTIONS
     - keyword: LIKE
     - quoted_literal: "'t[a-z][a-z][a-z]'"
+- statement_terminator: ;
+- statement:
+    show_statement:
+    - keyword: SHOW
+    - keyword: FUNCTIONS
+- statement_terminator: ;
+- statement:
+    show_statement:
+    - keyword: SHOW
+    - keyword: USER
+    - keyword: FUNCTIONS
+- statement_terminator: ;
+- statement:
+    show_statement:
+    - keyword: SHOW
+    - keyword: SYSTEM
+    - keyword: FUNCTIONS
+- statement_terminator: ;
+- statement:
+    show_statement:
+    - keyword: SHOW
+    - keyword: ALL
+    - keyword: FUNCTIONS
 - statement_terminator: ;

@@ -156,7 +156,7 @@ sqlite_dialect.insert_lexer_matchers(
         ),
         RegexLexer(
             "dollar_literal",
-            r"\$[a-zA-Z0-9_]+",
+            r"\$(?:::)*[a-zA-Z0-9_$]+(?:::[a-zA-Z0-9_$]*)*(?:\([^)]*\))?",
             LiteralSegment,
             segment_kwargs={"type": "dollar_literal"},
         ),
@@ -300,6 +300,27 @@ sqlite_dialect.replace(
     ComparisonOperatorGrammar=ansi_dialect.get_grammar(
         "ComparisonOperatorGrammar"
     ).copy(insert=[Ref("EqualsSegment_a")]),
+    # SQLite allows empty lists, table names, and table-valued functions on
+    # the right-hand side of IN / NOT IN.
+    # https://www.sqlite.org/lang_expr.html#in_op
+    InOperatorGrammar=Sequence(
+        Ref.keyword("NOT", optional=True),
+        "IN",
+        OneOf(
+            Bracketed(
+                OneOf(
+                    Delimited(
+                        Ref("Expression_A_Grammar"),
+                    ),
+                    Ref("SelectableGrammar"),
+                    optional=True,
+                ),
+                parse_mode=ParseMode.GREEDY,
+            ),
+            Ref("FunctionSegment"),
+            Ref("InTableReferenceSegment"),
+        ),
+    ),
     IsNullGrammar=Ref.keyword("ISNULL"),
     NotNullGrammar=OneOf("NOTNULL", Sequence("NOT", "NULL")),
     BinaryOperatorGrammar=ansi_dialect.get_grammar("BinaryOperatorGrammar").copy(
@@ -571,6 +592,15 @@ class TableReferenceSegment(ansi.TableReferenceSegment):
     )
 
 
+class InTableReferenceSegment(ansi.TableReferenceSegment):
+    """A table name on the RHS of IN / NOT IN, without JSON path operators.
+
+    https://www.sqlite.org/lang_expr.html#in_op
+    """
+
+    match_grammar = ansi.TableReferenceSegment.match_grammar.copy()
+
+
 class DatatypeSegment(ansi.DatatypeSegment):
     """A data type segment.
 
@@ -598,6 +628,40 @@ class DatatypeSegment(ansi.DatatypeSegment):
             ),
             Ref("BracketedArguments", optional=True),
             OneOf("UNSIGNED", optional=True),
+        ),
+    )
+
+
+class ColumnDefinitionSegment(ansi.ColumnDefinitionSegment):
+    """A column definition, e.g. for CREATE TABLE or ALTER TABLE.
+
+    In SQLite the type name is optional.
+    https://www.sqlite.org/syntax/column-def.html
+    """
+
+    match_grammar: Matchable = Sequence(
+        Ref("SingleIdentifierGrammar"),  # Column name
+        Ref(
+            "DatatypeSegment",
+            optional=True,
+            # A constraint keyword is not a type name.
+            exclude=OneOf(
+                "CONSTRAINT",
+                "NOT",
+                "NULL",
+                "DEFAULT",
+                "PRIMARY",
+                "UNIQUE",
+                "CHECK",
+                "REFERENCES",
+                "COLLATE",
+                "GENERATED",
+                "AS",
+            ),
+        ),  # Column type
+        Bracketed(Anything(), optional=True),  # For types like VARCHAR(100)
+        AnyNumberOf(
+            Ref("ColumnConstraintSegment", optional=True),
         ),
     )
 
@@ -808,6 +872,7 @@ class InsertStatementSegment(BaseSegment):
         "INTO",
         Indent,
         Ref("TableReferenceSegment"),
+        Ref("AsAliasExpressionSegment", optional=True),
         Ref("BracketedColumnReferenceListGrammar", optional=True),
         Dedent,
         OneOf(
@@ -924,16 +989,24 @@ class TableConstraintSegment(ansi.TableConstraintSegment):
         OneOf(
             # CHECK ( <expr> )
             Sequence("CHECK", Bracketed(Ref("ExpressionSegment"))),
-            Sequence(  # UNIQUE ( column_name [, ... ] )
+            Sequence(  # UNIQUE ( indexed_column [, ... ] )
                 "UNIQUE",
-                Ref("BracketedColumnReferenceListGrammar"),
+                OneOf(
+                    Ref("BracketedColumnReferenceListGrammar"),
+                    # Columns with an optional COLLATE, ASC or DESC
+                    Bracketed(Delimited(Ref("IndexColumnDefinitionSegment"))),
+                ),
                 # Later add support for index_parameters?
                 Ref("ConflictClauseSegment", optional=True),
             ),
-            Sequence(  # PRIMARY KEY ( column_name [, ... ] ) index_parameters
+            Sequence(  # PRIMARY KEY ( indexed_column [, ... ] ) index_parameters
                 Ref("PrimaryKeyGrammar"),
                 # Columns making up PRIMARY KEY constraint
-                Ref("BracketedColumnReferenceListGrammar"),
+                OneOf(
+                    Ref("BracketedColumnReferenceListGrammar"),
+                    # Columns with an optional COLLATE, ASC or DESC
+                    Bracketed(Delimited(Ref("IndexColumnDefinitionSegment"))),
+                ),
                 # Later add support for index_parameters?
                 Ref("ConflictClauseSegment", optional=True),
             ),
@@ -1028,6 +1101,7 @@ class PragmaStatementSegment(BaseSegment):
         "PASSIVE",
         "RESTART",
         "RESET",
+        Ref("ObjectReferenceSegment"),
     )
 
     match_grammar = Sequence(
@@ -1035,7 +1109,6 @@ class PragmaStatementSegment(BaseSegment):
         Ref("PragmaReferenceSegment"),
         OneOf(
             Bracketed(_pragma_value),
-            Bracketed(Ref("ObjectReferenceSegment")),
             optional=True,
         ),
         Sequence(
@@ -1420,6 +1493,22 @@ class StatementSegment(ansi.StatementSegment):
         Ref("UpdateStatementSegment"),
         Ref("VacuumStatementSegment"),
         Bracketed(Ref("StatementSegment")),
+    )
+
+
+class ExplainStatementSegment(ansi.ExplainStatementSegment):
+    """SQLite allows `EXPLAIN [QUERY PLAN]` before any SQL statement.
+
+    https://www.sqlite.org/lang_explain.html
+    """
+
+    explainable_stmt = StatementSegment.match_grammar.copy(
+        remove=[Ref("ExplainStatementSegment")],
+    )
+    match_grammar = Sequence(
+        "EXPLAIN",
+        Sequence("QUERY", "PLAN", optional=True),
+        explainable_stmt,
     )
 
 

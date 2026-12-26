@@ -10,6 +10,525 @@ Note: Changes are now automatically tracked in [GitHub](https://github.com/sqlfl
 -->
 <!--Start Of Releases (DO NOT DELETE THIS LINE)-->
 
+## [4.6.1] - 2026-12-17
+
+## Highlights
+
+SQLFluff 4.6.1 expands dialect coverage, fixes several cases where autofix could change
+the meaning of a query or fail to finish, and improves performance for both Python and
+Rust users.
+
+* Dialect coverage. Flink 2.x gains support for model, connection and materialized
+  table statements, as well as more EXPLAIN options and process table function arguments.
+  PostgreSQL gains support for PostgreSQL 18’s extended NOT NULL constraints, the T-SQL
+  dialect accepts QUALIFY for Microsoft Fabric, and Snowflake gains ALTER DBT PROJECT
+  support and more CREATE DBT PROJECT options.
+* Safer, more reliable fixes. Capitalisation rules preserve the case of non-ASCII
+  letters to avoid renaming identifiers. CV11 preserves the meaning of casts followed
+  by a subscript, RF03 preserves table-name quoting when qualifying references, and
+  CV06 handles MySQL and MariaDB client delimiters without getting stuck. LT02 also
+  stops alternating between two indentation fixes across Jinja render variants.
+* Faster parsing and fixing. The experimental Rust parser builds Python tokens and
+  parse trees more efficiently, cutting parse time by around 60% on the dbt models
+  used in the PR benchmarks. Autofix also skips rebuilding unchanged parts of the
+  parse tree on both the Python and Rust paths.
+* Cleaner multiprocessing shutdown. SQLFluff cleans up worker resources when CLI
+  commands finish. Python callers who reuse a Linter can release those resources
+  explicitly with Linter.close() or by using it as a context manager.
+
+This release also includes first-time contributions from **twenty-six** new contributors.
+Thank you all for your contributions. 🏆
+
+## What’s Changed
+
+* docs: add interactive simulated demo to docs home page [#9484](https://github.com/sqlfluff/sqlfluff/pull/9484) [@peterbud](https://github.com/peterbud)
+* URGENT: Fix CI mypy 2.5 [#9518](https://github.com/sqlfluff/sqlfluff/pull/9518) [@rfanth](https://github.com/rfanth)
+* LT02: stop fixes flip-flopping on an untaken {% if %} after a clause [#9395](https://github.com/sqlfluff/sqlfluff/pull/9395) [@Apakottur](https://github.com/Apakottur)
+* Fix ST02 IndexError on procedural CASE statements [#9498](https://github.com/sqlfluff/sqlfluff/pull/9498) [@GenoJ83](https://github.com/GenoJ83)
+* Snowflake: CREATE DBT PROJECT options and ALTER DBT PROJECT [#9504](https://github.com/sqlfluff/sqlfluff/pull/9504) [@moreaupascal56](https://github.com/moreaupascal56), [@claude](https://github.com/claude)
+* Snowflake: adds quoted MFA_ENROLLMENT values and MFA_POLICY in CREATE AUTHENTICATION POLICY [#9505](https://github.com/sqlfluff/sqlfluff/pull/9505) [@moreaupascal56](https://github.com/moreaupascal56), [@claude](https://github.com/claude)
+* Snowflake: support CREATE OR ALTER ROW ACCESS POLICY [#9506](https://github.com/sqlfluff/sqlfluff/pull/9506) [@moreaupascal56](https://github.com/moreaupascal56), [@claude](https://github.com/claude)
+* MySQL: parse LOCK INSTANCE FOR BACKUP and UNLOCK INSTANCE [#9487](https://github.com/sqlfluff/sqlfluff/pull/9487) [@gedaliakliger](https://github.com/gedaliakliger)
+* CONTRIBUTING: info on response to automated review, and when stale PRs close [#9496](https://github.com/sqlfluff/sqlfluff/pull/9496) [@WittierDinosaur](https://github.com/WittierDinosaur), [@claude](https://github.com/claude), Danny Jones
+* docs: explain `any` for layout spacing (#6968) [#9468](https://github.com/sqlfluff/sqlfluff/pull/9468) [@Cap-Rehan](https://github.com/Cap-Rehan)
+* Capitalisation rules: change the case of ASCII letters only, so fixes don't rename non-ASCII names [#9460](https://github.com/sqlfluff/sqlfluff/pull/9460) [@vidigoat](https://github.com/vidigoat), [@claude](https://github.com/claude)
+* generate expected yaml for jinja fixtures [#9464](https://github.com/sqlfluff/sqlfluff/pull/9464) [@Atlearia](https://github.com/Atlearia)
+* Oracle: parse WITH READ ONLY subquery restriction [#9457](https://github.com/sqlfluff/sqlfluff/pull/9457) [@marinafrank](https://github.com/marinafrank), Marina Frank
+* CP01: check only single tokens, so Oracle's MULTISET operators and DB2's special registers don't crash it [#9491](https://github.com/sqlfluff/sqlfluff/pull/9491) [@vidigoat](https://github.com/vidigoat), [@claude](https://github.com/claude)
+* ClickHouse: parse format names as names, not ~80 keywords [#9488](https://github.com/sqlfluff/sqlfluff/pull/9488) [@rfanth](https://github.com/rfanth)
+* SQLite: parse explicit target aliases in INSERT and REPLACE [#9492](https://github.com/sqlfluff/sqlfluff/pull/9492) [@only-ouc](https://github.com/only-ouc)
+* Postgres: Support comma-separated list in ALTER DATABASE SET (#9479) [#9490](https://github.com/sqlfluff/sqlfluff/pull/9490) [@zza369111](https://github.com/zza369111)
+* Fix WarmWorkerRunner reference cycle, shared_memory leak, and add Linter.close() [#9469](https://github.com/sqlfluff/sqlfluff/pull/9469) [@shi-vy](https://github.com/shi-vy), [@cursoragent](https://github.com/cursoragent), [@shivy](https://github.com/shivy)
+* Snowflake: parse typed DECLARE variables without DEFAULT [#9408](https://github.com/sqlfluff/sqlfluff/pull/9408) [@Inf1mum](https://github.com/Inf1mum)
+* MySQL/MariaDB: allow FOR UPDATE/FOR SHARE after ORDER BY and LIMIT [#9448](https://github.com/sqlfluff/sqlfluff/pull/9448) [@shubhutf](https://github.com/shubhutf)
+* MySQL: parse IMPORT TABLE statements [#9474](https://github.com/sqlfluff/sqlfluff/pull/9474) [@wToTw123](https://github.com/wToTw123)
+* Databricks: allow IDENTIFIER() clause in FunctionNameSegment [#9450](https://github.com/sqlfluff/sqlfluff/pull/9450) [@Yaraill](https://github.com/Yaraill)
+* feat(mysql): parse GRANT PROXY statements [#9459](https://github.com/sqlfluff/sqlfluff/pull/9459) [@felixgrant-wuyan](https://github.com/felixgrant-wuyan)
+* MySQL: parse START GROUP_REPLICATION and STOP GROUP_REPLICATION [#9456](https://github.com/sqlfluff/sqlfluff/pull/9456) [@gedaliakliger](https://github.com/gedaliakliger)
+* feat(mysql): parse LOCK TABLES and UNLOCK TABLES [#9466](https://github.com/sqlfluff/sqlfluff/pull/9466) [@felixgrant-wuyan](https://github.com/felixgrant-wuyan)
+* Greenplum: parse orientation=column, external temp table and (like...) statement [#9480](https://github.com/sqlfluff/sqlfluff/pull/9480) [@sinekure-msk](https://github.com/sinekure-msk)
+* refactor(rust): extract shared reflow helpers and unified result wire format [#9478](https://github.com/sqlfluff/sqlfluff/pull/9478) [@keraion](https://github.com/keraion)
+* Redshift: Support GRANT/REVOKE of system privileges to/from roles [#9483](https://github.com/sqlfluff/sqlfluff/pull/9483) [@cat584](https://github.com/cat584)
+* RF03: keep the table's quoting when qualifying references (fixes #8956) [#9482](https://github.com/sqlfluff/sqlfluff/pull/9482) [@mkirshad](https://github.com/mkirshad), [@claude](https://github.com/claude)
+* Postgres: allow reserved keywords after the first part of a table reference [#9333](https://github.com/sqlfluff/sqlfluff/pull/9333) [@anasdahani220](https://github.com/anasdahani220)
+* RF01: resolve references using the dialect's identifier casefold (fixes #8594) [#9364](https://github.com/sqlfluff/sqlfluff/pull/9364) [@mkirshad](https://github.com/mkirshad), [@claude](https://github.com/claude)
+* Snowflake: parse named arguments as named_argument so CP02 checks their case [#9436](https://github.com/sqlfluff/sqlfluff/pull/9436) [@afiffathin31](https://github.com/afiffathin31)
+* Jinja templater: fix unparsable SQL for dbt source/ref names with hyphens [#9439](https://github.com/sqlfluff/sqlfluff/pull/9439) [@xplowdie](https://github.com/xplowdie), [@claude](https://github.com/claude)
+* CV06: don't loop on MySQL scripts ending with the client's delimiter, or split client commands [#9461](https://github.com/sqlfluff/sqlfluff/pull/9461) [@vidigoat](https://github.com/vidigoat), [@claude](https://github.com/claude)
+* Fix super-linear regex in Python templater dot-notation handling [#9473](https://github.com/sqlfluff/sqlfluff/pull/9473) [@alanmcruickshank](https://github.com/alanmcruickshank), Alan Cruickshank, [@claude](https://github.com/claude)
+* perf: avoid importing pytest on startup unless already in sys.modules [#9472](https://github.com/sqlfluff/sqlfluff/pull/9472) [@keraion](https://github.com/keraion)
+* feat(rust): support freshly constructed RawSegment leaves in arena_fix [#9462](https://github.com/sqlfluff/sqlfluff/pull/9462) [@keraion](https://github.com/keraion)
+* feat(rust): apply leaf fixes directly on the parse arena [#9449](https://github.com/sqlfluff/sqlfluff/pull/9449) [@keraion](https://github.com/keraion)
+* fix(bigquery): parse UNPIVOT with mixed bare and parenthesised column sets (#9384) [#9458](https://github.com/sqlfluff/sqlfluff/pull/9458) [@felixgrant-wuyan](https://github.com/felixgrant-wuyan)
+* Fix empty dbt model compilation and trailing whitespace handling [#9129](https://github.com/sqlfluff/sqlfluff/pull/9129) [@KevinAndrewDong](https://github.com/KevinAndrewDong)
+* Postgres: allow database option values as column names under RF04 [#9345](https://github.com/sqlfluff/sqlfluff/pull/9345) [@Duo-ee](https://github.com/Duo-ee)
+* docs: document aligning column definitions in CREATE TABLE [#9375](https://github.com/sqlfluff/sqlfluff/pull/9375) [@vineoy](https://github.com/vineoy)
+* chore(rust): clean up unnecessary dependency edges [#9447](https://github.com/sqlfluff/sqlfluff/pull/9447) [@keraion](https://github.com/keraion)
+* fix(rust): span start to end in PositionMarker::from_points [#9446](https://github.com/sqlfluff/sqlfluff/pull/9446) [@keraion](https://github.com/keraion)
+* Harden coverage comments for pull requests [#9440](https://github.com/sqlfluff/sqlfluff/pull/9440) [@alanmcruickshank](https://github.com/alanmcruickshank)
+* feat(rust): add RsTree.from_segments and lazy arena rebuild after fixes [#9441](https://github.com/sqlfluff/sqlfluff/pull/9441) [@keraion](https://github.com/keraion)
+* perf(fix): skip rebuilding unchanged subtrees in `apply_fixes` [#9434](https://github.com/sqlfluff/sqlfluff/pull/9434) [@keraion](https://github.com/keraion)
+* feat: LT01 in Rust [#9390](https://github.com/sqlfluff/sqlfluff/pull/9390) [@keraion](https://github.com/keraion)
+* perf(rust): route validate_segment_with_reparse through Rust parser [#9433](https://github.com/sqlfluff/sqlfluff/pull/9433) [@keraion](https://github.com/keraion)
+* Db2 alter table options 2 [#9367](https://github.com/sqlfluff/sqlfluff/pull/9367) [@bekoenig](https://github.com/bekoenig)
+* Postgres: support PostgreSQL 18 NOT NULL constraint clauses [#9418](https://github.com/sqlfluff/sqlfluff/pull/9418) [@arod19](https://github.com/arod19), Gemini
+* fix(duckdb): parse multi-column IN subqueries [#9432](https://github.com/sqlfluff/sqlfluff/pull/9432) [@taweshaldev99](https://github.com/taweshaldev99)
+* Upgrade docs dependencies to resolve remaining security alerts [#9426](https://github.com/sqlfluff/sqlfluff/pull/9426) [@alanmcruickshank](https://github.com/alanmcruickshank)
+* perf(rust): build Arena directly from MatchResult with lazy atomic UUIDs [#9429](https://github.com/sqlfluff/sqlfluff/pull/9429) [@keraion](https://github.com/keraion)
+* Remove unused Azure CLI and its vulnerable docs dependencies [#9430](https://github.com/sqlfluff/sqlfluff/pull/9430) [@alanmcruickshank](https://github.com/alanmcruickshank)
+* feat(rust): port CP02 identifier capitalisation detection to Rust [#9419](https://github.com/sqlfluff/sqlfluff/pull/9419) [@brixtonpham](https://github.com/brixtonpham)
+* fix(CV11): parenthesize shorthand casts before a subscript [#9422](https://github.com/sqlfluff/sqlfluff/pull/9422) [@neo-bumblebee-ai](https://github.com/neo-bumblebee-ai), [@cursoragent](https://github.com/cursoragent)
+* TSQL: support the QUALIFY clause [#9416](https://github.com/sqlfluff/sqlfluff/pull/9416) [@m-karakus](https://github.com/m-karakus)
+* feat(flink): support Flink 2.x MODEL, MATERIALIZED TABLE, EXPLAIN details, and PTF arguments [#9321](https://github.com/sqlfluff/sqlfluff/pull/9321) [@kalanyuz](https://github.com/kalanyuz)
+* refactor: move semantically literal check to PositionMarker and extract CliTable [#9374](https://github.com/sqlfluff/sqlfluff/pull/9374) [@Arunarajeswarikk](https://github.com/Arunarajeswarikk), Aruna Rajeswari Kannamangalam Kamaraj
+* BigQuery: Parse single-column UNPIVOT sets [#9385](https://github.com/sqlfluff/sqlfluff/pull/9385) [@hector2394](https://github.com/hector2394), [@kdw2126](https://github.com/kdw2126)
+* Parser: treat a closing quote as a code boundary for keyword terminators [#9358](https://github.com/sqlfluff/sqlfluff/pull/9358) [@vidigoat](https://github.com/vidigoat), [@claude](https://github.com/claude)
+* docs: add CV06 configuration example [#9396](https://github.com/sqlfluff/sqlfluff/pull/9396) [@Ajitjha3095](https://github.com/Ajitjha3095)
+* Document maintainer roles and release responsibilities [#9407](https://github.com/sqlfluff/sqlfluff/pull/9407) [@alanmcruickshank](https://github.com/alanmcruickshank), Alan Cruickshank
+* Snowflake: support FULL_TEXT search optimization method [#9421](https://github.com/sqlfluff/sqlfluff/pull/9421) [@data-24](https://github.com/data-24)
+* perf(rust): batch-materialize PyRsLexer tokens to Python segments in Rust [#9415](https://github.com/sqlfluff/sqlfluff/pull/9415) [@shi-vy](https://github.com/shi-vy), [@cursoragent](https://github.com/cursoragent), [@shivy](https://github.com/shivy)
+* feat(rust): port CP05 datatype capitalisation detection to Rust [#9412](https://github.com/sqlfluff/sqlfluff/pull/9412) [@brixtonpham](https://github.com/brixtonpham)
+* perf(rust): materialize Python BaseSegment trees directly in Rust (apply_to_python) [#9414](https://github.com/sqlfluff/sqlfluff/pull/9414) [@shi-vy](https://github.com/shi-vy), [@cursoragent](https://github.com/cursoragent), [@shivy](https://github.com/shivy), Shivy
+* Speed up PositionMarker and segment construction [#9357](https://github.com/sqlfluff/sqlfluff/pull/9357) [@shi-vy](https://github.com/shi-vy), [@cursoragent](https://github.com/cursoragent), [@shivy](https://github.com/shivy)
+* refactor: split reflow into its own module [#9393](https://github.com/sqlfluff/sqlfluff/pull/9393) [@keraion](https://github.com/keraion)
+* Document how to put JOIN ON on its own line [#9402](https://github.com/sqlfluff/sqlfluff/pull/9402) [@Duo-ee](https://github.com/Duo-ee)
+* MySQL: parse RESET BINARY LOGS AND GTIDS [#9389](https://github.com/sqlfluff/sqlfluff/pull/9389) [@gedaliakliger](https://github.com/gedaliakliger)
+* T-SQL: parse ALTER LOGIN and DROP LOGIN [#9400](https://github.com/sqlfluff/sqlfluff/pull/9400) [@ethan3011](https://github.com/ethan3011)
+* T-SQL: parse CONTAINS, FREETEXT and FREETEXTTABLE [#9399](https://github.com/sqlfluff/sqlfluff/pull/9399) [@ethan3011](https://github.com/ethan3011)
+* T-SQL: parse ]] inside bracketed identifiers [#9398](https://github.com/sqlfluff/sqlfluff/pull/9398) [@ethan3011](https://github.com/ethan3011)
+* Oracle: parse BEQUEATH clause in CREATE VIEW [#9401](https://github.com/sqlfluff/sqlfluff/pull/9401) [@marinafrank](https://github.com/marinafrank), Marina Frank
+* Simple hint consistency and speed improvements split out from #8906 [#9406](https://github.com/sqlfluff/sqlfluff/pull/9406) [@rfanth](https://github.com/rfanth), [@claude](https://github.com/claude)
+
+## New Contributors
+
+* [@shivy](https://github.com/shivy) made their first contribution in [#9357](https://github.com/sqlfluff/sqlfluff/pull/9357)
+* [@brixtonpham](https://github.com/brixtonpham) made their first contribution in [#9412](https://github.com/sqlfluff/sqlfluff/pull/9412)
+* [@data-24](https://github.com/data-24) made their first contribution in [#9421](https://github.com/sqlfluff/sqlfluff/pull/9421)
+* [@Ajitjha3095](https://github.com/Ajitjha3095) made their first contribution in [#9396](https://github.com/sqlfluff/sqlfluff/pull/9396)
+* [@m-karakus](https://github.com/m-karakus) made their first contribution in [#9416](https://github.com/sqlfluff/sqlfluff/pull/9416)
+* [@neo-bumblebee-ai](https://github.com/neo-bumblebee-ai) made their first contribution in [#9422](https://github.com/sqlfluff/sqlfluff/pull/9422)
+* [@arod19](https://github.com/arod19) made their first contribution in [#9418](https://github.com/sqlfluff/sqlfluff/pull/9418)
+* [@vineoy](https://github.com/vineoy) made their first contribution in [#9375](https://github.com/sqlfluff/sqlfluff/pull/9375)
+* [@KevinAndrewDong](https://github.com/KevinAndrewDong) made their first contribution in [#9129](https://github.com/sqlfluff/sqlfluff/pull/9129)
+* [@felixgrant-wuyan](https://github.com/felixgrant-wuyan) made their first contribution in [#9458](https://github.com/sqlfluff/sqlfluff/pull/9458)
+* [@xplowdie](https://github.com/xplowdie) made their first contribution in [#9439](https://github.com/sqlfluff/sqlfluff/pull/9439)
+* [@afiffathin31](https://github.com/afiffathin31) made their first contribution in [#9436](https://github.com/sqlfluff/sqlfluff/pull/9436)
+* [@mkirshad](https://github.com/mkirshad) made their first contribution in [#9364](https://github.com/sqlfluff/sqlfluff/pull/9364)
+* [@anasdahani220](https://github.com/anasdahani220) made their first contribution in [#9333](https://github.com/sqlfluff/sqlfluff/pull/9333)
+* [@cat584](https://github.com/cat584) made their first contribution in [#9483](https://github.com/sqlfluff/sqlfluff/pull/9483)
+* [@sinekure-msk](https://github.com/sinekure-msk) made their first contribution in [#9480](https://github.com/sqlfluff/sqlfluff/pull/9480)
+* [@Yaraill](https://github.com/Yaraill) made their first contribution in [#9450](https://github.com/sqlfluff/sqlfluff/pull/9450)
+* [@wToTw123](https://github.com/wToTw123) made their first contribution in [#9474](https://github.com/sqlfluff/sqlfluff/pull/9474)
+* [@shubhutf](https://github.com/shubhutf) made their first contribution in [#9448](https://github.com/sqlfluff/sqlfluff/pull/9448)
+* [@Inf1mum](https://github.com/Inf1mum) made their first contribution in [#9408](https://github.com/sqlfluff/sqlfluff/pull/9408)
+* [@zza369111](https://github.com/zza369111) made their first contribution in [#9490](https://github.com/sqlfluff/sqlfluff/pull/9490)
+* [@only-ouc](https://github.com/only-ouc) made their first contribution in [#9492](https://github.com/sqlfluff/sqlfluff/pull/9492)
+* [@Atlearia](https://github.com/Atlearia) made their first contribution in [#9464](https://github.com/sqlfluff/sqlfluff/pull/9464)
+* [@Cap-Rehan](https://github.com/Cap-Rehan) made their first contribution in [#9468](https://github.com/sqlfluff/sqlfluff/pull/9468)
+* [@GenoJ83](https://github.com/GenoJ83) made their first contribution in [#9498](https://github.com/sqlfluff/sqlfluff/pull/9498)
+* [@Apakottur](https://github.com/Apakottur) made their first contribution in [#9395](https://github.com/sqlfluff/sqlfluff/pull/9395)
+
+## [4.6.0] - 2026-12-03
+
+## Highlights
+
+This minor release introduces experimental dbt v2 support, speeds up linting on
+large projects, and adds two opt-in rules, alongside a broad set of dialect
+improvements and bug fixes.
+
+* dbt v2 projects can now try SQLFluff through the new `sqlfluff-templater-dbt2` plugin.
+  It uses render traces from dbt’s Rust renderer to map lint findings and fixes back to
+  the original Jinja SQL. The integration is experimental and has been tested against dbt
+  nightly `2.1.0.dev20261202`. The Jinja templater also gains the `fromyaml` and `toyaml`
+  dbt helpers.
+* Linting does less repeated work. SQLFluff shares parse-tree walks between rules, reuses
+  rule packs across files with the same configuration, and speeds up whitespace fixes on
+  large queries. Parallel Jinja runs can also reuse workers across files and lint runs.
+* The Rust engine can now drive rendering and parsing. The experimental `use_rust_engine`
+  setting lets Rust handle file discovery, templating dispatch, lexing and parsing. There
+  is also a standalone `sqlfluff-rs` CLI for `render`, `lex` and `parse`.
+* Two new rules offer additional opt-in conventions. `BQ01` lets BigQuery projects forbid
+  `WITH` expressions. `TQ05` can require `BEGIN` and `END` around T-SQL `IF`, `ELSE` and
+  `WHILE` bodies, with an autofix.
+* INI configuration and `.sqlfluffignore` files are now read as UTF-8. This fixes problems
+  with non-ASCII paths on Windows. If you have configuration or ignore files saved in a
+  legacy encoding, resave them as UTF-8 before upgrading.
+
+Beyond that, PostgreSQL gains `JSON_TABLE` and event triggers, Snowflake gains notebook
+and compute pool statements, DuckDB gains `ATTACH` and `DETACH` and recursive CTEs with
+`USING KEY`, and Flink gains `INSERT OVERWRITE` and `CREATE TABLE AS`. Autofix changes
+keep `ST07` from rewriting joins where it would change the query results, and prevent
+edits to Jinja loop bodies when only some iterations need the fix. `LT02` now indents
+`INSERT` targets and `VALUES` rows one level deeper.
+
+This release also includes first-time contributions from **fifty-nine** new contributors.
+Thank you all for your contributions. 🏆
+
+## What’s Changed
+
+* Preserve dbt2 source slices after unanchored render output [#9404](https://github.com/sqlfluff/sqlfluff/pull/9404) [@alanmcruickshank](https://github.com/alanmcruickshank)
+* Add experimental dbt v2 templater using upstream render traces [#8854](https://github.com/sqlfluff/sqlfluff/pull/8854) [@alanmcruickshank](https://github.com/alanmcruickshank), [@dataders](https://github.com/dataders), [@cubic-dev-ai[bot]](https://github.com/apps/cubic-dev-ai)
+* Add CODEOWNERS for release-sensitive files [#9391](https://github.com/sqlfluff/sqlfluff/pull/9391) [@alanmcruickshank](https://github.com/alanmcruickshank), Alan Cruickshank, [@cubic-dev-ai[bot]](https://github.com/apps/cubic-dev-ai)
+* Databricks: support Delta table maintenance statements [#8934](https://github.com/sqlfluff/sqlfluff/pull/8934) [@taslater](https://github.com/taslater), [@claude](https://github.com/claude)
+* build(deps): bump node-forge from 1.4.3 to 1.4.4 in /docsv [#9387](https://github.com/sqlfluff/sqlfluff/pull/9387) [@dependabot[bot]](https://github.com/apps/dependabot)
+* build(deps): bump minimatch from 11.0.4 to 11.0.10 in /docsv [#9386](https://github.com/sqlfluff/sqlfluff/pull/9386) [@dependabot[bot]](https://github.com/apps/dependabot)
+* ci(rust): check documentation [#9365](https://github.com/sqlfluff/sqlfluff/pull/9365) [@taweshaldev99](https://github.com/taweshaldev99)
+* feat(rust): build the reflow sequence over the arena [#9377](https://github.com/sqlfluff/sqlfluff/pull/9377) [@keraion](https://github.com/keraion)
+* refactor: small readability changes in reference matching, LintFix and Linter [#9372](https://github.com/sqlfluff/sqlfluff/pull/9372) [@Arunarajeswarikk](https://github.com/Arunarajeswarikk), Aruna Rajeswari Kannamangalam Kamaraj
+* T-SQL: Parse quoted SET FIPS_FLAGGER levels [#9376](https://github.com/sqlfluff/sqlfluff/pull/9376) [@tm-333](https://github.com/tm-333)
+* T-SQL: parse EXTERNAL MODEL statements and AI_GENERATE_EMBEDDINGS [#9366](https://github.com/sqlfluff/sqlfluff/pull/9366) [@ethan3011](https://github.com/ethan3011)
+* RF06: keep a space between an unquoted name and a word next to it [#9356](https://github.com/sqlfluff/sqlfluff/pull/9356) [@vidigoat](https://github.com/vidigoat), [@claude](https://github.com/claude)
+* MySQL: parse RESET REPLICA [#9361](https://github.com/sqlfluff/sqlfluff/pull/9361) [@gedaliakliger](https://github.com/gedaliakliger)
+* refactor: share ignore_words parsing via BaseRule.ignore_words_list [#9373](https://github.com/sqlfluff/sqlfluff/pull/9373) [@Arunarajeswarikk](https://github.com/Arunarajeswarikk), Aruna Rajeswari Kannamangalam Kamaraj
+* fix(reflow): keep alignment coordinate spaces consistent [#9382](https://github.com/sqlfluff/sqlfluff/pull/9382) [@keraion](https://github.com/keraion)
+* feat(flink): support SHOW, DESCRIBE, DROP, session, module, jar, job, CALL, and ANALYZE statements [#9378](https://github.com/sqlfluff/sqlfluff/pull/9378) [@kalanyuz](https://github.com/kalanyuz)
+* build(deps): bump cross-spawn from 7.0.6 to 7.1.2 in /docsv [#9381](https://github.com/sqlfluff/sqlfluff/pull/9381) [@dependabot[bot]](https://github.com/apps/dependabot)
+* build(deps): bump the github-actions group with 3 updates [#9379](https://github.com/sqlfluff/sqlfluff/pull/9379) [@dependabot[bot]](https://github.com/apps/dependabot)
+* feat(db2): support table partitioning in CREATE TABLE [#9156](https://github.com/sqlfluff/sqlfluff/pull/9156) [@bekoenig](https://github.com/bekoenig)
+* docs: fix "above"/"below" references that point to other pages [#9360](https://github.com/sqlfluff/sqlfluff/pull/9360) [@anuragb-gif](https://github.com/anuragb-gif), [@claude](https://github.com/claude)
+* Postgres: allow hex, octal and binary integers in SET STATISTICS [#9359](https://github.com/sqlfluff/sqlfluff/pull/9359) [@Shah-Aayush](https://github.com/Shah-Aayush)
+* RF06: keep the quotes on a keyword used as a function name, like "time" [#9352](https://github.com/sqlfluff/sqlfluff/pull/9352) [@vidigoat](https://github.com/vidigoat), [@claude](https://github.com/claude)
+* Postgres: parse the name in DROP FUNCTION and the AGGREGATE statements as a function name [#9353](https://github.com/sqlfluff/sqlfluff/pull/9353) [@vidigoat](https://github.com/vidigoat), [@claude](https://github.com/claude)
+* fix(rust): preserve Anything grammar flags [#9354](https://github.com/sqlfluff/sqlfluff/pull/9354) [@taweshaldev99](https://github.com/taweshaldev99)
+* Postgres: support SET STATISTICS DEFAULT and negative targets [#9326](https://github.com/sqlfluff/sqlfluff/pull/9326) [@Shah-Aayush](https://github.com/Shah-Aayush)
+* Postgres: parse GRANT role membership options (WITH INHERIT/SET/ADMIN TRUE|FALSE) [#9132](https://github.com/sqlfluff/sqlfluff/pull/9132) [@Shah-Aayush](https://github.com/Shah-Aayush)
+* Redshift: parse ALTER TABLE ADD COLUMN attributes in any order (#9339) [#9346](https://github.com/sqlfluff/sqlfluff/pull/9346) [@Duo-ee](https://github.com/Duo-ee)
+* AL05: don't remove table aliases that have a column list [#9347](https://github.com/sqlfluff/sqlfluff/pull/9347) [@vidigoat](https://github.com/vidigoat), [@claude](https://github.com/claude)
+* fix(rust): CP rules describe the case consistent resolved to [#9342](https://github.com/sqlfluff/sqlfluff/pull/9342) [@keraion](https://github.com/keraion)
+* test: run the YAML rule cases with Rust rules and check parity with Python [#9343](https://github.com/sqlfluff/sqlfluff/pull/9343) [@keraion](https://github.com/keraion)
+* Snowflake: parse CREATE, ALTER, and DROP DATABASE ROLE and APPLICATION ROLE [#9214](https://github.com/sqlfluff/sqlfluff/pull/9214) [@YK-03](https://github.com/YK-03)
+* MySQL: parse START REPLICA and STOP REPLICA [#9331](https://github.com/sqlfluff/sqlfluff/pull/9331) [@gedaliakliger](https://github.com/gedaliakliger)
+* fix(rust): keep a template placeholder's source text in the arena [#9341](https://github.com/sqlfluff/sqlfluff/pull/9341) [@keraion](https://github.com/keraion)
+* perf: cache select statement analysis per segment [#9338](https://github.com/sqlfluff/sqlfluff/pull/9338) [@keraion](https://github.com/keraion)
+* Speed up DepthMap construction and ReflowBlock config resolution [#9285](https://github.com/sqlfluff/sqlfluff/pull/9285) [@shi-vy](https://github.com/shi-vy), Shivy
+* CV11: keep AT TIME ZONE after a rewritten cast [#9349](https://github.com/sqlfluff/sqlfluff/pull/9349) [@vidigoat](https://github.com/vidigoat), [@claude](https://github.com/claude)
+* docs: Add grammar-review skill for dialect PR reviews [#9166](https://github.com/sqlfluff/sqlfluff/pull/9166) [@keraion](https://github.com/keraion)
+* feat(db2): support ALTER TABLE column and constraint actions [#9141](https://github.com/sqlfluff/sqlfluff/pull/9141) [@bekoenig](https://github.com/bekoenig)
+* perf: share one tree walk between seeker crawlers [#9337](https://github.com/sqlfluff/sqlfluff/pull/9337) [@keraion](https://github.com/keraion)
+* perf: reuse rulepack across files with the same rules config [#9336](https://github.com/sqlfluff/sqlfluff/pull/9336) [@keraion](https://github.com/keraion)
+* docs: fix minor typos in config and reflow comments [#9335](https://github.com/sqlfluff/sqlfluff/pull/9335) [@gathre](https://github.com/gathre)
+* Postgres: parse SQL/JSON query function clauses [#9289](https://github.com/sqlfluff/sqlfluff/pull/9289) [@m86hussein](https://github.com/m86hussein), [@Copilot](https://github.com/Copilot)
+* feat(flink): support ALTER TABLE, CATALOG, DATABASE, FUNCTION, and VIEW statements [#9320](https://github.com/sqlfluff/sqlfluff/pull/9320) [@kalanyuz](https://github.com/kalanyuz)
+* Teradata: parse CREATE TABLE AS a table reference (#9313) [#9322](https://github.com/sqlfluff/sqlfluff/pull/9322) [@Ho3pLi](https://github.com/Ho3pLi)
+* Postgres: lex hexadecimal, octal and binary integer literals [#9183](https://github.com/sqlfluff/sqlfluff/pull/9183) [@Shah-Aayush](https://github.com/Shah-Aayush)
+* Don't apply a code fix to a Jinja loop body that only some iterations need [#9206](https://github.com/sqlfluff/sqlfluff/pull/9206) [@vidigoat](https://github.com/vidigoat), [@claude](https://github.com/claude)
+* T-SQL: parse WITH XMLNAMESPACES [#9315](https://github.com/sqlfluff/sqlfluff/pull/9315) [@ethan3011](https://github.com/ethan3011)
+* T-SQL: parse ALTER DATABASE file and filegroup options [#9316](https://github.com/sqlfluff/sqlfluff/pull/9316) [@ethan3011](https://github.com/ethan3011)
+* feat(flink): support INSERT OVERWRITE/PARTITION, CTAS/RTAS, STRUCTURED, and WITH ORDINALITY [#9319](https://github.com/sqlfluff/sqlfluff/pull/9319) [@kalanyuz](https://github.com/kalanyuz)
+* T-SQL: parse CREATE, ALTER and DROP EVENT SESSION [#9325](https://github.com/sqlfluff/sqlfluff/pull/9325) [@ethan3011](https://github.com/ethan3011)
+* Snowflake: parse image repository statements [#9327](https://github.com/sqlfluff/sqlfluff/pull/9327) [@bnspopi](https://github.com/bnspopi), [@claude](https://github.com/claude)
+* Postgres: use the documented ALTER TABLE syntax for enabling rules [#9329](https://github.com/sqlfluff/sqlfluff/pull/9329) [@Duo-ee](https://github.com/Duo-ee)
+* Docs: show how to skip indentation for selected clauses [#9330](https://github.com/sqlfluff/sqlfluff/pull/9330) [@Duo-ee](https://github.com/Duo-ee)
+* T-SQL: parse definition as a column name again [#9318](https://github.com/sqlfluff/sqlfluff/pull/9318) [@ethan3011](https://github.com/ethan3011)
+* fix(ST10): limit exemptions to SQLite random functions [#9073](https://github.com/sqlfluff/sqlfluff/pull/9073) [@hector2394](https://github.com/hector2394)
+* Oracle: parse sqlplus WHENEVER statement [#9251](https://github.com/sqlfluff/sqlfluff/pull/9251) [@marinafrank](https://github.com/marinafrank), Marina Frank
+* DuckDB: support clauses following FROM-first queries [#9288](https://github.com/sqlfluff/sqlfluff/pull/9288) [@Cyber-Marty](https://github.com/Cyber-Marty)
+* T-SQL: parse SET STATISTICS with more than one option [#9311](https://github.com/sqlfluff/sqlfluff/pull/9311) [@ethan3011](https://github.com/ethan3011)
+* MySQL: parse INSTALL COMPONENT and UNINSTALL COMPONENT [#9312](https://github.com/sqlfluff/sqlfluff/pull/9312) [@gedaliakliger](https://github.com/gedaliakliger)
+* Read ini config and .sqlfluffignore files as UTF-8 [#9310](https://github.com/sqlfluff/sqlfluff/pull/9310) [@ethan3011](https://github.com/ethan3011)
+* fix(oracle): parse division inside CREATE VIEW bodies [#8868](https://github.com/sqlfluff/sqlfluff/pull/8868) [@Duo-ee](https://github.com/Duo-ee), adenyoung, Duo-ee
+* Reuse unchanged ReflowPoint instances and avoid quadratic result copies during respacing [#9284](https://github.com/sqlfluff/sqlfluff/pull/9284) [@shi-vy](https://github.com/shi-vy), Shivy
+* feat(bigquery): add BQ01 to forbid WITH expressions [#9146](https://github.com/sqlfluff/sqlfluff/pull/9146) [@Duo-ee](https://github.com/Duo-ee)
+* Snowflake: parse EXTERNAL ACCESS INTEGRATION statements [#9309](https://github.com/sqlfluff/sqlfluff/pull/9309) [@bnspopi](https://github.com/bnspopi), [@claude](https://github.com/claude)
+* fix(rust): parser gap and terminator parity with Python [#9295](https://github.com/sqlfluff/sqlfluff/pull/9295) [@keraion](https://github.com/keraion)
+* Snowflake: parse Snowpipe Streaming COPY sources [#9275](https://github.com/sqlfluff/sqlfluff/pull/9275) [@shi-vy](https://github.com/shi-vy), Shivy
+* Postgres: Parse TABLE statements [#9290](https://github.com/sqlfluff/sqlfluff/pull/9290) [@Sam-Razavi](https://github.com/Sam-Razavi)
+* Snowflake: Support ALTER, EXECUTE and DROP NOTEBOOK [#9301](https://github.com/sqlfluff/sqlfluff/pull/9301) [@rehqureshi](https://github.com/rehqureshi), [@claude](https://github.com/claude)
+* Fix missing f-string prefix in AM04 debug log [#9297](https://github.com/sqlfluff/sqlfluff/pull/9297) [@Pratik-3706](https://github.com/Pratik-3706)
+* MySQL: parse INSTALL PLUGIN and UNINSTALL PLUGIN [#9302](https://github.com/sqlfluff/sqlfluff/pull/9302) [@gedaliakliger](https://github.com/gedaliakliger)
+* Snowflake: parse compute pool statements [#9307](https://github.com/sqlfluff/sqlfluff/pull/9307) [@bnspopi](https://github.com/bnspopi), [@claude](https://github.com/claude)
+* fix(clickhouse): stop CP02 from recasing identifiers [#9303](https://github.com/sqlfluff/sqlfluff/pull/9303) [@Cayan](https://github.com/Cayan)
+* fix(ST04): preserve case-sensitive CASE operands [#9019](https://github.com/sqlfluff/sqlfluff/pull/9019) [@hector2394](https://github.com/hector2394), [@peterbud](https://github.com/peterbud)
+* fix(rust): intern indent-config keys instead of leaking them per parse [#9273](https://github.com/sqlfluff/sqlfluff/pull/9273) [@keraion](https://github.com/keraion)
+* Databricks: stop LT01 adding a space before IDENTIFIER brackets [#9280](https://github.com/sqlfluff/sqlfluff/pull/9280) [@Arsh624](https://github.com/Arsh624)
+* Snowflake: parse DESCRIBE for seven more object types [#9286](https://github.com/sqlfluff/sqlfluff/pull/9286) [@bnspopi](https://github.com/bnspopi), [@claude](https://github.com/claude)
+* Snowflake: parse CREATE INTERACTIVE TABLE [#9276](https://github.com/sqlfluff/sqlfluff/pull/9276) [@shi-vy](https://github.com/shi-vy), Shivy
+* Snowflake: parse SHOW for five more object types [#9282](https://github.com/sqlfluff/sqlfluff/pull/9282) [@bnspopi](https://github.com/bnspopi), [@claude](https://github.com/claude)
+* fix(RF03): don't qualify references to an outer UNNEST alias [#9139](https://github.com/sqlfluff/sqlfluff/pull/9139) [@SAMARTHJAISWAL](https://github.com/SAMARTHJAISWAL)
+* Snowflake: parse EXECUTE ALERT, DESCRIBE ALERT and SHOW ALERTS [#9281](https://github.com/sqlfluff/sqlfluff/pull/9281) [@bnspopi](https://github.com/bnspopi), [@claude](https://github.com/claude)
+* TSQL: add opt-in rule TQ05 for BEGIN/END around IF, ELSE and WHILE bodies [#9235](https://github.com/sqlfluff/sqlfluff/pull/9235) [@Avavaziri](https://github.com/Avavaziri), [@claude](https://github.com/claude)
+* Databricks: support COPY INTO, LIST and schema evolution on INSERT and MERGE [#8861](https://github.com/sqlfluff/sqlfluff/pull/8861) [@taslater](https://github.com/taslater), [@claude](https://github.com/claude)
+* SQLite: make the column type optional in a column definition [#9240](https://github.com/sqlfluff/sqlfluff/pull/9240) [@InnoxCodes](https://github.com/InnoxCodes)
+* LT12: don't add a trailing newline to an empty file [#9231](https://github.com/sqlfluff/sqlfluff/pull/9231) [@Raed2180416](https://github.com/Raed2180416)
+* SQLite: parse indexed columns in PRIMARY KEY and UNIQUE table constraints [#9241](https://github.com/sqlfluff/sqlfluff/pull/9241) [@InnoxCodes](https://github.com/InnoxCodes)
+* Raise NotImplementedError in handle_respace__inline_without_space [#9259](https://github.com/sqlfluff/sqlfluff/pull/9259) [@Pratik-3706](https://github.com/Pratik-3706)
+* Postgres: parse CREATE, ALTER and DROP OPERATOR CLASS [#9247](https://github.com/sqlfluff/sqlfluff/pull/9247) [@nilay-v3rma](https://github.com/nilay-v3rma)
+* Postgres: Parse DEFAULT VALUES and OVERRIDING in MERGE INSERT [#9253](https://github.com/sqlfluff/sqlfluff/pull/9253) [@Sam-Razavi](https://github.com/Sam-Razavi)
+* MySQL: parse RENAME USER [#9228](https://github.com/sqlfluff/sqlfluff/pull/9228) [@gedaliakliger](https://github.com/gedaliakliger)
+* Fix typed scalars passed to the configuration API [#9244](https://github.com/sqlfluff/sqlfluff/pull/9244) [@shi-vy](https://github.com/shi-vy), Shivy
+* Snowflake: parse ALTER, DROP and DESCRIBE NETWORK RULE [#9268](https://github.com/sqlfluff/sqlfluff/pull/9268) [@bnspopi](https://github.com/bnspopi), [@claude](https://github.com/claude)
+* Enhance dialect error handling and update comments [#9270](https://github.com/sqlfluff/sqlfluff/pull/9270) [@suseesuresh2007](https://github.com/suseesuresh2007)
+* DuckDB: parse a percentage in LIMIT [#9250](https://github.com/sqlfluff/sqlfluff/pull/9250) [@vidigoat](https://github.com/vidigoat), [@claude](https://github.com/claude)
+* DuckDB: parse version-pinned extension installs [#9274](https://github.com/sqlfluff/sqlfluff/pull/9274) [@RogueTex](https://github.com/RogueTex)
+* LT01: don't respace SparkSQL and Databricks named parameter markers [#9030](https://github.com/sqlfluff/sqlfluff/pull/9030) [@Arsh624](https://github.com/Arsh624)
+* fix(linter): retain rule failures in templated areas [#9084](https://github.com/sqlfluff/sqlfluff/pull/9084) [@hector2394](https://github.com/hector2394), Shivy
+* perf: share file config per directory [#9278](https://github.com/sqlfluff/sqlfluff/pull/9278) [@keraion](https://github.com/keraion)
+* docs: add Human Voice AI contribution policy [#8675](https://github.com/sqlfluff/sqlfluff/pull/8675) [@keraion](https://github.com/keraion)
+* DuckDB: parse the ATTACH and DETACH statements [#8943](https://github.com/sqlfluff/sqlfluff/pull/8943) [@adhavan18](https://github.com/adhavan18), [@peterbud](https://github.com/peterbud)
+* Snowflake: parse regional S3 stage and COPY locations [#9243](https://github.com/sqlfluff/sqlfluff/pull/9243) [@shi-vy](https://github.com/shi-vy), Shivy
+* Fix Rust trailing comment span in greedy sequence recovery [#9245](https://github.com/sqlfluff/sqlfluff/pull/9245) [@shi-vy](https://github.com/shi-vy), Shivy
+* fix(bigquery): resolve the remaining unresolved grammar references [#9242](https://github.com/sqlfluff/sqlfluff/pull/9242) [@Daniel-Kav](https://github.com/Daniel-Kav), [@claude](https://github.com/claude)
+* Snowflake: parse SHOW, DESCRIBE and UNDROP for dynamic tables [#9262](https://github.com/sqlfluff/sqlfluff/pull/9262) [@bnspopi](https://github.com/bnspopi), [@claude](https://github.com/claude)
+* AL10: only require derived table aliases where the dialect does [#9125](https://github.com/sqlfluff/sqlfluff/pull/9125) [@Cayan](https://github.com/Cayan)
+* Fix x86 wheel CI by pinning Ubuntu 24.04 [#9266](https://github.com/sqlfluff/sqlfluff/pull/9266) [@peterbud](https://github.com/peterbud)
+* T-SQL: parse ALTER COLUMN ADD/DROP options, including dynamic data masking [#9238](https://github.com/sqlfluff/sqlfluff/pull/9238) [@Avavaziri](https://github.com/Avavaziri), [@claude](https://github.com/claude)
+* T-SQL: parse ADD and DROP SENSITIVITY CLASSIFICATION [#9237](https://github.com/sqlfluff/sqlfluff/pull/9237) [@Avavaziri](https://github.com/Avavaziri), [@claude](https://github.com/claude)
+* feat(db2): support CREATE/DROP ALIAS and SYNONYM [#9142](https://github.com/sqlfluff/sqlfluff/pull/9142) [@bekoenig](https://github.com/bekoenig)
+* Postgres: use RoleSpecificationGrammar in ALTER CONVERSION [#9217](https://github.com/sqlfluff/sqlfluff/pull/9217) [@vidigoat](https://github.com/vidigoat), [@claude](https://github.com/claude)
+* Postgres, DuckDB: lex ^@ as the starts-with operator [#9216](https://github.com/sqlfluff/sqlfluff/pull/9216) [@vidigoat](https://github.com/vidigoat), [@claude](https://github.com/claude)
+* fix: recognize dbt BigQuery max partition in RF01 [#8849](https://github.com/sqlfluff/sqlfluff/pull/8849) [@mvanhorn](https://github.com/mvanhorn)
+* Fix Rust OneOf zero-token candidate selection [#9239](https://github.com/sqlfluff/sqlfluff/pull/9239) [@taweshaldev99](https://github.com/taweshaldev99)
+* Speed up TemplatedFile raw slice lookups with bisect [#9234](https://github.com/sqlfluff/sqlfluff/pull/9234) [@shi-vy](https://github.com/shi-vy), Shivy
+* Postgres: parse CREATE, ALTER and DROP OPERATOR FAMILY [#9220](https://github.com/sqlfluff/sqlfluff/pull/9220) [@milonithakkar](https://github.com/milonithakkar)
+* T-SQL: parse APPROX_PERCENTILE_CONT and APPROX_PERCENTILE_DISC [#9227](https://github.com/sqlfluff/sqlfluff/pull/9227) [@AzalHoseinian](https://github.com/AzalHoseinian), [@claude](https://github.com/claude)
+* fix(postgres): remove ICU and LIBC from unreserved keywords [#9223](https://github.com/sqlfluff/sqlfluff/pull/9223) [@yash-yeole](https://github.com/yash-yeole)
+* Snowflake: Support CREATE NOTEBOOK [#9222](https://github.com/sqlfluff/sqlfluff/pull/9222) [@rehqureshi](https://github.com/rehqureshi)
+* MySQL: parse CREATE ROLE, DROP ROLE and DROP USER with a list of names [#9215](https://github.com/sqlfluff/sqlfluff/pull/9215) [@gedaliakliger](https://github.com/gedaliakliger)
+* AL05: keep a DuckDB alias that's used to read a struct field [#9213](https://github.com/sqlfluff/sqlfluff/pull/9213) [@vidigoat](https://github.com/vidigoat), [@claude](https://github.com/claude)
+* Postgres: use one grammar for a role in OWNER TO and similar clauses [#9207](https://github.com/sqlfluff/sqlfluff/pull/9207) [@vidigoat](https://github.com/vidigoat), [@claude](https://github.com/claude)
+* Postgres: parse CREATE DATABASE strategy and locale provider options [#9212](https://github.com/sqlfluff/sqlfluff/pull/9212) [@YK-03](https://github.com/YK-03)
+* fix(postgres): parse parenthesised CLUSTER options [#9205](https://github.com/sqlfluff/sqlfluff/pull/9205) [@Duo-ee](https://github.com/Duo-ee)
+* Snowflake: Support LOAD_MODE in COPY INTO <table> [#9195](https://github.com/sqlfluff/sqlfluff/pull/9195) [@harshalpawar2810](https://github.com/harshalpawar2810)
+* Postgres: parse CREATE, ALTER and DROP CONVERSION [#9200](https://github.com/sqlfluff/sqlfluff/pull/9200) [@vidigoat](https://github.com/vidigoat), [@claude](https://github.com/claude)
+* Postgres: parse WITHOUT OVERLAPS in PRIMARY KEY and UNIQUE constraints [#9164](https://github.com/sqlfluff/sqlfluff/pull/9164) [@ARAYN7011](https://github.com/ARAYN7011), [@claude](https://github.com/claude)
+* Snowflake: Support IPADDRESS data type [#9196](https://github.com/sqlfluff/sqlfluff/pull/9196) [@harshalpawar2810](https://github.com/harshalpawar2810)
+* fix(bigquery): replace inherited ANSI DCL with BigQuery GRANT/REVOKE grammar [#9169](https://github.com/sqlfluff/sqlfluff/pull/9169) [@Daniel-Kav](https://github.com/Daniel-Kav), [@claude](https://github.com/claude)
+* MySQL: Allow CHECK TABLE and CHECKSUM TABLE without options [#9193](https://github.com/sqlfluff/sqlfluff/pull/9193) [@555aaditya](https://github.com/555aaditya)
+* Snowflake: parse qualified application role names in GRANT APPLICATION ROLE [#9199](https://github.com/sqlfluff/sqlfluff/pull/9199) [@shi-vy](https://github.com/shi-vy), [@claude](https://github.com/claude), Shivy
+* Postgres: parse CREATE DOMAIN with DEFAULT or COLLATE after the constraints [#9202](https://github.com/sqlfluff/sqlfluff/pull/9202) [@vidigoat](https://github.com/vidigoat), [@claude](https://github.com/claude)
+* Snowflake: parse empty IP lists in CREATE and ALTER NETWORK POLICY [#9197](https://github.com/sqlfluff/sqlfluff/pull/9197) [@shi-vy](https://github.com/shi-vy), [@claude](https://github.com/claude), Shivy
+* Postgres: parse ALTER LARGE OBJECT and COMMENT ON LARGE OBJECT [#9201](https://github.com/sqlfluff/sqlfluff/pull/9201) [@vidigoat](https://github.com/vidigoat), [@claude](https://github.com/claude)
+* Snowflake: parse ALTER USER SET TAG and UNSET TAG [#9198](https://github.com/sqlfluff/sqlfluff/pull/9198) [@shi-vy](https://github.com/shi-vy), [@claude](https://github.com/claude), Shivy
+* Fix clearing inherited placeholder matchers with None [#8871](https://github.com/sqlfluff/sqlfluff/pull/8871) [@sugarzzzcccsss](https://github.com/sugarzzzcccsss)
+* Postgres: lex # and parse it as the bitwise XOR operator [#9189](https://github.com/sqlfluff/sqlfluff/pull/9189) [@vidigoat](https://github.com/vidigoat), [@claude](https://github.com/claude)
+* Postgres: parse DROP ROLE, USER and GROUP with a list of roles, and ALTER GROUP [#9191](https://github.com/sqlfluff/sqlfluff/pull/9191) [@vidigoat](https://github.com/vidigoat), [@claude](https://github.com/claude)
+* Postgres: parse CREATE, ALTER and DROP TEXT SEARCH DICTIONARY, PARSER and TEMPLATE [#9192](https://github.com/sqlfluff/sqlfluff/pull/9192) [@vidigoat](https://github.com/vidigoat), [@claude](https://github.com/claude)
+* Postgres: parse ALTER COLLATION [#9190](https://github.com/sqlfluff/sqlfluff/pull/9190) [@vidigoat](https://github.com/vidigoat), [@claude](https://github.com/claude)
+* Postgres: parse ALTER and DROP OPERATOR, and operators in COMMENT ON [#9188](https://github.com/sqlfluff/sqlfluff/pull/9188) [@vidigoat](https://github.com/vidigoat), [@claude](https://github.com/claude)
+* fix(ST01): preserve comments when removing redundant ELSE NULL (#8562) [#9184](https://github.com/sqlfluff/sqlfluff/pull/9184) [@v3ravani](https://github.com/v3ravani)
+* Postgres: parse STORAGE and COMPRESSION in column definitions [#8968](https://github.com/sqlfluff/sqlfluff/pull/8968) [@Shah-Aayush](https://github.com/Shah-Aayush)
+* Snowflake: parse MATCH_RECOGNIZE patterns that mix concatenation and | [#9187](https://github.com/sqlfluff/sqlfluff/pull/9187) [@vidigoat](https://github.com/vidigoat), [@claude](https://github.com/claude)
+* RF06: keep the quotes on a name the lexer reads as a number, like "1E5" [#9186](https://github.com/sqlfluff/sqlfluff/pull/9186) [@vidigoat](https://github.com/vidigoat), [@claude](https://github.com/claude)
+* Postgres: keep operator names in one piece, and parse CREATE OPERATOR as pg_dump writes it [#9179](https://github.com/sqlfluff/sqlfluff/pull/9179) [@vidigoat](https://github.com/vidigoat), [@claude](https://github.com/claude)
+* fix(rules): make noqa matching OS-independent (#9005) [#9085](https://github.com/sqlfluff/sqlfluff/pull/9085) [@v3ravani](https://github.com/v3ravani)
+* fix(snowflake): support DATA_METRIC_SCHEDULE in CREATE/DEFINE VIEW and DYNAMIC TABLE [#9185](https://github.com/sqlfluff/sqlfluff/pull/9185) [@Duo-ee](https://github.com/Duo-ee)
+* fix(snowflake): remove unsupported CAST/trigger statements and FETCH ... WITH TIES [#9178](https://github.com/sqlfluff/sqlfluff/pull/9178) [@Daniel-Kav](https://github.com/Daniel-Kav), [@claude](https://github.com/claude)
+* RF06: keep the quotes on a keyword used as a type name, like "char" [#9180](https://github.com/sqlfluff/sqlfluff/pull/9180) [@vidigoat](https://github.com/vidigoat), [@claude](https://github.com/claude)
+* LT01: don't break quantifiers in MATCH_RECOGNIZE pattern groups [#9182](https://github.com/sqlfluff/sqlfluff/pull/9182) [@vidigoat](https://github.com/vidigoat), [@claude](https://github.com/claude)
+* fix(postgres): stop treating provider as a keyword [#8870](https://github.com/sqlfluff/sqlfluff/pull/8870) [@Duo-ee](https://github.com/Duo-ee), adenyoung
+* RF03: don't unqualify correlated references in DML subqueries [#9081](https://github.com/sqlfluff/sqlfluff/pull/9081) [@aaryagodbole](https://github.com/aaryagodbole)
+* Snowflake: parse object and session parameters in CREATE USER [#9181](https://github.com/sqlfluff/sqlfluff/pull/9181) [@shi-vy](https://github.com/shi-vy), [@claude](https://github.com/claude), Shivy
+* Postgres: parse ALTER and DROP USER MAPPING [#9177](https://github.com/sqlfluff/sqlfluff/pull/9177) [@vidigoat](https://github.com/vidigoat), [@claude](https://github.com/claude)
+* fix(rust): fold RawSegment subclass matches into one raw in MatchResult::apply [#9106](https://github.com/sqlfluff/sqlfluff/pull/9106) [@keraion](https://github.com/keraion)
+* feat(rust): store parser metadata in the arena and expose it on RsHandle [#9041](https://github.com/sqlfluff/sqlfluff/pull/9041) [@keraion](https://github.com/keraion)
+* fix(rust): generate dialects from checkout in isolated builds (#9148) [#9149](https://github.com/sqlfluff/sqlfluff/pull/9149) [@taweshaldev99](https://github.com/taweshaldev99)
+* Fix RF02 matching of JOIN USING column names [#9157](https://github.com/sqlfluff/sqlfluff/pull/9157) [@sanidhyasaluja](https://github.com/sanidhyasaluja)
+* fix(config): reject unknown encodings with a clean config error [#9163](https://github.com/sqlfluff/sqlfluff/pull/9163) [@kavyalavti](https://github.com/kavyalavti), [@claude](https://github.com/claude), kavyalavti
+* CI: start pure-python tests without waiting on the wheel, use 4 xdist workers [#9176](https://github.com/sqlfluff/sqlfluff/pull/9176) [@WittierDinosaur](https://github.com/WittierDinosaur), [@claude](https://github.com/claude), Danny Jones
+* CI: only build release wheels on push, schedule and dispatch [#9175](https://github.com/sqlfluff/sqlfluff/pull/9175) [@WittierDinosaur](https://github.com/WittierDinosaur), [@claude](https://github.com/claude), Danny Jones
+* Test PostgreSQL whole-row function arguments in RF02 [#8886](https://github.com/sqlfluff/sqlfluff/pull/8886) [@zhangxinyao88](https://github.com/zhangxinyao88)
+* Test configured Python libraries inside Jinja macros [#8975](https://github.com/sqlfluff/sqlfluff/pull/8975) [@zhangxinyao88](https://github.com/zhangxinyao88)
+* Oracle: parse alternative quoted literals [#9152](https://github.com/sqlfluff/sqlfluff/pull/9152) [@iyuzhang](https://github.com/iyuzhang)
+* DuckDB: parse CREATE SECRET and DROP SECRET [#9155](https://github.com/sqlfluff/sqlfluff/pull/9155) [@LuciferAksh](https://github.com/LuciferAksh)
+* Snowflake: stop LT01 adding a space between VECTOR and its parameters [#9167](https://github.com/sqlfluff/sqlfluff/pull/9167) [@shi-vy](https://github.com/shi-vy), [@claude](https://github.com/claude), Shivy
+* ST07: don't rewrite USING when it would change the query [#9133](https://github.com/sqlfluff/sqlfluff/pull/9133) [@Duo-ee](https://github.com/Duo-ee)
+* Postgres: parse quoted and reserved option names in OPTIONS [#9165](https://github.com/sqlfluff/sqlfluff/pull/9165) [@vidigoat](https://github.com/vidigoat), [@claude](https://github.com/claude)
+* feat(rust): carry class_type, casefold, trim_start and block_uuid on parser nodes [#9040](https://github.com/sqlfluff/sqlfluff/pull/9040) [@keraion](https://github.com/keraion)
+* Snowflake: support ORDER BY ALL [#9158](https://github.com/sqlfluff/sqlfluff/pull/9158) [@PantelisTsagkas](https://github.com/PantelisTsagkas)
+* feat: warm worker runner for persistent parallel templating [#8873](https://github.com/sqlfluff/sqlfluff/pull/8873) [@Duo-ee](https://github.com/Duo-ee)
+* Fix typos and improve readability in doc's layout "Aligned Element" section. [#9159](https://github.com/sqlfluff/sqlfluff/pull/9159) [@d-daemon](https://github.com/d-daemon)
+* SQLite: parse Tcl-style dollar parameters [#9154](https://github.com/sqlfluff/sqlfluff/pull/9154) [@iyuzhang](https://github.com/iyuzhang)
+* Postgres: parse CREATE and DROP ACCESS METHOD [#9136](https://github.com/sqlfluff/sqlfluff/pull/9136) [@vidigoat](https://github.com/vidigoat), [@claude](https://github.com/claude)
+* Databricks: parse CREATE PROCEDURE with an empty parameter list [#9119](https://github.com/sqlfluff/sqlfluff/pull/9119) [@NielsZeilemaker](https://github.com/NielsZeilemaker), [@claude](https://github.com/claude)
+* Postgres: parse ALTER and DROP SERVER [#9138](https://github.com/sqlfluff/sqlfluff/pull/9138) [@vidigoat](https://github.com/vidigoat), [@claude](https://github.com/claude)
+* Postgres: parse ALTER and DROP ROUTINE [#9137](https://github.com/sqlfluff/sqlfluff/pull/9137) [@vidigoat](https://github.com/vidigoat), [@claude](https://github.com/claude)
+* Test literal quotes in custom placeholder regexes [#9039](https://github.com/sqlfluff/sqlfluff/pull/9039) [@zhangxinyao88](https://github.com/zhangxinyao88)
+* feat(postgres): parse PERIOD in temporal foreign keys [#9150](https://github.com/sqlfluff/sqlfluff/pull/9150) [@sxwangsxwang1](https://github.com/sxwangsxwang1)
+* SQLite: accept identifier values in PRAGMA assignments [#9153](https://github.com/sqlfluff/sqlfluff/pull/9153) [@iyuzhang](https://github.com/iyuzhang)
+* Postgres: parse GRANT/REVOKE of MAINTAIN and ON PARAMETER privileges [#9145](https://github.com/sqlfluff/sqlfluff/pull/9145) [@chaitanyachaudhary30](https://github.com/chaitanyachaudhary30), [@claude](https://github.com/claude)
+* Postgres: parse CREATE and DROP TRANSFORM [#9140](https://github.com/sqlfluff/sqlfluff/pull/9140) [@Rajatendu1](https://github.com/Rajatendu1)
+* T-SQL: Support BACKUP, CHECKPOINT, EXECUTE AS and REVERT [#9147](https://github.com/sqlfluff/sqlfluff/pull/9147) [@555aaditya](https://github.com/555aaditya)
+* Fix LT01 silently skipping files with templated whitespace [#9077](https://github.com/sqlfluff/sqlfluff/pull/9077) [@shi-vy](https://github.com/shi-vy), [@claude](https://github.com/claude), Shivy
+* fix(cli): normalize GitLab report paths relative to the working directory [#9080](https://github.com/sqlfluff/sqlfluff/pull/9080) [@hector2394](https://github.com/hector2394), [@vladosskins178](https://github.com/vladosskins178)
+* fix(cli): report skipped input in render instead of crashing [#9066](https://github.com/sqlfluff/sqlfluff/pull/9066) [@lss680455-create](https://github.com/lss680455-create)
+* fix(ansi): add FORMATS and POLICIES unreserved keywords for access schema plural object grammar [#8900](https://github.com/sqlfluff/sqlfluff/pull/8900) [@Pyhroff](https://github.com/Pyhroff)
+* feat(db2): support CREATE and ALTER SEQUENCE options [#9144](https://github.com/sqlfluff/sqlfluff/pull/9144) [@bekoenig](https://github.com/bekoenig)
+* feat(db2): support identity and generated columns [#9143](https://github.com/sqlfluff/sqlfluff/pull/9143) [@bekoenig](https://github.com/bekoenig)
+* feat(db2): support CREATE TABLE table options [#9049](https://github.com/sqlfluff/sqlfluff/pull/9049) [@bekoenig](https://github.com/bekoenig)
+* ClickHouse: parse the INSERT ... FORMAT clause [#8941](https://github.com/sqlfluff/sqlfluff/pull/8941) [@adhavan18](https://github.com/adhavan18)
+* fix(ci): keep the Windows temp dir outside the working tree [#9135](https://github.com/sqlfluff/sqlfluff/pull/9135) [@Duo-ee](https://github.com/Duo-ee)
+* Rust parser: align BigQuery recovery at mixed terminators [#9118](https://github.com/sqlfluff/sqlfluff/pull/9118) [@hector2394](https://github.com/hector2394)
+* docs: Document the SQLMesh templater [#9121](https://github.com/sqlfluff/sqlfluff/pull/9121) [@alanmcruickshank](https://github.com/alanmcruickshank), Alan Cruickshank, [@WittierDinosaur](https://github.com/WittierDinosaur), [@cubic-dev-ai[bot]](https://github.com/apps/cubic-dev-ai)
+* fix(core): report invalid large-file skip limits as user errors [#9070](https://github.com/sqlfluff/sqlfluff/pull/9070) [@lss680455-create](https://github.com/lss680455-create)
+* Add dbt YAML conversion helpers to the Jinja templater [#9010](https://github.com/sqlfluff/sqlfluff/pull/9010) [@ManeeGit](https://github.com/ManeeGit)
+* perf(parser): skip the Rust arena tree when Rust rules are off [#9036](https://github.com/sqlfluff/sqlfluff/pull/9036) [@joshmarkovic](https://github.com/joshmarkovic)
+* Postgres: parse more than one action in ALTER FUNCTION and ALTER PROCEDURE [#9124](https://github.com/sqlfluff/sqlfluff/pull/9124) [@vidigoat](https://github.com/vidigoat), [@claude](https://github.com/claude)
+* fix(config): report invalid INI config as a user error [#9068](https://github.com/sqlfluff/sqlfluff/pull/9068) [@lss680455-create](https://github.com/lss680455-create)
+* BigQuery: Support DISTINCT and WITH pipe operators [#9112](https://github.com/sqlfluff/sqlfluff/pull/9112) [@ananya-patel81](https://github.com/ananya-patel81), [@claude](https://github.com/claude)
+* fix(rust): stop AnyNumberOf at a terminator like Python's longest_match [#9111](https://github.com/sqlfluff/sqlfluff/pull/9111) [@keraion](https://github.com/keraion)
+* ANSI: Fix DropModelStatementSegment type name (drop_model_statement) [#9113](https://github.com/sqlfluff/sqlfluff/pull/9113) [@ananya-patel81](https://github.com/ananya-patel81), [@claude](https://github.com/claude)
+* fix(cli): keep --bench out of machine-readable lint output [#9098](https://github.com/sqlfluff/sqlfluff/pull/9098) [@Duo-ee](https://github.com/Duo-ee)
+* fix(oracle): parse parenthesized ELSIF conditions [#9105](https://github.com/sqlfluff/sqlfluff/pull/9105) [@LinxuanLi-DS](https://github.com/LinxuanLi-DS)
+* Postgres: parse ALTER and DROP FOREIGN DATA WRAPPER, and CREATE without HANDLER and VALIDATOR [#9093](https://github.com/sqlfluff/sqlfluff/pull/9093) [@vidigoat](https://github.com/vidigoat), [@claude](https://github.com/claude)
+* fix(databricks): parse a materialized view COMMENT as a comment clause [#9109](https://github.com/sqlfluff/sqlfluff/pull/9109) [@Duo-ee](https://github.com/Duo-ee)
+* Postgres: parse CREATE, ALTER and DROP RULE [#9099](https://github.com/sqlfluff/sqlfluff/pull/9099) [@vidigoat](https://github.com/vidigoat), [@claude](https://github.com/claude)
+* Postgres: parse CREATE, ALTER and DROP LANGUAGE [#9100](https://github.com/sqlfluff/sqlfluff/pull/9100) [@vidigoat](https://github.com/vidigoat), [@claude](https://github.com/claude)
+* T-SQL: Support ALTER SCHEMA ... TRANSFER [#9114](https://github.com/sqlfluff/sqlfluff/pull/9114) [@ananya-patel81](https://github.com/ananya-patel81), [@claude](https://github.com/claude)
+* Snowflake: parse VECTOR type parameters [#9117](https://github.com/sqlfluff/sqlfluff/pull/9117) [@landiinii](https://github.com/landiinii)
+* build(deps): bump node-forge from 1.4.2 to 1.4.3 in /docsv [#9110](https://github.com/sqlfluff/sqlfluff/pull/9110) [@dependabot[bot]](https://github.com/apps/dependabot)
+* chore: Sync Cargo.lock workspace versions to 4.5.0 [#9108](https://github.com/sqlfluff/sqlfluff/pull/9108) [@keraion](https://github.com/keraion)
+* fix(ci): give flagged contributors a step they can actually take [#9107](https://github.com/sqlfluff/sqlfluff/pull/9107) [@Duo-ee](https://github.com/Duo-ee)
+* docs: clarify rule group configuration [#9104](https://github.com/sqlfluff/sqlfluff/pull/9104) [@LinxuanLi-DS](https://github.com/LinxuanLi-DS)
+* Postgres: parse SET TRANSACTION and SET SESSION CHARACTERISTICS [#9087](https://github.com/sqlfluff/sqlfluff/pull/9087) [@vidigoat](https://github.com/vidigoat), [@claude](https://github.com/claude)
+* Postgres: parse CREATE, ALTER and DROP EVENT TRIGGER [#9032](https://github.com/sqlfluff/sqlfluff/pull/9032) [@vidigoat](https://github.com/vidigoat), [@claude](https://github.com/claude)
+* Postgres: parse a DECLARE cursor query in more than one pair of brackets [#9086](https://github.com/sqlfluff/sqlfluff/pull/9086) [@vidigoat](https://github.com/vidigoat), [@claude](https://github.com/claude)
+* build(deps): bump minimatch from 10.2.5 to 11.0.4 in /docsv [#9029](https://github.com/sqlfluff/sqlfluff/pull/9029) [@dependabot[bot]](https://github.com/apps/dependabot)
+* Stop random SQLMesh segfault with a single gc.collect() call [#9075](https://github.com/sqlfluff/sqlfluff/pull/9075) [@rfanth](https://github.com/rfanth)
+* fix(clickhouse): stop CP05 from recasing data type names [#9071](https://github.com/sqlfluff/sqlfluff/pull/9071) [@Cayan](https://github.com/Cayan)
+* Fix rule code example and typo in configuration docs [#9052](https://github.com/sqlfluff/sqlfluff/pull/9052) [@rawsun007](https://github.com/rawsun007)
+* fix(mysql): parse RESET PERSIST statements [#9065](https://github.com/sqlfluff/sqlfluff/pull/9065) [@mschoi0411](https://github.com/mschoi0411)
+* perf(linter): skip the fix-mode post phase when nothing is left to fix [#9038](https://github.com/sqlfluff/sqlfluff/pull/9038) [@joshmarkovic](https://github.com/joshmarkovic)
+* Postgres: parse SAVEPOINT, ROLLBACK TO, transaction modes and two-phase commit [#9018](https://github.com/sqlfluff/sqlfluff/pull/9018) [@vidigoat](https://github.com/vidigoat), [@claude](https://github.com/claude)
+* Postgres: parse the DECLARE, FETCH, MOVE and CLOSE cursor statements [#9031](https://github.com/sqlfluff/sqlfluff/pull/9031) [@vidigoat](https://github.com/vidigoat), [@claude](https://github.com/claude)
+* perf(config): share each expanded dialect across configs [#9037](https://github.com/sqlfluff/sqlfluff/pull/9037) [@joshmarkovic](https://github.com/joshmarkovic)
+* SQLite: parse SAVEPOINT, RELEASE and BEGIN transaction modes [#9043](https://github.com/sqlfluff/sqlfluff/pull/9043) [@chinmayajha](https://github.com/chinmayajha)
+* SQLite: parse ==, ISNULL, NOTNULL and postfix NOT NULL [#9046](https://github.com/sqlfluff/sqlfluff/pull/9046) [@chinmayajha](https://github.com/chinmayajha)
+* SQLite: parse [bracketed] identifiers [#9048](https://github.com/sqlfluff/sqlfluff/pull/9048) [@chinmayajha](https://github.com/chinmayajha)
+* SQLite: parse INDEXED BY and NOT INDEXED [#9047](https://github.com/sqlfluff/sqlfluff/pull/9047) [@chinmayajha](https://github.com/chinmayajha)
+* feat(mysql): support SET ROLE statements (#9056) [#9059](https://github.com/sqlfluff/sqlfluff/pull/9059) [@Pyhroff](https://github.com/Pyhroff)
+* fix(postgres): parse CHECKPOINT statements [#9028](https://github.com/sqlfluff/sqlfluff/pull/9028) [@Muneer320](https://github.com/Muneer320)
+* SQLite: parse COLLATE in expressions [#9044](https://github.com/sqlfluff/sqlfluff/pull/9044) [@chinmayajha](https://github.com/chinmayajha)
+* MySQL: parse full-text MATCH ... AGAINST search [#8991](https://github.com/sqlfluff/sqlfluff/pull/8991) [@adhavan18](https://github.com/adhavan18)
+* Databricks: support the ALTER statement family [#8860](https://github.com/sqlfluff/sqlfluff/pull/8860) [@taslater](https://github.com/taslater), [@claude](https://github.com/claude)
+* Fix Snowflake parsing of tables named CHANGES [#9051](https://github.com/sqlfluff/sqlfluff/pull/9051) [@jakadam2](https://github.com/jakadam2)
+* Publish SQLMesh templater to PyPI with Trusted Publishing [#9063](https://github.com/sqlfluff/sqlfluff/pull/9063) [@alanmcruickshank](https://github.com/alanmcruickshank)
+* ci(rust): run the sqlfluffrs integration tests and add a tox test-rs env [#9050](https://github.com/sqlfluff/sqlfluff/pull/9050) [@keraion](https://github.com/keraion)
+* SQLite: allow the remaining fallback keywords as identifiers [#9045](https://github.com/sqlfluff/sqlfluff/pull/9045) [@chinmayajha](https://github.com/chinmayajha)
+* feat(db2): support CREATE TABLE organization and storage clauses [#8920](https://github.com/sqlfluff/sqlfluff/pull/8920) [@bekoenig](https://github.com/bekoenig)
+* fix(rust): match Python `PositionMarker` positions and newline offsets [#9007](https://github.com/sqlfluff/sqlfluff/pull/9007) [@keraion](https://github.com/keraion)
+* feat(rust): experimental Rust engine orchestration and CLI [#8115](https://github.com/sqlfluff/sqlfluff/pull/8115) [@keraion](https://github.com/keraion)
+* fix(parser): parse concatenation in simple CASE operands [#9020](https://github.com/sqlfluff/sqlfluff/pull/9020) [@hector2394](https://github.com/hector2394)
+* fix(postgres): parse array STYPE in CREATE AGGREGATE [#9014](https://github.com/sqlfluff/sqlfluff/pull/9014) [@agustin18](https://github.com/agustin18)
+* ClickHouse: parse projections without ORDER BY or GROUP BY [#9015](https://github.com/sqlfluff/sqlfluff/pull/9015) [@grobelr](https://github.com/grobelr), [@claude](https://github.com/claude)
+* Snowflake: parse DCM ATTACH DATA METRIC FUNCTION statements [#9017](https://github.com/sqlfluff/sqlfluff/pull/9017) [@taweshaldev99](https://github.com/taweshaldev99)
+* LT01: don't join two words when removing whitespace [#9008](https://github.com/sqlfluff/sqlfluff/pull/9008) [@Arsh624](https://github.com/Arsh624)
+* fix(LT02): indent INSERT targets and VALUES rows one level [#8635](https://github.com/sqlfluff/sqlfluff/pull/8635) [@youssefadly237](https://github.com/youssefadly237)
+* DuckDB: parse MERGE INTO with USING (cols), a bare UPDATE and INSERT BY NAME [#8997](https://github.com/sqlfluff/sqlfluff/pull/8997) [@vidigoat](https://github.com/vidigoat), [@claude](https://github.com/claude)
+* Postgres, DuckDB: parse * alongside other items in a RETURNING list [#9016](https://github.com/sqlfluff/sqlfluff/pull/9016) [@vidigoat](https://github.com/vidigoat), [@claude](https://github.com/claude)
+* Postgres: parse MERGE after a WITH clause and inside a CTE [#8999](https://github.com/sqlfluff/sqlfluff/pull/8999) [@vidigoat](https://github.com/vidigoat), [@claude](https://github.com/claude)
+* Snowflake: parse an empty PACKAGES list [#9009](https://github.com/sqlfluff/sqlfluff/pull/9009) [@badhope](https://github.com/badhope)
+* Trino: parse FOR TIMESTAMP / VERSION AS OF time travel [#8990](https://github.com/sqlfluff/sqlfluff/pull/8990) [@adhavan18](https://github.com/adhavan18)
+* DuckDB: parse the Parquet and JSON COPY TO options [#8989](https://github.com/sqlfluff/sqlfluff/pull/8989) [@vidigoat](https://github.com/vidigoat), [@claude](https://github.com/claude)
+* fix(rust): count characters, not bytes, in infer_next_position [#8996](https://github.com/sqlfluff/sqlfluff/pull/8996) [@keraion](https://github.com/keraion)
+* fix(tsql): make TQ02's fix converge on multi-procedure files [#8988](https://github.com/sqlfluff/sqlfluff/pull/8988) [@keraion](https://github.com/keraion)
+* fix(rust): build 2-arg FFI slices and stop truncating parser aux blocks [#8998](https://github.com/sqlfluff/sqlfluff/pull/8998) [@keraion](https://github.com/keraion)
+* fix(starrocks): use CommaSegment for fixed range partition grammar (#8897) [#8899](https://github.com/sqlfluff/sqlfluff/pull/8899) [@Pyhroff](https://github.com/Pyhroff)
+* DuckDB: parse EXPORT DATABASE and IMPORT DATABASE [#8966](https://github.com/sqlfluff/sqlfluff/pull/8966) [@vidigoat](https://github.com/vidigoat), [@claude](https://github.com/claude)
+* chore: Replace once_cell with std::sync::LazyLock [#8987](https://github.com/sqlfluff/sqlfluff/pull/8987) [@keraion](https://github.com/keraion)
+* chore: Remove unused bincode pickle hooks from Rust file-slice classes [#8986](https://github.com/sqlfluff/sqlfluff/pull/8986) [@keraion](https://github.com/keraion)
+* DuckDB: parse SUMMARIZE, and DESCRIBE/SHOW/SUMMARIZE as subqueries [#8982](https://github.com/sqlfluff/sqlfluff/pull/8982) [@vidigoat](https://github.com/vidigoat), [@claude](https://github.com/claude)
+* Hive: Support `WITH ROLLUP` and `WITH CUBE` in `GROUP BY` [#8974](https://github.com/sqlfluff/sqlfluff/pull/8974) [@lee3Q](https://github.com/lee3Q)
+* DuckDB: parse the remaining generic COPY TO options [#8981](https://github.com/sqlfluff/sqlfluff/pull/8981) [@vidigoat](https://github.com/vidigoat), [@claude](https://github.com/claude)
+* CP02: Check the literal part of partly templated identifiers [#8947](https://github.com/sqlfluff/sqlfluff/pull/8947) [@555aaditya](https://github.com/555aaditya)
+* Preserve identifier meaning when RF06 removes quotes [#8949](https://github.com/sqlfluff/sqlfluff/pull/8949) [@Jackmeson1](https://github.com/Jackmeson1), [@claude](https://github.com/claude)
+* DuckDB: parse USING KEY in recursive CTEs [#8964](https://github.com/sqlfluff/sqlfluff/pull/8964) [@vidigoat](https://github.com/vidigoat), [@claude](https://github.com/claude)
+* DuckDB: parse COPY FROM DATABASE [#8976](https://github.com/sqlfluff/sqlfluff/pull/8976) [@vidigoat](https://github.com/vidigoat), [@claude](https://github.com/claude)
+* Snowflake: Support SHOW for tags, governance policies, DMFs and network rules [#8978](https://github.com/sqlfluff/sqlfluff/pull/8978) [@sai-sakalam](https://github.com/sai-sakalam)
+* Fix multi-process hang when the Rust parser panics [#8969](https://github.com/sqlfluff/sqlfluff/pull/8969) [@shi-vy](https://github.com/shi-vy), [@claude](https://github.com/claude), Shivy
+* Postgres: allow ONLY before ATTACH/DETACH PARTITION with qualified partition names [#8973](https://github.com/sqlfluff/sqlfluff/pull/8973) [@DOs0x12](https://github.com/DOs0x12), Dmitry Osetrov
+* Postgres: support JSON_TABLE (PostgreSQL 17) [#8972](https://github.com/sqlfluff/sqlfluff/pull/8972) [@sameer-malve](https://github.com/sameer-malve), [@claude](https://github.com/claude)
+* build(deps): bump follow-redirects from 1.16.1 to 1.16.2 in /docsv [#8954](https://github.com/sqlfluff/sqlfluff/pull/8954) [@dependabot[bot]](https://github.com/apps/dependabot)
+* build(deps): bump node-forge from 1.4.0 to 1.4.2 in /docsv [#8955](https://github.com/sqlfluff/sqlfluff/pull/8955) [@dependabot[bot]](https://github.com/apps/dependabot)
+* Postgres, Greenplum: parse IS [NOT] DISTINCT FROM in the SELECT clause [#8962](https://github.com/sqlfluff/sqlfluff/pull/8962) [@vidigoat](https://github.com/vidigoat), [@claude](https://github.com/claude)
+* Prevent LT14 exceptions on newlines inserted by an earlier fix [#8959](https://github.com/sqlfluff/sqlfluff/pull/8959) [@Jackmeson1](https://github.com/Jackmeson1), [@claude](https://github.com/claude)
+* Parse a window frame clause that isn't preceded by ORDER BY [#8963](https://github.com/sqlfluff/sqlfluff/pull/8963) [@vidigoat](https://github.com/vidigoat), [@claude](https://github.com/claude)
+* DuckDB: parse PRAGMA statements [#8965](https://github.com/sqlfluff/sqlfluff/pull/8965) [@vidigoat](https://github.com/vidigoat), [@claude](https://github.com/claude)
+* build(deps): bump the github-actions group with 3 updates [#8960](https://github.com/sqlfluff/sqlfluff/pull/8960) [@dependabot[bot]](https://github.com/apps/dependabot)
+* Parser: treat a closing bracket as a code boundary for keyword terminators [#8543](https://github.com/sqlfluff/sqlfluff/pull/8543) [@taslater](https://github.com/taslater), [@claude](https://github.com/claude)
+* build(deps): bump rustls from 0.23.45 to 0.23.46 in /sqlfluffrs [#8946](https://github.com/sqlfluff/sqlfluff/pull/8946) [@dependabot[bot]](https://github.com/apps/dependabot)
+
+## New Contributors
+
+* [@sameer-malve](https://github.com/sameer-malve) made their first contribution in [#8972](https://github.com/sqlfluff/sqlfluff/pull/8972)
+* [@DOs0x12](https://github.com/DOs0x12) made their first contribution in [#8973](https://github.com/sqlfluff/sqlfluff/pull/8973)
+* [@lee3Q](https://github.com/lee3Q) made their first contribution in [#8974](https://github.com/sqlfluff/sqlfluff/pull/8974)
+* [@badhope](https://github.com/badhope) made their first contribution in [#9009](https://github.com/sqlfluff/sqlfluff/pull/9009)
+* [@youssefadly237](https://github.com/youssefadly237) made their first contribution in [#8635](https://github.com/sqlfluff/sqlfluff/pull/8635)
+* [@Arsh624](https://github.com/Arsh624) made their first contribution in [#9008](https://github.com/sqlfluff/sqlfluff/pull/9008)
+* [@taweshaldev99](https://github.com/taweshaldev99) made their first contribution in [#9017](https://github.com/sqlfluff/sqlfluff/pull/9017)
+* [@grobelr](https://github.com/grobelr) made their first contribution in [#9015](https://github.com/sqlfluff/sqlfluff/pull/9015)
+* [@agustin18](https://github.com/agustin18) made their first contribution in [#9014](https://github.com/sqlfluff/sqlfluff/pull/9014)
+* [@chinmayajha](https://github.com/chinmayajha) made their first contribution in [#9045](https://github.com/sqlfluff/sqlfluff/pull/9045)
+* [@Muneer320](https://github.com/Muneer320) made their first contribution in [#9028](https://github.com/sqlfluff/sqlfluff/pull/9028)
+* [@mschoi0411](https://github.com/mschoi0411) made their first contribution in [#9065](https://github.com/sqlfluff/sqlfluff/pull/9065)
+* [@LinxuanLi-DS](https://github.com/LinxuanLi-DS) made their first contribution in [#9104](https://github.com/sqlfluff/sqlfluff/pull/9104)
+* [@landiinii](https://github.com/landiinii) made their first contribution in [#9117](https://github.com/sqlfluff/sqlfluff/pull/9117)
+* [@ananya-patel81](https://github.com/ananya-patel81) made their first contribution in [#9114](https://github.com/sqlfluff/sqlfluff/pull/9114)
+* [@lss680455-create](https://github.com/lss680455-create) made their first contribution in [#9068](https://github.com/sqlfluff/sqlfluff/pull/9068)
+* [@ManeeGit](https://github.com/ManeeGit) made their first contribution in [#9010](https://github.com/sqlfluff/sqlfluff/pull/9010)
+* [@vladosskins178](https://github.com/vladosskins178) made their first contribution in [#9080](https://github.com/sqlfluff/sqlfluff/pull/9080)
+* [@Rajatendu1](https://github.com/Rajatendu1) made their first contribution in [#9140](https://github.com/sqlfluff/sqlfluff/pull/9140)
+* [@chaitanyachaudhary30](https://github.com/chaitanyachaudhary30) made their first contribution in [#9145](https://github.com/sqlfluff/sqlfluff/pull/9145)
+* [@iyuzhang](https://github.com/iyuzhang) made their first contribution in [#9153](https://github.com/sqlfluff/sqlfluff/pull/9153)
+* [@sxwangsxwang1](https://github.com/sxwangsxwang1) made their first contribution in [#9150](https://github.com/sqlfluff/sqlfluff/pull/9150)
+* [@NielsZeilemaker](https://github.com/NielsZeilemaker) made their first contribution in [#9119](https://github.com/sqlfluff/sqlfluff/pull/9119)
+* [@d-daemon](https://github.com/d-daemon) made their first contribution in [#9159](https://github.com/sqlfluff/sqlfluff/pull/9159)
+* [@PantelisTsagkas](https://github.com/PantelisTsagkas) made their first contribution in [#9158](https://github.com/sqlfluff/sqlfluff/pull/9158)
+* [@LuciferAksh](https://github.com/LuciferAksh) made their first contribution in [#9155](https://github.com/sqlfluff/sqlfluff/pull/9155)
+* [@kavyalavti](https://github.com/kavyalavti) made their first contribution in [#9163](https://github.com/sqlfluff/sqlfluff/pull/9163)
+* [@sanidhyasaluja](https://github.com/sanidhyasaluja) made their first contribution in [#9157](https://github.com/sqlfluff/sqlfluff/pull/9157)
+* [@aaryagodbole](https://github.com/aaryagodbole) made their first contribution in [#9081](https://github.com/sqlfluff/sqlfluff/pull/9081)
+* [@Daniel-Kav](https://github.com/Daniel-Kav) made their first contribution in [#9178](https://github.com/sqlfluff/sqlfluff/pull/9178)
+* [@v3ravani](https://github.com/v3ravani) made their first contribution in [#9085](https://github.com/sqlfluff/sqlfluff/pull/9085)
+* [@Shah-Aayush](https://github.com/Shah-Aayush) made their first contribution in [#8968](https://github.com/sqlfluff/sqlfluff/pull/8968)
+* [@harshalpawar2810](https://github.com/harshalpawar2810) made their first contribution in [#9196](https://github.com/sqlfluff/sqlfluff/pull/9196)
+* [@ARAYN7011](https://github.com/ARAYN7011) made their first contribution in [#9164](https://github.com/sqlfluff/sqlfluff/pull/9164)
+* [@YK-03](https://github.com/YK-03) made their first contribution in [#9212](https://github.com/sqlfluff/sqlfluff/pull/9212)
+* [@gedaliakliger](https://github.com/gedaliakliger) made their first contribution in [#9215](https://github.com/sqlfluff/sqlfluff/pull/9215)
+* [@rehqureshi](https://github.com/rehqureshi) made their first contribution in [#9222](https://github.com/sqlfluff/sqlfluff/pull/9222)
+* [@yash-yeole](https://github.com/yash-yeole) made their first contribution in [#9223](https://github.com/sqlfluff/sqlfluff/pull/9223)
+* [@AzalHoseinian](https://github.com/AzalHoseinian) made their first contribution in [#9227](https://github.com/sqlfluff/sqlfluff/pull/9227)
+* [@milonithakkar](https://github.com/milonithakkar) made their first contribution in [#9220](https://github.com/sqlfluff/sqlfluff/pull/9220)
+* [@Avavaziri](https://github.com/Avavaziri) made their first contribution in [#9237](https://github.com/sqlfluff/sqlfluff/pull/9237)
+* [@bnspopi](https://github.com/bnspopi) made their first contribution in [#9262](https://github.com/sqlfluff/sqlfluff/pull/9262)
+* [@RogueTex](https://github.com/RogueTex) made their first contribution in [#9274](https://github.com/sqlfluff/sqlfluff/pull/9274)
+* [@suseesuresh2007](https://github.com/suseesuresh2007) made their first contribution in [#9270](https://github.com/sqlfluff/sqlfluff/pull/9270)
+* [@Sam-Razavi](https://github.com/Sam-Razavi) made their first contribution in [#9253](https://github.com/sqlfluff/sqlfluff/pull/9253)
+* [@nilay-v3rma](https://github.com/nilay-v3rma) made their first contribution in [#9247](https://github.com/sqlfluff/sqlfluff/pull/9247)
+* [@Pratik-3706](https://github.com/Pratik-3706) made their first contribution in [#9259](https://github.com/sqlfluff/sqlfluff/pull/9259)
+* [@InnoxCodes](https://github.com/InnoxCodes) made their first contribution in [#9241](https://github.com/sqlfluff/sqlfluff/pull/9241)
+* [@Raed2180416](https://github.com/Raed2180416) made their first contribution in [#9231](https://github.com/sqlfluff/sqlfluff/pull/9231)
+* [@SAMARTHJAISWAL](https://github.com/SAMARTHJAISWAL) made their first contribution in [#9139](https://github.com/sqlfluff/sqlfluff/pull/9139)
+* [@ethan3011](https://github.com/ethan3011) made their first contribution in [#9310](https://github.com/sqlfluff/sqlfluff/pull/9310)
+* [@Cyber-Marty](https://github.com/Cyber-Marty) made their first contribution in [#9288](https://github.com/sqlfluff/sqlfluff/pull/9288)
+* [@marinafrank](https://github.com/marinafrank) made their first contribution in [#9251](https://github.com/sqlfluff/sqlfluff/pull/9251)
+* [@Ho3pLi](https://github.com/Ho3pLi) made their first contribution in [#9322](https://github.com/sqlfluff/sqlfluff/pull/9322)
+* [@m86hussein](https://github.com/m86hussein) made their first contribution in [#9289](https://github.com/sqlfluff/sqlfluff/pull/9289)
+* [@gathre](https://github.com/gathre) made their first contribution in [#9335](https://github.com/sqlfluff/sqlfluff/pull/9335)
+* [@anuragb-gif](https://github.com/anuragb-gif) made their first contribution in [#9360](https://github.com/sqlfluff/sqlfluff/pull/9360)
+* [@Arunarajeswarikk](https://github.com/Arunarajeswarikk) made their first contribution in [#9373](https://github.com/sqlfluff/sqlfluff/pull/9373)
+* [@tm-333](https://github.com/tm-333) made their first contribution in [#9376](https://github.com/sqlfluff/sqlfluff/pull/9376)
+
 ## [4.5.0] - 2026-10-30
 
 ## Highlights

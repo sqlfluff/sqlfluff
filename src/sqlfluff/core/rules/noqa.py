@@ -3,10 +3,12 @@
 import fnmatch
 import logging
 from dataclasses import dataclass
-from typing import Any, Optional, Union, cast
+from typing import Optional, Union, cast
 
+from sqlfluff.core.dialects import Dialect
 from sqlfluff.core.errors import SQLBaseError, SQLParseError, SQLUnusedNoQaWarning
 from sqlfluff.core.parser import BaseSegment, RawSegment, RegexLexer
+from sqlfluff.core.parser.segments import TemplateSegment
 
 # Instantiate the linter logger
 linter_logger: logging.Logger = logging.getLogger("sqlfluff.linter")
@@ -59,6 +61,11 @@ class IgnoreMask:
     def __repr__(self) -> str:  # pragma: no cover
         return "<IgnoreMask>"
 
+    @property
+    def has_ignores(self) -> bool:
+        """Return True if this mask contains any noqa directives."""
+        return bool(self._ignore_list)
+
     # ### Construction class methods.
 
     @staticmethod
@@ -108,29 +115,32 @@ class IgnoreMask:
                                 line_no=line_no,
                             )
                     rules: Optional[tuple[str, ...]]
-                    if rule_part != "all":
+                    rule_part_clean = rule_part.strip()
+                    if rule_part_clean.lower() != "all":
                         # Rules can be globs therefore we compare to the rule_set to
                         # expand the globs.
                         unexpanded_rules = tuple(
-                            r.strip() for r in rule_part.split(",")
+                            r.strip() for r in rule_part_clean.split(",")
                         )
                         # We use a set to do natural deduplication.
                         expanded_rules: set[str] = set()
                         for r in unexpanded_rules:
                             matched = False
-                            for expanded in (
-                                reference_map[x]
-                                for x in fnmatch.filter(reference_map.keys(), r)
-                            ):
-                                expanded_rules |= expanded
-                                matched = True
+                            r_lower = r.lower()
+                            for k, expanded in reference_map.items():
+                                if fnmatch.fnmatchcase(k.lower(), r_lower):
+                                    expanded_rules |= expanded
+                                    matched = True
 
                             if not matched:
                                 # We were unable to expand the glob.
                                 # Therefore assume the user is referencing
                                 # a special error type (e.g. PRS, LXR, or TMP)
                                 # and add this to the list of rules to ignore.
-                                expanded_rules.add(r)
+                                r_upper = r.upper()
+                                expanded_rules.add(
+                                    r_upper if r_upper in {"PRS", "LXR", "TMP"} else r
+                                )
                         # Sort for consistency
                         rules = tuple(sorted(expanded_rules))
                     else:
@@ -164,11 +174,26 @@ class IgnoreMask:
             result.segment = comment
         return result
 
+    @staticmethod
+    def _get_inline_comment_matcher(dialect: Optional[Dialect]) -> Optional[RegexLexer]:
+        """Return the dialect's inline_comment lexer matcher if defined."""
+        if dialect is None or not dialect.lexer_matchers:
+            return None
+        return next(
+            (
+                cast(RegexLexer, matcher)
+                for matcher in dialect.lexer_matchers
+                if matcher.name == "inline_comment"
+            ),
+            None,
+        )
+
     @classmethod
     def from_tree(
         cls,
         tree: BaseSegment,
         reference_map: dict[str, set[str]],
+        dialect: Optional[Dialect] = None,
     ) -> tuple["IgnoreMask", list[SQLBaseError]]:
         """Look for inline ignore comments and return NoQaDirectives."""
         ignore_buff: list[NoQaDirective] = []
@@ -182,6 +207,37 @@ class IgnoreMask:
                     violations.append(ignore_entry)
                 elif ignore_entry:
                     ignore_buff.append(ignore_entry)
+
+        inline_comment_regex = cls._get_inline_comment_matcher(dialect)
+        if inline_comment_regex is not None:
+            for placeholder in tree.recursive_crawl("placeholder"):
+                template_seg = cast(TemplateSegment, placeholder)
+                if template_seg.block_type not in ("literal", "skipped_source"):
+                    continue
+                first_line = template_seg.pos_marker.source_str().split("\n", 1)[0]
+                stripped = first_line.lstrip()
+                if not stripped:
+                    continue
+                match = inline_comment_regex.search(stripped)
+                if match and match[0] == 0:
+                    line_no, start_pos = template_seg.pos_marker.source_position()
+                    line_pos = start_pos + (len(first_line) - len(stripped))
+                    # Trim the dialect's comment marker just like a parsed comment.
+                    inline_comment = inline_comment_regex.construct_segment(
+                        stripped[: match[1]], template_seg.pos_marker
+                    )
+                    ignore_entry = cls._parse_noqa(
+                        inline_comment.raw_trimmed(),
+                        line_no,
+                        line_pos,
+                        reference_map,
+                    )
+                    if isinstance(ignore_entry, SQLParseError):
+                        ignore_entry.segment = template_seg
+                        violations.append(ignore_entry)
+                    elif ignore_entry:
+                        ignore_buff.append(ignore_entry)
+
         if ignore_buff:
             linter_logger.info("Parsed noqa directives from file: %r", ignore_buff)
         return cls(ignore_buff), violations
@@ -218,7 +274,7 @@ class IgnoreMask:
     def from_source_with_dialect(
         cls,
         source: str,
-        dialect: Any,
+        dialect: Dialect,
         reference_map: dict[str, set[str]],
     ) -> tuple["IgnoreMask", list[SQLBaseError]]:
         """Parse noqa directives from raw source using a dialect's comment matcher.
@@ -227,14 +283,7 @@ class IgnoreMask:
         empty ignore mask and no new violations so callers can continue without
         raising an unhelpful ``IndexError``.
         """
-        inline_comment_regex = next(
-            (
-                cast(RegexLexer, matcher)
-                for matcher in dialect.lexer_matchers
-                if matcher.name == "inline_comment"
-            ),
-            None,
-        )
+        inline_comment_regex = cls._get_inline_comment_matcher(dialect)
         if inline_comment_regex is None:
             return cls([]), []
         return cls.from_source(source, inline_comment_regex, reference_map)

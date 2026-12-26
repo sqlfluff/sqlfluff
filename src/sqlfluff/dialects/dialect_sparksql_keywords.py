@@ -74,6 +74,7 @@ RESERVED_KEYWORDS = [
 UNRESERVED_KEYWORDS = [
     "ADD",
     "AFTER",
+    "AGGREGATE",
     "ALTER",
     "ANALYZE",
     "ANTI",
@@ -133,6 +134,7 @@ UNRESERVED_KEYWORDS = [
     "EXISTS",
     "EXPLAIN",
     "EXPORT",
+    "EXTEND",
     "EXTENDED",
     "EXTERNAL",
     "EXTRACT",

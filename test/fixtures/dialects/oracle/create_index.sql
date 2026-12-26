@@ -10,6 +10,95 @@ CREATE INDEX s1.t_schema_idx ON s1.t (col1);
 
 CREATE INDEX s1.t_ts_idx ON s1.t (col1) TABLESPACE idx_ts;
 
+CREATE INDEX s1.t_local_idx ON s1.t (col1)
+TABLESPACE idx_ts
+LOCAL;
+
+CREATE INDEX s1.t_local_first_idx ON s1.t (col1)
+LOCAL
+TABLESPACE idx_ts;
+
+CREATE INDEX ix_local_default ON t (a) LOCAL TABLESPACE DEFAULT;
+
+CREATE INDEX ix_default_local ON t (a) TABLESPACE DEFAULT LOCAL;
+
+CREATE INDEX s1.t_local_between_idx ON s1.t (col1)
+TABLESPACE idx_ts
+LOCAL
+NOLOGGING;
+
+CREATE INDEX s1.t_local_store_idx ON s1.t (col1)
+LOCAL
+STORE IN (tbs_01, tbs_02);
+
+CREATE INDEX s1.t_local_partitions_idx ON s1.t (col1)
+LOCAL (
+    PARTITION p1 TABLESPACE tbs_01,
+    PARTITION p2,
+    PARTITION p3 TABLESPACE tbs_02 NOLOGGING UNUSABLE,
+    PARTITION p4 USABLE,
+    PARTITION parallel TABLESPACE tbs_01,
+    PARTITION noparallel,
+    PARTITION store TABLESPACE tbs_02,
+    PARTITION usable TABLESPACE tbs_03,
+    PARTITION USABLE,
+    PARTITION TABLESPACE tbs_03
+);
+
+CREATE BITMAP INDEX s1.t_local_bitmap_idx ON s1.t (col1)
+LOCAL (
+    PARTITION ix_p1 TABLESPACE tbs_01,
+    PARTITION ix_p2,
+    PARTITION ix_p3 TABLESPACE tbs_02
+)
+TABLESPACE tbs_04;
+
+CREATE INDEX s1.t_local_composite_idx ON s1.t (col1, col2)
+STORAGE (INITIAL 1M)
+LOCAL (
+    PARTITION q1_1998,
+    PARTITION storage (SUBPARTITION sp1, SUBPARTITION sp2),
+    PARTITION STORAGE (INITIAL 1M),
+    PARTITION STORE IN (tbs_01, tbs_02),
+    PARTITION q2_1998 (
+        SUBPARTITION pq2001,
+        SUBPARTITION nosort TABLESPACE tbs_02,
+        SUBPARTITION usable TABLESPACE tbs_01,
+        SUBPARTITION pq2002 TABLESPACE tbs_02 UNUSABLE
+    ),
+    PARTITION q3_1998 STORE IN (tbs_02, tbs_03)
+);
+
+CREATE INDEX ix_compression ON t (a, b)
+LOCAL (
+    PARTITION p1 COMPRESS ADVANCED LOW,
+    PARTITION p2 COMPRESS ADVANCED,
+    PARTITION p3 (SUBPARTITION sp3 COMPRESS ADVANCED HIGH)
+);
+
+CREATE INDEX ix_sharded ON t (id)
+LOCAL (PARTITION p1 TABLESPACE SET ts);
+
+CREATE INDEX ix_status ON t (a, b)
+LOCAL (
+    PARTITION unusable TABLESPACE ts,
+    PARTITION usable UNUSABLE,
+    PARTITION UNUSABLE,
+    PARTITION "LOCAL" (
+        SUBPARTITION unusable USABLE,
+        SUBPARTITION TABLESPACE ts,
+        SUBPARTITION "USABLE" UNUSABLE
+    )
+)
+PARALLEL 4;
+
+CREATE INDEX ix_local_prefix ON t (a, b)
+NOPARALLEL LOCAL (PARTITION p1 COMPRESS 1, PARTITION p2 NOCOMPRESS);
+
+CREATE INDEX s1.t_local_store_partitions_idx ON s1.t (col1)
+LOCAL STORE IN (tbs_01)
+(PARTITION p1 STORE IN (tbs_01, tbs_02), PARTITION p2);
+
 CREATE INDEX IF NOT EXISTS s1.t_ts_idx ON s1.t (col1); -- Oracle 19.28 and later
 
 -- Physical attributes

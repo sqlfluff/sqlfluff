@@ -205,3 +205,17 @@ ALTER TABLE many_options ADD EXCLUDE
 -- Compression settings
 ALTER TABLE mytable ALTER COLUMN mycolumn SET COMPRESSION LZ4;
 ALTER TABLE mytable ALTER mycolumn SET COMPRESSION LZ4;
+
+-- Storage settings (DEFAULT is PostgreSQL 16+)
+-- https://www.postgresql.org/docs/17/sql-altertable.html
+ALTER TABLE mytable ALTER COLUMN mycolumn SET STORAGE PLAIN;
+ALTER TABLE mytable ALTER COLUMN mycolumn SET STORAGE EXTERNAL;
+ALTER TABLE mytable ALTER COLUMN mycolumn SET STORAGE EXTENDED;
+ALTER TABLE mytable ALTER COLUMN mycolumn SET STORAGE MAIN;
+ALTER TABLE mytable ALTER mycolumn SET STORAGE DEFAULT;
+
+-- PostgreSQL 18: NOT NULL table constraints with NOT VALID / NO INHERIT and ALTER CONSTRAINT [NO] INHERIT
+ALTER TABLE employees ADD CONSTRAINT emp_name_not_null NOT NULL name NOT VALID;
+ALTER TABLE employees ADD NOT NULL email NO INHERIT NOT VALID;
+ALTER TABLE employees ALTER CONSTRAINT emp_name_not_null NO INHERIT;
+ALTER TABLE employees ALTER CONSTRAINT emp_name_not_null INHERIT;

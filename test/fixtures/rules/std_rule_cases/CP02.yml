@@ -671,3 +671,143 @@ test_fail_jinja_mixed_identifier_ignore_regex_template_only:
       jinja:
         context:
           env: DEV
+
+test_pass_tsql_xml_namespace_prefix:
+  # XML namespace prefixes are case-sensitive, so they aren't recased.
+  pass_str: |
+    WITH XMLNAMESPACES ('https://example.com/orders' AS o)
+    SELECT ORDER_XML.value('(/o:Order/@Id)[1]', 'INT') AS ORDER_ID
+    FROM DBO.ORDERS
+  configs:
+    core:
+      dialect: tsql
+
+test_pass_clickhouse_case_sensitive_identifiers:
+  pass_str: |
+    SELECT
+        accountContacts AS accountContacts,
+        id
+    FROM crm.activeCampaignContacts AS c
+  configs:
+    core:
+      dialect: clickhouse
+
+test_pass_clickhouse_case_sensitive_identifiers_lower_policy:
+  pass_str: SELECT accountContacts, id FROM t
+  configs:
+    core:
+      dialect: clickhouse
+    rules:
+      capitalisation.identifiers:
+        extended_capitalisation_policy: lower
+
+test_fail_ansi_mixed_case_identifiers:
+  # The same query is still fixed in dialects without case-sensitive names.
+  fail_str: |
+    SELECT
+        accountContacts AS accountContacts,
+        id
+    FROM crm.activeCampaignContacts AS c
+  fix_str: |
+    SELECT
+        accountcontacts AS accountcontacts,
+        id
+    FROM crm.activecampaigncontacts AS c
+  configs:
+    rules:
+      capitalisation.identifiers:
+        extended_capitalisation_policy: lower
+
+test_fail_snowflake_named_argument_upper_policy:
+  fail_str: |
+    SELECT VALUE
+    FROM T, LATERAL FLATTEN(input => T.ARR, outer => TRUE);
+  fix_str: |
+    SELECT VALUE
+    FROM T, LATERAL FLATTEN(INPUT => T.ARR, OUTER => TRUE);
+  configs:
+    core:
+      dialect: snowflake
+
+test_fail_upper_policy_keeps_non_ascii_letters:
+  # Databases like PostgreSQL, SQLite and DuckDB fold only ASCII letters in
+  # unquoted identifiers, so LÄNGE would be a different column from länge,
+  # and Python's "ß".upper() is "SS". Only the ASCII letters change case.
+  fail_str: SELECT größe, länge FROM messwerte
+  fix_str: SELECT GRößE, LäNGE FROM MESSWERTE
+  configs:
+    core:
+      dialect: postgres
+    rules:
+      capitalisation.identifiers:
+        extended_capitalisation_policy: upper
+
+test_fail_snowflake_generator_named_argument:
+  fail_str: |
+    SELECT 1 FROM TABLE(GENERATOR(rowcount => 10));
+  fix_str: |
+    SELECT 1 FROM TABLE(GENERATOR(ROWCOUNT => 10));
+  configs:
+    core:
+      dialect: snowflake
+    rules:
+      capitalisation.identifiers:
+        extended_capitalisation_policy: upper
+
+test_pass_snowflake_quoted_named_argument:
+  pass_str: |
+    SELECT VALUE
+    FROM T, LATERAL FLATTEN("input" => T.ARR, OUTER => TRUE);
+  configs:
+    core:
+      dialect: snowflake
+    rules:
+      capitalisation.identifiers:
+        extended_capitalisation_policy: upper
+
+test_fail_lower_policy_keeps_non_ascii_letters:
+  fail_str: SELECT LÄNGE, ÄRGER FROM T
+  fix_str: SELECT lÄnge, Ärger FROM t
+  configs:
+    core:
+      dialect: postgres
+    rules:
+      capitalisation.identifiers:
+        extended_capitalisation_policy: lower
+
+test_fail_snake_policy_keeps_non_ascii_letters:
+  fail_str: SELECT LÄNGE FROM T
+  fix_str: SELECT lÄnge FROM t
+  configs:
+    core:
+      dialect: postgres
+    rules:
+      capitalisation.identifiers:
+        extended_capitalisation_policy: snake
+
+test_pass_capitalise_policy_non_ascii_first_letter:
+  # Ä is left as it is, so "Ärger" is already capitalised as far as the
+  # database can tell, and "ärger" can't be fixed without renaming it.
+  pass_str: SELECT Ärger, ärger FROM Tabelle
+  configs:
+    core:
+      dialect: postgres
+    rules:
+      capitalisation.identifiers:
+        extended_capitalisation_policy: capitalise
+
+test_pass_consistent_policy_non_ascii_letters:
+  # Only the ASCII letters decide the case, so LäNGE is upper case: making
+  # it LÄNGE would rename it.
+  pass_str: SELECT LäNGE, MASSE FROM T
+  configs:
+    core:
+      dialect: postgres
+
+test_pass_consistent_policy_names_without_ascii_letters:
+  # A name with no ASCII letter fits every case, so it doesn't decide which
+  # case is used.
+  pass_str: SELECT _1, москва, a, ärger FROM t
+  configs:
+    core:
+      dialect: postgres

@@ -1,5 +1,62 @@
 rule: RF02
 
+test_pass_using_columns_case_insensitive:
+  pass_str: |
+    SELECT a, B FROM t1 JOIN t2 USING (A, b)
+
+test_pass_using_columns_case_insensitive_postgres:
+  pass_str: |
+    SELECT a, B FROM t1 JOIN t2 USING (A, b)
+  configs:
+    core:
+      dialect: postgres
+
+test_pass_using_columns_case_insensitive_snowflake:
+  pass_str: |
+    SELECT a, B FROM t1 JOIN t2 USING (A, b)
+  configs:
+    core:
+      dialect: snowflake
+
+test_pass_using_columns_quoted_postgres:
+  pass_str: |
+    SELECT A, "b", "Mixed" FROM t1 JOIN t2 USING ("a", B, "Mixed")
+  configs:
+    core:
+      dialect: postgres
+
+test_pass_using_columns_quoted_ansi:
+  pass_str: |
+    SELECT a, "B", "Mixed" FROM t1 JOIN t2 USING ("A", b, "Mixed")
+
+test_fail_using_columns_distinct_quoted_postgres:
+  fail_str: |
+    SELECT "A" FROM t1 JOIN t2 USING (a)
+  configs:
+    core:
+      dialect: postgres
+
+test_fail_using_columns_distinct_quoted_ansi:
+  fail_str: |
+    SELECT "a" FROM t1 JOIN t2 USING (a)
+
+test_fail_using_columns_unrelated_reference:
+  fail_str: |
+    SELECT a, other FROM t1 JOIN t2 USING (A)
+  violations:
+    - code: RF02
+      description: Unqualified reference 'other' found in select with more than one
+        referenced table/view.
+      name: references.qualification
+      warning: false
+      fixes: []
+      start_line_no: 1
+      start_line_pos: 11
+      start_file_pos: 10
+      end_line_no: 1
+      end_line_pos: 16
+      end_file_pos: 15
+
 test_pass_qualified_references_multi_table_statements:
   pass_str: |
     SELECT foo.a, vee.b
@@ -229,6 +286,16 @@ test_lambda_parameters_are_still_standalone_duckdb:
     core:
       dialect: duckdb
 
+test_lambda_keyword_parameters_are_standalone_duckdb:
+  # The same for DuckDB's `LAMBDA` keyword, which has no arrow.
+  pass_str: |
+    SELECT list_transform(t.a, LAMBDA x: x + t.b) AS r
+    FROM t
+    INNER JOIN u ON t.id = u.id
+  configs:
+    core:
+      dialect: duckdb
+
 test_lambda_parameters_are_still_standalone_snowflake:
   fail_str: |
     select filter(t1.l, x -> x > n) from t1 join t2 on t1.id = t2.id
@@ -293,6 +360,54 @@ test_pass_bigquery_normalized_whole_row_alias_references:
   configs:
     core:
       dialect: bigquery
+
+test_pass_postgres_whole_row_table_function_argument:
+  # A table name denotes its composite row when used as a function argument.
+  # Regression coverage for #5953; the behavior is already supported.
+  pass_str: |
+    SELECT othertable.c, myadd(mytable)
+    FROM mytable, othertable;
+  configs:
+    core:
+      dialect: postgres
+
+test_pass_postgres_normalized_whole_row_alias_function_argument:
+  pass_str: |
+    SELECT o.c, myadd(M)
+    FROM mytable AS m, othertable AS o;
+  configs:
+    core:
+      dialect: postgres
+
+test_pass_postgres_quoted_whole_row_alias_function_argument:
+  pass_str: |
+    SELECT o.c, myadd("MyTable")
+    FROM mytable AS "MyTable", othertable AS o;
+  configs:
+    core:
+      dialect: postgres
+
+test_fail_postgres_unqualified_column_beside_whole_row_argument:
+  # Recognizing a row argument must not hide an ordinary unqualified column.
+  fail_str: |
+    SELECT o.c, myadd(m), a
+    FROM mytable AS m, othertable AS o;
+  violations:
+    - code: RF02
+      description: Unqualified reference 'a' found in select with more than one
+        referenced table/view.
+      name: references.qualification
+      warning: false
+      fixes: []
+      start_line_no: 1
+      start_line_pos: 23
+      start_file_pos: 22
+      end_line_no: 1
+      end_line_pos: 24
+      end_file_pos: 23
+  configs:
+    core:
+      dialect: postgres
 
 test_fail_mysql_alias_named_unqualified_column:
   fail_str: |
@@ -573,6 +688,130 @@ test_pass_declared_bigquery_variable:
         ON
             table_a.id = table_b.id
     WHERE table_a.start_date <= run_time;
+  configs:
+    core:
+      dialect: bigquery
+
+test_pass_bigquery_function_parameter:
+  pass_str: |
+    CREATE FUNCTION mydataset.myfunction(min_value INT64) AS ((
+      SELECT MAX(a.x) FROM a
+      INNER JOIN b ON a.id = b.id
+      WHERE a.y > min_value
+    ));
+  configs:
+    core:
+      dialect: bigquery
+
+test_pass_bigquery_table_function_parameter:
+  pass_str: |
+    CREATE TABLE FUNCTION mydataset.myfunction(min_value INT64) AS
+    SELECT a.x FROM a
+    INNER JOIN b ON a.id = b.id
+    WHERE a.y > min_value;
+  configs:
+    core:
+      dialect: bigquery
+
+test_pass_bigquery_procedure_parameter:
+  pass_str: |
+    CREATE PROCEDURE mydataset.myprocedure(min_value INT64, OUT result INT64)
+    BEGIN
+      SET result = (
+        SELECT MAX(a.x) FROM a
+        INNER JOIN b ON a.id = b.id
+        WHERE a.y > min_value AND a.z IS DISTINCT FROM result
+      );
+    END;
+  configs:
+    core:
+      dialect: bigquery
+
+test_pass_bigquery_for_loop_variable:
+  pass_str: |
+    FOR record IN (SELECT c.x FROM c) DO
+      SELECT a.x, TO_JSON_STRING(record) AS record_json FROM a
+      INNER JOIN b ON a.id = b.id;
+    END FOR;
+  configs:
+    core:
+      dialect: bigquery
+
+test_fail_bigquery_for_loop_variable_in_loop_query:
+  # The loop variable is only visible within the body of the loop.
+  fail_str: |
+    FOR country IN (SELECT country FROM a INNER JOIN b ON a.id = b.id) DO
+      SELECT country.country;
+    END FOR;
+  configs:
+    core:
+      dialect: bigquery
+
+test_fail_bigquery_parameter_of_other_function:
+  # The parameter is only visible within the function which defines it.
+  fail_str: |
+    CREATE FUNCTION mydataset.myfunction(min_value INT64) AS (min_value + 1);
+
+    SELECT a.x FROM a
+    INNER JOIN b ON a.id = b.id
+    WHERE a.y > min_value;
+  configs:
+    core:
+      dialect: bigquery
+
+test_fail_bigquery_struct_field_of_parameter:
+  # The fields of a struct parameter are not parameters themselves.
+  fail_str: |
+    CREATE FUNCTION mydataset.myfunction(params STRUCT<min_value INT64>) AS ((
+      SELECT MAX(a.x) FROM a
+      INNER JOIN b ON a.id = b.id
+      WHERE a.y > min_value
+    ));
+  configs:
+    core:
+      dialect: bigquery
+
+test_pass_bigquery_variable_of_enclosing_block:
+  pass_str: |
+    BEGIN
+      DECLARE y INT64;
+      BEGIN
+        SELECT a.x FROM a INNER JOIN b ON a.id = b.id WHERE a.z = y;
+      END;
+    END;
+  configs:
+    core:
+      dialect: bigquery
+
+test_fail_bigquery_variable_of_other_block:
+  # A variable declared in a block is not visible outside of it.
+  fail_str: |
+    BEGIN
+      DECLARE y INT64;
+    END;
+    SELECT a.x FROM a INNER JOIN b ON a.id = b.id WHERE a.z = y;
+  configs:
+    core:
+      dialect: bigquery
+
+test_fail_bigquery_script_variable_in_procedure:
+  # A procedure can't see the variables of the script around it.
+  fail_str: |
+    DECLARE y INT64;
+    CREATE PROCEDURE ds.p()
+    BEGIN
+      SELECT a.x FROM a INNER JOIN b ON a.id = b.id WHERE a.z = y;
+    END;
+  configs:
+    core:
+      dialect: bigquery
+
+test_pass_bigquery_quoted_variable:
+  # A variable matches with or without backticks.
+  pass_str: |
+    DECLARE `v` INT64;
+    DECLARE w INT64;
+    SELECT a.x FROM a INNER JOIN b ON a.id = b.id WHERE a.z = v AND a.y = `w`;
   configs:
     core:
       dialect: bigquery
@@ -1000,3 +1239,110 @@ test_allow_bigquery_nested_with_expression_variables_in_subquery:
   configs:
     core:
       dialect: bigquery
+
+test_pass_left_semi_join_unqualified_outside_on:
+  pass_str: |
+    SELECT id, amount
+    FROM orders AS o
+    LEFT SEMI JOIN packages AS p
+        ON o.id = p.id
+    WHERE amount > 0
+  configs:
+    core:
+      dialect: databricks
+
+test_pass_left_anti_join_unqualified_outside_on:
+  pass_str: |
+    SELECT id, amount
+    FROM orders AS o
+    LEFT ANTI JOIN packages AS p
+        ON o.id = p.id
+    WHERE amount > 0
+  configs:
+    core:
+      dialect: databricks
+
+test_pass_left_semi_join_using_unqualified:
+  pass_str: |
+    SELECT id, amount
+    FROM orders
+    LEFT SEMI JOIN packages USING (id)
+    WHERE amount > 0
+  configs:
+    core:
+      dialect: databricks
+
+test_pass_left_semi_join_star:
+  pass_str: |
+    SELECT *
+    FROM orders
+    LEFT SEMI JOIN packages USING (id)
+  configs:
+    core:
+      dialect: databricks
+
+test_pass_bare_semi_and_anti_joins_sparksql:
+  pass_str: |
+    SELECT id, amount
+    FROM orders AS o
+    SEMI JOIN packages AS p
+        ON o.id = p.id
+    ANTI JOIN returns AS r
+        ON o.id = r.id
+    WHERE amount > 0
+  configs:
+    core:
+      dialect: sparksql
+
+test_fail_left_semi_join_unqualified_inside_on:
+  fail_str: |
+    SELECT o.id, o.amount
+    FROM orders AS o
+    LEFT SEMI JOIN packages AS p
+        ON id = p.id
+  configs:
+    core:
+      dialect: databricks
+
+test_fail_left_semi_join_with_inner_join:
+  fail_str: |
+    SELECT id, amount
+    FROM orders AS o
+    INNER JOIN customers AS c
+        ON o.customer_id = c.id
+    LEFT SEMI JOIN packages AS p
+        ON o.id = p.id
+  configs:
+    core:
+      dialect: databricks
+
+test_pass_left_semi_join_subquery_outside_on:
+  pass_str: |
+    SELECT (SELECT MAX(s.amount) FROM shipments AS s) AS amt
+    FROM orders AS o
+    LEFT SEMI JOIN packages AS p
+        ON o.id = p.id
+  configs:
+    core:
+      dialect: databricks
+
+test_pass_bigquery_model_argument:
+  # A model name isn't a column reference, so it needs no qualifier.
+  pass_str: |
+    SELECT a.x, p.y
+    FROM ds.a AS a
+    CROSS JOIN ML.PREDICT(MODEL m, TABLE ds.b) AS p
+  configs:
+    core:
+      dialect: bigquery
+
+test_pass_sqlite_in_table_reference:
+  # A table name on the RHS of IN isn't a column reference, so it needs no qualifier.
+  pass_str: |
+    SELECT t.a
+    FROM t
+    INNER JOIN u ON t.id = u.id
+    WHERE t.a IN s
+  configs:
+    core:
+      dialect: sqlite

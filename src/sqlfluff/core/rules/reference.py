@@ -12,16 +12,21 @@ def object_ref_matches_table(
     if not possible_references:
         return True
     # Simple case: Reference exactly matches a target.
-    if any(pr in targets for pr in possible_references):
+    if any(reference in targets for reference in possible_references):
         return True
     # Tricky case: If one is shorter than the other, check for a suffix match.
     # (Note this is an "optimistic" check, i.e. it assumes the ignored parts of
     # the target don't matter. In a SQL context, this is basically assuming
     # there was an earlier "USE <<database>>" or similar directive.
-    for pr in possible_references:
-        for t in targets:
-            if (len(pr) < len(t) and pr == t[-len(pr) :]) or (
-                len(t) < len(pr) and t == pr[-len(t) :]
+    for reference in possible_references:
+        for target in targets:
+            if _is_proper_suffix(reference, target) or _is_proper_suffix(
+                target, reference
             ):
                 return True
     return False
+
+
+def _is_proper_suffix(shorter: tuple[str, ...], longer: tuple[str, ...]) -> bool:
+    """Return True if `shorter` is shorter than `longer` and matches its end."""
+    return len(shorter) < len(longer) and shorter == longer[-len(shorter) :]

@@ -207,6 +207,7 @@ test_fail_unnecessary_case_6:
     select
         subscriptions_xf.metadata_migrated,
 
+        -- BEFORE ST02 FIX
         not coalesce(perks.perk is null, false) as perk_redeemed,
 
         perks.received_at as perk_received_at
@@ -452,3 +453,72 @@ test_pass_differently_cased_clickhouse_indexed_columns_no_else:
   configs:
     core:
       dialect: clickhouse
+
+test_pass_oracle_procedural_case_statement:
+  pass_str: |
+    FUNCTION thing() RETURN VARCHAR2
+    IS
+    BEGIN
+        CASE thing
+            WHEN 'green' THEN
+                CASE
+                    WHEN x = 'Y' THEN RETURN 'N1';
+                    ELSE RETURN 'GREEN';
+                END CASE;
+            ELSE RETURN 'NONE';
+        END CASE;
+    END thing;
+  configs:
+    core:
+      dialect: oracle
+
+test_pass_oracle_procedural_case_no_else:
+  pass_str: |
+    FUNCTION thing() RETURN VARCHAR2
+    IS
+    BEGIN
+        CASE
+            WHEN x IS NULL THEN RETURN 'N1';
+        END CASE;
+    END thing;
+  configs:
+    core:
+      dialect: oracle
+
+test_fail_unnecessary_case_keeps_block_comments:
+  # Comments outside the parts the fix reuses go before it, and comments
+  # inside them, like in the condition, stay where they are.
+  fail_str: |
+    select case /* why */ when a /* in the condition */ is null then false /* no */ else true end from t
+  fix_str: |
+    select /* why */ /* no */ not coalesce(a /* in the condition */ is null, false) from t
+
+test_fail_unnecessary_case_keeps_line_comment_after_case:
+  fail_str: |
+    select case -- why
+        when a is not null then a
+        else null
+    end as a from t
+  fix_str: |
+    select -- why
+           a as a from t
+
+test_fail_unnecessary_case_keeps_block_comment_over_lines:
+  fail_str: |
+    select
+    case /* why,
+      over two lines */ when a is null then b else a end from t
+  fix_str: |
+    select
+    /* why,
+      over two lines */ coalesce(a, b) from t
+
+test_fail_unnecessary_case_keeps_line_comment_at_line_start:
+  fail_str: |
+    select
+    case -- why
+    when a is null then b else a end from t
+  fix_str: |
+    select
+    -- why
+    coalesce(a, b) from t

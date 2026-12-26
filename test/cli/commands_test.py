@@ -301,6 +301,18 @@ def test__cli__command_invalid_ini_config(tmp_path, monkeypatch):
     )
 
 
+def test__cli__command_unknown_encoding(tmp_path, monkeypatch):
+    """An unknown ``--encoding`` is reported cleanly, not as a traceback."""
+    (tmp_path / "in.sql").write_text("SELECT 1;\n")
+    monkeypatch.chdir(tmp_path)
+
+    invoke_assert_code(
+        ret_code=2,
+        args=[lint, ["in.sql", "--dialect", "ansi", "--encoding", "not-a-codec"]],
+        assert_stdout_contains=("set an invalid value for `encoding`: 'not-a-codec'"),
+    )
+
+
 stdin_cli_input = (
     "SELECT\n    A.COL1,\n    B.COL2\nFROM TABA AS A\nPOSITIONAL JOIN TABB AS B;\n"
 )
@@ -1147,6 +1159,36 @@ def test__cli__quiet_preserves_unfixable_exit_code(command, tmp_path):
     assert "All Finished" not in result.stdout
 
 
+def test__cli__fix_keeps_overlong_unrendered_macro(tmp_path):
+    """Fix the SELECT and report the macro which still exceeds the limit."""
+    test_file = tmp_path / "overlong_macro.sql"
+    macro = "{% macro m() %}" + "b" * 70 + "{% endmacro %}"
+    test_file.write_text(
+        macro + "SELECT a{% if false %}, " + "c" * 65 + "{% endif %} FROM t\n",
+        encoding="utf8",
+    )
+    args = ["--disable-progress-bar", "--dialect=ansi", "--rules=LT05", str(test_file)]
+    result = invoke_assert_code(ret_code=1, args=[fix, args])
+    assert "1 unfixable linting violations found" in result.stdout
+    assert test_file.read_text(encoding="utf8").splitlines()[0] == macro
+    result = invoke_assert_code(ret_code=1, args=[lint, args])
+    assert "Line is too long (99 > 80)." in result.stdout
+
+
+def test__cli__fix_resolves_line_with_patch_from_previous_line(tmp_path):
+    """A fix which starts on the previous line can still resolve the line."""
+    test_file = tmp_path / "cross_line_patch.sql"
+    test_file.write_text(
+        "select\n    a, b, c from tbl  -- trailing comment here"
+        "{% if false %} xxxxxxxxxxx{% endif %}\n",
+        encoding="utf8",
+    )
+    args = ["--disable-progress-bar", "--dialect=ansi", "--rules=LT05", str(test_file)]
+    result = invoke_assert_code(ret_code=0, args=[fix, args])
+    assert "unfixable" not in result.stdout
+    invoke_assert_code(ret_code=0, args=[lint, args])
+
+
 @pytest.mark.parametrize(
     ("command", "extra_args", "cli_input", "expected"),
     [
@@ -1314,13 +1356,19 @@ def test__get_filtered_parse_violations_respects_warning_config_for_malformed_no
         (cli_format),
     ],
 )
-def test__cli__command_fix_skip_ignore_files(command):
+def test__cli__command_fix_skip_ignore_files(command, tmp_path):
     """Check "ignore file" is skipped when --disregard-sqlfluffignores flag is set."""
+    # Fix a copy: fixing writes a temporary file next to the fixed one, which
+    # tests listing the files of the fixture folder would find while they run.
+    fixture = tmp_path / "sqlfluffignore"
+    shutil.copytree("test/fixtures/linter/sqlfluffignore", fixture)
     runner = CliRunner()
     result = runner.invoke(
         command,
         [
-            "test/fixtures/linter/sqlfluffignore/path_b/query_c.sql",
+            str(fixture / "path_b" / "query_c.sql"),
+            "--dialect",
+            "ansi",
             "--disregard-sqlfluffignores",
             "-x",
             "_fix",
@@ -2885,6 +2933,127 @@ def test__cli__command_lint_serialize_gitlab():
     ]
 
 
+@pytest.mark.parametrize(
+    "path_kind", ["omitted", "dot", "relative", "dot-relative", "absolute", "file"]
+)
+@pytest.mark.parametrize("write_output", [False, True])
+def test__cli__command_lint_gitlab_relative_paths(
+    tmp_path, monkeypatch, path_kind, write_output
+):
+    """GitLab paths and fingerprints do not depend on the input path form."""
+    models = tmp_path / "models"
+    models.mkdir()
+    sql_file = models / "query.sql"
+    sql_file.write_text("SELECT  1;\n", encoding="utf8")
+    monkeypatch.chdir(tmp_path)
+    paths = {
+        "omitted": (),
+        "dot": (".",),
+        "relative": ("models",),
+        "dot-relative": ("./models",),
+        "absolute": (str(models),),
+        "file": (str(sql_file),),
+    }
+    options = (
+        "--ignore-local-config",
+        "--dialect",
+        "ansi",
+        "--rules",
+        "LT01",
+        "--format",
+        "gitlab",
+        "--disable-progress-bar",
+    )
+    reference = invoke_assert_code(args=[lint, ("models", *options)], ret_code=1)
+    output_options = ("--write-output", "report.json") if write_output else ()
+    result = invoke_assert_code(
+        args=[lint, (*paths[path_kind], *options, *output_options)], ret_code=1
+    )
+    output = (
+        (tmp_path / "report.json").read_text(encoding="utf8")
+        if write_output
+        else result.stdout
+    )
+    report = json.loads(output)
+    assert len(report) == 1
+    assert report[0]["location"]["path"] == "models/query.sql"
+    assert report == json.loads(reference.stdout)
+
+
+@pytest.mark.parametrize("write_output", [False, True])
+def test__cli__command_lint_gitlab_cross_drive_path(
+    tmp_path, monkeypatch, write_output
+):
+    """An unrelativizable path does not prevent reporting it or other files."""
+    cross_drive_file = tmp_path / "cross-drive.sql"
+    cross_drive_file.write_text("SELECT  1;\n", encoding="utf8")
+    (tmp_path / "same-drive.sql").write_text("SELECT  2;\n", encoding="utf8")
+    monkeypatch.chdir(tmp_path)
+    original_relpath = os.path.relpath
+
+    def cross_drive_relpath(path, *args, **kwargs):
+        if os.fspath(path) == str(cross_drive_file):
+            raise ValueError("path is on a different mount")
+        return original_relpath(path, *args, **kwargs)
+
+    monkeypatch.setattr(os.path, "relpath", cross_drive_relpath)
+    output_options = ("--write-output", "report.json") if write_output else ()
+    result = invoke_assert_code(
+        args=[
+            lint,
+            (
+                str(tmp_path),
+                "--ignore-local-config",
+                "--dialect",
+                "ansi",
+                "--rules",
+                "LT01",
+                "--format",
+                "gitlab",
+                "--disable-progress-bar",
+                *output_options,
+            ),
+        ],
+        ret_code=1,
+    )
+    output = (
+        (tmp_path / "report.json").read_text(encoding="utf8")
+        if write_output
+        else result.stdout
+    )
+    report = json.loads(output)
+    assert [finding["location"]["path"] for finding in report] == [
+        str(cross_drive_file).replace("\\", "/"),
+        "same-drive.sql",
+    ]
+    assert all(finding["check_name"] == "LT01" for finding in report)
+
+
+def test__cli__command_lint_gitlab_preserves_json_paths(tmp_path, monkeypatch):
+    """Other output formats retain their existing absolute file paths."""
+    sql_file = tmp_path / "query.sql"
+    sql_file.write_text("SELECT  1;\n", encoding="utf8")
+    monkeypatch.chdir(tmp_path)
+    result = invoke_assert_code(
+        args=[
+            lint,
+            (
+                str(sql_file),
+                "--ignore-local-config",
+                "--dialect",
+                "ansi",
+                "--rules",
+                "LT01",
+                "--format",
+                "json",
+                "--disable-progress-bar",
+            ),
+        ],
+        ret_code=1,
+    )
+    assert json.loads(result.stdout)[0]["filepath"] == str(sql_file)
+
+
 def test__cli__command_lint_serialize_gitlab_parse_error():
     """Test gitlab Code Quality output for a failed parse."""
     fpath = "test/fixtures/linter/parse_error.sql"
@@ -2924,6 +3093,49 @@ def test__cli__command_lint_serialize_gitlab_parse_error():
             },
         },
     ]
+
+
+def test__cli__command_lint_templated_rule_exception(tmp_path, monkeypatch):
+    """A rule crash remains in JSON, fails lint, and does not stop other files."""
+    from sqlfluff.rules.capitalisation.CP01 import Rule_CP01
+
+    original_eval = Rule_CP01._eval
+
+    def fail_on_template(self, context):
+        if not context.segment.pos_marker.is_literal():
+            raise RuntimeError("rule failed")
+        return original_eval(self, context)
+
+    monkeypatch.setattr(Rule_CP01, "_eval", fail_on_template)
+    monkeypatch.setattr(Rule_CP01, "_eval_rust", lambda self, context: None)
+    (tmp_path / "a.sql").write_text("{{ 'select' }} 1\n", encoding="utf8")
+    (tmp_path / "b.sql").write_text("select 2\n", encoding="utf8")
+    result = invoke_assert_code(
+        args=[
+            lint,
+            (
+                str(tmp_path),
+                "--ignore-local-config",
+                "--dialect",
+                "ansi",
+                "--rules",
+                "CP01",
+                "--format",
+                "json",
+                "--processes",
+                "1",
+                "--disable-progress-bar",
+            ),
+        ],
+        ret_code=1,
+    )
+    records = json.loads(result.stdout)
+    assert len(records) == 2
+    assert records[0]["violations"][0]["description"].startswith(
+        "Unexpected exception: rule failed;"
+    )
+    assert records[0]["violations"][0]["code"] == "CP01"
+    assert records[1]["violations"] == []
 
 
 def test___main___help():
@@ -3328,9 +3540,14 @@ def test__cli__fix_multiple_errors_show_errors():
         "L:  45 | P:  17 | RF02 | Unqualified reference 'owner_type' found in "
         "select with more than" in result.stdout
     )
+    # With the joining space counted, this violation wraps onto a second line
+    # instead of overflowing the line limit by one character.
     assert (
         "L:  45 | P:  50 | RF02 | Unqualified reference 'app_key' found in "
-        "select with more than one" in result.stdout
+        "select with" in result.stdout
+    )
+    assert (
+        "                       | more than one referenced table/view." in result.stdout
     )
     assert (
         "L:  42 | P:  45 | RF02 | Unqualified reference 'owner_id' found in "
@@ -3438,6 +3655,65 @@ def test__cli__render_pass():
     )
 
 
+@pytest.mark.parametrize(
+    "command", [lint, fix, parse, render], ids=lambda cmd: cmd.name
+)
+def test__cli__large_file_skip_warn(tmp_path, monkeypatch, command):
+    """A directory can opt out of size warnings without disabling skips (#6574)."""
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / ".sqlfluff").write_text(
+        "[sqlfluff]\ndialect = ansi\nlarge_file_skip_byte_limit = 5\n"
+    )
+    subdir = tmp_path / "generated"
+    subdir.mkdir()
+    (subdir / ".sqlfluff").write_text("[sqlfluff]\nlarge_file_skip_warn = False\n")
+    for directory, expect_warning in ((tmp_path, True), (subdir, False)):
+        path = directory / "big.sql"
+        # Invalid Jinja makes all four commands fail if they process the file.
+        path.write_text("SELECT {{\n")
+        result = invoke_assert_code(ret_code=0, args=[command, [str(path)]])
+        assert ("Skipping to avoid parser lock" in result.output) == expect_warning
+
+    # Without the inherited byte limit the same child file must fail templating.
+    result = invoke_assert_code(
+        ret_code=1,
+        args=[
+            command,
+            ["--ignore-local-config", "--dialect", "ansi", str(subdir / "big.sql")],
+        ],
+    )
+    assert "TMP" in result.stdout + result.stderr
+
+
+def test__cli__large_file_skip_warn_with_fail(tmp_path):
+    """Suppressing warnings must not turn a failed pre-commit check into a pass."""
+    config = tmp_path / "extra.cfg"
+    config.write_text(
+        "[sqlfluff]\ndialect = ansi\nlarge_file_skip_byte_limit = 5\n"
+        "large_file_skip_warn = False\nlarge_file_skip_fail = True\n"
+    )
+    path = tmp_path / "big.sql"
+    path.write_text("SELECT 1;\n")
+    result = invoke_assert_code(
+        ret_code=1, args=[lint, ["--config", str(config), str(path)]]
+    )
+    assert "Skipping to avoid parser lock" not in result.output
+
+
+def test__cli__large_file_skip_warn_char_limit(tmp_path):
+    """Only the skip message is suppressed, not the character limit deprecation."""
+    config = tmp_path / "extra.cfg"
+    config.write_text(
+        "[sqlfluff]\ndialect = ansi\nlarge_file_skip_char_limit = 5\n"
+        "large_file_skip_warn = False\n"
+    )
+    result = invoke_assert_code(
+        args=[render, ["--config", str(config), "-"]], cli_input="SELECT 1;\n"
+    )
+    assert "Skipping to avoid parser lock" not in result.output
+    assert "will be removed in a future release" in result.output
+
+
 def test__cli__command_lint_large_file_skip_fail(tmpdir):
     """Test that `lint` returns exit code 1 when large_file_skip_fail is set.
 
@@ -3494,3 +3770,168 @@ def test__cli__command_fix_large_file_skip_fail(tmpdir):
         ret_code=1,
         args=[fix, ["--config", config_path, sql_path]],
     )
+
+
+def test__cli__command_render_large_file_skip(tmpdir):
+    """Test that `render` reports a byte-limit skip without a traceback.
+
+    https://github.com/sqlfluff/sqlfluff/issues/8979
+    """
+    # Create a SQL file larger than the byte limit.
+    sql_path = str(tmpdir / "big.sql")
+    with open(sql_path, "w") as f:
+        f.write("SELECT 1;\n")
+
+    # Write a config file that sets the byte limit very low.
+    config_path = str(tmpdir / "extra.cfg")
+    with open(config_path, "w") as f:
+        f.write("[sqlfluff]\ndialect = ansi\nlarge_file_skip_byte_limit = 5\n")
+
+    result = invoke_assert_code(
+        ret_code=0,
+        args=[render, ["--config", config_path, sql_path]],
+    )
+    # The skip should be reported rather than raising `SQLFluffSkipFile`.
+    assert "Skipping to avoid parser lock" in result.output
+
+
+def test__cli__command_render_large_file_skip_fail(tmpdir):
+    """Test that `render` returns exit code 1 when large_file_skip_fail is set.
+
+    https://github.com/sqlfluff/sqlfluff/issues/8979
+    """
+    # Create a SQL file larger than the byte limit.
+    sql_path = str(tmpdir / "big.sql")
+    with open(sql_path, "w") as f:
+        f.write("SELECT 1;\n")
+
+    # Write a config file that sets the byte limit very low and
+    # enables large_file_skip_fail.
+    config_path = str(tmpdir / "extra.cfg")
+    with open(config_path, "w") as f:
+        f.write(
+            "[sqlfluff]\n"
+            "dialect = ansi\n"
+            "large_file_skip_byte_limit = 5\n"
+            "large_file_skip_fail = True\n"
+        )
+
+    result = invoke_assert_code(
+        ret_code=1,
+        args=[render, ["--config", config_path, sql_path]],
+    )
+    assert "Skipping to avoid parser lock" in result.output
+
+
+def test__cli__command_render_char_limit_skip(tmpdir):
+    """Test that `render` reports a char-limit skip without an IndexError.
+
+    The templater skips the file (rendering no variants) instead of raising,
+    which used to crash on `rendered.templated_variants[0]`.
+
+    https://github.com/sqlfluff/sqlfluff/issues/8979
+    """
+    config_path = str(tmpdir / "extra.cfg")
+    with open(config_path, "w") as f:
+        f.write("[sqlfluff]\ndialect = ansi\nlarge_file_skip_char_limit = 10\n")
+
+    result = invoke_assert_code(
+        ret_code=0,
+        args=[render, ["--config", config_path, "-"]],
+        cli_input="SELECT 1 FROM tbl_with_a_long_name\n",
+    )
+    # The skip should be reported rather than raising IndexError.
+    assert "Skipping to avoid parser lock" in result.output
+
+
+def test__cli__command_render_char_limit_skip_fail(tmpdir):
+    """Test that a char-limit skip exits 1 when large_file_skip_fail is set.
+
+    https://github.com/sqlfluff/sqlfluff/issues/8979
+    """
+    config_path = str(tmpdir / "extra.cfg")
+    with open(config_path, "w") as f:
+        f.write(
+            "[sqlfluff]\n"
+            "dialect = ansi\n"
+            "large_file_skip_char_limit = 10\n"
+            "large_file_skip_fail = True\n"
+        )
+
+    result = invoke_assert_code(
+        ret_code=1,
+        args=[render, ["--config", config_path, "-"]],
+        cli_input="SELECT 1 FROM tbl_with_a_long_name\n",
+    )
+    assert "Skipping to avoid parser lock" in result.output
+
+
+def test__cli__command_render_char_limit_skip_fail_file_config(tmp_path, monkeypatch):
+    """A file-level `large_file_skip_fail` also fails char-limit skips.
+
+    The char-limit check uses the per-file config, so the exit-code check must
+    read `large_file_skip_fail` from that same config rather than the root one.
+
+    https://github.com/sqlfluff/sqlfluff/issues/8979
+    """
+    (tmp_path / ".sqlfluff").write_text("[sqlfluff]\ndialect = ansi\n")
+    subdir = tmp_path / "sub"
+    subdir.mkdir()
+    (subdir / ".sqlfluff").write_text(
+        "[sqlfluff]\nlarge_file_skip_char_limit = 10\nlarge_file_skip_fail = True\n"
+    )
+    (subdir / "query.sql").write_text("SELECT 1 FROM tbl_with_a_long_name\n")
+    monkeypatch.chdir(tmp_path)
+
+    result = invoke_assert_code(
+        ret_code=1,
+        args=[render, ["sub/query.sql"]],
+    )
+    assert "Skipping to avoid parser lock" in result.output
+
+
+def test__cli__command_render_byte_limit_skip_fail_file_config(tmp_path, monkeypatch):
+    """A file-level `large_file_skip_fail` also fails byte-limit skips.
+
+    The byte-limit check also uses the per-file config (nested `.sqlfluff`), so
+    the exit-code check must read `large_file_skip_fail` from that config too.
+
+    https://github.com/sqlfluff/sqlfluff/issues/8979
+    """
+    (tmp_path / ".sqlfluff").write_text("[sqlfluff]\ndialect = ansi\n")
+    subdir = tmp_path / "sub"
+    subdir.mkdir()
+    (subdir / ".sqlfluff").write_text(
+        "[sqlfluff]\nlarge_file_skip_byte_limit = 5\nlarge_file_skip_fail = True\n"
+    )
+    (subdir / "big.sql").write_text("SELECT 1;\n")
+    monkeypatch.chdir(tmp_path)
+
+    result = invoke_assert_code(
+        ret_code=1,
+        args=[render, ["sub/big.sql"]],
+    )
+    assert "Skipping to avoid parser lock" in result.output
+
+
+def test__cli__command_render_char_limit_skip_fail_inline_config(tmp_path, monkeypatch):
+    """An inline `large_file_skip_fail` also fails char-limit skips.
+
+    Inline config directives are applied to the per-file config before
+    templating, so the exit-code check must read the per-file config.
+
+    https://github.com/sqlfluff/sqlfluff/issues/8979
+    """
+    (tmp_path / ".sqlfluff").write_text("[sqlfluff]\ndialect = ansi\n")
+    (tmp_path / "query.sql").write_text(
+        "-- sqlfluff:large_file_skip_char_limit:10\n"
+        "-- sqlfluff:large_file_skip_fail:True\n"
+        "SELECT 1 FROM tbl_with_a_long_name\n"
+    )
+    monkeypatch.chdir(tmp_path)
+
+    result = invoke_assert_code(
+        ret_code=1,
+        args=[render, ["query.sql"]],
+    )
+    assert "Skipping to avoid parser lock" in result.output

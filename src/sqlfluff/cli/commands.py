@@ -9,7 +9,7 @@ import sys
 import time
 from itertools import chain
 from logging import LogRecord
-from typing import Any, Callable, Dict, List, Optional, Union, cast
+from typing import TYPE_CHECKING, Any, Callable, Dict, List, Optional, Union, cast
 
 # Third-party imports
 import click
@@ -42,6 +42,7 @@ from sqlfluff.core import (
     dialect_selector,
 )
 from sqlfluff.core.config import progress_bar_configuration
+from sqlfluff.core.errors import SQLFluffSkipFile
 from sqlfluff.core.linter import LintingResult, ParsedString
 from sqlfluff.core.linter.linted_file import TMP_PRS_ERROR_TYPES
 from sqlfluff.core.plugin.host import get_plugin_manager
@@ -92,6 +93,20 @@ def apply_recursion_limit(
             )
 
 
+if TYPE_CHECKING:  # pragma: no cover
+    from mypy_extensions import mypyc_attr
+else:
+    # mypy_extensions isn't a runtime dependency, and the decorator only
+    # matters to mypyc, which reads it from the TYPE_CHECKING import above.
+    def mypyc_attr(*attrs: str, **kwattrs: object) -> Callable[[type], type]:
+        """Leave the class unchanged when running uncompiled."""
+        return lambda cls: cls
+
+
+# mypyc can't compile a native class that inherits from a class known only
+# from a stub (here logging.StreamHandler): it doesn't know the instance
+# layout. mypy 2.5 made that an error, and suggests this decorator.
+@mypyc_attr(native_class=False)
 class StreamHandlerTqdm(logging.StreamHandler):
     """Modified StreamHandler which takes care of writing within `tqdm` context.
 
@@ -143,7 +158,9 @@ def _get_filtered_parse_violations(
     if root_variant:
         assert root_variant.tree
         ignore_mask, ignore_violations = IgnoreMask.from_tree(
-            root_variant.tree, allowed_rules_ref_map
+            root_variant.tree,
+            allowed_rules_ref_map,
+            dialect=parsed_string.config.get("dialect_obj"),
         )
     else:
         ignore_mask, ignore_violations = IgnoreMask.from_source_with_dialect(
@@ -831,7 +848,7 @@ def lint(
             minimum_verbosity=1,
         )
 
-    with PathAndUserErrorHandler(formatter):
+    with lnt, PathAndUserErrorHandler(formatter):
         # add stdin if specified via lone '-'
         if ("-",) == paths:
             if stdin_filename:
@@ -1060,7 +1077,12 @@ def lint(
             "error": "critical",
         }[annotation_level]
         for record in result.as_records():
-            filepath = record["filepath"].replace("\\", "/")
+            try:
+                filepath = os.path.relpath(record["filepath"])
+            except ValueError:
+                # Windows paths on different drives have no relative representation.
+                filepath = record["filepath"]
+            filepath = filepath.replace("\\", "/")
             for violation in record["violations"]:
                 gitlab_result.append(
                     {
@@ -1540,7 +1562,7 @@ def fix(
             err=True,
         )
 
-    with PathAndUserErrorHandler(formatter):
+    with lnt, PathAndUserErrorHandler(formatter):
         # handle stdin case. should output formatted sql to stdout and nothing else.
         if fixing_stdin:
             if stdin_filename:
@@ -1669,7 +1691,7 @@ def cli_format(
         stderr_output=fixing_stdin,
     )
 
-    with PathAndUserErrorHandler(formatter):
+    with lnt, PathAndUserErrorHandler(formatter):
         # handle stdin case. should output formatted sql to stdout and nothing else.
         if fixing_stdin:
             if stdin_filename:
@@ -2045,7 +2067,22 @@ def render(
                     stdin_filename, require_dialect=False
                 )
         else:
-            raw_sql, file_config, _ = lnt.load_raw_file_and_config(path, lnt.config)
+            try:
+                raw_sql, file_config, _ = lnt.load_raw_file_and_config(path, lnt.config)
+            except SQLFluffSkipFile as skip_file_err:
+                skip_file_err.log(logging.getLogger("sqlfluff"))
+                # The byte limit is checked against the file's own config (see
+                # `Linter.load_raw_file_and_config`), so resolve the same
+                # file-level config to decide whether the skip should fail.
+                # Inline config can't apply here: the file is never read.
+                skip_config = lnt.config.make_child_from_path(
+                    path, require_dialect=False
+                )
+                sys.exit(
+                    EXIT_FAIL
+                    if skip_config.get("large_file_skip_fail")
+                    else EXIT_SUCCESS
+                )
             fname = path
 
         # EXPERIMENTAL: let Rust drive the render (file reading + templater
@@ -2092,6 +2129,16 @@ def render(
             for v in rendered.templater_violations:
                 click.echo(formatter.format_violation(v))
             sys.exit(EXIT_FAIL)
+        elif not rendered.templated_variants:
+            # The input can be skipped without raising (e.g. when it is over
+            # `large_file_skip_char_limit`). The linter logs the reason
+            # and returns no variants, so follow the same exit code
+            # policy as `lint` rather than indexing an empty list. The skip is
+            # decided using the file's own config (including inline
+            # directives), so read `large_file_skip_fail` from there too.
+            sys.exit(
+                EXIT_FAIL if file_config.get("large_file_skip_fail") else EXIT_SUCCESS
+            )
         else:
             _num_variants = len(rendered.templated_variants)
             if _num_variants > 1:

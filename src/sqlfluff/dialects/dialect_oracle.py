@@ -23,6 +23,7 @@ from sqlfluff.core.parser import (
     Indent,
     LiteralSegment,
     Matchable,
+    NewlineSegment,
     Nothing,
     OneOf,
     OptionallyBracketed,
@@ -42,6 +43,7 @@ from sqlfluff.core.parser.grammar.lookbehind import (
     PrecededByMatcher,
     is_distinct_from_lookbehind,
 )
+from sqlfluff.core.parser.grammar.standalone import StandaloneLineMatcher
 from sqlfluff.dialects import dialect_ansi as ansi
 from sqlfluff.dialects.dialect_oracle_keywords import (
     oracle_reserved_keywords,
@@ -119,6 +121,13 @@ oracle_dialect.patch_lexer_matchers(
 
 oracle_dialect.insert_lexer_matchers(
     [
+        RegexLexer(
+            "alternative_quote",
+            r"(?s)[nN]?[qQ]'(?:\[.*?\]|\{.*?\}|\(.*?\)|<.*?>|"
+            r"(?P<delimiter>[^ \t\r\n\[\{(<]).*?(?P=delimiter))'",
+            CodeSegment,
+            segment_kwargs={"quoted_value": (r"(?s)[nN]?[qQ]'.(.*).'", 1)},
+        ),
         RegexLexer(
             "prompt_command",
             r"PROMPT([^(\r\n)])*((?=\n)|(?=\r\n))?",
@@ -416,6 +425,16 @@ oracle_dialect.add(
         "INITIALLY",
         OneOf("IMMEDIATE", "DEFERRED"),
     ),
+    OracleStoreInGrammar=Sequence(
+        "STORE",
+        "IN",
+        Bracketed(Delimited(Ref("ObjectReferenceSegment"))),
+    ),
+    OracleLocalIndexPropertiesGrammar=Sequence(
+        Ref("OracleIndexPhysicalAttributesSegment", optional=True),
+        Ref("OracleLocalPartitionedIndexSegment"),
+        Ref("OracleIndexPhysicalAttributesSegment", optional=True),
+    ),
     OracleConstraintStateGrammar=Sequence(
         OneOf(
             Sequence(
@@ -704,6 +723,14 @@ oracle_dialect.add(
 )
 
 oracle_dialect.replace(
+    # Oracle's word lexer also accepts non-ASCII names.
+    FunctionNameIdentifierSegment=TypedParser(
+        "word", WordSegment, type="function_name_identifier"
+    ),
+    QuotedLiteralSegment=OneOf(
+        TypedParser("single_quote", LiteralSegment, type="quoted_literal"),
+        TypedParser("alternative_quote", LiteralSegment, type="quoted_literal"),
+    ),
     FromClauseTerminatorGrammar=ansi_dialect.get_grammar(
         "FromClauseTerminatorGrammar"
     ).copy(insert=[Ref("ReturningClauseSegment")]),
@@ -1488,6 +1515,7 @@ class BatchSegment(BaseSegment):
                 OneOf(
                     Ref("SqlplusSetStatementSegment"),
                     Ref("SqlplusShowStatementSegment"),
+                    Ref("SqlplusWheneverStatementSegment"),
                     Ref("StatementSegment"),
                 ),
                 delimiter=AnyNumberOf(Ref("DelimiterGrammar"), min_times=1),
@@ -1704,6 +1732,57 @@ class SqlplusShowStatementSegment(BaseSegment):
     )
 
 
+class SqlplusWheneverStatementSegment(BaseSegment):
+    """A SQL*Plus `WHENEVER OSERROR` or `WHENEVER SQLERROR` command.
+
+    https://docs.oracle.com/en/database/oracle/oracle-database/19/sqpug/WHENEVER-OSERROR.html
+    https://docs.oracle.com/en/database/oracle/oracle-database/19/sqpug/WHENEVER-SQLERROR.html
+    """
+
+    type = "sqlplus_whenever_statement"
+
+    _variable = Sequence(
+        Ref("ParameterNameSegment", exclude=OneOf("COMMIT", "ROLLBACK")),
+        Sequence(
+            Ref("DotSegment"),
+            Ref("ParameterNameSegment"),
+            allow_gaps=False,
+            optional=True,
+        ),
+        allow_gaps=False,
+    )
+    _exit_status = OneOf(
+        "SUCCESS",
+        "FAILURE",
+        "WARNING",
+        Ref("NumericLiteralSegment"),
+        Ref("QualifiedNumericLiteralSegment"),
+        Ref("BindVariableSegment"),
+        _variable,
+    )
+    match_grammar = Sequence(
+        "WHENEVER",
+        OneOf("OSERROR", "SQLERROR"),
+        OneOf(
+            Sequence(
+                "EXIT",
+                Sequence(_exit_status, optional=True),
+                OneOf("COMMIT", "ROLLBACK", optional=True),
+            ),
+            Sequence(
+                "CONTINUE",
+                OneOf("COMMIT", "ROLLBACK", "NONE", optional=True),
+            ),
+        ),
+        parse_mode=ParseMode.GREEDY_ONCE_STARTED,
+        terminators=[
+            # SQL*Plus commands end at a newline, even without a semicolon.
+            TypedParser("newline", NewlineSegment),
+            Ref("DelimiterGrammar"),
+        ],
+    )
+
+
 class CommentStatementSegment(BaseSegment):
     """A `Comment` statement.
 
@@ -1805,6 +1884,91 @@ class FetchClauseSegment(ansi.FetchClauseSegment):
     )
 
 
+# A slash followed by a comment is a delimiter when the next token is a
+# likely statement starter or there is no next token. Otherwise the slash may
+# be a division operator with its right operand on the next line.
+#
+# These Oracle 19c references help check candidate keywords for this heuristic:
+#   SQL statements: https://docs.oracle.com/en/database/oracle/oracle-database/19/sqlqr/SQL-Statements.html
+#   SQL*Plus commands: https://docs.oracle.com/en/database/oracle/oracle-database/19/sqpug/SQL-Plus-command-summary.html
+ORACLE_STATEMENT_STARTERS = frozenset(
+    {
+        "ACCEPT",
+        "ALTER",
+        "ANALYZE",
+        "AUDIT",
+        "BEGIN",
+        "CALL",
+        "COLUMN",
+        "COMMENT",
+        "COMMIT",
+        "CONNECT",
+        "CREATE",
+        "DECLARE",
+        "DEFINE",
+        "DELETE",
+        "DESC",
+        "DESCRIBE",
+        "DISCONNECT",
+        "DROP",
+        "EXEC",
+        "EXECUTE",
+        "EXIT",
+        "EXPLAIN",
+        "FLASHBACK",
+        "GRANT",
+        "HOST",
+        "INSERT",
+        "LOCK",
+        "MERGE",
+        "NOAUDIT",
+        "PAUSE",
+        "PRINT",
+        "PROMPT",
+        "PURGE",
+        "REM",
+        "REMARK",
+        "RENAME",
+        "REVOKE",
+        "ROLLBACK",
+        "SAVEPOINT",
+        "SELECT",
+        "SET",
+        "SHOW",
+        "SPOOL",
+        "START",
+        "TRUNCATE",
+        "UNDEFINE",
+        "UPDATE",
+        "VALIDATE",
+        "VARIABLE",
+        "WHENEVER",
+        "WITH",
+    }
+)
+
+
+class SubqueryRestrictionClauseSegment(BaseSegment):
+    """Oracle `subquery_restriction_clause`.
+
+    https://docs.oracle.com/en/database/oracle/oracle-database/19/sqlrf/SELECT.html
+    """
+
+    type = "subquery_restriction_clause"
+    match_grammar: Matchable = Sequence(
+        "WITH",
+        OneOf(
+            Sequence("READ", "ONLY"),
+            Sequence("CHECK", "OPTION"),
+        ),
+        Sequence(
+            "CONSTRAINT",
+            Ref("ObjectReferenceSegment"),
+            optional=True,
+        ),
+    )
+
+
 class CreateViewStatementSegment(ansi.CreateViewStatementSegment):
     """A `CREATE VIEW` statement."""
 
@@ -1826,10 +1990,22 @@ class CreateViewStatementSegment(ansi.CreateViewStatementSegment):
         Ref("TableReferenceSegment"),
         # Optional list of column names
         Ref("BracketedColumnReferenceListGrammar", optional=True),
+        Sequence("BEQUEATH", OneOf("CURRENT_USER", "DEFINER"), optional=True),
         "AS",
         OptionallyBracketed(
-            Ref("SelectableGrammar"), terminators=[Ref("BatchDelimiterGrammar")]
+            Ref("SelectableGrammar"),
+            # NOTE: The SQL*Plus `/` delimiter only terminates a statement when
+            # it sits on a line of its own. Using the raw batch delimiter as a
+            # terminator here would also match division, e.g. `SELECT 1 / 100`.
+            terminators=[
+                StandaloneLineMatcher(
+                    StringParser("/", SymbolSegment, type="slash"),
+                    resume_keywords=sorted(ORACLE_STATEMENT_STARTERS),
+                ),
+                Ref("SubqueryRestrictionClauseSegment"),
+            ],
         ),
+        Ref("SubqueryRestrictionClauseSegment", optional=True),
         Ref("WithNoSchemaBindingClauseSegment", optional=True),
     )
 
@@ -1966,7 +2142,11 @@ class CreateIndexStatementSegment(ansi.CreateIndexStatementSegment):
                 Ref("IndexColumnDefinitionSegment"),
             ),
         ),
-        Ref("OracleIndexPhysicalAttributesSegment", optional=True),
+        OneOf(
+            Ref("OracleLocalIndexPropertiesGrammar"),
+            Ref("OracleIndexPhysicalAttributesSegment"),
+            optional=True,
+        ),
     )
 
 
@@ -2090,6 +2270,7 @@ class UnorderedSelectStatementSegment(ansi.UnorderedSelectStatementSegment):
         before=Ref("GroupByClauseSegment", optional=True),
         terminators=[
             Ref("HierarchicalQueryClauseSegment"),
+            Ref("SubqueryRestrictionClauseSegment"),
             "LOG",
         ],
     ).copy(
@@ -2122,6 +2303,7 @@ class SelectStatementSegment(ansi.SelectStatementSegment):
             Ref("SetOperatorSegment"),
             Ref("WithNoSchemaBindingClauseSegment"),
             Ref("WithDataClauseSegment"),
+            Ref("SubqueryRestrictionClauseSegment"),
             "LOG",
         ],
     )
@@ -2460,7 +2642,16 @@ class TableExpressionSegment(ansi.TableExpressionSegment):
     match_grammar = ansi.TableExpressionSegment.match_grammar.copy(
         insert=[
             Ref("SubstitutionVariableSegment"),
-        ]
+            Bracketed(
+                Sequence(
+                    Ref("SelectableGrammar"),
+                    Ref("SubqueryRestrictionClauseSegment", optional=True),
+                )
+            ),
+        ],
+        remove=[
+            Bracketed(Ref("SelectableGrammar")),
+        ],
     )
 
 
@@ -2705,8 +2896,60 @@ class OraclePhysicalAttributesSegment(BaseSegment):
     )
 
 
-class OracleIndexPhysicalAttributesSegment(BaseSegment):
-    """Oracle physical attributes valid specifically inside CREATE INDEX.
+class OracleLocalPartitionedIndexSegment(BaseSegment):
+    """The LOCAL clause of an Oracle index, with optional partition details.
+
+    https://docs.oracle.com/en/database/oracle/oracle-database/23/sqlrf/CREATE-INDEX.html
+    """
+
+    type = "oracle_local_partitioned_index"
+
+    _attributes_and_status = Sequence(
+        Ref("OracleIndexPartitionAttributesSegment", optional=True),
+        OneOf("USABLE", "UNUSABLE", optional=True),
+        optional=True,
+    )
+    _subpartition = Sequence(
+        "SUBPARTITION",
+        # _attributes_and_status must come first so ties treat a lone USABLE or UNUSABLE as status.
+        OneOf(
+            _attributes_and_status,
+            Sequence(Ref("ObjectReferenceSegment"), _attributes_and_status),
+            optional=True,
+        ),
+    )
+    _partition_details = Sequence(
+        _attributes_and_status,
+        OneOf(
+            Ref("OracleStoreInGrammar"),
+            Bracketed(Delimited(_subpartition)),
+            optional=True,
+        ),
+        optional=True,
+    )
+
+    match_grammar: Matchable = Sequence(
+        "LOCAL",
+        Ref("OracleStoreInGrammar", optional=True),
+        Bracketed(
+            Delimited(
+                Sequence(
+                    "PARTITION",
+                    # _partition_details must come first so ties treat a lone USABLE or UNUSABLE as status.
+                    OneOf(
+                        _partition_details,
+                        Sequence(Ref("ObjectReferenceSegment"), _partition_details),
+                        optional=True,
+                    ),
+                )
+            ),
+            optional=True,
+        ),
+    )
+
+
+class OracleIndexPartitionAttributesSegment(BaseSegment):
+    """Physical attributes shared by indexes and their partitions.
 
     https://docs.oracle.com/en/database/oracle/oracle-database/23/sqlrf/CREATE-INDEX.html
     """
@@ -2715,7 +2958,14 @@ class OracleIndexPhysicalAttributesSegment(BaseSegment):
 
     match_grammar: Matchable = AnySetOf(
         # Tablespace placement
-        Sequence("TABLESPACE", Ref("ObjectReferenceSegment")),
+        Sequence(
+            "TABLESPACE",
+            OneOf(
+                "DEFAULT",
+                Sequence("SET", Ref("ObjectReferenceSegment")),
+                Ref("ObjectReferenceSegment"),
+            ),
+        ),
         # Block-level space management (PCTUSED excluded – index-only allows PCTFREE)
         Sequence("PCTFREE", Ref("NumericLiteralSegment")),
         Sequence("INITRANS", Ref("NumericLiteralSegment")),
@@ -2726,29 +2976,48 @@ class OracleIndexPhysicalAttributesSegment(BaseSegment):
         # versions is dropped (track by minimum supported Oracle version).
         Sequence("MAXTRANS", Ref("NumericLiteralSegment")),
         # Extent/storage parameters
-        Ref("StorageClauseSegment"),
+        Ref(
+            "StorageClauseSegment",
+            # STORAGE can name a partition followed by a subpartition list.
+            exclude=Sequence("STORAGE", Ref("StartBracketSegment"), "SUBPARTITION"),
+        ),
         # Redo logging
         OneOf("LOGGING", "NOLOGGING"),
-        # Parallelism
-        OneOf(
-            "NOPARALLEL",
-            Sequence("PARALLEL", Ref("NumericLiteralSegment", optional=True)),
-        ),
-        # Key-prefix compression: COMPRESS [integer] | NOCOMPRESS
+        # Prefix or advanced index compression
         OneOf(
             "NOCOMPRESS",
             Sequence(
                 "COMPRESS",
-                Ref("NumericLiteralSegment", optional=True),
+                OneOf(
+                    Ref("NumericLiteralSegment"),
+                    Sequence("ADVANCED", OneOf("LOW", "HIGH", optional=True)),
+                    optional=True,
+                ),
             ),
         ),
-        # NOSORT and REVERSE
-        OneOf("NOSORT", "REVERSE"),
-        # Visibility
-        OneOf("VISIBLE", "INVISIBLE"),
-        # Online build
-        "ONLINE",
         min_times=1,
+    )
+
+
+class OracleIndexPhysicalAttributesSegment(BaseSegment):
+    """Index attributes including options that apply to the entire index."""
+
+    type = "oracle_index_physical_attributes"
+
+    match_grammar: Matchable = OracleIndexPartitionAttributesSegment.match_grammar.copy(
+        insert=[
+            # Parallelism
+            OneOf(
+                "NOPARALLEL",
+                Sequence("PARALLEL", Ref("NumericLiteralSegment", optional=True)),
+            ),
+            # NOSORT and REVERSE
+            OneOf("NOSORT", "REVERSE"),
+            # Visibility
+            OneOf("VISIBLE", "INVISIBLE"),
+            # Online build
+            Ref.keyword("ONLINE"),
+        ],
     )
 
 
@@ -2764,9 +3033,19 @@ class UsingIndexClauseSegment(BaseSegment):
         "USING",
         "INDEX",
         OneOf(
+            Ref("OracleLocalIndexPropertiesGrammar"),
+            # A non-partitioned index is global by default, and Oracle accepts an
+            # explicit GLOBAL modifier here (optionally followed by index
+            # attributes such as TABLESPACE), mirroring the standalone LOCAL form.
+            # Placed before IndexReferenceSegment so GLOBAL is read as a keyword
+            # rather than an index name, as LOCAL already is.
+            Sequence(
+                "GLOBAL",
+                Ref("OracleIndexPhysicalAttributesSegment", optional=True),
+            ),
             Ref("IndexReferenceSegment"),
-            Bracketed(Ref("CreateIndexStatementSegment")),
             Ref("OracleIndexPhysicalAttributesSegment"),
+            Bracketed(Ref("CreateIndexStatementSegment")),
             optional=True,
         ),
     )
@@ -3921,7 +4200,12 @@ class InsertStatementSegment(BaseSegment):
         Indent,
         OneOf(
             Ref("TableReferenceSegment"),
-            Bracketed(Ref("SelectStatementSegment")),
+            Bracketed(
+                Sequence(
+                    Ref("SelectableGrammar"),
+                    Ref("SubqueryRestrictionClauseSegment", optional=True),
+                )
+            ),
         ),
         Ref("AliasExpressionSegment", optional=True),
         Bracketed(Delimited(Ref("ColumnReferenceSegment")), optional=True),
@@ -4382,11 +4666,27 @@ class ReturningClauseSegment(BaseSegment):
 class UpdateStatementSegment(ansi.UpdateStatementSegment):
     """An `Update` statement.
 
-    https://docs.oracle.com/en/database/oracle/oracle-database/26/sqlrf/UPDATE.html
+    https://docs.oracle.com/en/database/oracle/oracle-database/19/sqlrf/UPDATE.html
     """
 
-    match_grammar: Matchable = ansi.UpdateStatementSegment.match_grammar.copy(
-        insert=[Ref("ReturningClauseSegment", optional=True)]
+    match_grammar: Matchable = Sequence(
+        "UPDATE",
+        Indent,
+        OneOf(
+            Ref("TableReferenceSegment"),
+            Bracketed(
+                Sequence(
+                    Ref("SelectableGrammar"),
+                    Ref("SubqueryRestrictionClauseSegment", optional=True),
+                )
+            ),
+        ),
+        Ref("AliasExpressionSegment", exclude=Ref.keyword("SET"), optional=True),
+        Dedent,
+        Ref("SetClauseListSegment"),
+        Ref("FromClauseSegment", optional=True),
+        Ref("WhereClauseSegment", optional=True),
+        Ref("ReturningClauseSegment", optional=True),
     )
 
 

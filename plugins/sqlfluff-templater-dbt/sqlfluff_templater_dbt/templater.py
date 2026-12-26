@@ -16,6 +16,7 @@ from collections import deque
 from contextlib import contextmanager
 from dataclasses import dataclass
 from functools import cached_property
+from importlib import metadata
 from pathlib import Path
 from typing import (
     TYPE_CHECKING,
@@ -31,6 +32,7 @@ from typing import (
 
 from jinja2 import Environment
 from jinja2_simple_tags import StandaloneTag
+from packaging.version import Version
 
 from sqlfluff.core.errors import SQLFluffSkipFile, SQLFluffUserError, SQLTemplaterError
 from sqlfluff.core.templaters.base import TemplatedFile, large_file_check
@@ -179,6 +181,20 @@ class DbtTemplater(JinjaTemplater):
     templates_in_worker = False
 
     def __init__(self, override_context: Optional[dict[str, Any]] = None):
+        # Check distribution metadata before importing any legacy dbt internals:
+        # dbt v2 occupies the same namespace but does not provide those modules.
+        for distribution in ("dbt", "dbt-core"):
+            try:
+                dbt_version = metadata.version(distribution)
+            except metadata.PackageNotFoundError:
+                continue
+            if Version(dbt_version).major >= 2:
+                raise SQLFluffUserError(
+                    "The dbt templater supports legacy Python dbt Core 1.x. "
+                    "For Rust dbt v2, install sqlfluff-templater-dbt2 and set "
+                    "templater = dbt2. That experimental plugin requires the "
+                    "render-trace API from https://github.com/dbt-labs/dbt/pull/16870."
+                )
         self.sqlfluff_config = None
         self.formatter = None
         self.project_dir = None
@@ -771,22 +787,34 @@ class DbtTemplater(JinjaTemplater):
 
             raw_sql = getattr(node, raw_sql_attribute)
 
-            if not compiled_sql:  # pragma: no cover
+            # Empty models and templates can successfully compile to an empty
+            # string. Only a missing compilation result indicates a failure.
+            if compiled_sql is None:
                 raise SQLTemplaterError(
                     "dbt templater compilation failed silently, check your "
                     "configuration by running `dbt compile` directly."
                 )
             source_dbt_sql = in_str
-            if not source_dbt_sql.rstrip().endswith("-%}"):
-                n_trailing_newlines = len(source_dbt_sql) - len(
-                    source_dbt_sql.rstrip("\n")
-                )
-            else:
-                # Source file ends with right whitespace stripping, so there's
-                # no need to preserve/restore trailing newlines, as they would
-                # have been removed regardless of dbt's
-                # keep_trailing_newlines=False behavior.
-                n_trailing_newlines = 0
+            n_trailing_newlines = len(source_dbt_sql) - len(source_dbt_sql.rstrip("\n"))
+            if n_trailing_newlines and source_dbt_sql.rstrip().endswith(
+                ("-%}", "-}}", "-#}")
+            ):
+                # Only actual Jinja tags strip whitespace. Literal SQL may
+                # also end in text such as "-}}", which must keep its newline.
+                strips_trailing_whitespace = False
+                for _, token_type, token in self._get_jinja_env(config).lex(
+                    source_dbt_sql
+                ):
+                    strips_trailing_whitespace = token_type in (
+                        "block_end",
+                        "variable_end",
+                        "comment_end",
+                        "raw_end",
+                    ) and token.rstrip().endswith(("-%}", "-}}", "-#}"))
+                if strips_trailing_whitespace:
+                    # Jinja's explicit right strip also removes the newline
+                    # independently of dbt's keep_trailing_newline=False.
+                    n_trailing_newlines = 0
 
             templater_logger.debug(
                 "    Trailing newline count in source dbt model: %r",

@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: 2c164feeb25f417da5e2c140dc55837332ed207f6a5b9817e5c348e68cb81bf0
+_hash: 6dce8d299bd529f50539bf2b8dfe0d59894cc41c8f3aa3117a7546fb452af6d9
 file:
 - statement:
     describe_statement:
@@ -51,6 +51,46 @@ file:
           raw_comparison_operator: '='
         quoted_literal: "'AR'"
         end_bracket: )
+- statement_terminator: ;
+- statement:
+    describe_statement:
+    - keyword: DESCRIBE
+    - keyword: EXTENDED
+    - table_reference:
+        naked_identifier: customer
+    - keyword: AS
+    - keyword: JSON
+- statement_terminator: ;
+- statement:
+    describe_statement:
+    - keyword: DESCRIBE
+    - keyword: TABLE
+    - keyword: EXTENDED
+    - table_reference:
+      - naked_identifier: salesdb
+      - dot: .
+      - naked_identifier: customer
+    - keyword: AS
+    - keyword: JSON
+- statement_terminator: ;
+- statement:
+    describe_statement:
+    - keyword: DESCRIBE
+    - keyword: TABLE
+    - keyword: EXTENDED
+    - table_reference:
+        naked_identifier: customer
+    - keyword: PARTITION
+    - bracketed:
+        start_bracket: (
+        column_reference:
+          naked_identifier: state
+        comparison_operator:
+          raw_comparison_operator: '='
+        quoted_literal: "'AR'"
+        end_bracket: )
+    - keyword: AS
+    - keyword: JSON
 - statement_terminator: ;
 - statement:
     describe_statement:

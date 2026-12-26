@@ -165,6 +165,12 @@ jobs:
         working-directory: sqlfluffrs
         run: cargo clippy --workspace --all-targets --features python,verbose-debug -- -D warnings
 
+      - name: Check documentation
+        working-directory: sqlfluffrs
+        env:
+          RUSTDOCFLAGS: -D warnings
+        run: cargo doc --workspace --no-deps --features python
+
       # --tests: unit and integration tests, but not the criterion benches.
       - name: Run tests
         working-directory: sqlfluffrs
@@ -222,10 +228,16 @@ jobs:
           path: dist
 
   rs-build-linux-exotic:
-    # Exotic architectures - only build on main branch, tags, or manual dispatch
-    # Skip on PRs to save CI time since tests only need x86_64
-    if: github.event_name != 'pull_request'
-    runs-on: ubuntu-latest
+    # Release-style wheel builds. These artifacts aren't consumed by any test
+    # job (the release workflow builds its own), so only run them on pushes to
+    # main, the nightly schedule and manual dispatch - not on PRs or in the
+    # merge queue, where they only consume runner slots.
+    if: github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    # Ubuntu 26.04's Docker seccomp profile blocks i686 glibc socket calls.
+    # https://github.com/actions/runner-images/issues/14790
+    # Can be changed back to ubuntu-latest once this lands:
+    # https://github.com/actions/runner-images/pull/15205
+    runs-on: ${{ matrix.target == 'x86' && 'ubuntu-24.04' || 'ubuntu-latest' }}
     strategy:
       matrix:
         target: [x86, aarch64, armv7, s390x, ppc64le]
@@ -269,6 +281,11 @@ jobs:
           path: dist
 
   rs-build-musllinux:
+    # Release-style wheel builds. These artifacts aren't consumed by any test
+    # job (the release workflow builds its own), so only run them on pushes to
+    # main, the nightly schedule and manual dispatch - not on PRs or in the
+    # merge queue, where they only consume runner slots.
+    if: github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ${{ matrix.platform.runner }}
     strategy:
       matrix:
@@ -321,6 +338,11 @@ jobs:
           path: dist
 
   rs-build-windows:
+    # Release-style wheel builds. These artifacts aren't consumed by any test
+    # job (the release workflow builds its own), so only run them on pushes to
+    # main, the nightly schedule and manual dispatch - not on PRs or in the
+    # merge queue, where they only consume runner slots.
+    if: github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ${{ matrix.platform.runner }}
     strategy:
       matrix:
@@ -368,6 +390,11 @@ jobs:
           path: dist
 
   rs-build-macos:
+    # Release-style wheel builds. These artifacts aren't consumed by any test
+    # job (the release workflow builds its own), so only run them on pushes to
+    # main, the nightly schedule and manual dispatch - not on PRs or in the
+    # merge queue, where they only consume runner slots.
+    if: github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ${{ matrix.platform.runner }}
     strategy:
       matrix:
@@ -414,6 +441,11 @@ jobs:
           path: dist
 
   rs-build-sdist:
+    # Release-style wheel builds. These artifacts aren't consumed by any test
+    # job (the release workflow builds its own), so only run them on pushes to
+    # main, the nightly schedule and manual dispatch - not on PRs or in the
+    # merge queue, where they only consume runner slots.
+    if: github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout code
@@ -453,9 +485,13 @@ jobs:
           path: dist
 
   # Test with coverage tracking on most recent python (py314).
+  #
+  # The pure-python and rust-backed legs are separate jobs so that the
+  # pure-python ones can start immediately rather than waiting on the wheel
+  # build, which they don't use. Both keep the same display name so the
+  # required status checks on main are unchanged.
   python-version-tests:
     name: Python Tests
-    needs: rs-build-linux-x86_64
     strategy:
       matrix:
         python-version: [ "3.10", "3.11", "3.12", "3.13", "3.14" ]
@@ -466,7 +502,6 @@ jobs:
           # Override coverage to be true for most recent python version.
           - python-version: "3.14"
             coverage: true
-        with-rust: [ "-rust", "" ]
     permissions:
       contents: read
       pull-requests: write
@@ -475,7 +510,29 @@ jobs:
     with:
       python-version: ${{ matrix.python-version }}
       coverage: ${{ matrix.coverage }}
-      with-rust: ${{ matrix.with-rust }}
+      with-rust: ""
+    secrets:
+      gh_token: ${{ secrets.github_token }}
+
+  python-version-tests-rust:
+    name: Python Tests (rust)
+    needs: rs-build-linux-x86_64
+    strategy:
+      matrix:
+        python-version: [ "3.10", "3.11", "3.12", "3.13", "3.14" ]
+        include:
+          - coverage: false
+          - python-version: "3.14"
+            coverage: true
+    permissions:
+      contents: read
+      pull-requests: write
+
+    uses: ./.github/workflows/ci-test-python.yml
+    with:
+      python-version: ${{ matrix.python-version }}
+      coverage: ${{ matrix.coverage }}
+      with-rust: "-rust"
     secrets:
       gh_token: ${{ secrets.github_token }}
 
@@ -506,6 +563,81 @@ jobs:
     secrets:
       gh_token: ${{ secrets.github_token }}
 
+  dbt2-tests:
+    name: dbt2 Plugin Tests (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    permissions:
+      contents: read
+    env:
+      DBT_NIGHTLY_VERSION: '2.1.0.dev20261202'
+      # Publisher digests from the .sha256 sidecars for these pinned archives.
+      DBT_NIGHTLY_LINUX_SHA256: 'f17ddaeeae83ec3aadbc23ab3c4c27807e3d97112b6e3e05b73cab5e9d5ba652'
+      DBT_NIGHTLY_WINDOWS_SHA256: 'aec4dfb510f4de6b3edc3c5564e0f181996cd275e3520f0ce67ba8b8911f7f75'
+      SQLFLUFF_DBT2_INTEGRATION: '1'
+
+    steps:
+
+    - name: Set git to use LF
+      if: runner.os == 'Windows'
+      run: git config --global core.autocrlf false
+
+    - uses: actions/checkout@v7
+
+    - name: Set up Python
+      uses: actions/setup-python@v7
+      with:
+        python-version: '3.13'
+
+    - name: Install the pinned dbt nightly on Linux
+      if: runner.os == 'Linux'
+      shell: bash
+      run: |
+        name="fs-v${DBT_NIGHTLY_VERSION}-x86_64-unknown-linux-gnu.tar.gz"
+        archive="$RUNNER_TEMP/$name"
+        runtime="$RUNNER_TEMP/dbt2"
+        curl --fail --silent --show-error --location "https://public.cdn.getdbt.com/fs/cli/$name" --output "$archive"
+        printf '%s  %s\n' "$DBT_NIGHTLY_LINUX_SHA256" "$archive" | sha256sum --check --strict
+        mkdir -p "$runtime"
+        tar -xzf "$archive" -C "$runtime"
+        version="$("$runtime/dbt" --version)"
+        if [[ "$version" != "dbt $DBT_NIGHTLY_VERSION" ]]; then
+            echo "Expected dbt $DBT_NIGHTLY_VERSION, got '$version'" >&2
+            exit 1
+        fi
+        echo "$version"
+        echo "$runtime" >> "$GITHUB_PATH"
+
+    - name: Install the pinned dbt nightly on Windows
+      if: runner.os == 'Windows'
+      run: |
+        $name = "fs-v${env:DBT_NIGHTLY_VERSION}-x86_64-pc-windows-msvc.zip"
+        $archive = Join-Path $env:RUNNER_TEMP $name
+        $runtime = Join-Path $env:RUNNER_TEMP 'dbt2'
+        Invoke-WebRequest -Uri "https://public.cdn.getdbt.com/fs/cli/$name" -OutFile $archive
+        $hash = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash
+        if ($hash -ne $env:DBT_NIGHTLY_WINDOWS_SHA256) {
+            throw "SHA-256 checksum mismatch for $name. Got $hash."
+        }
+        Expand-Archive -LiteralPath $archive -DestinationPath $runtime
+        $dbt = Join-Path $runtime 'dbt.exe'
+        $version = & $dbt --version
+        if ($LASTEXITCODE -ne 0 -or $version -ne "dbt $env:DBT_NIGHTLY_VERSION") {
+            throw "Expected dbt $env:DBT_NIGHTLY_VERSION, got '$version'"
+        }
+        Write-Host $version
+        Add-Content -LiteralPath $env:GITHUB_PATH -Value $runtime -Encoding utf8
+
+    - name: Install SQLFluff and the dbt2 plugin
+      run: python -m pip install . ./plugins/sqlfluff-templater-dbt2 pytest
+
+    - name: Run the dbt2 plugin tests
+      run: python -m pytest -ra plugins/sqlfluff-templater-dbt2/test
+
   sqlmesh-tests:
     name: SQLMesh Plugin Tests
     strategy:
@@ -523,12 +655,10 @@ jobs:
       python-version: ${{ matrix.python-version }}
 
   dialect-tests:
-    name: Dialect ${{ matrix.marks }}${{ matrix.with-rust }}
-    needs: rs-build-linux-x86_64
+    name: Dialect ${{ matrix.marks }}
     strategy:
       matrix:
         marks: [ "parse_suite", "fix_suite", "rules_suite" ]
-        with-rust: [ "-rust", "" ]
         include:
           # This runs the bulk of the dialect _parsing_ tests.
           #
@@ -562,7 +692,35 @@ jobs:
       python-version: "3.14"
       marks: ${{ matrix.marks }}
       coverage: ${{ matrix.coverage }}
-      with-rust: ${{ matrix.with-rust }}
+      with-rust: ""
+    secrets:
+      gh_token: ${{ secrets.github_token }}
+
+  # Same suites against the rust-backed parser. Split from dialect-tests only
+  # so that the pure-python legs above don't wait on the wheel build.
+  dialect-tests-rust:
+    name: Dialect ${{ matrix.marks }}-rust
+    needs: rs-build-linux-x86_64
+    strategy:
+      matrix:
+        marks: [ "parse_suite", "fix_suite", "rules_suite" ]
+        include:
+          - marks: "parse_suite"
+            coverage: true
+          - marks: "fix_suite"
+            coverage: false
+          - marks: "rules_suite"
+            coverage: true
+    permissions:
+      contents: read
+      pull-requests: write
+
+    uses: ./.github/workflows/ci-test-python.yml
+    with:
+      python-version: "3.14"
+      marks: ${{ matrix.marks }}
+      coverage: ${{ matrix.coverage }}
+      with-rust: "-rust"
     secrets:
       gh_token: ${{ secrets.github_token }}
 
@@ -683,11 +841,13 @@ jobs:
 
     - name: Run the tests
       shell: bash
-      # Set python temp dir in working dir as on GitHub Actions Windows
-      # machine often has system temp dir (which tox uses) on C drive and
-      # working dir on D drive which causes problems.
+      # Set Python's temp dir on the checkout's drive, as GitHub Actions Windows
+      # machines often have the system temp dir (which tox uses) on C: and
+      # the checkout on D:, which causes problems. Keep it outside the
+      # checkout, so temporary config files written by tests are not picked
+      # up by tests which scan the working tree.
       run: |
-        mkdir temp_pytest
+        mkdir ../temp_pytest
         python -m tox -e winpy -- --cov=sqlfluff -n 2 test -m "not integration"
 
     - name: Upload coverage data (github)
@@ -860,8 +1020,22 @@ jobs:
   coverage_check:
     name: Combine & check 100% coverage.
     runs-on: ubuntu-latest
-    needs: [python-version-tests, dbt-tests, python-windows-tests, dialect-tests]
+    needs: [python-version-tests, python-version-tests-rust, dbt-tests, python-windows-tests, dialect-tests, dialect-tests-rust]
+    # Run even when a job in `needs` failed. Otherwise this job is skipped, and
+    # GitHub counts a skipped required check as passing, so the merge queue
+    # merges a pull request whose tests failed (it merged #9531 like that).
+    if: always()
+    permissions:
+      contents: read
     steps:
+
+      - name: Fail if a job this check needs didn't succeed.
+        # None of the jobs in `needs` is skipped on purpose, so anything
+        # but success (failure, cancelled, or skipped because a build it
+        # needs failed) is a failure here.
+        # https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/collaborating-on-repositories-with-code-quality-features/troubleshooting-required-status-checks#handling-skipped-but-required-checks
+        if: always() && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || contains(needs.*.result, 'skipped'))
+        run: exit 1
 
       - name: Checkout code
         uses: actions/checkout@v7
@@ -906,24 +1080,51 @@ jobs:
         with:
           name: html-report
           path: htmlcov
-        if: failure() && github.event_name == 'pull_request'
+        if: failure() && steps.report_coverage.outcome == 'failure' && github.event_name == 'pull_request'
 
-      - name: Stash PR Number.
-        if: always() && github.event_name == 'pull_request'
-        # NOTE: We do this so we know what PR to comment on when we pick up the report.
+      - name: Write coverage report to job summary.
+        if: always() && steps.report_coverage.outcome != 'skipped'
         run: |
-          echo ${{ github.event.number }} > ./pr-number.txt
-          echo ${{ steps.report_coverage.outcome }} > ./outcome.txt
+          if [ -s coverage-report.txt ]; then
+            {
+              printf '## Coverage report\n\n'
+              sed 's/^/    /' coverage-report.txt
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
 
-      - name: Upload TXT report always (to add as comment to PR).
-        # NOTE: We don't actually comment on the PR from here, we'll do that in
-        # a more secure way by triggering a more secure workflow.
-        # https://securitylab.github.com/research/github-actions-preventing-pwn-requests/
+      - name: Prepare coverage data for the PR comment
+        id: coverage_comment_report
+        if: >-
+          !cancelled() && github.event_name == 'pull_request' &&
+          (steps.report_coverage.outcome == 'success' || steps.report_coverage.outcome == 'failure')
+        continue-on-error: true
+        run: |
+          python -m coverage json --fail-under=0 -q -o "$RUNNER_TEMP/coverage-full.json"
+          python - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+
+          temp = Path(os.environ["RUNNER_TEMP"])
+          files = json.loads((temp / "coverage-full.json").read_text(encoding="utf-8"))["files"]
+          rows = []
+          for filename, coverage in files.items():
+              summary = coverage["summary"]
+              missed = summary["missing_lines"] + summary.get("missing_branches", 0)
+              if missed:
+                  measured = summary["num_statements"] + summary.get("num_branches", 0)
+                  rows.append([filename, measured, missed])
+
+          rows.sort(key=lambda row: (-row[2], row[0]))
+          report = temp / f"coverage-comment-{os.environ['GITHUB_RUN_ATTEMPT']}.json"
+          report.write_text(json.dumps(rows[:20], separators=(",", ":")), encoding="utf-8")
+          PY
+
+      - name: Upload coverage data for the PR comment
+        if: ${{ !cancelled() && steps.coverage_comment_report.outcome == 'success' }}
+        continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
-          name: txt-report
-          path: |
-            coverage-report.txt
-            pr-number.txt
-            outcome.txt
-        if: always() && github.event_name == 'pull_request'
+          # A raw upload uses the file's basename as the artifact name.
+          path: ${{ runner.temp }}/coverage-comment-${{ github.run_attempt }}.json
+          archive: false

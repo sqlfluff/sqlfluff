@@ -33,3 +33,12 @@ CREATE OR REPLACE DBT PROJECT my_dbt_project
     DBT_VERSION = 1.8
     DEFAULT_TARGET = prod
     EXTERNAL_ACCESS_INTEGRATIONS = (my_github_integration);
+
+-- From a stage, options in any order, quoted values and git metadata
+CREATE DBT PROJECT my_db.my_schema.my_dbt_project
+    FROM @my_db.my_schema.my_stage
+    DEFAULT_TARGET = 'prod'
+    DBT_VERSION = '1.12.3'
+    GIT_COMMIT = '3f2a1c9'
+    GIT_BRANCH = 'main'
+    GIT_URL = 'https://github.com/my-org/my-dbt-repo.git';

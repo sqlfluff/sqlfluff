@@ -347,7 +347,10 @@ ansi_dialect.add(
         r"\"?[A-Z][A-Z0-9_]*\"?", CodeSegment, type="parameter"
     ),
     FunctionNameIdentifierSegment=TypedParser(
-        "word", WordSegment, type="function_name_identifier"
+        "word",
+        WordSegment,
+        type="function_name_identifier",
+        casefold=str.upper,
     ),
     # Maybe data types should be more restrictive?
     DatatypeIdentifierSegment=SegmentGenerator(
@@ -693,8 +696,11 @@ ansi_dialect.add(
             Delimited(Ref("SingleIdentifierGrammar")),
             parse_mode=ParseMode.GREEDY,
         ),
+        Ref("JoinUsingAliasGrammar", optional=True),
         Dedent,
     ),
+    # An alias for the join columns, e.g. `USING (id) AS j` in Postgres.
+    JoinUsingAliasGrammar=Nothing(),
     # It's as a sequence to allow to parametrize that in Postgres dialect with LATERAL
     JoinKeywordsGrammar=Sequence("JOIN"),
     # NATURAL joins are not supported in all dialects (e.g. not in Bigquery
@@ -723,6 +729,9 @@ ansi_dialect.add(
         Sequence("SET", "DEFAULT"),
     ),
     DropBehaviorGrammar=OneOf("RESTRICT", "CASCADE", optional=True),
+    # The options after `GRANT <role> TO <grantee>`. Dialects with more role
+    # options (e.g. PostgreSQL 16) override this.
+    GrantRoleOptionsGrammar=Sequence("WITH", "ADMIN", "OPTION"),
     ColumnConstraintDefaultGrammar=OneOf(
         Ref("ShorthandCastSegment"),
         Ref("LiteralGrammar"),
@@ -1372,6 +1381,21 @@ class AliasExpressionSegment(BaseSegment):
             ),
             Ref("SingleQuotedIdentifierSegment"),
         ),
+        Dedent,
+    )
+
+
+class AsAliasExpressionSegment(BaseSegment):
+    """An explicit `AS` alias without a column alias list.
+
+    In an INSERT target, a following column list belongs to the target table.
+    """
+
+    type = "alias_expression"
+    match_grammar = Sequence(
+        Indent,
+        Ref("AsAliasOperatorSegment"),
+        Ref("SingleIdentifierGrammar"),
         Dedent,
     )
 
@@ -3190,20 +3214,45 @@ class MergeDeleteClauseSegment(BaseSegment):
 
 
 class TransactionStatementSegment(BaseSegment):
-    """A `COMMIT`, `ROLLBACK` or `TRANSACTION` statement."""
+    """A `COMMIT`, `ROLLBACK`, `SAVEPOINT` or `TRANSACTION` statement.
+
+    https://docs.snowflake.com/en/sql-reference/sql/begin.html
+    https://www.postgresql.org/docs/current/sql-end.html
+    https://www.postgresql.org/docs/current/sql-savepoint.html
+    https://www.postgresql.org/docs/current/sql-rollback-to.html
+    https://www.postgresql.org/docs/current/sql-release-savepoint.html
+    """
 
     type = "transaction_statement"
-    match_grammar: Matchable = Sequence(
+    match_grammar: Matchable = OneOf(
         # COMMIT [ WORK ] [ AND [ NO ] CHAIN ]
-        # ROLLBACK [ WORK ] [ AND [ NO ] CHAIN ]
         # BEGIN | END TRANSACTION | WORK
-        # NOTE: "TO SAVEPOINT" is not yet supported
-        # https://docs.snowflake.com/en/sql-reference/sql/begin.html
-        # https://www.postgresql.org/docs/current/sql-end.html
-        OneOf("START", "BEGIN", "COMMIT", "ROLLBACK", "END"),
-        OneOf("TRANSACTION", "WORK", optional=True),
-        Sequence("NAME", Ref("SingleIdentifierGrammar"), optional=True),
-        Sequence("AND", Ref.keyword("NO", optional=True), "CHAIN", optional=True),
+        Sequence(
+            OneOf("START", "BEGIN", "COMMIT", "END"),
+            OneOf("TRANSACTION", "WORK", optional=True),
+            Sequence("NAME", Ref("SingleIdentifierGrammar"), optional=True),
+            Sequence("AND", Ref.keyword("NO", optional=True), "CHAIN", optional=True),
+        ),
+        # ROLLBACK [ WORK ] [ AND [ NO ] CHAIN ]
+        # ROLLBACK [ WORK | TRANSACTION ] TO [ SAVEPOINT ] savepoint_name
+        Sequence(
+            "ROLLBACK",
+            OneOf("TRANSACTION", "WORK", optional=True),
+            Sequence("NAME", Ref("SingleIdentifierGrammar"), optional=True),
+            OneOf(
+                Sequence("AND", Ref.keyword("NO", optional=True), "CHAIN"),
+                Sequence(
+                    "TO",
+                    Ref.keyword("SAVEPOINT", optional=True),
+                    Ref("ObjectReferenceSegment"),
+                ),
+                optional=True,
+            ),
+        ),
+        # SAVEPOINT savepoint_name
+        Sequence("SAVEPOINT", Ref("ObjectReferenceSegment")),
+        # RELEASE SAVEPOINT savepoint_name
+        Sequence("RELEASE", "SAVEPOINT", Ref("ObjectReferenceSegment")),
     )
 
 
@@ -3782,14 +3831,15 @@ class GrantStatementSegment(BaseSegment):
             Sequence("OWNERSHIP", "ON", "USER", Ref("UserReferenceSegment")),
             # In the case where a role is granted non-explicitly,
             # e.g. GRANT ROLE_NAME TO OTHER_ROLE_NAME
+            # The SQL standard allows a comma-separated list of roles.
             # See https://www.postgresql.org/docs/current/sql-grant.html
-            Ref("ObjectReferenceSegment"),
+            Delimited(Ref("ObjectReferenceSegment")),
         ),
         "TO",
         Ref("AccessTargetSegment"),
         OneOf(
             Sequence("WITH", "GRANT", "OPTION"),
-            Sequence("WITH", "ADMIN", "OPTION"),
+            Ref("GrantRoleOptionsGrammar"),
             Sequence("COPY", "CURRENT", "GRANTS"),
             optional=True,
         ),
@@ -3798,6 +3848,7 @@ class GrantStatementSegment(BaseSegment):
             "BY",
             OneOf(
                 "CURRENT_USER",
+                "CURRENT_ROLE",
                 "SESSION_USER",
                 Ref("UserReferenceSegment"),
             ),

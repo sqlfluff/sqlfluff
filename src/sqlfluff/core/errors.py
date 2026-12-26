@@ -11,6 +11,7 @@ tracking.
 https://stackoverflow.com/questions/49715881/how-to-pickle-inherited-exceptions
 """
 
+import logging
 from typing import TYPE_CHECKING, Any, Optional, Union
 
 if TYPE_CHECKING:  # pragma: no cover
@@ -167,9 +168,15 @@ class SQLTemplaterError(SQLBaseError):
 
 
 class SQLFluffSkipFile(RuntimeError):
-    """An error returned from a templater to skip a file."""
+    """Signal a skipped file and carry its logging preference back to the caller."""
 
-    pass
+    def __init__(self, *args: Any, warn: bool = True) -> None:
+        super().__init__(*args)
+        self.warn = warn
+
+    def log(self, logger: logging.Logger) -> None:
+        """Report the skip using the setting from the file that was skipped."""
+        logger.log(logging.WARNING if self.warn else logging.DEBUG, "%s", self)
 
 
 class SQLLexError(SQLBaseError):
@@ -311,10 +318,12 @@ class SQLLintError(SQLBaseError):
         ignore: bool = False,
         fatal: bool = False,
         warning: Optional[bool] = None,
+        defer_to_fix: bool = False,
     ) -> None:
         self.segment = segment
         self.rule = rule
         self.fixes = fixes or []
+        self.defer_to_fix = defer_to_fix
         super().__init__(
             description=description,
             pos=segment.pos_marker if segment else None,
@@ -326,8 +335,12 @@ class SQLLintError(SQLBaseError):
     def __reduce__(
         self,
     ) -> tuple[type["SQLLintError"], tuple[Any, ...]]:
-        """Prepare the SQLLintError for pickling."""
-        return type(self), (
+        """Prepare the SQLLintError for pickling.
+
+        `defer_to_fix` is only passed when it is set, so a subclass which
+        keeps the older seven argument `__init__` still unpickles.
+        """
+        args: tuple[Any, ...] = (
             self.description,
             self.segment,
             self.rule,
@@ -336,6 +349,9 @@ class SQLLintError(SQLBaseError):
             self.fatal,
             self.warning,
         )
+        if self.defer_to_fix:
+            args += (self.defer_to_fix,)
+        return type(self), args
 
     def to_dict(self) -> SerializedObject:
         """Return a dict of properties.
@@ -401,6 +417,10 @@ class SQLLintError(SQLBaseError):
             len(self.fixes),
             self.description,
         )
+
+
+class _SQLRuleError(SQLLintError):
+    """An internal rule failure, retained even when its anchor is templated."""
 
 
 class SQLUnusedNoQaWarning(SQLBaseError):

@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: cd3916ba1884383a1838c82b074f634b9fa71cee2b674f5e5aece224b0f4d727
+_hash: f08fe73d1baf585052950a66095d50c6f51db51d2c95b1edeecc48ec9ad85df8
 file:
 - statement:
     install_statement:
@@ -56,6 +56,76 @@ file:
       quoted_literal: "'/path/to/httpfs.duckdb_extension'"
 - statement_terminator: ;
 - statement:
+    install_statement:
+    - keyword: INSTALL
+    - naked_identifier: spatial
+    - keyword: VERSION
+    - quoted_literal: "'v1.1.8'"
+- statement_terminator: ;
+- statement:
+    install_statement:
+    - keyword: INSTALL
+    - naked_identifier: spatial
+    - keyword: FROM
+    - naked_identifier: core
+    - keyword: VERSION
+    - quoted_literal: "'v1.1.8'"
+- statement_terminator: ;
+- statement:
+    install_statement:
+    - keyword: FORCE
+    - keyword: INSTALL
+    - quoted_literal: "'spatial'"
+    - keyword: FROM
+    - quoted_literal: "'https://extensions.duckdb.org'"
+    - keyword: VERSION
+    - quoted_literal: "'v1.1.8'"
+- statement_terminator: ;
+- statement:
+    install_statement:
+    - keyword: INSTALL
+    - naked_identifier: spatial
+    - keyword: VERSION
+    - naked_identifier: latest
+- statement_terminator: ;
+- statement:
+    install_statement:
+    - keyword: INSTALL
+    - keyword: AND
+    - keyword: LOAD
+    - naked_identifier: spatial
+- statement_terminator: ;
+- statement:
+    install_statement:
+    - keyword: INSTALL
+    - keyword: AND
+    - keyword: LOAD
+    - naked_identifier: h3
+    - keyword: FROM
+    - naked_identifier: community
+- statement_terminator: ;
+- statement:
+    install_statement:
+    - keyword: INSTALL
+    - keyword: AND
+    - keyword: LOAD
+    - naked_identifier: spatial
+    - keyword: FROM
+    - naked_identifier: core
+    - keyword: VERSION
+    - quoted_literal: "'v1.1.8'"
+- statement_terminator: ;
+- statement:
+    install_statement:
+    - keyword: FORCE
+    - keyword: INSTALL
+    - keyword: AND
+    - keyword: LOAD
+    - naked_identifier: httpfs
+    - keyword: FROM
+    - naked_identifier: core_nightly
+- statement_terminator: ;
+- statement:
     load_statement:
       keyword: LOAD
       naked_identifier: httpfs
@@ -64,6 +134,24 @@ file:
     load_statement:
       keyword: LOAD
       quoted_literal: "'httpfs'"
+- statement_terminator: ;
+- statement:
+    load_statement:
+    - keyword: LOAD
+    - naked_identifier: my_ext
+    - keyword: FROM
+    - naked_identifier: my_repo
+- statement_terminator: ;
+- statement:
+    load_statement:
+    - keyword: LOAD
+    - naked_identifier: redshift
+    - keyword: FROM
+    - naked_identifier: aws
+    - dot: .
+    - naked_identifier: amazon
+    - dot: .
+    - naked_identifier: com
 - statement_terminator: ;
 - statement:
     load_statement:

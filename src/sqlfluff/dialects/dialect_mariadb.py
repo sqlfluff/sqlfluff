@@ -95,6 +95,7 @@ mariadb_dialect.replace(
         "VERSIONING",
     ),
     TriggerOrReplaceGrammar=Sequence("OR", "REPLACE"),
+    AddPartitionIfNotExistsGrammar=Ref("IfNotExistsGrammar"),
     # Extend key-part lists (UNIQUE / PRIMARY KEY) with the MariaDB
     # application-time `WITHOUT OVERLAPS` modifier. The clause is optional, so
     # previously valid key lists parse identically.
@@ -688,6 +689,10 @@ class SelectStatementSegment(mysql.SelectStatementSegment):
             Ref("LimitClauseSegment", optional=True),
             Ref("NamedWindowSegment", optional=True),
             Ref("IntoClauseSegment", optional=True),
+            # The locking clause follows ORDER BY and LIMIT, e.g.
+            # `SELECT ... LIMIT 1 FOR UPDATE`, and INTO may follow it.
+            Ref("ForClauseSegment", optional=True),
+            Ref("IntoClauseSegment", optional=True),
         ],
         terminators=[
             Ref("SetOperatorSegment"),
@@ -698,6 +703,37 @@ class SelectStatementSegment(mysql.SelectStatementSegment):
         # Overwrite the terminators, because we want to remove some from the
         # expression above.
         replace_terminators=True,
+    )
+
+
+class ForClauseSegment(mysql.ForClauseSegment):
+    """A locking clause: `FOR UPDATE` or `LOCK IN SHARE MODE`.
+
+    MariaDB allows `WAIT n`, `NOWAIT` or `SKIP LOCKED` after either form.
+    https://mariadb.com/kb/en/select/
+    """
+
+    match_grammar = OneOf(
+        Sequence(
+            OneOf(
+                Sequence("FOR", OneOf("UPDATE", "SHARE")),
+                Sequence("LOCK", "IN", "SHARE", "MODE"),
+            ),
+            Sequence(
+                "OF",
+                Indent,
+                Delimited(Ref("NakedIdentifierSegment")),
+                Dedent,
+                optional=True,
+            ),
+            OneOf(
+                "NOWAIT",
+                Sequence("WAIT", Ref("NumericLiteralSegment")),
+                Sequence("SKIP", "LOCKED"),
+                optional=True,
+            ),
+        ),
+        optional=True,
     )
 
 
@@ -787,7 +823,12 @@ class LockOptionSegment(BaseSegment):
 
 
 class WaitOptionSegment(BaseSegment):
-    """Wait option: WAIT n | NOWAIT."""
+    """Wait option: WAIT n | NOWAIT. MariaDB only.
+
+    Overrides the ``Nothing()`` placeholder declared in the MySQL dialect.
+    Shared by ``CREATE INDEX`` and ``LOCK TABLES`` so both reuse the
+    ``wait_option`` parse-tree node.
+    """
 
     type = "wait_option"
 
@@ -940,6 +981,7 @@ class AlterTableStatementSegment(mysql.AlterTableStatementSegment):
       clauses pick up ``IF NOT EXISTS`` via the ALTER-only
       `AlterTableConstraintSegment`; the remaining actions are handled here)
     - Partition-level ``DROP PARTITION IF EXISTS`` with comma-separated name list
+      (``ADD PARTITION IF NOT EXISTS`` comes from `AddPartitionIfNotExistsGrammar`)
 
     Every added clause is strictly optional, so previously valid statements parse
     identically. MySQL does not support these clauses, so the change is confined
@@ -1137,9 +1179,8 @@ class AlterTableStatementSegment(mysql.AlterTableStatementSegment):
         Sequence(
             OneOf(
                 # MariaDB: DROP PARTITION [IF EXISTS] p1[, p2 ...]
-                # `IF EXISTS` and the comma-separated name list are MariaDB
-                # extensions kept on the DROP verb only, so ADD/TRUNCATE/etc.
-                # do not pick up the conditional. Only ``PARTITION`` is valid
+                # `IF EXISTS` is a MariaDB extension kept on the DROP verb only,
+                # so TRUNCATE/etc. do not pick it up. Only ``PARTITION`` is valid
                 # here (``DROP PARTITIONING`` is not MariaDB syntax; removing
                 # partitioning uses ``REMOVE PARTITIONING``).
                 Sequence(
@@ -1148,26 +1189,24 @@ class AlterTableStatementSegment(mysql.AlterTableStatementSegment):
                     Ref("IfExistsGrammar", optional=True),
                     Delimited(Ref("SingleIdentifierGrammar")),
                 ),
-                # All other partition actions (unchanged behaviour).
+                Ref("AlterTablePartitionDefinitionGrammar"),
+                # All other partition actions, as in MySQL.
                 Sequence(
                     OneOf(
-                        "ADD",
                         "DISCARD",
                         "IMPORT",
                         "TRUNCATE",
                         "COALESCE",
-                        "REORGANIZE",
                         "EXCHANGE",
                         "ANALYZE",
                         "CHECK",
                         "OPTIMIZE",
                         "REBUILD",
                         "REPAIR",
-                        "REMOVE",
                     ),
-                    OneOf("PARTITION", "PARTITIONING"),
+                    "PARTITION",
                     OneOf(
-                        Ref("SingleIdentifierGrammar"),
+                        Delimited(Ref("SingleIdentifierGrammar")),
                         Ref("NumericLiteralSegment"),
                         "ALL",
                         Bracketed(Delimited(Ref("ObjectReferenceSegment"))),
@@ -1184,11 +1223,6 @@ class AlterTableStatementSegment(mysql.AlterTableStatementSegment):
                     "VALIDATION",
                     optional=True,
                 ),
-                optional=True,
-            ),
-            Sequence(
-                "INTO",
-                Bracketed(Delimited(Ref("ObjectReferenceSegment"))),
                 optional=True,
             ),
             optional=True,
@@ -1672,6 +1706,18 @@ class JsonArrayaggFunctionContentsSegment(BaseSegment):
         Ref("ExpressionSegment"),
         Ref("AggregateOrderByClause", optional=True),
         Ref("AggregateLimitClauseGrammar", optional=True),
+    )
+
+
+class ShutdownStatementSegment(mysql.ShutdownStatementSegment):
+    """A `SHUTDOWN` statement with MariaDB's optional replica wait clause.
+
+    https://mariadb.com/docs/server/reference/sql-statements/administrative-sql-statements/shutdown
+    """
+
+    match_grammar: Matchable = Sequence(
+        "SHUTDOWN",
+        Sequence("WAIT", "FOR", "ALL", OneOf("REPLICAS", "SLAVES"), optional=True),
     )
 
 

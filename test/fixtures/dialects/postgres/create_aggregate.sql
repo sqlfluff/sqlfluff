@@ -9,3 +9,8 @@ CREATE AGGREGATE agg_array_stype(numeric[]) (
    SFUNC = mysfunc_accum,
    STYPE = numeric[]
 );
+
+CREATE AGGREGATE util."AggTwoCols"(numeric, numeric) (
+   SFUNC = mysfunc_accum,
+   STYPE = numeric
+);

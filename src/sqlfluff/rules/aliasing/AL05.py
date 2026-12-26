@@ -8,6 +8,7 @@ from sqlfluff.core.dialects.common import (
     AliasInfo,
     ObjectReferenceLevel,
     extract_possible_references,
+    iter_raw_references,
 )
 from sqlfluff.core.parser.segments import BaseSegment
 from sqlfluff.core.rules import (
@@ -62,6 +63,9 @@ class Rule_AL05(BaseRule):
             a
         FROM foo
 
+    An alias with a column list, like ``t(a, b)``, isn't flagged: it names
+    the columns, so removing it would rename them.
+
     """
 
     name = "aliasing.unused"
@@ -89,8 +93,18 @@ class Rule_AL05(BaseRule):
     # behaviour stays opt-in per dialect to avoid masking genuinely unused
     # aliases (see test_ansi_function_not_table_parameter).
     _dialects_with_row_references = [
+        "duckdb",
         "postgres",
         "redshift",
+    ]
+    # Dialects where a column reference of three or more parts can start with a
+    # table alias and go on into the fields of a struct column, e.g. `t.col.field`.
+    # Without a schema, `a.b.c` could be `schema.table.column` or
+    # `alias.column.field`, so the first part is also counted as a possible use
+    # of an alias. Otherwise the fix would delete an alias that the query needs.
+    # https://duckdb.org/docs/stable/sql/data_types/struct#dot-notation-order-of-operations
+    _dialects_with_struct_field_access = [
+        "duckdb",
     ]
     is_fix_compatible = True
 
@@ -117,6 +131,8 @@ class Rule_AL05(BaseRule):
             query,
             allow_row_references=context.dialect.name
             in self._dialects_with_row_references,
+            allow_struct_field_access=context.dialect.name
+            in self._dialects_with_struct_field_access,
         )
 
         if context.dialect.name in ("redshift", "bigquery"):
@@ -219,6 +235,15 @@ class Rule_AL05(BaseRule):
                         "column reference in select. Skipping"
                     )
                     continue
+
+            # Skip an alias with a column list, like `t(a, b)` or PostgreSQL's
+            # `t(a int, b text)`: it names the columns, so removing it renames
+            # them, or breaks the references to them, even if the table alias
+            # itself isn't used.
+            if alias.alias_expression and next(
+                alias.alias_expression.recursive_crawl("bracketed"), None
+            ):
+                continue
 
             if (
                 alias.aliased
@@ -334,7 +359,10 @@ class Rule_AL05(BaseRule):
         return False  # pragma: no cover
 
     def _analyze_table_aliases(
-        self, query: AL05Query, allow_row_references: bool = False
+        self,
+        query: AL05Query,
+        allow_row_references: bool = False,
+        allow_struct_field_access: bool = False,
     ) -> None:
         # Get table aliases defined in query.
         for selectable in query.selectables:
@@ -418,11 +446,21 @@ class Rule_AL05(BaseRule):
                         ]
                         if len(ref_segments) == 1:
                             self._resolve_and_mark_reference(query, ref_segments[0])
+                    # In `alias.column.field`, the alias is the first part, which
+                    # the TABLE-level parts above don't include.
+                    if allow_struct_field_access and r.is_type("column_reference"):
+                        parts = list(iter_raw_references(r, query.dialect.name))
+                        if len(parts) >= 3:
+                            self._resolve_and_mark_reference(
+                                query, parts[0].segments[0]
+                            )
 
         # Visit children.
         for child in query.children:
             self._analyze_table_aliases(
-                cast(AL05Query, child), allow_row_references=allow_row_references
+                cast(AL05Query, child),
+                allow_row_references=allow_row_references,
+                allow_struct_field_access=allow_struct_field_access,
             )
 
     def _alias_ids(self, query: AL05Query) -> set[str]:
@@ -452,22 +490,33 @@ class Rule_AL05(BaseRule):
             self._resolve_and_mark_reference(query.parent, ref)
 
     def _report_unused_alias(self, alias: AliasInfo) -> LintResult:
-        fixes = [LintFix.delete(alias.alias_expression)]  # type: ignore
-        # Walk back to remove indents/whitespaces
-        to_delete = (
-            Segments(*alias.from_expression_element.segments)
-            .reversed()
-            .select(
-                start_seg=alias.alias_expression,
-                # Stop once we reach an other, "regular" segment.
-                loop_while=sp.or_(sp.is_whitespace(), sp.is_meta()),
-            )
-        )
-        fixes += [LintFix.delete(seg) for seg in to_delete]
-        return LintResult(
+        assert alias.alias_expression
+        result = LintResult(
             anchor=alias.segment,
             description="Alias {!r} is never used in SELECT statement.".format(
                 alias.ref_str
             ),
-            fixes=fixes,
         )
+        before_alias = Segments(*alias.from_expression_element.segments).reversed()
+        previous = before_alias.select(
+            sp.not_(sp.or_(sp.is_whitespace(), sp.is_meta())),
+            start_seg=alias.alias_expression,
+        ).first()
+        # Don't fix an alias with a comment in it or right before it. Deleting
+        # the alias could delete the comment too, or move the code after the
+        # alias into the comment.
+        if previous.any(sp.is_comment()) or any(
+            seg.is_comment for seg in alias.alias_expression.raw_segments
+        ):
+            return result
+
+        fixes = [LintFix.delete(alias.alias_expression)]
+        # Walk back to remove indents/whitespaces
+        to_delete = before_alias.select(
+            start_seg=alias.alias_expression,
+            # Stop once we reach an other, "regular" segment.
+            loop_while=sp.or_(sp.is_whitespace(), sp.is_meta()),
+        )
+        fixes += [LintFix.delete(seg) for seg in to_delete]
+        result.fixes = fixes
+        return result

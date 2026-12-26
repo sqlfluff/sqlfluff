@@ -194,6 +194,12 @@ class JinjaTemplater(PythonTemplater):
     """
 
     name = "jinja"
+    # Enable persistent warm worker pools. Each worker keeps its Linter and
+    # templater alive across files, so repeated Linter/templater construction
+    # and the per-pool config transfer are paid once per worker rather than
+    # once per file. Uses default protocol implementations from RawTemplater
+    # (no heavy init needed for Jinja).
+    supports_warm_workers = True
 
     class Libraries:
         """Mock namespace for user-defined Jinja library."""
@@ -414,10 +420,21 @@ class JinjaTemplater(PythonTemplater):
         Returns:
             dict: A dictionary containing the extracted libraries.
         """
-        # If a more global library_path is set, let that take precedence.
-        library_path = config.get("library_path") or config.get_section(
-            (self.templater_selector, self.name, "library_path")
-        )
+        # A global library_path (e.g. from the `--library-path` CLI option) takes
+        # precedence over the project-configured value. Crucially, we must
+        # distinguish an *explicit* global override from an absent one: passing
+        # `--library-path none` stores an explicit ``None`` to disable loading
+        # entirely, and that must win over any project `library_path`. Using a
+        # sentinel (rather than truthiness) keeps the explicit ``None`` from
+        # silently falling back to the project value.
+        _unset = object()
+        global_library_path = config.get("library_path", default=_unset)
+        if global_library_path is _unset:
+            library_path = config.get_section(
+                (self.templater_selector, self.name, "library_path")
+            )
+        else:
+            library_path = global_library_path
         if not library_path:
             return {}
 

@@ -1,7 +1,10 @@
 """Defines the templaters."""
 
+import atexit
 import logging
-from bisect import bisect_left
+import os
+import weakref
+from bisect import bisect_left, bisect_right
 from collections.abc import Iterable, Iterator
 from typing import (
     Any,
@@ -18,6 +21,31 @@ from sqlfluff.core.helpers.slice import zero_slice
 
 # Instantiate the templater logger
 templater_logger = logging.getLogger("sqlfluff.templater")
+
+# References to templaters holding live warm worker pools or shared memory,
+# keyed by ``id(templater)`` because ``RawTemplater`` defines ``__eq__`` and is
+# unhashable. Weak references are preferred so normal templaters can still be
+# garbage-collected; non-weakrefable duck-typed templaters fall back to a strong
+# table cleared on explicit shutdown or at ``atexit``. Registered lazily with
+# ``atexit`` on first pool creation so LIFO runs teardown before
+# ``multiprocessing.util._exit_function`` and before
+# ``multiprocessing.resource_tracker`` shuts down.
+_active_warm_templaters: dict[int, weakref.ReferenceType[Any]] = {}
+_active_warm_templaters_strong: dict[int, Any] = {}
+_warm_atexit_registered: bool = False
+
+
+def _shutdown_active_warm_templaters() -> None:
+    """Shut down any live warm worker pools before interpreter teardown."""
+    live: list[Any] = [
+        t for ref in list(_active_warm_templaters.values()) if (t := ref()) is not None
+    ]
+    live.extend(list(_active_warm_templaters_strong.values()))
+    for templater in live:
+        try:
+            RawTemplater._shutdown_warm_workers(templater)
+        except Exception:
+            pass
 
 
 def iter_indices_of_newlines(raw_str: str) -> Iterator[int]:
@@ -77,7 +105,8 @@ def large_file_check(func: Callable[..., T]) -> Callable[..., T]:
                         "Skipping to avoid parser lock. Users can increase this "
                         "limit in their config by setting the "
                         "'large_file_skip_char_limit' value, or disable by "
-                        "setting it to zero."
+                        "setting it to zero.",
+                        warn=config.get("large_file_skip_warn", default=True),
                     )
         return func(
             self, in_str=in_str, fname=fname, config=config, formatter=formatter
@@ -204,8 +233,14 @@ class TemplatedFile:
         self._source_newlines = list(iter_indices_of_newlines(self.source_str))
         self._templated_newlines = list(iter_indices_of_newlines(self.templated_str))
 
-        # Consistency check raw string and slices.
+        # Consistency check raw string and slices. The same pass builds the
+        # indices used to bisect raw slices by source position. The check
+        # guarantees `_raw_slice_starts` is sorted, which bisect relies on.
+        # `_raw_non_literal_counts[i]` counts non-literal slices before index i.
         pos = 0
+        non_literal = 0
+        self._raw_slice_starts: list[int] = []
+        self._raw_non_literal_counts: list[int] = [0]
         rfs: RawFileSlice
         for rfs in self.raw_sliced:
             assert rfs.source_idx == pos, (
@@ -213,6 +248,9 @@ class TemplatedFile:
                 f": {pos} != {rfs.source_idx}"
             )
             pos += len(rfs.raw)
+            self._raw_slice_starts.append(rfs.source_idx)
+            non_literal += rfs.slice_type != "literal"
+            self._raw_non_literal_counts.append(non_literal)
         assert pos == len(self.source_str), (
             "TemplatedFile. Consistency fail on total source length"
             f": {pos} != {len(self.source_str)}"
@@ -321,6 +359,22 @@ class TemplatedFile:
             raise ValueError("Position Not Found")
         return first_idx, last_idx
 
+    def templated_pos_to_source_pos(self, templated_pos: int) -> int:
+        """Find the source position of the character at a templated position.
+
+        If there are template tags at this position, the character is after
+        them. If a loop rendered the character, this is its position in the
+        loop body. The end of the templated file is the end of the source.
+        """
+        for slice_type, source_slice, templated_slice in self.sliced_file:
+            if templated_slice.start <= templated_pos < templated_slice.stop:
+                source_pos: int = source_slice.start
+                if slice_type == "literal":
+                    source_pos += templated_pos - templated_slice.start
+                return source_pos
+        # It's the end of the file.
+        return len(self.source_str)
+
     def raw_slices_spanning_source_slice(
         self, source_slice: slice
     ) -> list[RawFileSlice]:
@@ -329,24 +383,12 @@ class TemplatedFile:
         last_raw_slice = self.raw_sliced[-1]
         if source_slice.start >= last_raw_slice.source_idx + len(last_raw_slice.raw):
             return []
-        # First find the start index
-        raw_slice_idx = 0
-        # Move the raw pointer forward to the start of this patch
-        while (
-            raw_slice_idx + 1 < len(self.raw_sliced)
-            and self.raw_sliced[raw_slice_idx + 1].source_idx <= source_slice.start
-        ):
-            raw_slice_idx += 1
-        # Find slice index of the end of this patch.
-        slice_span = 1
-        while (
-            raw_slice_idx + slice_span < len(self.raw_sliced)
-            and self.raw_sliced[raw_slice_idx + slice_span].source_idx
-            < source_slice.stop
-        ):
-            slice_span += 1
-        # Return the raw slices:
-        return self.raw_sliced[raw_slice_idx : raw_slice_idx + slice_span]
+        # The last slice starting at or before the start (or the first slice),
+        # through to the last slice starting before the stop.
+        starts = self._raw_slice_starts
+        first_idx = max(bisect_right(starts, source_slice.start) - 1, 0)
+        stop_idx = bisect_left(starts, source_slice.stop, lo=first_idx + 1)
+        return self.raw_sliced[first_idx:stop_idx]
 
     def templated_slice_to_source_slice(
         self,
@@ -472,20 +514,15 @@ class TemplatedFile:
         # Zero length slice. It's a literal, because it's definitely not templated.
         if source_slice.start == source_slice.stop:
             return True
-        is_literal = True
-        for raw_slice in self.raw_sliced:
-            # Reset if we find a literal and we're up to the start
-            # otherwise set false.
-            if raw_slice.source_idx <= source_slice.start:
-                is_literal = raw_slice.slice_type == "literal"
-            elif raw_slice.source_idx >= source_slice.stop:
-                # We've gone past the end. Break and Return.
-                break
-            else:
-                # We're in the middle. Check type
-                if raw_slice.slice_type != "literal":
-                    is_literal = False
-        return is_literal
+        # The slice containing the start decides, unless any slice starting
+        # inside the range is not a literal.
+        starts = self._raw_slice_starts
+        start_idx = bisect_right(starts, source_slice.start) - 1
+        if start_idx >= 0 and self.raw_sliced[start_idx].slice_type != "literal":
+            return False
+        stop_idx = bisect_left(starts, source_slice.stop, lo=start_idx + 1)
+        counts = self._raw_non_literal_counts
+        return counts[stop_idx] == counts[start_idx + 1]
 
     def source_only_slices(self) -> list[RawFileSlice]:
         """Return a list a slices which reference the parts only in the source.
@@ -530,6 +567,61 @@ class RawTemplater:
     # templater that requires main-process state (e.g. dbt's manifest).
     templates_in_worker: bool = True
 
+    # --- Warm Worker Protocol (duck-typed) ---
+    #
+    # When ``supports_warm_workers = True``, the ``WarmWorkerRunner``
+    # creates a persistent process pool where workers pre-import heavy
+    # modules and cache templater state across lint_paths() calls. This
+    # achieves 3-5x speedup vs the baseline pipelined approach.
+    #
+    # IPC uses shared memory (multiprocessing.shared_memory): init data
+    # is pickled once and written to a SharedMemory block. Workers
+    # attach by name and read on their first task, avoiding redundant
+    # per-task data transfer. The shared memory block persists on the
+    # templater (``_warm_shm``) for reuse across lint_paths() calls
+    # and is replaced when init data changes.
+    #
+    # Templaters that opt in provide these hooks. Only the two checked by
+    # the runner's ``_use_warm_workers()`` (``get_worker_init_data`` and
+    # ``get_worker_config_bytes``) are required; the rest are optional and
+    # are detected with ``hasattr``, falling back to the defaults below.
+    # (Jinja, for example, opts in without overriding any of them.)
+    #
+    #   prepare_warm_worker_state(config, phase: str) -> None
+    #       Called in the main process. phase="config" before pool
+    #       creation, phase="manifest" after (overlapped with worker
+    #       imports).
+    #
+    #   get_warm_worker_init_modules() -> list[str]
+    #       Module names to pre-import in workers during pool init.
+    #
+    #   get_warm_worker_setup_func() -> tuple[str, str]
+    #       (module_name, function_name) for a module-level function
+    #       that performs templater-specific worker setup (e.g.,
+    #       register dbt adapter). Called with config_bytes as arg.
+    #
+    #   get_worker_config_bytes() -> bytes
+    #       Pickled configuration sent to the pool initializer.
+    #
+    #   get_worker_init_data(root_config: FluffConfig) -> dict
+    #       Picklable dict written to shared memory once (must include
+    #       "root_config" key). Workers read it on first task via
+    #       SharedMemory; subsequent tasks reuse cached state.
+    #
+    #   init_from_worker_data(data: dict, config: FluffConfig) -> None
+    #       Configure the templater in a worker process from init data.
+    #
+    # The runner stores persistent state on these instance attributes:
+    supports_warm_workers: bool = False
+    _warm_pool: Any = None
+    _warm_pool_processes: int = 0
+    _warm_pool_manifest_id: Any = None
+    _warm_pool_config: Any = None
+    _warm_shm: Any = None
+    _warm_shm_size: int = 0
+    _warm_owner_pid: Optional[int] = None
+    _warm_pool_in_flight: int = 0
+
     def __init__(
         self,
         override_context: Optional[dict[str, Any]] = None,
@@ -542,6 +634,140 @@ class RawTemplater:
         """
         self.default_context = dict(test_value="__test__")
         self.override_context = override_context or {}
+
+    @staticmethod
+    def _register_warm_workers(templater: Any) -> None:
+        """Track a templater with live warm worker resources for atexit cleanup."""
+        global _warm_atexit_registered
+        templater._warm_owner_pid = os.getpid()
+        if not _warm_atexit_registered:
+            atexit.register(_shutdown_active_warm_templaters)
+            _warm_atexit_registered = True
+        obj_id = id(templater)
+
+        def _remove(_ref: weakref.ReferenceType[Any]) -> None:
+            # Guard against ``id`` reuse if another templater took the same slot.
+            if _active_warm_templaters.get(obj_id) is _ref:
+                _active_warm_templaters.pop(obj_id, None)
+
+        try:
+            _active_warm_templaters[obj_id] = weakref.ref(templater, _remove)
+        except TypeError:
+            _active_warm_templaters_strong[obj_id] = templater
+
+    def _shutdown_warm_workers(self, *, terminate: bool = False) -> None:
+        """Shut down the persistent warm worker pool and shared memory.
+
+        The pool and shared memory are created by ``WarmWorkerRunner`` but
+        stored here, because the templater outlives the runner (runners are
+        recreated per ``lint_paths`` call, the templater persists on the
+        Linter). ``Linter.close()``, the runner's error path, ``atexit``, and
+        ``__del__`` all call this so teardown logic lives in one place.
+
+        Normal teardown (``terminate=False``) uses ``pool.close()`` followed by
+        ``pool.join()`` when the pool is idle so worker processes exit cleanly
+        and release any multiprocessing resources they own instead of being
+        killed mid-shutdown by ``SIGTERM``. Error paths (``terminate=True``)
+        and teardown of a pool with in-flight tasks (for example during an
+        active run) use ``pool.terminate()`` to stop workers
+        immediately instead of draining queued tasks. ``getattr`` is used
+        throughout so that duck-typed templaters which don't inherit from this
+        class can be passed in.
+        """
+        _active_warm_templaters.pop(id(self), None)
+        _active_warm_templaters_strong.pop(id(self), None)
+        owner_pid = getattr(self, "_warm_owner_pid", None)
+        # Only the process that created the pool and shared memory may shut them
+        # down or unlink them; a forked child must not destroy parent resources.
+        is_owner = owner_pid is None or owner_pid == os.getpid()
+        pool = getattr(self, "_warm_pool", None)
+        in_flight = getattr(self, "_warm_pool_in_flight", 0)
+
+        def _terminate_and_join(p: Any) -> None:
+            try:
+                p.terminate()
+                p.join()
+            except Exception:
+                pass
+
+        try:
+            if pool is not None and is_owner:
+                if terminate or in_flight or not hasattr(pool, "close"):
+                    _terminate_and_join(pool)
+                else:
+                    try:
+                        pool.close()
+                        pool.join()
+                    except Exception:
+                        _terminate_and_join(pool)
+                    except BaseException:
+                        _terminate_and_join(pool)
+                        raise
+        finally:
+            if pool is not None:
+                self._warm_pool = None
+            shm = getattr(self, "_warm_shm", None)
+            if shm is not None:
+                if is_owner:
+                    try:
+                        shm.close()
+                    except Exception:
+                        pass
+                    try:
+                        shm.unlink()
+                    except Exception:
+                        pass
+                self._warm_shm = None
+            if getattr(self, "_warm_pool_processes", 0):
+                self._warm_pool_processes = 0
+            if getattr(self, "_warm_pool_manifest_id", None) is not None:
+                self._warm_pool_manifest_id = None
+            if getattr(self, "_warm_pool_config", None) is not None:
+                self._warm_pool_config = None
+            if getattr(self, "_warm_shm_size", 0):
+                self._warm_shm_size = 0
+            if owner_pid is not None:
+                self._warm_owner_pid = None
+            if in_flight:
+                self._warm_pool_in_flight = 0
+
+    def __del__(self) -> None:  # pragma: no cover
+        """Shut down the persistent warm worker pool and shared memory on cleanup.
+
+        The pool and shared memory are created by WarmWorkerRunner but stored
+        on the templater because the templater outlives the runner (runners
+        are recreated per lint_paths call, while the templater persists on the
+        Linter). Cleanup lives here as the last owner of these references.
+        """
+        self._shutdown_warm_workers()
+
+    # --- Default warm worker protocol implementations ---
+    # Subclasses that set supports_warm_workers = True get these for free.
+    # Override for templaters with heavy init (e.g. dbt overrides all of these).
+
+    def get_warm_worker_init_modules(self) -> list[str]:
+        """Return module names to pre-import in warm workers.
+
+        Default returns an empty list (no heavy imports needed).
+        Override for templaters with expensive imports (e.g. dbt).
+        """
+        return []
+
+    def get_worker_config_bytes(self) -> bytes:
+        """Return pickled config for the pool initializer.
+
+        Default returns empty bytes (no setup function needed).
+        Override for templaters that need worker-side adapter registration.
+        """
+        return b""
+
+    def get_worker_init_data(self, root_config: "FluffConfig") -> dict[str, Any]:
+        """Return picklable data for initializing workers.
+
+        Default sends just the root config so workers can create a Linter.
+        Override for templaters that need to send additional state (e.g. manifest).
+        """
+        return {"root_config": root_config}
 
     def sequence_files(
         self,

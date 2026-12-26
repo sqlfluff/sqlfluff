@@ -16,7 +16,7 @@ use sqlfluffrs_dialects::Dialect;
 use sqlfluffrs_types::regex::RegexMode;
 use sqlfluffrs_types::Token;
 // NEW: Table-driven grammar support
-use sqlfluffrs_types::{GrammarContext, GrammarId, GrammarVariant};
+use sqlfluffrs_types::{GrammarContext, GrammarId, GrammarVariant, NO_REGEX, NO_STRING};
 
 /// Read a string-id list from aux_data region starting at ``offset``.
 /// Layout is ``[count, string_id_0, string_id_1, ...]``.
@@ -39,7 +39,7 @@ fn read_string_ids_from_aux(
     tables.aux_data[start..end]
         .iter()
         .copied()
-        .filter(|id| *id != 0xFFFFFFFF)
+        .filter(|id| *id != NO_STRING)
         .collect()
 }
 
@@ -130,6 +130,35 @@ impl ParserMetrics {
         );
         m
     }
+}
+
+/// Every indent-config key handed out so far. The parser keys `indent_config`
+/// by `&'static str`, so each distinct key is leaked once per process, not once
+/// per parse.
+static INDENT_KEYS: std::sync::LazyLock<std::sync::Mutex<hashbrown::HashSet<&'static str>>> =
+    std::sync::LazyLock::new(Default::default);
+
+/// Build a parser `indent_config` from owned keys, interning each key.
+pub fn intern_indent_config(
+    config: impl IntoIterator<Item = (String, bool)>,
+) -> hashbrown::HashMap<&'static str, bool> {
+    config
+        .into_iter()
+        .map(|(k, v)| {
+            // Lock per key: holding it across `config`'s iterator would
+            // deadlock an iterator that itself interns.
+            let mut keys = INDENT_KEYS.lock().unwrap_or_else(|e| e.into_inner());
+            let key = match keys.get(k.as_str()) {
+                Some(&key) => key,
+                None => {
+                    let key: &'static str = Box::leak(k.into_boxed_str());
+                    keys.insert(key);
+                    key
+                }
+            };
+            (key, v)
+        })
+        .collect()
 }
 
 /// The main parser struct that holds parsing state and provides parsing methods.
@@ -373,6 +402,62 @@ impl<'a> Parser<'a> {
         }
     }
 
+    /// Validate that `segment_name`'s grammar matches all tokens (`0..len`)
+    /// without introducing unparsable segments.
+    ///
+    /// Mirrors `BaseSegment.validate_segment_with_reparse`:
+    /// - `Ok(Some(true))`  — full match with no unparsables.
+    /// - `Ok(Some(false))` — incomplete match, or an unparsable was introduced
+    ///   when `has_opening_unparsables` is false.
+    /// - `Ok(None)`        — grammar not found in Rust tables, or both opening
+    ///   and closing trees contain unparsables (caller should fall back to
+    ///   Python's segment-equality comparison).
+    pub fn validate_segment(
+        &mut self,
+        segment_name: &str,
+        has_opening_unparsables: bool,
+    ) -> Result<Option<bool>, ParseError> {
+        let root_grammar = if segment_name == "Root" {
+            self.dialect.get_root_grammar()
+        } else {
+            let Some(g) = self.dialect.get_segment_grammar(segment_name) else {
+                return Ok(None);
+            };
+            g
+        };
+
+        if self.max_parse_nodes > 0 && self.tokens.len() > self.max_parse_nodes {
+            return Err(ParseError::with_context(
+                format!(
+                    "Maximum parse node count exceeded (limit {}). This may indicate unusually large SQL or a malicious input.",
+                    self.max_parse_nodes
+                ),
+                Some(0),
+                None,
+            ));
+        }
+
+        self.grammar_ctx = GrammarContext::new(root_grammar.tables);
+        let match_result = self.parse_table_iterative_match_result(root_grammar.grammar_id, &[])?;
+        self.check_parse_node_limit(&match_result, self.tokens.len())?;
+
+        if match_result.matched_slice != (0..self.tokens.len()) {
+            return Ok(Some(false));
+        }
+
+        if !match_result.contains_unparsable() {
+            return Ok(Some(true));
+        }
+
+        if !has_opening_unparsables {
+            return Ok(Some(false));
+        }
+
+        // Both opening and closing have unparsables: let Python compare the
+        // actual unparsable segment sets (`opening_unparsables >= closing_unparsables`).
+        Ok(None)
+    }
+
     pub fn root_parse(&mut self) -> Result<Node, ParseError> {
         // Obtain the root grammar for this dialect
         let root_grammar = self.dialect.get_root_grammar().clone();
@@ -514,7 +599,7 @@ impl<'a> Parser<'a> {
                 tables.aux_data[inst_start..inst_end]
                     .iter()
                     .copied()
-                    .filter(|id| *id != 0xFFFFFFFF)
+                    .filter(|id| *id != NO_STRING)
                     .collect::<Vec<_>>()
             } else {
                 vec![token_type_id]
@@ -567,6 +652,7 @@ impl<'a> Parser<'a> {
                     matched_class: Some(MatchedClass {
                         class_name: Cow::Borrowed(raw_class),
                         segment_type: Some(Cow::Borrowed(token_type)),
+                        class_type: self.dialect.get_segment_type(raw_class).map(Cow::Borrowed),
                         segment_kwargs,
                     }),
                     ..Default::default()
@@ -657,7 +743,7 @@ impl<'a> Parser<'a> {
                 tables.aux_data[inst_start..inst_end]
                     .iter()
                     .copied()
-                    .filter(|id| *id != 0xFFFFFFFF)
+                    .filter(|id| *id != NO_STRING)
                     .collect::<Vec<_>>()
             } else {
                 vec![token_type_id]
@@ -804,6 +890,7 @@ impl<'a> Parser<'a> {
                     matched_class: Some(MatchedClass {
                         class_name: Cow::Borrowed(raw_class),
                         segment_type: Some(Cow::Owned(effective_segment_type.clone())),
+                        class_type: class_type.map(Cow::Borrowed),
                         segment_kwargs,
                     }),
                     ..Default::default()
@@ -859,13 +946,13 @@ impl<'a> Parser<'a> {
         let token_type_id = tables.aux_data[aux_start + 2];
         let raw_class_id = tables.aux_data[aux_start + 3];
 
-        // Guard against sentinel value 0xFFFFFFFF in aux data entries which
-        // indicates "no value" in the tables. Skip sentinel entries and
-        // collect only valid templates. Also guard token_type_id.
+        // Guard against NO_STRING (`u32::MAX`) in aux data entries, which
+        // means "no value" in the tables. Skip sentinel entries and collect
+        // only valid templates. Also guard token_type_id.
         let template_ids: Vec<u32> = (0..templates_count)
             .filter_map(|i| {
                 let template_id = tables.aux_data[templates_start + i];
-                if template_id == 0xFFFFFFFF {
+                if template_id == NO_STRING {
                     None
                 } else {
                     Some(template_id)
@@ -873,7 +960,7 @@ impl<'a> Parser<'a> {
             })
             .collect();
 
-        let token_type = if token_type_id == 0xFFFFFFFF {
+        let token_type = if token_type_id == NO_STRING {
             // No token type specified; use empty string so matching will fail.
             ""
         } else {
@@ -887,7 +974,7 @@ impl<'a> Parser<'a> {
                 tables.aux_data[inst_start..inst_end]
                     .iter()
                     .copied()
-                    .filter(|id| *id != 0xFFFFFFFF)
+                    .filter(|id| *id != NO_STRING)
                     .collect::<Vec<_>>()
             } else {
                 vec![token_type_id]
@@ -898,7 +985,7 @@ impl<'a> Parser<'a> {
             (vec![token_type_id], vec![])
         };
 
-        let raw_class = if raw_class_id == 0xFFFFFFFF {
+        let raw_class = if raw_class_id == NO_STRING {
             "RawSegment"
         } else {
             tables.get_string(raw_class_id)
@@ -963,6 +1050,7 @@ impl<'a> Parser<'a> {
                     matched_class: Some(MatchedClass {
                         class_name: Cow::Borrowed(raw_class),
                         segment_type: Some(Cow::Borrowed(token_type)),
+                        class_type: self.dialect.get_segment_type(raw_class).map(Cow::Borrowed),
                         segment_kwargs,
                     }),
                     ..Default::default()
@@ -1088,20 +1176,20 @@ impl<'a> Parser<'a> {
         let token_type_raw = tables.aux_data[aux_start + 2];
         let raw_class_raw = tables.aux_data[aux_start + 3];
 
-        if regex_id_raw == 0xFFFFFFFF || (regex_id_raw as usize) >= tables.regex_patterns.len() {
+        if regex_id_raw == NO_REGEX || (regex_id_raw as usize) >= tables.regex_patterns.len() {
             return None;
         }
 
         let pattern = tables.regex_patterns[regex_id_raw as usize].to_string();
 
-        let anti_opt =
-            if anti_raw != 0xFFFFFFFF && (anti_raw as usize) < tables.regex_patterns.len() {
-                Some(tables.regex_patterns[anti_raw as usize].to_string())
-            } else {
-                None
-            };
+        let anti_opt = if anti_raw != NO_REGEX && (anti_raw as usize) < tables.regex_patterns.len()
+        {
+            Some(tables.regex_patterns[anti_raw as usize].to_string())
+        } else {
+            None
+        };
 
-        let token_type_opt = if token_type_raw != 0xFFFFFFFF {
+        let token_type_opt = if token_type_raw != NO_STRING {
             Some(tables.get_string(token_type_raw).to_string())
         } else {
             None
@@ -1139,7 +1227,7 @@ impl<'a> Parser<'a> {
         let token_type_id = if aux_start + 2 < tables.aux_data.len() {
             tables.aux_data[aux_start + 2]
         } else {
-            0xFFFFFFFF
+            NO_STRING
         };
         let (configured_instance_type_ids, raw_class_class_type_ids) = if aux_end >= aux_start + 5 {
             let inst_count = tables.aux_data[aux_start + 4] as usize;
@@ -1149,7 +1237,7 @@ impl<'a> Parser<'a> {
                 tables.aux_data[inst_start..inst_end]
                     .iter()
                     .copied()
-                    .filter(|id| *id != 0xFFFFFFFF)
+                    .filter(|id| *id != NO_STRING)
                     .collect::<Vec<_>>()
             } else {
                 token_type_opt
@@ -1263,6 +1351,10 @@ impl<'a> Parser<'a> {
                         matched_class: Some(MatchedClass {
                             class_name: Cow::Owned(raw_class.clone()),
                             segment_type: Some(Cow::Owned(token_type.clone())),
+                            class_type: self
+                                .dialect
+                                .get_segment_type(&raw_class)
+                                .map(Cow::Borrowed),
                             segment_kwargs,
                         }),
                         ..Default::default()
@@ -1370,6 +1462,127 @@ impl<'a> Parser<'a> {
         }
 
         true
+    }
+
+    /// Skip whitespace and meta tokens forwards from `idx`.
+    fn skip_gaps_forward(&self, mut idx: usize) -> usize {
+        while idx < self.tokens.len() {
+            let tok = &self.tokens[idx];
+            if tok.is_meta || tok.token_type.as_ref() == "whitespace" {
+                idx += 1;
+            } else {
+                break;
+            }
+        }
+        idx
+    }
+
+    /// Skip whitespace and meta tokens backwards from `idx`.
+    fn skip_gaps_backward(&self, mut idx: isize) -> isize {
+        while idx >= 0 {
+            let tok = &self.tokens[idx as usize];
+            if tok.is_meta || tok.token_type.as_ref() == "whitespace" {
+                idx -= 1;
+            } else {
+                break;
+            }
+        }
+        idx
+    }
+
+    /// Check whether `idx` (which may be out of bounds) sits on a line boundary.
+    ///
+    /// Out of bounds means the start or end of the stream, which counts as a
+    /// boundary.
+    fn is_line_boundary(&self, idx: isize) -> bool {
+        if idx < 0 || idx as usize >= self.tokens.len() {
+            return true;
+        }
+        self.tokens[idx as usize].token_type.as_ref() == "newline"
+    }
+
+    /// Handle StandaloneLine using table-driven approach.
+    ///
+    /// Matches the inner raw string on its own line, ignoring whitespace and meta.
+    /// By default, comments prevent a match. A configured resume-keyword list
+    /// allows a trailing comment when the next non-gap token is a keyword or EOF.
+    pub(crate) fn handle_standalone_line(
+        &mut self,
+        grammar_id: GrammarId,
+    ) -> Result<MatchResult, ParseError> {
+        if self.pos >= self.tokens.len() {
+            return Ok(MatchResult::empty_at(self.pos));
+        }
+        if !self.tokens[self.pos].is_code() {
+            return Ok(MatchResult::empty_at(self.pos));
+        }
+
+        let prev = self.skip_gaps_backward(self.pos as isize - 1);
+        if !self.is_line_boundary(prev) {
+            return Ok(MatchResult::empty_at(self.pos));
+        }
+
+        let tables = self.grammar_ctx.tables();
+        let (aux_offset, aux_end) = aux_block_bounds(tables, grammar_id);
+        // aux block: [template_id, keyword_count, keyword_ids...]. The count
+        // keeps the keyword list self-delimiting: aux_data blocks are not
+        // stored in grammar-id order, so `aux_end` can only be an upper bound.
+        let keyword_start = aux_offset + 2;
+        let keyword_count = if aux_offset + 1 < aux_end {
+            tables.aux_data[aux_offset + 1] as usize
+        } else {
+            0
+        };
+        let keyword_ids: &[u32] = if keyword_start < aux_end {
+            &tables.aux_data[keyword_start..(keyword_start + keyword_count).min(aux_end)]
+        } else {
+            &[]
+        };
+        let next = self.skip_gaps_forward(self.pos + 1);
+        if !self.is_line_boundary(next as isize) {
+            if keyword_ids.is_empty() || !self.tokens[next].is_comment() {
+                return Ok(MatchResult::empty_at(self.pos));
+            }
+            let mut i = next;
+            while i < self.tokens.len()
+                && (self.tokens[i].is_comment()
+                    || self.tokens[i].is_meta
+                    || self.tokens[i].token_type.as_ref() == "whitespace")
+            {
+                i += 1;
+            }
+            if i < self.tokens.len() && self.tokens[i].token_type.as_ref() != "newline" {
+                return Ok(MatchResult::empty_at(self.pos));
+            }
+            while i < self.tokens.len()
+                && (self.tokens[i].is_comment()
+                    || self.tokens[i].is_meta
+                    || self.tokens[i].token_type.as_ref() == "whitespace"
+                    || self.tokens[i].token_type.as_ref() == "newline")
+            {
+                i += 1;
+            }
+            if i < self.tokens.len()
+                && !keyword_ids
+                    .iter()
+                    .any(|id| self.tokens[i].raw_upper() == tables.get_string(*id))
+            {
+                return Ok(MatchResult::empty_at(self.pos));
+            }
+        }
+        let expected = tables.get_string(tables.aux_data[aux_offset]);
+
+        if self.tokens[self.pos].raw_upper() != expected {
+            return Ok(MatchResult::empty_at(self.pos));
+        }
+
+        let token_pos = self.pos;
+        self.bump();
+
+        Ok(MatchResult {
+            matched_slice: token_pos..token_pos + 1,
+            ..Default::default()
+        })
     }
 
     /// Handle Token using table-driven approach
@@ -1586,6 +1799,14 @@ impl<'a> Parser<'a> {
         if !self.grammar_ctx.inst(grammar_id).flags.reset_terminators() {
             terminators_vec.extend(parent_terminators.iter().cloned());
         }
+        // PYTHON PARITY: like greedy_match, keyword terminators need whitespace.
+        let glued_terminators: Vec<GrammarId> = terminators_vec
+            .iter()
+            .copied()
+            .filter(|t| !self.terminator_requires_whitespace(*t))
+            .collect();
+        // Next code position, reused across a run of non-code tokens.
+        let mut next_code: Option<usize> = None;
 
         loop {
             // Check if we've reached our parent_max_idx boundary
@@ -1600,7 +1821,20 @@ impl<'a> Parser<'a> {
                 }
             }
 
-            if self.is_terminated(&terminators_vec) || self.is_at_end() {
+            let code_pos = match next_code {
+                Some(c) if c >= self.pos => c,
+                _ => {
+                    let c = self.skip_start_index_forward_to_code(self.pos, self.tokens.len());
+                    next_code = Some(c);
+                    c
+                }
+            };
+            let terminators = if self.is_preceded_by_whitespace(self.tokens, code_pos, start_pos) {
+                &terminators_vec
+            } else {
+                &glued_terminators
+            };
+            if self.is_terminated(terminators) || self.is_at_end() {
                 break;
             }
 
@@ -1699,8 +1933,11 @@ impl<'a> Parser<'a> {
             matched_class: Some(MatchedClass {
                 class_name: Cow::Borrowed("SymbolSegment"),
                 segment_type: Some(Cow::Borrowed(start_bracket_type)),
+                class_type: Some(Cow::Borrowed("symbol")),
                 segment_kwargs: SegmentKwargs {
                     instance_types: Some(vec![start_bracket_type.to_string()]),
+                    // SymbolSegment._class_types, as native's bracket segments.
+                    class_types: Some(vec!["base".into(), "raw".into(), "symbol".into()]),
                     ..Default::default()
                 },
             }),
@@ -1770,8 +2007,11 @@ impl<'a> Parser<'a> {
             matched_class: Some(MatchedClass {
                 class_name: Cow::Borrowed("SymbolSegment"),
                 segment_type: Some(Cow::Borrowed(end_bracket_type)),
+                class_type: Some(Cow::Borrowed("symbol")),
                 segment_kwargs: SegmentKwargs {
                     instance_types: Some(vec![end_bracket_type.to_string()]),
+                    // SymbolSegment._class_types, as native's bracket segments.
+                    class_types: Some(vec!["base".into(), "raw".into(), "symbol".into()]),
                     ..Default::default()
                 },
             }),
@@ -1785,5 +2025,92 @@ impl<'a> Parser<'a> {
             inner_child_matches,
             persists,
         ))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn intern_indent_config_leaks_each_key_once() {
+        let config = || {
+            [
+                ("intern_test_a".to_string(), true),
+                ("intern_test_b".to_string(), false),
+            ]
+        };
+        let first = intern_indent_config(config());
+        for _ in 0..100 {
+            let again = intern_indent_config(config());
+            assert_eq!(again, first);
+            for (k, _) in &again {
+                let (orig, _) = first.get_key_value(k).unwrap();
+                assert!(std::ptr::eq(*k, *orig), "{k} was re-leaked");
+            }
+        }
+    }
+
+    #[test]
+    fn intern_indent_config_allows_reentrant_iterator() {
+        // An iterator that interns while being consumed must not deadlock.
+        let config = (0..2).map(|i| {
+            intern_indent_config([(format!("intern_inner_{i}"), true)]);
+            (format!("intern_outer_{i}"), false)
+        });
+        assert_eq!(intern_indent_config(config).len(), 2);
+    }
+
+    /// Expected ends are Python's `Anything().match` with FROM and `;`.
+    #[test]
+    fn anything_skips_keyword_terminator_without_whitespace() {
+        use std::str::FromStr;
+
+        use sqlfluffrs_dialects::Dialect;
+        use sqlfluffrs_lexer::{LexInput, Lexer};
+        use sqlfluffrs_types::GrammarVariant;
+
+        let dialect = Dialect::from_str("ansi").expect("dialect");
+        let from_kw = dialect
+            .get_segment_grammar("FromKeywordSegment")
+            .expect("FROM keyword");
+        let anything_id = from_kw
+            .tables
+            .instructions
+            .iter()
+            .position(|i| {
+                i.variant == GrammarVariant::Anything
+                    && i.terminator_count == 0
+                    && !i.flags.reset_terminators()
+            })
+            .map(|i| GrammarId(i as u32))
+            .expect("an Anything grammar");
+        let semicolon = dialect
+            .get_segment_grammar("SemicolonSegment")
+            .expect("semicolon")
+            .grammar_id;
+        let lexer = Lexer::new(None, dialect.get_lexers().to_vec());
+        for (sql, expected_end) in [
+            ("a:from:b FROM t", 5),
+            ("FROM t", 0),
+            ("a FROM t", 1),
+            ("a\nFROM t", 1),
+            ("(a)FROM t", 3),
+            ("a/*c*/FROM t;x", 5),
+            ("a /*c*/FROM t;x", 6),
+            ("a:from;x", 3),
+            ("a.from FROM t", 3),
+            ("(a FROM b) FROM t", 7),
+            ("a:from:from FROM t", 5),
+            ("a;b", 1),
+            ("a:from;b", 3),
+        ] {
+            let (tokens, _) = lexer.lex(LexInput::String(sql.to_string()), false);
+            let mut parser = Parser::new(&tokens, dialect, hashbrown::HashMap::new());
+            let mr = parser
+                .handle_anything(anything_id, &[from_kw.grammar_id, semicolon], None)
+                .expect("parse");
+            assert_eq!(mr.end(), expected_end, "{sql:?}");
+        }
     }
 }
