@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: 521ef20959eaed4f04ba977da101cc6ed9dd4153f0eade098ec61f9e4b597168
+_hash: 1e4ac4f4c01ad7f1b5568c6727371a38c73833616700b1f75149dfbfa38f32e4
 file:
 - statement:
     undrop_statement:
@@ -27,4 +27,20 @@ file:
       - naked_identifier: my_catalog
       - dot: .
       - naked_identifier: my_schema
+- statement_terminator: ;
+- statement:
+    undrop_statement:
+    - keyword: UNDROP
+    - keyword: SCHEMA
+    - keyword: WITH
+    - keyword: ID
+    - quoted_literal: "'6ca7be55-8f58-47a7-85ee-7a59082fd17a'"
+- statement_terminator: ;
+- statement:
+    undrop_statement:
+    - keyword: UNDROP
+    - keyword: DATABASE
+    - keyword: WITH
+    - keyword: ID
+    - quoted_literal: "'6ca7be55-8f58-47a7-85ee-7a59082fd17a'"
 - statement_terminator: ;

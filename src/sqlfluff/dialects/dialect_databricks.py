@@ -2925,7 +2925,10 @@ class UndropStatementSegment(BaseSegment):
             ),
             Sequence(
                 OneOf("SCHEMA", "DATABASE"),
-                Ref("DatabaseReferenceSegment"),
+                OneOf(
+                    Sequence("WITH", "ID", Ref("QuotedLiteralSegment")),
+                    Ref("DatabaseReferenceSegment"),
+                ),
             ),
         ),
     )
