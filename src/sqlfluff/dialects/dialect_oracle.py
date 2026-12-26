@@ -3156,14 +3156,86 @@ class ColumnConstraintSegment(ansi.ColumnConstraintSegment):
 
 
 class TransactionStatementSegment(BaseSegment):
-    """A `COMMIT`, `ROLLBACK` or `TRANSACTION` statement."""
+    """A `COMMIT`, `ROLLBACK`, `SAVEPOINT` or `SET TRANSACTION` statement.
+
+    https://docs.oracle.com/en/database/oracle/oracle-database/26/sqlrf/COMMIT.html
+    https://docs.oracle.com/en/database/oracle/oracle-database/26/sqlrf/ROLLBACK.html
+    https://docs.oracle.com/en/database/oracle/oracle-database/26/sqlrf/SAVEPOINT.html
+    https://docs.oracle.com/en/database/oracle/oracle-database/26/sqlrf/SET-TRANSACTION.html
+    """
 
     type = "transaction_statement"
-    match_grammar: Matchable = Sequence(
-        OneOf("START", "COMMIT", "ROLLBACK"),
-        OneOf("TRANSACTION", "WORK", optional=True),
-        Sequence("NAME", Ref("SingleIdentifierGrammar"), optional=True),
-        Sequence("AND", Ref.keyword("NO", optional=True), "CHAIN", optional=True),
+
+    _transaction_name = Sequence("NAME", Ref("QuotedLiteralSegment"))
+
+    match_grammar: Matchable = OneOf(
+        Sequence(
+            OneOf("START", "COMMIT", "ROLLBACK"),
+            OneOf("TRANSACTION", "WORK", optional=True),
+            Sequence("NAME", Ref("SingleIdentifierGrammar"), optional=True),
+            Sequence("AND", Ref.keyword("NO", optional=True), "CHAIN", optional=True),
+        ),
+        Sequence(
+            "COMMIT",
+            Ref.keyword("WORK", optional=True),
+            OneOf(
+                Sequence(
+                    Sequence("COMMENT", Ref("QuotedLiteralSegment"), optional=True),
+                    Sequence(
+                        "WRITE",
+                        OneOf("WAIT", "NOWAIT", optional=True),
+                        OneOf("IMMEDIATE", "BATCH", optional=True),
+                        optional=True,
+                    ),
+                ),
+                Sequence(
+                    "FORCE",
+                    Ref("QuotedLiteralSegment"),
+                    Sequence(
+                        Ref("CommaSegment"),
+                        Ref("NumericLiteralSegment"),
+                        optional=True,
+                    ),
+                ),
+            ),
+        ),
+        Sequence(
+            "ROLLBACK",
+            Ref.keyword("WORK", optional=True),
+            OneOf(
+                Sequence(
+                    "TO",
+                    Ref.keyword("SAVEPOINT", optional=True),
+                    Ref("SingleIdentifierGrammar"),
+                ),
+                Sequence("FORCE", Ref("QuotedLiteralSegment")),
+            ),
+        ),
+        Sequence("SAVEPOINT", Ref("SingleIdentifierGrammar")),
+        Sequence(
+            "SET",
+            "TRANSACTION",
+            OneOf(
+                Sequence(
+                    OneOf(
+                        Sequence("READ", OneOf("ONLY", "WRITE")),
+                        Sequence(
+                            "ISOLATION",
+                            "LEVEL",
+                            OneOf("SERIALIZABLE", Sequence("READ", "COMMITTED")),
+                        ),
+                        Sequence(
+                            "USE",
+                            "ROLLBACK",
+                            "SEGMENT",
+                            Ref("ObjectReferenceSegment"),
+                        ),
+                    ),
+                    Sequence(_transaction_name, optional=True),
+                ),
+                _transaction_name,
+            ),
+        ),
     )
 
 

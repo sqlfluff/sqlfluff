@@ -1,0 +1,218 @@
+# YML test files are auto-generated from SQL files and should not be edited by
+# hand. To help enforce this, the "hash" field in the file must match a hash
+# computed by SQLFluff when running the tests. Please run
+# `python test/generate_parse_fixture_yml.py`  to generate them after adding or
+# altering SQL files.
+_hash: 0d05dbe5b31cf9c1308c7bcd161b1790a43a0ab08c53f4c1e5c3bd5b06f38b6b
+file:
+  batch:
+  - statement:
+      transaction_statement:
+        keyword: COMMIT
+  - statement_terminator: ;
+  - statement:
+      transaction_statement:
+      - keyword: COMMIT
+      - keyword: WORK
+  - statement_terminator: ;
+  - statement:
+      transaction_statement:
+      - keyword: COMMIT
+      - keyword: COMMENT
+      - quoted_literal: "'In-doubt transaction Code 36, Call (415) 555-2637'"
+  - statement_terminator: ;
+  - statement:
+      transaction_statement:
+      - keyword: COMMIT
+      - keyword: WRITE
+      - keyword: BATCH
+  - statement_terminator: ;
+  - statement:
+      transaction_statement:
+      - keyword: COMMIT
+      - keyword: WORK
+      - keyword: WRITE
+      - keyword: NOWAIT
+      - keyword: IMMEDIATE
+  - statement_terminator: ;
+  - statement:
+      transaction_statement:
+      - keyword: COMMIT
+      - keyword: FORCE
+      - quoted_literal: "'22.57.53'"
+  - statement_terminator: ;
+  - statement:
+      transaction_statement:
+      - keyword: COMMIT
+      - keyword: WORK
+      - keyword: FORCE
+      - quoted_literal: "'22.57.53'"
+      - comma: ','
+      - numeric_literal: '1234567'
+  - statement_terminator: ;
+  - statement:
+      transaction_statement:
+        keyword: ROLLBACK
+  - statement_terminator: ;
+  - statement:
+      transaction_statement:
+      - keyword: ROLLBACK
+      - keyword: WORK
+  - statement_terminator: ;
+  - statement:
+      transaction_statement:
+      - keyword: ROLLBACK
+      - keyword: TO
+      - naked_identifier: banda_sal
+  - statement_terminator: ;
+  - statement:
+      transaction_statement:
+      - keyword: ROLLBACK
+      - keyword: TO
+      - keyword: SAVEPOINT
+      - naked_identifier: banda_sal
+  - statement_terminator: ;
+  - statement:
+      transaction_statement:
+      - keyword: ROLLBACK
+      - keyword: WORK
+      - keyword: TO
+      - keyword: SAVEPOINT
+      - naked_identifier: banda_sal
+  - statement_terminator: ;
+  - statement:
+      transaction_statement:
+      - keyword: ROLLBACK
+      - keyword: WORK
+      - keyword: FORCE
+      - quoted_literal: "'25.32.87'"
+  - statement_terminator: ;
+  - statement:
+      transaction_statement:
+        keyword: SAVEPOINT
+        naked_identifier: banda_sal
+  - statement_terminator: ;
+  - statement:
+      transaction_statement:
+      - keyword: SET
+      - keyword: TRANSACTION
+      - keyword: READ
+      - keyword: ONLY
+  - statement_terminator: ;
+  - statement:
+      transaction_statement:
+      - keyword: SET
+      - keyword: TRANSACTION
+      - keyword: READ
+      - keyword: WRITE
+  - statement_terminator: ;
+  - statement:
+      transaction_statement:
+      - keyword: SET
+      - keyword: TRANSACTION
+      - keyword: READ
+      - keyword: ONLY
+      - keyword: NAME
+      - quoted_literal: "'West Coast'"
+  - statement_terminator: ;
+  - statement:
+      transaction_statement:
+      - keyword: SET
+      - keyword: TRANSACTION
+      - keyword: ISOLATION
+      - keyword: LEVEL
+      - keyword: SERIALIZABLE
+  - statement_terminator: ;
+  - statement:
+      transaction_statement:
+      - keyword: SET
+      - keyword: TRANSACTION
+      - keyword: ISOLATION
+      - keyword: LEVEL
+      - keyword: READ
+      - keyword: COMMITTED
+      - keyword: NAME
+      - quoted_literal: "'nightly load'"
+  - statement_terminator: ;
+  - statement:
+      transaction_statement:
+      - keyword: SET
+      - keyword: TRANSACTION
+      - keyword: USE
+      - keyword: ROLLBACK
+      - keyword: SEGMENT
+      - object_reference:
+          naked_identifier: rs_one
+  - statement_terminator: ;
+  - statement:
+      transaction_statement:
+      - keyword: SET
+      - keyword: TRANSACTION
+      - keyword: NAME
+      - quoted_literal: "'sal_update'"
+  - statement_terminator: ;
+  - statement:
+      begin_end_block:
+      - keyword: BEGIN
+      - statement:
+          transaction_statement:
+          - keyword: SET
+          - keyword: TRANSACTION
+          - keyword: READ
+          - keyword: WRITE
+      - statement_terminator: ;
+      - statement:
+          transaction_statement:
+            keyword: SAVEPOINT
+            naked_identifier: before_raise
+      - statement_terminator: ;
+      - statement:
+          update_statement:
+            keyword: UPDATE
+            table_reference:
+              naked_identifier: employees
+            set_clause_list:
+              keyword: SET
+              set_clause:
+                column_reference:
+                  naked_identifier: salary
+                comparison_operator:
+                  raw_comparison_operator: '='
+                expression:
+                  column_reference:
+                    naked_identifier: salary
+                  binary_operator: '*'
+                  numeric_literal: '1.1'
+            where_clause:
+              keyword: WHERE
+              expression:
+                column_reference:
+                  naked_identifier: department_id
+                comparison_operator:
+                  raw_comparison_operator: '='
+                numeric_literal: '10'
+      - statement_terminator: ;
+      - statement:
+          transaction_statement:
+          - keyword: COMMIT
+          - keyword: COMMENT
+          - quoted_literal: "'raise'"
+      - statement_terminator: ;
+      - keyword: EXCEPTION
+      - keyword: WHEN
+      - keyword: OTHERS
+      - keyword: THEN
+      - statement:
+          transaction_statement:
+          - keyword: ROLLBACK
+          - keyword: TO
+          - naked_identifier: before_raise
+      - statement_terminator: ;
+      - statement:
+          raise_statement:
+            keyword: RAISE
+      - statement_terminator: ;
+      - keyword: END
+  - statement_terminator: ;
+  - slash_buffer_executor:
+      slash: /
