@@ -93,6 +93,11 @@ class Rule_ST07(BaseRule):
             description=description,
         )
 
+        # In an ASOF join the last USING column is an inequality match, so
+        # rewriting it to an equality in ON would change the results.
+        if segment.children(sp.is_keyword("asof")):
+            return unfixable_result
+
         tables_in_join = parent_stack.last().children(
             sp.is_type("join_clause", "from_expression_element")
         )

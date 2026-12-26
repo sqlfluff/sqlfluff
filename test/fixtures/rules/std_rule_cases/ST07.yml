@@ -263,3 +263,13 @@ test_fail_qualified_wildcard_still_fixed:
   fix_str: |
     select a.*, b.* from a
     inner join b ON a.id = b.id
+
+test_fail_no_fix_asof_join:
+  # In an ASOF join, the last USING column is a >= match, not equality.
+  fail_str: |
+    select t.x
+    from trades as t
+    asof left join prices as p using (symbol, "when")
+  configs:
+    core:
+      dialect: duckdb
