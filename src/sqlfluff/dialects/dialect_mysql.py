@@ -2055,6 +2055,33 @@ class RoleReferenceSegment(ansi.RoleReferenceSegment):
     )
 
 
+class AccessPermissionSegment(ansi.AccessPermissionSegment):
+    """An access permission, with the MySQL static privileges.
+
+    https://dev.mysql.com/doc/refman/8.4/en/privileges-provided.html
+    """
+
+    match_grammar = ansi.AccessPermissionSegment.match_grammar.copy(
+        insert=[
+            Sequence("ALTER", Ref.keyword("ROUTINE", optional=True)),
+            Sequence("CREATE", "TABLESPACE"),
+            Sequence("CREATE", "TEMPORARY", "TABLES"),
+            Sequence("DROP", Ref.keyword("ROLE", optional=True)),
+            Ref.keyword("EVENT"),
+            Ref.keyword("FILE"),
+            Sequence("GRANT", "OPTION"),
+            Ref.keyword("INDEX"),
+            Sequence("LOCK", "TABLES"),
+            Ref.keyword("PROCESS"),
+            Ref.keyword("RELOAD"),
+            Sequence("REPLICATION", OneOf("CLIENT", "SLAVE")),
+            Sequence("SHOW", OneOf("DATABASES", "VIEW")),
+            Ref.keyword("SHUTDOWN"),
+            Ref.keyword("SUPER"),
+        ],
+    )
+
+
 class GrantStatementSegment(ansi.GrantStatementSegment):
     """A `GRANT` statement, MySQL specific.
 
