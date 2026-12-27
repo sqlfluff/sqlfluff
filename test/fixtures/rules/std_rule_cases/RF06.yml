@@ -1120,3 +1120,16 @@ test_fail_names_with_a_word_client_delimiter_remain_quoted:
   configs:
     core:
       dialect: mysql
+
+test_pass_quoted_boolean_names_stay_quoted:
+  # Unquoted, these are literals, not references to a column.
+  pass_str: SELECT "TRUE", "FALSE" FROM t
+  configs:
+    core:
+      dialect: snowflake
+
+test_pass_quoted_boolean_and_null_names_stay_quoted_sparksql:
+  pass_str: SELECT `true`, `false`, `null` FROM t
+  configs:
+    core:
+      dialect: sparksql
