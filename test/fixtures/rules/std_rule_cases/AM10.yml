@@ -1,0 +1,57 @@
+rule: AM10
+
+test_pass_disabled_by_default:
+  pass_str: SELECT LAST_VALUE(price) OVER (ORDER BY sold_at) FROM sales
+
+test_fail_last_value:
+  fail_str: SELECT LAST_VALUE(price) OVER (ORDER BY sold_at) FROM sales
+  configs:
+    rules: &enabled
+      ambiguous.window_frame:
+        force_enable: true
+
+test_fail_ordered_aggregate:
+  fail_str: SELECT SUM(amount) OVER (PARTITION BY id ORDER BY ts) FROM sales
+  configs:
+    core:
+      dialect: bigquery
+    rules: *enabled
+
+test_pass_explicit_frames:
+  pass_str: |
+    SELECT
+        SUM(amount) OVER (ORDER BY ts RANGE UNBOUNDED PRECEDING),
+        LAST_VALUE(price) OVER (
+            ORDER BY ts ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
+        )
+    FROM sales
+  configs:
+    rules: *enabled
+
+test_pass_ranking_offset_and_unordered:
+  pass_str: |
+    SELECT
+        ROW_NUMBER() OVER (ORDER BY ts),
+        LAG(price) OVER (ORDER BY ts),
+        COUNT(*) OVER (),
+        AVG(price) OVER (PARTITION BY id)
+    FROM sales
+  configs:
+    rules: *enabled
+
+test_fail_named_window:
+  fail_str: |
+    SELECT MIN(price) OVER w FROM sales WINDOW w AS (ORDER BY ts)
+  configs:
+    core:
+      dialect: postgres
+    rules: *enabled
+
+test_pass_named_window_with_frame:
+  pass_str: |
+    SELECT MAX(price) OVER w FROM sales
+    WINDOW w AS (ORDER BY ts GROUPS BETWEEN 1 PRECEDING AND CURRENT ROW)
+  configs:
+    core:
+      dialect: postgres
+    rules: *enabled
