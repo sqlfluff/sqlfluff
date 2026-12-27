@@ -701,3 +701,30 @@ test_pass_duckdb_select_star_exclude:
   configs:
     core:
       dialect: duckdb
+
+test_pass_wildcard_from_set_of_values_clauses:
+  # The CTE has no SELECT to count columns in, so the wildcard is unresolved.
+  pass_str: |
+    WITH c AS (VALUES (1) UNION VALUES (2))
+    SELECT * FROM c
+    UNION
+    SELECT a FROM t
+
+test_pass_mysql_wildcard_from_set_of_table_statements:
+  pass_str: |
+    WITH c AS (TABLE t UNION TABLE u)
+    SELECT * FROM c
+    UNION
+    SELECT a FROM v
+  configs:
+    core:
+      dialect: mysql
+
+test_pass_postgres_wildcard_from_set_of_table_commands:
+  pass_str: |
+    SELECT * FROM (TABLE t UNION TABLE u) AS s
+    UNION
+    SELECT a FROM v
+  configs:
+    core:
+      dialect: postgres
