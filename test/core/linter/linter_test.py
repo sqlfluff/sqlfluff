@@ -1643,19 +1643,35 @@ def test_delayed_exception():
         de.reraise()
 
 
-def test__linter__ignores_inline_templater() -> None:
-    """The configured templater stays active when SQL requests another one."""
-    linter = Linter(
-        config=FluffConfig(overrides={"dialect": "ansi", "templater": "jinja"})
-    )
+def test__linter__inline_templater() -> None:
+    """SQL files cannot change the templater chosen by the project."""
+    linter = Linter(dialect="ansi")
     with fluff_log_catcher(logging.WARNING, "sqlfluff.config") as caplog:
-        parsed = linter.parse_string(
-            "-- sqlfluff:templater:placeholder\nSELECT {{ 42 }}"
-        )
+        parsed = linter.parse_string("-- sqlfluff:templater:raw\nSELECT {{ 42 }}")
 
-    assert "'core:templater' cannot be set inline" in caplog.text
+    assert "core:templater" in caplog.text
     assert not parsed.violations
     assert parsed.tree.raw.endswith("SELECT 42")
+
+
+def test__linter__inline_placeholder_values() -> None:
+    """A configured placeholder templater still accepts per-file values."""
+    config = FluffConfig(overrides={"dialect": "tsql", "templater": "placeholder"})
+    linter = Linter(config=config)
+    parsed = linter.parse_string(
+        "-- sqlfluff:templater:placeholder:param_style:question_mark\n"
+        "-- sqlfluff:templater:placeholder:1:'2000-01-01'\n"
+        "-- sqlfluff:templater:placeholder:2:'2000-01-31'\n"
+        "SELECT * FROM dbo.my_table WHERE date_column BETWEEN ? AND ?;"
+    )
+    assert not parsed.violations
+    assert parsed.tree.raw.endswith("BETWEEN '2000-01-01' AND '2000-01-31';")
+
+    other = linter.parse_string(
+        "-- sqlfluff:templater:placeholder:param_style:question_mark\nSELECT ?"
+    )
+    assert not other.violations
+    assert other.tree.raw.endswith("SELECT 1")
 
 
 def test__attempt_to_change_templater_warning():

@@ -341,7 +341,11 @@ class Rule_AL05(BaseRule):
                     )
                 elif any(
                     seg.is_type(
-                        "select_statement", "set_expression", "with_compound_statement"
+                        "select_statement",
+                        "set_expression",
+                        "with_compound_statement",
+                        # `TABLE t`, short for `SELECT * FROM t`.
+                        "explicit_table",
                     )
                     for seg in segment.iter_segments(expanding=("bracketed",))
                 ):
@@ -385,6 +389,7 @@ class Rule_AL05(BaseRule):
                     "distribute_by_clause",
                     "prewhere_clause",
                     "array_join_clause",
+                    "explicit_table",
                     no_recursive_seg_type="select_statement",
                 ):
                     for ref in clause.recursive_crawl(
