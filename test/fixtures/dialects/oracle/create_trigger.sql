@@ -287,3 +287,93 @@ CREATE OR REPLACE TRIGGER audit_inventory_summary
     END AFTER STATEMENT;
 END audit_inventory_summary;
 /
+
+-- Exception handlers in all four timing sections, including nested handlers.
+CREATE OR REPLACE TRIGGER validate_inventory_changes
+    FOR INSERT OR UPDATE ON inventory
+    COMPOUND TRIGGER
+    v_count NUMBER := 0;
+    invalid_quantity EXCEPTION;
+
+    BEFORE STATEMENT IS
+    BEGIN
+        SELECT CASE WHEN COUNT(*) > 0 THEN 1 ELSE 0 END
+        INTO v_count FROM inventory;
+    EXCEPTION
+        WHEN OTHERS THEN
+            RAISE;
+    END BEFORE STATEMENT;
+
+    BEFORE EACH ROW IS
+    BEGIN
+        IF :NEW.quantity < 0 THEN
+            RAISE invalid_quantity;
+        END IF;
+    EXCEPTION
+        WHEN invalid_quantity THEN
+            :NEW.quantity := 0;
+    END BEFORE EACH ROW;
+
+    AFTER EACH ROW IS
+    BEGIN
+        INSERT INTO inventory_audit (item_id, status)
+        VALUES (:NEW.item_id,
+                CASE WHEN :NEW.quantity > 0 THEN 'AVAILABLE' ELSE 'EMPTY' END);
+    EXCEPTION
+        WHEN DUP_VAL_ON_INDEX OR VALUE_ERROR THEN
+            NULL;
+        WHEN OTHERS THEN
+            BEGIN
+                INSERT INTO inventory_errors (item_id, message)
+                VALUES (:NEW.item_id, 'Audit failed');
+            EXCEPTION
+                WHEN OTHERS THEN NULL;
+            END;
+            RAISE;
+    END AFTER EACH ROW;
+
+    AFTER STATEMENT IS
+    BEGIN
+        UPDATE inventory_summary
+        SET status = CASE WHEN v_count > 0 THEN 'ACTIVE' ELSE 'EMPTY' END;
+    EXCEPTION
+        WHEN NO_DATA_FOUND THEN
+            INSERT INTO inventory_summary (status) VALUES ('EMPTY');
+        WHEN OTHERS THEN
+            DBMS_OUTPUT.PUT_LINE('Summary failed');
+            RAISE;
+    END AFTER STATEMENT;
+END validate_inventory_changes;
+/
+
+-- A handler must stop before the following section without a handler.
+CREATE OR REPLACE TRIGGER audit_product_inserts
+    FOR INSERT ON products
+    COMPOUND TRIGGER
+    AFTER EACH ROW IS
+    BEGIN
+        INSERT INTO product_audit (product_id) VALUES (:NEW.product_id);
+    EXCEPTION
+        WHEN OTHERS THEN NULL;
+    END AFTER EACH ROW;
+
+    AFTER STATEMENT IS
+    BEGIN
+        NULL;
+    END AFTER STATEMENT;
+END audit_product_inserts;
+/
+
+-- Compound triggers on noneditioning views use INSTEAD OF EACH ROW.
+CREATE OR REPLACE TRIGGER insert_product_view
+    FOR INSERT ON product_view
+    COMPOUND TRIGGER
+    INSTEAD OF EACH ROW IS
+    BEGIN
+        INSERT INTO products (product_id) VALUES (:NEW.product_id);
+    EXCEPTION
+        WHEN DUP_VAL_ON_INDEX THEN
+            RAISE;
+    END INSTEAD OF EACH ROW;
+END insert_product_view;
+/
