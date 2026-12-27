@@ -1,0 +1,66 @@
+name: Resolve pull request for a workflow run
+description: Identify the open PR at the head of a trusted workflow run.
+
+inputs:
+  workflow-file:
+    description: Expected workflow filename in the base repository.
+    required: true
+
+outputs:
+  number:
+    description: The verified PR number, or empty when the run cannot be attributed.
+    value: ${{ steps.resolve.outputs.result }}
+
+runs:
+  using: composite
+  steps:
+    - id: resolve
+      uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3  # v9.0.0
+      env:
+        EXPECTED_WORKFLOW: ${{ inputs.workflow-file }}
+      with:
+        result-encoding: string
+        script: |
+          const repository = context.repo;
+          const repositoryId = context.payload.repository.id;
+          const run = context.payload.workflow_run;
+          const head = run?.head_repository;
+          if (run?.event !== 'pull_request' || run.repository?.id !== repositoryId ||
+              !head?.id || !run.head_branch || !run.head_sha) {
+            return '';
+          }
+          const { data: workflow } = await github.rest.actions.getWorkflow({
+            ...repository, workflow_id: process.env.EXPECTED_WORKFLOW,
+          });
+          if (run.workflow_id !== workflow.id) {
+            return '';
+          }
+
+          const runCreatedAt = Date.parse(run.created_at);
+          const matchesBranch = pull => pull.base.repo.id === repositoryId &&
+            pull.head.repo?.id === head.id && pull.head.ref === run.head_branch;
+          const wasOpenAtRunCreation = pull => Date.parse(pull.created_at) <= runCreatedAt &&
+            (pull.closed_at === null || Date.parse(pull.closed_at) >= runCreatedAt);
+          let candidates = run.pull_requests ?? [];
+          if (candidates.length === 0) {
+            // GitHub can omit the association on fork runs. Check uniqueness
+            // among PRs open at run creation before filtering by the current SHA.
+            const pulls = await github.paginate(github.rest.pulls.list, {
+              ...repository, state: 'all', head: `${head.owner.login}:${run.head_branch}`,
+              per_page: 100,
+            });
+            candidates = pulls.filter(pull => matchesBranch(pull) && wasOpenAtRunCreation(pull));
+          }
+          if (candidates.length !== 1) {
+            core.notice('Skipping PR comment without a unique pull request.');
+            return '';
+          }
+          const { data: pull } = await github.rest.pulls.get({
+            ...repository, pull_number: candidates[0].number,
+          });
+          if (!matchesBranch(pull) || !wasOpenAtRunCreation(pull) ||
+              pull.state !== 'open' || pull.head.sha !== run.head_sha) {
+            core.notice('Skipping PR comment because the PR no longer matches the run.');
+            return '';
+          }
+          return String(pull.number);
