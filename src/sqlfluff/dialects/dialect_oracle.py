@@ -3844,6 +3844,7 @@ class TimingPointSectionSegment(BaseSegment):
     match_grammar: Matchable = Sequence(
         Ref("TimingPointGrammar"),
         "IS",
+        Ref("DeclareSegment", optional=True),
         "BEGIN",
         Ref("OneOrMoreStatementsGrammar"),
         Sequence("END", Ref("TimingPointGrammar")),
