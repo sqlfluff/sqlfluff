@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: f4ae9f6bbb34e4cae76e4bc6f58042b9cb9d00e8ebb29a32732373b2de629ce5
+_hash: e962aa4dfad5cd5a5d9753fe74a6bafe4299b30502c051e98f3f1e98fcb28cb6
 file:
 - batch:
     statement:
@@ -742,3 +742,1549 @@ file:
           - statement_terminator: ;
           - keyword: END
       - statement_terminator: ;
+    slash_buffer_executor:
+      slash: /
+- batch:
+    statement:
+      create_trigger_statement:
+      - keyword: CREATE
+      - keyword: OR
+      - keyword: REPLACE
+      - keyword: TRIGGER
+      - trigger_reference:
+          naked_identifier: audit_product_changes
+      - keyword: FOR
+      - dml_event_clause:
+        - keyword: INSERT
+        - keyword: OR
+        - keyword: DELETE
+        - keyword: 'ON'
+        - table_reference:
+            naked_identifier: products
+      - compound_trigger_statement:
+        - keyword: COMPOUND
+        - keyword: TRIGGER
+        - timing_point_section:
+          - keyword: AFTER
+          - keyword: EACH
+          - keyword: ROW
+          - keyword: IS
+          - declare_segment:
+            - naked_identifier: v_product_id
+            - data_type:
+                data_type_identifier: NUMBER
+            - statement_terminator: ;
+            - naked_identifier: v_actor
+            - data_type:
+                data_type_identifier: VARCHAR2
+                bracketed_arguments:
+                  bracketed:
+                    start_bracket: (
+                    numeric_literal: '64'
+                    end_bracket: )
+            - statement_terminator: ;
+          - keyword: BEGIN
+          - statement:
+              assignment_segment_statement:
+                object_reference:
+                  naked_identifier: v_product_id
+                assignment_operator: :=
+                expression:
+                  function:
+                    function_name:
+                      function_name_identifier: NVL
+                    function_contents:
+                      bracketed:
+                      - start_bracket: (
+                      - expression:
+                          bind_variable:
+                            bind_colon: ':'
+                            trigger_correlation_name:
+                              keyword: NEW
+                            dot: .
+                            naked_identifier: product_id
+                      - comma: ','
+                      - expression:
+                          bind_variable:
+                            bind_colon: ':'
+                            trigger_correlation_name:
+                              keyword: OLD
+                            dot: .
+                            naked_identifier: product_id
+                      - end_bracket: )
+          - statement_terminator: ;
+          - statement:
+              assignment_segment_statement:
+                object_reference:
+                  naked_identifier: v_actor
+                assignment_operator: :=
+                expression:
+                  function:
+                    function_name:
+                      function_name_identifier: SYS_CONTEXT
+                    function_contents:
+                      bracketed:
+                      - start_bracket: (
+                      - expression:
+                          quoted_literal: "'USERENV'"
+                      - comma: ','
+                      - expression:
+                          quoted_literal: "'CLIENT_IDENTIFIER'"
+                      - end_bracket: )
+          - statement_terminator: ;
+          - statement:
+              if_then_statement:
+              - if_clause:
+                - keyword: IF
+                - keyword: INSERTING
+                - keyword: THEN
+              - statement:
+                  insert_statement:
+                  - keyword: INSERT
+                  - keyword: INTO
+                  - table_reference:
+                      naked_identifier: product_audit
+                  - bracketed:
+                    - start_bracket: (
+                    - column_reference:
+                        naked_identifier: product_id
+                    - comma: ','
+                    - column_reference:
+                        naked_identifier: action
+                    - comma: ','
+                    - column_reference:
+                        naked_identifier: changed_by
+                    - end_bracket: )
+                  - values_clause:
+                      keyword: VALUES
+                      bracketed:
+                      - start_bracket: (
+                      - expression:
+                          column_reference:
+                            naked_identifier: v_product_id
+                      - comma: ','
+                      - quoted_literal: "'INSERT'"
+                      - comma: ','
+                      - expression:
+                          column_reference:
+                            naked_identifier: v_actor
+                      - end_bracket: )
+              - statement_terminator: ;
+              - keyword: ELSIF
+              - keyword: DELETING
+              - keyword: THEN
+              - statement:
+                  insert_statement:
+                  - keyword: INSERT
+                  - keyword: INTO
+                  - table_reference:
+                      naked_identifier: product_audit
+                  - bracketed:
+                    - start_bracket: (
+                    - column_reference:
+                        naked_identifier: product_id
+                    - comma: ','
+                    - column_reference:
+                        naked_identifier: action
+                    - comma: ','
+                    - column_reference:
+                        naked_identifier: changed_by
+                    - end_bracket: )
+                  - values_clause:
+                      keyword: VALUES
+                      bracketed:
+                      - start_bracket: (
+                      - expression:
+                          column_reference:
+                            naked_identifier: v_product_id
+                      - comma: ','
+                      - quoted_literal: "'DELETE'"
+                      - comma: ','
+                      - expression:
+                          column_reference:
+                            naked_identifier: v_actor
+                      - end_bracket: )
+              - statement_terminator: ;
+              - keyword: END
+              - keyword: IF
+          - statement_terminator: ;
+          - keyword: END
+          - keyword: AFTER
+          - keyword: EACH
+          - keyword: ROW
+          - statement_terminator: ;
+      - keyword: END
+      - trigger_reference:
+          naked_identifier: audit_product_changes
+    statement_terminator: ;
+    slash_buffer_executor:
+      slash: /
+- batch:
+    statement:
+      create_trigger_statement:
+      - keyword: CREATE
+      - keyword: OR
+      - keyword: REPLACE
+      - keyword: TRIGGER
+      - trigger_reference:
+          naked_identifier: track_inventory_changes
+      - keyword: FOR
+      - dml_event_clause:
+        - keyword: UPDATE
+        - keyword: OF
+        - column_reference:
+            naked_identifier: quantity
+        - keyword: 'ON'
+        - table_reference:
+            naked_identifier: inventory
+      - compound_trigger_statement:
+        - keyword: COMPOUND
+        - keyword: TRIGGER
+        - declare_segment:
+            naked_identifier: v_rows
+            data_type:
+              data_type_identifier: NUMBER
+            assignment_operator: :=
+            expression:
+              numeric_literal: '0'
+            statement_terminator: ;
+        - timing_point_section:
+          - keyword: BEFORE
+          - keyword: STATEMENT
+          - keyword: IS
+          - declare_segment:
+              naked_identifier: c_initial
+              keyword: CONSTANT
+              data_type:
+                data_type_identifier: NUMBER
+              assignment_operator: :=
+              expression:
+                numeric_literal: '0'
+              statement_terminator: ;
+          - keyword: BEGIN
+          - statement:
+              assignment_segment_statement:
+                object_reference:
+                  naked_identifier: v_rows
+                assignment_operator: :=
+                expression:
+                  column_reference:
+                    naked_identifier: c_initial
+          - statement_terminator: ;
+          - keyword: END
+          - keyword: BEFORE
+          - keyword: STATEMENT
+          - statement_terminator: ;
+        - timing_point_section:
+          - keyword: BEFORE
+          - keyword: EACH
+          - keyword: ROW
+          - keyword: IS
+          - declare_segment:
+              naked_identifier: v_quantity
+              column_type_reference:
+                column_reference:
+                - naked_identifier: inventory
+                - dot: .
+                - naked_identifier: quantity
+                attribute_indicator: '%'
+                keyword: TYPE
+              statement_terminator: ;
+          - keyword: BEGIN
+          - statement:
+              assignment_segment_statement:
+                object_reference:
+                  naked_identifier: v_quantity
+                assignment_operator: :=
+                expression:
+                  bind_variable:
+                    bind_colon: ':'
+                    trigger_correlation_name:
+                      keyword: NEW
+                    dot: .
+                    naked_identifier: quantity
+          - statement_terminator: ;
+          - statement:
+              if_then_statement:
+              - if_clause:
+                - keyword: IF
+                - expression:
+                    column_reference:
+                      naked_identifier: v_quantity
+                    keyword: IS
+                    null_literal: 'NULL'
+                - keyword: THEN
+              - statement:
+                  assignment_segment_statement:
+                    bind_variable:
+                      bind_colon: ':'
+                      trigger_correlation_name:
+                        keyword: NEW
+                      dot: .
+                      naked_identifier: quantity
+                    assignment_operator: :=
+                    expression:
+                      numeric_literal: '0'
+              - statement_terminator: ;
+              - keyword: END
+              - keyword: IF
+          - statement_terminator: ;
+          - keyword: END
+          - keyword: BEFORE
+          - keyword: EACH
+          - keyword: ROW
+          - statement_terminator: ;
+        - timing_point_section:
+          - keyword: AFTER
+          - keyword: EACH
+          - keyword: ROW
+          - keyword: IS
+          - declare_segment:
+              naked_identifier: v_delta
+              data_type:
+                data_type_identifier: NUMBER
+              keyword: DEFAULT
+              expression:
+                numeric_literal: '0'
+              statement_terminator: ;
+          - keyword: BEGIN
+          - statement:
+              assignment_segment_statement:
+                object_reference:
+                  naked_identifier: v_delta
+                assignment_operator: :=
+                expression:
+                - bind_variable:
+                    bind_colon: ':'
+                    trigger_correlation_name:
+                      keyword: NEW
+                    dot: .
+                    naked_identifier: quantity
+                - binary_operator: '-'
+                - bind_variable:
+                    bind_colon: ':'
+                    trigger_correlation_name:
+                      keyword: OLD
+                    dot: .
+                    naked_identifier: quantity
+          - statement_terminator: ;
+          - statement:
+              assignment_segment_statement:
+                object_reference:
+                  naked_identifier: v_rows
+                assignment_operator: :=
+                expression:
+                  column_reference:
+                    naked_identifier: v_rows
+                  binary_operator: +
+                  numeric_literal: '1'
+          - statement_terminator: ;
+          - statement:
+              insert_statement:
+              - keyword: INSERT
+              - keyword: INTO
+              - table_reference:
+                  naked_identifier: inventory_audit
+              - bracketed:
+                - start_bracket: (
+                - column_reference:
+                    naked_identifier: item_id
+                - comma: ','
+                - column_reference:
+                    naked_identifier: quantity_change
+                - end_bracket: )
+              - values_clause:
+                  keyword: VALUES
+                  bracketed:
+                    start_bracket: (
+                    bind_variable:
+                      bind_colon: ':'
+                      trigger_correlation_name:
+                        keyword: NEW
+                      dot: .
+                      naked_identifier: item_id
+                    comma: ','
+                    expression:
+                      column_reference:
+                        naked_identifier: v_delta
+                    end_bracket: )
+          - statement_terminator: ;
+          - keyword: END
+          - keyword: AFTER
+          - keyword: EACH
+          - keyword: ROW
+          - statement_terminator: ;
+        - timing_point_section:
+          - keyword: AFTER
+          - keyword: STATEMENT
+          - keyword: IS
+          - declare_segment:
+              naked_identifier: v_message
+              data_type:
+                data_type_identifier: VARCHAR2
+                bracketed_arguments:
+                  bracketed:
+                    start_bracket: (
+                    numeric_literal: '100'
+                    end_bracket: )
+              statement_terminator: ;
+          - keyword: BEGIN
+          - statement:
+              assignment_segment_statement:
+                object_reference:
+                  naked_identifier: v_message
+                assignment_operator: :=
+                expression:
+                  quoted_literal: "'Rows changed: '"
+                  binary_operator:
+                  - pipe: '|'
+                  - pipe: '|'
+                  column_reference:
+                    naked_identifier: v_rows
+          - statement_terminator: ;
+          - statement:
+              function:
+                function_name:
+                  naked_identifier: DBMS_OUTPUT
+                  dot: .
+                  function_name_identifier: PUT_LINE
+                function_contents:
+                  bracketed:
+                    start_bracket: (
+                    expression:
+                      column_reference:
+                        naked_identifier: v_message
+                    end_bracket: )
+          - statement_terminator: ;
+          - keyword: END
+          - keyword: AFTER
+          - keyword: STATEMENT
+          - statement_terminator: ;
+      - keyword: END
+      - trigger_reference:
+          naked_identifier: track_inventory_changes
+    statement_terminator: ;
+    slash_buffer_executor:
+      slash: /
+- batch:
+    statement:
+      create_trigger_statement:
+      - keyword: CREATE
+      - keyword: OR
+      - keyword: REPLACE
+      - keyword: TRIGGER
+      - trigger_reference:
+          naked_identifier: normalize_inventory_quantity
+      - keyword: FOR
+      - dml_event_clause:
+        - keyword: INSERT
+        - keyword: 'ON'
+        - table_reference:
+            naked_identifier: inventory
+      - compound_trigger_statement:
+        - keyword: COMPOUND
+        - keyword: TRIGGER
+        - timing_point_section:
+          - keyword: BEFORE
+          - keyword: STATEMENT
+          - keyword: IS
+          - keyword: BEGIN
+          - statement:
+              begin_end_block:
+              - keyword: BEGIN
+              - statement:
+                  null_statement:
+                    keyword: 'NULL'
+              - statement_terminator: ;
+              - keyword: END
+          - statement_terminator: ;
+          - keyword: END
+          - keyword: BEFORE
+          - keyword: STATEMENT
+          - statement_terminator: ;
+        - timing_point_section:
+          - keyword: BEFORE
+          - keyword: EACH
+          - keyword: ROW
+          - keyword: IS
+          - declare_segment:
+              naked_identifier: v_quantity
+              data_type:
+                data_type_identifier: NUMBER
+              statement_terminator: ;
+              create_procedure_statement:
+              - keyword: PROCEDURE
+              - function_name:
+                  function_name_identifier: remember_quantity
+              - function_parameter_list:
+                  bracketed:
+                    start_bracket: (
+                    parameter: p_quantity
+                    keyword: IN
+                    data_type:
+                      data_type_identifier: NUMBER
+                    end_bracket: )
+              - keyword: IS
+              - declare_segment:
+                  naked_identifier: v_value
+                  data_type:
+                    data_type_identifier: NUMBER
+                  assignment_operator: :=
+                  expression:
+                    column_reference:
+                      naked_identifier: p_quantity
+                  statement_terminator: ;
+              - begin_end_block:
+                - keyword: BEGIN
+                - statement:
+                    assignment_segment_statement:
+                      object_reference:
+                        naked_identifier: v_quantity
+                      assignment_operator: :=
+                      expression:
+                        column_reference:
+                          naked_identifier: v_value
+                - statement_terminator: ;
+                - keyword: END
+                - object_reference:
+                    naked_identifier: remember_quantity
+              - statement_terminator: ;
+              create_function_statement:
+              - keyword: FUNCTION
+              - function_name:
+                  function_name_identifier: normalize_quantity
+              - function_parameter_list:
+                  bracketed:
+                    start_bracket: (
+                    parameter: p_quantity
+                    keyword: IN
+                    data_type:
+                      data_type_identifier: NUMBER
+                    end_bracket: )
+              - keyword: RETURN
+              - data_type:
+                  data_type_identifier: NUMBER
+              - keyword: IS
+              - begin_end_block:
+                - declare_segment:
+                    naked_identifier: v_result
+                    data_type:
+                      data_type_identifier: NUMBER
+                    statement_terminator: ;
+                - keyword: BEGIN
+                - statement:
+                    assignment_segment_statement:
+                      object_reference:
+                        naked_identifier: v_result
+                      assignment_operator: :=
+                      expression:
+                        case_expression:
+                        - keyword: CASE
+                        - when_clause:
+                          - keyword: WHEN
+                          - expression:
+                              column_reference:
+                                naked_identifier: p_quantity
+                              comparison_operator:
+                                raw_comparison_operator: <
+                              numeric_literal: '0'
+                          - keyword: THEN
+                          - expression:
+                              numeric_literal: '0'
+                        - else_clause:
+                            keyword: ELSE
+                            expression:
+                              column_reference:
+                                naked_identifier: p_quantity
+                        - keyword: END
+                - statement_terminator: ;
+                - statement:
+                    return_statement:
+                      keyword: RETURN
+                      expression:
+                        column_reference:
+                          naked_identifier: v_result
+                - statement_terminator: ;
+                - keyword: END
+                - object_reference:
+                    naked_identifier: normalize_quantity
+              - statement_terminator: ;
+          - keyword: BEGIN
+          - statement:
+              function:
+                function_name:
+                  function_name_identifier: remember_quantity
+                function_contents:
+                  bracketed:
+                    start_bracket: (
+                    expression:
+                      function:
+                        function_name:
+                          function_name_identifier: normalize_quantity
+                        function_contents:
+                          bracketed:
+                            start_bracket: (
+                            expression:
+                              bind_variable:
+                                bind_colon: ':'
+                                trigger_correlation_name:
+                                  keyword: NEW
+                                dot: .
+                                naked_identifier: quantity
+                            end_bracket: )
+                    end_bracket: )
+          - statement_terminator: ;
+          - statement:
+              assignment_segment_statement:
+                bind_variable:
+                  bind_colon: ':'
+                  trigger_correlation_name:
+                    keyword: NEW
+                  dot: .
+                  naked_identifier: quantity
+                assignment_operator: :=
+                expression:
+                  column_reference:
+                    naked_identifier: v_quantity
+          - statement_terminator: ;
+          - keyword: END
+          - keyword: BEFORE
+          - keyword: EACH
+          - keyword: ROW
+          - statement_terminator: ;
+        - timing_point_section:
+          - keyword: AFTER
+          - keyword: EACH
+          - keyword: ROW
+          - keyword: IS
+          - keyword: BEGIN
+          - statement:
+              null_statement:
+                keyword: 'NULL'
+          - statement_terminator: ;
+          - keyword: END
+          - keyword: AFTER
+          - keyword: EACH
+          - keyword: ROW
+          - statement_terminator: ;
+        - timing_point_section:
+          - keyword: AFTER
+          - keyword: STATEMENT
+          - keyword: IS
+          - declare_segment:
+              naked_identifier: v_message
+              data_type:
+                data_type_identifier: VARCHAR2
+                bracketed_arguments:
+                  bracketed:
+                    start_bracket: (
+                    numeric_literal: '100'
+                    end_bracket: )
+              assignment_operator: :=
+              expression:
+                quoted_literal: "'Inventory normalized'"
+              statement_terminator: ;
+          - keyword: BEGIN
+          - statement:
+              function:
+                function_name:
+                  naked_identifier: DBMS_OUTPUT
+                  dot: .
+                  function_name_identifier: PUT_LINE
+                function_contents:
+                  bracketed:
+                    start_bracket: (
+                    expression:
+                      column_reference:
+                        naked_identifier: v_message
+                    end_bracket: )
+          - statement_terminator: ;
+          - keyword: END
+          - keyword: AFTER
+          - keyword: STATEMENT
+          - statement_terminator: ;
+      - keyword: END
+      - trigger_reference:
+          naked_identifier: normalize_inventory_quantity
+    statement_terminator: ;
+    slash_buffer_executor:
+      slash: /
+- batch:
+    statement:
+      create_trigger_statement:
+      - keyword: CREATE
+      - keyword: OR
+      - keyword: REPLACE
+      - keyword: TRIGGER
+      - trigger_reference:
+          naked_identifier: summarize_inventory
+      - keyword: FOR
+      - dml_event_clause:
+        - keyword: UPDATE
+        - keyword: 'ON'
+        - table_reference:
+            naked_identifier: inventory
+      - compound_trigger_statement:
+        - keyword: COMPOUND
+        - keyword: TRIGGER
+        - timing_point_section:
+          - keyword: AFTER
+          - keyword: STATEMENT
+          - keyword: IS
+          - declare_segment:
+            - cursor_variable:
+              - keyword: CURSOR
+              - naked_identifier: item_cursor
+              - keyword: IS
+              - select_statement:
+                  select_clause:
+                  - keyword: SELECT
+                  - select_clause_element:
+                      column_reference:
+                        naked_identifier: item_id
+                  - comma: ','
+                  - select_clause_element:
+                      column_reference:
+                        naked_identifier: quantity
+                  from_clause:
+                    keyword: FROM
+                    from_expression:
+                      from_expression_element:
+                        table_expression:
+                          table_reference:
+                            naked_identifier: inventory
+              - statement_terminator: ;
+            - record_type:
+              - keyword: TYPE
+              - naked_identifier: item_record
+              - keyword: IS
+              - keyword: RECORD
+              - bracketed:
+                - start_bracket: (
+                - naked_identifier: item_id
+                - data_type:
+                    data_type_identifier: NUMBER
+                - comma: ','
+                - naked_identifier: quantity
+                - column_type_reference:
+                    column_reference:
+                    - naked_identifier: inventory
+                    - dot: .
+                    - naked_identifier: quantity
+                    attribute_indicator: '%'
+                    keyword: TYPE
+                - end_bracket: )
+            - statement_terminator: ;
+            - collection_type:
+              - keyword: TYPE
+              - naked_identifier: quantity_list
+              - keyword: IS
+              - keyword: TABLE
+              - keyword: OF
+              - data_type:
+                  data_type_identifier: NUMBER
+              - keyword: INDEX
+              - keyword: BY
+              - data_type:
+                  data_type_identifier: PLS_INTEGER
+            - statement_terminator: ;
+            - ref_cursor_type:
+              - keyword: TYPE
+              - naked_identifier: item_cursor_type
+              - keyword: IS
+              - keyword: REF
+              - keyword: CURSOR
+              - keyword: RETURN
+              - row_type_reference:
+                  table_reference:
+                    naked_identifier: inventory
+                  attribute_indicator: '%'
+                  keyword: ROWTYPE
+            - statement_terminator: ;
+            - naked_identifier: v_item
+            - row_type_reference:
+                table_reference:
+                  naked_identifier: inventory
+                attribute_indicator: '%'
+                keyword: ROWTYPE
+            - statement_terminator: ;
+            - naked_identifier: v_record
+            - data_type:
+                data_type_identifier: item_record
+            - statement_terminator: ;
+            - naked_identifier: v_quantities
+            - data_type:
+                data_type_identifier: quantity_list
+            - statement_terminator: ;
+            - naked_identifier: v_cursor
+            - data_type:
+                data_type_identifier: item_cursor_type
+            - statement_terminator: ;
+          - keyword: BEGIN
+          - statement:
+              open_statement:
+                keyword: OPEN
+                naked_identifier: item_cursor
+          - statement_terminator: ;
+          - statement:
+              fetch_statement:
+                keyword: FETCH
+                naked_identifier: item_cursor
+                into_clause:
+                  keyword: INTO
+                  naked_identifier: v_record
+          - statement_terminator: ;
+          - statement:
+              close_statement:
+                keyword: CLOSE
+                naked_identifier: item_cursor
+          - statement_terminator: ;
+          - statement:
+              assignment_segment_statement:
+                object_reference:
+                - naked_identifier: v_item
+                - dot: .
+                - naked_identifier: quantity
+                assignment_operator: :=
+                expression:
+                  column_reference:
+                  - naked_identifier: v_record
+                  - dot: .
+                  - naked_identifier: quantity
+          - statement_terminator: ;
+          - statement:
+              assignment_segment_statement:
+                object_reference:
+                  naked_identifier: v_quantities
+                bracketed:
+                  start_bracket: (
+                  numeric_literal: '1'
+                  end_bracket: )
+                assignment_operator: :=
+                expression:
+                  column_reference:
+                  - naked_identifier: v_item
+                  - dot: .
+                  - naked_identifier: quantity
+          - statement_terminator: ;
+          - statement:
+              open_for_statement:
+              - keyword: OPEN
+              - naked_identifier: v_cursor
+              - keyword: FOR
+              - select_statement:
+                  select_clause:
+                    keyword: SELECT
+                    select_clause_element:
+                      wildcard_expression:
+                        wildcard_identifier:
+                          star: '*'
+                  from_clause:
+                    keyword: FROM
+                    from_expression:
+                      from_expression_element:
+                        table_expression:
+                          table_reference:
+                            naked_identifier: inventory
+          - statement_terminator: ;
+          - statement:
+              close_statement:
+                keyword: CLOSE
+                naked_identifier: v_cursor
+          - statement_terminator: ;
+          - keyword: END
+          - keyword: AFTER
+          - keyword: STATEMENT
+          - statement_terminator: ;
+      - keyword: END
+      - trigger_reference:
+          naked_identifier: summarize_inventory
+    statement_terminator: ;
+    slash_buffer_executor:
+      slash: /
+- batch:
+    statement:
+      create_trigger_statement:
+      - keyword: CREATE
+      - keyword: OR
+      - keyword: REPLACE
+      - keyword: TRIGGER
+      - trigger_reference:
+          naked_identifier: audit_inventory_summary
+      - keyword: FOR
+      - dml_event_clause:
+        - keyword: UPDATE
+        - keyword: 'ON'
+        - table_reference:
+            naked_identifier: inventory
+      - compound_trigger_statement:
+        - keyword: COMPOUND
+        - keyword: TRIGGER
+        - timing_point_section:
+          - keyword: AFTER
+          - keyword: STATEMENT
+          - keyword: IS
+          - declare_segment:
+              naked_identifier: v_count
+              data_type:
+                data_type_identifier: NUMBER
+              statement_terminator: ;
+          - keyword: BEGIN
+          - statement:
+              begin_end_block:
+              - declare_segment:
+                  keyword: DECLARE
+                  naked_identifier: v_total
+                  data_type:
+                    data_type_identifier: NUMBER
+                  statement_terminator: ;
+              - keyword: BEGIN
+              - statement:
+                  select_statement:
+                    select_clause:
+                      keyword: SELECT
+                      select_clause_element:
+                        expression:
+                          case_expression:
+                          - keyword: CASE
+                          - when_clause:
+                            - keyword: WHEN
+                            - expression:
+                                function:
+                                  function_name:
+                                    function_name_identifier: COUNT
+                                  function_contents:
+                                    bracketed:
+                                      start_bracket: (
+                                      star: '*'
+                                      end_bracket: )
+                                comparison_operator:
+                                  raw_comparison_operator: '>'
+                                numeric_literal: '0'
+                            - keyword: THEN
+                            - expression:
+                                numeric_literal: '1'
+                          - else_clause:
+                              keyword: ELSE
+                              expression:
+                                numeric_literal: '0'
+                          - keyword: END
+                    into_clause:
+                      keyword: INTO
+                      naked_identifier: v_total
+                    from_clause:
+                      keyword: FROM
+                      from_expression:
+                        from_expression_element:
+                          table_expression:
+                            table_reference:
+                              naked_identifier: inventory
+              - statement_terminator: ;
+              - statement:
+                  assignment_segment_statement:
+                    object_reference:
+                      naked_identifier: v_count
+                    assignment_operator: :=
+                    expression:
+                      column_reference:
+                        naked_identifier: v_total
+              - statement_terminator: ;
+              - keyword: END
+          - statement_terminator: ;
+          - statement:
+              if_then_statement:
+              - if_clause:
+                - keyword: IF
+                - expression:
+                    column_reference:
+                      naked_identifier: v_count
+                    comparison_operator:
+                      raw_comparison_operator: '>'
+                    numeric_literal: '0'
+                - keyword: THEN
+              - statement:
+                  insert_statement:
+                  - keyword: INSERT
+                  - keyword: INTO
+                  - table_reference:
+                      naked_identifier: inventory_summary
+                  - bracketed:
+                      start_bracket: (
+                      column_reference:
+                        naked_identifier: status
+                      end_bracket: )
+                  - values_clause:
+                      keyword: VALUES
+                      bracketed:
+                        start_bracket: (
+                        expression:
+                          case_expression:
+                          - keyword: CASE
+                          - when_clause:
+                            - keyword: WHEN
+                            - expression:
+                                column_reference:
+                                  naked_identifier: v_count
+                                comparison_operator:
+                                  raw_comparison_operator: '='
+                                numeric_literal: '1'
+                            - keyword: THEN
+                            - expression:
+                                quoted_literal: "'ACTIVE'"
+                          - else_clause:
+                              keyword: ELSE
+                              expression:
+                                quoted_literal: "'EMPTY'"
+                          - keyword: END
+                        end_bracket: )
+              - statement_terminator: ;
+              - keyword: ELSE
+              - statement:
+                  begin_end_block:
+                  - keyword: BEGIN
+                  - statement:
+                      null_statement:
+                        keyword: 'NULL'
+                  - statement_terminator: ;
+                  - keyword: END
+              - statement_terminator: ;
+              - keyword: END
+              - keyword: IF
+          - statement_terminator: ;
+          - statement:
+              update_statement:
+                keyword: UPDATE
+                table_reference:
+                  naked_identifier: inventory_summary
+                set_clause_list:
+                  keyword: SET
+                  set_clause:
+                    column_reference:
+                      naked_identifier: status
+                    comparison_operator:
+                      raw_comparison_operator: '='
+                    expression:
+                      case_expression:
+                      - keyword: CASE
+                      - when_clause:
+                        - keyword: WHEN
+                        - expression:
+                            column_reference:
+                              naked_identifier: v_count
+                            comparison_operator:
+                              raw_comparison_operator: '>'
+                            numeric_literal: '0'
+                        - keyword: THEN
+                        - expression:
+                            quoted_literal: "'ACTIVE'"
+                      - else_clause:
+                          keyword: ELSE
+                          expression:
+                            quoted_literal: "'EMPTY'"
+                      - keyword: END
+          - statement_terminator: ;
+          - keyword: END
+          - keyword: AFTER
+          - keyword: STATEMENT
+          - statement_terminator: ;
+      - keyword: END
+      - trigger_reference:
+          naked_identifier: audit_inventory_summary
+    statement_terminator: ;
+    slash_buffer_executor:
+      slash: /
+- batch:
+    statement:
+      create_trigger_statement:
+      - keyword: CREATE
+      - keyword: OR
+      - keyword: REPLACE
+      - keyword: TRIGGER
+      - trigger_reference:
+          naked_identifier: validate_inventory_changes
+      - keyword: FOR
+      - dml_event_clause:
+        - keyword: INSERT
+        - keyword: OR
+        - keyword: UPDATE
+        - keyword: 'ON'
+        - table_reference:
+            naked_identifier: inventory
+      - compound_trigger_statement:
+        - keyword: COMPOUND
+        - keyword: TRIGGER
+        - declare_segment:
+          - naked_identifier: v_count
+          - data_type:
+              data_type_identifier: NUMBER
+          - assignment_operator: :=
+          - expression:
+              numeric_literal: '0'
+          - statement_terminator: ;
+          - naked_identifier: invalid_quantity
+          - data_type:
+              data_type_identifier: EXCEPTION
+          - statement_terminator: ;
+        - timing_point_section:
+          - keyword: BEFORE
+          - keyword: STATEMENT
+          - keyword: IS
+          - keyword: BEGIN
+          - statement:
+              select_statement:
+                select_clause:
+                  keyword: SELECT
+                  select_clause_element:
+                    expression:
+                      case_expression:
+                      - keyword: CASE
+                      - when_clause:
+                        - keyword: WHEN
+                        - expression:
+                            function:
+                              function_name:
+                                function_name_identifier: COUNT
+                              function_contents:
+                                bracketed:
+                                  start_bracket: (
+                                  star: '*'
+                                  end_bracket: )
+                            comparison_operator:
+                              raw_comparison_operator: '>'
+                            numeric_literal: '0'
+                        - keyword: THEN
+                        - expression:
+                            numeric_literal: '1'
+                      - else_clause:
+                          keyword: ELSE
+                          expression:
+                            numeric_literal: '0'
+                      - keyword: END
+                into_clause:
+                  keyword: INTO
+                  naked_identifier: v_count
+                from_clause:
+                  keyword: FROM
+                  from_expression:
+                    from_expression_element:
+                      table_expression:
+                        table_reference:
+                          naked_identifier: inventory
+          - statement_terminator: ;
+          - keyword: EXCEPTION
+          - keyword: WHEN
+          - keyword: OTHERS
+          - keyword: THEN
+          - statement:
+              raise_statement:
+                keyword: RAISE
+          - statement_terminator: ;
+          - keyword: END
+          - keyword: BEFORE
+          - keyword: STATEMENT
+          - statement_terminator: ;
+        - timing_point_section:
+          - keyword: BEFORE
+          - keyword: EACH
+          - keyword: ROW
+          - keyword: IS
+          - keyword: BEGIN
+          - statement:
+              if_then_statement:
+              - if_clause:
+                - keyword: IF
+                - expression:
+                    bind_variable:
+                      bind_colon: ':'
+                      trigger_correlation_name:
+                        keyword: NEW
+                      dot: .
+                      naked_identifier: quantity
+                    comparison_operator:
+                      raw_comparison_operator: <
+                    numeric_literal: '0'
+                - keyword: THEN
+              - statement:
+                  raise_statement:
+                    keyword: RAISE
+                    naked_identifier: invalid_quantity
+              - statement_terminator: ;
+              - keyword: END
+              - keyword: IF
+          - statement_terminator: ;
+          - keyword: EXCEPTION
+          - keyword: WHEN
+          - naked_identifier: invalid_quantity
+          - keyword: THEN
+          - statement:
+              assignment_segment_statement:
+                bind_variable:
+                  bind_colon: ':'
+                  trigger_correlation_name:
+                    keyword: NEW
+                  dot: .
+                  naked_identifier: quantity
+                assignment_operator: :=
+                expression:
+                  numeric_literal: '0'
+          - statement_terminator: ;
+          - keyword: END
+          - keyword: BEFORE
+          - keyword: EACH
+          - keyword: ROW
+          - statement_terminator: ;
+        - timing_point_section:
+          - keyword: AFTER
+          - keyword: EACH
+          - keyword: ROW
+          - keyword: IS
+          - keyword: BEGIN
+          - statement:
+              insert_statement:
+              - keyword: INSERT
+              - keyword: INTO
+              - table_reference:
+                  naked_identifier: inventory_audit
+              - bracketed:
+                - start_bracket: (
+                - column_reference:
+                    naked_identifier: item_id
+                - comma: ','
+                - column_reference:
+                    naked_identifier: status
+                - end_bracket: )
+              - values_clause:
+                  keyword: VALUES
+                  bracketed:
+                    start_bracket: (
+                    bind_variable:
+                      bind_colon: ':'
+                      trigger_correlation_name:
+                        keyword: NEW
+                      dot: .
+                      naked_identifier: item_id
+                    comma: ','
+                    expression:
+                      case_expression:
+                      - keyword: CASE
+                      - when_clause:
+                        - keyword: WHEN
+                        - expression:
+                            bind_variable:
+                              bind_colon: ':'
+                              trigger_correlation_name:
+                                keyword: NEW
+                              dot: .
+                              naked_identifier: quantity
+                            comparison_operator:
+                              raw_comparison_operator: '>'
+                            numeric_literal: '0'
+                        - keyword: THEN
+                        - expression:
+                            quoted_literal: "'AVAILABLE'"
+                      - else_clause:
+                          keyword: ELSE
+                          expression:
+                            quoted_literal: "'EMPTY'"
+                      - keyword: END
+                    end_bracket: )
+          - statement_terminator: ;
+          - keyword: EXCEPTION
+          - keyword: WHEN
+          - naked_identifier: DUP_VAL_ON_INDEX
+          - keyword: OR
+          - naked_identifier: VALUE_ERROR
+          - keyword: THEN
+          - statement:
+              null_statement:
+                keyword: 'NULL'
+          - statement_terminator: ;
+          - keyword: WHEN
+          - keyword: OTHERS
+          - keyword: THEN
+          - statement:
+              begin_end_block:
+              - keyword: BEGIN
+              - statement:
+                  insert_statement:
+                  - keyword: INSERT
+                  - keyword: INTO
+                  - table_reference:
+                      naked_identifier: inventory_errors
+                  - bracketed:
+                    - start_bracket: (
+                    - column_reference:
+                        naked_identifier: item_id
+                    - comma: ','
+                    - column_reference:
+                        naked_identifier: message
+                    - end_bracket: )
+                  - values_clause:
+                      keyword: VALUES
+                      bracketed:
+                        start_bracket: (
+                        bind_variable:
+                          bind_colon: ':'
+                          trigger_correlation_name:
+                            keyword: NEW
+                          dot: .
+                          naked_identifier: item_id
+                        comma: ','
+                        quoted_literal: "'Audit failed'"
+                        end_bracket: )
+              - statement_terminator: ;
+              - keyword: EXCEPTION
+              - keyword: WHEN
+              - keyword: OTHERS
+              - keyword: THEN
+              - statement:
+                  null_statement:
+                    keyword: 'NULL'
+              - statement_terminator: ;
+              - keyword: END
+          - statement_terminator: ;
+          - statement:
+              raise_statement:
+                keyword: RAISE
+          - statement_terminator: ;
+          - keyword: END
+          - keyword: AFTER
+          - keyword: EACH
+          - keyword: ROW
+          - statement_terminator: ;
+        - timing_point_section:
+          - keyword: AFTER
+          - keyword: STATEMENT
+          - keyword: IS
+          - keyword: BEGIN
+          - statement:
+              update_statement:
+                keyword: UPDATE
+                table_reference:
+                  naked_identifier: inventory_summary
+                set_clause_list:
+                  keyword: SET
+                  set_clause:
+                    column_reference:
+                      naked_identifier: status
+                    comparison_operator:
+                      raw_comparison_operator: '='
+                    expression:
+                      case_expression:
+                      - keyword: CASE
+                      - when_clause:
+                        - keyword: WHEN
+                        - expression:
+                            column_reference:
+                              naked_identifier: v_count
+                            comparison_operator:
+                              raw_comparison_operator: '>'
+                            numeric_literal: '0'
+                        - keyword: THEN
+                        - expression:
+                            quoted_literal: "'ACTIVE'"
+                      - else_clause:
+                          keyword: ELSE
+                          expression:
+                            quoted_literal: "'EMPTY'"
+                      - keyword: END
+          - statement_terminator: ;
+          - keyword: EXCEPTION
+          - keyword: WHEN
+          - naked_identifier: NO_DATA_FOUND
+          - keyword: THEN
+          - statement:
+              insert_statement:
+              - keyword: INSERT
+              - keyword: INTO
+              - table_reference:
+                  naked_identifier: inventory_summary
+              - bracketed:
+                  start_bracket: (
+                  column_reference:
+                    naked_identifier: status
+                  end_bracket: )
+              - values_clause:
+                  keyword: VALUES
+                  bracketed:
+                    start_bracket: (
+                    quoted_literal: "'EMPTY'"
+                    end_bracket: )
+          - statement_terminator: ;
+          - keyword: WHEN
+          - keyword: OTHERS
+          - keyword: THEN
+          - statement:
+              function:
+                function_name:
+                  naked_identifier: DBMS_OUTPUT
+                  dot: .
+                  function_name_identifier: PUT_LINE
+                function_contents:
+                  bracketed:
+                    start_bracket: (
+                    expression:
+                      quoted_literal: "'Summary failed'"
+                    end_bracket: )
+          - statement_terminator: ;
+          - statement:
+              raise_statement:
+                keyword: RAISE
+          - statement_terminator: ;
+          - keyword: END
+          - keyword: AFTER
+          - keyword: STATEMENT
+          - statement_terminator: ;
+      - keyword: END
+      - trigger_reference:
+          naked_identifier: validate_inventory_changes
+    statement_terminator: ;
+    slash_buffer_executor:
+      slash: /
+- batch:
+    statement:
+      create_trigger_statement:
+      - keyword: CREATE
+      - keyword: OR
+      - keyword: REPLACE
+      - keyword: TRIGGER
+      - trigger_reference:
+          naked_identifier: audit_product_inserts
+      - keyword: FOR
+      - dml_event_clause:
+        - keyword: INSERT
+        - keyword: 'ON'
+        - table_reference:
+            naked_identifier: products
+      - compound_trigger_statement:
+        - keyword: COMPOUND
+        - keyword: TRIGGER
+        - timing_point_section:
+          - keyword: AFTER
+          - keyword: EACH
+          - keyword: ROW
+          - keyword: IS
+          - keyword: BEGIN
+          - statement:
+              insert_statement:
+              - keyword: INSERT
+              - keyword: INTO
+              - table_reference:
+                  naked_identifier: product_audit
+              - bracketed:
+                  start_bracket: (
+                  column_reference:
+                    naked_identifier: product_id
+                  end_bracket: )
+              - values_clause:
+                  keyword: VALUES
+                  bracketed:
+                    start_bracket: (
+                    bind_variable:
+                      bind_colon: ':'
+                      trigger_correlation_name:
+                        keyword: NEW
+                      dot: .
+                      naked_identifier: product_id
+                    end_bracket: )
+          - statement_terminator: ;
+          - keyword: EXCEPTION
+          - keyword: WHEN
+          - keyword: OTHERS
+          - keyword: THEN
+          - statement:
+              null_statement:
+                keyword: 'NULL'
+          - statement_terminator: ;
+          - keyword: END
+          - keyword: AFTER
+          - keyword: EACH
+          - keyword: ROW
+          - statement_terminator: ;
+        - timing_point_section:
+          - keyword: AFTER
+          - keyword: STATEMENT
+          - keyword: IS
+          - keyword: BEGIN
+          - statement:
+              null_statement:
+                keyword: 'NULL'
+          - statement_terminator: ;
+          - keyword: END
+          - keyword: AFTER
+          - keyword: STATEMENT
+          - statement_terminator: ;
+      - keyword: END
+      - trigger_reference:
+          naked_identifier: audit_product_inserts
+    statement_terminator: ;
+    slash_buffer_executor:
+      slash: /
+- batch:
+    statement:
+      create_trigger_statement:
+      - keyword: CREATE
+      - keyword: OR
+      - keyword: REPLACE
+      - keyword: TRIGGER
+      - trigger_reference:
+          naked_identifier: insert_product_view
+      - keyword: FOR
+      - dml_event_clause:
+        - keyword: INSERT
+        - keyword: 'ON'
+        - table_reference:
+            naked_identifier: product_view
+      - compound_trigger_statement:
+        - keyword: COMPOUND
+        - keyword: TRIGGER
+        - timing_point_section:
+          - keyword: INSTEAD
+          - keyword: OF
+          - keyword: EACH
+          - keyword: ROW
+          - keyword: IS
+          - keyword: BEGIN
+          - statement:
+              insert_statement:
+              - keyword: INSERT
+              - keyword: INTO
+              - table_reference:
+                  naked_identifier: products
+              - bracketed:
+                  start_bracket: (
+                  column_reference:
+                    naked_identifier: product_id
+                  end_bracket: )
+              - values_clause:
+                  keyword: VALUES
+                  bracketed:
+                    start_bracket: (
+                    bind_variable:
+                      bind_colon: ':'
+                      trigger_correlation_name:
+                        keyword: NEW
+                      dot: .
+                      naked_identifier: product_id
+                    end_bracket: )
+          - statement_terminator: ;
+          - keyword: EXCEPTION
+          - keyword: WHEN
+          - naked_identifier: DUP_VAL_ON_INDEX
+          - keyword: THEN
+          - statement:
+              raise_statement:
+                keyword: RAISE
+          - statement_terminator: ;
+          - keyword: END
+          - keyword: INSTEAD
+          - keyword: OF
+          - keyword: EACH
+          - keyword: ROW
+          - statement_terminator: ;
+      - keyword: END
+      - trigger_reference:
+          naked_identifier: insert_product_view
+    statement_terminator: ;
+    slash_buffer_executor:
+      slash: /

@@ -1703,6 +1703,19 @@ test_pass_templated_newlines:
         {{ my_macro() }} as awkward_indentation
     FROM foo
 
+test_pass_lines_after_macro_with_leading_newline:
+  # The macro's output starts on a new line, so the lines after it are still
+  # inside the WHERE clause's indent.
+  pass_str: |
+    {% macro is_recent(column) %}
+    {{ column }} > CURRENT_DATE - 30
+    {% endmacro %}
+    SELECT a
+    FROM orders
+    WHERE {{ is_recent('delivered_at') }}
+        AND amount > 0
+        AND status = 'shipped'
+
 test_fail_fix_beside_templated:
   # Check that templated code checks aren't too aggressive.
   # https://github.com/sqlfluff/sqlfluff/issues/4215

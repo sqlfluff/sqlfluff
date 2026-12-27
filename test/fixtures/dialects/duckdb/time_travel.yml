@@ -1,0 +1,225 @@
+# YML test files are auto-generated from SQL files and should not be edited by
+# hand. To help enforce this, the "hash" field in the file must match a hash
+# computed by SQLFluff when running the tests. Please run
+# `python test/generate_parse_fixture_yml.py`  to generate them after adding or
+# altering SQL files.
+_hash: f7e514b246f88b7cc9cc90f2d178aa194816b13a9887af0bd8eb6ac0ec6f3c0e
+file:
+- statement:
+    select_statement:
+      select_clause:
+        keyword: SELECT
+        select_clause_element:
+          wildcard_expression:
+            wildcard_identifier:
+              star: '*'
+      from_clause:
+        keyword: FROM
+        from_expression:
+          from_expression_element:
+            table_expression:
+              table_reference:
+                naked_identifier: tbl
+            temporal_query:
+              keyword: AT
+              bracketed:
+                start_bracket: (
+                keyword: VERSION
+                right_arrow: =>
+                expression:
+                  numeric_literal: '3'
+                end_bracket: )
+- statement_terminator: ;
+- statement:
+    select_statement:
+      select_clause:
+        keyword: SELECT
+        select_clause_element:
+          wildcard_expression:
+            wildcard_identifier:
+              star: '*'
+      from_clause:
+        keyword: FROM
+        from_expression:
+          from_expression_element:
+            table_expression:
+              table_reference:
+                naked_identifier: tbl
+            temporal_query:
+              keyword: AT
+              bracketed:
+                start_bracket: (
+                keyword: TIMESTAMP
+                right_arrow: =>
+                expression:
+                  function:
+                    function_name:
+                      function_name_identifier: now
+                    function_contents:
+                      bracketed:
+                        start_bracket: (
+                        end_bracket: )
+                  binary_operator: '-'
+                  datetime_literal:
+                    datetime_type_identifier:
+                      keyword: INTERVAL
+                    quoted_literal: "'1 week'"
+                end_bracket: )
+- statement_terminator: ;
+- statement:
+    select_statement:
+      select_clause:
+        keyword: SELECT
+        select_clause_element:
+          wildcard_expression:
+            wildcard_identifier:
+              star: '*'
+      from_clause:
+        keyword: FROM
+        from_expression:
+          from_expression_element:
+            table_expression:
+              table_reference:
+              - naked_identifier: db
+              - dot: .
+              - naked_identifier: main
+              - dot: .
+              - naked_identifier: tbl
+            alias_expression:
+              alias_operator:
+                keyword: AS
+              naked_identifier: t
+            temporal_query:
+              keyword: AT
+              bracketed:
+                start_bracket: (
+                keyword: VERSION
+                right_arrow: =>
+                expression:
+                  numeric_literal: '3'
+                end_bracket: )
+- statement_terminator: ;
+- statement:
+    select_statement:
+      select_clause:
+        keyword: SELECT
+        select_clause_element:
+          column_reference:
+          - naked_identifier: new
+          - dot: .
+          - naked_identifier: id
+      from_clause:
+        keyword: FROM
+        from_expression:
+          from_expression_element:
+            table_expression:
+              table_reference:
+                naked_identifier: tbl
+            alias_expression:
+              alias_operator:
+                keyword: AS
+              naked_identifier: new
+          join_clause:
+          - keyword: LEFT
+          - keyword: JOIN
+          - from_expression_element:
+              table_expression:
+                table_reference:
+                  naked_identifier: tbl
+              alias_expression:
+                alias_operator:
+                  keyword: AS
+                naked_identifier: old
+              temporal_query:
+                keyword: AT
+                bracketed:
+                  start_bracket: (
+                  keyword: TIMESTAMP
+                  right_arrow: =>
+                  expression:
+                    datetime_literal:
+                      datetime_type_identifier:
+                        keyword: TIMESTAMP
+                      quoted_literal: "'2025-01-01 00:00:00'"
+                  end_bracket: )
+          - join_on_condition:
+              keyword: 'ON'
+              expression:
+              - column_reference:
+                - naked_identifier: new
+                - dot: .
+                - naked_identifier: id
+              - comparison_operator:
+                  raw_comparison_operator: '='
+              - column_reference:
+                - naked_identifier: old
+                - dot: .
+                - naked_identifier: id
+- statement_terminator: ;
+- statement:
+    select_statement:
+      from_clause:
+        keyword: FROM
+        from_expression:
+          from_expression_element:
+            table_expression:
+              table_reference:
+                naked_identifier: tbl
+            temporal_query:
+              keyword: AT
+              bracketed:
+                start_bracket: (
+                keyword: VERSION
+                right_arrow: =>
+                expression:
+                  numeric_literal: '3'
+                end_bracket: )
+            sample_expression:
+              keyword: TABLESAMPLE
+              numeric_literal: '10'
+              binary_operator: '%'
+- statement_terminator: ;
+- statement:
+    set_expression:
+    - select_statement:
+        select_clause:
+          keyword: SELECT
+          select_clause_element:
+            wildcard_expression:
+              wildcard_identifier:
+                star: '*'
+        from_clause:
+          keyword: FROM
+          from_expression:
+            from_expression_element:
+              table_expression:
+                table_reference:
+                  naked_identifier: tbl
+    - set_operator:
+        keyword: EXCEPT
+    - select_statement:
+        select_clause:
+          keyword: SELECT
+          select_clause_element:
+            wildcard_expression:
+              wildcard_identifier:
+                star: '*'
+        from_clause:
+          keyword: FROM
+          from_expression:
+            from_expression_element:
+              table_expression:
+                table_reference:
+                  naked_identifier: tbl
+              temporal_query:
+                keyword: AT
+                bracketed:
+                  start_bracket: (
+                  keyword: VERSION
+                  right_arrow: =>
+                  expression:
+                  - numeric_literal: '3'
+                  - binary_operator: '-'
+                  - numeric_literal: '1'
+                  end_bracket: )
+- statement_terminator: ;

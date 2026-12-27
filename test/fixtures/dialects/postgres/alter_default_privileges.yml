@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: 6cecbb7ede0ff8bce72a86691b5b2d4883afc280921f2f35fb7c28392b1ef09e
+_hash: 61130118f190eed6186e90956ff59e001c1ca426f1dec266f07c6297442b492b
 file:
 - statement:
     alter_default_privileges_statement:
@@ -612,4 +612,107 @@ file:
           role_reference:
             naked_identifier: PUBLIC
       - keyword: CASCADE
+- statement_terminator: ;
+- statement:
+    alter_default_privileges_statement:
+    - keyword: ALTER
+    - keyword: DEFAULT
+    - keyword: PRIVILEGES
+    - alter_default_privileges_grant:
+      - keyword: GRANT
+      - alter_default_privileges_object_privilege:
+          keyword: MAINTAIN
+      - keyword: 'ON'
+      - alter_default_privileges_schema_object:
+          keyword: TABLES
+      - keyword: TO
+      - alter_default_privileges_to_from_roles:
+          role_reference:
+            naked_identifier: my_user
+- statement_terminator: ;
+- statement:
+    alter_default_privileges_statement:
+    - keyword: ALTER
+    - keyword: DEFAULT
+    - keyword: PRIVILEGES
+    - keyword: IN
+    - keyword: SCHEMA
+    - schema_reference:
+        naked_identifier: my_schema
+    - alter_default_privileges_grant:
+      - keyword: GRANT
+      - alter_default_privileges_object_privilege:
+        - keyword: SELECT
+        - comma: ','
+        - keyword: MAINTAIN
+      - keyword: 'ON'
+      - alter_default_privileges_schema_object:
+          keyword: TABLES
+      - keyword: TO
+      - alter_default_privileges_to_from_roles:
+          role_reference:
+            naked_identifier: my_user
+- statement_terminator: ;
+- statement:
+    alter_default_privileges_statement:
+    - keyword: ALTER
+    - keyword: DEFAULT
+    - keyword: PRIVILEGES
+    - alter_default_privileges_revoke:
+      - keyword: REVOKE
+      - alter_default_privileges_object_privilege:
+          keyword: MAINTAIN
+      - keyword: 'ON'
+      - alter_default_privileges_schema_object:
+          keyword: TABLES
+      - keyword: FROM
+      - alter_default_privileges_to_from_roles:
+          role_reference:
+            naked_identifier: my_user
+- statement_terminator: ;
+- statement:
+    alter_default_privileges_statement:
+    - keyword: ALTER
+    - keyword: DEFAULT
+    - keyword: PRIVILEGES
+    - keyword: FOR
+    - keyword: ROLE
+    - object_reference:
+        naked_identifier: my_user
+    - alter_default_privileges_grant:
+      - keyword: GRANT
+      - alter_default_privileges_object_privilege:
+        - keyword: SELECT
+        - comma: ','
+        - keyword: UPDATE
+      - keyword: 'ON'
+      - alter_default_privileges_schema_object:
+        - keyword: LARGE
+        - keyword: OBJECTS
+      - keyword: TO
+      - alter_default_privileges_to_from_roles:
+          role_reference:
+            naked_identifier: my_group
+      - keyword: WITH
+      - keyword: GRANT
+      - keyword: OPTION
+- statement_terminator: ;
+- statement:
+    alter_default_privileges_statement:
+    - keyword: ALTER
+    - keyword: DEFAULT
+    - keyword: PRIVILEGES
+    - alter_default_privileges_revoke:
+      - keyword: REVOKE
+      - alter_default_privileges_object_privilege:
+        - keyword: ALL
+        - keyword: PRIVILEGES
+      - keyword: 'ON'
+      - alter_default_privileges_schema_object:
+        - keyword: LARGE
+        - keyword: OBJECTS
+      - keyword: FROM
+      - alter_default_privileges_to_from_roles:
+          role_reference:
+            naked_identifier: PUBLIC
 - statement_terminator: ;

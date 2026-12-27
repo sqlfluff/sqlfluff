@@ -756,6 +756,25 @@ oracle_dialect.replace(
     ),
     IsClauseGrammar=OneOf(
         ansi_dialect.get_grammar("IsClauseGrammar"),
+        # https://docs.oracle.com/en/database/oracle/oracle-database/26/sqlrf/is-json-condition.html
+        Sequence(
+            "JSON",
+            OneOf(
+                Sequence(
+                    "VALIDATE",
+                    Ref.keyword("CAST", optional=True),
+                    Ref.keyword("USING", optional=True),
+                    OneOf(Ref("QuotedLiteralSegment"), Ref("ObjectReferenceSegment")),
+                ),
+                Sequence(
+                    Sequence("FORMAT", "JSON", optional=True),
+                    OptionallyBracketed(OneOf("STRICT", "LAX"), optional=True),
+                    Sequence(OneOf("ALLOW", "DISALLOW"), "SCALARS", optional=True),
+                    Sequence(OneOf("WITH", "WITHOUT"), "UNIQUE", "KEYS", optional=True),
+                ),
+                optional=True,
+            ),
+        ),
         "EMPTY",
         Sequence(
             "OF",
@@ -3848,8 +3867,10 @@ class TimingPointSectionSegment(BaseSegment):
     match_grammar: Matchable = Sequence(
         Ref("TimingPointGrammar"),
         "IS",
+        Ref("DeclareSegment", optional=True),
         "BEGIN",
         Ref("OneOrMoreStatementsGrammar"),
+        Ref("ExceptionBlockGrammar", optional=True),
         Sequence("END", Ref("TimingPointGrammar")),
         Ref("DelimiterGrammar"),
     )

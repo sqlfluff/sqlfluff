@@ -1644,11 +1644,21 @@ def test_delayed_exception():
 
 
 def test__linter__inline_templater() -> None:
-    """An inline templater applies only to the current SQL file (#7114)."""
-    linter = Linter()
+    """SQL files cannot change the templater chosen by the project."""
+    linter = Linter(dialect="ansi")
+    with fluff_log_catcher(logging.WARNING, "sqlfluff.config") as caplog:
+        parsed = linter.parse_string("-- sqlfluff:templater:raw\nSELECT {{ 42 }}")
+
+    assert "core:templater" in caplog.text
+    assert not parsed.violations
+    assert parsed.tree.raw.endswith("SELECT 42")
+
+
+def test__linter__inline_placeholder_values() -> None:
+    """A configured placeholder templater still accepts per-file values."""
+    config = FluffConfig(overrides={"dialect": "tsql", "templater": "placeholder"})
+    linter = Linter(config=config)
     parsed = linter.parse_string(
-        "-- sqlfluff:dialect:tsql\n"
-        "-- sqlfluff:templater:placeholder\n"
         "-- sqlfluff:templater:placeholder:param_style:question_mark\n"
         "-- sqlfluff:templater:placeholder:1:'2000-01-01'\n"
         "-- sqlfluff:templater:placeholder:2:'2000-01-31'\n"
@@ -1657,8 +1667,11 @@ def test__linter__inline_templater() -> None:
     assert not parsed.violations
     assert parsed.tree.raw.endswith("BETWEEN '2000-01-01' AND '2000-01-31';")
 
-    other = linter.parse_string("-- sqlfluff:dialect:ansi\nSELECT {{ 42 }}")
-    assert other.tree.raw.endswith("SELECT 42")
+    other = linter.parse_string(
+        "-- sqlfluff:templater:placeholder:param_style:question_mark\nSELECT ?"
+    )
+    assert not other.violations
+    assert other.tree.raw.endswith("SELECT 1")
 
 
 def test__attempt_to_change_templater_warning():
@@ -1852,14 +1865,28 @@ def test__linter__no_skip__files_skipped_zero():
     assert result.get_violations()
 
 
-def test__parallel_runner__skip_file_tracked_in_runner():
-    """Verify skipped_file_count is incremented on the runner for parallel runs."""
-    config = FluffConfig(overrides={"large_file_skip_byte_limit": 5, "dialect": "ansi"})
+@pytest.mark.parametrize(
+    "warn,level", [(True, logging.WARNING), (False, logging.DEBUG)]
+)
+def test__parallel_runner__skip_file_tracked_in_runner(warn, level):
+    """A deferred skip retains its log level and is always counted."""
+    config = FluffConfig(
+        overrides={
+            "large_file_skip_byte_limit": 5,
+            "large_file_skip_warn": warn,
+            "dialect": "ansi",
+        }
+    )
     lntr = Linter(config=config)
     r = runner.MultiThreadRunner(lntr, config, processes=1)
-    # Consume the iterator so the skip logic fires.
-    list(r.run(["test/fixtures/linter/passing.sql"], fix=False))
+    with fluff_log_catcher(logging.DEBUG, "sqlfluff.linter") as caplog:
+        list(r.run(["test/fixtures/linter/passing.sql"], fix=False))
     assert r.skipped_file_count == 1
+    assert [
+        record.levelno
+        for record in caplog.records
+        if "Skipping to avoid parser lock" in record.getMessage()
+    ] == [level]
 
 
 @pytest.mark.parametrize(

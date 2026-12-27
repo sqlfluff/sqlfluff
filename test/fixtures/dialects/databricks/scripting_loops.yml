@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: 06d28b3ec1642e215fa98656fddf34a3d7f5e2504c4f092d80674fc28161cfd2
+_hash: b0626b1e9bae8493304abc2b74043078491f5686666150838532bfbf341f01f2
 file:
 - statement:
     scripting_block_statement:
@@ -60,18 +60,19 @@ file:
           - keyword: DO
           - scripting_body:
               statement:
-                set_statement:
+                set_variable_statement:
                   keyword: SET
-                  property_name_identifier:
-                    properties_naked_identifier: sum
+                  naked_identifier: sum
                   comparison_operator:
                     raw_comparison_operator: '='
-                  set_config_value:
-                  - word: sum
-                  - plus: +
-                  - word: row
-                  - dot: .
-                  - word: num
+                  expression:
+                  - column_reference:
+                      naked_identifier: sum
+                  - binary_operator: +
+                  - column_reference:
+                    - naked_identifier: row
+                    - dot: .
+                    - naked_identifier: num
               statement_terminator: ;
           - keyword: END
           - keyword: FOR
@@ -111,15 +112,15 @@ file:
           - keyword: LOOP
           - scripting_body:
             - statement:
-                set_statement:
+                set_variable_statement:
                   keyword: SET
-                  property_name_identifier:
-                    properties_naked_identifier: num
+                  naked_identifier: num
                   comparison_operator:
                     raw_comparison_operator: '='
-                  set_config_value:
-                    word: num
-                    plus: +
+                  expression:
+                    column_reference:
+                      naked_identifier: num
+                    binary_operator: +
                     numeric_literal: '1'
             - statement_terminator: ;
             - statement:
@@ -198,15 +199,15 @@ file:
           - keyword: DO
           - scripting_body:
               statement:
-                set_statement:
+                set_variable_statement:
                   keyword: SET
-                  property_name_identifier:
-                    properties_naked_identifier: num
+                  naked_identifier: num
                   comparison_operator:
                     raw_comparison_operator: '='
-                  set_config_value:
-                    word: num
-                    plus: +
+                  expression:
+                    column_reference:
+                      naked_identifier: num
+                    binary_operator: +
                     numeric_literal: '1'
               statement_terminator: ;
           - keyword: END
@@ -238,15 +239,15 @@ file:
           - keyword: REPEAT
           - scripting_body:
               statement:
-                set_statement:
+                set_variable_statement:
                   keyword: SET
-                  property_name_identifier:
-                    properties_naked_identifier: num
+                  naked_identifier: num
                   comparison_operator:
                     raw_comparison_operator: '='
-                  set_config_value:
-                    word: num
-                    plus: +
+                  expression:
+                    column_reference:
+                      naked_identifier: num
+                    binary_operator: +
                     numeric_literal: '1'
               statement_terminator: ;
           - keyword: UNTIL
