@@ -136,6 +136,53 @@ def test__linter__path_from_paths__ignore_utf8(tmp_path, cp949_locale, encoding)
     assert [os.path.basename(path) for path in paths] == ["found.sql"]
 
 
+@pytest.mark.parametrize(
+    ("case_insensitive", "expected"),
+    [
+        (True, {"KEEP.sql", "other.sql"}),
+        (False, {"KEEP.sql", "other.sql", "Skip.sql", "query.sql"}),
+    ],
+)
+@pytest.mark.parametrize(
+    ("ignore_filename", "ignore_content"),
+    [
+        (".sqlfluffignore", "database/*.SQL\n!Database/keep.sql\nARCHIVE/\n"),
+        (
+            ".sqlfluff",
+            "[sqlfluff]\nignore_paths = database/*.SQL, !Database/keep.sql, ARCHIVE/\n",
+        ),
+    ],
+)
+def test__linter__path_from_paths__ignore_case(
+    tmp_path, monkeypatch, ignore_filename, ignore_content, case_insensitive, expected
+):
+    """Test that ignore patterns follow the case sensitivity of the platform."""
+    monkeypatch.setattr(
+        "sqlfluff.core.linter.discovery.CASE_INSENSITIVE_PATHS", case_insensitive
+    )
+    for name in (
+        "Database/Skip.sql",
+        "Database/KEEP.sql",
+        "Archive/query.sql",
+        "other.sql",
+    ):
+        sql_file = tmp_path / name
+        sql_file.parent.mkdir(exist_ok=True)
+        sql_file.write_text("SELECT 1\n", encoding="utf-8")
+    (tmp_path / ignore_filename).write_text(ignore_content, encoding="utf-8")
+
+    # Test both walking the directory, and passing each file explicitly.
+    walked = paths_from_path(str(tmp_path))
+    explicit = [
+        path
+        for sql_file in tmp_path.rglob("*.sql")
+        for path in paths_from_path(str(sql_file))
+    ]
+
+    assert {os.path.basename(path) for path in walked} == expected
+    assert {os.path.basename(path) for path in explicit} == expected
+
+
 def test__linter__path_from_paths__specific_bad_ext():
     """Test we get no match if a path with the wrong extension is passed."""
     assert paths_from_path("README.md") == []

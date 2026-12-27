@@ -8,6 +8,7 @@ into specific file references. The method also processes the
 
 import logging
 import os
+import sys
 from collections.abc import Iterable, Iterator, Sequence
 from pathlib import Path
 from typing import Callable, Optional, Protocol
@@ -20,6 +21,10 @@ from sqlfluff.core.helpers.file import iter_intermediate_paths
 
 # Instantiate the linter logger
 linter_logger: logging.Logger = logging.getLogger("sqlfluff.linter")
+
+# Windows and macOS filesystems ignore case by default, so on those platforms
+# ignore patterns should too. Checked once here as matching runs for every path.
+CASE_INSENSITIVE_PATHS: bool = sys.platform in ("win32", "darwin")
 
 WalkableType = Iterable[tuple[str, Optional[list[str]], list[str]]]
 
@@ -36,6 +41,11 @@ IgnoreSpecRecord = tuple[str, str, IgnoreSpec]
 IgnoreSpecRecords = list[IgnoreSpecRecord]
 
 
+def _normalise_case(value: str) -> str:
+    """Lowercase a path or ignore pattern if the platform ignores path case."""
+    return value.lower() if CASE_INSENSITIVE_PATHS else value
+
+
 def _check_ignore_specs(
     absolute_filepath: str, ignore_specs: IgnoreSpecRecords
 ) -> Optional[str]:
@@ -45,7 +55,9 @@ def _check_ignore_specs(
         The path of an ignorefile if found, None otherwise.
     """
     for dirname, filename, spec in ignore_specs:
-        if spec.match_file(os.path.relpath(absolute_filepath, dirname)):
+        relative_path = os.path.relpath(absolute_filepath, dirname)
+        # NOTE: The patterns in the spec have already been normalised on loading.
+        if spec.match_file(_normalise_case(relative_path)):
             return os.path.join(dirname, filename)
     return None
 
@@ -59,7 +71,9 @@ def _load_specs_from_lines(lines: Iterable[str], logging_reference: str) -> Igno
         # A bare "!" is a no-op in gitignore (and in pathspec>=1.2),
         # but older pathspec versions raise an error for it. Drop it
         # so that behaviour does not depend on the pathspec version.
-        cleaned_lines = [line for line in lines if line.rstrip() != "!"]
+        cleaned_lines = [
+            _normalise_case(line) for line in lines if line.rstrip() != "!"
+        ]
         return pathspec.PathSpec.from_lines("gitignore", cleaned_lines)
     except Exception:
         _error_msg = f"Error parsing ignore patterns in {logging_reference}"

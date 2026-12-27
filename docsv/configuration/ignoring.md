@@ -71,6 +71,9 @@ testing.sql
 Ignore files can also be placed in subdirectories of a path which is being
 linted and the sub files will also be applied within that subdirectory.
 
+On Windows and macOS, where paths are usually case-insensitive, patterns
+match regardless of case. On other platforms they are case-sensitive.
+
 ## `pyproject.toml`
 
 If you use `pyproject.toml` for SQLFluff configuration, you can also
