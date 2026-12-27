@@ -429,8 +429,19 @@ sparksql_dialect.replace(
         StringParser("NOT", KeywordSegment, type="keyword"),
         StringParser("!", CodeSegment, type="not_operator"),
     ),
+    # A function name can contain variables, or be one: f_${n}(a), ${f}(a).
+    FunctionNameIdentifierSegment=OneOf(
+        TypedParser(
+            "word",
+            WordSegment,
+            type="function_name_identifier",
+            casefold=str.upper,
+        ),
+        Ref("InterpolatedIdentifierSegment"),
+        Ref("SparkVariableSegment"),
+    ),
     SingleIdentifierGrammar=OneOf(
-        TypedParser("interpolated_identifier", IdentifierSegment, type="identifier"),
+        Ref("InterpolatedIdentifierSegment"),
         Ref("NakedIdentifierSegment"),
         Ref("QuotedIdentifierSegment"),
         Ref("SingleQuotedIdentifierSegment"),
@@ -562,9 +573,17 @@ sparksql_dialect.replace(
 )
 
 sparksql_dialect.add(
+    # N.B. Not a `naked_identifier` or `function_name_identifier`, because the
+    # capitalisation rules would change the case of the variable name.
+    InterpolatedIdentifierSegment=TypedParser(
+        "interpolated_identifier",
+        IdentifierSegment,
+        type="identifier",
+    ),
+    # An identifier, so that rules can resolve `FROM t AS ${x}` and `${x}.col`.
     SparkVariableSegment=TypedParser(
         "spark_variable",
-        CodeSegment,
+        IdentifierSegment,
         type="spark_variable",
     ),
     # `LATERAL` lets a subquery or table-valued function refer to the tables before
@@ -3399,7 +3418,8 @@ class AliasExpressionSegment(ansi.AliasExpressionSegment):
                     ),
                 ),
             ),
-            # An implicit alias must not consume a following clause keyword.
+            # An implicit alias must not consume a following clause keyword, or
+            # a variable, which may hold any SQL (`FROM t ${where_clause}`).
             OneOf(
                 # maybe table alias and column aliases
                 Sequence(
@@ -3414,6 +3434,7 @@ class AliasExpressionSegment(ansi.AliasExpressionSegment):
                     "WINDOW",
                     "PIVOT",
                     "FROM",
+                    Ref("SparkVariableSegment"),
                 ),
             ),
         ),
@@ -3736,6 +3757,7 @@ class IntervalLiteralSegment(BaseSegment):
         OneOf(
             Ref("NumericLiteralSegment"),
             Ref("SignedQuotedLiteralSegment"),
+            Ref("SparkVariableSegment"),
         ),
         Ref("DatetimeUnitSegment"),
         Ref.keyword("TO", optional=True),

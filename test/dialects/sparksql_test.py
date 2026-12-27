@@ -5,6 +5,7 @@ Positive/valid-SQL cases belong in test/fixtures/dialects/sparksql/.
 
 import pytest
 
+import sqlfluff
 from sqlfluff.core import Linter
 
 
@@ -102,3 +103,36 @@ def test_databricks_set_config_values_parse(sql: str, expected_value: str) -> No
         f"Expected clean parse for:\n{sql}"
     )
     assert _set_value_raw(sql, dialect="databricks") == expected_value
+
+
+@pytest.mark.parametrize(
+    "sql",
+    [
+        # These parse, with the variable as part of the function or interval.
+        "SELECT f_${n}(a)\n",
+        "SELECT ${f}(a)\n",
+        "SELECT db.f_${n}(a) FROM t\n",
+        "SELECT * FROM f_${n}(a)\n",
+        "SELECT INTERVAL ${n} DAYS\n",
+        "SELECT INTERVAL -${n} DAYS FROM t\n",
+        # The variable could be any SQL here, so these must be left alone.
+        "SELECT a ${b} FROM t\n",
+        "SELECT INTERVAL 3 ${unit}\n",
+        "SELECT * FROM t ${where_clause}\n",
+        "SELECT * FROM a ${join_type} JOIN b ON a.x = b.x\n",
+    ],
+)
+def test_sparksql_fix_does_not_alias_variable_substitution(sql: str) -> None:
+    """`fix` must not insert an `AS` next to a `${var}` reference (#5357)."""
+    assert sqlfluff.fix(sql, dialect="sparksql", rules=["AL01", "AL02"]) == sql
+
+
+def test_sparksql_fix_keeps_variable_alias_references() -> None:
+    """`fix` must treat a variable alias as an alias when resolving references."""
+    sql = (
+        "SELECT ${x}.id\n"
+        "FROM a AS ${x}\n"
+        "INNER JOIN b ON ${x}.id = b.id\n"
+        "INNER JOIN c AS ${y} ON ${x}.id = ${y}.id\n"
+    )
+    assert sqlfluff.fix(sql, dialect="sparksql") == sql

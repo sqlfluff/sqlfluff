@@ -745,6 +745,7 @@ databricks_dialect.replace(
             anti_template=r"^IDENTIFIER$",
         ),
         Ref("BackQuotedIdentifierSegment"),
+        Ref("InterpolatedIdentifierSegment"),
     ),
     PreTableFunctionKeywordsGrammar=OneOf("STREAM"),
     ColumnGeneratedGrammar=OneOf(

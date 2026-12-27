@@ -45,3 +45,33 @@ SELECT col_${n};
 SELECT ${prefix}_col FROM t_${year}_${month};
 
 SELECT ${prefix}${col} FROM t;
+
+-- Function names
+SELECT f_${n}(a);
+
+SELECT
+    ${f}(a),
+    ${db}.${f}(a, b),
+    db.${prefix}_f() + 1 AS x
+FROM t;
+
+SELECT * FROM f_${n}(a);
+
+CREATE FUNCTION f_${n} AS 'com.example.F';
+
+DROP FUNCTION IF EXISTS f_${n};
+
+-- Interval values
+SELECT INTERVAL ${n} DAYS;
+
+SELECT INTERVAL ${n} DAYS -${m} HOURS AS i;
+
+SELECT a
+FROM t
+WHERE dt > current_date() - INTERVAL ${n} DAYS
+    AND b = 1;
+
+-- Aliases
+SELECT a AS ${b}
+FROM ${tbl} x
+INNER JOIN u AS ${y} ON x.id = ${y}.id;
