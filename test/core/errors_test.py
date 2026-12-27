@@ -101,6 +101,70 @@ def test__parse_error_without_segment_positions():
     assert "end_file_pos" not in result
 
 
+class _FakeRsParseError(Exception):
+    """Minimal stand-in for RsParseError carrying a pos attribute."""
+
+    def __init__(self, message: str, pos=0):
+        super().__init__(message)
+        self.pos = pos
+
+
+@pytest.mark.parametrize(
+    "pos,expected_idx",
+    [
+        (0, 0),
+        (1, 1),
+        (None, 0),
+    ],
+)
+def test__from_rs_parse_error_in_bounds(pos, expected_idx):
+    """In-bounds and None positions resolve to the matching segment."""
+    template = TemplatedFile.from_string("ab")
+    segments = (
+        RawSegment("a", PositionMarker(slice(0, 1), slice(0, 1), template)),
+        RawSegment("b", PositionMarker(slice(1, 2), slice(1, 2), template)),
+    )
+    err = SQLParseError.from_rs_parse_error(_FakeRsParseError("boom", pos), segments)
+    assert err.description == "boom"
+    assert err.segment is segments[expected_idx]
+
+
+def test__from_rs_parse_error_missing_pos():
+    """Missing pos attribute defaults to the first segment when available."""
+    template = TemplatedFile.from_string("a")
+    seg = RawSegment("a", PositionMarker(slice(0, 1), slice(0, 1), template))
+    err = SQLParseError.from_rs_parse_error(Exception("boom"), (seg,))
+    assert err.description == "boom"
+    assert err.segment is seg
+
+
+@pytest.mark.parametrize(
+    "num_segments,pos",
+    [
+        (0, 0),
+        (0, None),
+        (2, 2),
+        (2, 99),
+        (2, -1),
+        (2, -5),
+    ],
+)
+def test__from_rs_parse_error_out_of_bounds(num_segments, pos):
+    """Empty segments, overflow, and negative positions yield segment=None."""
+    template = TemplatedFile.from_string("ab")
+    segments = tuple(
+        RawSegment(
+            "ab"[i],
+            PositionMarker(slice(i, i + 1), slice(i, i + 1), template),
+        )
+        for i in range(num_segments)
+    )
+    err = SQLParseError.from_rs_parse_error(_FakeRsParseError("boom", pos), segments)
+    assert err.description == "boom"
+    assert err.segment is None
+    assert "start_file_pos" not in err.to_dict()
+
+
 def assert_pickle_robust(err: SQLBaseError):
     """Test that the class remains the same through copying and pickling."""
     # First try copying (and make sure they still compare equal)
