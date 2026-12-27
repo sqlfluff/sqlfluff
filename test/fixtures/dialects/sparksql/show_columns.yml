@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: 67e5fe11f6cfbc707a143431f2a1c59578833cbd0d59aa06f589f92c4e413f59
+_hash: 92921aacbdd1a3271824af4dc0448bd7b45f0f56d46cfb969bbe8351a964f0e1
 file:
 - statement:
     show_statement:
@@ -34,6 +34,38 @@ file:
         table_reference:
           naked_identifier: customer
     - keyword: IN
+    - database_reference:
+        naked_identifier: salesdb
+- statement_terminator: ;
+- statement:
+    show_statement:
+    - keyword: SHOW
+    - keyword: COLUMNS
+    - keyword: FROM
+    - table_expression:
+        table_reference:
+          naked_identifier: customer
+- statement_terminator: ;
+- statement:
+    show_statement:
+    - keyword: SHOW
+    - keyword: COLUMNS
+    - keyword: FROM
+    - table_expression:
+        table_reference:
+        - naked_identifier: salesdb
+        - dot: .
+        - naked_identifier: customer
+- statement_terminator: ;
+- statement:
+    show_statement:
+    - keyword: SHOW
+    - keyword: COLUMNS
+    - keyword: FROM
+    - table_expression:
+        table_reference:
+          naked_identifier: customer
+    - keyword: FROM
     - database_reference:
         naked_identifier: salesdb
 - statement_terminator: ;

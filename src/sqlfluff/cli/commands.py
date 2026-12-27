@@ -2070,9 +2070,7 @@ def render(
             try:
                 raw_sql, file_config, _ = lnt.load_raw_file_and_config(path, lnt.config)
             except SQLFluffSkipFile as skip_file_err:
-                # Mirror the skip handling used by `lint` and `parse`: report
-                # the reason as a warning rather than crashing with a traceback.
-                logging.getLogger("sqlfluff").warning(str(skip_file_err))
+                skip_file_err.log(logging.getLogger("sqlfluff"))
                 # The byte limit is checked against the file's own config (see
                 # `Linter.load_raw_file_and_config`), so resolve the same
                 # file-level config to decide whether the skip should fail.
@@ -2133,8 +2131,8 @@ def render(
             sys.exit(EXIT_FAIL)
         elif not rendered.templated_variants:
             # The input can be skipped without raising (e.g. when it is over
-            # `large_file_skip_char_limit`). The linter reports the reason as a
-            # warning and returns no variants, so follow the same exit code
+            # `large_file_skip_char_limit`). The linter logs the reason
+            # and returns no variants, so follow the same exit code
             # policy as `lint` rather than indexing an empty list. The skip is
             # decided using the file's own config (including inline
             # directives), so read `large_file_skip_fail` from there too.

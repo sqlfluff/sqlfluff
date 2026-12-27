@@ -1350,3 +1350,26 @@ test_pass_multiline_jinja_macro:
     {% endmacro %}
     SELECT {{ cents_to_dollars_with_rounding('amount') }} AS amount
     FROM t
+
+test_fail_jinja_macro_with_trailing_newlines:
+  # The newlines around the macro's output aren't in the source, so the line
+  # after it can't be indented.
+  # https://github.com/sqlfluff/sqlfluff/issues/4808
+  fail_str: |
+    {% macro is_recent(column, days) %}
+        COALESCE({{ column }}, CURRENT_DATE) > CURRENT_DATE - {{ days }}
+
+    {% endmacro %}
+    SELECT a
+    FROM orders
+    WHERE status = 'shipped' AND {{ is_recent('delivered_at', days=30) }} AND amount > 0
+  fix_str: |
+    {% macro is_recent(column, days) %}
+        COALESCE({{ column }}, CURRENT_DATE) > CURRENT_DATE - {{ days }}
+
+    {% endmacro %}
+    SELECT a
+    FROM orders
+    WHERE
+        status = 'shipped'
+        AND {{ is_recent('delivered_at', days=30) }} AND amount > 0

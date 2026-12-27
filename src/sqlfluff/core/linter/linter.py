@@ -527,7 +527,8 @@ class Linter:
                     f"the limit of {limit} bytes. Skipping to avoid parser lock. "
                     "Users can increase this limit in their config by setting the "
                     "'large_file_skip_byte_limit' value, or disable by setting it "
-                    "to zero."
+                    "to zero.",
+                    warn=file_config.get("large_file_skip_warn", default=True),
                 )
         with open(fname, encoding=encoding, errors="backslashreplace") as target_file:
             raw_file = target_file.read()
@@ -1635,7 +1636,7 @@ class Linter:
             # Fatal templating error. Capture it and don't generate a variant.
             templater_violations.append(templater_err)
         except SQLFluffSkipFile as skip_file_err:  # pragma: no cover
-            linter_logger.warning(str(skip_file_err))
+            skip_file_err.log(linter_logger)
 
         if not templated_variants:
             linter_logger.info("TEMPLATING FAILED: %s", templater_violations)
@@ -1959,7 +1960,7 @@ class Linter:
                     fname, self.config, self._dir_config(fname, self.config)
                 )
             except SQLFluffSkipFile as s:
-                linter_logger.warning(str(s))
+                s.log(linter_logger)
                 continue
             yield self.parse_string(
                 raw_file,

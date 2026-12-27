@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: 51d346a915d0f87f6d66889eb8169b3d44ac5f87f62588a851beb4fca8e6c52b
+_hash: cf4458af2be33a28ff4417158b64f4b3a49f1c9ed85b4d629d8b7d01997ee1aa
 file:
 - statement:
     create_table_statement:
@@ -83,3 +83,22 @@ file:
             keyword: INTERVAL
             numeric_literal: '1'
             date_part: DAY
+- statement_terminator: ;
+- statement:
+    create_table_statement:
+    - keyword: CREATE
+    - keyword: TEMPORARY
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t3
+    - bracketed:
+        start_bracket: (
+        column_definition:
+          naked_identifier: a
+          data_type:
+            data_type_identifier: UInt8
+        end_bracket: )
+    - comment_clause:
+        keyword: COMMENT
+        quoted_literal: "'scratch'"
+- statement_terminator: ;

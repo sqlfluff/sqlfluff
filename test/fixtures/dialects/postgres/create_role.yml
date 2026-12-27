@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: 162c81a447b5a349749a15d774311ec18efbe5efe1ad589c14563c12bb115ecf
+_hash: d5c837621e2c1ead56681c86320925f14b22cde4ab37d2078343ca14178d7fd5
 file:
 - statement:
     create_role_statement:
@@ -199,4 +199,66 @@ file:
     - keyword: VALID
     - keyword: UNTIL
     - quoted_literal: "'2005-01-01'"
+- statement_terminator: ;
+- statement:
+    create_role_statement:
+    - keyword: CREATE
+    - keyword: ROLE
+    - role_reference:
+        naked_identifier: frank
+    - keyword: WITH
+    - keyword: IN
+    - keyword: ROLE
+    - role_reference:
+        naked_identifier: admins
+    - comma: ','
+    - role_reference:
+        naked_identifier: editors
+    - keyword: LOGIN
+- statement_terminator: ;
+- statement:
+    create_role_statement:
+    - keyword: CREATE
+    - keyword: ROLE
+    - role_reference:
+        naked_identifier: frank
+    - keyword: IN
+    - keyword: GROUP
+    - role_reference:
+        naked_identifier: admins
+    - comma: ','
+    - role_reference:
+        naked_identifier: editors
+- statement_terminator: ;
+- statement:
+    create_role_statement:
+    - keyword: CREATE
+    - keyword: ROLE
+    - role_reference:
+        naked_identifier: admins
+    - keyword: ROLE
+    - role_reference:
+        naked_identifier: frank
+    - comma: ','
+    - role_reference:
+        naked_identifier: miriam
+    - keyword: ADMIN
+    - role_reference:
+        naked_identifier: davide
+    - comma: ','
+    - role_reference:
+        quoted_identifier: '"Foo"'
+- statement_terminator: ;
+- statement:
+    create_role_statement:
+    - keyword: CREATE
+    - keyword: ROLE
+    - role_reference:
+        naked_identifier: admins
+    - keyword: USER
+    - role_reference:
+        naked_identifier: frank
+    - comma: ','
+    - role_reference:
+        naked_identifier: miriam
 - statement_terminator: ;

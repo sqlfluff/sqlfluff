@@ -1,0 +1,236 @@
+# YML test files are auto-generated from SQL files and should not be edited by
+# hand. To help enforce this, the "hash" field in the file must match a hash
+# computed by SQLFluff when running the tests. Please run
+# `python test/generate_parse_fixture_yml.py`  to generate them after adding or
+# altering SQL files.
+_hash: 3c081b6df0235372da3333dfaf8fefec361af255534e55058c259e336cea6897
+file:
+- statement:
+    change_replication_source_statement:
+    - keyword: CHANGE
+    - keyword: REPLICATION
+    - keyword: SOURCE
+    - keyword: TO
+    - keyword: SOURCE_HOST
+    - comparison_operator:
+        raw_comparison_operator: '='
+    - quoted_literal: "'source2.example.com'"
+    - comma: ','
+    - keyword: SOURCE_USER
+    - comparison_operator:
+        raw_comparison_operator: '='
+    - quoted_literal: "'replication'"
+    - comma: ','
+    - keyword: SOURCE_PASSWORD
+    - comparison_operator:
+        raw_comparison_operator: '='
+    - quoted_literal: "'password'"
+    - comma: ','
+    - keyword: SOURCE_PORT
+    - comparison_operator:
+        raw_comparison_operator: '='
+    - numeric_literal: '3306'
+    - comma: ','
+    - keyword: SOURCE_LOG_FILE
+    - comparison_operator:
+        raw_comparison_operator: '='
+    - quoted_literal: "'source2-bin.001'"
+    - comma: ','
+    - keyword: SOURCE_LOG_POS
+    - comparison_operator:
+        raw_comparison_operator: '='
+    - numeric_literal: '4'
+    - comma: ','
+    - keyword: SOURCE_CONNECT_RETRY
+    - comparison_operator:
+        raw_comparison_operator: '='
+    - numeric_literal: '10'
+- statement_terminator: ;
+- statement:
+    change_replication_source_statement:
+    - keyword: CHANGE
+    - keyword: REPLICATION
+    - keyword: SOURCE
+    - keyword: TO
+    - keyword: SOURCE_AUTO_POSITION
+    - comparison_operator:
+        raw_comparison_operator: '='
+    - numeric_literal: '1'
+    - keyword: FOR
+    - keyword: CHANNEL
+    - quoted_literal: "'source_1'"
+- statement_terminator: ;
+- statement:
+    change_replication_source_statement:
+    - keyword: CHANGE
+    - keyword: REPLICATION
+    - keyword: SOURCE
+    - keyword: TO
+    - keyword: RELAY_LOG_FILE
+    - comparison_operator:
+        raw_comparison_operator: '='
+    - quoted_literal: "'replica-relay-bin.006'"
+    - comma: ','
+    - keyword: RELAY_LOG_POS
+    - comparison_operator:
+        raw_comparison_operator: '='
+    - numeric_literal: '4025'
+- statement_terminator: ;
+- statement:
+    change_replication_source_statement:
+    - keyword: CHANGE
+    - keyword: REPLICATION
+    - keyword: SOURCE
+    - keyword: TO
+    - keyword: SOURCE_SSL
+    - comparison_operator:
+        raw_comparison_operator: '='
+    - numeric_literal: '1'
+    - comma: ','
+    - keyword: SOURCE_SSL_CA
+    - comparison_operator:
+        raw_comparison_operator: '='
+    - quoted_literal: "'ca.pem'"
+    - comma: ','
+    - keyword: SOURCE_SSL_VERIFY_SERVER_CERT
+    - comparison_operator:
+        raw_comparison_operator: '='
+    - numeric_literal: '1'
+    - comma: ','
+    - keyword: SOURCE_TLS_VERSION
+    - comparison_operator:
+        raw_comparison_operator: '='
+    - quoted_literal: "'TLSv1.3'"
+    - comma: ','
+    - keyword: GET_SOURCE_PUBLIC_KEY
+    - comparison_operator:
+        raw_comparison_operator: '='
+    - numeric_literal: '1'
+- statement_terminator: ;
+- statement:
+    change_replication_source_statement:
+    - keyword: CHANGE
+    - keyword: REPLICATION
+    - keyword: SOURCE
+    - keyword: TO
+    - keyword: PRIVILEGE_CHECKS_USER
+    - comparison_operator:
+        raw_comparison_operator: '='
+    - role_reference:
+      - quoted_identifier: "'priv_repl'"
+      - at_sign_literal: '@'
+      - quoted_identifier: "'%.example.com'"
+    - comma: ','
+    - keyword: REQUIRE_ROW_FORMAT
+    - comparison_operator:
+        raw_comparison_operator: '='
+    - numeric_literal: '1'
+- statement_terminator: ;
+- statement:
+    change_replication_source_statement:
+    - keyword: CHANGE
+    - keyword: REPLICATION
+    - keyword: SOURCE
+    - keyword: TO
+    - keyword: PRIVILEGE_CHECKS_USER
+    - comparison_operator:
+        raw_comparison_operator: '='
+    - keyword: 'NULL'
+- statement_terminator: ;
+- statement:
+    change_replication_source_statement:
+    - keyword: CHANGE
+    - keyword: REPLICATION
+    - keyword: SOURCE
+    - keyword: TO
+    - keyword: REQUIRE_TABLE_PRIMARY_KEY_CHECK
+    - comparison_operator:
+        raw_comparison_operator: '='
+    - keyword: GENERATE
+    - comma: ','
+    - keyword: ASSIGN_GTIDS_TO_ANONYMOUS_TRANSACTIONS
+    - comparison_operator:
+        raw_comparison_operator: '='
+    - keyword: LOCAL
+- statement_terminator: ;
+- statement:
+    change_replication_source_statement:
+    - keyword: CHANGE
+    - keyword: REPLICATION
+    - keyword: SOURCE
+    - keyword: TO
+    - keyword: ASSIGN_GTIDS_TO_ANONYMOUS_TRANSACTIONS
+    - comparison_operator:
+        raw_comparison_operator: '='
+    - quoted_literal: "'3e11fa47-71ca-11e1-9e33-c80aa9429562'"
+- statement_terminator: ;
+- statement:
+    change_replication_source_statement:
+    - keyword: CHANGE
+    - keyword: REPLICATION
+    - keyword: SOURCE
+    - keyword: TO
+    - keyword: SOURCE_CONNECTION_AUTO_FAILOVER
+    - comparison_operator:
+        raw_comparison_operator: '='
+    - numeric_literal: '1'
+    - comma: ','
+    - keyword: SOURCE_RETRY_COUNT
+    - comparison_operator:
+        raw_comparison_operator: '='
+    - numeric_literal: '3'
+    - comma: ','
+    - keyword: SOURCE_DELAY
+    - comparison_operator:
+        raw_comparison_operator: '='
+    - numeric_literal: '3600'
+    - comma: ','
+    - keyword: SOURCE_HEARTBEAT_PERIOD
+    - comparison_operator:
+        raw_comparison_operator: '='
+    - numeric_literal: '30.5'
+    - comma: ','
+    - keyword: SOURCE_COMPRESSION_ALGORITHMS
+    - comparison_operator:
+        raw_comparison_operator: '='
+    - quoted_literal: "'zstd'"
+    - comma: ','
+    - keyword: SOURCE_ZSTD_COMPRESSION_LEVEL
+    - comparison_operator:
+        raw_comparison_operator: '='
+    - numeric_literal: '3'
+- statement_terminator: ;
+- statement:
+    change_replication_source_statement:
+    - keyword: CHANGE
+    - keyword: REPLICATION
+    - keyword: SOURCE
+    - keyword: TO
+    - keyword: IGNORE_SERVER_IDS
+    - comparison_operator:
+        raw_comparison_operator: '='
+    - bracketed:
+      - start_bracket: (
+      - numeric_literal: '2'
+      - comma: ','
+      - numeric_literal: '3'
+      - end_bracket: )
+    - comma: ','
+    - keyword: GTID_ONLY
+    - comparison_operator:
+        raw_comparison_operator: '='
+    - numeric_literal: '1'
+- statement_terminator: ;
+- statement:
+    change_replication_source_statement:
+    - keyword: CHANGE
+    - keyword: REPLICATION
+    - keyword: SOURCE
+    - keyword: TO
+    - keyword: IGNORE_SERVER_IDS
+    - comparison_operator:
+        raw_comparison_operator: '='
+    - bracketed:
+        start_bracket: (
+        end_bracket: )
+- statement_terminator: ;
