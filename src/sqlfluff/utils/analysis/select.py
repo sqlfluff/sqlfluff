@@ -197,7 +197,12 @@ def _get_object_references(
         cast(ObjectReferenceSegment, _seg)
         for _seg in segment.recursive_crawl(
             "object_reference",
-            no_recursive_seg_type=["select_statement", "merge_statement"],
+            no_recursive_seg_type=[
+                "select_statement",
+                "merge_statement",
+                # `TABLE t ORDER BY a`, short for `SELECT * FROM t ORDER BY a`.
+                "explicit_table",
+            ],
         )
         # Exclude collation and model references - they inherit from
         # ObjectReferenceSegment but should not be treated as column/table
