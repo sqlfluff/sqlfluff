@@ -1,0 +1,1494 @@
+# YML test files are auto-generated from SQL files and should not be edited by
+# hand. To help enforce this, the "hash" field in the file must match a hash
+# computed by SQLFluff when running the tests. Please run
+# `python test/generate_parse_fixture_yml.py`  to generate them after adding or
+# altering SQL files.
+_hash: 4fa9be849423ec7c4d231770308f4e7b9680e6c488a5a540b68c82812ad1720c
+file:
+  batch:
+  - statement:
+      select_statement:
+        select_clause:
+          keyword: SELECT
+          select_clause_element:
+            column_reference:
+              naked_identifier: payload
+        from_clause:
+          keyword: FROM
+          from_expression:
+            from_expression_element:
+              table_expression:
+                table_reference:
+                  naked_identifier: json_documents
+        where_clause:
+          keyword: WHERE
+          expression:
+          - column_reference:
+              naked_identifier: payload
+          - keyword: IS
+          - keyword: JSON
+  - statement_terminator: ;
+  - statement:
+      select_statement:
+        select_clause:
+          keyword: SELECT
+          select_clause_element:
+            column_reference:
+              naked_identifier: payload
+        from_clause:
+          keyword: FROM
+          from_expression:
+            from_expression_element:
+              table_expression:
+                table_reference:
+                  naked_identifier: json_documents
+        where_clause:
+          keyword: WHERE
+          expression:
+          - column_reference:
+              naked_identifier: payload
+          - keyword: IS
+          - keyword: JSON
+          - keyword: WITH
+          - keyword: UNIQUE
+          - keyword: KEYS
+  - statement_terminator: ;
+  - statement:
+      select_statement:
+        select_clause:
+          keyword: SELECT
+          select_clause_element:
+            column_reference:
+              naked_identifier: payload
+        from_clause:
+          keyword: FROM
+          from_expression:
+            from_expression_element:
+              table_expression:
+                table_reference:
+                  naked_identifier: json_documents
+        where_clause:
+          keyword: WHERE
+          expression:
+          - column_reference:
+              naked_identifier: payload
+          - keyword: IS
+          - keyword: JSON
+          - keyword: WITHOUT
+          - keyword: UNIQUE
+          - keyword: KEYS
+  - statement_terminator: ;
+  - statement:
+      select_statement:
+        select_clause:
+          keyword: SELECT
+          select_clause_element:
+            column_reference:
+              naked_identifier: payload
+        from_clause:
+          keyword: FROM
+          from_expression:
+            from_expression_element:
+              table_expression:
+                table_reference:
+                  naked_identifier: json_documents
+        where_clause:
+          keyword: WHERE
+          expression:
+          - column_reference:
+              naked_identifier: payload
+          - keyword: IS
+          - keyword: JSON
+          - keyword: STRICT
+  - statement_terminator: ;
+  - statement:
+      select_statement:
+        select_clause:
+          keyword: SELECT
+          select_clause_element:
+            column_reference:
+              naked_identifier: payload
+        from_clause:
+          keyword: FROM
+          from_expression:
+            from_expression_element:
+              table_expression:
+                table_reference:
+                  naked_identifier: json_documents
+        where_clause:
+          keyword: WHERE
+          expression:
+          - column_reference:
+              naked_identifier: payload
+          - keyword: IS
+          - keyword: JSON
+          - keyword: STRICT
+          - keyword: WITH
+          - keyword: UNIQUE
+          - keyword: KEYS
+  - statement_terminator: ;
+  - statement:
+      select_statement:
+        select_clause:
+          keyword: SELECT
+          select_clause_element:
+            column_reference:
+              naked_identifier: payload
+        from_clause:
+          keyword: FROM
+          from_expression:
+            from_expression_element:
+              table_expression:
+                table_reference:
+                  naked_identifier: json_documents
+        where_clause:
+          keyword: WHERE
+          expression:
+          - column_reference:
+              naked_identifier: payload
+          - keyword: IS
+          - keyword: JSON
+          - keyword: STRICT
+          - keyword: WITHOUT
+          - keyword: UNIQUE
+          - keyword: KEYS
+  - statement_terminator: ;
+  - statement:
+      select_statement:
+        select_clause:
+          keyword: SELECT
+          select_clause_element:
+            column_reference:
+              naked_identifier: payload
+        from_clause:
+          keyword: FROM
+          from_expression:
+            from_expression_element:
+              table_expression:
+                table_reference:
+                  naked_identifier: json_documents
+        where_clause:
+          keyword: WHERE
+          expression:
+          - column_reference:
+              naked_identifier: payload
+          - keyword: IS
+          - keyword: JSON
+          - keyword: LAX
+  - statement_terminator: ;
+  - statement:
+      select_statement:
+        select_clause:
+          keyword: SELECT
+          select_clause_element:
+            column_reference:
+              naked_identifier: payload
+        from_clause:
+          keyword: FROM
+          from_expression:
+            from_expression_element:
+              table_expression:
+                table_reference:
+                  naked_identifier: json_documents
+        where_clause:
+          keyword: WHERE
+          expression:
+          - column_reference:
+              naked_identifier: payload
+          - keyword: IS
+          - keyword: JSON
+          - keyword: LAX
+          - keyword: WITH
+          - keyword: UNIQUE
+          - keyword: KEYS
+  - statement_terminator: ;
+  - statement:
+      select_statement:
+        select_clause:
+          keyword: SELECT
+          select_clause_element:
+            column_reference:
+              naked_identifier: payload
+        from_clause:
+          keyword: FROM
+          from_expression:
+            from_expression_element:
+              table_expression:
+                table_reference:
+                  naked_identifier: json_documents
+        where_clause:
+          keyword: WHERE
+          expression:
+          - column_reference:
+              naked_identifier: payload
+          - keyword: IS
+          - keyword: JSON
+          - keyword: LAX
+          - keyword: WITHOUT
+          - keyword: UNIQUE
+          - keyword: KEYS
+  - statement_terminator: ;
+  - statement:
+      select_statement:
+        select_clause:
+          keyword: SELECT
+          select_clause_element:
+            column_reference:
+              naked_identifier: payload
+        from_clause:
+          keyword: FROM
+          from_expression:
+            from_expression_element:
+              table_expression:
+                table_reference:
+                  naked_identifier: json_documents
+        where_clause:
+          keyword: WHERE
+          expression:
+          - column_reference:
+              naked_identifier: payload
+          - keyword: IS
+          - keyword: JSON
+          - keyword: FORMAT
+          - keyword: JSON
+  - statement_terminator: ;
+  - statement:
+      select_statement:
+        select_clause:
+          keyword: SELECT
+          select_clause_element:
+            column_reference:
+              naked_identifier: payload
+        from_clause:
+          keyword: FROM
+          from_expression:
+            from_expression_element:
+              table_expression:
+                table_reference:
+                  naked_identifier: json_documents
+        where_clause:
+          keyword: WHERE
+          expression:
+          - column_reference:
+              naked_identifier: payload
+          - keyword: IS
+          - keyword: JSON
+          - keyword: FORMAT
+          - keyword: JSON
+          - keyword: WITH
+          - keyword: UNIQUE
+          - keyword: KEYS
+  - statement_terminator: ;
+  - statement:
+      select_statement:
+        select_clause:
+          keyword: SELECT
+          select_clause_element:
+            column_reference:
+              naked_identifier: payload
+        from_clause:
+          keyword: FROM
+          from_expression:
+            from_expression_element:
+              table_expression:
+                table_reference:
+                  naked_identifier: json_documents
+        where_clause:
+          keyword: WHERE
+          expression:
+          - column_reference:
+              naked_identifier: payload
+          - keyword: IS
+          - keyword: JSON
+          - keyword: FORMAT
+          - keyword: JSON
+          - keyword: WITHOUT
+          - keyword: UNIQUE
+          - keyword: KEYS
+  - statement_terminator: ;
+  - statement:
+      select_statement:
+        select_clause:
+          keyword: SELECT
+          select_clause_element:
+            column_reference:
+              naked_identifier: payload
+        from_clause:
+          keyword: FROM
+          from_expression:
+            from_expression_element:
+              table_expression:
+                table_reference:
+                  naked_identifier: json_documents
+        where_clause:
+          keyword: WHERE
+          expression:
+          - column_reference:
+              naked_identifier: payload
+          - keyword: IS
+          - keyword: JSON
+          - keyword: FORMAT
+          - keyword: JSON
+          - keyword: STRICT
+  - statement_terminator: ;
+  - statement:
+      select_statement:
+        select_clause:
+          keyword: SELECT
+          select_clause_element:
+            column_reference:
+              naked_identifier: payload
+        from_clause:
+          keyword: FROM
+          from_expression:
+            from_expression_element:
+              table_expression:
+                table_reference:
+                  naked_identifier: json_documents
+        where_clause:
+          keyword: WHERE
+          expression:
+          - column_reference:
+              naked_identifier: payload
+          - keyword: IS
+          - keyword: JSON
+          - keyword: FORMAT
+          - keyword: JSON
+          - keyword: STRICT
+          - keyword: WITH
+          - keyword: UNIQUE
+          - keyword: KEYS
+  - statement_terminator: ;
+  - statement:
+      select_statement:
+        select_clause:
+          keyword: SELECT
+          select_clause_element:
+            column_reference:
+              naked_identifier: payload
+        from_clause:
+          keyword: FROM
+          from_expression:
+            from_expression_element:
+              table_expression:
+                table_reference:
+                  naked_identifier: json_documents
+        where_clause:
+          keyword: WHERE
+          expression:
+          - column_reference:
+              naked_identifier: payload
+          - keyword: IS
+          - keyword: JSON
+          - keyword: FORMAT
+          - keyword: JSON
+          - keyword: STRICT
+          - keyword: WITHOUT
+          - keyword: UNIQUE
+          - keyword: KEYS
+  - statement_terminator: ;
+  - statement:
+      select_statement:
+        select_clause:
+          keyword: SELECT
+          select_clause_element:
+            column_reference:
+              naked_identifier: payload
+        from_clause:
+          keyword: FROM
+          from_expression:
+            from_expression_element:
+              table_expression:
+                table_reference:
+                  naked_identifier: json_documents
+        where_clause:
+          keyword: WHERE
+          expression:
+          - column_reference:
+              naked_identifier: payload
+          - keyword: IS
+          - keyword: JSON
+          - keyword: FORMAT
+          - keyword: JSON
+          - keyword: LAX
+  - statement_terminator: ;
+  - statement:
+      select_statement:
+        select_clause:
+          keyword: SELECT
+          select_clause_element:
+            column_reference:
+              naked_identifier: payload
+        from_clause:
+          keyword: FROM
+          from_expression:
+            from_expression_element:
+              table_expression:
+                table_reference:
+                  naked_identifier: json_documents
+        where_clause:
+          keyword: WHERE
+          expression:
+          - column_reference:
+              naked_identifier: payload
+          - keyword: IS
+          - keyword: JSON
+          - keyword: FORMAT
+          - keyword: JSON
+          - keyword: LAX
+          - keyword: WITH
+          - keyword: UNIQUE
+          - keyword: KEYS
+  - statement_terminator: ;
+  - statement:
+      select_statement:
+        select_clause:
+          keyword: SELECT
+          select_clause_element:
+            column_reference:
+              naked_identifier: payload
+        from_clause:
+          keyword: FROM
+          from_expression:
+            from_expression_element:
+              table_expression:
+                table_reference:
+                  naked_identifier: json_documents
+        where_clause:
+          keyword: WHERE
+          expression:
+          - column_reference:
+              naked_identifier: payload
+          - keyword: IS
+          - keyword: JSON
+          - keyword: FORMAT
+          - keyword: JSON
+          - keyword: LAX
+          - keyword: WITHOUT
+          - keyword: UNIQUE
+          - keyword: KEYS
+  - statement_terminator: ;
+  - statement:
+      select_statement:
+        select_clause:
+          keyword: SELECT
+          select_clause_element:
+            column_reference:
+              naked_identifier: payload
+        from_clause:
+          keyword: FROM
+          from_expression:
+            from_expression_element:
+              table_expression:
+                table_reference:
+                  naked_identifier: json_documents
+        where_clause:
+          keyword: WHERE
+          expression:
+          - column_reference:
+              naked_identifier: payload
+          - keyword: IS
+          - keyword: NOT
+          - keyword: JSON
+  - statement_terminator: ;
+  - statement:
+      select_statement:
+        select_clause:
+          keyword: SELECT
+          select_clause_element:
+            column_reference:
+              naked_identifier: payload
+        from_clause:
+          keyword: FROM
+          from_expression:
+            from_expression_element:
+              table_expression:
+                table_reference:
+                  naked_identifier: json_documents
+        where_clause:
+          keyword: WHERE
+          expression:
+          - column_reference:
+              naked_identifier: payload
+          - keyword: IS
+          - keyword: NOT
+          - keyword: JSON
+          - keyword: WITH
+          - keyword: UNIQUE
+          - keyword: KEYS
+  - statement_terminator: ;
+  - statement:
+      select_statement:
+        select_clause:
+          keyword: SELECT
+          select_clause_element:
+            column_reference:
+              naked_identifier: payload
+        from_clause:
+          keyword: FROM
+          from_expression:
+            from_expression_element:
+              table_expression:
+                table_reference:
+                  naked_identifier: json_documents
+        where_clause:
+          keyword: WHERE
+          expression:
+          - column_reference:
+              naked_identifier: payload
+          - keyword: IS
+          - keyword: NOT
+          - keyword: JSON
+          - keyword: WITHOUT
+          - keyword: UNIQUE
+          - keyword: KEYS
+  - statement_terminator: ;
+  - statement:
+      select_statement:
+        select_clause:
+          keyword: SELECT
+          select_clause_element:
+            column_reference:
+              naked_identifier: payload
+        from_clause:
+          keyword: FROM
+          from_expression:
+            from_expression_element:
+              table_expression:
+                table_reference:
+                  naked_identifier: json_documents
+        where_clause:
+          keyword: WHERE
+          expression:
+          - column_reference:
+              naked_identifier: payload
+          - keyword: IS
+          - keyword: NOT
+          - keyword: JSON
+          - keyword: STRICT
+  - statement_terminator: ;
+  - statement:
+      select_statement:
+        select_clause:
+          keyword: SELECT
+          select_clause_element:
+            column_reference:
+              naked_identifier: payload
+        from_clause:
+          keyword: FROM
+          from_expression:
+            from_expression_element:
+              table_expression:
+                table_reference:
+                  naked_identifier: json_documents
+        where_clause:
+          keyword: WHERE
+          expression:
+          - column_reference:
+              naked_identifier: payload
+          - keyword: IS
+          - keyword: NOT
+          - keyword: JSON
+          - keyword: STRICT
+          - keyword: WITH
+          - keyword: UNIQUE
+          - keyword: KEYS
+  - statement_terminator: ;
+  - statement:
+      select_statement:
+        select_clause:
+          keyword: SELECT
+          select_clause_element:
+            column_reference:
+              naked_identifier: payload
+        from_clause:
+          keyword: FROM
+          from_expression:
+            from_expression_element:
+              table_expression:
+                table_reference:
+                  naked_identifier: json_documents
+        where_clause:
+          keyword: WHERE
+          expression:
+          - column_reference:
+              naked_identifier: payload
+          - keyword: IS
+          - keyword: NOT
+          - keyword: JSON
+          - keyword: STRICT
+          - keyword: WITHOUT
+          - keyword: UNIQUE
+          - keyword: KEYS
+  - statement_terminator: ;
+  - statement:
+      select_statement:
+        select_clause:
+          keyword: SELECT
+          select_clause_element:
+            column_reference:
+              naked_identifier: payload
+        from_clause:
+          keyword: FROM
+          from_expression:
+            from_expression_element:
+              table_expression:
+                table_reference:
+                  naked_identifier: json_documents
+        where_clause:
+          keyword: WHERE
+          expression:
+          - column_reference:
+              naked_identifier: payload
+          - keyword: IS
+          - keyword: NOT
+          - keyword: JSON
+          - keyword: LAX
+  - statement_terminator: ;
+  - statement:
+      select_statement:
+        select_clause:
+          keyword: SELECT
+          select_clause_element:
+            column_reference:
+              naked_identifier: payload
+        from_clause:
+          keyword: FROM
+          from_expression:
+            from_expression_element:
+              table_expression:
+                table_reference:
+                  naked_identifier: json_documents
+        where_clause:
+          keyword: WHERE
+          expression:
+          - column_reference:
+              naked_identifier: payload
+          - keyword: IS
+          - keyword: NOT
+          - keyword: JSON
+          - keyword: LAX
+          - keyword: WITH
+          - keyword: UNIQUE
+          - keyword: KEYS
+  - statement_terminator: ;
+  - statement:
+      select_statement:
+        select_clause:
+          keyword: SELECT
+          select_clause_element:
+            column_reference:
+              naked_identifier: payload
+        from_clause:
+          keyword: FROM
+          from_expression:
+            from_expression_element:
+              table_expression:
+                table_reference:
+                  naked_identifier: json_documents
+        where_clause:
+          keyword: WHERE
+          expression:
+          - column_reference:
+              naked_identifier: payload
+          - keyword: IS
+          - keyword: NOT
+          - keyword: JSON
+          - keyword: LAX
+          - keyword: WITHOUT
+          - keyword: UNIQUE
+          - keyword: KEYS
+  - statement_terminator: ;
+  - statement:
+      select_statement:
+        select_clause:
+          keyword: SELECT
+          select_clause_element:
+            column_reference:
+              naked_identifier: payload
+        from_clause:
+          keyword: FROM
+          from_expression:
+            from_expression_element:
+              table_expression:
+                table_reference:
+                  naked_identifier: json_documents
+        where_clause:
+          keyword: WHERE
+          expression:
+          - column_reference:
+              naked_identifier: payload
+          - keyword: IS
+          - keyword: NOT
+          - keyword: JSON
+          - keyword: FORMAT
+          - keyword: JSON
+  - statement_terminator: ;
+  - statement:
+      select_statement:
+        select_clause:
+          keyword: SELECT
+          select_clause_element:
+            column_reference:
+              naked_identifier: payload
+        from_clause:
+          keyword: FROM
+          from_expression:
+            from_expression_element:
+              table_expression:
+                table_reference:
+                  naked_identifier: json_documents
+        where_clause:
+          keyword: WHERE
+          expression:
+          - column_reference:
+              naked_identifier: payload
+          - keyword: IS
+          - keyword: NOT
+          - keyword: JSON
+          - keyword: FORMAT
+          - keyword: JSON
+          - keyword: WITH
+          - keyword: UNIQUE
+          - keyword: KEYS
+  - statement_terminator: ;
+  - statement:
+      select_statement:
+        select_clause:
+          keyword: SELECT
+          select_clause_element:
+            column_reference:
+              naked_identifier: payload
+        from_clause:
+          keyword: FROM
+          from_expression:
+            from_expression_element:
+              table_expression:
+                table_reference:
+                  naked_identifier: json_documents
+        where_clause:
+          keyword: WHERE
+          expression:
+          - column_reference:
+              naked_identifier: payload
+          - keyword: IS
+          - keyword: NOT
+          - keyword: JSON
+          - keyword: FORMAT
+          - keyword: JSON
+          - keyword: WITHOUT
+          - keyword: UNIQUE
+          - keyword: KEYS
+  - statement_terminator: ;
+  - statement:
+      select_statement:
+        select_clause:
+          keyword: SELECT
+          select_clause_element:
+            column_reference:
+              naked_identifier: payload
+        from_clause:
+          keyword: FROM
+          from_expression:
+            from_expression_element:
+              table_expression:
+                table_reference:
+                  naked_identifier: json_documents
+        where_clause:
+          keyword: WHERE
+          expression:
+          - column_reference:
+              naked_identifier: payload
+          - keyword: IS
+          - keyword: NOT
+          - keyword: JSON
+          - keyword: FORMAT
+          - keyword: JSON
+          - keyword: STRICT
+  - statement_terminator: ;
+  - statement:
+      select_statement:
+        select_clause:
+          keyword: SELECT
+          select_clause_element:
+            column_reference:
+              naked_identifier: payload
+        from_clause:
+          keyword: FROM
+          from_expression:
+            from_expression_element:
+              table_expression:
+                table_reference:
+                  naked_identifier: json_documents
+        where_clause:
+          keyword: WHERE
+          expression:
+          - column_reference:
+              naked_identifier: payload
+          - keyword: IS
+          - keyword: NOT
+          - keyword: JSON
+          - keyword: FORMAT
+          - keyword: JSON
+          - keyword: STRICT
+          - keyword: WITH
+          - keyword: UNIQUE
+          - keyword: KEYS
+  - statement_terminator: ;
+  - statement:
+      select_statement:
+        select_clause:
+          keyword: SELECT
+          select_clause_element:
+            column_reference:
+              naked_identifier: payload
+        from_clause:
+          keyword: FROM
+          from_expression:
+            from_expression_element:
+              table_expression:
+                table_reference:
+                  naked_identifier: json_documents
+        where_clause:
+          keyword: WHERE
+          expression:
+          - column_reference:
+              naked_identifier: payload
+          - keyword: IS
+          - keyword: NOT
+          - keyword: JSON
+          - keyword: FORMAT
+          - keyword: JSON
+          - keyword: STRICT
+          - keyword: WITHOUT
+          - keyword: UNIQUE
+          - keyword: KEYS
+  - statement_terminator: ;
+  - statement:
+      select_statement:
+        select_clause:
+          keyword: SELECT
+          select_clause_element:
+            column_reference:
+              naked_identifier: payload
+        from_clause:
+          keyword: FROM
+          from_expression:
+            from_expression_element:
+              table_expression:
+                table_reference:
+                  naked_identifier: json_documents
+        where_clause:
+          keyword: WHERE
+          expression:
+          - column_reference:
+              naked_identifier: payload
+          - keyword: IS
+          - keyword: NOT
+          - keyword: JSON
+          - keyword: FORMAT
+          - keyword: JSON
+          - keyword: LAX
+  - statement_terminator: ;
+  - statement:
+      select_statement:
+        select_clause:
+          keyword: SELECT
+          select_clause_element:
+            column_reference:
+              naked_identifier: payload
+        from_clause:
+          keyword: FROM
+          from_expression:
+            from_expression_element:
+              table_expression:
+                table_reference:
+                  naked_identifier: json_documents
+        where_clause:
+          keyword: WHERE
+          expression:
+          - column_reference:
+              naked_identifier: payload
+          - keyword: IS
+          - keyword: NOT
+          - keyword: JSON
+          - keyword: FORMAT
+          - keyword: JSON
+          - keyword: LAX
+          - keyword: WITH
+          - keyword: UNIQUE
+          - keyword: KEYS
+  - statement_terminator: ;
+  - statement:
+      select_statement:
+        select_clause:
+          keyword: SELECT
+          select_clause_element:
+            column_reference:
+              naked_identifier: payload
+        from_clause:
+          keyword: FROM
+          from_expression:
+            from_expression_element:
+              table_expression:
+                table_reference:
+                  naked_identifier: json_documents
+        where_clause:
+          keyword: WHERE
+          expression:
+          - column_reference:
+              naked_identifier: payload
+          - keyword: IS
+          - keyword: NOT
+          - keyword: JSON
+          - keyword: FORMAT
+          - keyword: JSON
+          - keyword: LAX
+          - keyword: WITHOUT
+          - keyword: UNIQUE
+          - keyword: KEYS
+  - statement_terminator: ;
+  - statement:
+      create_table_statement:
+      - keyword: CREATE
+      - keyword: TABLE
+      - table_reference:
+          naked_identifier: json_documents
+      - bracketed:
+        - start_bracket: (
+        - column_definition:
+            naked_identifier: payload
+            data_type:
+              data_type_identifier: CLOB
+            column_constraint_segment:
+              keyword: CHECK
+              bracketed:
+                start_bracket: (
+                expression:
+                - column_reference:
+                    naked_identifier: payload
+                - keyword: IS
+                - keyword: JSON
+                end_bracket: )
+        - comma: ','
+        - column_definition:
+            naked_identifier: binary_payload
+            data_type:
+              data_type_identifier: BLOB
+            column_constraint_segment:
+              keyword: CHECK
+              bracketed:
+                start_bracket: (
+                expression:
+                - column_reference:
+                    naked_identifier: binary_payload
+                - keyword: IS
+                - keyword: JSON
+                - keyword: FORMAT
+                - keyword: JSON
+                - keyword: STRICT
+                - keyword: WITH
+                - keyword: UNIQUE
+                - keyword: KEYS
+                end_bracket: )
+        - comma: ','
+        - table_constraint:
+          - keyword: CONSTRAINT
+          - object_reference:
+              naked_identifier: valid_payload
+          - keyword: CHECK
+          - bracketed:
+              start_bracket: (
+              expression:
+              - column_reference:
+                  naked_identifier: payload
+              - keyword: IS
+              - keyword: JSON
+              end_bracket: )
+        - end_bracket: )
+  - statement_terminator: ;
+  - statement:
+      select_statement:
+        select_clause:
+          keyword: SELECT
+          select_clause_element:
+            expression:
+              case_expression:
+              - keyword: CASE
+              - when_clause:
+                - keyword: WHEN
+                - expression:
+                  - column_reference:
+                      naked_identifier: payload
+                  - keyword: IS
+                  - keyword: JSON
+                - keyword: THEN
+                - expression:
+                    numeric_literal: '1'
+              - else_clause:
+                  keyword: ELSE
+                  expression:
+                    numeric_literal: '0'
+              - keyword: END
+            alias_expression:
+              alias_operator:
+                keyword: AS
+              naked_identifier: valid_json
+        from_clause:
+          keyword: FROM
+          from_expression:
+            from_expression_element:
+              table_expression:
+                table_reference:
+                  naked_identifier: json_documents
+        where_clause:
+          keyword: WHERE
+          expression:
+          - bracketed:
+              start_bracket: (
+              expression:
+              - column_reference:
+                  naked_identifier: payload
+              - keyword: IS
+              - keyword: JSON
+              - binary_operator: AND
+              - column_reference:
+                  naked_identifier: payload
+              - keyword: IS
+              - keyword: NOT
+              - null_literal: 'NULL'
+              end_bracket: )
+          - binary_operator: OR
+          - keyword: NOT
+          - bracketed:
+              start_bracket: (
+              expression:
+              - column_reference:
+                  naked_identifier: payload
+              - keyword: IS
+              - keyword: NOT
+              - keyword: JSON
+              - keyword: LAX
+              - keyword: WITHOUT
+              - keyword: UNIQUE
+              - keyword: KEYS
+              end_bracket: )
+  - statement_terminator: ;
+  - statement:
+      create_table_statement:
+      - keyword: CREATE
+      - keyword: TABLE
+      - table_reference:
+          naked_identifier: EJH_ENTITY_JSON_HISTORY
+      - bracketed:
+        - start_bracket: (
+        - column_definition:
+          - naked_identifier: EJH_ID
+          - data_type:
+              data_type_identifier: NUMBER
+              bracketed_arguments:
+                bracketed:
+                - start_bracket: (
+                - numeric_literal: '18'
+                - comma: ','
+                - numeric_literal: '0'
+                - end_bracket: )
+          - column_constraint_segment:
+            - keyword: DEFAULT
+            - naked_identifier: EJH_ID_SEQ
+            - dot: .
+            - keyword: NEXTVAL
+          - column_constraint_segment:
+            - keyword: NOT
+            - keyword: 'NULL'
+        - comma: ','
+        - column_definition:
+            naked_identifier: EJH_ENTITY_TYPE
+            data_type:
+              data_type_identifier: VARCHAR2
+            bracketed:
+              start_bracket: (
+              numeric_literal: '32'
+              word: CHAR
+              end_bracket: )
+            column_constraint_segment:
+            - keyword: NOT
+            - keyword: 'NULL'
+        - comma: ','
+        - column_definition:
+            naked_identifier: EJH_ROW_ID
+            data_type:
+              data_type_identifier: NUMBER
+              bracketed_arguments:
+                bracketed:
+                - start_bracket: (
+                - numeric_literal: '18'
+                - comma: ','
+                - numeric_literal: '0'
+                - end_bracket: )
+            column_constraint_segment:
+            - keyword: NOT
+            - keyword: 'NULL'
+        - comma: ','
+        - column_definition:
+            naked_identifier: EJH_DDC_ID
+            data_type:
+              data_type_identifier: NUMBER
+              bracketed_arguments:
+                bracketed:
+                - start_bracket: (
+                - numeric_literal: '18'
+                - comma: ','
+                - numeric_literal: '0'
+                - end_bracket: )
+            column_constraint_segment:
+            - keyword: NOT
+            - keyword: 'NULL'
+        - comma: ','
+        - column_definition:
+            naked_identifier: EJH_OPERATION
+            data_type:
+              data_type_identifier: VARCHAR2
+            bracketed:
+              start_bracket: (
+              numeric_literal: '10'
+              word: CHAR
+              end_bracket: )
+            column_constraint_segment:
+            - keyword: NOT
+            - keyword: 'NULL'
+        - comma: ','
+        - column_definition:
+            naked_identifier: EJH_VERSION
+            data_type:
+              data_type_identifier: NUMBER
+              bracketed_arguments:
+                bracketed:
+                - start_bracket: (
+                - numeric_literal: '19'
+                - comma: ','
+                - numeric_literal: '0'
+                - end_bracket: )
+        - comma: ','
+        - column_definition:
+            naked_identifier: EJH_PAYLOAD
+            data_type:
+              data_type_identifier: CLOB
+        - comma: ','
+        - column_definition:
+          - naked_identifier: EJH_CHANGED
+          - data_type:
+              keyword: TIMESTAMP
+              bracketed_arguments:
+                bracketed:
+                  start_bracket: (
+                  numeric_literal: '6'
+                  end_bracket: )
+          - column_constraint_segment:
+              keyword: DEFAULT
+              bare_function: SYSTIMESTAMP
+          - column_constraint_segment:
+            - keyword: NOT
+            - keyword: 'NULL'
+        - comma: ','
+        - column_definition:
+            naked_identifier: EJH_CHANGED_BY
+            data_type:
+              data_type_identifier: VARCHAR2
+            bracketed:
+              start_bracket: (
+              numeric_literal: '64'
+              word: CHAR
+              end_bracket: )
+        - comma: ','
+        - table_constraint:
+          - keyword: CONSTRAINT
+          - object_reference:
+              naked_identifier: PK_EJH_ENTITY_JSON_HISTORY
+          - keyword: PRIMARY
+          - keyword: KEY
+          - bracketed:
+              start_bracket: (
+              column_reference:
+                naked_identifier: EJH_ID
+              end_bracket: )
+        - comma: ','
+        - table_constraint:
+          - keyword: CONSTRAINT
+          - object_reference:
+              naked_identifier: CHK_EJH_OPERATION
+          - keyword: CHECK
+          - bracketed:
+              start_bracket: (
+              expression:
+                column_reference:
+                  naked_identifier: EJH_OPERATION
+                keyword: IN
+                bracketed:
+                - start_bracket: (
+                - quoted_literal: "'INSERT'"
+                - comma: ','
+                - quoted_literal: "'UPDATE'"
+                - comma: ','
+                - quoted_literal: "'DELETE'"
+                - end_bracket: )
+              end_bracket: )
+        - comma: ','
+        - table_constraint:
+          - keyword: CONSTRAINT
+          - object_reference:
+              naked_identifier: CHK_EJH_PAYLOAD_JSON
+          - keyword: CHECK
+          - bracketed:
+              start_bracket: (
+              expression:
+              - column_reference:
+                  naked_identifier: EJH_PAYLOAD
+              - keyword: IS
+              - keyword: JSON
+              end_bracket: )
+        - comma: ','
+        - table_constraint:
+          - keyword: CONSTRAINT
+          - object_reference:
+              naked_identifier: FK_EJH_DDC_ID
+          - keyword: FOREIGN
+          - keyword: KEY
+          - bracketed:
+              start_bracket: (
+              column_reference:
+                naked_identifier: EJH_DDC_ID
+              end_bracket: )
+          - keyword: REFERENCES
+          - table_reference:
+              naked_identifier: DDC_DUE_DILIGENCE_CASE
+          - bracketed:
+              start_bracket: (
+              column_reference:
+                naked_identifier: DDC_ID
+              end_bracket: )
+          - keyword: 'ON'
+          - keyword: DELETE
+          - keyword: CASCADE
+        - end_bracket: )
+  - statement_terminator: ;
+  - statement:
+      select_statement:
+        select_clause:
+          keyword: SELECT
+          select_clause_element:
+            column_reference:
+              naked_identifier: payload
+        from_clause:
+          keyword: FROM
+          from_expression:
+            from_expression_element:
+              table_expression:
+                table_reference:
+                  naked_identifier: json_documents
+        where_clause:
+          keyword: WHERE
+          expression:
+          - column_reference:
+              naked_identifier: payload
+          - keyword: IS
+          - keyword: JSON
+          - keyword: ALLOW
+          - keyword: SCALARS
+  - statement_terminator: ;
+  - statement:
+      select_statement:
+        select_clause:
+          keyword: SELECT
+          select_clause_element:
+            column_reference:
+              naked_identifier: payload
+        from_clause:
+          keyword: FROM
+          from_expression:
+            from_expression_element:
+              table_expression:
+                table_reference:
+                  naked_identifier: json_documents
+        where_clause:
+          keyword: WHERE
+          expression:
+          - column_reference:
+              naked_identifier: payload
+          - keyword: IS
+          - keyword: JSON
+          - keyword: LAX
+          - keyword: ALLOW
+          - keyword: SCALARS
+  - statement_terminator: ;
+  - statement:
+      select_statement:
+        select_clause:
+          keyword: SELECT
+          select_clause_element:
+            column_reference:
+              naked_identifier: payload
+        from_clause:
+          keyword: FROM
+          from_expression:
+            from_expression_element:
+              table_expression:
+                table_reference:
+                  naked_identifier: json_documents
+        where_clause:
+          keyword: WHERE
+          expression:
+          - column_reference:
+              naked_identifier: payload
+          - keyword: IS
+          - keyword: JSON
+          - bracketed:
+              start_bracket: (
+              keyword: STRICT
+              end_bracket: )
+          - keyword: DISALLOW
+          - keyword: SCALARS
+          - keyword: WITH
+          - keyword: UNIQUE
+          - keyword: KEYS
+  - statement_terminator: ;
+  - statement:
+      select_statement:
+        select_clause:
+          keyword: SELECT
+          select_clause_element:
+            column_reference:
+              naked_identifier: binary_payload
+        from_clause:
+          keyword: FROM
+          from_expression:
+            from_expression_element:
+              table_expression:
+                table_reference:
+                  naked_identifier: json_documents
+        where_clause:
+          keyword: WHERE
+          expression:
+          - column_reference:
+              naked_identifier: binary_payload
+          - keyword: IS
+          - keyword: NOT
+          - keyword: JSON
+          - keyword: FORMAT
+          - keyword: JSON
+          - bracketed:
+              start_bracket: (
+              keyword: LAX
+              end_bracket: )
+          - keyword: DISALLOW
+          - keyword: SCALARS
+          - keyword: WITHOUT
+          - keyword: UNIQUE
+          - keyword: KEYS
+  - statement_terminator: ;
+  - statement:
+      create_table_statement:
+      - keyword: CREATE
+      - keyword: TABLE
+      - table_reference:
+          naked_identifier: validated_documents
+      - bracketed:
+          start_bracket: (
+          column_definition:
+            naked_identifier: payload
+            data_type:
+              data_type_identifier: JSON
+            column_constraint_segment:
+              keyword: CHECK
+              bracketed:
+                start_bracket: (
+                expression:
+                - column_reference:
+                    naked_identifier: payload
+                - keyword: IS
+                - keyword: JSON
+                - keyword: VALIDATE
+                - keyword: USING
+                - quoted_literal: "'{\"type\":\"object\"}'"
+                end_bracket: )
+          end_bracket: )
+  - statement_terminator: ;
+  - statement:
+      select_statement:
+        select_clause:
+          keyword: SELECT
+          select_clause_element:
+            column_reference:
+              naked_identifier: payload
+        from_clause:
+          keyword: FROM
+          from_expression:
+            from_expression_element:
+              table_expression:
+                table_reference:
+                  naked_identifier: json_documents
+        where_clause:
+          keyword: WHERE
+          expression:
+          - column_reference:
+              naked_identifier: payload
+          - keyword: IS
+          - keyword: JSON
+          - keyword: VALIDATE
+          - quoted_literal: "'{}'"
+  - statement_terminator: ;
+  - statement:
+      select_statement:
+        select_clause:
+          keyword: SELECT
+          select_clause_element:
+            column_reference:
+              naked_identifier: payload
+        from_clause:
+          keyword: FROM
+          from_expression:
+            from_expression_element:
+              table_expression:
+                table_reference:
+                  naked_identifier: json_documents
+        where_clause:
+          keyword: WHERE
+          expression:
+          - column_reference:
+              naked_identifier: payload
+          - keyword: IS
+          - keyword: NOT
+          - keyword: JSON
+          - keyword: VALIDATE
+          - keyword: CAST
+          - keyword: USING
+          - quoted_literal: "'{}'"
+  - statement_terminator: ;
+  - statement:
+      select_statement:
+        select_clause:
+          keyword: SELECT
+          select_clause_element:
+            column_reference:
+              naked_identifier: payload
+        from_clause:
+          keyword: FROM
+          from_expression:
+            from_expression_element:
+              table_expression:
+                table_reference:
+                  naked_identifier: json_documents
+        where_clause:
+          keyword: WHERE
+          expression:
+          - column_reference:
+              naked_identifier: payload
+          - keyword: IS
+          - keyword: JSON
+          - keyword: VALIDATE
+          - keyword: CAST
+          - object_reference:
+            - naked_identifier: app
+            - dot: .
+            - naked_identifier: payload_domain
+  - statement_terminator: ;
