@@ -389,6 +389,7 @@ class Rule_AL05(BaseRule):
                     "distribute_by_clause",
                     "prewhere_clause",
                     "array_join_clause",
+                    "explicit_table",
                     no_recursive_seg_type="select_statement",
                 ):
                     for ref in clause.recursive_crawl(

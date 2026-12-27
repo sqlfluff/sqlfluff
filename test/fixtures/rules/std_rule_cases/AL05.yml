@@ -1833,3 +1833,17 @@ test_fail_comment_in_alias:
     FROM orders AS -- all orders
         o
     WHERE id > 5
+
+test_pass_mysql_alias_used_in_table_statement:
+  # The alias is only used inside the TABLE statement.
+  pass_str: SELECT 1 FROM t1 AS x WHERE EXISTS (TABLE t2 ORDER BY x.a LIMIT 1)
+  configs:
+    core:
+      dialect: mysql
+
+test_pass_postgres_alias_used_in_table_command:
+  # The alias is only used inside the TABLE statement.
+  pass_str: SELECT 1 FROM t1 AS x WHERE EXISTS (TABLE t2 ORDER BY x.a LIMIT 1)
+  configs:
+    core:
+      dialect: postgres

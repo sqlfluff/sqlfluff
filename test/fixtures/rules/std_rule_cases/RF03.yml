@@ -2526,3 +2526,17 @@ test_pass_sqlite_in_table_reference:
     rules:
       references.consistent:
         force_enable: true
+
+test_pass_mysql_table_statement_order_by:
+  # `a` belongs to `t2`, not to the outer query.
+  pass_str: SELECT t1.n FROM t1 WHERE t1.n IN (TABLE t2 ORDER BY a LIMIT 1)
+  configs:
+    core:
+      dialect: mysql
+
+test_pass_postgres_table_command_order_by:
+  # `a` belongs to `t2`, not to the outer query.
+  pass_str: SELECT t1.n FROM t1 WHERE t1.n IN (TABLE t2 ORDER BY a LIMIT 1)
+  configs:
+    core:
+      dialect: postgres
