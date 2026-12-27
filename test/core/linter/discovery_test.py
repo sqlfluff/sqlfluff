@@ -183,6 +183,25 @@ def test__linter__path_from_paths__ignore_case(
     assert {os.path.basename(path) for path in explicit} == expected
 
 
+@pytest.mark.parametrize(
+    ("pattern", "filename"),
+    [
+        # Sigma has two lowercase forms, so lowercasing is not enough.
+        ("Σ.sql", "ς.sql"),
+        ("ΟΔΟΣ*", "ΟΔΟΣ.sql"),
+    ],
+)
+def test__linter__path_from_paths__ignore_case_unicode(
+    tmp_path, monkeypatch, pattern, filename
+):
+    """Test that case-insensitive ignore patterns use Unicode case folding."""
+    monkeypatch.setattr("sqlfluff.core.linter.discovery.CASE_INSENSITIVE_PATHS", True)
+    (tmp_path / filename).write_text("SELECT 1\n", encoding="utf-8")
+    (tmp_path / ".sqlfluffignore").write_text(pattern, encoding="utf-8")
+
+    assert paths_from_path(str(tmp_path)) == []
+
+
 def test__linter__path_from_paths__specific_bad_ext():
     """Test we get no match if a path with the wrong extension is passed."""
     assert paths_from_path("README.md") == []

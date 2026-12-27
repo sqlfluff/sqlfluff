@@ -42,8 +42,8 @@ IgnoreSpecRecords = list[IgnoreSpecRecord]
 
 
 def _normalise_case(value: str) -> str:
-    """Lowercase a path or ignore pattern if the platform ignores path case."""
-    return value.lower() if CASE_INSENSITIVE_PATHS else value
+    """Case-fold a path or ignore pattern if the platform ignores path case."""
+    return value.casefold() if CASE_INSENSITIVE_PATHS else value
 
 
 def _check_ignore_specs(
