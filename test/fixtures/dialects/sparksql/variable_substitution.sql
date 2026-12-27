@@ -37,3 +37,11 @@ LIMIT ${n};
 SELECT *
 FROM t
 WHERE s = '${not_a_variable}';
+
+SELECT a FROM t_${sfx};
+
+SELECT col_${n};
+
+SELECT ${prefix}_col FROM t_${year}_${month};
+
+SELECT ${prefix}${col} FROM t;

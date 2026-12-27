@@ -182,16 +182,20 @@ sparksql_dialect.insert_lexer_matchers(
     before="single_quote",
 )
 
+# Spark SQL variable substitution, including ${system:var} and ${env:var}.
+# https://spark.apache.org/docs/latest/configuration.html#runtime-sql-configuration
+_spark_variable = r"\$\{[^\s}]+\}"
 sparksql_dialect.insert_lexer_matchers(
     [
-        # Spark SQL variable substitution (`${var}`, `${system:var}`,
-        # `${env:var}`), mirroring Spark's ConfigReader.REF_RE.
-        # https://spark.apache.org/docs/latest/configuration.html#runtime-sql-configuration
+        # Keep an interpolated name together so t_${sfx} doesn't acquire
+        # an implicit alias. Standalone variables can also be literals.
         RegexLexer(
-            "spark_variable",
-            r"\$\{(?:\w+?:)?\S+?\}",
+            "interpolated_identifier",
+            rf"(?:\w+{_spark_variable}|{_spark_variable}(?:\w|{_spark_variable}))"
+            rf"(?:\w|{_spark_variable})*",
             CodeSegment,
         ),
+        RegexLexer("spark_variable", _spark_variable, CodeSegment),
     ],
     before="dollar_quote",
 )
@@ -426,6 +430,7 @@ sparksql_dialect.replace(
         StringParser("!", CodeSegment, type="not_operator"),
     ),
     SingleIdentifierGrammar=OneOf(
+        TypedParser("interpolated_identifier", IdentifierSegment, type="identifier"),
         Ref("NakedIdentifierSegment"),
         Ref("QuotedIdentifierSegment"),
         Ref("SingleQuotedIdentifierSegment"),
