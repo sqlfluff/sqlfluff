@@ -101,6 +101,58 @@ def test__parse_error_without_segment_positions():
     assert "end_file_pos" not in result
 
 
+_MISSING = object()
+
+
+class _FakeRsParseError(Exception):
+    """Minimal RsParseError substitute for unit testing bounds handling."""
+
+    def __init__(self, message: str, pos=_MISSING):
+        super().__init__(message)
+        if pos is not _MISSING:
+            self.pos = pos
+
+
+@pytest.mark.parametrize(
+    "pos,segment_count,expected_idx",
+    [
+        (0, 0, None),
+        (None, 0, None),
+        (2, 2, None),
+        (99, 2, None),
+        (-1, 2, None),
+        (-10, 2, None),
+        (None, 2, 0),
+        (_MISSING, 2, 0),
+        (0, 2, 0),
+        (1, 2, 1),
+    ],
+)
+def test__parse_error_from_rs_parse_error_bounds(pos, segment_count, expected_idx):
+    """Guard segment indexing in SQLParseError.from_rs_parse_error()."""
+    source = "SELECT foo"
+    template = TemplatedFile.from_string(source)
+    all_segments = (
+        RawSegment("SELECT", PositionMarker(slice(0, 6), slice(0, 6), template)),
+        RawSegment("foo", PositionMarker(slice(7, 10), slice(7, 10), template)),
+    )
+    segments = all_segments[:segment_count]
+    err = SQLParseError.from_rs_parse_error(
+        _FakeRsParseError("Parse failed", pos=pos),
+        segments,
+    )
+    assert err.desc() == "Parse failed"
+    if expected_idx is None:
+        assert err.segment is None
+        assert err.line_no == 0
+        assert err.line_pos == 0
+    else:
+        assert err.segment is segments[expected_idx]
+        assert (err.line_no, err.line_pos) == segments[
+            expected_idx
+        ].pos_marker.source_position()
+
+
 def assert_pickle_robust(err: SQLBaseError):
     """Test that the class remains the same through copying and pickling."""
     # First try copying (and make sure they still compare equal)
