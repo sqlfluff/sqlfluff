@@ -258,7 +258,8 @@ class SQLParseError(SQLBaseError):
         error_msg = str(rs_error)
         error_segment: Optional["BaseSegment"] = None
         error_pos = getattr(rs_error, "pos", 0)
-        error_segment = segments[int(error_pos or 0)]
+        idx = int(error_pos or 0)
+        error_segment = segments[idx] if 0 <= idx < len(segments) else None
 
         return cls(
             description=error_msg,
