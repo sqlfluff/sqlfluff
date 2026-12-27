@@ -746,6 +746,8 @@ databricks_dialect.replace(
         ),
         Ref("BackQuotedIdentifierSegment"),
         Ref("InterpolatedIdentifierSegment"),
+        Ref("PipelineParameterSegment"),
+        Ref("SparkVariableSegment"),
     ),
     PreTableFunctionKeywordsGrammar=OneOf("STREAM"),
     ColumnGeneratedGrammar=OneOf(

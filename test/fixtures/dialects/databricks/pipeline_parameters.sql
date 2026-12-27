@@ -90,3 +90,13 @@ SELECT
 FROM STREAM (${bronze_catalog}.customers.raw_customers) AS c
     LEFT JOIN ${gold_catalog}.analytics.customer_purchases AS p
         ON c.customer_id = p.customer_id;
+
+-- Pipeline parameters in function names
+SELECT
+    ${f}(a),
+    ${db}.${f}(a, b),
+    ${spark.f}(a),
+    f_${n}(a) + 1 AS x
+FROM ${tbl};
+
+SELECT * FROM ${f}(a);

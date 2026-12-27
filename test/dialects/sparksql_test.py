@@ -105,25 +105,53 @@ def test_databricks_set_config_values_parse(sql: str, expected_value: str) -> No
     assert _set_value_raw(sql, dialect="databricks") == expected_value
 
 
+@pytest.mark.parametrize("dialect", ["sparksql", "databricks"])
 @pytest.mark.parametrize(
     "sql",
     [
-        # These parse, with the variable as part of the function or interval.
         "SELECT f_${n}(a)\n",
         "SELECT ${f}(a)\n",
+        "SELECT ${spark.f}(a)\n",
         "SELECT db.f_${n}(a) FROM t\n",
+        "SELECT ${db}.${f}(a) FROM t\n",
         "SELECT * FROM f_${n}(a)\n",
+        "SELECT * FROM ${f}(a)\n",
+    ],
+)
+def test_fix_does_not_alias_variable_function_name(sql: str, dialect: str) -> None:
+    """`fix` must not insert an `AS` between a function name and its brackets."""
+    # `fix` skips unparsable SQL, so check that it really had a tree to work on.
+    assert _parses_cleanly(sql, dialect=dialect)
+    assert sqlfluff.fix(sql, dialect=dialect, rules=["AL01", "AL02"]) == sql
+
+
+@pytest.mark.parametrize(
+    "sql",
+    [
         "SELECT INTERVAL ${n} DAYS\n",
         "SELECT INTERVAL -${n} DAYS FROM t\n",
-        # The variable could be any SQL here, so these must be left alone.
+    ],
+)
+def test_sparksql_fix_does_not_alias_interval_unit(sql: str) -> None:
+    """`fix` must not insert an `AS` between a variable and its interval unit."""
+    assert _parses_cleanly(sql)
+    assert sqlfluff.fix(sql, dialect="sparksql", rules=["AL01", "AL02"]) == sql
+
+
+@pytest.mark.parametrize(
+    "sql",
+    [
         "SELECT a ${b} FROM t\n",
         "SELECT INTERVAL 3 ${unit}\n",
         "SELECT * FROM t ${where_clause}\n",
         "SELECT * FROM a ${join_type} JOIN b ON a.x = b.x\n",
     ],
 )
-def test_sparksql_fix_does_not_alias_variable_substitution(sql: str) -> None:
-    """`fix` must not insert an `AS` next to a `${var}` reference (#5357)."""
+def test_sparksql_fix_does_not_alias_opaque_variable(sql: str) -> None:
+    """`fix` must leave a variable alone when it could hold any SQL.
+
+    These don't have to parse, so only the output of `fix` is checked.
+    """
     assert sqlfluff.fix(sql, dialect="sparksql", rules=["AL01", "AL02"]) == sql
 
 
@@ -135,4 +163,5 @@ def test_sparksql_fix_keeps_variable_alias_references() -> None:
         "INNER JOIN b ON ${x}.id = b.id\n"
         "INNER JOIN c AS ${y} ON ${x}.id = ${y}.id\n"
     )
+    assert _parses_cleanly(sql)
     assert sqlfluff.fix(sql, dialect="sparksql") == sql
