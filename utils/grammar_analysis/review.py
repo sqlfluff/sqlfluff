@@ -290,7 +290,8 @@ def report_review(
         print(json.dumps([asdict(item) for item in items], indent=2))
         return
 
-    count = f"{len(items)} grammar advisories in this PR."
+    noun = "advisory" if len(items) == 1 else "advisories"
+    count = f"{len(items)} grammar {noun} in this PR."
     lines = [count]
     markdown = [count, ""]
     for item in items:

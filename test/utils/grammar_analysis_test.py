@@ -391,6 +391,33 @@ def test_review_anchors_shared_matcher_inserted_by_chained_copy(tmp_path: Path) 
     assert item.anchor is not None and item.anchor.line == 5
 
 
+@pytest.mark.skipif(
+    sys.version_info < (3, 11), reason="Requires distinct call positions"
+)
+def test_review_anchors_shared_matcher_inserted_by_multiline_copy(
+    tmp_path: Path,
+) -> None:
+    """Find an insertion when the chained method starts on a different line."""
+    base = (
+        'shared = Ref.keyword("A")\n'
+        'other = Ref.keyword("D")\n'
+        "Root = (\n"
+        '    OneOf("A", "B")\n'
+        '    .copy(insert=[Ref.keyword("C")])\n'
+        "    .copy(\n"
+        "        insert=[\n"
+        "            other,\n"
+        "        ],\n"
+        "    )\n"
+        ")\n"
+    )
+    head = base.replace("            other,", "            shared,")
+    (item,) = _review_patch(tmp_path, base, head)
+    assert item.finding.rule_id == "GL04"
+    assert item.finding.source is not None and item.finding.source.line == 8
+    assert item.anchor is not None and item.anchor.line == 8
+
+
 def test_review_reports_deletion_only_finding_in_summary(tmp_path: Path) -> None:
     """Keep a finding introduced by deletion with no added line to annotate."""
     base = 'Root = Sequence(\n    "A",\n    Sequence(\n        "B",\n        "C",\n        allow_gaps=False,\n    ),\n)\n'
@@ -414,8 +441,12 @@ def test_review_reports_finding_caused_by_deletion_before_first_line(
     assert item.anchor is None
 
 
+@pytest.mark.parametrize("include_nested", [False, True])
 def test_review_cli_formats_github_summary_and_notices(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    include_nested: bool,
 ) -> None:
     """Render source permalinks and code spans in the Markdown surface."""
     source_file = "src/sqlfluff/dialects/dialect_test.py"
@@ -427,8 +458,10 @@ def test_review_cli_formats_github_summary_and_notices(
             source=SourceLocation(source_file, 8),
             first_source=SourceLocation(source_file, 2),
         ),
-        replace(nested, source=SourceLocation(source_file, 12)),
     ]
+    if include_nested:
+        findings.append(replace(nested, source=SourceLocation(source_file, 12)))
+    advisory_count = "2 grammar advisories" if include_nested else "1 grammar advisory"
     base, head, diff = (tmp_path / name for name in ("base.json", "head.json", "diff"))
     base.write_text('{"schema_version": 1, "findings": []}', encoding="utf-8")
     head.write_text(
@@ -466,10 +499,10 @@ def test_review_cli_formats_github_summary_and_notices(
 
     notices = capsys.readouterr().out
     assert f"::notice file={source_file},line=2,title=GL04::" in notices
-    assert "Unnecessary nested Sequence." in notices
+    assert f"{advisory_count} in this PR." in notices
     assert "`" not in notices
     markdown = summary.read_text(encoding="utf-8")
-    assert "Unnecessary nested `Sequence`." in markdown
+    assert markdown.startswith(f"{advisory_count} in this PR.\n")
     assert f"[Finding at `{source_file}:8`]({source_url}/{source_file}#L8)" in markdown
     assert (
         f"[Earlier alternative at `{source_file}:2`]({source_url}/{source_file}#L2)"
@@ -477,14 +510,18 @@ def test_review_cli_formats_github_summary_and_notices(
     )
     report = json.loads(comment_data.read_text(encoding="utf-8"))
     assert report["version"] == 1
-    first, second = report["findings"]
+    assert len(report["findings"]) == len(findings)
+    first = report["findings"][0]
     assert (first["rule"], first["anchor"]["line"], first["finding"]["line"]) == (
         "GL04",
         2,
         8,
     )
-    assert second["rule"] == "GL02"
     assert set(first) == {"rule", "anchor", "finding", "earlier", "parent", "matcher"}
+    if include_nested:
+        assert "Unnecessary nested Sequence." in notices
+        assert "Unnecessary nested `Sequence`." in markdown
+        assert report["findings"][1]["rule"] == "GL02"
 
 
 def test_grammar_analysis_cli(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

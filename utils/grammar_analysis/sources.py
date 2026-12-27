@@ -135,22 +135,29 @@ class GrammarSources:
                         callee = node.func.attr
                     else:
                         continue
-                    calls.setdefault((node.lineno, callee), []).append(node)
+                    # For chained calls, Python 3.10 reports the start of the
+                    # whole expression. Newer versions point at the method.
+                    line = node.lineno
+                    if sys.version_info >= (3, 11) and node.func.end_lineno is not None:
+                        line = node.func.end_lineno
+                    calls.setdefault((line, callee), []).append(node)
             self._calls[location.file] = calls
         matches = self._calls[location.file].get((location.line, name), [])
         if len(matches) == 1:
             return matches[0]
         if not matches or caller is None:
             return None
-        # Chained calls can start on the same line and column. Python 3.11+
-        # also exposes the end of the executing expression.
+        # Multiple calls can share a line. Python 3.11+ exposes the end
+        # position of the executing call, which distinguishes them.
         positions = getattr(getframeinfo(caller, context=0), "positions", None)
+        if positions is None:
+            return None
         return next(
             (
                 node
                 for node in matches
-                if (node.lineno, node.end_lineno, node.col_offset, node.end_col_offset)
-                == positions
+                if (node.end_lineno, node.end_col_offset)
+                == (positions.end_lineno, positions.end_col_offset)
             ),
             None,
         )
