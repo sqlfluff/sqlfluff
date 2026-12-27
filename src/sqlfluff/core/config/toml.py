@@ -111,15 +111,33 @@ def load_toml_file_config(filepath: str) -> ConfigMappingType:
     NOTE: Toml files are always encoded in UTF-8. That is a necessary
     part of the toml spec: https://toml.io/en/v1.0.0
     """
-    with open(filepath, mode="r", encoding="utf-8") as file:
-        raw_toml = file.read()
+    try:
+        with open(filepath, mode="r", encoding="utf-8") as file:
+            raw_toml = file.read()
+    except UnicodeDecodeError as err:
+        raise SQLFluffUserError(
+            f"Config file {filepath} is not valid UTF-8: {err}. Save it as UTF-8."
+        ) from None
     try:
         toml_dict = tomllib.loads(raw_toml)
     except tomllib.TOMLDecodeError as err:
         raise SQLFluffUserError(
             _format_toml_parse_error(filepath, raw_toml, err)
         ) from None
-    config_dict = _validate_structure(toml_dict.get("tool", {}).get("sqlfluff", {}))
+    tool_section = toml_dict.get("tool", {})
+    if not isinstance(tool_section, dict):
+        raise SQLFluffUserError(
+            f"Config file {filepath} set an invalid `tool` value: "
+            f"{tool_section!r}. Expected a `[tool]` table in `pyproject.toml`."
+        )
+    sqlfluff_section = tool_section.get("sqlfluff", {})
+    if not isinstance(sqlfluff_section, dict):
+        raise SQLFluffUserError(
+            f"Config file {filepath} set an invalid `tool.sqlfluff` value: "
+            f"{sqlfluff_section!r}. Expected a `[tool.sqlfluff]` table in "
+            "`pyproject.toml`."
+        )
+    config_dict = _validate_structure(sqlfluff_section)
 
     # NOTE: For the "rules" section of the sqlfluff config,
     # rule names are often qualified with a dot ".". In the

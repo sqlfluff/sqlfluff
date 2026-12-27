@@ -3,10 +3,12 @@
 import fnmatch
 import logging
 from dataclasses import dataclass
-from typing import Any, Optional, Union, cast
+from typing import Optional, Union, cast
 
+from sqlfluff.core.dialects import Dialect
 from sqlfluff.core.errors import SQLBaseError, SQLParseError, SQLUnusedNoQaWarning
 from sqlfluff.core.parser import BaseSegment, RawSegment, RegexLexer
+from sqlfluff.core.parser.segments import TemplateSegment
 
 # Instantiate the linter logger
 linter_logger: logging.Logger = logging.getLogger("sqlfluff.linter")
@@ -172,11 +174,26 @@ class IgnoreMask:
             result.segment = comment
         return result
 
+    @staticmethod
+    def _get_inline_comment_matcher(dialect: Optional[Dialect]) -> Optional[RegexLexer]:
+        """Return the dialect's inline_comment lexer matcher if defined."""
+        if dialect is None or not dialect.lexer_matchers:
+            return None
+        return next(
+            (
+                cast(RegexLexer, matcher)
+                for matcher in dialect.lexer_matchers
+                if matcher.name == "inline_comment"
+            ),
+            None,
+        )
+
     @classmethod
     def from_tree(
         cls,
         tree: BaseSegment,
         reference_map: dict[str, set[str]],
+        dialect: Optional[Dialect] = None,
     ) -> tuple["IgnoreMask", list[SQLBaseError]]:
         """Look for inline ignore comments and return NoQaDirectives."""
         ignore_buff: list[NoQaDirective] = []
@@ -190,6 +207,37 @@ class IgnoreMask:
                     violations.append(ignore_entry)
                 elif ignore_entry:
                     ignore_buff.append(ignore_entry)
+
+        inline_comment_regex = cls._get_inline_comment_matcher(dialect)
+        if inline_comment_regex is not None:
+            for placeholder in tree.recursive_crawl("placeholder"):
+                template_seg = cast(TemplateSegment, placeholder)
+                if template_seg.block_type not in ("literal", "skipped_source"):
+                    continue
+                first_line = template_seg.pos_marker.source_str().split("\n", 1)[0]
+                stripped = first_line.lstrip()
+                if not stripped:
+                    continue
+                match = inline_comment_regex.search(stripped)
+                if match and match[0] == 0:
+                    line_no, start_pos = template_seg.pos_marker.source_position()
+                    line_pos = start_pos + (len(first_line) - len(stripped))
+                    # Trim the dialect's comment marker just like a parsed comment.
+                    inline_comment = inline_comment_regex.construct_segment(
+                        stripped[: match[1]], template_seg.pos_marker
+                    )
+                    ignore_entry = cls._parse_noqa(
+                        inline_comment.raw_trimmed(),
+                        line_no,
+                        line_pos,
+                        reference_map,
+                    )
+                    if isinstance(ignore_entry, SQLParseError):
+                        ignore_entry.segment = template_seg
+                        violations.append(ignore_entry)
+                    elif ignore_entry:
+                        ignore_buff.append(ignore_entry)
+
         if ignore_buff:
             linter_logger.info("Parsed noqa directives from file: %r", ignore_buff)
         return cls(ignore_buff), violations
@@ -226,7 +274,7 @@ class IgnoreMask:
     def from_source_with_dialect(
         cls,
         source: str,
-        dialect: Any,
+        dialect: Dialect,
         reference_map: dict[str, set[str]],
     ) -> tuple["IgnoreMask", list[SQLBaseError]]:
         """Parse noqa directives from raw source using a dialect's comment matcher.
@@ -235,14 +283,7 @@ class IgnoreMask:
         empty ignore mask and no new violations so callers can continue without
         raising an unhelpful ``IndexError``.
         """
-        inline_comment_regex = next(
-            (
-                cast(RegexLexer, matcher)
-                for matcher in dialect.lexer_matchers
-                if matcher.name == "inline_comment"
-            ),
-            None,
-        )
+        inline_comment_regex = cls._get_inline_comment_matcher(dialect)
         if inline_comment_regex is None:
             return cls([]), []
         return cls.from_source(source, inline_comment_regex, reference_map)

@@ -62,6 +62,16 @@ class JinjaTracer:
         # Internal bookkeeping
         self.program_counter: int = 0
         self.source_idx: int = 0
+        # Map each unique_alternate_id to its raw_sliced index; mark duplicates
+        # as None so find_slice_index preserves its uniqueness check in O(1).
+        self._slice_id_to_index: dict[Union[int, str], Optional[int]] = {}
+        for idx, rs in enumerate(raw_sliced):
+            alt_id = raw_slice_info[rs].unique_alternate_id
+            if alt_id is not None:
+                if alt_id in self._slice_id_to_index:
+                    self._slice_id_to_index[alt_id] = None
+                else:
+                    self._slice_id_to_index[alt_id] = idx
 
     def trace(
         self,
@@ -136,16 +146,12 @@ class JinjaTracer:
 
         A slice identifier is a string like 00000000000000000000000000000002.
         """
-        raw_slices_search_result = [
-            idx
-            for idx, rs in enumerate(self.raw_sliced)
-            if self.raw_slice_info[rs].unique_alternate_id == slice_identifier
-        ]
-        if len(raw_slices_search_result) != 1:
+        idx = self._slice_id_to_index.get(slice_identifier)
+        if idx is None:
             raise ValueError(  # pragma: no cover
                 f"Internal error. Unable to locate slice for {slice_identifier}."
             )
-        return raw_slices_search_result[0]
+        return idx
 
     def move_to_slice(
         self,
@@ -466,6 +472,39 @@ class JinjaAnalyzer:
             unique_alternate_id, alternate_code, inside_block=self.inside_block
         )
 
+    @staticmethod
+    def _is_inline_set_statement(trimmed_parts: list[str]) -> Optional[bool]:
+        """Classify an already-validated ``{% set ... %}`` tag.
+
+        Returns ``True`` for inline assignments (``{% set target = expr %}``),
+        ``False`` for block assignments (``{% set target %}`` or
+        ``{% set target | filter %}``), and ``None`` for unexpected token
+        shapes (such as empty tuple targets or unsplit strings) so the caller
+        can fall back to Jinja's parser. Syntax validation of the full template
+        happens earlier in ``JinjaTemplater.process()`` or dbt compilation.
+        """
+        depth = 0
+        saw_name = False
+        for token in trimmed_parts[1:]:
+            if not token or token.isspace():
+                continue
+            if token == "(":
+                depth += 1
+            elif token == ")":
+                depth -= 1
+                if depth < 0:
+                    return None
+            elif token.isidentifier() or token in (".", ","):
+                if token.isidentifier():
+                    saw_name = True
+            elif depth == 0 and saw_name and token == "=":
+                return True
+            elif depth == 0 and saw_name and token == "|":
+                return False
+            else:
+                return None
+        return False if (depth == 0 and saw_name) else None
+
     def update_inside_set_call_macro_or_block(
         self,
         block_type: str,
@@ -483,45 +522,42 @@ class JinjaAnalyzer:
         ):
             # Jinja supports two forms of {% set %}:
             # - {% set variable = value %}
-            # - {% set variable %}value{% endset %}
+            # - {% set variable [| filter] %}value{% endset %}
             # https://jinja.palletsprojects.com/en/2.10.x/templates/#block-assignments
-            # When the second format is used, set one of the fields
-            # 'inside_set_or_macro' or 'inside_block' to True. This info is
-            # used elsewhere, as other code inside these regions require
-            # special handling. (Generally speaking, JinjaAnalyzer ignores
-            # the contents of these blocks, treating them like opaque templated
-            # regions.)
-            try:
-                # Entering a set/macro block. Build a source string consisting
-                # of just this one Jinja command and see if it parses. If so,
-                # it's a standalone command. OTOH, if it fails with "Unexpected
-                # end of template", it was the opening command for a block.
-                self.env.from_string(
-                    f"{self.env.block_start_string} {' '.join(trimmed_parts)} "
-                    f"{self.env.block_end_string}"
-                )
-                # Here we should mutate the block type to just templated
-                # so we don't treat it as a block.
+            # {% block %}, {% call %}, and {% macro %} always open a block.
+            is_block = True
+            if trimmed_parts[0] == "set":
+                inline_set = self._is_inline_set_statement(trimmed_parts)
+                if inline_set is not None:
+                    is_block = not inline_set
+                else:
+                    try:
+                        self.env.parse(
+                            f"{self.env.block_start_string} {' '.join(trimmed_parts)} "
+                            f"{self.env.block_end_string}"
+                        )
+                        is_block = False
+                    except TemplateSyntaxError as e:
+                        if (
+                            isinstance(e.message, str)
+                            and "Unexpected end of template" in e.message
+                        ):
+                            is_block = True
+                        else:
+                            raise  # pragma: no cover
+
+            if not is_block:
                 # https://github.com/sqlfluff/sqlfluff/issues/3750
                 block_type = "templated"
-            except TemplateSyntaxError as e:
-                if (
-                    isinstance(e.message, str)
-                    and "Unexpected end of template" in e.message
-                ):
-                    # It was opening a block, thus we're inside a set, macro, or
-                    # block.
-                    if trimmed_parts[0] == "block":
-                        self.inside_block = True
-                    else:
-                        result = None
-                        if trimmed_parts[0] == "call":
-                            assert m_open and m_close
-                            result = self.track_call(m_open, m_close, tag_contents)
-                        self.inside_set_macro_or_call = True
-                        return result, block_type
-                else:
-                    raise  # pragma: no cover
+            elif trimmed_parts[0] == "block":
+                self.inside_block = True
+            else:
+                result = None
+                if trimmed_parts[0] == "call":
+                    assert m_open and m_close
+                    result = self.track_call(m_open, m_close, tag_contents)
+                self.inside_set_macro_or_call = True
+                return result, block_type
         elif block_type == "block_end":
             if trimmed_parts[0] in ("endcall", "endmacro", "endset"):
                 # Exiting a set or macro or block.

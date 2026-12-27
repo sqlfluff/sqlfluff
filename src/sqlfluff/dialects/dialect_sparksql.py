@@ -33,6 +33,7 @@ from sqlfluff.core.parser import (
     LiteralSegment,
     Matchable,
     MultiStringParser,
+    Nothing,
     OneOf,
     OptionallyBracketed,
     ParseMode,
@@ -523,6 +524,17 @@ sparksql_dialect.replace(
 )
 
 sparksql_dialect.add(
+    # `LATERAL` lets a subquery or table-valued function refer to the tables before
+    # it. It isn't reserved, so it's only a keyword when a table expression follows
+    # it. Otherwise a table named `lateral` would be unparsable.
+    # https://spark.apache.org/docs/latest/sql-ref-syntax-qry-select-join.html
+    LateralTableExpressionGrammar=OneOf(
+        Sequence(
+            "LATERAL",
+            OptionallyBracketed(Ref("TableExpressionSegment")),
+        ),
+        OptionallyBracketed(Ref("TableExpressionSegment")),
+    ),
     BackQuotedIdentifierSegment=TypedParser(
         "back_quote",
         IdentifierSegment,
@@ -634,6 +646,8 @@ sparksql_dialect.add(
         "TEXT",
         "BINARYFILE",
     ),
+    # Placeholder for `COMPUTE DELTA STATISTICS`, which is Databricks only.
+    AnalyzeTableDeltaGrammar=Nothing(),
     DescribeObjectGrammar=OneOf(
         Sequence(
             OneOf("DATABASE", "SCHEMA"),
@@ -653,7 +667,9 @@ sparksql_dialect.add(
             # can be fully qualified column after table is listed
             # [database.][table.][column]
             Sequence(
-                Ref("SingleIdentifierGrammar"),
+                # `AS` is not reserved in Databricks, so don't read the start
+                # of `AS JSON` as a column name.
+                Ref("SingleIdentifierGrammar", exclude=Sequence("AS", "JSON")),
                 AnyNumberOf(
                     Sequence(
                         Ref("DotSegment"),
@@ -666,6 +682,7 @@ sparksql_dialect.add(
                 optional=True,
                 allow_gaps=False,
             ),
+            Sequence("AS", "JSON", optional=True),
         ),
         Sequence(
             Ref.keyword("QUERY", optional=True),
@@ -1005,6 +1022,7 @@ sparksql_dialect.add(
     ),
     ShowFunctionsGrammar=Sequence(
         # SHOW FUNCTIONS
+        # https://spark.apache.org/docs/latest/sql-ref-syntax-aux-show-functions.html
         OneOf("USER", "SYSTEM", "ALL", optional=True),
         "FUNCTIONS",
         OneOf(
@@ -1014,15 +1032,14 @@ sparksql_dialect.add(
                 Ref("DotSegment"),
                 Ref("FunctionNameSegment"),
                 allow_gaps=False,
-                optional=True,
             ),
             # non-qualified function
-            Ref("FunctionNameSegment", optional=True),
+            Ref("FunctionNameSegment"),
             Sequence(
                 "LIKE",
                 Ref("QuotedLiteralSegment"),
-                optional=True,
             ),
+            optional=True,
         ),
     ),
     ShowTablesGrammar=Sequence(
@@ -1068,10 +1085,10 @@ sparksql_dialect.add(
         # SHOW COLUMNS
         Sequence(
             "COLUMNS",
-            "IN",
+            OneOf("IN", "FROM"),
             Ref("TableExpressionSegment"),
             Sequence(
-                "IN",
+                OneOf("IN", "FROM"),
                 Ref("DatabaseReferenceSegment"),
                 optional=True,
             ),
@@ -2059,7 +2076,7 @@ class FromInsertFromExpressionElementSegment(ansi.FromExpressionElementSegment):
 
     match_grammar = Sequence(
         Ref("PreTableFunctionKeywordsGrammar", optional=True),
-        OptionallyBracketed(Ref("TableExpressionSegment")),
+        Ref("LateralTableExpressionGrammar"),
         Ref("SamplingExpressionSegment", optional=True),
         Ref(
             "AliasExpressionSegment",
@@ -2587,6 +2604,11 @@ class SamplingExpressionSegment(ansi.SamplingExpressionSegment):
                 Ref("NumericLiteralSegment"),
             ),
         ),
+        Sequence(
+            "REPEATABLE",
+            Bracketed(Ref("NumericLiteralSegment")),
+            optional=True,
+        ),
     )
 
 
@@ -2888,9 +2910,11 @@ class AnalyzeTableSegment(BaseSegment):
                     optional=True,
                 ),
                 "COMPUTE",
+                Ref("AnalyzeTableDeltaGrammar", optional=True),
                 "STATISTICS",
                 OneOf(
                     "NOSCAN",
+                    Sequence("FOR", "ALL", "COLUMNS"),
                     Sequence(
                         "FOR",
                         "COLUMNS",
@@ -3506,7 +3530,7 @@ class FromExpressionElementSegment(ansi.FromExpressionElementSegment):
 
     match_grammar = Sequence(
         Ref("PreTableFunctionKeywordsGrammar", optional=True),
-        OptionallyBracketed(Ref("TableExpressionSegment")),
+        Ref("LateralTableExpressionGrammar"),
         Ref("SamplingExpressionSegment", optional=True),
         Ref(
             "AliasExpressionSegment",

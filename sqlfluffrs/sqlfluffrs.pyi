@@ -323,6 +323,7 @@ class RsFixPlan:
     PLAN_OP_REBUILD_CONTAINER: int
     PLAN_OP_COPY_LEAF: int
     PLAN_OP_NEW_LEAF: int
+    PLAN_OP_COPY_CONTAINER: int
     @property
     def tree(self) -> RsTree: ...
     @property
@@ -452,6 +453,14 @@ def cp05_violations(
 
     Same contract as ``cp01_violations``; ``policy`` additionally accepts
     ``pascal``/``camel``/``snake``.
+    """
+    ...
+
+def cv02_violations(tree: RsTree) -> Optional[List[int]]:
+    """Detect CV02 (``convention.coalesce``) violations natively over the arena.
+
+    Returns leaf indices into ``raw_segments`` for each unqualified ``IFNULL``
+    or ``NVL`` function call, or ``None`` to fall back to Python.
     """
     ...
 

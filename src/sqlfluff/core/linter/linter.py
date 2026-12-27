@@ -527,7 +527,8 @@ class Linter:
                     f"the limit of {limit} bytes. Skipping to avoid parser lock. "
                     "Users can increase this limit in their config by setting the "
                     "'large_file_skip_byte_limit' value, or disable by setting it "
-                    "to zero."
+                    "to zero.",
+                    warn=file_config.get("large_file_skip_warn", default=True),
                 )
         with open(fname, encoding=encoding, errors="backslashreplace") as target_file:
             raw_file = target_file.read()
@@ -958,7 +959,9 @@ class Linter:
             allowed_rules_ref_map = cls.allowed_rule_ref_map(
                 rule_pack.reference_map, disable_noqa_except
             )
-            ignore_mask, ivs = IgnoreMask.from_tree(tree, allowed_rules_ref_map)
+            ignore_mask, ivs = IgnoreMask.from_tree(
+                tree, allowed_rules_ref_map, dialect=config.get("dialect_obj")
+            )
             initial_linting_errors += ivs
         else:
             ignore_mask = None
@@ -1501,7 +1504,9 @@ class Linter:
         linted_file = LintedFile(
             parsed.fname,
             # Deduplicate violations
-            LintedFile.deduplicate_in_source_space(violations),
+            LintedFile.deduplicate_in_source_space(
+                violations, merged_source_patches, parsed.config.get("max_line_length")
+            ),
             FileTimings(time_dict, rule_timings),
             tree,
             ignore_mask=ignore_mask,
@@ -1582,8 +1587,6 @@ class Linter:
         self, in_str: str, fname: str, config: FluffConfig, encoding: str
     ) -> RenderedFile:
         """Template the file."""
-        linter_logger.info("Rendering String [%s] (%s)", self.templater.name, fname)
-
         # Start the templating timer
         t0 = time.monotonic()
 
@@ -1597,7 +1600,7 @@ class Linter:
         # not going to pick up a .sqlfluff or other config file to provide a
         # missing dialect at this point.)
         config.verify_dialect_specified()
-        if not config.get("templater_obj") == self.templater:
+        if config.get("templater_obj") != self.templater:
             linter_logger.warning(
                 f"Attempt to set templater to {config.get('templater_obj').name} "
                 f"failed. Using {self.templater.name} templater. Templater cannot "
@@ -1607,6 +1610,7 @@ class Linter:
                 "details."
             )
 
+        linter_logger.info("Rendering String [%s] (%s)", self.templater.name, fname)
         variant_limit = config.get("render_variant_limit")
         templated_variants: list[TemplatedFile] = []
         templater_violations: list[SQLTemplaterError] = []
@@ -1628,7 +1632,7 @@ class Linter:
             # Fatal templating error. Capture it and don't generate a variant.
             templater_violations.append(templater_err)
         except SQLFluffSkipFile as skip_file_err:  # pragma: no cover
-            linter_logger.warning(str(skip_file_err))
+            skip_file_err.log(linter_logger)
 
         if not templated_variants:
             linter_logger.info("TEMPLATING FAILED: %s", templater_violations)
@@ -1952,7 +1956,7 @@ class Linter:
                     fname, self.config, self._dir_config(fname, self.config)
                 )
             except SQLFluffSkipFile as s:
-                linter_logger.warning(str(s))
+                s.log(linter_logger)
                 continue
             yield self.parse_string(
                 raw_file,

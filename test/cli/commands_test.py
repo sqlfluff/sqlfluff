@@ -1159,6 +1159,36 @@ def test__cli__quiet_preserves_unfixable_exit_code(command, tmp_path):
     assert "All Finished" not in result.stdout
 
 
+def test__cli__fix_keeps_overlong_unrendered_macro(tmp_path):
+    """Fix the SELECT and report the macro which still exceeds the limit."""
+    test_file = tmp_path / "overlong_macro.sql"
+    macro = "{% macro m() %}" + "b" * 70 + "{% endmacro %}"
+    test_file.write_text(
+        macro + "SELECT a{% if false %}, " + "c" * 65 + "{% endif %} FROM t\n",
+        encoding="utf8",
+    )
+    args = ["--disable-progress-bar", "--dialect=ansi", "--rules=LT05", str(test_file)]
+    result = invoke_assert_code(ret_code=1, args=[fix, args])
+    assert "1 unfixable linting violations found" in result.stdout
+    assert test_file.read_text(encoding="utf8").splitlines()[0] == macro
+    result = invoke_assert_code(ret_code=1, args=[lint, args])
+    assert "Line is too long (99 > 80)." in result.stdout
+
+
+def test__cli__fix_resolves_line_with_patch_from_previous_line(tmp_path):
+    """A fix which starts on the previous line can still resolve the line."""
+    test_file = tmp_path / "cross_line_patch.sql"
+    test_file.write_text(
+        "select\n    a, b, c from tbl  -- trailing comment here"
+        "{% if false %} xxxxxxxxxxx{% endif %}\n",
+        encoding="utf8",
+    )
+    args = ["--disable-progress-bar", "--dialect=ansi", "--rules=LT05", str(test_file)]
+    result = invoke_assert_code(ret_code=0, args=[fix, args])
+    assert "unfixable" not in result.stdout
+    invoke_assert_code(ret_code=0, args=[lint, args])
+
+
 @pytest.mark.parametrize(
     ("command", "extra_args", "cli_input", "expected"),
     [
@@ -3623,6 +3653,65 @@ def test__cli__render_pass():
         ],
         assert_stdout_contains="SELECT 56 FROM sch1.tbl2",
     )
+
+
+@pytest.mark.parametrize(
+    "command", [lint, fix, parse, render], ids=lambda cmd: cmd.name
+)
+def test__cli__large_file_skip_warn(tmp_path, monkeypatch, command):
+    """A directory can opt out of size warnings without disabling skips (#6574)."""
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / ".sqlfluff").write_text(
+        "[sqlfluff]\ndialect = ansi\nlarge_file_skip_byte_limit = 5\n"
+    )
+    subdir = tmp_path / "generated"
+    subdir.mkdir()
+    (subdir / ".sqlfluff").write_text("[sqlfluff]\nlarge_file_skip_warn = False\n")
+    for directory, expect_warning in ((tmp_path, True), (subdir, False)):
+        path = directory / "big.sql"
+        # Invalid Jinja makes all four commands fail if they process the file.
+        path.write_text("SELECT {{\n")
+        result = invoke_assert_code(ret_code=0, args=[command, [str(path)]])
+        assert ("Skipping to avoid parser lock" in result.output) == expect_warning
+
+    # Without the inherited byte limit the same child file must fail templating.
+    result = invoke_assert_code(
+        ret_code=1,
+        args=[
+            command,
+            ["--ignore-local-config", "--dialect", "ansi", str(subdir / "big.sql")],
+        ],
+    )
+    assert "TMP" in result.stdout + result.stderr
+
+
+def test__cli__large_file_skip_warn_with_fail(tmp_path):
+    """Suppressing warnings must not turn a failed pre-commit check into a pass."""
+    config = tmp_path / "extra.cfg"
+    config.write_text(
+        "[sqlfluff]\ndialect = ansi\nlarge_file_skip_byte_limit = 5\n"
+        "large_file_skip_warn = False\nlarge_file_skip_fail = True\n"
+    )
+    path = tmp_path / "big.sql"
+    path.write_text("SELECT 1;\n")
+    result = invoke_assert_code(
+        ret_code=1, args=[lint, ["--config", str(config), str(path)]]
+    )
+    assert "Skipping to avoid parser lock" not in result.output
+
+
+def test__cli__large_file_skip_warn_char_limit(tmp_path):
+    """Only the skip message is suppressed, not the character limit deprecation."""
+    config = tmp_path / "extra.cfg"
+    config.write_text(
+        "[sqlfluff]\ndialect = ansi\nlarge_file_skip_char_limit = 5\n"
+        "large_file_skip_warn = False\n"
+    )
+    result = invoke_assert_code(
+        args=[render, ["--config", str(config), "-"]], cli_input="SELECT 1;\n"
+    )
+    assert "Skipping to avoid parser lock" not in result.output
+    assert "will be removed in a future release" in result.output
 
 
 def test__cli__command_lint_large_file_skip_fail(tmpdir):

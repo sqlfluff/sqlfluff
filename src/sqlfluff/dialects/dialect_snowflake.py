@@ -564,7 +564,7 @@ snowflake_dialect.add(
                 f"'{compression}'"
                 for compression in snowflake_dialect.sets("compression_types")
             ],
-            KeywordSegment,
+            CodeSegment,
             type="compression_type",
         ),
     ),
@@ -581,7 +581,7 @@ snowflake_dialect.add(
                     "warehouse_scaling_policies"
                 )
             ],
-            KeywordSegment,
+            CodeSegment,
             type="scaling_policy",
         ),
     ),
@@ -2910,6 +2910,7 @@ class AlterTableStatementSegment(ansi.AlterTableStatementSegment):
 
     match_grammar: Matchable = Sequence(
         "ALTER",
+        Ref.keyword("ICEBERG", optional=True),
         "TABLE",
         Ref("IfExistsGrammar", optional=True),
         Ref("TableReferenceSegment"),
@@ -10504,6 +10505,7 @@ class ShowStatementSegment(BaseSegment):
         "PIPES",
         "STREAMS",
         "STREAMLITS",
+        "MODELS",
         "NOTEBOOKS",
         "CONNECTIONS",
         Sequence("MANAGED", "ACCOUNTS"),
@@ -11426,6 +11428,12 @@ class DescribeStatementSegment(BaseSegment):
     match_grammar = Sequence(
         OneOf("DESCRIBE", "DESC"),
         OneOf(
+            # https://docs.snowflake.com/en/sql-reference/sql/desc-agent
+            Sequence(
+                Sequence("AS", "RESOURCE", optional=True),
+                "AGENT",
+                Ref("ObjectReferenceSegment"),
+            ),
             # https://docs.snowflake.com/en/sql-reference/sql/desc-alert
             Sequence(
                 "ALERT",
@@ -11778,6 +11786,7 @@ class UnsetStatementSegment(BaseSegment):
 class UndropStatementSegment(BaseSegment):
     """`UNDROP` statement.
 
+    AGENT: https://docs.snowflake.com/en/sql-reference/sql/undrop-agent
     DATABASE: https://docs.snowflake.com/en/sql-reference/sql/undrop-database.html
     SCHEMA: https://docs.snowflake.com/en/sql-reference/sql/undrop-schema.html
     TABLE: https://docs.snowflake.com/en/sql-reference/sql/undrop-table.html
@@ -11789,6 +11798,10 @@ class UndropStatementSegment(BaseSegment):
     match_grammar = Sequence(
         "UNDROP",
         OneOf(
+            Sequence(
+                "AGENT",
+                Ref("ObjectReferenceSegment"),
+            ),
             Sequence(
                 "DATABASE",
                 Ref("DatabaseReferenceSegment"),

@@ -1,0 +1,51 @@
+# YML test files are auto-generated from SQL files and should not be edited by
+# hand. To help enforce this, the "hash" field in the file must match a hash
+# computed by SQLFluff when running the tests. Please run
+# `python test/generate_parse_fixture_yml.py`  to generate them after adding or
+# altering SQL files.
+_hash: be8b71c1c65c263aa28e38d582ac0d03aad3f49dc0ca05b808a634d442eee2ba
+file:
+- statement:
+    transaction_statement:
+      keyword: SAVEPOINT
+      naked_identifier: sp1
+- statement_terminator: ;
+- statement:
+    transaction_statement:
+      keyword: SAVEPOINT
+      quoted_identifier: '`my savepoint`'
+- statement_terminator: ;
+- statement:
+    transaction_statement:
+    - keyword: ROLLBACK
+    - keyword: TO
+    - naked_identifier: sp1
+- statement_terminator: ;
+- statement:
+    transaction_statement:
+    - keyword: ROLLBACK
+    - keyword: TO
+    - keyword: SAVEPOINT
+    - naked_identifier: sp1
+- statement_terminator: ;
+- statement:
+    transaction_statement:
+    - keyword: ROLLBACK
+    - keyword: WORK
+    - keyword: TO
+    - naked_identifier: sp1
+- statement_terminator: ;
+- statement:
+    transaction_statement:
+    - keyword: ROLLBACK
+    - keyword: WORK
+    - keyword: TO
+    - keyword: SAVEPOINT
+    - quoted_identifier: '`my savepoint`'
+- statement_terminator: ;
+- statement:
+    transaction_statement:
+    - keyword: RELEASE
+    - keyword: SAVEPOINT
+    - naked_identifier: sp1
+- statement_terminator: ;

@@ -565,6 +565,16 @@ tsql_dialect.add(
             ignore_case=False,
         )
     ),
+    # SELECT allows FOR before OPTION. Keep accepting the reverse order
+    # for compatibility, and keep FOR BROWSE out of cursor declarations.
+    SelectTrailingClausesGrammar=AnySetOf(
+        Ref("ForClauseSegment"),
+        Ref("OptionClauseSegment"),
+    ),
+    CursorSelectTrailingClausesGrammar=AnySetOf(
+        Ref("CursorForClauseSegment"),
+        Ref("OptionClauseSegment"),
+    ),
     CursorSelectableGrammar=OneOf(
         OptionallyBracketed(Ref("CursorWithCompoundStatementSegment")),
         Ref("CursorNonWithSelectableGrammar"),
@@ -1023,6 +1033,7 @@ class StatementSegment(ansi.StatementSegment):
             Ref("CreateTableAsSelectStatementSegment"),
             # Azure Synapse Analytics specific
             Ref("RenameStatementSegment"),
+            Ref("CreateStatisticsStatementSegment"),
             Ref("UpdateStatisticsStatementSegment"),
             Ref("LabelStatementSegment"),
             Ref("CreateTypeStatementSegment"),
@@ -2726,10 +2737,7 @@ class CursorSelectStatementSegment(BaseSegment):
 
     type = "select_statement"
     match_grammar = CursorUnorderedSelectStatementSegment.match_grammar.copy(
-        insert=[
-            Ref("OptionClauseSegment", optional=True),
-            Ref("CursorForClauseSegment", optional=True),
-        ]
+        insert=[Ref("CursorSelectTrailingClausesGrammar", optional=True)]
     )
 
 
@@ -2751,10 +2759,7 @@ class SelectStatementSegment(BaseSegment):
     type = "select_statement"
     # Remove the Limit and Window statements from ANSI
     match_grammar = UnorderedSelectStatementSegment.match_grammar.copy(
-        insert=[
-            Ref("OptionClauseSegment", optional=True),
-            Ref("ForClauseSegment", optional=True),
-        ]
+        insert=[Ref("SelectTrailingClausesGrammar", optional=True)]
     )
 
 
@@ -2786,10 +2791,9 @@ class WhereClauseSegment(BaseSegment):
 
 
 class CreateIndexStatementSegment(BaseSegment):
-    """A `CREATE INDEX` or `CREATE STATISTICS` statement.
+    """A `CREATE INDEX` statement.
 
     https://docs.microsoft.com/en-us/sql/t-sql/statements/create-index-transact-sql
-    https://docs.microsoft.com/en-us/sql/t-sql/statements/create-statistics-transact-sql
     """
 
     type = "create_index_statement"
@@ -2798,7 +2802,7 @@ class CreateIndexStatementSegment(BaseSegment):
         Ref("OrReplaceGrammar", optional=True),
         Sequence("UNIQUE", optional=True),
         OneOf("CLUSTERED", "NONCLUSTERED", optional=True),
-        OneOf("INDEX", "STATISTICS"),
+        "INDEX",
         Ref("IfNotExistsGrammar", optional=True),
         Ref("IndexReferenceSegment"),
         Indent,
@@ -3897,6 +3901,27 @@ class DropStatisticsStatementSegment(BaseSegment):
     )
 
 
+class CreateStatisticsStatementSegment(BaseSegment):
+    """A `CREATE STATISTICS` statement.
+
+    https://learn.microsoft.com/en-us/sql/t-sql/statements/create-statistics-transact-sql
+    """
+
+    type = "create_statistics_statement"
+    match_grammar = Sequence(
+        "CREATE",
+        "STATISTICS",
+        Ref("IndexReferenceSegment"),
+        Indent,
+        "ON",
+        Ref("TableReferenceSegment"),
+        Ref("BracketedIndexColumnListGrammar"),
+        Ref("WhereClauseSegment", optional=True),
+        Ref("StatisticsOptionsSegment", optional=True),
+        Dedent,
+    )
+
+
 class UpdateStatisticsStatementSegment(BaseSegment):
     """An `UPDATE STATISTICS` statement.
 
@@ -3917,7 +3942,42 @@ class UpdateStatisticsStatementSegment(BaseSegment):
             ),
             optional=True,
         ),
-        Sequence("WITH", OneOf("FULLSCAN", "RESAMPLE"), optional=True),
+        Ref("StatisticsOptionsSegment", optional=True),
+    )
+
+
+class StatisticsOptionsSegment(BaseSegment):
+    """The `WITH` options of `CREATE STATISTICS` and `UPDATE STATISTICS`.
+
+    https://learn.microsoft.com/en-us/sql/t-sql/statements/create-statistics-transact-sql
+    https://learn.microsoft.com/en-us/sql/t-sql/statements/update-statistics-transact-sql
+    """
+
+    type = "statistics_options"
+    _option = OneOf(
+        "FULLSCAN",
+        Sequence("SAMPLE", Ref("NumericLiteralSegment"), OneOf("PERCENT", "ROWS")),
+        Sequence("RESAMPLE", Ref("OnPartitionsSegment", optional=True)),
+        "ALL",
+        "COLUMNS",
+        "INDEX",
+        "NORECOMPUTE",
+        Sequence(
+            OneOf("PERSIST_SAMPLE_PERCENT", "INCREMENTAL", "AUTO_DROP"),
+            Ref("EqualsSegment"),
+            OneOf("ON", "OFF"),
+        ),
+        Sequence(
+            OneOf("STATS_STREAM", "ROWCOUNT", "PAGECOUNT", "MAXDOP"),
+            Ref("EqualsSegment"),
+            Ref("LiteralGrammar"),
+        ),
+    )
+    # The docs write the separator as `[ , ]`: the comma is optional.
+    match_grammar = Sequence(
+        "WITH",
+        _option,
+        AnyNumberOf(Sequence(Ref("CommaSegment", optional=True), _option)),
     )
 
 
@@ -7538,7 +7598,7 @@ class SetOperatorSegment(BaseSegment):
 class SetExpressionSegment(BaseSegment):
     """A set expression with either Union, Minus, Except or Intersect.
 
-    Overriding ANSI to include OPTION clause.
+    Overriding ANSI to include FOR and OPTION clauses.
     """
 
     type = "set_expression"
@@ -7553,7 +7613,7 @@ class SetExpressionSegment(BaseSegment):
             min_times=1,
         ),
         Ref("OrderByClauseSegment", optional=True),
-        Ref("OptionClauseSegment", optional=True),
+        Ref("SelectTrailingClausesGrammar", optional=True),
     )
 
 
@@ -7571,7 +7631,7 @@ class CursorSetExpressionSegment(BaseSegment):
             min_times=1,
         ),
         Ref("OrderByClauseSegment", optional=True),
-        Ref("OptionClauseSegment", optional=True),
+        Ref("CursorSelectTrailingClausesGrammar", optional=True),
     )
 
 

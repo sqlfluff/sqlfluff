@@ -1,0 +1,719 @@
+# YML test files are auto-generated from SQL files and should not be edited by
+# hand. To help enforce this, the "hash" field in the file must match a hash
+# computed by SQLFluff when running the tests. Please run
+# `python test/generate_parse_fixture_yml.py`  to generate them after adding or
+# altering SQL files.
+_hash: 380f0b8cd9ee877149d57bfa93cddecf0433b4c1ac97a5c4160436e7b47a79a6
+file:
+- statement:
+    explain_statement:
+      keyword: EXPLAIN
+      select_statement:
+        select_clause:
+          keyword: SELECT
+          select_clause_element:
+            numeric_literal: '1'
+- statement_terminator: ;
+- statement:
+    explain_statement:
+    - keyword: EXPLAIN
+    - keyword: AST
+    - select_statement:
+        select_clause:
+          keyword: SELECT
+          select_clause_element:
+            numeric_literal: '1'
+- statement_terminator: ;
+- statement:
+    explain_statement:
+    - keyword: EXPLAIN
+    - keyword: AST
+    - statement:
+        alter_table_statement:
+        - keyword: ALTER
+        - keyword: TABLE
+        - table_reference:
+            naked_identifier: t1
+        - keyword: DELETE
+        - where_clause:
+            keyword: WHERE
+            expression:
+              column_reference:
+                naked_identifier: date
+              comparison_operator:
+                raw_comparison_operator: '='
+              function:
+                function_name:
+                  function_name_identifier: today
+                function_contents:
+                  bracketed:
+                    start_bracket: (
+                    end_bracket: )
+- statement_terminator: ;
+- statement:
+    explain_statement:
+    - keyword: EXPLAIN
+    - keyword: SYNTAX
+    - select_statement:
+        select_clause:
+          keyword: SELECT
+          select_clause_element:
+            wildcard_expression:
+              wildcard_identifier:
+                star: '*'
+        from_clause:
+          keyword: FROM
+          from_expression:
+            from_expression_element:
+              table_expression:
+                table_reference:
+                - naked_identifier: system
+                - dot: .
+                - naked_identifier: numbers
+              alias_expression:
+                alias_operator:
+                  keyword: AS
+                naked_identifier: a
+        where_clause:
+          keyword: WHERE
+          expression:
+            column_reference:
+            - naked_identifier: a
+            - dot: .
+            - naked_identifier: number
+            comparison_operator:
+              raw_comparison_operator: '='
+            numeric_literal: '1'
+- statement_terminator: ;
+- statement:
+    explain_statement:
+    - keyword: EXPLAIN
+    - keyword: SYNTAX
+    - explain_option:
+        naked_identifier: run_query_tree_passes
+        comparison_operator:
+          raw_comparison_operator: '='
+        numeric_literal: '1'
+    - select_statement:
+        select_clause:
+          keyword: SELECT
+          select_clause_element:
+            wildcard_expression:
+              wildcard_identifier:
+                star: '*'
+        from_clause:
+          keyword: FROM
+          from_expression:
+            from_expression_element:
+              table_expression:
+                table_reference:
+                  naked_identifier: t
+- statement_terminator: ;
+- statement:
+    explain_statement:
+    - keyword: EXPLAIN
+    - keyword: QUERY
+    - keyword: TREE
+    - select_statement:
+        select_clause:
+        - keyword: SELECT
+        - select_clause_element:
+            column_reference:
+              naked_identifier: id
+        - comma: ','
+        - select_clause_element:
+            column_reference:
+              naked_identifier: value
+        from_clause:
+          keyword: FROM
+          from_expression:
+            from_expression_element:
+              table_expression:
+                table_reference:
+                  naked_identifier: test_table
+- statement_terminator: ;
+- statement:
+    explain_statement:
+    - keyword: EXPLAIN
+    - keyword: PLAN
+    - select_statement:
+        select_clause:
+          keyword: SELECT
+          select_clause_element:
+            numeric_literal: '1'
+- statement_terminator: ;
+- statement:
+    explain_statement:
+    - keyword: EXPLAIN
+    - explain_option:
+        naked_identifier: json
+        comparison_operator:
+          raw_comparison_operator: '='
+        numeric_literal: '1'
+    - comma: ','
+    - explain_option:
+        naked_identifier: description
+        comparison_operator:
+          raw_comparison_operator: '='
+        numeric_literal: '0'
+    - set_expression:
+      - select_statement:
+          select_clause:
+            keyword: SELECT
+            select_clause_element:
+              numeric_literal: '1'
+      - set_operator:
+        - keyword: UNION
+        - keyword: ALL
+      - select_statement:
+          select_clause:
+            keyword: SELECT
+            select_clause_element:
+              numeric_literal: '2'
+      - format_clause:
+          keyword: FORMAT
+          format_name:
+            format_name_identifier: TSVRaw
+- statement_terminator: ;
+- statement:
+    explain_statement:
+    - keyword: EXPLAIN
+    - explain_option:
+        naked_identifier: actions
+        comparison_operator:
+          raw_comparison_operator: '='
+        numeric_literal: '1'
+    - comma: ','
+    - explain_option:
+        naked_identifier: compact
+        comparison_operator:
+          raw_comparison_operator: '='
+        numeric_literal: '0'
+    - select_statement:
+        select_clause:
+          keyword: SELECT
+          select_clause_element:
+            function:
+              function_name:
+                function_name_identifier: sum
+              function_contents:
+                bracketed:
+                  start_bracket: (
+                  expression:
+                    column_reference:
+                      naked_identifier: number
+                  end_bracket: )
+        from_clause:
+          keyword: FROM
+          from_expression:
+            from_expression_element:
+              table_expression:
+                function:
+                  function_name:
+                    function_name_identifier: numbers
+                  function_contents:
+                    bracketed:
+                      start_bracket: (
+                      expression:
+                        numeric_literal: '10'
+                      end_bracket: )
+        groupby_clause:
+        - keyword: GROUP
+        - keyword: BY
+        - expression:
+            column_reference:
+              naked_identifier: number
+            binary_operator: '%'
+            numeric_literal: '4'
+- statement_terminator: ;
+- statement:
+    explain_statement:
+    - keyword: EXPLAIN
+    - keyword: PLAN
+    - explain_option:
+        naked_identifier: indexes
+        comparison_operator:
+          raw_comparison_operator: '='
+        numeric_literal: '1'
+    - select_statement:
+        select_clause:
+          keyword: SELECT
+          select_clause_element:
+            wildcard_expression:
+              wildcard_identifier:
+                star: '*'
+        from_clause:
+          keyword: FROM
+          from_expression:
+            from_expression_element:
+              table_expression:
+                table_reference:
+                  naked_identifier: t
+        where_clause:
+          keyword: WHERE
+          expression:
+            column_reference:
+              naked_identifier: x
+            comparison_operator:
+              raw_comparison_operator: '='
+            numeric_literal: '1'
+        settings_clause:
+          keyword: SETTINGS
+          naked_identifier: use_query_condition_cache
+          comparison_operator:
+            raw_comparison_operator: '='
+          numeric_literal: '0'
+- statement_terminator: ;
+- statement:
+    explain_statement:
+    - keyword: EXPLAIN
+    - keyword: PIPELINE
+    - explain_option:
+        naked_identifier: header
+        comparison_operator:
+          raw_comparison_operator: '='
+        numeric_literal: '1'
+    - comma: ','
+    - explain_option:
+        naked_identifier: graph
+        comparison_operator:
+          raw_comparison_operator: '='
+        numeric_literal: '1'
+    - select_statement:
+        select_clause:
+          keyword: SELECT
+          select_clause_element:
+            function:
+              function_name:
+                function_name_identifier: sum
+              function_contents:
+                bracketed:
+                  start_bracket: (
+                  expression:
+                    column_reference:
+                      naked_identifier: number
+                  end_bracket: )
+        from_clause:
+          keyword: FROM
+          from_expression:
+            from_expression_element:
+              table_expression:
+                function:
+                  function_name:
+                    function_name_identifier: numbers_mt
+                  function_contents:
+                    bracketed:
+                      start_bracket: (
+                      expression:
+                        numeric_literal: '100000'
+                      end_bracket: )
+        groupby_clause:
+        - keyword: GROUP
+        - keyword: BY
+        - expression:
+            column_reference:
+              naked_identifier: number
+            binary_operator: '%'
+            numeric_literal: '4'
+- statement_terminator: ;
+- statement:
+    explain_statement:
+    - keyword: EXPLAIN
+    - keyword: ANALYZE
+    - select_statement:
+        select_clause:
+        - keyword: SELECT
+        - select_clause_element:
+            expression:
+              column_reference:
+                naked_identifier: number
+              binary_operator: '%'
+              numeric_literal: '10'
+            alias_expression:
+              alias_operator:
+                keyword: AS
+              naked_identifier: k
+        - comma: ','
+        - select_clause_element:
+            function:
+              function_name:
+                function_name_identifier: count
+              function_contents:
+                bracketed:
+                  start_bracket: (
+                  end_bracket: )
+        from_clause:
+          keyword: FROM
+          from_expression:
+            from_expression_element:
+              table_expression:
+                function:
+                  function_name:
+                    function_name_identifier: numbers_mt
+                  function_contents:
+                    bracketed:
+                      start_bracket: (
+                      expression:
+                        numeric_literal: '1000000'
+                      end_bracket: )
+        groupby_clause:
+        - keyword: GROUP
+        - keyword: BY
+        - column_reference:
+            naked_identifier: k
+- statement_terminator: ;
+- statement:
+    explain_statement:
+    - keyword: EXPLAIN
+    - keyword: ESTIMATE
+    - select_statement:
+        select_clause:
+          keyword: SELECT
+          select_clause_element:
+            wildcard_expression:
+              wildcard_identifier:
+                star: '*'
+        from_clause:
+          keyword: FROM
+          from_expression:
+            from_expression_element:
+              table_expression:
+                table_reference:
+                  naked_identifier: ttt
+- statement_terminator: ;
+- statement:
+    explain_statement:
+    - keyword: EXPLAIN
+    - keyword: WHATIF
+    - explain_option:
+        naked_identifier: empirical
+        comparison_operator:
+          raw_comparison_operator: '='
+        numeric_literal: '0'
+    - select_statement:
+        select_clause:
+          keyword: SELECT
+          select_clause_element:
+            wildcard_expression:
+              wildcard_identifier:
+                star: '*'
+        from_clause:
+          keyword: FROM
+          from_expression:
+            from_expression_element:
+              table_expression:
+                table_reference:
+                  naked_identifier: t
+        where_clause:
+          keyword: WHERE
+          expression:
+            column_reference:
+              naked_identifier: b
+            comparison_operator:
+              raw_comparison_operator: <
+            numeric_literal: '10'
+- statement_terminator: ;
+- statement:
+    explain_statement:
+    - keyword: EXPLAIN
+    - keyword: SUBSTRAIT
+    - select_statement:
+        select_clause:
+          keyword: SELECT
+          select_clause_element:
+            column_reference:
+              naked_identifier: id
+        from_clause:
+          keyword: FROM
+          from_expression:
+            from_expression_element:
+              table_expression:
+                table_reference:
+                  naked_identifier: t
+        where_clause:
+          keyword: WHERE
+          expression:
+            column_reference:
+              naked_identifier: value
+            comparison_operator:
+              raw_comparison_operator: '>'
+            numeric_literal: '2'
+        format_clause:
+          keyword: FORMAT
+          format_name:
+            format_name_identifier: TSVRaw
+- statement_terminator: ;
+- statement:
+    explain_statement:
+    - keyword: EXPLAIN
+    - keyword: CURRENT
+    - keyword: TRANSACTION
+- statement_terminator: ;
+- statement:
+    explain_statement:
+    - keyword: EXPLAIN
+    - keyword: CURRENT
+    - keyword: TRANSACTION
+    - format_clause:
+        keyword: FORMAT
+        format_name:
+          format_name_identifier: TSVRaw
+- statement_terminator: ;
+- statement:
+    explain_statement:
+    - keyword: EXPLAIN
+    - keyword: TABLE
+    - keyword: OVERRIDE
+    - function:
+        function_name:
+          function_name_identifier: mysql
+        function_contents:
+          bracketed:
+          - start_bracket: (
+          - expression:
+              quoted_literal: "'127.0.0.1:3306'"
+          - comma: ','
+          - expression:
+              quoted_literal: "'db'"
+          - comma: ','
+          - expression:
+              quoted_literal: "'tbl'"
+          - comma: ','
+          - expression:
+              quoted_literal: "'root'"
+          - comma: ','
+          - expression:
+              quoted_literal: "'clickhouse'"
+          - end_bracket: )
+    - keyword: PARTITION
+    - keyword: BY
+    - expression:
+        function:
+          function_name:
+            function_name_identifier: toYYYYMM
+          function_contents:
+            bracketed:
+              start_bracket: (
+              expression:
+                function:
+                  function_name:
+                    function_name_identifier: assumeNotNull
+                  function_contents:
+                    bracketed:
+                      start_bracket: (
+                      expression:
+                        column_reference:
+                          naked_identifier: created
+                      end_bracket: )
+              end_bracket: )
+- statement_terminator: ;
+- statement:
+    explain_statement:
+    - keyword: EXPLAIN
+    - keyword: TABLE
+    - keyword: OVERRIDE
+    - function:
+        function_name:
+          function_name_identifier: postgresql
+        function_contents:
+          bracketed:
+          - start_bracket: (
+          - expression:
+              quoted_literal: "'localhost:5432'"
+          - comma: ','
+          - expression:
+              quoted_literal: "'db'"
+          - comma: ','
+          - expression:
+              quoted_literal: "'tbl'"
+          - comma: ','
+          - expression:
+              quoted_literal: "'user'"
+          - comma: ','
+          - expression:
+              quoted_literal: "'pass'"
+          - end_bracket: )
+    - keyword: COLUMNS
+    - bracketed:
+      - start_bracket: (
+      - column_definition:
+          naked_identifier: id
+          data_type:
+            data_type_identifier: UInt64
+      - comma: ','
+      - column_definition:
+          naked_identifier: created
+          data_type:
+            data_type_identifier: DateTime
+      - end_bracket: )
+    - keyword: ORDER
+    - keyword: BY
+    - expression:
+        column_reference:
+          naked_identifier: id
+    - keyword: PRIMARY
+    - keyword: KEY
+    - expression:
+        column_reference:
+          naked_identifier: id
+- statement_terminator: ;
+- statement:
+    explain_statement:
+    - keyword: EXPLAIN
+    - keyword: QUERY
+    - keyword: TREE
+    - explain_option:
+        naked_identifier: passes
+        comparison_operator:
+          raw_comparison_operator: '='
+        numeric_literal:
+          sign_indicator: '-'
+          numeric_literal: '1'
+    - select_statement:
+        select_clause:
+          keyword: SELECT
+          select_clause_element:
+            numeric_literal: '1'
+- statement_terminator: ;
+- statement:
+    explain_statement:
+    - keyword: EXPLAIN
+    - keyword: TABLE
+    - keyword: OVERRIDE
+    - function:
+        function_name:
+          function_name_identifier: mysql
+        function_contents:
+          bracketed:
+          - start_bracket: (
+          - expression:
+              quoted_literal: "'127.0.0.1:3306'"
+          - comma: ','
+          - expression:
+              quoted_literal: "'db'"
+          - comma: ','
+          - expression:
+              quoted_literal: "'tbl'"
+          - comma: ','
+          - expression:
+              quoted_literal: "'root'"
+          - comma: ','
+          - expression:
+              quoted_literal: "'clickhouse'"
+          - end_bracket: )
+    - keyword: ORDER
+    - keyword: BY
+    - expression:
+        function:
+          function_name:
+            function_name_identifier: toYYYYMM
+          function_contents:
+            bracketed:
+              start_bracket: (
+              expression:
+                column_reference:
+                  naked_identifier: created
+              end_bracket: )
+    - keyword: SAMPLE
+    - keyword: BY
+    - expression:
+        function:
+          function_name:
+            function_name_identifier: intHash32
+          function_contents:
+            bracketed:
+              start_bracket: (
+              expression:
+                column_reference:
+                  naked_identifier: id
+              end_bracket: )
+    - table_ttl_segment:
+        keyword: TTL
+        expression:
+          column_reference:
+            naked_identifier: created
+          binary_operator: +
+          interval_expression:
+            keyword: INTERVAL
+            numeric_literal: '1'
+            date_part: MONTH
+    - format_clause:
+        keyword: FORMAT
+        format_name:
+          format_name_identifier: TSVRaw
+- statement_terminator: ;
+- statement:
+    explain_statement:
+    - keyword: EXPLAIN
+    - keyword: TABLE
+    - keyword: OVERRIDE
+    - function:
+        function_name:
+          function_name_identifier: mysql
+        function_contents:
+          bracketed:
+          - start_bracket: (
+          - expression:
+              quoted_literal: "'127.0.0.1:3306'"
+          - comma: ','
+          - expression:
+              quoted_literal: "'db'"
+          - comma: ','
+          - expression:
+              quoted_literal: "'tbl'"
+          - comma: ','
+          - expression:
+              quoted_literal: "'root'"
+          - comma: ','
+          - expression:
+              quoted_literal: "'clickhouse'"
+          - end_bracket: )
+    - keyword: ORDER
+    - keyword: BY
+    - expression:
+        bracketed:
+        - start_bracket: (
+        - column_reference:
+            naked_identifier: id
+        - comma: ','
+        - column_reference:
+            naked_identifier: created
+        - end_bracket: )
+- statement_terminator: ;
+- statement:
+    explain_statement:
+    - keyword: EXPLAIN
+    - keyword: TABLE
+    - keyword: OVERRIDE
+    - function:
+        function_name:
+          function_name_identifier: mysql
+        function_contents:
+          bracketed:
+          - start_bracket: (
+          - expression:
+              quoted_literal: "'127.0.0.1:3306'"
+          - comma: ','
+          - expression:
+              quoted_literal: "'db'"
+          - comma: ','
+          - expression:
+              quoted_literal: "'tbl'"
+          - comma: ','
+          - expression:
+              quoted_literal: "'root'"
+          - comma: ','
+          - expression:
+              quoted_literal: "'clickhouse'"
+          - end_bracket: )
+    - keyword: ORDER
+    - keyword: BY
+    - expression:
+        function:
+          function_name:
+            function_name_identifier: tuple
+          function_contents:
+            bracketed:
+              start_bracket: (
+              end_bracket: )
+- statement_terminator: ;

@@ -681,6 +681,8 @@ def generate_rules_documentation(output_dir: Path) -> dict[str, Any]:
             "jinja": "Jinja templating best practices",
             "tsql": "T-SQL specific conventions",
             "bigquery": "BigQuery-specific conventions and layout",
+            "oracle": "Oracle specific conventions",
+            "postgres": "PostgreSQL specific conventions",
         }
         index_content += descriptions.get(bundle_key, "SQL linting rules")
         index_content += "\n\n"

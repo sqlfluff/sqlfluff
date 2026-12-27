@@ -112,9 +112,10 @@ fn cp01_violations(
 ///
 /// Same `(leaf_index, fixed_raw, concrete_policy)` contract as
 /// [`cp01_violations`]; `policy` additionally accepts `pascal`/`camel`/`snake`
-/// (CP02 reads `extended_capitalisation_policy`). Returns `None` if an
-/// applicable target identifier is templated so the Python rule handles
-/// `_literal_spans` / `SourceFix`.
+/// (CP02 reads `extended_capitalisation_policy`). Skips entirely templated
+/// identifiers in Rust and returns `None` only if an applicable target
+/// identifier is partly templated so the Python rule handles `_literal_spans` /
+/// `SourceFix`.
 #[pyfunction]
 #[pyo3(signature = (tree, policy, unquoted_identifiers_policy="all", dialect="ansi", ignore_words=vec![]))]
 fn cp02_violations(
@@ -172,6 +173,17 @@ fn cp05_violations(
 ) -> Vec<(usize, String, String)> {
     let ignore: HashSet<String> = ignore_words.into_iter().collect();
     tree.with_arena(|arena| crate::cp05::cp05_violations(arena, policy, &ignore, ignore_templated))
+}
+
+/// Experimental: detect CV02 (`convention.coalesce`) violations natively.
+///
+/// Runs CV02's detection loop entirely in Rust over the arena read API and
+/// returns the leaf indices (1:1 with Python's `raw_segments`) of `IFNULL` and
+/// `NVL` `function_name_identifier` segments in unqualified `function` calls,
+/// or `None` if a matching identifier is not a raw leaf segment.
+#[pyfunction]
+fn cv02_violations(tree: &PyTree) -> Option<Vec<usize>> {
+    tree.with_arena(crate::cv02::cv02_violations)
 }
 
 /// Build the reflow sequence natively and describe each element as a dict,
@@ -327,5 +339,6 @@ pub fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(cp03_violations, m)?)?;
     m.add_function(wrap_pyfunction!(cp04_violations, m)?)?;
     m.add_function(wrap_pyfunction!(cp05_violations, m)?)?;
+    m.add_function(wrap_pyfunction!(cv02_violations, m)?)?;
     Ok(())
 }

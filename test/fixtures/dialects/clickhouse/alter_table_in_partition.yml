@@ -1,0 +1,267 @@
+# YML test files are auto-generated from SQL files and should not be edited by
+# hand. To help enforce this, the "hash" field in the file must match a hash
+# computed by SQLFluff when running the tests. Please run
+# `python test/generate_parse_fixture_yml.py`  to generate them after adding or
+# altering SQL files.
+_hash: 79894400b7a529034404fa66e9b132309ef0201a8eeffd5a9e8e5ff7f7165c45
+file:
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: mt
+    - keyword: UPDATE
+    - naked_identifier: x
+    - comparison_operator:
+        raw_comparison_operator: '='
+    - expression:
+        column_reference:
+          naked_identifier: x
+        binary_operator: +
+        numeric_literal: '1'
+    - keyword: IN
+    - keyword: PARTITION
+    - numeric_literal: '2'
+    - where_clause:
+        keyword: WHERE
+        expression:
+          column_reference:
+            naked_identifier: p
+          comparison_operator:
+            raw_comparison_operator: '='
+          numeric_literal: '2'
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: mt
+    - keyword: UPDATE
+    - naked_identifier: x
+    - comparison_operator:
+        raw_comparison_operator: '='
+    - expression:
+        column_reference:
+          naked_identifier: x
+        binary_operator: +
+        numeric_literal: '1'
+    - keyword: IN
+    - keyword: PARTITION
+    - keyword: ID
+    - quoted_identifier: "'2'"
+    - where_clause:
+        keyword: WHERE
+        expression:
+          column_reference:
+            naked_identifier: p
+          comparison_operator:
+            raw_comparison_operator: '='
+          numeric_literal: '2'
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: mt
+    - keyword: UPDATE
+    - naked_identifier: x
+    - comparison_operator:
+        raw_comparison_operator: '='
+    - expression:
+        numeric_literal: '0'
+    - comma: ','
+    - naked_identifier: y
+    - comparison_operator:
+        raw_comparison_operator: '='
+    - expression:
+        quoted_literal: "'a'"
+    - keyword: IN
+    - keyword: PARTITION
+    - numeric_literal: '1'
+    - comma: ','
+    - numeric_literal: '2'
+    - where_clause:
+        keyword: WHERE
+        expression:
+          column_reference:
+            naked_identifier: p
+          keyword: IN
+          tuple:
+            bracketed:
+            - start_bracket: (
+            - numeric_literal: '1'
+            - comma: ','
+            - numeric_literal: '2'
+            - end_bracket: )
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: mt
+    - keyword: DELETE
+    - keyword: IN
+    - keyword: PARTITION
+    - numeric_literal: '2'
+    - where_clause:
+        keyword: WHERE
+        expression:
+          column_reference:
+            naked_identifier: p
+          comparison_operator:
+            raw_comparison_operator: '='
+          numeric_literal: '2'
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: mt
+    - keyword: DELETE
+    - keyword: IN
+    - keyword: PARTITION
+    - keyword: ID
+    - quoted_identifier: "'2'"
+    - where_clause:
+        keyword: WHERE
+        expression:
+          column_reference:
+            naked_identifier: p
+          comparison_operator:
+            raw_comparison_operator: '='
+          numeric_literal: '2'
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: visits
+    - keyword: CLEAR
+    - keyword: COLUMN
+    - naked_identifier: hour
+    - keyword: IN
+    - keyword: PARTITION
+    - numeric_literal: '201902'
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: visits
+    - keyword: CLEAR
+    - keyword: COLUMN
+    - naked_identifier: browser
+    - keyword: IN
+    - keyword: PARTITION
+    - function:
+        function_name:
+          function_name_identifier: tuple
+        function_contents:
+          bracketed:
+            start_bracket: (
+            end_bracket: )
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: visits
+    - keyword: CLEAR
+    - keyword: COLUMN
+    - keyword: IF
+    - keyword: EXISTS
+    - naked_identifier: browser
+    - keyword: IN
+    - keyword: PARTITION
+    - quoted_identifier: "'2019-02-01'"
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: visits
+    - keyword: CLEAR
+    - keyword: INDEX
+    - naked_identifier: idx_duration
+    - keyword: IN
+    - keyword: PARTITION
+    - numeric_literal: '201902'
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: mt
+    - keyword: REWRITE
+    - keyword: PARTS
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: mt
+    - keyword: REWRITE
+    - keyword: PARTS
+    - keyword: IN
+    - keyword: PARTITION
+    - numeric_literal: '2'
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: my_table
+    - keyword: APPLY
+    - keyword: PATCHES
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: my_table
+    - on_cluster_clause:
+      - keyword: 'ON'
+      - keyword: CLUSTER
+      - naked_identifier: my_cluster
+    - keyword: APPLY
+    - keyword: PATCHES
+    - keyword: IN
+    - keyword: PARTITION
+    - quoted_identifier: "'2024-01'"
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: my_table
+    - keyword: APPLY
+    - keyword: DELETED
+    - keyword: MASK
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: my_table
+    - keyword: APPLY
+    - keyword: DELETED
+    - keyword: MASK
+    - keyword: IN
+    - keyword: PARTITION
+    - numeric_literal: '202401'
+- statement_terminator: ;

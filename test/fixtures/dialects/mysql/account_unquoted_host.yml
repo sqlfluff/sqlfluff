@@ -1,0 +1,166 @@
+# YML test files are auto-generated from SQL files and should not be edited by
+# hand. To help enforce this, the "hash" field in the file must match a hash
+# computed by SQLFluff when running the tests. Please run
+# `python test/generate_parse_fixture_yml.py`  to generate them after adding or
+# altering SQL files.
+_hash: 883b74a51dd4d7a78b09c5e90d34eb8741faaca539971789767ec695df59a374
+file:
+- statement:
+    create_user_statement:
+    - keyword: CREATE
+    - keyword: USER
+    - role_reference:
+        naked_identifier: jeffrey
+        at_sign_literal: '@localhost'
+    - keyword: IDENTIFIED
+    - keyword: BY
+    - quoted_literal: "'password'"
+- statement_terminator: ;
+- statement:
+    create_user_statement:
+    - keyword: CREATE
+    - keyword: USER
+    - role_reference:
+        quoted_identifier: "'jeffrey'"
+        at_sign_literal: '@localhost'
+    - comma: ','
+    - role_reference:
+        quoted_identifier: '`jeanne`'
+        at_sign_literal: '@127.0.0.1'
+    - comma: ','
+    - role_reference:
+        naked_identifier: app
+        at_sign_literal: '@db1.example.com'
+- statement_terminator: ;
+- statement:
+    rename_user_statement:
+    - keyword: RENAME
+    - keyword: USER
+    - role_reference:
+        naked_identifier: jeffrey
+        at_sign_literal: '@localhost'
+    - keyword: TO
+    - role_reference:
+        naked_identifier: jeff
+        at_sign_literal: '@localhost'
+- statement_terminator: ;
+- statement:
+    drop_user_statement:
+    - keyword: DROP
+    - keyword: USER
+    - keyword: IF
+    - keyword: EXISTS
+    - role_reference:
+        naked_identifier: jeffrey
+        at_sign_literal: '@localhost'
+    - comma: ','
+    - role_reference:
+        naked_identifier: jeanne
+        at_sign_literal: '@127.0.0.1'
+- statement_terminator: ;
+- statement:
+    access_statement:
+      grant_statement:
+      - keyword: GRANT
+      - access_permissions:
+          access_permission:
+            keyword: ALL
+      - keyword: 'ON'
+      - access_object:
+          wildcard_identifier:
+          - star: '*'
+          - dot: .
+          - star: '*'
+      - keyword: TO
+      - role_reference:
+          naked_identifier: root
+          at_sign_literal: '@localhost'
+      - keyword: WITH
+      - keyword: GRANT
+      - keyword: OPTION
+- statement_terminator: ;
+- statement:
+    access_statement:
+      revoke_statement:
+      - keyword: REVOKE
+      - access_permissions:
+          access_permission:
+            keyword: SELECT
+      - keyword: 'ON'
+      - access_object:
+          wildcard_identifier:
+            naked_identifier: db1
+            dot: .
+            star: '*'
+      - keyword: FROM
+      - access_target:
+          role_reference:
+            naked_identifier: jeffrey
+            at_sign_literal: '@localhost'
+- statement_terminator: ;
+- statement:
+    show_statement:
+    - keyword: SHOW
+    - keyword: GRANTS
+    - keyword: FOR
+    - role_reference:
+        naked_identifier: jeffrey
+        at_sign_literal: '@localhost'
+- statement_terminator: ;
+- statement:
+    set_password_statement:
+    - keyword: SET
+    - keyword: PASSWORD
+    - keyword: FOR
+    - role_reference:
+        naked_identifier: jeffrey
+        at_sign_literal: '@localhost'
+    - comparison_operator:
+        raw_comparison_operator: '='
+    - quoted_literal: "'password'"
+- statement_terminator: ;
+- statement:
+    create_view_statement:
+    - keyword: CREATE
+    - definer_segment:
+        keyword: DEFINER
+        comparison_operator:
+          raw_comparison_operator: '='
+        role_reference:
+          naked_identifier: root
+          at_sign_literal: '@localhost'
+    - keyword: VIEW
+    - table_reference:
+        naked_identifier: v
+    - keyword: AS
+    - select_statement:
+        select_clause:
+          keyword: SELECT
+          select_clause_element:
+            numeric_literal: '1'
+- statement_terminator: ;
+- statement:
+    create_procedure_statement:
+    - keyword: CREATE
+    - definer_segment:
+        keyword: DEFINER
+        comparison_operator:
+          raw_comparison_operator: '='
+        role_reference:
+          naked_identifier: root
+          at_sign_literal: '@localhost'
+    - keyword: PROCEDURE
+    - function_name:
+        function_name_identifier: p
+    - procedure_parameter_list:
+        bracketed:
+          start_bracket: (
+          end_bracket: )
+    - function_definition:
+        statement:
+          select_statement:
+            select_clause:
+              keyword: SELECT
+              select_clause_element:
+                numeric_literal: '1'
+- statement_terminator: ;

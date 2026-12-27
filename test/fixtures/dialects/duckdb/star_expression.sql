@@ -40,3 +40,7 @@ FROM (SELECT NULL AS a, 42 AS b, true AS c);
 SELECT * EXCLUDE (a, b, c,) FROM tbl;
 SELECT * REPLACE (a + 1 as a, b || 'c' as b,) FROM TBL;
 SELECT * RENAME (a as apple, b as berry,) FROM TBL;
+
+-- REPLACE and RENAME combined
+SELECT * REPLACE (b + 1 AS b) RENAME (c AS d) FROM tbl;
+SELECT * EXCLUDE (a) REPLACE (b + 1 AS b) RENAME (c AS d) FROM tbl;

@@ -105,7 +105,8 @@ def large_file_check(func: Callable[..., T]) -> Callable[..., T]:
                         "Skipping to avoid parser lock. Users can increase this "
                         "limit in their config by setting the "
                         "'large_file_skip_char_limit' value, or disable by "
-                        "setting it to zero."
+                        "setting it to zero.",
+                        warn=config.get("large_file_skip_warn", default=True),
                     )
         return func(
             self, in_str=in_str, fname=fname, config=config, formatter=formatter
@@ -357,6 +358,22 @@ class TemplatedFile:
         if first_idx is None:  # pragma: no cover
             raise ValueError("Position Not Found")
         return first_idx, last_idx
+
+    def templated_pos_to_source_pos(self, templated_pos: int) -> int:
+        """Find the source position of the character at a templated position.
+
+        If there are template tags at this position, the character is after
+        them. If a loop rendered the character, this is its position in the
+        loop body. The end of the templated file is the end of the source.
+        """
+        for slice_type, source_slice, templated_slice in self.sliced_file:
+            if templated_slice.start <= templated_pos < templated_slice.stop:
+                source_pos: int = source_slice.start
+                if slice_type == "literal":
+                    source_pos += templated_pos - templated_slice.start
+                return source_pos
+        # It's the end of the file.
+        return len(self.source_str)
 
     def raw_slices_spanning_source_slice(
         self, source_slice: slice
