@@ -2537,6 +2537,30 @@ def test__cli__command_lint_serialize_multiple_files(serialize, write_file, tmp_
         raise Exception
 
 
+@pytest.mark.parametrize(
+    "sql,code,help_uri",
+    [
+        (
+            "SELECT a  + b FROM tbl\n",
+            "LT01",
+            "https://docs.sqlfluff.com/en/stable/perma/rule/LT01.html",
+        ),
+        # Parse errors have no rule page, so no link.
+        ("SELECT FROM WHERE (\n", "PRS", None),
+    ],
+)
+def test__cli__command_lint_sarif_help_uri(sql, code, help_uri):
+    """SARIF output only links to documentation for rules which have a page."""
+    result = invoke_assert_code(
+        ret_code=1,
+        args=[lint, ("-", "--dialect", "ansi", "--format", "sarif")],
+        cli_input=sql,
+    )
+    run = json.loads(result.stdout)["runs"][0]
+    rules = {rule["id"]: rule for rule in run["tool"]["driver"]["rules"]}
+    assert rules[code].get("helpUri") == help_uri
+
+
 def test__cli__command_lint_serialize_github_annotation():
     """Test format of github-annotation output."""
     fpath = "test/fixtures/linter/identifier_capitalisation.sql"
