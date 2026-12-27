@@ -4,6 +4,7 @@ import contextvars
 import logging
 import os
 import pickle
+import sys
 import threading
 from unittest.mock import patch
 
@@ -690,6 +691,26 @@ def test__parallel_runner__worker_base_exception_skips_file(monkeypatch):
     assert f"Unable to lint {failing} due to an internal error" in caplog.text
     assert "Abort: Out of budget" in caplog.text
     assert [linted_file.path for linted_file in results] == [other]
+
+
+def test__parallel_runner__workers_use_recursion_limit(tmp_path):
+    """Worker processes use the main process's recursion limit."""
+    nested = "ABS(" * 60 + "1" + ")" * 60
+    for fname in ("a.sql", "b.sql"):
+        (tmp_path / fname).write_text(f"SELECT {nested} AS x\n")
+    lntr = Linter(
+        config=FluffConfig(
+            overrides={"dialect": "ansi", "max_parse_depth": 0, "rules": "LT12"}
+        )
+    )
+    original_limit = sys.getrecursionlimit()
+    sys.setrecursionlimit(5000)
+    try:
+        result = lntr.lint_paths((str(tmp_path),), processes=2)
+    finally:
+        sys.setrecursionlimit(original_limit)
+    assert result.stats(1, 0)["files"] == 2
+    assert result.get_violations() == []
 
 
 def test__parallel_runner__apply_unpickles_root_config_once():
