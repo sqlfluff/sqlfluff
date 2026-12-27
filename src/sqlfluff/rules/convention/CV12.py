@@ -7,6 +7,7 @@ from typing import Deque
 from sqlfluff.core.parser import BaseSegment
 from sqlfluff.core.parser.segments.common import (
     BinaryOperatorSegment,
+    NewlineSegment,
     WhitespaceSegment,
 )
 from sqlfluff.core.parser.segments.keyword import KeywordSegment
@@ -216,14 +217,18 @@ class Rule_CV12(BaseRule):
                                 BinaryOperatorSegment("AND")
                             )
 
-                    while join_clause_fix_segments and join_clause_fix_segments[
-                        0
-                    ].is_type("whitespace", "binary_operator"):
-                        join_clause_fix_segments.popleft()
-                    while join_clause_fix_segments and join_clause_fix_segments[
-                        -1
-                    ].is_type("whitespace", "binary_operator"):
-                        join_clause_fix_segments.pop()
+                    self._trim_condition(join_clause_fix_segments)
+
+                    if any(
+                        join_clause_fix_segments[idx].is_type("comment")
+                        for idx in (0, -1)
+                    ):
+                        # An expression can't start or end with a comment, and
+                        # moving one elsewhere risks commenting out code. Flag
+                        # the violation, but leave the conditions in WHERE.
+                        consumed_subexpressions -= this_join_clause_subexpressions
+                        yield LintResult(anchor=join_clause)
+                        continue
 
                     join_on_expression = ExpressionSegment(
                         tuple(join_clause_fix_segments),
@@ -266,14 +271,12 @@ class Rule_CV12(BaseRule):
                 where_clause_fix_segments.extend(subexpr_segments)
                 where_clause_fix_segments.append(BinaryOperatorSegment("AND"))
 
-        while where_clause_fix_segments and where_clause_fix_segments[0].is_type(
-            "whitespace", "binary_operator"
+        self._trim_condition(where_clause_fix_segments)
+        if where_clause_fix_segments and where_clause_fix_segments[-1].is_type(
+            "inline_comment"
         ):
-            where_clause_fix_segments.popleft()
-        while where_clause_fix_segments and where_clause_fix_segments[-1].is_type(
-            "whitespace", "binary_operator"
-        ):
-            where_clause_fix_segments.pop()
+            # Don't let the comment swallow whatever follows the WHERE clause.
+            where_clause_fix_segments.append(NewlineSegment())
 
         if where_clause_fix_segments:
             where_clause_expr = where_clause.get_child("expression")
@@ -297,6 +300,15 @@ class Rule_CV12(BaseRule):
             ):
                 fixes.append(LintFix.delete(select_statement.segments[where_idx - 1]))
             yield LintResult(anchor=where_clause, fixes=fixes)
+
+    @staticmethod
+    def _trim_condition(segments: Deque[BaseSegment]) -> None:
+        """Trim whitespace, newlines and operators from both ends, in place."""
+        trim_types = ("whitespace", "newline", "binary_operator")
+        while segments and segments[0].is_type(*trim_types):
+            segments.popleft()
+        while segments and segments[-1].is_type(*trim_types):
+            segments.pop()
 
     @staticmethod
     def _get_from_expression_element_alias(from_expr_element: BaseSegment) -> str:
