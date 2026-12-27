@@ -1,0 +1,351 @@
+# YML test files are auto-generated from SQL files and should not be edited by
+# hand. To help enforce this, the "hash" field in the file must match a hash
+# computed by SQLFluff when running the tests. Please run
+# `python test/generate_parse_fixture_yml.py`  to generate them after adding or
+# altering SQL files.
+_hash: 50c44f27d7799c559fd709c0df73158c2286fdc5cf82c408a40b5cdcc7afaa67
+file:
+- statement:
+    merge_statement:
+    - keyword: MERGE
+    - keyword: INTO
+    - table_reference:
+        naked_identifier: t
+    - keyword: USING
+    - table_reference:
+        naked_identifier: u
+    - join_on_condition:
+        keyword: 'ON'
+        expression:
+        - column_reference:
+          - naked_identifier: t
+          - dot: .
+          - naked_identifier: a
+        - comparison_operator:
+            raw_comparison_operator: '='
+        - column_reference:
+          - naked_identifier: u
+          - dot: .
+          - naked_identifier: a
+    - merge_match:
+      - merge_when_matched_clause:
+        - keyword: WHEN
+        - keyword: MATCHED
+        - keyword: AND
+        - expression:
+          - column_reference:
+            - naked_identifier: u
+            - dot: .
+            - naked_identifier: b
+          - keyword: IS
+          - keyword: NOT
+          - null_literal: 'NULL'
+        - keyword: THEN
+        - merge_update_clause:
+            keyword: UPDATE
+            set_clause_list:
+              keyword: SET
+              set_clause:
+              - column_reference:
+                  naked_identifier: b
+              - comparison_operator:
+                  raw_comparison_operator: '='
+              - column_reference:
+                - naked_identifier: u
+                - dot: .
+                - naked_identifier: b
+      - merge_when_not_matched_clause:
+        - keyword: WHEN
+        - keyword: NOT
+        - keyword: MATCHED
+        - keyword: AND
+        - expression:
+          - column_reference:
+            - naked_identifier: u
+            - dot: .
+            - naked_identifier: b
+          - keyword: IS
+          - keyword: NOT
+          - null_literal: 'NULL'
+        - keyword: THEN
+        - merge_insert_clause:
+            keyword: INSERT
+            bracketed:
+            - start_bracket: (
+            - column_reference:
+                naked_identifier: a
+            - comma: ','
+            - column_reference:
+                naked_identifier: b
+            - end_bracket: )
+            values_clause:
+              keyword: VALUES
+              bracketed:
+              - start_bracket: (
+              - expression:
+                  column_reference:
+                  - naked_identifier: u
+                  - dot: .
+                  - naked_identifier: a
+              - comma: ','
+              - expression:
+                  column_reference:
+                  - naked_identifier: u
+                  - dot: .
+                  - naked_identifier: b
+              - end_bracket: )
+      - keyword: ELSE
+      - keyword: IGNORE
+- statement_terminator: ;
+- statement:
+    merge_statement:
+    - keyword: MERGE
+    - keyword: INTO
+    - table_reference:
+        naked_identifier: t
+    - keyword: USING
+    - table_reference:
+        naked_identifier: u
+    - join_on_condition:
+        keyword: 'ON'
+        expression:
+        - column_reference:
+          - naked_identifier: t
+          - dot: .
+          - naked_identifier: a
+        - comparison_operator:
+            raw_comparison_operator: '='
+        - column_reference:
+          - naked_identifier: u
+          - dot: .
+          - naked_identifier: a
+    - merge_match:
+        merge_when_matched_clause:
+        - keyword: WHEN
+        - keyword: MATCHED
+        - keyword: THEN
+        - merge_delete_clause:
+            keyword: DELETE
+    - isolation_clause:
+      - keyword: WITH
+      - keyword: UR
+- statement_terminator: ;
+- statement:
+    merge_statement:
+    - keyword: MERGE
+    - keyword: INTO
+    - table_reference:
+        naked_identifier: t
+    - keyword: USING
+    - table_reference:
+        naked_identifier: u
+    - join_on_condition:
+        keyword: 'ON'
+        expression:
+        - column_reference:
+          - naked_identifier: t
+          - dot: .
+          - naked_identifier: a
+        - comparison_operator:
+            raw_comparison_operator: '='
+        - column_reference:
+          - naked_identifier: u
+          - dot: .
+          - naked_identifier: a
+    - merge_match:
+        merge_when_matched_clause:
+        - keyword: WHEN
+        - keyword: MATCHED
+        - keyword: THEN
+        - merge_update_clause:
+            keyword: UPDATE
+            set_clause_list:
+              keyword: SET
+              set_clause:
+              - column_reference:
+                  naked_identifier: b
+              - comparison_operator:
+                  raw_comparison_operator: '='
+              - column_reference:
+                - naked_identifier: u
+                - dot: .
+                - naked_identifier: b
+    - isolation_clause:
+      - keyword: WITH
+      - keyword: RS
+- statement_terminator: ;
+- statement:
+    merge_statement:
+    - keyword: MERGE
+    - keyword: INTO
+    - table_reference:
+        naked_identifier: t
+    - keyword: USING
+    - table_reference:
+        naked_identifier: u
+    - join_on_condition:
+        keyword: 'ON'
+        expression:
+        - column_reference:
+          - naked_identifier: t
+          - dot: .
+          - naked_identifier: a
+        - comparison_operator:
+            raw_comparison_operator: '='
+        - column_reference:
+          - naked_identifier: u
+          - dot: .
+          - naked_identifier: a
+    - merge_match:
+      - merge_when_matched_clause:
+        - keyword: WHEN
+        - keyword: MATCHED
+        - keyword: AND
+        - expression:
+            column_reference:
+            - naked_identifier: u
+            - dot: .
+            - naked_identifier: b
+            keyword: IS
+            null_literal: 'NULL'
+        - keyword: THEN
+        - merge_signal_clause:
+          - keyword: SIGNAL
+          - keyword: SQLSTATE
+          - quoted_literal: "'70001'"
+          - keyword: SET
+          - keyword: MESSAGE_TEXT
+          - comparison_operator:
+              raw_comparison_operator: '='
+          - expression:
+              quoted_literal: "'b is null'"
+      - keyword: ELSE
+      - keyword: IGNORE
+- statement_terminator: ;
+- statement:
+    merge_statement:
+    - keyword: MERGE
+    - keyword: INTO
+    - table_reference:
+        naked_identifier: t
+    - keyword: USING
+    - table_reference:
+        naked_identifier: u
+    - join_on_condition:
+        keyword: 'ON'
+        expression:
+        - column_reference:
+          - naked_identifier: t
+          - dot: .
+          - naked_identifier: a
+        - comparison_operator:
+            raw_comparison_operator: '='
+        - column_reference:
+          - naked_identifier: u
+          - dot: .
+          - naked_identifier: a
+    - merge_match:
+      - merge_when_not_matched_clause:
+        - keyword: WHEN
+        - keyword: NOT
+        - keyword: MATCHED
+        - keyword: THEN
+        - merge_signal_clause:
+          - keyword: SIGNAL
+          - keyword: SQLSTATE
+          - quoted_literal: "'70002'"
+          - keyword: SET
+          - keyword: MESSAGE_TEXT
+          - comparison_operator:
+              raw_comparison_operator: '='
+          - expression:
+              column_reference:
+              - naked_identifier: u
+              - dot: .
+              - naked_identifier: a
+              binary_operator:
+              - pipe: '|'
+              - pipe: '|'
+              quoted_literal: "' cannot be inserted'"
+      - keyword: ELSE
+      - keyword: IGNORE
+- statement_terminator: ;
+- statement:
+    merge_statement:
+    - keyword: MERGE
+    - keyword: INTO
+    - table_reference:
+        naked_identifier: t
+    - keyword: USING
+    - table_reference:
+        naked_identifier: u
+    - join_on_condition:
+        keyword: 'ON'
+        expression:
+        - column_reference:
+          - naked_identifier: t
+          - dot: .
+          - naked_identifier: a
+        - comparison_operator:
+            raw_comparison_operator: '='
+        - column_reference:
+          - naked_identifier: u
+          - dot: .
+          - naked_identifier: a
+    - merge_match:
+        merge_when_matched_clause:
+        - keyword: WHEN
+        - keyword: MATCHED
+        - keyword: THEN
+        - merge_update_clause:
+            keyword: UPDATE
+            set_clause_list:
+              keyword: SET
+              set_clause:
+              - column_reference:
+                  naked_identifier: b
+              - comparison_operator:
+                  raw_comparison_operator: '='
+              - column_reference:
+                - naked_identifier: u
+                - dot: .
+                - naked_identifier: b
+        merge_when_not_matched_clause:
+        - keyword: WHEN
+        - keyword: NOT
+        - keyword: MATCHED
+        - keyword: THEN
+        - merge_insert_clause:
+            keyword: INSERT
+            bracketed:
+            - start_bracket: (
+            - column_reference:
+                naked_identifier: a
+            - comma: ','
+            - column_reference:
+                naked_identifier: b
+            - end_bracket: )
+            values_clause:
+              keyword: VALUES
+              bracketed:
+              - start_bracket: (
+              - expression:
+                  column_reference:
+                  - naked_identifier: u
+                  - dot: .
+                  - naked_identifier: a
+              - comma: ','
+              - expression:
+                  column_reference:
+                  - naked_identifier: u
+                  - dot: .
+                  - naked_identifier: b
+              - end_bracket: )
+    - keyword: NOT
+    - keyword: ATOMIC
+    - keyword: CONTINUE
+    - keyword: 'ON'
+    - keyword: SQLEXCEPTION
+    - keyword: QUERYNO
+    - numeric_literal: '10'
+- statement_terminator: ;

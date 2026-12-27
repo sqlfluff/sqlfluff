@@ -19,8 +19,8 @@ def get_configs_info() -> dict[str, ConfigInfo]:
             "validation": [True, False],
             "definition": (
                 "Should lines that contain only whitespace and an inline comment "
-                "whose entire content is one HTTP or HTTPS URL be ignored when "
-                "linting line lengths?"
+                "whose entire content is one URL of the form scheme://... "
+                "be ignored when linting line lengths?"
             ),
         },
         "ignore_comment_clauses": {

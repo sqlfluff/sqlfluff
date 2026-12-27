@@ -1,0 +1,39 @@
+# YML test files are auto-generated from SQL files and should not be edited by
+# hand. To help enforce this, the "hash" field in the file must match a hash
+# computed by SQLFluff when running the tests. Please run
+# `python test/generate_parse_fixture_yml.py`  to generate them after adding or
+# altering SQL files.
+_hash: aa8baa1de37b50cf9e3140264535298e248d228ca87353afb19f7d6dbaad78df
+file:
+- statement:
+    get_diagnostics_segment:
+    - keyword: GET
+    - keyword: DIAGNOSTICS
+    - variable: '@rows'
+    - comparison_operator:
+        raw_comparison_operator: '='
+    - keyword: ROW_COUNT
+- statement_terminator: ;
+- statement:
+    get_diagnostics_segment:
+    - keyword: GET
+    - keyword: DIAGNOSTICS
+    - variable: '@n'
+    - comparison_operator:
+        raw_comparison_operator: '='
+    - keyword: NUMBER
+    - comma: ','
+    - variable: '@rows'
+    - comparison_operator:
+        raw_comparison_operator: '='
+    - keyword: ROW_COUNT
+- statement_terminator: ;
+- statement:
+    get_diagnostics_segment:
+    - keyword: GET
+    - keyword: DIAGNOSTICS
+    - variable: rows_affected
+    - comparison_operator:
+        raw_comparison_operator: '='
+    - keyword: ROW_COUNT
+- statement_terminator: ;

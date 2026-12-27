@@ -1,0 +1,89 @@
+# YML test files are auto-generated from SQL files and should not be edited by
+# hand. To help enforce this, the "hash" field in the file must match a hash
+# computed by SQLFluff when running the tests. Please run
+# `python test/generate_parse_fixture_yml.py`  to generate them after adding or
+# altering SQL files.
+_hash: f6a99de91fa92baa3245a69a41f9b367a7dd884c4e8f5e6bef4649da5af80fed
+file:
+- statement:
+    show_statement:
+    - keyword: SHOW
+    - keyword: CLUSTERS
+- statement_terminator: ;
+- statement:
+    show_statement:
+    - keyword: SHOW
+    - keyword: CLUSTERS
+    - keyword: NOT
+    - keyword: LIKE
+    - quoted_literal: "'test%'"
+    - limit_clause:
+        keyword: LIMIT
+        limit_clause_component:
+          numeric_literal: '1'
+- statement_terminator: ;
+- statement:
+    show_statement:
+    - keyword: SHOW
+    - keyword: CLUSTER
+    - quoted_literal: "'test_shard_localhost'"
+- statement_terminator: ;
+- statement:
+    show_statement:
+    - keyword: SHOW
+    - keyword: SETTINGS
+    - keyword: LIKE
+    - quoted_literal: "'send_timeout'"
+- statement_terminator: ;
+- statement:
+    show_statement:
+    - keyword: SHOW
+    - keyword: CHANGED
+    - keyword: SETTINGS
+    - keyword: ILIKE
+    - quoted_literal: "'%MEMORY%'"
+- statement_terminator: ;
+- statement:
+    show_statement:
+    - keyword: SHOW
+    - keyword: SETTING
+    - naked_identifier: max_threads
+- statement_terminator: ;
+- statement:
+    show_statement:
+    - keyword: SHOW
+    - keyword: MERGES
+    - keyword: LIKE
+    - quoted_literal: "'your_t%'"
+    - limit_clause:
+        keyword: LIMIT
+        limit_clause_component:
+          numeric_literal: '1'
+- statement_terminator: ;
+- statement:
+    show_statement:
+    - keyword: SHOW
+    - keyword: PROCESSLIST
+    - format_clause:
+        keyword: FORMAT
+        format_name:
+          format_name_identifier: Vertical
+- statement_terminator: ;
+- statement:
+    show_statement:
+    - keyword: SHOW
+    - keyword: ENGINES
+- statement_terminator: ;
+- statement:
+    show_statement:
+    - keyword: SHOW
+    - keyword: FUNCTIONS
+    - keyword: ILIKE
+    - quoted_literal: "'%max%'"
+- statement_terminator: ;
+- statement:
+    show_statement:
+    - keyword: SHOW
+    - keyword: FILESYSTEM
+    - keyword: CACHES
+- statement_terminator: ;

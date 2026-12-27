@@ -36,6 +36,36 @@ if TYPE_CHECKING:  # pragma: no cover
 # Instantiate the config logger
 config_logger = logging.getLogger("sqlfluff.config")
 
+# Config keys that must not be modified via inline `-- sqlfluff:` directives
+# in linted SQL files. Allowing untrusted SQL to change these keys would let
+# a file disable parser DoS limits, load arbitrary local files or Python
+# modules, or override invocation-level security settings (e.g.
+# `--library-path none`).
+DISALLOWED_INLINE_CONFIG_KEYS: frozenset[tuple[str, ...]] = frozenset(
+    {
+        # Parser / linter DoS & resource limits
+        ("core", "max_parse_depth"),
+        ("core", "max_parse_nodes"),
+        ("core", "recursion_limit"),
+        ("core", "rust_parser_max_iterations"),
+        ("core", "rust_parser_warn_threshold"),
+        ("core", "runaway_limit"),
+        ("core", "large_file_skip_byte_limit"),
+        ("core", "processes"),
+        # Invocation-level / code-loading / templater security settings
+        ("core", "library_path"),
+        ("core", "templater"),
+        ("templater", "jinja", "library_path"),
+        ("templater", "jinja", "loader_search_path"),
+        ("templater", "jinja", "load_macros_from_path"),
+        ("templater", "jinja", "exclude_macros_from_path"),
+        ("templater", "jinja", "apply_dbt_builtins"),
+        ("templater", "dbt", "profiles_dir"),
+        ("templater", "dbt", "project_dir"),
+        ("templater", "dbt", "target_path"),
+    }
+)
+
 
 @cache
 def _shared_dialect(label: str) -> Dialect:
@@ -796,6 +826,17 @@ class FluffConfig:
         # Move to core section if appropriate
         if len(config_key) == 1:
             config_key = ("core",) + config_key
+        # Reject security-sensitive and resource-limit keys from inline SQL
+        # directives so untrusted SQL cannot disable DoS limits, load host
+        # files/modules, or overwrite invocation-level overrides.
+        if tuple(k.lower() for k in config_key) in DISALLOWED_INLINE_CONFIG_KEYS:
+            config_logger.warning(
+                "Disallowed inline config directive in %r: %r cannot be set "
+                "inline in SQL files and was ignored.",
+                fname,
+                ":".join(config_key),
+            )
+            return
         # Coerce data types
         config_record = (config_key, coerce_value(config_value))
         # Convert to dict & validate

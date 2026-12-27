@@ -1,0 +1,97 @@
+# YML test files are auto-generated from SQL files and should not be edited by
+# hand. To help enforce this, the "hash" field in the file must match a hash
+# computed by SQLFluff when running the tests. Please run
+# `python test/generate_parse_fixture_yml.py`  to generate them after adding or
+# altering SQL files.
+_hash: e41f5fc298c07ffec5a9d36d421261446798f9c32147ab99ee51320e7e094f15
+file:
+- delimiter_statement:
+    keyword: DELIMITER
+    delimiter_argument: //
+- statement:
+    create_procedure_statement:
+    - keyword: CREATE
+    - keyword: PROCEDURE
+    - function_name:
+        function_name_identifier: log_errors
+    - procedure_parameter_list:
+        bracketed:
+          start_bracket: (
+          end_bracket: )
+    - function_definition:
+        compound_statement:
+        - keyword: BEGIN
+        - statement_list:
+          - statement:
+              declare_statement:
+                keyword: DECLARE
+                variable: v_errno
+                data_type:
+                  data_type_identifier: INT
+          - statement_terminator: ;
+          - statement:
+              declare_statement:
+                keyword: DECLARE
+                variable: v_text
+                data_type:
+                  data_type_identifier: TEXT
+          - statement_terminator: ;
+          - statement:
+              declare_statement:
+              - keyword: DECLARE
+              - keyword: EXIT
+              - keyword: HANDLER
+              - keyword: FOR
+              - keyword: SQLEXCEPTION
+              - compound_statement:
+                - keyword: BEGIN
+                - statement_list:
+                  - statement:
+                      get_diagnostics_segment:
+                      - keyword: GET
+                      - keyword: STACKED
+                      - keyword: DIAGNOSTICS
+                      - keyword: CONDITION
+                      - numeric_literal: '1'
+                      - variable: v_errno
+                      - comparison_operator:
+                          raw_comparison_operator: '='
+                      - keyword: MYSQL_ERRNO
+                      - comma: ','
+                      - variable: v_text
+                      - comparison_operator:
+                          raw_comparison_operator: '='
+                      - keyword: MESSAGE_TEXT
+                  - statement_terminator: ;
+                  - statement:
+                      select_statement:
+                        select_clause:
+                        - keyword: SELECT
+                        - select_clause_element:
+                            column_reference:
+                              naked_identifier: v_errno
+                        - comma: ','
+                        - select_clause_element:
+                            column_reference:
+                              naked_identifier: v_text
+                  - statement_terminator: ;
+                - keyword: END
+          - statement_terminator: ;
+          - statement:
+              insert_statement:
+              - keyword: INSERT
+              - keyword: INTO
+              - table_reference:
+                  naked_identifier: t1
+              - values_clause:
+                  keyword: VALUES
+                  bracketed:
+                    start_bracket: (
+                    numeric_literal: '1'
+                    end_bracket: )
+          - statement_terminator: ;
+        - keyword: END
+- statement_terminator: //
+- delimiter_statement:
+    keyword: DELIMITER
+    delimiter_argument: ;

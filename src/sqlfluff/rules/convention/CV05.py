@@ -51,13 +51,20 @@ class Rule_CV05(BaseRule):
 
         # Allow assignments in SET clauses
         if len(context.parent_stack) >= 2 and context.parent_stack[-2].is_type(
-            "set_clause_list", "execute_script_statement", "options_segment"
+            "set_clause_list",
+            "execute_script_statement",
+            "options_segment",
+            "upsert_clause_list",
         ):
             return None
 
         # Allow assignments in EXEC clauses, or any other explicit assignments
         if context.parent_stack and context.parent_stack[-1].is_type(
-            "set_clause_list", "execute_script_statement", "assignment_operator"
+            "set_clause_list",
+            "execute_script_statement",
+            "assignment_operator",
+            "load_data_statement",
+            "set_segment",
         ):
             return None
 

@@ -1351,9 +1351,34 @@ test_pass_multiline_jinja_macro:
     SELECT {{ cents_to_dollars_with_rounding('amount') }} AS amount
     FROM t
 
+test_fail_jinja_macro_with_trailing_newlines:
+  # The newlines around the macro's output aren't in the source, so the line
+  # after it can't be indented.
+  # https://github.com/sqlfluff/sqlfluff/issues/4808
+  fail_str: |
+    {% macro is_recent(column, days) %}
+        COALESCE({{ column }}, CURRENT_DATE) > CURRENT_DATE - {{ days }}
+
+    {% endmacro %}
+    SELECT a
+    FROM orders
+    WHERE status = 'shipped' AND {{ is_recent('delivered_at', days=30) }} AND amount > 0
+  fix_str: |
+    {% macro is_recent(column, days) %}
+        COALESCE({{ column }}, CURRENT_DATE) > CURRENT_DATE - {{ days }}
+
+    {% endmacro %}
+    SELECT a
+    FROM orders
+    WHERE
+        status = 'shipped'
+        AND {{ is_recent('delivered_at', days=30) }} AND amount > 0
+
 test_pass_ignore_url_comment_lines_url:
   pass_str: |
     -- https://example.com/a/long/path
+    -- ftp://example.com/a/long/path
+    -- Git+ssh.v2-test://example.com/repo
     SELECT 1
   configs:
     core:
@@ -1536,6 +1561,15 @@ test_fail_ignore_url_comment_lines_jinja_trimmed_newline:
   fail_str: |
     SELECT 1 {{ '' -}}
     -- https://example.com/a/long/path
+  configs:
+    core:
+      max_line_length: 25
+    rules:
+      layout.long_lines:
+        ignore_url_comment_lines: true
+
+test_fail_ignore_url_comment_lines_without_slashes:
+  fail_str: "-- mailto:long.address@example.com"
   configs:
     core:
       max_line_length: 25

@@ -105,7 +105,8 @@ def large_file_check(func: Callable[..., T]) -> Callable[..., T]:
                         "Skipping to avoid parser lock. Users can increase this "
                         "limit in their config by setting the "
                         "'large_file_skip_char_limit' value, or disable by "
-                        "setting it to zero."
+                        "setting it to zero.",
+                        warn=config.get("large_file_skip_warn", default=True),
                     )
         return func(
             self, in_str=in_str, fname=fname, config=config, formatter=formatter

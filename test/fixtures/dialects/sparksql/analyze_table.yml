@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: 056710a8f94006a6da745c58745d9f8198f33ed161a700216108d294b2de9b04
+_hash: 0857d3a688addc746ac8109220755cbd7fc28ec9a3b6bfded06613b31c4ca6c9
 file:
 - statement:
     analyze_table_statement:
@@ -54,6 +54,18 @@ file:
     - keyword: COLUMNS
     - column_reference:
         naked_identifier: name
+- statement_terminator: ;
+- statement:
+    analyze_table_statement:
+    - keyword: ANALYZE
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: students
+    - keyword: COMPUTE
+    - keyword: STATISTICS
+    - keyword: FOR
+    - keyword: ALL
+    - keyword: COLUMNS
 - statement_terminator: ;
 - statement:
     analyze_table_statement:
