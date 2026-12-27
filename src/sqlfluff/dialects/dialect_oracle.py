@@ -3866,6 +3866,7 @@ class TimingPointSectionSegment(BaseSegment):
         Ref("DeclareSegment", optional=True),
         "BEGIN",
         Ref("OneOrMoreStatementsGrammar"),
+        Ref("ExceptionBlockGrammar", optional=True),
         Sequence("END", Ref("TimingPointGrammar")),
         Ref("DelimiterGrammar"),
     )
