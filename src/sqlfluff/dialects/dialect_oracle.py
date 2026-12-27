@@ -139,12 +139,15 @@ oracle_dialect.insert_lexer_matchers(
         # is left alone. `\b` keeps `PROMPT_LOG` / `PROMPTED` as ordinary
         # identifiers, and `[pP][rR][oO]` matches `PROMPT` in any case to
         # cover a lowercase `prompt` line, as the other two commands already
-        # did.
+        # did. The optional body `(?:[^\S\r\n][^\r\n]*)?` forces at least one
+        # inline-whitespace character between the command and its text, so a
+        # qualified identifier like `pro.name` at the start of a line is left
+        # alone (`.` would satisfy `\b` but is not inline whitespace).
         RegexLexer(
             "prompt_command",
             (
                 r"[pP][rR][oO](?:[mM][pP][tT])?\b"
-                r"[^\r\n]*"
+                r"(?:[^\S\r\n][^\r\n]*)?"
                 r"((?=\n)|(?=\r\n)|$)"
             ),
             CommentSegment,

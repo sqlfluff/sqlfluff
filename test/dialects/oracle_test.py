@@ -192,12 +192,49 @@ def test_index_physical_attrs_rejected(sql: str) -> None:
             "remark_command",
             id="rem_identifier_crossing_newline",
         ),
+        # A qualified column or alias whose prefix abbreviates a SQL*Plus
+        # command (``PRO``, ``PROM``, ``PROMP``, ``ACC``, ``REM``) at the start
+        # of a line. ``\b`` matches between a letter and ``.``, so the old
+        # pattern wrapped the whole line as a comment and the outer SELECT
+        # fell apart. Verify the fix for every valid command prefix.
+        pytest.param(
+            "SELECT\n    pro.name\nFROM mytable pro;",
+            "prompt_command",
+            id="pro_qualified_column_indented",
+        ),
+        pytest.param(
+            "SELECT\npro.name\nFROM mytable pro;",
+            "prompt_command",
+            id="pro_qualified_column_unindented",
+        ),
+        pytest.param(
+            "SELECT\n\tpro.name\nFROM mytable pro;",
+            "prompt_command",
+            id="pro_qualified_column_tab_indented",
+        ),
+        pytest.param(
+            "SELECT\n    acc.id\nFROM mytable acc;",
+            "accept_command",
+            id="acc_qualified_column_indented",
+        ),
+        pytest.param(
+            "SELECT\n    rem.id\nFROM mytable rem;",
+            "remark_command",
+            id="rem_qualified_column_indented",
+        ),
     ],
 )
 def test_sqlplus_command_not_matched_mid_line(sql: str, forbidden_type: str) -> None:
     """PROMPT/ACC/REM must not be lexed as client commands in the middle of a line."""
     parsed = Linter(dialect="oracle").parse_string(sql)
     assert parsed.tree is not None
+    # A top-level parse failure (e.g. the first word of ``SELECT`` becoming an
+    # unparsable section) surfaces in ``parsed.violations`` rather than as a
+    # recursive ``unparsable`` child, so check both.
+    assert not list(parsed.violations), (
+        f"Unexpected parse violations in:\n{sql}\n"
+        f"→ {[str(v) for v in parsed.violations]}"
+    )
     found = list(parsed.tree.recursive_crawl(forbidden_type))
     assert not found, (
         f"Unexpected {forbidden_type} in:\n{sql}\n→ {[s.raw for s in found]}"
@@ -206,6 +243,27 @@ def test_sqlplus_command_not_matched_mid_line(sql: str, forbidden_type: str) -> 
     assert not unparsable, (
         f"Unexpected unparsable in:\n{sql}\n→ {[s.raw for s in unparsable]}"
     )
+
+
+def test_sqlplus_command_survives_midline_unlexable() -> None:
+    r"""A mid-line unlexable character must not re-enable the PROMPT matcher.
+
+    ``\`` is not a valid Oracle token, so the lexer falls back to its
+    last-resort matcher and wraps the character as ``unlexable``. The
+    line-start state must survive that fallback: ``PROMPT`` later on the same
+    line is an ordinary identifier, not a client command.
+    """
+    sql = "SELECT \\ PROMPT not a command FROM t;\n"
+    parsed = Linter(dialect="oracle").parse_string(sql)
+    assert parsed.tree is not None
+    prompt_tokens = list(parsed.tree.recursive_crawl("prompt_command"))
+    assert not prompt_tokens, (
+        f"PROMPT after a mid-line unlexable must not become a command: "
+        f"{[s.raw for s in prompt_tokens]}"
+    )
+    # The unlexable backslash itself remains on the line as expected.
+    unlexable_raws = [s.raw for s in parsed.tree.recursive_crawl("unlexable")]
+    assert "\\" in unlexable_raws
 
 
 @pytest.mark.parametrize(

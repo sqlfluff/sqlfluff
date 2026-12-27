@@ -119,6 +119,10 @@ class LexMatch(NamedTuple):
 
     forward_string: str
     elements: list[LexedElement]
+    # Whether the lexer is at the start of a line after these elements. See
+    # `PyLexer.lex_match` for how this is tracked. Default True for callers
+    # who do not carry the state (e.g. ``RF06``'s one-off matcher call).
+    at_line_start: bool = True
 
     def __bool__(self) -> bool:
         """A LexMatch is truthy if it contains a non-zero number of matched elements."""
@@ -126,6 +130,30 @@ class LexMatch(NamedTuple):
 
 
 LexerType = Union["RegexLexer", "StringLexer"]
+
+
+def _advance_line_start(current: bool, raw: str) -> bool:
+    r"""Return the line-start state after an element with ``raw`` text.
+
+    Mirrors the dialect's inline-whitespace matcher ``[^\S\r\n]+``: any
+    non-newline whitespace (ASCII or Unicode, e.g. NBSP, ideographic space)
+    leaves the state unchanged, so an indent made of such characters still
+    lets a line-anchored matcher fire on the next content. A newline resets
+    to True. Anything else means the line now has non-whitespace content and
+    the state flips to False.
+    """
+    if not raw:
+        return current  # pragma: no cover
+    # A newline anywhere flips the trailing state based on what follows it:
+    # the content before the newline does not matter for later matches.
+    last_nl = max(raw.rfind("\n"), raw.rfind("\r"))
+    tail = raw[last_nl + 1 :] if last_nl >= 0 else raw
+    if not tail:
+        return True
+    # ``str.isspace`` recognises Unicode whitespace; exclude \r/\n explicitly.
+    if all(ch.isspace() and ch not in "\r\n" for ch in tail):
+        return True if last_nl >= 0 else current
+    return False
 
 
 class StringLexer:
@@ -824,9 +852,16 @@ class PyLexer:
             return client_lexer.lex(str_buff)
 
         element_buffer: list[LexedElement] = []
+        # Carry the line-start state across every ``lex_match`` call and over
+        # any last-resort fallback. A fresh call to ``lex_match`` would
+        # otherwise assume True, so an unlexable character in the middle of a
+        # line could falsely re-enable line-anchored matchers for the rest of
+        # that line.
+        at_line_start = True
         while True:
-            res = self.lex_match(str_buff, self.lexer_matchers)
+            res = self.lex_match(str_buff, self.lexer_matchers, at_line_start)
             element_buffer += res.elements
+            at_line_start = res.at_line_start
             if res.forward_string:
                 resort_res = self.last_resort_lexer.match(res.forward_string)
                 if not resort_res:  # pragma: no cover
@@ -840,6 +875,10 @@ class PyLexer:
                     )
                 str_buff = resort_res.forward_string
                 element_buffer += resort_res.elements
+                if resort_res.elements:
+                    at_line_start = _advance_line_start(
+                        at_line_start, resort_res.elements[-1].raw
+                    )
             else:  # pragma: no cover TODO?
                 break
         return element_buffer
@@ -889,19 +928,29 @@ class PyLexer:
         return violations
 
     @staticmethod
-    def lex_match(forward_string: str, lexer_matchers: list[StringLexer]) -> LexMatch:
-        """Iteratively match strings using the selection of submatchers."""
+    def lex_match(
+        forward_string: str,
+        lexer_matchers: list[StringLexer],
+        at_line_start: bool = True,
+    ) -> LexMatch:
+        """Iteratively match strings using the selection of submatchers.
+
+        ``at_line_start`` carries the line-start state in from the caller and
+        the returned ``LexMatch`` carries it back out, so the state survives a
+        last-resort fallback in ``lex_elements``. A fresh call defaults to
+        True to match a lexer that starts at the beginning of its input.
+
+        ``at_line_start`` is True when the lexer is at the beginning of a line
+        with nothing but inline whitespace since the last newline. It stays
+        True after any element whose raw text is one or more newlines or
+        inline-whitespace characters. Matchers with ``line_anchor=True`` only
+        run while this is True, so they can't eat text in the middle of a
+        line, but still fire after an indent.
+        """
         elem_buff: list[LexedElement] = []
-        # `at_line_start` is True when the lexer is at the beginning of a line
-        # with nothing but inline whitespace since the last newline. It stays
-        # True at the start of the buffer and after any element whose raw text
-        # is one or more newlines or inline-whitespace characters. Matchers
-        # with `line_anchor=True` only run while this is True, so they can't
-        # eat text in the middle of a line, but still fire after an indent.
-        at_line_start = True
         while True:
             if len(forward_string) == 0:
-                return LexMatch(forward_string, elem_buff)
+                return LexMatch(forward_string, elem_buff, at_line_start)
             for matcher in lexer_matchers:
                 if matcher.line_anchor and not at_line_start:
                     continue
@@ -910,25 +959,15 @@ class PyLexer:
                     # If we have new segments then whoop!
                     elem_buff += res.elements
                     forward_string = res.forward_string
-                    # Decide line-start for the next match. A newline flips
-                    # us to a fresh line; inline whitespace (``[^\S\r\n]+``)
-                    # preserves whatever state we were in, so an indent before
-                    # a line-anchored command still lets it match. Anything
-                    # else means we've put code on the line.
-                    last_raw = res.elements[-1].raw
-                    if not last_raw:
-                        pass  # pragma: no cover
-                    elif last_raw[-1] in "\r\n":
-                        at_line_start = True
-                    elif not all(c in " \t\f\v" for c in last_raw):
-                        at_line_start = False
-                    # else: whitespace-only element, leave at_line_start alone.
+                    at_line_start = _advance_line_start(
+                        at_line_start, res.elements[-1].raw
+                    )
                     # Cycle back around again and start with the top
                     # matcher again.
                     break
             else:
                 # We've got so far, but now can't match. Return
-                return LexMatch(forward_string, elem_buff)
+                return LexMatch(forward_string, elem_buff, at_line_start)
 
     @staticmethod
     def map_template_slices(
