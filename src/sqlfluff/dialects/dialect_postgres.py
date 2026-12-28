@@ -1004,6 +1004,17 @@ postgres_dialect.replace(
             Ref("AbsoluteValueOperatorSegment"),
         ]
     ),
+    # The same operators where only a restricted expression is allowed, such as
+    # the lower bound of BETWEEN.
+    Expression_B_Unary_Operator_Grammar=ansi_dialect.get_grammar(
+        "Expression_B_Unary_Operator_Grammar"
+    ).copy(
+        insert=[
+            Ref("FullTextSearchOperatorSegment"),
+            Ref("RootOperatorSegment"),
+            Ref("AbsoluteValueOperatorSegment"),
+        ]
+    ),
     Expression_C_Grammar=Sequence(
         Ref("WalrusOperatorSegment", optional=True),
         OneOf(
