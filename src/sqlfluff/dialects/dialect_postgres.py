@@ -6864,7 +6864,18 @@ class SetStatementSegment(BaseSegment):
                 ),
             ),
             Sequence(
-                "TIME", "ZONE", OneOf(Ref("QuotedLiteralSegment"), "LOCAL", "DEFAULT")
+                "TIME",
+                "ZONE",
+                OneOf(
+                    "LOCAL",
+                    "DEFAULT",
+                    Ref("QuotedLiteralSegment"),
+                    Ref("NumericLiteralSegment"),
+                    Ref("QualifiedNumericLiteralSegment"),
+                    Ref("IntervalExpressionSegment"),
+                    Ref("NakedIdentifierSegment"),
+                    Ref("QuotedIdentifierSegment"),
+                ),
             ),
             Sequence("SCHEMA", Ref("QuotedLiteralSegment")),
             Sequence("ROLE", OneOf("NONE", Ref("RoleReferenceSegment"))),
@@ -7226,7 +7237,12 @@ class ResetStatementSegment(BaseSegment):
     type = "reset_statement"
     match_grammar = Sequence(
         "RESET",
-        OneOf("ALL", "ROLE", Ref("ParameterNameSegment")),
+        OneOf(
+            "ALL",
+            "ROLE",
+            Sequence("TIME", "ZONE"),
+            Ref("ParameterNameSegment"),
+        ),
     )
 
 
@@ -8909,6 +8925,7 @@ class ShowStatementSegment(BaseSegment):
             "LC_CTYPE",
             "SERVER_ENCODING",
             "SERVER_VERSION",
+            Sequence("TIME", "ZONE"),
             Ref("ParameterNameSegment"),
         ),
     )
