@@ -39,7 +39,9 @@ fn assert_no_comment_prefix(sql: &str, prefix: &str) {
 fn assert_has_token_with_raw(sql: &str, type_name: &str, expected_raw: &str) {
     let (_types, pairs) = lex_oracle(sql);
     assert!(
-        pairs.iter().any(|(t, r)| t == type_name && r == expected_raw),
+        pairs
+            .iter()
+            .any(|(t, r)| t == type_name && r == expected_raw),
         "Expected `({type_name}, {expected_raw:?})` in `{sql:?}`: tokens = {pairs:?}"
     );
 }
