@@ -1,0 +1,174 @@
+# YML test files are auto-generated from SQL files and should not be edited by
+# hand. To help enforce this, the "hash" field in the file must match a hash
+# computed by SQLFluff when running the tests. Please run
+# `python test/generate_parse_fixture_yml.py`  to generate them after adding or
+# altering SQL files.
+_hash: bc8e7d3cc9d1a932e54eb1fdd3e0f644a9efed7557e070330af3e91fe2db2c4b
+file:
+- statement:
+    alter_user_statement:
+    - keyword: ALTER
+    - keyword: USER
+    - naked_identifier: user
+    - keyword: DEFAULT
+    - keyword: ROLE
+    - role_reference:
+        naked_identifier: role1
+    - comma: ','
+    - role_reference:
+        naked_identifier: role2
+- statement_terminator: ;
+- statement:
+    alter_user_statement:
+    - keyword: ALTER
+    - keyword: USER
+    - naked_identifier: user
+    - keyword: DEFAULT
+    - keyword: ROLE
+    - keyword: ALL
+    - keyword: EXCEPT
+    - role_reference:
+        naked_identifier: role1
+    - comma: ','
+    - role_reference:
+        naked_identifier: role2
+- statement_terminator: ;
+- statement:
+    alter_user_statement:
+    - keyword: ALTER
+    - keyword: USER
+    - naked_identifier: john
+    - keyword: GRANTEES
+    - role_reference:
+        naked_identifier: jack
+- statement_terminator: ;
+- statement:
+    alter_user_statement:
+    - keyword: ALTER
+    - keyword: USER
+    - naked_identifier: user1
+    - keyword: ADD
+    - keyword: IDENTIFIED
+    - keyword: WITH
+    - naked_identifier: plaintext_password
+    - keyword: BY
+    - quoted_literal: "'1'"
+    - comma: ','
+    - naked_identifier: bcrypt_password
+    - keyword: BY
+    - quoted_literal: "'2'"
+- statement_terminator: ;
+- statement:
+    alter_user_statement:
+    - keyword: ALTER
+    - keyword: USER
+    - naked_identifier: user1
+    - keyword: ADD
+    - keyword: IDENTIFIED
+    - keyword: WITH
+    - naked_identifier: no_password
+- statement_terminator: ;
+- statement:
+    alter_user_statement:
+    - keyword: ALTER
+    - keyword: USER
+    - naked_identifier: user1
+    - keyword: IDENTIFIED
+    - keyword: WITH
+    - naked_identifier: plaintext_password
+    - keyword: BY
+    - quoted_literal: "'1'"
+    - comma: ','
+    - naked_identifier: bcrypt_password
+    - keyword: BY
+    - quoted_literal: "'2'"
+- statement_terminator: ;
+- statement:
+    alter_user_statement:
+    - keyword: ALTER
+    - keyword: USER
+    - naked_identifier: user1
+    - keyword: RESET
+    - keyword: AUTHENTICATION
+    - keyword: METHODS
+    - keyword: TO
+    - keyword: NEW
+- statement_terminator: ;
+- statement:
+    alter_user_statement:
+    - keyword: ALTER
+    - keyword: USER
+    - naked_identifier: user1
+    - keyword: DEFAULT
+    - keyword: DATABASE
+    - database_reference:
+        naked_identifier: database1
+- statement_terminator: ;
+- statement:
+    alter_user_statement:
+    - keyword: ALTER
+    - keyword: USER
+    - keyword: IF
+    - keyword: EXISTS
+    - naked_identifier: john
+    - on_cluster_clause:
+      - keyword: 'ON'
+      - keyword: CLUSTER
+      - naked_identifier: my_cluster
+    - keyword: RENAME
+    - keyword: TO
+    - naked_identifier: jack
+- statement_terminator: ;
+- statement:
+    alter_user_statement:
+    - keyword: ALTER
+    - keyword: USER
+    - naked_identifier: john
+    - keyword: NOT
+    - keyword: IDENTIFIED
+    - keyword: VALID
+    - keyword: UNTIL
+    - quoted_literal: "'2027-01-01'"
+- statement_terminator: ;
+- statement:
+    alter_user_statement:
+    - keyword: ALTER
+    - keyword: USER
+    - naked_identifier: john
+    - keyword: ADD
+    - keyword: HOST
+    - keyword: IP
+    - quoted_literal: "'127.0.0.1'"
+    - keyword: DROP
+    - keyword: HOST
+    - keyword: LIKE
+    - quoted_literal: "'%'"
+- statement_terminator: ;
+- statement:
+    alter_user_statement:
+    - keyword: ALTER
+    - keyword: USER
+    - naked_identifier: john
+    - keyword: MODIFY
+    - keyword: SETTINGS
+    - settings_profile_element:
+        naked_identifier: max_threads
+        comparison_operator:
+          raw_comparison_operator: '='
+        numeric_literal: '8'
+    - comma: ','
+    - settings_profile_element:
+        naked_identifier: DROP
+    - keyword: SETTINGS
+    - settings_profile_element:
+        naked_identifier: max_memory_usage
+- statement_terminator: ;
+- statement:
+    alter_user_statement:
+    - keyword: ALTER
+    - keyword: USER
+    - naked_identifier: john
+    - keyword: DROP
+    - keyword: ALL
+    - keyword: PROFILES
+- statement_terminator: ;
