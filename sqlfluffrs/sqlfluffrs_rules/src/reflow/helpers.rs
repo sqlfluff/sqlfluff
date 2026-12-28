@@ -91,10 +91,10 @@ pub(crate) fn pretty_segment_name(arena: &Arena, seg: NodeId) -> String {
         format!(
             "{} {}",
             arena.get_type(seg).replace('_', " "),
-            py_repr(&arena.raw(seg))
+            py_repr(&arena.raw_cow(seg))
         )
     } else if arena.is_type(seg, "keyword") {
-        format!("{} keyword", py_repr(&arena.raw(seg)))
+        format!("{} keyword", py_repr(&arena.raw_cow(seg)))
     } else {
         arena.get_type(seg).replace('_', " ")
     }

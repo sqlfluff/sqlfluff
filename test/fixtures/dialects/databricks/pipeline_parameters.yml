@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: 4879f52c326af44f23f714b89eea122710bcb08fe4f321f4bc7a97f8d220c3b9
+_hash: 2c1f982dc3e87805a09f2db640a9f2cbadb4039b50232b50af426d9516fafe1b
 file:
 - statement:
     select_statement:
@@ -512,4 +512,102 @@ file:
                   - naked_identifier: p
                   - dot: .
                   - naked_identifier: customer_id
+- statement_terminator: ;
+- statement:
+    select_statement:
+      select_clause:
+      - keyword: SELECT
+      - select_clause_element:
+          function:
+            function_name:
+              pipeline_parameter: ${f}
+            function_contents:
+              bracketed:
+                start_bracket: (
+                expression:
+                  column_reference:
+                    naked_identifier: a
+                end_bracket: )
+      - comma: ','
+      - select_clause_element:
+          function:
+            function_name:
+              parameterized_expression:
+                pipeline_parameter: ${db}
+              dot: .
+              pipeline_parameter: ${f}
+            function_contents:
+              bracketed:
+              - start_bracket: (
+              - expression:
+                  column_reference:
+                    naked_identifier: a
+              - comma: ','
+              - expression:
+                  column_reference:
+                    naked_identifier: b
+              - end_bracket: )
+      - comma: ','
+      - select_clause_element:
+          function:
+            function_name:
+              spark_variable: ${spark.f}
+            function_contents:
+              bracketed:
+                start_bracket: (
+                expression:
+                  column_reference:
+                    naked_identifier: a
+                end_bracket: )
+      - comma: ','
+      - select_clause_element:
+          expression:
+            function:
+              function_name:
+                identifier: f_${n}
+              function_contents:
+                bracketed:
+                  start_bracket: (
+                  expression:
+                    column_reference:
+                      naked_identifier: a
+                  end_bracket: )
+            binary_operator: +
+            numeric_literal: '1'
+          alias_expression:
+            alias_operator:
+              keyword: AS
+            naked_identifier: x
+      from_clause:
+        keyword: FROM
+        from_expression:
+          from_expression_element:
+            table_expression:
+              table_reference:
+                parameterized_expression:
+                  pipeline_parameter: ${tbl}
+- statement_terminator: ;
+- statement:
+    select_statement:
+      select_clause:
+        keyword: SELECT
+        select_clause_element:
+          wildcard_expression:
+            wildcard_identifier:
+              star: '*'
+      from_clause:
+        keyword: FROM
+        from_expression:
+          from_expression_element:
+            table_expression:
+              function:
+                function_name:
+                  pipeline_parameter: ${f}
+                function_contents:
+                  bracketed:
+                    start_bracket: (
+                    expression:
+                      column_reference:
+                        naked_identifier: a
+                    end_bracket: )
 - statement_terminator: ;

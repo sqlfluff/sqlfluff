@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: cd002194efb51168fea000e4f2e73f422b0671addbbb431477e341b249e53a48
+_hash: 52790e3df6d907ddfb6815849989790da08a2f5dad13d3000136b35f7fb58d03
 file:
   batch:
   - statement:
@@ -41,18 +41,19 @@ file:
                 table_expression:
                   freetexttable_segment:
                     keyword: FREETEXTTABLE
-                    bracketed:
-                    - start_bracket: (
-                    - table_reference:
-                      - naked_identifier: Production
-                      - dot: .
-                      - naked_identifier: ProductDescription
-                    - comma: ','
-                    - column_reference:
-                        naked_identifier: Description
-                    - comma: ','
-                    - quoted_literal: "'perfect all-around bike'"
-                    - end_bracket: )
+                    function_contents:
+                      bracketed:
+                      - start_bracket: (
+                      - table_reference:
+                        - naked_identifier: Production
+                        - dot: .
+                        - naked_identifier: ProductDescription
+                      - comma: ','
+                      - column_reference:
+                          naked_identifier: Description
+                      - comma: ','
+                      - quoted_literal: "'perfect all-around bike'"
+                      - end_bracket: )
                 alias_expression:
                   alias_operator:
                     keyword: AS
@@ -101,22 +102,23 @@ file:
               table_expression:
                 freetexttable_segment:
                   keyword: FREETEXTTABLE
-                  bracketed:
-                  - start_bracket: (
-                  - table_reference:
-                    - naked_identifier: Production
-                    - dot: .
-                    - naked_identifier: ProductDescription
-                  - comma: ','
-                  - star: '*'
-                  - comma: ','
-                  - parameter: '@SearchWord'
-                  - comma: ','
-                  - keyword: LANGUAGE
-                  - quoted_literal: "N'English'"
-                  - comma: ','
-                  - numeric_literal: '10'
-                  - end_bracket: )
+                  function_contents:
+                    bracketed:
+                    - start_bracket: (
+                    - table_reference:
+                      - naked_identifier: Production
+                      - dot: .
+                      - naked_identifier: ProductDescription
+                    - comma: ','
+                    - star: '*'
+                    - comma: ','
+                    - parameter: '@SearchWord'
+                    - comma: ','
+                    - keyword: LANGUAGE
+                    - quoted_literal: "N'English'"
+                    - comma: ','
+                    - numeric_literal: '10'
+                    - end_bracket: )
               alias_expression:
                 alias_operator:
                   keyword: AS
@@ -138,26 +140,27 @@ file:
               table_expression:
                 freetexttable_segment:
                   keyword: FREETEXTTABLE
-                  bracketed:
-                  - start_bracket: (
-                  - table_reference:
-                    - naked_identifier: Production
-                    - dot: .
-                    - naked_identifier: ProductDescription
-                  - comma: ','
-                  - bracketed:
+                  function_contents:
+                    bracketed:
                     - start_bracket: (
-                    - column_reference:
-                        naked_identifier: Description
+                    - table_reference:
+                      - naked_identifier: Production
+                      - dot: .
+                      - naked_identifier: ProductDescription
                     - comma: ','
-                    - column_reference:
-                        naked_identifier: CatalogDescription
+                    - bracketed:
+                      - start_bracket: (
+                      - column_reference:
+                          naked_identifier: Description
+                      - comma: ','
+                      - column_reference:
+                          naked_identifier: CatalogDescription
+                      - end_bracket: )
+                    - comma: ','
+                    - quoted_literal: "N'high level of performance'"
+                    - comma: ','
+                    - numeric_literal: '5'
                     - end_bracket: )
-                  - comma: ','
-                  - quoted_literal: "N'high level of performance'"
-                  - comma: ','
-                  - numeric_literal: '5'
-                  - end_bracket: )
               alias_expression:
                 alias_operator:
                   keyword: AS

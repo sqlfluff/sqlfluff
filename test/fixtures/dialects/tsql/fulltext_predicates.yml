@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: 2c8822a224385384f1abba5060f0c836fe37725d1794ba70817f11858517583f
+_hash: c927df1ae164d5977b6be228ce923d3a8a4be2708e09c6309a5a99fe9daba8b9
 file:
   batch:
   - statement:
@@ -31,13 +31,14 @@ file:
           expression:
             fulltext_predicate:
               keyword: CONTAINS
-              bracketed:
-                start_bracket: (
-                column_reference:
-                  naked_identifier: Name
-                comma: ','
-                quoted_literal: "'Mountain'"
-                end_bracket: )
+              function_contents:
+                bracketed:
+                  start_bracket: (
+                  column_reference:
+                    naked_identifier: Name
+                  comma: ','
+                  quoted_literal: "'Mountain'"
+                  end_bracket: )
   - statement_terminator: ;
   - statement:
       select_statement:
@@ -64,19 +65,20 @@ file:
           expression:
             fulltext_predicate:
               keyword: CONTAINS
-              bracketed:
-                start_bracket: (
+              function_contents:
                 bracketed:
-                - start_bracket: (
-                - column_reference:
-                    naked_identifier: Name
-                - comma: ','
-                - column_reference:
-                    naked_identifier: Color
-                - end_bracket: )
-                comma: ','
-                quoted_literal: "'Red'"
-                end_bracket: )
+                  start_bracket: (
+                  bracketed:
+                  - start_bracket: (
+                  - column_reference:
+                      naked_identifier: Name
+                  - comma: ','
+                  - column_reference:
+                      naked_identifier: Color
+                  - end_bracket: )
+                  comma: ','
+                  quoted_literal: "'Red'"
+                  end_bracket: )
   - statement_terminator: ;
   - statement:
       select_statement:
@@ -99,12 +101,13 @@ file:
           expression:
             fulltext_predicate:
               keyword: CONTAINS
-              bracketed:
-                start_bracket: (
-                star: '*'
-                comma: ','
-                quoted_literal: "'\"chain*\" OR \"full*\"'"
-                end_bracket: )
+              function_contents:
+                bracketed:
+                  start_bracket: (
+                  star: '*'
+                  comma: ','
+                  quoted_literal: "'\"chain*\" OR \"full*\"'"
+                  end_bracket: )
   - statement_terminator: ;
   - statement:
       select_statement:
@@ -127,13 +130,14 @@ file:
           expression:
             fulltext_predicate:
               keyword: CONTAINS
-              bracketed:
-                start_bracket: (
-                column_reference:
-                  naked_identifier: Description
-                comma: ','
-                parameter: '@SearchWord'
-                end_bracket: )
+              function_contents:
+                bracketed:
+                  start_bracket: (
+                  column_reference:
+                    naked_identifier: Description
+                  comma: ','
+                  parameter: '@SearchWord'
+                  end_bracket: )
   - statement_terminator: ;
   - statement:
       select_statement:
@@ -156,16 +160,17 @@ file:
           expression:
             fulltext_predicate:
               keyword: CONTAINS
-              bracketed:
-              - start_bracket: (
-              - column_reference:
-                  naked_identifier: Description
-              - comma: ','
-              - quoted_literal: "N'Aluminum AND spindle'"
-              - comma: ','
-              - keyword: LANGUAGE
-              - quoted_literal: "N'English'"
-              - end_bracket: )
+              function_contents:
+                bracketed:
+                - start_bracket: (
+                - column_reference:
+                    naked_identifier: Description
+                - comma: ','
+                - quoted_literal: "N'Aluminum AND spindle'"
+                - comma: ','
+                - keyword: LANGUAGE
+                - quoted_literal: "N'English'"
+                - end_bracket: )
   - statement_terminator: ;
   - statement:
       select_statement:
@@ -188,19 +193,21 @@ file:
           expression:
             fulltext_predicate:
               keyword: CONTAINS
-              bracketed:
-                start_bracket: (
-                keyword: PROPERTY
+              function_contents:
                 bracketed:
                   start_bracket: (
-                  column_reference:
-                    naked_identifier: Document
+                  keyword: PROPERTY
+                  function_contents:
+                    bracketed:
+                      start_bracket: (
+                      column_reference:
+                        naked_identifier: Document
+                      comma: ','
+                      quoted_literal: "'Title'"
+                      end_bracket: )
                   comma: ','
-                  quoted_literal: "'Title'"
+                  quoted_literal: "'Maintenance OR Repair'"
                   end_bracket: )
-                comma: ','
-                quoted_literal: "'Maintenance OR Repair'"
-                end_bracket: )
   - statement_terminator: ;
   - statement:
       select_statement:
@@ -224,13 +231,14 @@ file:
             keyword: NOT
             fulltext_predicate:
               keyword: CONTAINS
-              bracketed:
-                start_bracket: (
-                column_reference:
-                  naked_identifier: Comments
-                comma: ','
-                quoted_literal: "'NEAR((bike, control), 10, TRUE)'"
-                end_bracket: )
+              function_contents:
+                bracketed:
+                  start_bracket: (
+                  column_reference:
+                    naked_identifier: Comments
+                  comma: ','
+                  quoted_literal: "'NEAR((bike, control), 10, TRUE)'"
+                  end_bracket: )
             binary_operator: AND
             column_reference:
               naked_identifier: ProductID
@@ -259,13 +267,14 @@ file:
           expression:
             fulltext_predicate:
               keyword: FREETEXT
-              bracketed:
-                start_bracket: (
-                column_reference:
-                  naked_identifier: Document
-                comma: ','
-                quoted_literal: "'vital safety components'"
-                end_bracket: )
+              function_contents:
+                bracketed:
+                  start_bracket: (
+                  column_reference:
+                    naked_identifier: Document
+                  comma: ','
+                  quoted_literal: "'vital safety components'"
+                  end_bracket: )
   - statement_terminator: ;
   - statement:
       select_statement:
@@ -288,22 +297,23 @@ file:
           expression:
             fulltext_predicate:
               keyword: FREETEXT
-              bracketed:
-              - start_bracket: (
-              - bracketed:
+              function_contents:
+                bracketed:
                 - start_bracket: (
-                - column_reference:
-                    naked_identifier: Description
+                - bracketed:
+                  - start_bracket: (
+                  - column_reference:
+                      naked_identifier: Description
+                  - comma: ','
+                  - column_reference:
+                      naked_identifier: CatalogDescription
+                  - end_bracket: )
                 - comma: ','
-                - column_reference:
-                    naked_identifier: CatalogDescription
+                - parameter: '@SearchWord'
+                - comma: ','
+                - keyword: LANGUAGE
+                - numeric_literal: '1033'
                 - end_bracket: )
-              - comma: ','
-              - parameter: '@SearchWord'
-              - comma: ','
-              - keyword: LANGUAGE
-              - numeric_literal: '1033'
-              - end_bracket: )
   - statement_terminator: ;
   - statement:
       select_statement:
@@ -326,10 +336,11 @@ file:
           expression:
             fulltext_predicate:
               keyword: FREETEXT
-              bracketed:
-                start_bracket: (
-                star: '*'
-                comma: ','
-                quoted_literal: "'red bike'"
-                end_bracket: )
+              function_contents:
+                bracketed:
+                  start_bracket: (
+                  star: '*'
+                  comma: ','
+                  quoted_literal: "'red bike'"
+                  end_bracket: )
   - statement_terminator: ;

@@ -1224,6 +1224,9 @@ postgres_dialect.replace(
     PreTableFunctionKeywordsGrammar=OneOf("LATERAL"),
     ConditionalCrossJoinKeywordsGrammar=Nothing(),
     UnconditionalCrossJoinKeywordsGrammar=Ref.keyword("CROSS"),
+    # PostgreSQL 14+ can name the join columns: `USING (id) AS j`.
+    # https://www.postgresql.org/docs/current/sql-select.html
+    JoinUsingAliasGrammar=Ref("AsAliasExpressionSegment"),
     SelectClauseTerminatorGrammar=OneOf(
         "INTO",
         Ref(
@@ -2142,7 +2145,10 @@ class AlterProcedureStatementSegment(BaseSegment):
 
 
 class OffsetClauseSegment(ansi.OffsetClauseSegment):
-    """A `OFFSET` clause like in `SELECT`."""
+    """A `OFFSET` clause like in `SELECT`.
+
+    https://www.postgresql.org/docs/current/sql-select.html#SQL-LIMIT
+    """
 
     type = "offset_clause"
     match_grammar: Matchable = Sequence(
@@ -2153,6 +2159,47 @@ class OffsetClauseSegment(ansi.OffsetClauseSegment):
             Ref("NumericLiteralSegment"),
             # An arbitrary expression
             Ref("ExpressionSegment"),
+        ),
+        OneOf("ROW", "ROWS", optional=True),
+        Dedent,
+    )
+
+
+class LimitClauseSegment(ansi.LimitClauseSegment):
+    """A `LIMIT` clause like in `SELECT`.
+
+    The `OFFSET` part takes an optional `ROW` or `ROWS`.
+    https://www.postgresql.org/docs/current/sql-select.html#SQL-LIMIT
+    """
+
+    match_grammar: Matchable = Sequence(
+        "LIMIT",
+        Indent,
+        OptionallyBracketed(
+            OneOf(
+                # Allow a number by itself OR
+                Ref("NumericLiteralSegment"),
+                # An arbitrary expression
+                Ref("ExpressionSegment"),
+                "ALL",
+            )
+        ),
+        OneOf(
+            Sequence(
+                "OFFSET",
+                OneOf(
+                    # Allow a number by itself OR
+                    Ref("NumericLiteralSegment"),
+                    # An arbitrary expression
+                    Ref("ExpressionSegment"),
+                ),
+                OneOf("ROW", "ROWS", optional=True),
+            ),
+            Sequence(
+                Ref("CommaSegment"),
+                Ref("NumericLiteralSegment"),
+            ),
+            optional=True,
         ),
         Dedent,
     )
@@ -2875,11 +2922,11 @@ class CreateRoleStatementSegment(ansi.CreateRoleStatementSegment):
                     OneOf(Ref("QuotedLiteralSegment"), "NULL"),
                 ),
                 Sequence("VALID", "UNTIL", Ref("QuotedLiteralSegment")),
-                Sequence("IN", "ROLE", Ref("RoleReferenceSegment")),
-                Sequence("IN", "GROUP", Ref("RoleReferenceSegment")),
-                Sequence("ROLE", Ref("RoleReferenceSegment")),
-                Sequence("ADMIN", Ref("RoleReferenceSegment")),
-                Sequence("USER", Ref("RoleReferenceSegment")),
+                Sequence("IN", "ROLE", Delimited(Ref("RoleReferenceSegment"))),
+                Sequence("IN", "GROUP", Delimited(Ref("RoleReferenceSegment"))),
+                Sequence("ROLE", Delimited(Ref("RoleReferenceSegment"))),
+                Sequence("ADMIN", Delimited(Ref("RoleReferenceSegment"))),
+                Sequence("USER", Delimited(Ref("RoleReferenceSegment"))),
                 Sequence("SYSID", Ref("NumericLiteralSegment")),
             ),
             optional=True,
@@ -5240,6 +5287,20 @@ class AccessPermissionSegment(ansi.AccessPermissionSegment):
     )
 
 
+class AccessTargetSegment(ansi.AccessTargetSegment):
+    """The roles that a `GRANT` or `REVOKE` applies to.
+
+    Adds `CURRENT_ROLE`, `CURRENT_USER` and `SESSION_USER`, which can be mixed
+    with role names and `PUBLIC` in one list.
+    https://www.postgresql.org/docs/current/sql-grant.html
+    """
+
+    match_grammar = ansi.AccessTargetSegment.match_grammar.copy(
+        insert=[Delimited("PUBLIC", Ref("RoleSpecificationGrammar"))],
+        at=0,
+    )
+
+
 class AccessObjectSegment(ansi.AccessObjectSegment):
     """An access object, with `PARAMETER` for configuration parameters.
 
@@ -5327,6 +5388,7 @@ class AlterDefaultPrivilegesObjectPrivilegesSegment(BaseSegment):
             "DELETE",
             "EXECUTE",
             "INSERT",
+            "MAINTAIN",
             "REFERENCES",
             "SELECT",
             "TRIGGER",
@@ -5352,6 +5414,7 @@ class AlterDefaultPrivilegesSchemaObjectsSegment(BaseSegment):
         "SEQUENCES",
         "TYPES",
         "SCHEMAS",
+        Sequence("LARGE", "OBJECTS"),
     )
 
 
@@ -7367,7 +7430,13 @@ class CopyStatementSegment(BaseSegment):
         Bracketed(
             Delimited(
                 AnySetOf(
-                    Sequence("FORMAT", Ref("SingleIdentifierGrammar")),
+                    Sequence(
+                        "FORMAT",
+                        OneOf(
+                            Ref("SingleIdentifierGrammar"),
+                            "BINARY",
+                        ),
+                    ),
                     Sequence("FREEZE", Ref("OptionBooleanGrammar", optional=True)),
                     Sequence("DELIMITER", Ref("QuotedLiteralSegment")),
                     Sequence("NULL", Ref("QuotedLiteralSegment")),
@@ -8525,7 +8594,12 @@ class TableExpressionSegment(ansi.TableExpressionSegment):
             Ref("FunctionSegment"),
             Sequence("WITH", "ORDINALITY", optional=True),
         ),
-        Ref("TableReferenceSegment"),
+        # `TABLE` is a reserved word in PostgreSQL, so `(TABLE t)` is a TABLE
+        # command, not a table named `table` with the alias `t`.
+        Ref(
+            "TableReferenceSegment",
+            exclude=Sequence("TABLE", Ref("SingleIdentifierGrammar")),
+        ),
         # Nested Selects
         Bracketed(Ref("SelectableGrammar")),
         Bracketed(Ref("MergeStatementSegment")),
@@ -9579,23 +9653,33 @@ class MergeStatementSegment(ansi.MergeStatementSegment):
     given row.
     """
 
-    match_grammar = ansi.MergeStatementSegment.match_grammar.copy(
-        insert=[
-            Sequence(
-                "RETURNING",
-                Ref("ReturningOldNewAliasesGrammar", optional=True),
-                Indent,
-                Delimited(
-                    OneOf(
-                        Ref("StarSegment"),
-                        Sequence(
-                            Ref("ExpressionSegment"),
-                            Ref("AliasExpressionSegment", optional=True),
+    match_grammar = (
+        ansi.MergeStatementSegment.match_grammar.copy(
+            insert=[Ref.keyword("ONLY", optional=True)],
+            at=1,
+        )
+        .copy(
+            insert=[Ref.keyword("ONLY", optional=True)],
+            at=6,
+        )
+        .copy(
+            insert=[
+                Sequence(
+                    "RETURNING",
+                    Ref("ReturningOldNewAliasesGrammar", optional=True),
+                    Indent,
+                    Delimited(
+                        OneOf(
+                            Ref("StarSegment"),
+                            Sequence(
+                                Ref("ExpressionSegment"),
+                                Ref("AliasExpressionSegment", optional=True),
+                            ),
                         ),
                     ),
+                    Dedent,
+                    optional=True,
                 ),
-                Dedent,
-                optional=True,
-            ),
-        ],
+            ],
+        )
     )

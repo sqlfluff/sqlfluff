@@ -348,6 +348,16 @@ test_fail_clickhouse_format_name_keeps_its_case:
       capitalisation.keywords:
         capitalisation_policy: upper
 
+test_fail_clickhouse_order_by_tuple_keeps_its_case:
+  # tuple() is a function, and ClickHouse function names are case-sensitive.
+  fail_str: |
+    CREATE TABLE t (a UInt8) engine = MergeTree ORDER BY tuple();
+  fix_str: |
+    CREATE TABLE t (a UInt8) ENGINE = MergeTree ORDER BY tuple();
+  configs:
+    core:
+      dialect: clickhouse
+
 test_fail_oracle_multiset_operators_upper:
   # An operator of several keywords isn't one token, so CP01 checks and fixes
   # each keyword on its own instead of crashing on the whole operator.
@@ -394,3 +404,22 @@ test_pass_oracle_multiset_operator:
   configs:
     core:
       dialect: oracle
+
+test_pass_snowflake_quoted_option_values:
+  # The quoted values are strings, so their case is kept.
+  pass_str: |
+    alter warehouse w set scaling_policy = 'ECONOMY';
+    alter file format f set compression = 'GZIP';
+  configs:
+    core:
+      dialect: snowflake
+
+test_fail_materialize_quoted_size:
+  # The quoted size is a string, so only SIZE changes.
+  fail_str: |
+    ALTER SINK s SET (size 'xsmall');
+  fix_str: |
+    ALTER SINK s SET (SIZE 'xsmall');
+  configs:
+    core:
+      dialect: materialize

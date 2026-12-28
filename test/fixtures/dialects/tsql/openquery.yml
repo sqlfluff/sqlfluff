@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: 6ed2f1168010b613d6d1bd4a0204c8b42fa4b763d887fe6666f9d73464fcd254
+_hash: 8bf123c5f58f6b86cb7b47f5ffe91a19283bd22a7260a0ed22f4f822771f3614
 file:
   batch:
   - statement:
@@ -24,26 +24,28 @@ file:
               table_expression:
                 openquery_segment:
                   keyword: OPENQUERY
-                  bracketed:
-                    start_bracket: (
-                    object_reference:
-                      quoted_identifier: '[testlinkedserver]'
-                    comma: ','
-                    quoted_literal: "'select * from table_name'"
-                    end_bracket: )
+                  function_contents:
+                    bracketed:
+                      start_bracket: (
+                      object_reference:
+                        quoted_identifier: '[testlinkedserver]'
+                      comma: ','
+                      quoted_literal: "'select * from table_name'"
+                      end_bracket: )
   - statement_terminator: ;
   - statement:
       update_statement:
         keyword: UPDATE
         openquery_segment:
           keyword: OPENQUERY
-          bracketed:
-            start_bracket: (
-            object_reference:
-              naked_identifier: OracleSvr
-            comma: ','
-            quoted_literal: "'SELECT name FROM joe.titles WHERE id = 101'"
-            end_bracket: )
+          function_contents:
+            bracketed:
+              start_bracket: (
+              object_reference:
+                naked_identifier: OracleSvr
+              comma: ','
+              quoted_literal: "'SELECT name FROM joe.titles WHERE id = 101'"
+              end_bracket: )
         set_clause_list:
           keyword: SET
           set_clause:
@@ -59,13 +61,14 @@ file:
         keyword: INSERT
         openquery_segment:
           keyword: OPENQUERY
-          bracketed:
-            start_bracket: (
-            object_reference:
-              naked_identifier: OracleSvr
-            comma: ','
-            quoted_literal: "'SELECT name FROM joe.titles'"
-            end_bracket: )
+          function_contents:
+            bracketed:
+              start_bracket: (
+              object_reference:
+                naked_identifier: OracleSvr
+              comma: ','
+              quoted_literal: "'SELECT name FROM joe.titles'"
+              end_bracket: )
         values_clause:
           keyword: VALUES
           bracketed:
@@ -75,12 +78,15 @@ file:
   - statement_terminator: ;
   - statement:
       delete_statement:
-      - keyword: DELETE
-      - keyword: OPENQUERY
-      - bracketed:
-          start_bracket: (
-          naked_identifier: OracleSvr
-          comma: ','
-          quoted_literal: "'SELECT name FROM joe.titles WHERE name = ''NewTitle'''"
-          end_bracket: )
+        keyword: DELETE
+        openquery_segment:
+          keyword: OPENQUERY
+          function_contents:
+            bracketed:
+              start_bracket: (
+              object_reference:
+                naked_identifier: OracleSvr
+              comma: ','
+              quoted_literal: "'SELECT name FROM joe.titles WHERE name = ''NewTitle'''"
+              end_bracket: )
   - statement_terminator: ;

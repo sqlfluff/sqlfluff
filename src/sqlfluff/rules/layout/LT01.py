@@ -1,9 +1,11 @@
 """Implementation of Rule LT01."""
 
-from typing import Optional
+from typing import Any, Optional
 
+from sqlfluff.core.config import FluffConfig
 from sqlfluff.core.rules import BaseRule, LintResult, RuleContext
 from sqlfluff.core.rules.crawlers import RootOnlyCrawler
+from sqlfluff.utils.reflow.config import ReflowConfig
 from sqlfluff.utils.reflow.helpers import eval_rust_reflow
 from sqlfluff.utils.reflow.sequence import ReflowSequence
 
@@ -72,6 +74,21 @@ class Rule_LT01(BaseRule):
     groups = ("all", "core", "layout")
     crawl_behaviour = RootOnlyCrawler()
     is_fix_compatible = True
+
+    def _eval_rust_unmaterialized(
+        self,
+        rs_tree: Any,
+        dialect: Any,
+        config: FluffConfig,
+    ) -> Optional[bool]:
+        """Fast clean-file check on an unmaterialized arena."""
+        if not _HAS_RUST_RESPACE:
+            return None  # pragma: no cover
+        reflow_config = ReflowConfig.from_fluff_config(config)
+        found = sqlfluffrs.reflow_respace(rs_tree, reflow_config.get_rust_config())
+        if found is not None and not found:
+            return True
+        return None
 
     def _eval_rust(self, context: RuleContext) -> Optional[list[LintResult]]:
         """Run spacing checks on the arena, falling back for unsupported cases."""

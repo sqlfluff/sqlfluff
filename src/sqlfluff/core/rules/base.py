@@ -103,6 +103,11 @@ class LintResult:
         source (:obj:`str`, optional): A string identifier for what
             generated the result. Within larger libraries like reflow this
             can be useful for tracking where a result came from.
+        defer_to_fix (:obj:`bool`, optional): Set on a result with no fixes
+            when another rendering of the same source (another variant, or
+            another pass of a loop) may report the same issue with a fix.
+            If a violation of the same rule on the same line does not have
+            this flag, this result is dropped when deduplicating.
 
     """
 
@@ -113,6 +118,7 @@ class LintResult:
         memory: Optional[Any] = None,
         description: Optional[str] = None,
         source: Optional[str] = None,
+        defer_to_fix: bool = False,
     ):
         # An anchor of none, means no issue
         self.anchor = anchor
@@ -124,6 +130,7 @@ class LintResult:
         self.description = description
         # Optional code for where the result came from
         self.source: str = source or ""
+        self.defer_to_fix = defer_to_fix
 
     def __repr__(self) -> str:
         if not self.anchor:
@@ -149,6 +156,7 @@ class LintResult:
                 segment=self.anchor,
                 fixes=self.fixes,
                 description=description,
+                defer_to_fix=self.defer_to_fix,
             )
 
         return None
@@ -580,6 +588,26 @@ class BaseRule(metaclass=RuleMetaclass):
         materialization. Return ``None`` (the default) to use ``crawl()``.
         """
         return None  # pragma: no cover
+
+    def _eval_rust_unmaterialized(
+        self,
+        rs_tree: "RsTree",
+        dialect: "Dialect",
+        config: "FluffConfig",
+    ) -> Optional[bool]:
+        """Fast check on an unmaterialized ``RsTree`` (Model A lazy interop).
+
+        Returns ``True`` if the rule ran purely on ``rs_tree`` and produced
+        zero violations (so Python ``BaseSegment`` materialization can stay
+        deferred), or ``None`` if Python ``BaseSegment`` materialization is
+        needed (either because violations were found, the rule fell back, or
+        the rule is Python-only).
+        """
+        if type(self)._eval_rust_leaf_edits is not BaseRule._eval_rust_leaf_edits:
+            edits = self._eval_rust_leaf_edits(rs_tree, dialect, config)
+            if edits is not None and not edits:
+                return True
+        return None
 
     def crawl(
         self,

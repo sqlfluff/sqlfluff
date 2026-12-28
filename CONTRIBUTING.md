@@ -25,7 +25,7 @@ for the wiki.
 
 :star2: **Fifth** - if you are so inclined - pull requests on the core codebase
 are always welcome. Dialect additions are often a good entry point for new
-contributors, and we have [a set of guides](https://docs.sqlfluff.com/en/stable/perma/guides.html)
+contributors, and we have [a set of guides](https://github.com/sqlfluff/sqlfluff/wiki)
 to help you through your first contribution. Bear in mind that all the tests
 should pass, and test coverage should not decrease unduly as part of the
 changes which you make. You may find it useful to familiarise yourself with the
@@ -285,6 +285,17 @@ You can also manually test your updated code against a SQL file via:
 sqlfluff parse test.sql
 ```
 (ensure your virtual environment is activated first).
+
+#### Performance benchmarks
+
+The [benchmarks](./benchmarks) folder holds performance benchmarks for the
+main pipeline (templating, lexing, parsing, linting and
+fixing). [CodSpeed](https://codspeed.io) runs them on every pull request and
+reports any performance change on it. To run them locally:
+```
+tox -e codspeed
+```
+See [benchmarks/README.md](./benchmarks/README.md) for details.
 
 #### How to use and understand the test suite
 

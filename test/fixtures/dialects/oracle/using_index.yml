@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: 18a594f77d2af545b3a167e7f4ad5901845f80a7b29618bf632947277fde691e
+_hash: ee3196e7d91f4c4db1ac7c4de6bda5e03a6a36e047d03b5c218c2c4dcaa5559a
 file:
   batch:
   - statement:
@@ -414,6 +414,70 @@ file:
                   naked_identifier: idx_ts
             - oracle_local_partitioned_index:
                 keyword: LOCAL
+          end_bracket: )
+  - statement_terminator: ;
+  - statement:
+      create_table_statement:
+      - keyword: CREATE
+      - keyword: TABLE
+      - table_reference:
+          naked_identifier: t_pk_global_tablespace
+      - bracketed:
+          start_bracket: (
+          column_definition:
+            naked_identifier: id
+            data_type:
+              data_type_identifier: NUMBER
+          comma: ','
+          table_constraint:
+          - keyword: CONSTRAINT
+          - object_reference:
+              naked_identifier: pk_t_pk_global_tablespace
+          - keyword: PRIMARY
+          - keyword: KEY
+          - bracketed:
+              start_bracket: (
+              column_reference:
+                naked_identifier: id
+              end_bracket: )
+          - using_index_clause:
+            - keyword: USING
+            - keyword: INDEX
+            - keyword: GLOBAL
+            - oracle_index_physical_attributes:
+                keyword: TABLESPACE
+                object_reference:
+                  naked_identifier: idx_ts
+          end_bracket: )
+  - statement_terminator: ;
+  - statement:
+      create_table_statement:
+      - keyword: CREATE
+      - keyword: TABLE
+      - table_reference:
+          naked_identifier: t_pk_global_bare
+      - bracketed:
+          start_bracket: (
+          column_definition:
+            naked_identifier: id
+            data_type:
+              data_type_identifier: NUMBER
+          comma: ','
+          table_constraint:
+          - keyword: CONSTRAINT
+          - object_reference:
+              naked_identifier: pk_t_pk_global_bare
+          - keyword: PRIMARY
+          - keyword: KEY
+          - bracketed:
+              start_bracket: (
+              column_reference:
+                naked_identifier: id
+              end_bracket: )
+          - using_index_clause:
+            - keyword: USING
+            - keyword: INDEX
+            - keyword: GLOBAL
           end_bracket: )
   - statement_terminator: ;
   - statement:
@@ -1503,6 +1567,37 @@ file:
                     naked_identifier: idx_ts
               - oracle_local_partitioned_index:
                   keyword: LOCAL
+          end_bracket: )
+  - statement_terminator: ;
+  - statement:
+      create_table_statement:
+      - keyword: CREATE
+      - keyword: TABLE
+      - table_reference:
+          naked_identifier: t_col_pk_global_tablespace
+      - bracketed:
+          start_bracket: (
+          column_definition:
+          - naked_identifier: id
+          - data_type:
+              data_type_identifier: NUMBER
+          - column_constraint_segment:
+            - keyword: NOT
+            - keyword: 'NULL'
+          - column_constraint_segment:
+            - keyword: CONSTRAINT
+            - object_reference:
+                naked_identifier: pk_t_col_global_tablespace
+            - keyword: PRIMARY
+            - keyword: KEY
+            - using_index_clause:
+              - keyword: USING
+              - keyword: INDEX
+              - keyword: GLOBAL
+              - oracle_index_physical_attributes:
+                  keyword: TABLESPACE
+                  object_reference:
+                    naked_identifier: idx_ts
           end_bracket: )
   - statement_terminator: ;
   - statement:

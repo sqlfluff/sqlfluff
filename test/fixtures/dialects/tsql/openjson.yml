@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: e493927fad91f27f152b833f060319562b182c1ab26100982aa1691dd2655f89
+_hash: 6b9c7d6882c9deae948817cf8c0779e8e1303f86d01b61245d842fa2c50fbc6f
 file:
 - batch:
   - statement:
@@ -68,11 +68,12 @@ file:
               table_expression:
                 openjson_segment:
                   keyword: OPENJSON
-                  bracketed:
-                    start_bracket: (
-                    expression:
-                      parameter: '@json'
-                    end_bracket: )
+                  function_contents:
+                    bracketed:
+                      start_bracket: (
+                      expression:
+                        parameter: '@json'
+                      end_bracket: )
                   openjson_with_clause:
                     keyword: WITH
                     bracketed:
@@ -116,11 +117,12 @@ file:
               table_expression:
                 openjson_segment:
                   keyword: OPENJSON
-                  bracketed:
-                    start_bracket: (
-                    expression:
-                      parameter: '@json'
-                    end_bracket: )
+                  function_contents:
+                    bracketed:
+                      start_bracket: (
+                      expression:
+                        parameter: '@json'
+                      end_bracket: )
                   openjson_with_clause:
                     keyword: WITH
                     bracketed:
@@ -204,12 +206,13 @@ file:
                 table_expression:
                   openjson_segment:
                     keyword: OPENJSON
-                    bracketed:
-                      start_bracket: (
-                      expression:
-                        column_reference:
-                          naked_identifier: SalesReasons
-                      end_bracket: )
+                    function_contents:
+                      bracketed:
+                        start_bracket: (
+                        expression:
+                          column_reference:
+                            naked_identifier: SalesReasons
+                        end_bracket: )
                     openjson_with_clause:
                       keyword: WITH
                       bracketed:
@@ -267,17 +270,18 @@ file:
                 table_expression:
                   openjson_segment:
                     keyword: OPENJSON
-                    bracketed:
-                    - start_bracket: (
-                    - expression:
-                        column_reference:
-                        - naked_identifier: store
-                        - dot: .
-                        - naked_identifier: jsonCol
-                    - comma: ','
-                    - expression:
-                        quoted_literal: "'lax $.location'"
-                    - end_bracket: )
+                    function_contents:
+                      bracketed:
+                      - start_bracket: (
+                      - expression:
+                          column_reference:
+                          - naked_identifier: store
+                          - dot: .
+                          - naked_identifier: jsonCol
+                      - comma: ','
+                      - expression:
+                          quoted_literal: "'lax $.location'"
+                      - end_bracket: )
                     openjson_with_clause:
                       keyword: WITH
                       bracketed:
@@ -338,11 +342,12 @@ file:
                 table_expression:
                   openjson_segment:
                     keyword: OPENJSON
-                    bracketed:
-                      start_bracket: (
-                      expression:
-                        parameter: '@json'
-                      end_bracket: )
+                    function_contents:
+                      bracketed:
+                        start_bracket: (
+                        expression:
+                          parameter: '@json'
+                        end_bracket: )
                     openjson_with_clause:
                       keyword: WITH
                       bracketed:
@@ -505,36 +510,37 @@ file:
               table_expression:
                 openjson_segment:
                   keyword: OPENJSON
-                  bracketed:
-                  - start_bracket: (
-                  - expression:
-                      function:
-                        function_name:
-                          function_name_identifier: isnull
-                        function_contents:
-                          bracketed:
-                          - start_bracket: (
-                          - expression:
-                              parameter: '@json'
-                          - comma: ','
-                          - expression:
-                              quoted_literal: "'{}'"
-                          - end_bracket: )
-                  - comma: ','
-                  - expression:
-                      function:
-                        function_name:
-                          function_name_identifier: isnull
-                        function_contents:
-                          bracketed:
-                          - start_bracket: (
-                          - expression:
-                              parameter: '@path'
-                          - comma: ','
-                          - expression:
-                              quoted_literal: "'$.attribute'"
-                          - end_bracket: )
-                  - end_bracket: )
+                  function_contents:
+                    bracketed:
+                    - start_bracket: (
+                    - expression:
+                        function:
+                          function_name:
+                            function_name_identifier: isnull
+                          function_contents:
+                            bracketed:
+                            - start_bracket: (
+                            - expression:
+                                parameter: '@json'
+                            - comma: ','
+                            - expression:
+                                quoted_literal: "'{}'"
+                            - end_bracket: )
+                    - comma: ','
+                    - expression:
+                        function:
+                          function_name:
+                            function_name_identifier: isnull
+                          function_contents:
+                            bracketed:
+                            - start_bracket: (
+                            - expression:
+                                parameter: '@path'
+                            - comma: ','
+                            - expression:
+                                quoted_literal: "'$.attribute'"
+                            - end_bracket: )
+                    - end_bracket: )
                   openjson_with_clause:
                     keyword: WITH
                     bracketed:

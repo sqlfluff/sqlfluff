@@ -98,7 +98,16 @@ def _run_fix(monkeypatch, sql: str, rules: str, use_rust_apply: bool, **extra_co
         (
             "SELECT {% for col in ['a', 'b', 'c'] %}{{col}}, {% endfor %} FROM tbl\n",
             "CV03,LT01,LT02,LT05,LT14",
-            {},
+            {"max_line_length": 60},
+            True,
+        ),
+        # An expression which spans a loop, and whose start CV11 removes. This
+        # only checks parity: CV11 alone leaves an extra cast in the file here.
+        (
+            "SELECT\n    a::INT AS b,\n    {% for x in [1, 2] %}\n"
+            "    CAST(c AS INT) +\n    {% endfor %}\n    1 AS d\nFROM tbl\n",
+            "CV11,LT01,LT02",
+            {"dialect": "postgres"},
             True,
         ),
         # New-leaf fixes: AM05 (insert INNER KeywordSegment), RF06 (unquote
@@ -162,6 +171,17 @@ def _run_fix(monkeypatch, sql: str, rules: str, use_rust_apply: bool, **extra_co
             {},
             True,
         ),
+        # Ancestor fix shifts SelectStatementSegment's working_loc in the same
+        # pass that replaces a child newline with newline + indent: forward
+        # sibling working_loc must include the ancestor shift (parity with
+        # 019_trailing_comma_to_leading).
+        (
+            "WITH first_cte AS\n(SELECT\n    id\n    , one\n    FROM first)\n"
+            "SELECT id, one FROM first_cte\n",
+            "LT01,LT02,LT04",
+            {},
+            True,
+        ),
     ],
 )
 def test__rust_apply_fixes__matches_python_parity(
@@ -194,7 +214,56 @@ def test__rust_apply_fixes__matches_python_parity(
     if expect_rs_tree:
         assert rs_tree is not None
     if rs_tree is not None:
-        assert rs_tree.root.raw == rs_tree_raw
+        assert rs_tree.raw == rs_tree_raw
+
+
+@pytest.mark.parametrize(
+    "sql,expected",
+    [
+        (
+            "SELECT\n  a::INT AS b,\n  CAST(c AS INT) + {{ 1 }} AS d\nFROM tbl\n",
+            "SELECT\n    a::INT AS b,\n    c::INT + {{ 1 }} AS d\nFROM tbl\n",
+        ),
+        (
+            "SELECT\n    a::INT AS b,\n    {% for x in [1, 2] %}\n"
+            "    CAST(c AS INT) AS d{{ x }},\n    {% endfor %}\n    e\nFROM tbl\n",
+            "SELECT\n    a::INT AS b,\n    {% for x in [1, 2] %}\n"
+            "        c::INT AS d{{ x }},\n    {% endfor %}\n    e\nFROM tbl\n",
+        ),
+    ],
+)
+def test__rust_apply_fixes__indent_before_segment_with_changed_start(
+    monkeypatch, sql, expected
+):
+    """A new indent doesn't delete the code after it, in Rust or in Python.
+
+    CV11 (applied in Python) removes the start of the segment after the indent,
+    then LT02 (applied in Rust) changes that indent.
+    """
+    calls = 0
+    orig = rust_parser.apply_fixes_rust
+
+    def spy(*args, **kwargs):
+        nonlocal calls
+        res = orig(*args, **kwargs)
+        if res is not None:
+            calls += 1
+        return res
+
+    monkeypatch.setattr(rust_parser, "apply_fixes_rust", spy)
+    rules = "CV11,LT01,LT02"
+    rs_fixed, _, rs_leaves, rs_tree = _run_fix(
+        monkeypatch, sql, rules, use_rust_apply=True, dialect="postgres"
+    )
+    py_fixed, _, py_leaves, _ = _run_fix(
+        monkeypatch, sql, rules, use_rust_apply=False, dialect="postgres"
+    )
+
+    assert calls > 0
+    assert rs_fixed == expected
+    assert py_fixed == expected
+    assert rs_leaves == py_leaves
+    assert rs_tree is not None
 
 
 @pytest.mark.parametrize("fix_even_unparsable", [False, True])
@@ -369,13 +438,40 @@ def test__rust_apply_fixes__edge_cases(monkeypatch):
     info_meta = SimpleNamespace(fixes=[LintFix.replace(leaf, [Indent()])])
     assert rust_parser.apply_fixes_rust(tree, {leaf.uuid: info_meta}, tf, cfg) is None
 
-    # Modified / brand-new container AST falls back to Python.
+    # Modified / brand-new container AST falls back to Python, even when a
+    # modified child keeps the same uuid and raw text (different grandchild).
     info_container = SimpleNamespace(
         fixes=[LintFix.replace(leaf, [tree.copy(segments=(leaf, leaf))])]
     )
     assert (
         rust_parser.apply_fixes_rust(tree, {leaf.uuid: info_container}, tf, cfg) is None
     )
+    stmt = tree.segments[0]
+    select_stmt = stmt.segments[0]
+    select_clause = select_stmt.segments[0]
+    fresh_kw = select_clause.segments[0].edit(select_clause.segments[0].raw)
+    modified_clause = select_clause.copy(
+        segments=(fresh_kw, *select_clause.segments[1:])
+    )
+    info_same_uuid_child = SimpleNamespace(
+        fixes=[
+            LintFix.replace(
+                select_stmt,
+                [
+                    select_stmt.copy(
+                        segments=(modified_clause, *select_stmt.segments[1:])
+                    )
+                ],
+            )
+        ]
+    )
+    assert (
+        rust_parser.apply_fixes_rust(
+            tree, {select_stmt.uuid: info_same_uuid_child}, tf, cfg
+        )
+        is None
+    )
+    assert rust_parser._is_unmodified_copy(stmt, stmt) is True
 
     # Edit segment carrying source_fixes falls back to Python.
     from sqlfluff.core.parser.segments import SourceFix
@@ -478,14 +574,14 @@ def test__rust_rule_chain__batches_cp01_cp02_cp03_cp04_cp05_into_single_flush(
     assert rs_res.fix_string()[0] == py_res.fix_string()[0]
     assert len(rs_res.violations) == len(py_res.violations)
     assert rs_res.tree is not None and rs_res.tree._rs_tree is not None
-    assert rs_res.tree._rs_tree.root.raw == rs_res.fix_string()[0]
+    assert rs_res.tree._rs_tree.raw == rs_res.fix_string()[0]
 
     # Verify RsLeafEditBatch.finish() seals the batch against further mutation.
     started = rs_res.tree._rs_tree.start_leaf_edit_batch([(0, "select")])
     assert started is not None
     batch, _ = started
     finished_tree = batch.finish()
-    assert finished_tree.root.raw.startswith("select")
+    assert finished_tree.raw.startswith("select")
     with pytest.raises(RuntimeError, match="already been finished"):
         _ = batch.tree
     with pytest.raises(RuntimeError, match="already been finished"):

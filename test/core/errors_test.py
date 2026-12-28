@@ -101,6 +101,33 @@ def test__parse_error_without_segment_positions():
     assert "end_file_pos" not in result
 
 
+def test__parse_error_from_rs_parse_error_empty_segments():
+    """An RsParseError with no segments does not raise IndexError."""
+
+    class FakeRsParseError(Exception):
+        pos = 0
+
+    result = SQLParseError.from_rs_parse_error(FakeRsParseError("Bad SQL"), ())
+    assert result.description == "Bad SQL"
+    assert result.segment is None
+
+
+@pytest.mark.parametrize("pos", [-1, 1])
+def test__parse_error_from_rs_parse_error_out_of_range_pos(pos):
+    """Out-of-range RsParseError positions leave the segment unset."""
+    template = TemplatedFile.from_string("SELECT")
+    segment = RawSegment("SELECT", PositionMarker(slice(0, 6), slice(0, 6), template))
+
+    class FakeRsParseError(Exception):
+        pass
+
+    error = FakeRsParseError("Bad SQL")
+    error.pos = pos
+    result = SQLParseError.from_rs_parse_error(error, (segment,))
+    assert result.description == "Bad SQL"
+    assert result.segment is None
+
+
 def assert_pickle_robust(err: SQLBaseError):
     """Test that the class remains the same through copying and pickling."""
     # First try copying (and make sure they still compare equal)
@@ -146,12 +173,40 @@ def test__parse_error_pickle(ignore):
     [True, False],
 )
 @pytest.mark.parametrize("error_class", [SQLLintError, _SQLRuleError])
-def test__lint_error_pickle(ignore, error_class):
+@pytest.mark.parametrize(
+    "defer_to_fix",
+    [True, False],
+)
+def test__lint_error_pickle(ignore, error_class, defer_to_fix):
     """Test lint error pickling."""
     template = TemplatedFile.from_string("foobar")
     segment = RawSegment("foobar", PositionMarker(slice(0, 6), slice(0, 6), template))
-    err = error_class("Foo", segment=segment, rule=Rule_T078)
+    err = error_class("Foo", segment=segment, rule=Rule_T078, defer_to_fix=defer_to_fix)
     # Set ignore to true if configured.
     # NOTE: This not copying was one of the reasons for this test.
     err.ignore = ignore
+    assert_pickle_robust(err)
+
+
+class _SevenArgLintError(SQLLintError):
+    """A subclass which keeps the seven argument __init__ of older versions."""
+
+    def __init__(
+        self,
+        description,
+        segment,
+        rule,
+        fixes=None,
+        ignore=False,
+        fatal=False,
+        warning=None,
+    ):
+        super().__init__(description, segment, rule, fixes, ignore, fatal, warning)
+
+
+def test__lint_error_pickle_seven_arg_subclass():
+    """Test that a subclass with the older __init__ still unpickles."""
+    template = TemplatedFile.from_string("foobar")
+    segment = RawSegment("foobar", PositionMarker(slice(0, 6), slice(0, 6), template))
+    err = _SevenArgLintError("Foo", segment=segment, rule=Rule_T078)
     assert_pickle_robust(err)

@@ -37,6 +37,13 @@ def split_string_on_spaces(s: str, line_length: int = 100) -> list[str]:
     After splitting, multi-space sections should be intact.
     >>> split_string_on_spaces("a '   ' b c d e f", line_length=11)
     ["a '   ' b c", 'd e f']
+
+    A token that fits exactly at the limit stays on the line, while one
+    character over moves it to the next line (the joining space counts).
+    >>> split_string_on_spaces("abc de", line_length=6)
+    ['abc de']
+    >>> split_string_on_spaces("abc de", line_length=5)
+    ['abc', 'de']
     """
     line_buff = []
     str_buff = ""
@@ -45,7 +52,7 @@ def split_string_on_spaces(s: str, line_length: int = 100) -> list[str]:
     for token in s.split(" "):
         # Can we put this token on this line without going over?
         if str_buff:
-            if len(str_buff) + len(token) > line_length:
+            if len(str_buff) + 1 + len(token) > line_length:
                 line_buff.append(str_buff)
                 str_buff = token
             else:

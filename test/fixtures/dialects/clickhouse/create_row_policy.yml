@@ -1,0 +1,425 @@
+# YML test files are auto-generated from SQL files and should not be edited by
+# hand. To help enforce this, the "hash" field in the file must match a hash
+# computed by SQLFluff when running the tests. Please run
+# `python test/generate_parse_fixture_yml.py`  to generate them after adding or
+# altering SQL files.
+_hash: 21223edf16996dfaee0733f523dee964f9d62be8a139172af7c5c0032459a37b
+file:
+- statement:
+    create_row_policy_statement:
+    - keyword: CREATE
+    - keyword: ROW
+    - keyword: POLICY
+    - object_reference:
+        naked_identifier: region_filter
+    - keyword: 'ON'
+    - table_reference:
+      - naked_identifier: db
+      - dot: .
+      - naked_identifier: orders
+    - keyword: USING
+    - expression:
+        column_reference:
+          naked_identifier: region
+        comparison_operator:
+          raw_comparison_operator: '='
+        quoted_literal: "'EU'"
+    - keyword: TO
+    - role_reference:
+        naked_identifier: analyst_role
+- statement_terminator: ;
+- statement:
+    create_row_policy_statement:
+    - keyword: CREATE
+    - keyword: POLICY
+    - object_reference:
+        naked_identifier: pol1
+    - keyword: 'ON'
+    - table_reference:
+      - naked_identifier: mydb
+      - dot: .
+      - naked_identifier: table1
+    - keyword: USING
+    - expression:
+        column_reference:
+          naked_identifier: b
+        comparison_operator:
+          raw_comparison_operator: '='
+        numeric_literal: '1'
+    - keyword: TO
+    - role_reference:
+        naked_identifier: mira
+    - comma: ','
+    - role_reference:
+        naked_identifier: peter
+- statement_terminator: ;
+- statement:
+    create_row_policy_statement:
+    - keyword: CREATE
+    - keyword: ROW
+    - keyword: POLICY
+    - object_reference:
+        naked_identifier: pol2
+    - keyword: 'ON'
+    - table_reference:
+      - naked_identifier: mydb
+      - dot: .
+      - naked_identifier: table1
+    - keyword: USING
+    - expression:
+        column_reference:
+          naked_identifier: c
+        comparison_operator:
+          raw_comparison_operator: '='
+        numeric_literal: '2'
+    - keyword: AS
+    - keyword: RESTRICTIVE
+    - keyword: TO
+    - role_reference:
+        naked_identifier: peter
+    - comma: ','
+    - role_reference:
+        naked_identifier: antonio
+- statement_terminator: ;
+- statement:
+    create_row_policy_statement:
+    - keyword: CREATE
+    - keyword: ROW
+    - keyword: POLICY
+    - object_reference:
+        naked_identifier: pol1
+    - keyword: 'ON'
+    - wildcard_identifier:
+        naked_identifier: mydb
+        dot: .
+        star: '*'
+    - keyword: USING
+    - expression:
+        column_reference:
+          naked_identifier: b
+        comparison_operator:
+          raw_comparison_operator: '='
+        numeric_literal: '1'
+    - keyword: AS
+    - keyword: PERMISSIVE
+    - keyword: TO
+    - role_reference:
+        naked_identifier: mira
+    - comma: ','
+    - role_reference:
+        naked_identifier: peter
+- statement_terminator: ;
+- statement:
+    create_row_policy_statement:
+    - keyword: CREATE
+    - keyword: ROW
+    - keyword: POLICY
+    - object_reference:
+        naked_identifier: pol1
+    - comma: ','
+    - object_reference:
+        naked_identifier: pol2
+    - comma: ','
+    - object_reference:
+        naked_identifier: pol3
+    - keyword: 'ON'
+    - table_reference:
+        naked_identifier: table1
+    - keyword: FOR
+    - keyword: SELECT
+    - keyword: USING
+    - expression:
+        column_reference:
+          naked_identifier: id
+        comparison_operator:
+          raw_comparison_operator: '='
+        numeric_literal: '1'
+    - keyword: TO
+    - role_reference:
+        naked_identifier: accountant
+- statement_terminator: ;
+- statement:
+    create_row_policy_statement:
+    - keyword: CREATE
+    - keyword: ROW
+    - keyword: POLICY
+    - keyword: IF
+    - keyword: NOT
+    - keyword: EXISTS
+    - object_reference:
+        naked_identifier: pol1
+    - keyword: 'ON'
+    - table_reference:
+        naked_identifier: table1
+    - comma: ','
+    - table_reference:
+        naked_identifier: table2
+    - comma: ','
+    - table_reference:
+        naked_identifier: table3
+    - keyword: FOR
+    - keyword: SELECT
+    - keyword: USING
+    - expression:
+        column_reference:
+          naked_identifier: id
+        comparison_operator:
+          raw_comparison_operator: '='
+        numeric_literal: '1'
+    - keyword: TO
+    - role_reference:
+        naked_identifier: accountant
+- statement_terminator: ;
+- statement:
+    create_row_policy_statement:
+    - keyword: CREATE
+    - keyword: ROW
+    - keyword: POLICY
+    - keyword: OR
+    - keyword: REPLACE
+    - object_reference:
+        naked_identifier: pol1
+    - keyword: 'ON'
+    - table_reference:
+        naked_identifier: table1
+    - keyword: USING
+    - keyword: NONE
+    - keyword: TO
+    - keyword: ALL
+- statement_terminator: ;
+- statement:
+    create_row_policy_statement:
+    - keyword: CREATE
+    - keyword: ROW
+    - keyword: POLICY
+    - object_reference:
+        naked_identifier: p4
+    - keyword: 'ON'
+    - table_reference:
+      - naked_identifier: db
+      - dot: .
+      - naked_identifier: table
+    - comma: ','
+    - object_reference:
+        naked_identifier: p5
+    - keyword: 'ON'
+    - table_reference:
+      - naked_identifier: db2
+      - dot: .
+      - naked_identifier: table2
+    - keyword: USING
+    - expression:
+      - column_reference:
+          naked_identifier: a
+      - comparison_operator:
+          raw_comparison_operator: '='
+      - column_reference:
+          naked_identifier: b
+- statement_terminator: ;
+- statement:
+    create_row_policy_statement:
+    - keyword: CREATE
+    - keyword: ROW
+    - keyword: POLICY
+    - keyword: IF
+    - keyword: NOT
+    - keyword: EXISTS
+    - object_reference:
+        naked_identifier: pol1
+    - on_cluster_clause:
+      - keyword: 'ON'
+      - keyword: CLUSTER
+      - naked_identifier: replicated_cluster
+    - keyword: 'ON'
+    - table_reference:
+        naked_identifier: table1
+    - comma: ','
+    - table_reference:
+        naked_identifier: table2
+    - keyword: FOR
+    - keyword: SELECT
+    - keyword: USING
+    - expression:
+        column_reference:
+          naked_identifier: id
+        comparison_operator:
+          raw_comparison_operator: '='
+        numeric_literal: '1'
+    - keyword: TO
+    - role_reference:
+        naked_identifier: accountant
+- statement_terminator: ;
+- statement:
+    create_row_policy_statement:
+    - keyword: CREATE
+    - keyword: ROW
+    - keyword: POLICY
+    - object_reference:
+        naked_identifier: p1
+    - comma: ','
+    - object_reference:
+        naked_identifier: p2
+    - keyword: 'ON'
+    - table_reference:
+        naked_identifier: t1
+    - comma: ','
+    - table_reference:
+        naked_identifier: t2
+    - keyword: FOR
+    - keyword: SELECT
+    - keyword: USING
+    - expression:
+        column_reference:
+          naked_identifier: id
+        comparison_operator:
+          raw_comparison_operator: '='
+        numeric_literal: '1'
+    - keyword: TO
+    - role_reference:
+        naked_identifier: accountant
+- statement_terminator: ;
+- statement:
+    create_row_policy_statement:
+    - keyword: CREATE
+    - keyword: ROW
+    - keyword: POLICY
+    - object_reference:
+        naked_identifier: pol1
+    - on_cluster_clause:
+      - keyword: 'ON'
+      - keyword: CLUSTER
+      - naked_identifier: cluster1
+    - keyword: 'ON'
+    - table_reference:
+        naked_identifier: table1
+    - comma: ','
+    - object_reference:
+        naked_identifier: pol2
+    - on_cluster_clause:
+      - keyword: 'ON'
+      - keyword: CLUSTER
+      - naked_identifier: cluster2
+    - keyword: 'ON'
+    - table_reference:
+        naked_identifier: table2
+    - keyword: USING
+    - expression:
+        column_reference:
+          naked_identifier: id
+        comparison_operator:
+          raw_comparison_operator: '='
+        numeric_literal: '1'
+- statement_terminator: ;
+- statement:
+    create_row_policy_statement:
+    - keyword: CREATE
+    - keyword: ROW
+    - keyword: POLICY
+    - object_reference:
+        naked_identifier: filter
+    - keyword: 'ON'
+    - table_reference:
+      - naked_identifier: mydb
+      - dot: .
+      - naked_identifier: local_table
+    - keyword: IN
+    - naked_identifier: local_directory
+    - keyword: USING
+    - expression:
+        column_reference:
+          naked_identifier: a
+        comparison_operator:
+          raw_comparison_operator: <
+        numeric_literal: '1000'
+    - keyword: TO
+    - keyword: ALL
+    - keyword: EXCEPT
+    - role_reference:
+        naked_identifier: john
+    - comma: ','
+    - role_reference:
+        naked_identifier: mira
+- statement_terminator: ;
+- statement:
+    create_row_policy_statement:
+    - keyword: CREATE
+    - keyword: ROW
+    - keyword: POLICY
+    - object_reference:
+        naked_identifier: p1
+    - keyword: 'ON'
+    - table_reference:
+      - naked_identifier: db
+      - dot: .
+      - naked_identifier: t
+    - keyword: USING
+    - expression:
+        column_reference:
+          naked_identifier: a
+        comparison_operator:
+          raw_comparison_operator: '='
+        numeric_literal: '1'
+    - on_cluster_clause:
+      - keyword: 'ON'
+      - keyword: CLUSTER
+      - naked_identifier: c
+- statement_terminator: ;
+- statement:
+    create_row_policy_statement:
+    - keyword: CREATE
+    - keyword: ROW
+    - keyword: POLICY
+    - object_reference:
+        naked_identifier: p1
+    - keyword: 'ON'
+    - table_reference:
+        naked_identifier: t
+    - on_cluster_clause:
+      - keyword: 'ON'
+      - keyword: CLUSTER
+      - naked_identifier: c
+    - keyword: FOR
+    - keyword: SELECT
+    - keyword: USING
+    - expression:
+        column_reference:
+          naked_identifier: a
+        comparison_operator:
+          raw_comparison_operator: '='
+        numeric_literal: '1'
+    - keyword: TO
+    - keyword: ALL
+- statement_terminator: ;
+- statement:
+    create_row_policy_statement:
+    - keyword: CREATE
+    - keyword: ROW
+    - keyword: POLICY
+    - object_reference:
+        naked_identifier: p4
+    - keyword: 'ON'
+    - table_reference:
+      - naked_identifier: db
+      - dot: .
+      - naked_identifier: table
+    - comma: ','
+    - object_reference:
+        naked_identifier: p5
+    - keyword: 'ON'
+    - table_reference:
+      - naked_identifier: db2
+      - dot: .
+      - naked_identifier: table2
+    - on_cluster_clause:
+      - keyword: 'ON'
+      - keyword: CLUSTER
+      - naked_identifier: my_cluster
+    - keyword: USING
+    - expression:
+      - column_reference:
+          naked_identifier: a
+      - comparison_operator:
+          raw_comparison_operator: '='
+      - column_reference:
+          naked_identifier: b
+- statement_terminator: ;

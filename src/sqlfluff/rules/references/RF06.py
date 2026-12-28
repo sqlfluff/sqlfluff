@@ -326,6 +326,21 @@ class Rule_RF06(BaseRule):
             "cannot_be_type_keywords"
         ) and self._is_bare_type_or_function_name(context):
             return None
+        # MySQL rejects an unquoted name that starts with `$` and has another
+        # `$` in it, like `$$`, and deprecates a leading `$` in any other.
+        if context.dialect.name == "mysql" and identifier_contents.startswith("$"):
+            return None
+        # The mysql and mariadb clients end a statement at the delimiter set by
+        # `DELIMITER`, even inside a name that isn't quoted. So after
+        # `DELIMITER $$`, `$$` or `a$$b` would end the statement there.
+        memory = context.memory if isinstance(context.memory, dict) else {}
+        if "client_delimiters" not in memory:
+            memory["client_delimiters"] = self._client_delimiters(context)
+        if any(
+            delimiter in identifier_contents
+            for delimiter in memory["client_delimiters"]
+        ):
+            return LintResult(memory=memory)
 
         return LintResult(
             context.segment,
@@ -343,7 +358,41 @@ class Rule_RF06(BaseRule):
                 )
             ],
             description=f"Unnecessary quoted identifier {context.segment.raw}.",
+            memory=memory,
         )
+
+    @staticmethod
+    def _client_delimiters(context: RuleContext) -> frozenset[str]:
+        """The delimiters that `DELIMITER` sets anywhere in the file.
+
+        Any of them, not just the one in use at the name, which keeps it simple.
+        A name containing a delimiter set elsewhere is rare, and keeping its
+        quotes is harmless. The delimiter is the argument's value, as the client
+        reads it: inside the quotes, or with backslash escapes removed (a value
+        left with a backslash in it is rejected, so isn't a
+        `delimiter_argument`). The client cuts it to `max_delimiter_bytes`.
+        """
+        rules = context.dialect.client_commands
+        if rules is None or not context.parent_stack:
+            return frozenset()
+        delimiters = set()
+        for segment in context.parent_stack[0].recursive_crawl(
+            "client_delimiter_symbol", "delimiter_argument"
+        ):
+            raw = segment.raw
+            if segment.is_type("delimiter_argument"):
+                if raw[:1] in ("'", '"', "`"):
+                    # `\d '$$'` sets `$$`, but the argument is only `'$$`.
+                    raw = raw[1:-1] if len(raw) > 1 and raw[-1] == raw[0] else raw[1:]
+                else:
+                    raw = regex.sub(r"\\(.)", r"\1", raw)
+                if rules.max_delimiter_bytes is not None:
+                    raw = raw.encode("utf-8")[: rules.max_delimiter_bytes].decode(
+                        "utf-8", errors="ignore"
+                    )
+            if raw:
+                delimiters.add(raw)
+        return frozenset(delimiters)
 
     @staticmethod
     def _kept_apart(

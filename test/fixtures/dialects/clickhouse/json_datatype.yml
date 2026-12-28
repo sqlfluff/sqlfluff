@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: 702192f9cc64dbbd1b42df5b268a89e5e4b2fb16e6b25d1d1c94b55de045341e
+_hash: 0d5533e7ccc3d6a797f802222b678ed10a7a298af609d7918e2a427867c8b19d
 file:
 - statement:
     create_table_statement:
@@ -28,10 +28,14 @@ file:
         merge_tree_order_by_clause:
         - keyword: ORDER
         - keyword: BY
-        - keyword: tuple
-        - bracketed:
-            start_bracket: (
-            end_bracket: )
+        - expression:
+            function:
+              function_name:
+                function_name_identifier: tuple
+              function_contents:
+                bracketed:
+                  start_bracket: (
+                  end_bracket: )
 - statement_terminator: ;
 - statement:
     create_table_statement:
@@ -64,10 +68,14 @@ file:
         merge_tree_order_by_clause:
         - keyword: ORDER
         - keyword: BY
-        - keyword: tuple
-        - bracketed:
-            start_bracket: (
-            end_bracket: )
+        - expression:
+            function:
+              function_name:
+                function_name_identifier: tuple
+              function_contents:
+                bracketed:
+                  start_bracket: (
+                  end_bracket: )
 - statement_terminator: ;
 - statement:
     create_table_statement:
@@ -105,10 +113,14 @@ file:
         merge_tree_order_by_clause:
         - keyword: ORDER
         - keyword: BY
-        - keyword: tuple
-        - bracketed:
-            start_bracket: (
-            end_bracket: )
+        - expression:
+            function:
+              function_name:
+                function_name_identifier: tuple
+              function_contents:
+                bracketed:
+                  start_bracket: (
+                  end_bracket: )
 - statement_terminator: ;
 - statement:
     create_table_statement:
@@ -154,10 +166,14 @@ file:
         merge_tree_order_by_clause:
         - keyword: ORDER
         - keyword: BY
-        - keyword: tuple
-        - bracketed:
-            start_bracket: (
-            end_bracket: )
+        - expression:
+            function:
+              function_name:
+                function_name_identifier: tuple
+              function_contents:
+                bracketed:
+                  start_bracket: (
+                  end_bracket: )
 - statement_terminator: ;
 - statement:
     create_table_statement:
@@ -207,10 +223,14 @@ file:
         merge_tree_order_by_clause:
         - keyword: ORDER
         - keyword: BY
-        - keyword: tuple
-        - bracketed:
-            start_bracket: (
-            end_bracket: )
+        - expression:
+            function:
+              function_name:
+                function_name_identifier: tuple
+              function_contents:
+                bracketed:
+                  start_bracket: (
+                  end_bracket: )
 - statement_terminator: ;
 - statement:
     create_table_statement:
@@ -272,8 +292,12 @@ file:
         merge_tree_order_by_clause:
         - keyword: ORDER
         - keyword: BY
-        - keyword: tuple
-        - bracketed:
-            start_bracket: (
-            end_bracket: )
+        - expression:
+            function:
+              function_name:
+                function_name_identifier: tuple
+              function_contents:
+                bracketed:
+                  start_bracket: (
+                  end_bracket: )
 - statement_terminator: ;

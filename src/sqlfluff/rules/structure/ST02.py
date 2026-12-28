@@ -5,6 +5,7 @@ from typing import Optional
 from sqlfluff.core.parser import (
     BracketedSegment,
     KeywordSegment,
+    NewlineSegment,
     SymbolSegment,
     WhitespaceSegment,
     WordSegment,
@@ -31,6 +32,17 @@ class FunctionContentsSegment(BaseSegment):
     """
 
     type = "function_contents"
+
+
+def _indent(context: RuleContext) -> list[BaseSegment]:
+    """Whitespace up to the column where the CASE expression starts."""
+    assert context.segment.pos_marker
+    line_no, line_pos = context.segment.pos_marker.working_loc
+    line = context.parent_stack[0].raw.split("\n")[line_no - 1]
+    before = line[: line_pos - 1]
+    if not before:
+        return []
+    return [WhitespaceSegment(before if before.isspace() else " " * len(before))]
 
 
 class Rule_ST02(BaseRule):
@@ -193,6 +205,55 @@ class Rule_ST02(BaseRule):
 
     def _eval(self, context: RuleContext) -> Optional[LintResult]:
         """Unnecessary CASE statement."""
+        result = self._find_unnecessary_case(context)
+        if result and result.fixes:
+            result.fixes = [self._keep_comments(context, result.fixes[0])]
+        return result
+
+    @staticmethod
+    def _keep_comments(context: RuleContext, fix: LintFix) -> LintFix:
+        """Put the comments of the CASE that the fix drops before its edit.
+
+        The fix replaces the whole CASE expression, so a comment that isn't
+        inside one of the parts it reuses, like the condition, would be lost.
+        """
+        assert fix.edit is not None
+        case_expression = context.segment
+        # The fix holds copies of the parts it reuses, which keep the source
+        # positions of what's inside them.
+        kept = {
+            raw.pos_marker.source_slice.start
+            for segment in fix.edit
+            for raw in segment.raw_segments
+            if raw.is_comment and raw.pos_marker
+        }
+        comments: list[BaseSegment] = []
+        # Whether we're inside a block comment over several lines, which comes
+        # as several pieces, with the newlines between them.
+        in_block = False
+        for raw in case_expression.raw_segments:
+            assert raw.pos_marker
+            if in_block:
+                comments.append(raw)
+                if raw.is_comment and raw.raw.endswith("*/"):
+                    in_block = False
+                    comments.append(WhitespaceSegment())
+            elif raw.is_comment and raw.pos_marker.source_slice.start not in kept:
+                comments.append(raw)
+                if raw.is_type("block_comment") and not raw.raw.endswith("*/"):
+                    in_block = True
+                # A line comment ends at the end of its line, so the CASE's
+                # replacement goes on the next line, where the CASE started.
+                elif raw.is_type("inline_comment"):
+                    comments += [NewlineSegment(), *_indent(context)]
+                else:
+                    comments.append(WhitespaceSegment())
+        if not comments:
+            return fix
+        return LintFix.replace(fix.anchor, comments + fix.edit)
+
+    def _find_unnecessary_case(self, context: RuleContext) -> Optional[LintResult]:
+        """Find an unnecessary CASE expression, and the fix to remove it."""
         # Look for CASE expression.
         if context.segment.segments[0].raw_upper == "CASE":
             # Find all 'WHEN' clauses and the optional 'ELSE' clause.

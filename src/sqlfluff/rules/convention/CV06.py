@@ -1,6 +1,7 @@
 """Implementation of Rule CV06."""
 
 from collections.abc import Sequence
+from itertools import pairwise
 from typing import NamedTuple, Optional, cast
 
 from sqlfluff.core.parser import BaseSegment, NewlineSegment, RawSegment, SymbolSegment
@@ -265,12 +266,24 @@ class Rule_CV06(BaseRule):
         whitespace_deletions = info.whitespace_deletions
         if info.before_segment[len(whitespace_deletions) :].first().any(
             sp.is_type("inline_comment")
-        ) and Segments(*parent_segment.raw_segments).select(
-            sp.is_code(),
-            loop_while=sp.not_(sp.is_type("newline")),
-            start_seg=target_segment,
+        ) and (
+            Segments(*parent_segment.raw_segments).select(
+                sp.not_(sp.or_(sp.is_whitespace(), sp.is_meta())),
+                loop_while=sp.not_(sp.is_type("newline")),
+                start_seg=target_segment,
+            )
+            # Another semicolon after this one moves too, maybe to where this
+            # one was, so it would follow the comment.
+            or Segments(*parent_segment.raw_segments)
+            .select(
+                sp.not_(sp.or_(sp.is_whitespace(), sp.is_meta())),
+                start_seg=target_segment,
+            )
+            .first()
+            .any(sp.is_type("statement_terminator"))
         ):
-            # Keep the newline ending the comment so following code stays executable.
+            # Keep the newline ending the comment, so that what follows the old
+            # semicolon on its line, code or a comment, stays out of it.
             comment_newline = whitespace_deletions.last(sp.is_type("newline"))
             whitespace_deletions = whitespace_deletions.select(
                 lambda seg: seg not in comment_newline
@@ -288,6 +301,7 @@ class Rule_CV06(BaseRule):
                 SymbolSegment(raw=";", type="statement_terminator"),
             ],
         )
+        # With no safe place for the semicolon, report it without a fix.
         return LintResult(
             anchor=info.anchor_segment,
             fixes=fixes,
@@ -389,6 +403,14 @@ class Rule_CV06(BaseRule):
         anchor_segment = self._choose_anchor_segment(
             parent_segment, "create_after", anchor_segment, filter_meta=True
         )
+        if (
+            anchor_segment.is_comment
+            and not anchor_segment.is_type("block_comment")
+            and not create_segments[0].is_type("newline")
+        ):
+            # A semicolon right after a line comment would be part of the comment,
+            # and would take any code after it on that line into the comment.
+            return []
         lintfix_fn = LintFix.create_after
         whitespace_deletion_set = set(whitespace_deletions)
         if anchor_segment in whitespace_deletion_set:
@@ -565,6 +587,50 @@ class Rule_CV06(BaseRule):
         assert context.segment.is_type("file")
         results = []
 
+        check_final = self.require_final_semicolon
+        if context.dialect.name == "oracle":
+            segments = context.segment.segments
+            code_indices = [
+                idx for idx, segment in enumerate(segments) if segment.is_code
+            ]
+            # A previous fix can place the final semicolon beside its Oracle batch.
+            if code_indices and self._is_segment_semicolon(segments[code_indices[-1]]):
+                check_final = False
+            for before, after in pairwise(code_indices):
+                batch, following = segments[before], segments[after]
+                # A missing delimiter between statements ends an Oracle parser batch.
+                # Check the trailing DML only, never statements nested in PL/SQL.
+                if not (
+                    batch.is_type("batch")
+                    and following.is_type("batch")
+                    and following.segments[0].is_type("statement")
+                    and batch.segments[-1].get_child(
+                        "select_statement",
+                        "set_expression",
+                        "with_compound_statement",
+                        "insert_statement",
+                        "update_statement",
+                        "delete_statement",
+                        "merge_statement",
+                    )
+                ):
+                    continue
+
+                statement = batch.segments[-1]
+                anchor = next(
+                    seg for seg in reversed(statement.raw_segments) if seg.is_code
+                )
+                fix_anchor = batch
+                edit: list[RawSegment] = []
+                if self.multiline_newline and any(statement.recursive_crawl("newline")):
+                    _, fix_anchor = self._handle_preceding_inline_comments(
+                        segments[before + 1 : after], batch
+                    )
+                    edit.append(NewlineSegment())
+                edit.append(SymbolSegment(raw=";", type="statement_terminator"))
+                fix = LintFix.create_after(fix_anchor, edit)
+                results.append(LintResult(anchor=anchor, fixes=[fix]))
+
         # Process file segments and any batch segments (for T-SQL)
         # Collect all containers that should be processed
         containers_to_process = []
@@ -591,7 +657,7 @@ class Rule_CV06(BaseRule):
                 # Otherwise handle the end of the container separately.
                 # Only check for final semicolon at the file level, not batch level
                 elif (
-                    self.require_final_semicolon
+                    check_final
                     and container is context.segment  # Only for file, not batch
                     and idx == len(container.segments) - 1
                 ):

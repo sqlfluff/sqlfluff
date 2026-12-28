@@ -33,6 +33,7 @@ from sqlfluff.core.parser import (
     LiteralSegment,
     Matchable,
     MultiStringParser,
+    Nothing,
     OneOf,
     OptionallyBracketed,
     ParseMode,
@@ -179,6 +180,24 @@ sparksql_dialect.insert_lexer_matchers(
         ),
     ],
     before="single_quote",
+)
+
+# Spark SQL variable substitution, including ${system:var} and ${env:var}.
+# https://spark.apache.org/docs/latest/configuration.html#runtime-sql-configuration
+_spark_variable = r"\$\{[^\s}]+\}"
+sparksql_dialect.insert_lexer_matchers(
+    [
+        # Keep an interpolated name together so t_${sfx} doesn't acquire
+        # an implicit alias. Standalone variables can also be literals.
+        RegexLexer(
+            "interpolated_identifier",
+            rf"(?:\w+{_spark_variable}|{_spark_variable}(?:\w|{_spark_variable}))"
+            rf"(?:\w|{_spark_variable})*",
+            CodeSegment,
+        ),
+        RegexLexer("spark_variable", _spark_variable, CodeSegment),
+    ],
+    before="dollar_quote",
 )
 
 sparksql_dialect.insert_lexer_matchers(
@@ -351,7 +370,25 @@ sparksql_dialect.replace(
             Ref("RawQuotedLiteralSegment"),
             Ref("BytesQuotedLiteralSegment"),
             Ref("ParameterizedSegment"),
+            Ref("SparkVariableSegment"),
         ]
+    ),
+    InOperatorGrammar=Sequence(
+        Ref.keyword("NOT", optional=True),
+        "IN",
+        OneOf(
+            Bracketed(
+                OneOf(
+                    Delimited(
+                        Ref("Expression_A_Grammar"),
+                    ),
+                    Ref("SelectableGrammar"),
+                ),
+                parse_mode=ParseMode.GREEDY,
+            ),
+            Ref("FunctionSegment"),  # E.g. UNNEST()
+            Ref("SparkVariableSegment"),
+        ),
     ),
     NaturalJoinKeywordsGrammar=Sequence(
         "NATURAL",
@@ -392,11 +429,24 @@ sparksql_dialect.replace(
         StringParser("NOT", KeywordSegment, type="keyword"),
         StringParser("!", CodeSegment, type="not_operator"),
     ),
+    # A function name can contain variables, or be one: f_${n}(a), ${f}(a).
+    FunctionNameIdentifierSegment=OneOf(
+        TypedParser(
+            "word",
+            WordSegment,
+            type="function_name_identifier",
+            casefold=str.upper,
+        ),
+        Ref("InterpolatedIdentifierSegment"),
+        Ref("SparkVariableSegment"),
+    ),
     SingleIdentifierGrammar=OneOf(
+        Ref("InterpolatedIdentifierSegment"),
         Ref("NakedIdentifierSegment"),
         Ref("QuotedIdentifierSegment"),
         Ref("SingleQuotedIdentifierSegment"),
         Ref("BackQuotedIdentifierSegment"),
+        Ref("SparkVariableSegment"),
     ),
     WhereClauseTerminatorGrammar=OneOf(
         "LIMIT",
@@ -523,6 +573,30 @@ sparksql_dialect.replace(
 )
 
 sparksql_dialect.add(
+    # N.B. Not a `naked_identifier` or `function_name_identifier`, because the
+    # capitalisation rules would change the case of the variable name.
+    InterpolatedIdentifierSegment=TypedParser(
+        "interpolated_identifier",
+        IdentifierSegment,
+        type="identifier",
+    ),
+    # An identifier, so that rules can resolve `FROM t AS ${x}` and `${x}.col`.
+    SparkVariableSegment=TypedParser(
+        "spark_variable",
+        IdentifierSegment,
+        type="spark_variable",
+    ),
+    # `LATERAL` lets a subquery or table-valued function refer to the tables before
+    # it. It isn't reserved, so it's only a keyword when a table expression follows
+    # it. Otherwise a table named `lateral` would be unparsable.
+    # https://spark.apache.org/docs/latest/sql-ref-syntax-qry-select-join.html
+    LateralTableExpressionGrammar=OneOf(
+        Sequence(
+            "LATERAL",
+            OptionallyBracketed(Ref("TableExpressionSegment")),
+        ),
+        OptionallyBracketed(Ref("TableExpressionSegment")),
+    ),
     BackQuotedIdentifierSegment=TypedParser(
         "back_quote",
         IdentifierSegment,
@@ -634,6 +708,8 @@ sparksql_dialect.add(
         "TEXT",
         "BINARYFILE",
     ),
+    # Placeholder for `COMPUTE DELTA STATISTICS`, which is Databricks only.
+    AnalyzeTableDeltaGrammar=Nothing(),
     DescribeObjectGrammar=OneOf(
         Sequence(
             OneOf("DATABASE", "SCHEMA"),
@@ -653,7 +729,9 @@ sparksql_dialect.add(
             # can be fully qualified column after table is listed
             # [database.][table.][column]
             Sequence(
-                Ref("SingleIdentifierGrammar"),
+                # `AS` is not reserved in Databricks, so don't read the start
+                # of `AS JSON` as a column name.
+                Ref("SingleIdentifierGrammar", exclude=Sequence("AS", "JSON")),
                 AnyNumberOf(
                     Sequence(
                         Ref("DotSegment"),
@@ -666,6 +744,7 @@ sparksql_dialect.add(
                 optional=True,
                 allow_gaps=False,
             ),
+            Sequence("AS", "JSON", optional=True),
         ),
         Sequence(
             Ref.keyword("QUERY", optional=True),
@@ -1005,6 +1084,7 @@ sparksql_dialect.add(
     ),
     ShowFunctionsGrammar=Sequence(
         # SHOW FUNCTIONS
+        # https://spark.apache.org/docs/latest/sql-ref-syntax-aux-show-functions.html
         OneOf("USER", "SYSTEM", "ALL", optional=True),
         "FUNCTIONS",
         OneOf(
@@ -1014,15 +1094,14 @@ sparksql_dialect.add(
                 Ref("DotSegment"),
                 Ref("FunctionNameSegment"),
                 allow_gaps=False,
-                optional=True,
             ),
             # non-qualified function
-            Ref("FunctionNameSegment", optional=True),
+            Ref("FunctionNameSegment"),
             Sequence(
                 "LIKE",
                 Ref("QuotedLiteralSegment"),
-                optional=True,
             ),
+            optional=True,
         ),
     ),
     ShowTablesGrammar=Sequence(
@@ -1068,10 +1147,10 @@ sparksql_dialect.add(
         # SHOW COLUMNS
         Sequence(
             "COLUMNS",
-            "IN",
+            OneOf("IN", "FROM"),
             Ref("TableExpressionSegment"),
             Sequence(
-                "IN",
+                OneOf("IN", "FROM"),
                 Ref("DatabaseReferenceSegment"),
                 optional=True,
             ),
@@ -2059,7 +2138,7 @@ class FromInsertFromExpressionElementSegment(ansi.FromExpressionElementSegment):
 
     match_grammar = Sequence(
         Ref("PreTableFunctionKeywordsGrammar", optional=True),
-        OptionallyBracketed(Ref("TableExpressionSegment")),
+        Ref("LateralTableExpressionGrammar"),
         Ref("SamplingExpressionSegment", optional=True),
         Ref(
             "AliasExpressionSegment",
@@ -2367,6 +2446,7 @@ class LimitClauseSegment(ansi.LimitClauseSegment):
             "ALL",
             Ref("FunctionSegment"),
             Ref("ParameterizedSegment"),
+            Ref("SparkVariableSegment"),
         ),
         Dedent,
     )
@@ -2586,6 +2666,11 @@ class SamplingExpressionSegment(ansi.SamplingExpressionSegment):
                 "OF",
                 Ref("NumericLiteralSegment"),
             ),
+        ),
+        Sequence(
+            "REPEATABLE",
+            Bracketed(Ref("NumericLiteralSegment")),
+            optional=True,
         ),
     )
 
@@ -2888,9 +2973,11 @@ class AnalyzeTableSegment(BaseSegment):
                     optional=True,
                 ),
                 "COMPUTE",
+                Ref("AnalyzeTableDeltaGrammar", optional=True),
                 "STATISTICS",
                 OneOf(
                     "NOSCAN",
+                    Sequence("FOR", "ALL", "COLUMNS"),
                     Sequence(
                         "FOR",
                         "COLUMNS",
@@ -3331,7 +3418,8 @@ class AliasExpressionSegment(ansi.AliasExpressionSegment):
                     ),
                 ),
             ),
-            # An implicit alias must not consume a following clause keyword.
+            # An implicit alias must not consume a following clause keyword, or
+            # a variable, which may hold any SQL (`FROM t ${where_clause}`).
             OneOf(
                 # maybe table alias and column aliases
                 Sequence(
@@ -3346,6 +3434,7 @@ class AliasExpressionSegment(ansi.AliasExpressionSegment):
                     "WINDOW",
                     "PIVOT",
                     "FROM",
+                    Ref("SparkVariableSegment"),
                 ),
             ),
         ),
@@ -3442,6 +3531,45 @@ class TableExpressionSegment(ansi.TableExpressionSegment):
     )
 
 
+class ObjectReferenceSegment(ansi.ObjectReferenceSegment):
+    """A reference to an object.
+
+    Spark skips whitespace between tokens, so whitespace and newlines are
+    allowed around the dots of a qualified name, e.g. `cat . sch . tbl`.
+    """
+
+    match_grammar: Matchable = Delimited(
+        Ref("SingleIdentifierGrammar"),
+        delimiter=Ref("ObjectReferenceDelimiterGrammar"),
+        terminators=[Ref("ObjectReferenceTerminatorGrammar")],
+        allow_gaps=True,
+    )
+
+
+class ColumnReferenceSegment(ObjectReferenceSegment):
+    """A reference to a column, field or alias."""
+
+    type = "column_reference"
+
+
+class TableReferenceSegment(ObjectReferenceSegment):
+    """A reference to an table, CTE, subquery or alias."""
+
+    type = "table_reference"
+
+
+class SchemaReferenceSegment(ObjectReferenceSegment):
+    """A reference to a schema."""
+
+    type = "schema_reference"
+
+
+class DatabaseReferenceSegment(ObjectReferenceSegment):
+    """A reference to a database."""
+
+    type = "database_reference"
+
+
 class FileReferenceSegment(BaseSegment):
     """A reference to a file for direct query.
 
@@ -3467,7 +3595,7 @@ class FromExpressionElementSegment(ansi.FromExpressionElementSegment):
 
     match_grammar = Sequence(
         Ref("PreTableFunctionKeywordsGrammar", optional=True),
-        OptionallyBracketed(Ref("TableExpressionSegment")),
+        Ref("LateralTableExpressionGrammar"),
         Ref("SamplingExpressionSegment", optional=True),
         Ref(
             "AliasExpressionSegment",
@@ -3629,6 +3757,7 @@ class IntervalLiteralSegment(BaseSegment):
         OneOf(
             Ref("NumericLiteralSegment"),
             Ref("SignedQuotedLiteralSegment"),
+            Ref("SparkVariableSegment"),
         ),
         Ref("DatetimeUnitSegment"),
         Ref.keyword("TO", optional=True),

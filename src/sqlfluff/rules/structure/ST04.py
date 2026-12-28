@@ -165,6 +165,20 @@ class Rule_ST04(BaseRule):
         segments += self._rebuild_spacing(when_indent_str, after_else_comment)
         # The nested "WHEN", "ELSE" or "comments", with logical spacing
         segments += self._rebuild_spacing(when_indent_str, nested_clauses)
+        # If they end with an inline comment, it needs a newline after it, or it
+        # would swallow the code which follows the nested "END".
+        if segments[-1].is_type("inline_comment"):
+            after_else = case1_children.select(start_seg=case1_else_clause_seg)
+            whitespace = after_else.select(
+                loop_while=sp.is_type("whitespace", "indent")
+            )
+            next_seg = after_else.first(
+                sp.not_(sp.is_type("whitespace", "indent"))
+            ).get()
+            # A comment after the nested "END" gets its own newline below.
+            if next_seg and not next_seg.is_type("newline", "comment"):
+                segments += [NewlineSegment(), WhitespaceSegment(end_indent_str)]
+                fixes += whitespace.select(sp.is_whitespace()).apply(LintFix.delete)
         fixes.append(LintFix.create_after(case1_last_when, segments, source=segments))
 
         # Delete the outer "else" clause.
@@ -201,8 +215,7 @@ class Rule_ST04(BaseRule):
             and segment_indent.is_type("indent")
         ):
             # is_type("indent") matches both Indent and Dedent (Dedent subclasses
-            # Indent); the cast is for typing only — `indent_val` exists on both
-            # `Indent` and the RsSegment façade at runtime.
+            # Indent); cast for typing.
             indent_level = cast(Indent, segment_indent).indent_val + 1
         indent_str = (
             "".join(seg.raw for seg in leading_whitespace)

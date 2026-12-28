@@ -183,6 +183,28 @@ test_long_jinja_comment:
         ignore_comment_lines: false
 
 
+test_pass_jinja_tag_in_comment_length_counted_once:
+  # The line is 77 characters in the source. The Jinja tag inside
+  # the comment must only be counted once: counting it twice
+  # reports 84 > 80 and flags a line that is within the limit.
+  # https://github.com/sqlfluff/sqlfluff/issues/8616
+  pass_str: |
+    select 1 -- note{# x #} this comment text is long enough to put the line over
+  configs:
+    core:
+      max_line_length: 80
+
+
+test_fail_jinja_tag_in_comment_over_limit:
+  # Genuinely over the limit, and unfixable: a comment containing
+  # a template tag is not moved.
+  fail_str: |
+    select 1 -- note{# x #} this comment text is long enough to put the line over the eighty limit
+  configs:
+    core:
+      max_line_length: 80
+
+
 test_long_jinja_comment_ignore:
   # A Jinja comment is a comment.
   pass_str: |
@@ -825,6 +847,106 @@ test_fail_no_fix_long_templated:
     select
         '{{ "', '".join(["foo", "bar", "whatever", "whatever", "whatever", "whatever"]) }}'
 
+test_fail_no_fix_long_jinja_macro_definition:
+  # A macro body renders to nothing where it is defined, but it still takes
+  # up space on the line. The line is only too long because of the macro
+  # body, so it is reported but not fixed.
+  fail_str: |
+    {% macro suffix() %}_orders_archive_table_for_reporting_purposes_only{% endmacro %}
+    SELECT * FROM raw{{ suffix() }}
+  violations:
+    - code: LT05
+      description: Line is too long (83 > 80).
+      name: layout.long_lines
+      warning: false
+      fixes: []
+      start_line_no: 1
+      start_line_pos: 1
+      start_file_pos: 0
+      end_line_no: 1
+      end_line_pos: 21
+      end_file_pos: 20
+
+test_fail_no_fix_long_line_after_jinja_macro_definition:
+  # The macro body counts towards the line length. Without the macro body
+  # the line is within the limit, so it is reported but not fixed.
+  fail_str: |
+    {% macro m() %}select aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa{% endmacro %}SELECT a, b FROM t
+  violations:
+    - code: LT05
+      description: Line is too long (94 > 80).
+      name: layout.long_lines
+      warning: false
+      fixes: []
+      start_line_no: 1
+      start_line_pos: 1
+      start_file_pos: 0
+      end_line_no: 1
+      end_line_pos: 16
+      end_file_pos: 15
+
+test_fail_no_fix_long_line_with_skipped_jinja_branch:
+  # Each variant renders only one branch, but both branches take up space on
+  # the source line. The line is only too long because of the branch which
+  # the variant skips, so no variant fixes it.
+  fail_str: |
+    SELECT a FROM t
+    {% if flag %}WHERE b_column_with_a_long_name = 1{% else %}WHERE c_column_with_a_long_name = 2{% endif %}
+  violations:
+    - code: LT05
+      description: Line is too long (104 > 80).
+      name: layout.long_lines
+      warning: false
+      fixes: []
+      start_line_no: 2
+      start_line_pos: 1
+      start_file_pos: 16
+      end_line_no: 2
+      end_line_pos: 14
+      end_file_pos: 29
+
+test_fail_no_fix_long_jinja_loop_with_no_iterations:
+  # A loop over an empty list renders nothing, but its body still takes up
+  # space on the line. The line is only too long because of the loop body,
+  # so it is reported but not fixed.
+  fail_str: |
+    SELECT a
+    {% for x in [] %}, b_column_with_a_long_name, c_column_with_a_long_name, d_column{% endfor %}
+    FROM t
+  violations:
+    - code: LT05
+      description: Line is too long (93 > 80).
+      name: layout.long_lines
+      warning: false
+      fixes: []
+      start_line_no: 2
+      start_line_pos: 1
+      start_file_pos: 9
+      end_line_no: 2
+      end_line_pos: 18
+      end_file_pos: 26
+
+test_fail_no_fix_long_line_with_jinja_whitespace_control:
+  # Whitespace which `{%-` strips does not render, but it still takes up
+  # space on the line. The line is only too long because of that
+  # whitespace, so it is reported but not fixed.
+  fail_str: |
+    select
+        id,    {%- if true %} first_long_column_name, second_long_column_name{% endif %}
+    from t
+  violations:
+    - code: LT05
+      description: Line is too long (84 > 80).
+      name: layout.long_lines
+      warning: false
+      fixes: []
+      start_line_no: 2
+      start_line_pos: 5
+      start_file_pos: 11
+      end_line_no: 2
+      end_line_pos: 7
+      end_file_pos: 13
+
 test_fail_no_fix_jinja_macro_with_brackets:
   # Test that LT05 doesn't attempt to fix within template-expanded content
   # that contains brackets (creating indent/dedent pairs). Without the guard,
@@ -1228,3 +1350,229 @@ test_pass_multiline_jinja_macro:
     {% endmacro %}
     SELECT {{ cents_to_dollars_with_rounding('amount') }} AS amount
     FROM t
+
+test_fail_jinja_macro_with_trailing_newlines:
+  # The newlines around the macro's output aren't in the source, so the line
+  # after it can't be indented.
+  # https://github.com/sqlfluff/sqlfluff/issues/4808
+  fail_str: |
+    {% macro is_recent(column, days) %}
+        COALESCE({{ column }}, CURRENT_DATE) > CURRENT_DATE - {{ days }}
+
+    {% endmacro %}
+    SELECT a
+    FROM orders
+    WHERE status = 'shipped' AND {{ is_recent('delivered_at', days=30) }} AND amount > 0
+  fix_str: |
+    {% macro is_recent(column, days) %}
+        COALESCE({{ column }}, CURRENT_DATE) > CURRENT_DATE - {{ days }}
+
+    {% endmacro %}
+    SELECT a
+    FROM orders
+    WHERE
+        status = 'shipped'
+        AND {{ is_recent('delivered_at', days=30) }} AND amount > 0
+
+test_pass_ignore_url_comment_lines_url:
+  pass_str: |
+    -- https://example.com/a/long/path
+    -- ftp://example.com/a/long/path
+    -- Git+ssh.v2-test://example.com/repo
+    SELECT 1
+  configs:
+    core:
+      max_line_length: 25
+    rules:
+      layout.long_lines:
+        ignore_url_comment_lines: true
+
+test_pass_ignore_url_comment_lines_indented:
+  pass_str: "    --  http://example.com/a/long/path\nSELECT 1"
+  configs:
+    core:
+      max_line_length: 25
+    rules:
+      layout.long_lines:
+        ignore_url_comment_lines: true
+
+test_pass_ignore_url_comment_lines_no_gap:
+  pass_str: "--https://example.com/a/long/path"
+  configs:
+    core:
+      max_line_length: 25
+    rules:
+      layout.long_lines:
+        ignore_url_comment_lines: true
+
+test_pass_ignore_url_comment_lines_mysql:
+  pass_str: |
+    # https://example.com/a/long/path
+    SELECT 1
+  configs:
+    core:
+      dialect: mysql
+      max_line_length: 25
+    rules:
+      layout.long_lines:
+        ignore_url_comment_lines: true
+
+test_pass_ignore_url_comment_lines_snowflake:
+  pass_str: |
+    // https://example.com/a/long/path
+    SELECT 1
+  configs:
+    core:
+      dialect: snowflake
+      max_line_length: 25
+    rules:
+      layout.long_lines:
+        ignore_url_comment_lines: true
+
+test_pass_ignore_url_comment_lines_jinja_file:
+  pass_str: |
+    {% set x = 1 %}
+    -- https://example.com/a/long/path
+    SELECT {{ x }}
+  configs:
+    core:
+      max_line_length: 25
+    rules:
+      layout.long_lines:
+        ignore_url_comment_lines: true
+
+test_fail_ignore_url_comment_lines_extra_prefix:
+  fail_str: "--# https://example.com/a/long/path"
+  configs:
+    core:
+      max_line_length: 25
+    rules:
+      layout.long_lines:
+        ignore_url_comment_lines: true
+
+test_fail_ignore_url_comment_lines_default:
+  fail_str: |
+    -- https://example.com/a/long/path
+    SELECT 1
+  configs:
+    core:
+      max_line_length: 25
+
+test_fail_ignore_url_comment_lines_prose:
+  fail_str: "-- See https://example.com/a/long/path"
+  configs:
+    core:
+      max_line_length: 25
+    rules:
+      layout.long_lines:
+        ignore_url_comment_lines: true
+
+test_fail_ignore_url_comment_lines_trailing_prose:
+  fail_str: "-- https://example.com/a/long/path documentation"
+  configs:
+    core:
+      max_line_length: 25
+    rules:
+      layout.long_lines:
+        ignore_url_comment_lines: true
+
+test_fail_ignore_url_comment_lines_multiple_urls:
+  fail_str: "-- https://example.com/one https://example.com/two"
+  configs:
+    core:
+      max_line_length: 25
+    rules:
+      layout.long_lines:
+        ignore_url_comment_lines: true
+
+test_fail_ignore_url_comment_lines_trailing_comment:
+  fail_str: "SELECT 1 -- https://example.com/a/long/path"
+  configs:
+    core:
+      max_line_length: 25
+    rules:
+      layout.long_lines:
+        ignore_url_comment_lines: true
+
+test_fail_ignore_url_comment_lines_block_comment:
+  fail_str: "/* https://example.com/a/long/path */"
+  configs:
+    core:
+      max_line_length: 25
+    rules:
+      layout.long_lines:
+        ignore_url_comment_lines: true
+
+test_fail_ignore_url_comment_lines_sql:
+  fail_str: "SELECT some_long_column FROM tbl"
+  fix_str: "SELECT some_long_column\nFROM tbl"
+  configs:
+    core:
+      max_line_length: 25
+    rules:
+      layout.long_lines:
+        ignore_url_comment_lines: true
+
+test_fail_ignore_url_comment_lines_other_line:
+  fail_str: |
+    -- https://example.com/a/long/path
+    -- Some long prose comment still reports
+  line_numbers:
+    - 2
+  configs:
+    core:
+      max_line_length: 25
+    rules:
+      layout.long_lines:
+        ignore_url_comment_lines: true
+        ignore_comment_clauses: true
+
+test_fail_ignore_url_comment_lines_block_prefix:
+  fail_str: |
+    /* block
+
+    */ -- https://example.com/a/long/path
+  configs:
+    core:
+      max_line_length: 25
+    rules:
+      layout.long_lines:
+        ignore_url_comment_lines: true
+
+test_fail_ignore_url_comment_lines_jinja_prefix:
+  fail_str: "{{ 'SELECT 1' }} -- https://example.com/a/long/path"
+  configs:
+    core:
+      max_line_length: 25
+    rules:
+      layout.long_lines:
+        ignore_url_comment_lines: true
+
+test_fail_ignore_url_comment_lines_jinja_comment_prefix:
+  fail_str: "{# source comment #} -- https://example.com/a/long/path"
+  configs:
+    core:
+      max_line_length: 25
+    rules:
+      layout.long_lines:
+        ignore_url_comment_lines: true
+
+test_fail_ignore_url_comment_lines_jinja_trimmed_newline:
+  fail_str: |
+    SELECT 1 {{ '' -}}
+    -- https://example.com/a/long/path
+  configs:
+    core:
+      max_line_length: 25
+    rules:
+      layout.long_lines:
+        ignore_url_comment_lines: true
+
+test_fail_ignore_url_comment_lines_without_slashes:
+  fail_str: "-- mailto:long.address@example.com"
+  configs:
+    core:
+      max_line_length: 25
+    rules:
+      layout.long_lines:
+        ignore_url_comment_lines: true

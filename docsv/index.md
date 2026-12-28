@@ -43,14 +43,14 @@ Install SQLFluff with pip:
 pip install sqlfluff
 ```
 
-Lint your SQL files:
+Replace `ansi` with the SQL dialect you use, then lint your file:
 
 ```bash
-sqlfluff lint my_query.sql
+sqlfluff lint my_query.sql --dialect ansi
 ```
 
 Auto-fix issues:
 
 ```bash
-sqlfluff fix my_query.sql
+sqlfluff fix my_query.sql --dialect ansi
 ```

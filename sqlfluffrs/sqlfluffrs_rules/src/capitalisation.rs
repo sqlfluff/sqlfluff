@@ -189,11 +189,11 @@ pub(crate) fn evaluate_node(
     refuted: &mut HashSet<&'static str>,
     latest_possible: &mut Option<&'static str>,
 ) -> Option<(String, String)> {
-    let raw = arena.raw(id);
+    let raw = arena.raw_cow(id);
 
     // Skips that must NOT influence the consistent-policy inference.
     if raw.is_empty()
-        || ignore_words.contains(&raw.to_lowercase())
+        || (!ignore_words.is_empty() && ignore_words.contains(&raw.to_lowercase()))
         || (ignore_templated && arena.is_templated(id))
     {
         return None;

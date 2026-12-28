@@ -1,0 +1,15 @@
+ALTER ROW POLICY p1 ON db.table RENAME TO p1_new;
+
+ALTER POLICY old_name ON db.table RENAME TO new_name USING id > 10;
+
+ALTER ROW POLICY IF EXISTS p1 ON db.table RENAME TO p1_new ON CLUSTER my_cluster AS RESTRICTIVE;
+
+ALTER POLICY p1, p2 ON db.table TO ALL;
+
+ALTER POLICY p1 ON db.table, db.table2 USING NONE;
+
+ALTER POLICY p1 ON db.table, p2 ON db2.table2 TO ALL;
+
+ALTER ROW POLICY p1 ON CLUSTER my_cluster ON db.* FOR SELECT USING a = 1 TO ALL EXCEPT john;
+
+ALTER ROW POLICY p1 ON t ON CLUSTER c USING NONE;

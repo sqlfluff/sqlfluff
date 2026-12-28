@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: d2693823979c0b1fc774796ce1ef8d829d649dadb2d535e03543df60fb337aa3
+_hash: 5e1487156bff226f75791ee45526b33b1694dc9b9a9f23af7478749b66d7cea4
 file:
 - statement:
     copy_statement:
@@ -1715,4 +1715,32 @@ file:
       - keyword: FREEZE
       - keyword: 'off'
       - end_bracket: )
+- statement_terminator: ;
+- statement:
+    copy_statement:
+    - keyword: COPY
+    - table_reference:
+        naked_identifier: my_table
+    - keyword: FROM
+    - keyword: STDIN
+    - keyword: WITH
+    - bracketed:
+      - start_bracket: (
+      - keyword: FORMAT
+      - keyword: binary
+      - end_bracket: )
+- statement_terminator: ;
+- statement:
+    copy_statement:
+    - keyword: COPY
+    - table_reference:
+        naked_identifier: my_table
+    - keyword: TO
+    - keyword: STDOUT
+    - keyword: WITH
+    - bracketed:
+        start_bracket: (
+        keyword: FORMAT
+        naked_identifier: text
+        end_bracket: )
 - statement_terminator: ;

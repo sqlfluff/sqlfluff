@@ -328,6 +328,27 @@ impl From<String> for TemplatedFile {
 }
 
 impl TemplatedFile {
+    /// Find the source position of the character at a templated position.
+    ///
+    /// If there are template tags at this position, the character is after
+    /// them. If a loop rendered the character, this is its position in the
+    /// loop body. The end of the templated file is the end of the source.
+    pub fn templated_pos_to_source_pos(&self, templated_pos: usize) -> usize {
+        for slc in &self.sliced_file {
+            let templated = slc.templated_codepoint_slice;
+            if templated.start <= templated_pos && templated_pos < templated.stop {
+                let source_start = slc.source_codepoint_slice.start;
+                return if slc.slice_type == "literal" {
+                    source_start + templated_pos - templated.start
+                } else {
+                    source_start
+                };
+            }
+        }
+        // It's the end of the file.
+        self.source_str.chars().count()
+    }
+
     pub fn get_line_pos_of_char_pos(&self, char_pos: usize, source: bool) -> (usize, usize) {
         let ref_str = if source {
             &self.source_newlines

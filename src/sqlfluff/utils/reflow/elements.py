@@ -736,7 +736,10 @@ class ReflowPoint(ReflowElement):
 
             return [
                 LintResult(
-                    indent_seg,
+                    # Anchor on the segment after the placeholder newline so
+                    # reported line numbers and inline noqa directives match
+                    # the indented line.
+                    before if before else indent_seg,
                     fixes,
                     description=description
                     or f"Expected {_indent_description(desired_indent)}.",
@@ -795,6 +798,10 @@ class ReflowPoint(ReflowElement):
                     if self.segments[idx].is_type("newline"):
                         if self.segments[idx].pos_marker.is_literal():
                             break
+                else:
+                    # Every newline is templated, so there's no line start in
+                    # the source to indent.
+                    return [], self
 
                 new_indent = WhitespaceSegment(desired_indent)
                 return [

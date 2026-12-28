@@ -79,6 +79,18 @@ above. Notice that the value needs to be escaped as it will be replaced as a
 string during parsing. When the sample values aren't provided, the templater
 will use parameter names themselves by default.
 
+Multiple styles can be combined by passing a comma-separated list in
+`.sqlfluff` (or a list in `pyproject.toml`). Styles are matched in the order
+listed, so place more specific styles before overlapping ones (for example
+`flyway_var, dollar`):
+
+```ini
+[sqlfluff:templater:placeholder]
+param_style = pyformat, percent, colon
+my_name = 'john'
+1 = 42
+```
+
 When parameters are positional, like `question_mark`, then their name is
 simply the order in which they appear, starting with `1`.
 

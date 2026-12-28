@@ -21,6 +21,11 @@ WITH x AS (TABLE t) TABLE x;
 
 SELECT * FROM (TABLE t) AS sub;
 
+-- Without an alias, as PostgreSQL 16 allows
+SELECT * FROM (TABLE t);
+
+SELECT * FROM (TABLE ONLY s.t) JOIN (TABLE u) AS u USING (id);
+
 INSERT INTO t2 TABLE t;
 
 CREATE VIEW v AS TABLE t;
