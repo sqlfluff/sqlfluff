@@ -97,8 +97,9 @@ class Rule_ST05(BaseRule):
     A subquery whose alias has a column list, like ``s(x, w)``, is reported
     but not fixed: the CTE wouldn't keep the column names.
 
-    A ``LATERAL`` or ``APPLY`` subquery which may use columns of the outer
-    query is reported but not fixed: a CTE can't see those columns.
+    A subquery found to use columns of the outer query isn't reported: a CTE
+    can't see those columns. A ``LATERAL`` or ``APPLY`` subquery which may
+    still use them is reported but not fixed.
 
     """
 
