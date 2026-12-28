@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: 2eeddff1f3c7e2a3477720643c7739da4baef57556aa03add736d0e32cd92794
+_hash: 72e6cde87a0a50eeae632be35f52799b7dff88b25502812c8647056f21c495ba
 file:
 - statement:
     reindex_statement_segment:
@@ -88,4 +88,29 @@ file:
     - keyword: INDEX
     - index_reference:
         naked_identifier: my_index
+- statement_terminator: ;
+- statement:
+    reindex_statement_segment:
+    - keyword: REINDEX
+    - keyword: DATABASE
+- statement_terminator: ;
+- statement:
+    reindex_statement_segment:
+    - keyword: REINDEX
+    - keyword: SYSTEM
+- statement_terminator: ;
+- statement:
+    reindex_statement_segment:
+    - keyword: REINDEX
+    - keyword: DATABASE
+    - keyword: CONCURRENTLY
+- statement_terminator: ;
+- statement:
+    reindex_statement_segment:
+    - keyword: REINDEX
+    - bracketed:
+        start_bracket: (
+        keyword: VERBOSE
+        end_bracket: )
+    - keyword: SYSTEM
 - statement_terminator: ;

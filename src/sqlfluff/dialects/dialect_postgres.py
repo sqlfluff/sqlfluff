@@ -5761,7 +5761,7 @@ class AlterIndexStatementSegment(BaseSegment):
 class ReindexStatementSegment(BaseSegment):
     """A Reindex Statement Segment.
 
-    As per https://www.postgresql.org/docs/14/sql-reindex.html
+    As per https://www.postgresql.org/docs/current/sql-reindex.html
     """
 
     type = "reindex_statement_segment"
@@ -5798,7 +5798,7 @@ class ReindexStatementSegment(BaseSegment):
             Sequence(
                 OneOf("DATABASE", "SYSTEM"),
                 Ref.keyword("CONCURRENTLY", optional=True),
-                Ref("DatabaseReferenceSegment"),
+                Ref("DatabaseReferenceSegment", optional=True),
             ),
         ),
     )
