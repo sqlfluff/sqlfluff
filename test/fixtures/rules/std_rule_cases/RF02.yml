@@ -1346,3 +1346,13 @@ test_pass_sqlite_in_table_reference:
   configs:
     core:
       dialect: sqlite
+
+test_pass_tsql_vector_base_type:
+  # The base type of a vector isn't a column reference.
+  pass_str: |
+    SELECT CAST(a.v AS vector(4, float32)) AS v
+    FROM a
+    INNER JOIN b ON a.id = b.id
+  configs:
+    core:
+      dialect: tsql
