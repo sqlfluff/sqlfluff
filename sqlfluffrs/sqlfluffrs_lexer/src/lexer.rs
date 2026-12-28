@@ -42,7 +42,7 @@ pub(crate) fn advance_line_start(current: bool, raw: &str) -> bool {
     if raw.is_empty() {
         return current;
     }
-    let last_nl = raw.rfind(|c| c == '\n' || c == '\r');
+    let last_nl = raw.rfind(['\n', '\r']);
     let (tail, had_newline) = match last_nl {
         Some(idx) => (&raw[idx + 1..], true),
         None => (raw, false),
