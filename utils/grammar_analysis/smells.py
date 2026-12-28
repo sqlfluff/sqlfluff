@@ -156,7 +156,7 @@ def _walk(
     dialect: str,
     name: str,
     path: tuple[str, ...],
-    named_sequence_ids: frozenset[int],
+    named_wrapper_ids: frozenset[int],
     sources: GrammarSources,
 ) -> Iterator[GrammarFinding]:
     elements = positional_children(matcher)
@@ -196,7 +196,9 @@ def _walk(
     for index, child in enumerate(elements):
         child_path = (*path, f"elements[{index}]")
         rule = _wrapper_rule(child, matcher, index)
-        if rule and (rule != "GL02" or id(child) not in named_sequence_ids):
+        if rule and (
+            rule not in ("GL02", "GL03") or id(child) not in named_wrapper_ids
+        ):
             outside, inside = type(matcher).__name__, type(child).__name__
             if rule == "GL01":
                 message = f"Redundant single-element `{inside}` wrapper."
@@ -238,11 +240,11 @@ def _walk(
                 parent_source=sources.location(matcher),
                 fingerprint=_fingerprint(child),
             )
-        yield from _walk(child, dialect, name, child_path, named_sequence_ids, sources)
+        yield from _walk(child, dialect, name, child_path, named_wrapper_ids, sources)
 
     for field, child in auxiliary_children(matcher):
         yield from _walk(
-            child, dialect, name, (*path, field), named_sequence_ids, sources
+            child, dialect, name, (*path, field), named_wrapper_ids, sources
         )
 
 
@@ -260,22 +262,22 @@ def find_smells(
     sources = sources if sources is not None else GrammarSources()
     for name in (grammar,) if grammar is not None else sorted(dialect._library):
         definition = dialect._library[name]
-        named_sequence_ids: frozenset[int] = frozenset()
+        named_wrapper_ids: frozenset[int] = frozenset()
         if isinstance(definition, type) and issubclass(definition, BaseSegment):
             matcher = getattr(definition, "match_grammar", None)
             path = ("match_grammar",)
-            # Class attributes can name reusable sequences. Check identity so
-            # an independently constructed sequence with equal contents still reports.
-            named_sequence_ids = frozenset(
+            # Class attributes can name reusable wrappers. Check identity so
+            # an independently constructed wrapper with equal contents still reports.
+            named_wrapper_ids = frozenset(
                 id(value)
                 for owner in definition.__mro__
                 for attribute, value in vars(owner).items()
-                if attribute != "match_grammar" and type(value) is Sequence
+                if attribute != "match_grammar" and type(value) in (Sequence, OneOf)
             )
         else:
             matcher = definition
             path = ("grammar",)
         if matcher is not None:
             yield from _walk(
-                matcher, dialect.name, name, path, named_sequence_ids, sources
+                matcher, dialect.name, name, path, named_wrapper_ids, sources
             )

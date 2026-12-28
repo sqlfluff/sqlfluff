@@ -100,49 +100,66 @@ def test_grammar_analysis_preserves_meaningful_structure(grammar: Matchable) -> 
     assert not _findings(grammar)
 
 
-def test_gl02_preserves_named_helper_and_reports_anonymous_sequence() -> None:
-    """Distinguish a single-use class helper from an identical inline sequence."""
+@pytest.mark.parametrize(
+    "parent,wrapper,rule", [(Sequence, Sequence, "GL02"), (AnyNumberOf, OneOf, "GL03")]
+)
+def test_preserves_named_helper_and_reports_anonymous_wrapper(
+    parent: type[Sequence] | type[AnyNumberOf],
+    wrapper: type[Sequence] | type[OneOf],
+    rule: str,
+) -> None:
+    """Distinguish a single-use class helper from an identical inline wrapper."""
 
     class TestSegment(BaseSegment):
-        """A segment with named and inline sequences."""
+        """A segment with named and inline wrappers."""
 
         type = "test"
-        _helper = Sequence("B", "C")
-        match_grammar = Sequence("A", _helper, Sequence("B", "C"))
+        _helper = wrapper("B", "C")
+        match_grammar = parent("A", _helper, wrapper("B", "C"))
 
     (finding,) = find_smells(_dialect(Root=TestSegment))
-    assert finding.rule_id == "GL02"
+    assert finding.rule_id == rule
     assert finding.node_path == ("match_grammar", "elements[2]")
 
 
-def test_gl02_checks_inside_inherited_named_helper() -> None:
+@pytest.mark.parametrize(
+    "parent,wrapper,rule", [(Bracketed, Sequence, "GL02"), (OneOf, OneOf, "GL03")]
+)
+def test_checks_inside_inherited_named_helper(
+    parent: type[Bracketed] | type[OneOf],
+    wrapper: type[Sequence] | type[OneOf],
+    rule: str,
+) -> None:
     """Keep the inherited helper and report an anonymous wrapper within it."""
 
     class BaseTestSegment(BaseSegment):
         """A segment defining a helper for subclasses."""
 
         type = "test"
-        _helper = Sequence("B", Sequence("C", "D"))
+        _helper = wrapper("B", wrapper("C", "D"))
 
     class TestSegment(BaseTestSegment):
         """A segment using the inherited helper."""
 
-        match_grammar = Bracketed(BaseTestSegment._helper)
+        match_grammar = parent(BaseTestSegment._helper)
 
     (finding,) = find_smells(_dialect(Root=TestSegment))
-    assert finding.rule_id == "GL02"
+    assert finding.rule_id == rule
     assert finding.node_path == ("match_grammar", "elements[0]", "elements[1]")
 
 
-def test_gl01_still_reports_named_singleton_wrapper() -> None:
-    """Apply the named-helper exemption specifically to GL02."""
+@pytest.mark.parametrize("wrapper", [Sequence, OneOf])
+def test_gl01_still_reports_named_singleton_wrapper(
+    wrapper: type[Sequence] | type[OneOf],
+) -> None:
+    """Keep reporting named singleton wrappers under GL01."""
 
     class TestSegment(BaseSegment):
         """A segment with a named singleton wrapper."""
 
         type = "test"
-        _helper = Sequence("B")
-        match_grammar = Sequence("A", _helper)
+        _helper = wrapper("B")
+        match_grammar = wrapper("A", _helper)
 
     (finding,) = find_smells(_dialect(Root=TestSegment))
     assert finding.rule_id == "GL01"
