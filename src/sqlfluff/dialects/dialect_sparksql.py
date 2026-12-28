@@ -387,7 +387,7 @@ sparksql_dialect.replace(
                 parse_mode=ParseMode.GREEDY,
             ),
             Ref("FunctionSegment"),  # E.g. UNNEST()
-            Ref("SparkVariableSegment"),
+            Ref("VariableSubstitutionGrammar"),
         ),
     ),
     NaturalJoinKeywordsGrammar=Sequence(
@@ -573,6 +573,8 @@ sparksql_dialect.replace(
 )
 
 sparksql_dialect.add(
+    # A `${...}` reference which is replaced with arbitrary text before parsing.
+    VariableSubstitutionGrammar=OneOf(Ref("SparkVariableSegment")),
     # N.B. Not a `naked_identifier` or `function_name_identifier`, because the
     # capitalisation rules would change the case of the variable name.
     InterpolatedIdentifierSegment=TypedParser(
@@ -3434,7 +3436,7 @@ class AliasExpressionSegment(ansi.AliasExpressionSegment):
                     "WINDOW",
                     "PIVOT",
                     "FROM",
-                    Ref("SparkVariableSegment"),
+                    Ref("VariableSubstitutionGrammar"),
                 ),
             ),
         ),
@@ -3757,7 +3759,7 @@ class IntervalLiteralSegment(BaseSegment):
         OneOf(
             Ref("NumericLiteralSegment"),
             Ref("SignedQuotedLiteralSegment"),
-            Ref("SparkVariableSegment"),
+            Ref("VariableSubstitutionGrammar"),
         ),
         Ref("DatetimeUnitSegment"),
         Ref.keyword("TO", optional=True),

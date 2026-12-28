@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: 2c1f982dc3e87805a09f2db640a9f2cbadb4039b50232b50af426d9516fafe1b
+_hash: 09feb871423785fd12f4079b3e53b7887e1b27b0ad6cd28dbe2c199d4b1445a4
 file:
 - statement:
     select_statement:
@@ -610,4 +610,75 @@ file:
                       column_reference:
                         naked_identifier: a
                     end_bracket: )
+- statement_terminator: ;
+- statement:
+    select_statement:
+      select_clause:
+        keyword: SELECT
+        select_clause_element:
+          column_reference:
+            naked_identifier: a
+      from_clause:
+        keyword: FROM
+        from_expression:
+          from_expression_element:
+            table_expression:
+              table_reference:
+                naked_identifier: t
+      where_clause:
+        keyword: WHERE
+        expression:
+          column_reference:
+            naked_identifier: id
+          keyword: IN
+          pipeline_parameter: ${ids}
+- statement_terminator: ;
+- statement:
+    select_statement:
+      select_clause:
+        keyword: SELECT
+        select_clause_element:
+          column_reference:
+            naked_identifier: a
+      from_clause:
+        keyword: FROM
+        from_expression:
+          from_expression_element:
+            table_expression:
+              table_reference:
+                naked_identifier: t
+      where_clause:
+        keyword: WHERE
+        expression:
+        - column_reference:
+            naked_identifier: id
+        - keyword: NOT
+        - keyword: IN
+        - pipeline_parameter: ${ids}
+- statement_terminator: ;
+- statement:
+    select_statement:
+      select_clause:
+      - keyword: SELECT
+      - select_clause_element:
+          interval_expression:
+            keyword: INTERVAL
+            interval_literal:
+              pipeline_parameter: ${n}
+              date_part: DAYS
+      - comma: ','
+      - select_clause_element:
+          interval_expression:
+            keyword: INTERVAL
+            interval_literal:
+              sign_indicator: '-'
+              pipeline_parameter: ${n}
+              date_part: DAYS
+      from_clause:
+        keyword: FROM
+        from_expression:
+          from_expression_element:
+            table_expression:
+              table_reference:
+                naked_identifier: t
 - statement_terminator: ;

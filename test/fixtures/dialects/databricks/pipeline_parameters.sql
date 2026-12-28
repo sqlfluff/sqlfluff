@@ -100,3 +100,13 @@ SELECT
 FROM ${tbl};
 
 SELECT * FROM ${f}(a);
+
+-- Pipeline parameters as an IN list and as an interval value
+SELECT a FROM t WHERE id IN ${ids};
+
+SELECT a FROM t WHERE id NOT IN ${ids};
+
+SELECT
+    INTERVAL ${n} DAYS,
+    INTERVAL -${n} DAYS
+FROM t;

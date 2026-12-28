@@ -217,9 +217,10 @@ databricks_dialect.add(
         type="udf_body",
         trim_chars=("$",),
     ),
+    # An identifier, so that rules can resolve `FROM t AS ${x}` and `${x}.col`.
     PipelineParameterSegment=TypedParser(
         "pipeline_parameter",
-        CodeSegment,
+        IdentifierSegment,
         type="pipeline_parameter",
     ),
     RightArrowSegment=StringParser("=>", SymbolSegment, type="right_arrow"),
@@ -235,6 +236,12 @@ databricks_dialect.add(
 
 # Override SingleIdentifierGrammar to include parameterized segments
 databricks_dialect.replace(
+    # `${name}` lexes as a pipeline parameter here, so SparkSQL's variable
+    # positions have to accept that too.
+    VariableSubstitutionGrammar=OneOf(
+        Ref("SparkVariableSegment"),
+        Ref("PipelineParameterSegment"),
+    ),
     SingleIdentifierGrammar=sparksql_dialect.get_grammar(
         "SingleIdentifierGrammar"
     ).copy(
@@ -3977,13 +3984,21 @@ class AliasExpressionSegment(sparksql.AliasExpressionSegment):
             # name with a following clause (`AS PIVOT`, `AS KEYS`).
             Sequence(
                 Ref("AsAliasOperatorSegment"),
+                # A pipeline parameter comes first in both options, so that it
+                # isn't nested in a `parameterized_expression`, where rules
+                # wouldn't find the alias.
                 OneOf(
                     # maybe table alias and column aliases
                     Sequence(
-                        Ref("SingleIdentifierGrammar", optional=True),
+                        OneOf(
+                            Ref("PipelineParameterSegment"),
+                            Ref("SingleIdentifierGrammar"),
+                            optional=True,
+                        ),
                         Bracketed(Ref("SingleIdentifierListSegment")),
                     ),
                     # just a table alias
+                    Ref("PipelineParameterSegment"),
                     Ref("SingleIdentifierGrammar"),
                     exclude=OneOf(
                         "LATERAL",
@@ -3993,7 +4008,8 @@ class AliasExpressionSegment(sparksql.AliasExpressionSegment):
                     ),
                 ),
             ),
-            # An implicit alias must not consume a following clause keyword.
+            # An implicit alias must not consume a following clause keyword, or
+            # a variable, which may hold any SQL (`FROM t ${where_clause}`).
             OneOf(
                 # maybe table alias and column aliases
                 Sequence(
@@ -4010,6 +4026,7 @@ class AliasExpressionSegment(sparksql.AliasExpressionSegment):
                     "KEYS",
                     "FROM",
                     "FOR",
+                    Ref("VariableSubstitutionGrammar"),
                 ),
             ),
         ),

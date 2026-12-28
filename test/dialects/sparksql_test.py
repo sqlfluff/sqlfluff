@@ -132,10 +132,11 @@ def test_fix_does_not_alias_variable_function_name(sql: str, dialect: str) -> No
         "SELECT INTERVAL -${n} DAYS FROM t\n",
     ],
 )
-def test_sparksql_fix_does_not_alias_interval_unit(sql: str) -> None:
+@pytest.mark.parametrize("dialect", ["sparksql", "databricks"])
+def test_fix_does_not_alias_interval_unit(sql: str, dialect: str) -> None:
     """`fix` must not insert an `AS` between a variable and its interval unit."""
-    assert _parses_cleanly(sql)
-    assert sqlfluff.fix(sql, dialect="sparksql", rules=["AL01", "AL02"]) == sql
+    assert _parses_cleanly(sql, dialect=dialect)
+    assert sqlfluff.fix(sql, dialect=dialect, rules=["AL01", "AL02"]) == sql
 
 
 @pytest.mark.parametrize(
@@ -147,21 +148,26 @@ def test_sparksql_fix_does_not_alias_interval_unit(sql: str) -> None:
         "SELECT * FROM a ${join_type} JOIN b ON a.x = b.x\n",
     ],
 )
-def test_sparksql_fix_does_not_alias_opaque_variable(sql: str) -> None:
+@pytest.mark.parametrize("dialect", ["sparksql", "databricks"])
+def test_fix_does_not_alias_opaque_variable(sql: str, dialect: str) -> None:
     """`fix` must leave a variable alone when it could hold any SQL.
 
     These don't have to parse, so only the output of `fix` is checked.
     """
-    assert sqlfluff.fix(sql, dialect="sparksql", rules=["AL01", "AL02"]) == sql
+    assert sqlfluff.fix(sql, dialect=dialect, rules=["AL01", "AL02"]) == sql
 
 
-def test_sparksql_fix_keeps_variable_alias_references() -> None:
+@pytest.mark.parametrize("dialect", ["sparksql", "databricks"])
+@pytest.mark.parametrize("alias", ["${x}", "${x} (id, n)"])
+def test_fix_keeps_variable_alias_references(alias: str, dialect: str) -> None:
     """`fix` must treat a variable alias as an alias when resolving references."""
     sql = (
         "SELECT ${x}.id\n"
-        "FROM a AS ${x}\n"
+        f"FROM a AS {alias}\n"
         "INNER JOIN b ON ${x}.id = b.id\n"
         "INNER JOIN c AS ${y} ON ${x}.id = ${y}.id\n"
     )
-    assert _parses_cleanly(sql)
-    assert sqlfluff.fix(sql, dialect="sparksql") == sql
+    assert _parses_cleanly(sql, dialect=dialect)
+    assert sqlfluff.fix(sql, dialect=dialect) == sql
+    # A rule which can't find the alias may crash, which `fix` doesn't raise.
+    assert sqlfluff.lint(sql, dialect=dialect) == []
