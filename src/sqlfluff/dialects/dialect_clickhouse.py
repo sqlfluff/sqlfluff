@@ -3506,6 +3506,34 @@ class SystemUnfreezeSegment(BaseSegment):
     )
 
 
+class SystemViewSegment(BaseSegment):
+    """A `SYSTEM ... VIEW` or `SYSTEM ... VIEWS` statement.
+
+    These manage refreshable materialized views.
+
+    https://clickhouse.com/docs/sql-reference/statements/system#managing-refreshable-materialized-views
+    """
+
+    type = "system_view_segment"
+
+    match_grammar = OneOf(
+        Sequence(
+            OneOf(
+                Sequence(
+                    OneOf("START", "STOP"), Ref.keyword("REPLICATED", optional=True)
+                ),
+                "PAUSE",
+                "REFRESH",
+                "WAIT",
+                "CANCEL",
+            ),
+            "VIEW",
+            Ref("TableReferenceSegment"),
+        ),
+        Sequence(OneOf("START", "STOP", "PAUSE"), "VIEWS"),
+    )
+
+
 class SystemStatementSegment(BaseSegment):
     """A `SYSTEM ...` statement.
 
@@ -3531,6 +3559,7 @@ class SystemStatementSegment(BaseSegment):
             Ref("SystemUnfreezeSegment"),
             Ref("SystemModelSegment"),
             Ref("SystemDictionarySegment"),
+            Ref("SystemViewSegment"),
         ),
     )
 
