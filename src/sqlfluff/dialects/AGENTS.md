@@ -51,6 +51,10 @@ src/sqlfluff/dialects/
 
 ## Creating/Extending a Dialect
 
+When adding a new dialect, also add its name to the `scopes` list in
+`.github/workflows/semantic-pull-requests.yml`, so pull request titles can use
+it.
+
 ### Basic Dialect Structure
 
 ```python

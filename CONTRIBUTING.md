@@ -116,6 +116,55 @@ accept, and merge.
   responsive) may be closed by the maintainer team. See *Responding to
   Automated Review* below for the normal reminder and closure timeline.
 
+### Pull Request Titles
+
+Pull request titles become the release notes, so they follow
+[Conventional Commits](https://www.conventionalcommits.org/) and are checked by
+CI:
+
+```text
+<type>(<scope>)!: <subject>
+```
+
+The scope is optional, as is the `!` which marks a breaking change. The subject
+can use any casing.
+
+| Type       | Use for                                        |
+| ---------- | ---------------------------------------------- |
+| `feat`     | New syntax support, rule, option or behaviour  |
+| `fix`      | Wrong parse, lint or fix result, or a crash    |
+| `perf`     | Speed or memory improvements                   |
+| `refactor` | Code changes which don't change behaviour      |
+| `docs`     | Documentation only                             |
+| `test`     | Tests and fixtures only                        |
+| `ci`       | Workflows and CI                               |
+| `build`    | Packaging and dependencies                     |
+| `chore`    | Other maintenance                              |
+| `revert`   | Reverting an earlier pull request              |
+
+The scope says what the change affects. Separate several scopes with commas.
+
+- **Dialects** are always written as a scope, spelled as you would pass them to
+  `--dialect`: `tsql` and `postgres`, not `T-SQL` or `postgresql`. Use `feat`
+  for a statement or clause which wasn't supported before, and `fix` for one
+  which was supported but didn't parse correctly.
+- **Rules** use the rule code (for example `LT02`), or `rules` for changes
+  across many rules.
+- **Components** are one of `parser`, `lexer`, `linter`, `reflow`,
+  `templater`, `dbt`, `sqlmesh`, `config`, `cli`, `api`, `rust`, `deps` or
+  `deps-dev`.
+
+For example:
+
+- `feat(tsql): parse OPENDATASOURCE in FROM clauses`
+- `fix(mysql,mariadb): allow FOR UPDATE after ORDER BY and LIMIT`
+- `fix(AL05,ST04): don't let an inline comment swallow the code after it`
+- `perf(parser): speed up segment construction`
+- `docs: explain how to configure layout spacing`
+
+The full list of allowed values is in
+[`semantic-pull-requests.yml`](.github/workflows/semantic-pull-requests.yml).
+
 ### Responding to Automated Review
 
 The automated reviewer is a first pass, not a gatekeeper of taste: it catches

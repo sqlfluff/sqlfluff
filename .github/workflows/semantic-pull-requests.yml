@@ -1,0 +1,91 @@
+name: Semantic pull request
+
+# The expected title format is described in CONTRIBUTING.md.
+
+on:
+  pull_request:
+    types:
+      - opened
+      - reopened
+      - edited
+      - synchronize
+      - labeled
+      - unlabeled
+
+permissions: {}
+
+concurrency:
+  group: semantic-pull-request-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  validate-title:
+    name: Validate PR title
+    runs-on: ubuntu-slim
+    permissions:
+      pull-requests: read
+    steps:
+      - uses: amannn/action-semantic-pull-request@b0fd9c20aede61f407aa35cbbc880859a51ceac5  # v6.1.5
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          types: |
+            feat
+            fix
+            perf
+            refactor
+            docs
+            test
+            ci
+            build
+            chore
+            revert
+          # Each scope is a regex. A title may list several, separated by commas.
+          # Add new dialects and rule code prefixes here.
+          scopes: |
+            ansi
+            athena
+            bigquery
+            clickhouse
+            databricks
+            db2
+            doris
+            duckdb
+            exasol
+            flink
+            greenplum
+            hive
+            impala
+            mariadb
+            materialize
+            mysql
+            oracle
+            postgres
+            redshift
+            snowflake
+            soql
+            sparksql
+            sqlite
+            starrocks
+            teradata
+            trino
+            tsql
+            vertica
+            (AL|AM|BQ|CP|CV|JJ|LT|OR|PG|RF|ST|TQ)\d{2}
+            rules
+            parser
+            lexer
+            linter
+            reflow
+            templater
+            dbt
+            sqlmesh
+            config
+            cli
+            api
+            rust
+            deps
+            deps-dev
+          # Release pull requests are titled "Prep version X.Y.Z".
+          ignoreLabels: |
+            release
