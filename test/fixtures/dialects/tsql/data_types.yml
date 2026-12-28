@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: 93b834cfeb99f973aad0867a5968f256a9f85113d5454ed4c4cf18a0289566a6
+_hash: 0816b5a654275654ff0f8ed6089e61fab59c36cbb52e94295306ae07475dddf6
 file:
 - batch:
   - statement:
@@ -765,6 +765,84 @@ file:
   - statement:
       declare_segment:
         keyword: DECLARE
+        parameter: '@vector_float32_var'
+        data_type:
+          keyword: VECTOR
+          bracketed_arguments:
+            bracketed:
+              start_bracket: (
+              expression:
+                integer_literal: '1536'
+              comma: ','
+              data_type_identifier: float32
+              end_bracket: )
+  - statement_terminator: ;
+  - statement:
+      declare_segment:
+        keyword: DECLARE
+        parameter: '@vector_float16_var'
+        data_type:
+          keyword: VECTOR
+          bracketed_arguments:
+            bracketed:
+              start_bracket: (
+              expression:
+                integer_literal: '1536'
+              comma: ','
+              data_type_identifier: float16
+              end_bracket: )
+  - statement_terminator: ;
+  - statement:
+      select_statement:
+        select_clause:
+        - keyword: SELECT
+        - select_clause_element:
+            function:
+              function_name:
+                keyword: CAST
+              function_contents:
+                bracketed:
+                  start_bracket: (
+                  expression:
+                    quoted_literal: "'[1, 2, 3]'"
+                  keyword: AS
+                  data_type:
+                    keyword: VECTOR
+                    bracketed_arguments:
+                      bracketed:
+                        start_bracket: (
+                        expression:
+                          integer_literal: '3'
+                        comma: ','
+                        data_type_identifier: float16
+                        end_bracket: )
+                  end_bracket: )
+        - comma: ','
+        - select_clause_element:
+            function:
+              function_name:
+                keyword: CONVERT
+              function_contents:
+                bracketed:
+                  start_bracket: (
+                  data_type:
+                    keyword: VECTOR
+                    bracketed_arguments:
+                      bracketed:
+                        start_bracket: (
+                        expression:
+                          integer_literal: '3'
+                        comma: ','
+                        data_type_identifier: float32
+                        end_bracket: )
+                  comma: ','
+                  expression:
+                    quoted_literal: "'[1, 2, 3]'"
+                  end_bracket: )
+  - statement_terminator: ;
+  - statement:
+      declare_segment:
+        keyword: DECLARE
         parameter: '@custom_type'
         data_type:
           data_type_identifier: MyCustomType
@@ -798,6 +876,21 @@ file:
               start_bracket: (
               expression:
                 integer_literal: '32'
+              end_bracket: )
+  - statement_terminator: ;
+  - statement:
+      declare_segment:
+        keyword: DECLARE
+        parameter: '@bracketed_vector'
+        data_type:
+          data_type_identifier: '[vector]'
+          bracketed_arguments:
+            bracketed:
+              start_bracket: (
+              expression:
+                integer_literal: '3'
+              comma: ','
+              data_type_identifier: float16
               end_bracket: )
   - statement_terminator: ;
   - go_statement:
