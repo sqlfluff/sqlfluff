@@ -98,3 +98,11 @@ test_fail_tsql_keyword_functions_space:
   configs:
     core:
       dialect: tsql
+
+test_pass_clickhouse_order_by_tuple:
+  # tuple() is a function, so there is no space before the bracket.
+  pass_str: |
+    CREATE TABLE t (a UInt8) ENGINE = MergeTree ORDER BY tuple();
+  configs:
+    core:
+      dialect: clickhouse

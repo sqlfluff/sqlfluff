@@ -659,6 +659,10 @@ class ReflowPoint(ReflowElement):
                     if self.segments[idx].is_type("newline"):
                         if self.segments[idx].pos_marker.is_literal():
                             break
+                else:
+                    # Every newline is templated, so there's no line start in
+                    # the source to indent.
+                    return [], self
 
                 new_indent = WhitespaceSegment(desired_indent)
                 return [

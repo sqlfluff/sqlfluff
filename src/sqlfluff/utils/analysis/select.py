@@ -197,6 +197,7 @@ def _get_object_references(
             no_recursive_seg_type=[
                 "select_statement",
                 "merge_statement",
+                # `TABLE t ORDER BY a`, short for `SELECT * FROM t ORDER BY a`.
                 "explicit_table",
             ],
         )

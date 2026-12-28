@@ -319,6 +319,17 @@ mysql_dialect.sets("bare_functions").update(
 )
 
 mysql_dialect.replace(
+    # The TABLE statement can be used wherever a SELECT can.
+    NonWithSelectableGrammar=ansi_dialect.get_grammar("NonWithSelectableGrammar").copy(
+        insert=[Ref("ExplicitTableSegment")],
+        before=Ref("NonSetSelectableGrammar"),
+    ),
+    NonSetSelectableGrammar=ansi_dialect.get_grammar("NonSetSelectableGrammar").copy(
+        insert=[
+            Ref("UnorderedExplicitTableSegment"),
+            Bracketed(Ref("ExplicitTableSegment")),
+        ],
+    ),
     JoinKeywordsGrammar=OneOf("JOIN", "STRAIGHT_JOIN"),
     # A function parameter: name type, with no direction (`sp_fdparam`).
     FunctionParameterGrammar=Sequence(
@@ -511,14 +522,6 @@ mysql_dialect.replace(
     ComparisonOperatorGrammar=ansi_dialect.get_grammar(
         "ComparisonOperatorGrammar"
     ).copy(insert=[Ref("NullSafeEqualsSegment")]),
-    # The TABLE statement can be used wherever a SELECT can.
-    NonWithSelectableGrammar=ansi_dialect.get_grammar("NonWithSelectableGrammar").copy(
-        insert=[Ref("ExplicitTableSegment")],
-        before=Ref("NonSetSelectableGrammar"),
-    ),
-    NonSetSelectableGrammar=ansi_dialect.get_grammar("NonSetSelectableGrammar").copy(
-        insert=[Ref("UnorderedExplicitTableSegment")],
-    ),
 )
 
 
@@ -1946,7 +1949,7 @@ mysql_dialect.insert_lexer_matchers(
     [
         RegexLexer(
             "at_sign",
-            r"@@?[a-zA-Z0-9_$]*(\.[a-zA-Z0-9_$]+)?",
+            r"@@?[a-zA-Z0-9_$]*(\.[a-zA-Z0-9_$]+)*",
             CodeSegment,
             segment_kwargs={"type": "at_sign_literal", "trim_chars": ("@",)},
         ),
@@ -2036,12 +2039,14 @@ class RoleReferenceSegment(ansi.RoleReferenceSegment):
                 Ref("DoubleQuotedLiteralSegment"),
             ),
             Sequence(
+                # An unquoted host is part of this token, e.g. `@localhost`.
                 Ref("AtSignLiteralSegment"),
                 OneOf(
                     Ref("NakedIdentifierSegment"),
                     Ref("QuotedIdentifierSegment"),
                     Ref("SingleQuotedIdentifierSegment"),
                     Ref("DoubleQuotedLiteralSegment"),
+                    optional=True,
                 ),
                 optional=True,
                 allow_gaps=False,

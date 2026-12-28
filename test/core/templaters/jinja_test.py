@@ -860,6 +860,38 @@ def test__templater_jinja_dbt_materialization(tag, macro_name, languages):
             "The adapter of a materialization must be a literal.",
         ),
         (
+            "{% materialization my_mat, adapter=123 %}{% endmaterialization %}",
+            "Invalid adapter name 123 for materialization 'my_mat'.",
+        ),
+        (
+            "{% materialization my_mat, adapter=True %}{% endmaterialization %}",
+            "Invalid adapter name True for materialization 'my_mat'.",
+        ),
+        (
+            "{% materialization my_mat, adapter='' %}{% endmaterialization %}",
+            "Invalid adapter name '' for materialization 'my_mat'.",
+        ),
+        (
+            "{% materialization my_mat, adapter='123' %}{% endmaterialization %}",
+            "Invalid adapter name '123' for materialization 'my_mat'.",
+        ),
+        (
+            "{% materialization my_mat, adapter='my-adapter' %}{% endmaterialization %}",
+            "Invalid adapter name 'my-adapter' for materialization 'my_mat'.",
+        ),
+        (
+            "{% materialization my_mat, adapter='foo\\nbar' %}{% endmaterialization %}",
+            "Invalid adapter name 'foo\\nbar' for materialization 'my_mat'.",
+        ),
+        (
+            "{% materialization my_mat, adapter='foo=1' %}{% endmaterialization %}",
+            "Invalid adapter name 'foo=1' for materialization 'my_mat'.",
+        ),
+        (
+            "{% materialization my_mat, adapter='snowflake\\n' %}{% endmaterialization %}",
+            "Invalid adapter name 'snowflake\\n' for materialization 'my_mat'.",
+        ),
+        (
             "{% materialization my_mat, default %}SELECT 1",
             "Unexpected end of template",
         ),
