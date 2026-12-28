@@ -1847,3 +1847,59 @@ test_pass_postgres_alias_used_in_table_command:
   configs:
     core:
       dialect: postgres
+
+test_pass_athena_alias_used_for_struct_field:
+  pass_str: |
+    SELECT t.col.field
+    FROM my_table AS t
+  configs:
+    core:
+      dialect: athena
+
+test_pass_clickhouse_alias_used_for_struct_field:
+  pass_str: |
+    SELECT t.col.field
+    FROM my_table AS t
+  configs:
+    core:
+      dialect: clickhouse
+
+test_pass_databricks_alias_used_for_struct_field:
+  pass_str: |
+    SELECT t.col.field
+    FROM my_table AS t
+  configs:
+    core:
+      dialect: databricks
+
+test_pass_hive_alias_used_for_struct_field:
+  pass_str: |
+    SELECT t.col.field
+    FROM my_table AS t
+  configs:
+    core:
+      dialect: hive
+
+test_pass_redshift_alias_used_for_struct_field:
+  pass_str: |
+    SELECT t.col.field
+    FROM my_table AS t
+  configs:
+    core:
+      dialect: redshift
+
+test_pass_sparksql_alias_used_for_struct_field:
+  pass_str: |
+    SELECT t.col.field
+    FROM my_table AS t
+  configs:
+    core:
+      dialect: sparksql
+
+test_pass_trino_alias_used_for_struct_field:
+  pass_str: |
+    SELECT t.col.field
+    FROM my_table AS t
+  configs:
+    core:
+      dialect: trino

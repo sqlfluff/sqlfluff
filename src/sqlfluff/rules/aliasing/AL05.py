@@ -104,7 +104,14 @@ class Rule_AL05(BaseRule):
     # of an alias. Otherwise the fix would delete an alias that the query needs.
     # https://duckdb.org/docs/stable/sql/data_types/struct#dot-notation-order-of-operations
     _dialects_with_struct_field_access = [
+        "athena",
+        "clickhouse",
+        "databricks",
         "duckdb",
+        "hive",
+        "redshift",
+        "sparksql",
+        "trino",
     ]
     is_fix_compatible = True
 
