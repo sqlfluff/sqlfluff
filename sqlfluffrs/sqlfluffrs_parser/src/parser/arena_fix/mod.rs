@@ -723,10 +723,10 @@ impl Fixer<'_> {
         Ok((rebuilt, before, after, validated))
     }
 
-    /// Run all fixes and emit `(new_arena, plan)`. Returns a [`FallbackReason`]
-    /// if any fix fails validation, falls outside the supported subset, or hits
-    /// a parse limit.
-    pub fn run(mut self) -> Result<(Arena, Plan), FallbackReason> {
+    fn run_inner(
+        mut self,
+        record_plan: bool,
+    ) -> Result<(Arena, Option<Plan>, String), FallbackReason> {
         let root = self.arena.root();
         let start_loc = self
             .arena
@@ -746,40 +746,27 @@ impl Fixer<'_> {
         }
         let mut loc = start_loc;
         let mut dst = Arena::with_capacity_from(self.arena, self.arena.len());
-        let mut plan = Plan::default();
+        let mut plan = record_plan.then(Plan::default);
         let mut raw_out = String::new();
-        let new_root =
-            self.emit_into(&rebuilt, &mut loc, &mut dst, Some(&mut plan), &mut raw_out)?;
-        plan.raw = raw_out;
+        let new_root = self.emit_into(&rebuilt, &mut loc, &mut dst, plan.as_mut(), &mut raw_out)?;
         dst.set_root(new_root);
+        Ok((dst, plan, raw_out))
+    }
+
+    /// Run all fixes and emit `(new_arena, plan)`. Returns a [`FallbackReason`]
+    /// if any fix fails validation, falls outside the supported subset, or hits
+    /// a parse limit.
+    pub fn run(self) -> Result<(Arena, Plan), FallbackReason> {
+        let (dst, plan, raw_out) = self.run_inner(true)?;
+        let mut plan = plan.expect("plan requested");
+        plan.raw = raw_out;
         Ok((dst, plan))
     }
 
     /// Run all fixes and emit only `(new_arena, new_raw)`, skipping Python
     /// [`Plan`] recording for unmaterialized arena-native fix loops.
-    pub fn run_arena_only(mut self) -> Result<(Arena, String), FallbackReason> {
-        let root = self.arena.root();
-        let start_loc = self
-            .arena
-            .pos_marker_ref(root)
-            .ok_or(FallbackReason::MissingPositionMarker)?
-            .working_loc();
-        let mut cache = ValidationCache::default();
-        let (rebuilt, before, after, validated) = self.apply(root, start_loc, &mut cache)?;
-        if !validated {
-            return Err(FallbackReason::ValidationFailed);
-        }
-        if !before.is_empty() || !after.is_empty() {
-            return Err(FallbackReason::RootEjectedNonCode);
-        }
-        if !self.fixes.is_empty() {
-            return Err(FallbackReason::UnconsumedFixes);
-        }
-        let mut loc = start_loc;
-        let mut dst = Arena::with_capacity_from(self.arena, self.arena.len());
-        let mut raw_out = String::new();
-        let new_root = self.emit_into(&rebuilt, &mut loc, &mut dst, None, &mut raw_out)?;
-        dst.set_root(new_root);
+    pub fn run_arena_only(self) -> Result<(Arena, String), FallbackReason> {
+        let (dst, _, raw_out) = self.run_inner(false)?;
         Ok((dst, raw_out))
     }
 }

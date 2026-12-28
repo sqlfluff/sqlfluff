@@ -618,30 +618,6 @@ class BaseRule(metaclass=RuleMetaclass):
             or type(self)._eval_rust_arena is not BaseRule._eval_rust_arena
         )
 
-    def _eval_rust_unmaterialized(
-        self,
-        rs_tree: "RsTree",
-        dialect: "Dialect",
-        config: "FluffConfig",
-    ) -> Optional[bool]:
-        """Fast check on an unmaterialized ``RsTree`` (Model A lazy interop).
-
-        Returns ``True`` if the rule ran purely on ``rs_tree`` and produced
-        zero violations (so Python ``BaseSegment`` materialization can stay
-        deferred), or ``None`` if Python ``BaseSegment`` materialization is
-        needed (either because violations were found, the rule fell back, or
-        the rule is Python-only).
-        """
-        if type(self)._eval_rust_leaf_edits is not BaseRule._eval_rust_leaf_edits:
-            edits = self._eval_rust_leaf_edits(rs_tree, dialect, config)
-            if edits is not None and not edits:
-                return True
-        elif type(self)._eval_rust_arena is not BaseRule._eval_rust_arena:
-            results = self._eval_rust_arena(rs_tree, dialect, config)
-            if results is not None and not results:
-                return True
-        return None
-
     def crawl(
         self,
         tree: BaseSegment,

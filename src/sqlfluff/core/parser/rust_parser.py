@@ -154,6 +154,17 @@ class ArenaNewLeafMeta:
     @classmethod
     def from_raw_segment(cls, seg: RawSegment) -> "ArenaNewLeafMeta":
         """Build metadata directly from a template ``RawSegment`` instance."""
+        if (
+            seg.is_meta
+            or seg.source_fixes
+            or seg.quoted_value is not None
+            or seg.escape_replacements is not None
+            or seg.trim_start is not None
+            or seg.trim_chars is not None
+        ):
+            raise ValueError(
+                f"Unsupported RawSegment metadata for ArenaNewLeafMeta: {seg!r}"
+            )
         if seg.casefold is None:
             cf_code = 0
         elif seg.casefold is str.upper:
@@ -217,7 +228,7 @@ def apply_arena_fixes_rust(
     ):
         return None
     try:
-        from sqlfluffrs import RsFixPlan, RsParseError, RsParser
+        from sqlfluffrs import RsFixPlan, RsParser
     except ImportError:  # pragma: no cover
         return None
     if not hasattr(RsParser, "apply_arena_fixes"):
@@ -302,9 +313,10 @@ def apply_arena_fixes_rust(
             config.get("max_parse_nodes"),
             indent_config,
         )
-    except RsParseError:
-        # Fall back to materialized path so parse-limit SQLParseError carries
-        # the root BaseSegment anchor.
+    except Exception:
+        # Fall back to materialized path on parse-limit RsParseError (so
+        # SQLParseError carries the root BaseSegment anchor) or any other
+        # unexpected arena-fix error.
         return None
 
 
@@ -326,7 +338,7 @@ def apply_fixes_rust(
     if rs_tree is None or not config.rust_parser_enabled() or templated_file is None:
         return None
     try:
-        from sqlfluffrs import RsFixPlan, RsParseError, RsParser
+        from sqlfluffrs import RsFixPlan, RsParser
     except ImportError:  # pragma: no cover
         return None
     if not hasattr(RsParser, "apply_leaf_fixes"):

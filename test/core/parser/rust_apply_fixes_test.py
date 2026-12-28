@@ -1051,6 +1051,8 @@ def test__rs_tree_generate_source_patches_parity():
 
     samples = [
         ("select  a,b from tbl\n", "CP01,LT01"),
+        ("SELECT a , b FROM tbl\n", "LT01"),
+        ("{% set col = 'a' %}SELECT {{ col }} , b FROM tbl\n", "LT01"),
         ("select  {{ col }} a,b from tbl\n", "CP01,LT01"),
         ("{% if true %}\nselect  a,b from tbl\n{% endif %}\n", "CP01,LT01"),
         ("SELECT 'é' AS a,  'ü' AS b FROM tbl\n", "LT01"),
@@ -1134,3 +1136,529 @@ def test__rs_tree_has_noqa_comment_and_last_fixes_signature(monkeypatch):
         assert res.has_unmaterialized_rs_tree()
         assert res.fix_string()[0] == "\nSELECT 1\n"
         assert pass_count >= 3
+
+
+def test__arena_error_standins():
+    """Exercise _ArenaAnchor, _ArenaEdit, and _ArenaLintFix helpers."""
+    import pickle
+
+    from sqlfluff.core.errors import _ArenaAnchor, _ArenaEdit, _ArenaLintFix
+    from sqlfluff.core.parser.markers import PositionMarker
+    from sqlfluff.core.templaters.base import TemplatedFile
+
+    tf = TemplatedFile.from_string("SELECT a FROM tbl\n")
+    pm1 = PositionMarker(slice(0, 6), slice(0, 6), tf, 1, 1)
+    pm2 = PositionMarker(slice(7, 8), slice(7, 8), tf, 1, 8)
+
+    a1 = _ArenaAnchor(pm1, raw="SELECT")
+    a1_same = _ArenaAnchor(pm1, raw="SELECT")
+    a2 = _ArenaAnchor(pm2, raw="a")
+    assert a1 == a1_same
+    assert a1 != a2
+    assert (a1 == "SELECT") is False
+
+    edit = _ArenaEdit("select")
+    assert edit.raw == "select"
+    assert pickle.loads(pickle.dumps(edit)).raw == "select"
+
+    fix_del = _ArenaLintFix("delete", a1, None)
+    assert fix_del.edit is None
+    assert "delete" in repr(fix_del)
+    assert fix_del.to_dict()["type"] == "delete"
+
+    fix_rep = _ArenaLintFix("replace", a1, ("select",))
+    rep_edits = fix_rep.edit
+    assert rep_edits is not None and [e.raw for e in rep_edits] == ["select"]
+    assert "'select'" in repr(fix_rep)
+
+    fix_before = _ArenaLintFix("create_before", a2, (" ",))
+    d_before = fix_before.to_dict()
+    assert d_before["type"] == "create_before"
+    assert d_before["end_line_no"] == d_before["start_line_no"]
+    assert d_before["end_line_pos"] == d_before["start_line_pos"]
+    assert d_before["end_file_pos"] == d_before["start_file_pos"]
+
+    fix_after = _ArenaLintFix("create_after", a2, (" ",))
+    d_after = fix_after.to_dict()
+    assert d_after["type"] == "create_after"
+    assert d_after["start_line_no"] == d_after["end_line_no"]
+    assert d_after["start_line_pos"] == d_after["end_line_pos"]
+    assert d_after["start_file_pos"] == d_after["end_file_pos"]
+
+    assert fix_rep == _ArenaLintFix("replace", a1_same, ("select",))
+    assert fix_rep != fix_del
+    assert (fix_rep == "not-a-fix") is False
+    assert pickle.loads(pickle.dumps(fix_rep)) == fix_rep
+
+
+def test__unmaterialized_fix_string_without_precomputed_patches():
+    """LintedFile.fix_string() generates patches from _rs_tree when source_patches is None."""
+    cfg = FluffConfig(
+        overrides={
+            "dialect": "ansi",
+            "rules": "CP01,LT01",
+            "use_rust_parser": True,
+            "use_rust_rules": True,
+        }
+    )
+    res = Linter(config=cfg).lint_string("SELECT  a , b from tbl\n", fix=True)
+    assert res.has_unmaterialized_rs_tree()
+    res.source_patches = None
+    assert res.fix_string() == ("SELECT a, b FROM tbl\n", True)
+    assert res.has_unmaterialized_rs_tree()
+
+
+def test__eval_rust_reflow_all_edit_kinds():
+    """eval_rust_reflow handles existing, edit_target, whitespace, and newline edits."""
+    from sqlfluff.core.rules.context import RuleContext
+    from sqlfluff.utils.reflow.helpers import eval_rust_reflow
+
+    cfg = FluffConfig(
+        overrides={"dialect": "ansi", "use_rust_parser": True, "use_rust_rules": True}
+    )
+    parsed = Linter(config=cfg).parse_string("SELECT a FROM tbl\n")
+    assert parsed.tree is not None
+
+    ctx = RuleContext(
+        dialect=cfg.get("dialect_obj"),
+        fix=True,
+        templated_file=parsed.root_variant().templated_file,
+        path=None,
+        config=cfg,
+        segment=parsed.tree,
+    )
+
+    def fake_rust_fn(_rs_tree, _reflow_cfg):
+        return [
+            (
+                0,
+                "synthetic reflow",
+                [
+                    (
+                        "replace",
+                        0,
+                        [
+                            ("existing", 0),
+                            ("edit_target", "select"),
+                            ("whitespace", " "),
+                            ("newline", ""),
+                        ],
+                    )
+                ],
+                False,
+            )
+        ]
+
+    results = eval_rust_reflow(ctx, fake_rust_fn)
+    assert results is not None and len(results) == 1
+    assert len(results[0].fixes) == 1
+    edit_segs = results[0].fixes[0].edit
+    assert edit_segs is not None
+    assert [s.raw for s in edit_segs] == ["SELECT", "select", " ", "\n"]
+
+
+def test__arena_new_leaf_meta_and_apply_arena_fixes_edge_cases(monkeypatch):
+    """Cover ArenaNewLeafMeta validation/casefolds and apply_arena_fixes_rust guards."""
+    from typing import Any
+
+    from sqlfluff.core.parser.rust_parser import (
+        ArenaNewLeafMeta,
+        _dialect_fix_metadata,
+        apply_arena_fixes_rust,
+    )
+    from sqlfluff.core.parser.segments import BaseSegment, KeywordSegment, RawSegment
+    from sqlfluff.core.parser.segments.raw import SourceFix
+    from sqlfluffrs import RsParser
+
+    # _dialect_fix_metadata when root_cls lacks match_grammar.
+    class _NoGrammarRoot(BaseSegment):
+        type = "no_grammar_root"
+        can_start_end_non_code = True
+
+    class _DummyDialect:
+        _library: dict[str, Any] = {}
+
+        def get_root_segment(self):
+            return _NoGrammarRoot
+
+    loose, no_mg = _dialect_fix_metadata(_DummyDialect())  # type: ignore[arg-type]
+    assert "Root" in loose and "Root" in no_mg
+
+    # ArenaNewLeafMeta casefold variants.
+    assert (
+        ArenaNewLeafMeta.from_raw_segment(KeywordSegment("COALESCE")).casefold_code == 0
+    )
+    assert (
+        ArenaNewLeafMeta.from_raw_segment(
+            RawSegment("abc", casefold=str.upper)
+        ).casefold_code
+        == 1
+    )
+    assert (
+        ArenaNewLeafMeta.from_raw_segment(
+            RawSegment("ABC", casefold=str.lower)
+        ).casefold_code
+        == 2
+    )
+
+    # ArenaNewLeafMeta rejects unsupported metadata (matching apply_fixes_rust).
+    class _MetaRaw(RawSegment):
+        type = "meta_raw"
+        is_meta = True
+
+    for bad_seg in (
+        _MetaRaw("x"),
+        RawSegment("x", source_fixes=[SourceFix("y", slice(0, 1), slice(0, 1))]),
+        RawSegment("'x'", quoted_value=("'", 0)),
+        RawSegment("x", escape_replacements=[("'", "''")]),
+        RawSegment("x", trim_start=("'",)),
+        RawSegment("x", trim_chars=("'",)),
+    ):
+        with pytest.raises(ValueError, match="Unsupported RawSegment metadata"):
+            ArenaNewLeafMeta.from_raw_segment(bad_seg)
+
+    cfg = FluffConfig(
+        overrides={"dialect": "ansi", "use_rust_parser": True, "use_rust_rules": True}
+    )
+    parsed = Linter(config=cfg).parse_string("SELECT a FROM tbl\n")
+    rs_tree = parsed.root_variant()._rs_tree
+    tf = parsed.root_variant().templated_file
+    assert rs_tree is not None and tf is not None
+
+    # Early guard returns None.
+    assert apply_arena_fixes_rust(None, [("delete", 0, [])], False, tf, cfg) is None
+    assert apply_arena_fixes_rust(rs_tree, [], False, tf, cfg) is None
+    # Unknown edit_type.
+    assert apply_arena_fixes_rust(rs_tree, [("bogus", 0, [])], False, tf, cfg) is None
+    # Non-delete with empty edits.
+    assert apply_arena_fixes_rust(rs_tree, [("replace", 0, [])], False, tf, cfg) is None
+    # Invalid new_leaf payload.
+    assert (
+        apply_arena_fixes_rust(
+            rs_tree, [("replace", 0, [("new_leaf", "not-meta")])], False, tf, cfg
+        )
+        is None
+    )
+    # Unknown edit_kind.
+    assert (
+        apply_arena_fixes_rust(
+            rs_tree, [("replace", 0, [("unknown_kind", "x")])], False, tf, cfg
+        )
+        is None
+    )
+    # Valid newline + existing leaf specs succeed on the arena.
+    applied = apply_arena_fixes_rust(
+        rs_tree,
+        [("replace", 1, [("newline", ""), ("existing", 1)])],
+        False,
+        tf,
+        cfg,
+    )
+    assert applied is not None
+    assert applied[1] == "SELECT\n a FROM tbl\n"
+
+    # Unexpected exception from RsParser.apply_arena_fixes triggers fallback (None).
+    with monkeypatch.context() as mp:
+        mp.setattr(
+            RsParser,
+            "apply_arena_fixes",
+            lambda *args, **kwargs: (_ for _ in ()).throw(RuntimeError("boom")),
+        )
+        assert (
+            apply_arena_fixes_rust(
+                rs_tree, [("replace", 1, [("whitespace", "  ")])], False, tf, cfg
+            )
+            is None
+        )
+
+
+def test__unmaterialized_linter_edge_cases(monkeypatch):
+    """Cover edge-case branches in _RustLeafEditBatcher and unmaterialized lint/fix."""
+    from sqlfluff.core.linter.linter import _RustLeafEditBatcher
+    from sqlfluff.rules.capitalisation.CP01 import Rule_CP01
+    from sqlfluff.rules.capitalisation.CP02 import Rule_CP02
+    from sqlfluff.rules.layout.LT01 import Rule_LT01
+
+    # 1. _RustLeafEditBatcher: active_rs_tree is None, plus materialized noop & oscillate.
+    cfg_mat = FluffConfig(
+        overrides={
+            "dialect": "ansi",
+            "rules": "CP01,LT02",
+            "use_rust_parser": True,
+            "use_rust_rules": True,
+        }
+    )
+    parsed = Linter(config=cfg_mat).parse_string("SELECT 1\n")
+    assert parsed.tree is not None
+    tf = parsed.root_variant().templated_file
+    batcher = _RustLeafEditBatcher(tf, None)
+    cp01 = Linter(config=cfg_mat).get_rulepack().rules[0]
+    with monkeypatch.context() as mp:
+        mp.setattr(cp01, "_get_or_rebuild_rust_tree", lambda *a, **k: None)
+        assert (
+            batcher.try_run_rule(
+                cp01,
+                parsed.tree,
+                cfg_mat,
+                tf,
+                None,
+                True,
+                set(),
+                [],
+                lambda code: None,
+            )
+            is None
+        )
+
+    with monkeypatch.context() as mp:
+        mp.setattr(
+            Rule_CP01,
+            "_eval_rust_leaf_edits",
+            lambda self, rs_tree, dialect, config: [(0, "SELECT", "noop")],
+        )
+        assert (
+            Linter(config=cfg_mat).lint_string("SELECT 1\n", fix=True).fix_string()[0]
+            == "SELECT 1\n"
+        )
+
+    osc_calls = 0
+
+    def mat_oscillate(self, rs_tree, dialect, config):
+        nonlocal osc_calls
+        osc_calls += 1
+        return [(0, "select" if osc_calls % 2 == 1 else "SELECT", "osc")]
+
+    with monkeypatch.context() as mp:
+        mp.setattr(Rule_CP01, "_eval_rust_leaf_edits", mat_oscillate)
+        assert (
+            Linter(config=cfg_mat).lint_string("SELECT 1\n", fix=True).fix_string()[0]
+            == "select 1\n"
+        )
+
+    # Trigger _RustLeafEditBatcher rollback when _batch is already active from an
+    # earlier rule on the same pass (CP01 opens batch, CP02 emits a no-op edit).
+    cfg_mat_rollback = FluffConfig(
+        overrides={
+            "dialect": "ansi",
+            "rules": "CP01,CP02,LT02",
+            "use_rust_parser": True,
+            "use_rust_rules": True,
+        }
+    )
+    with monkeypatch.context() as mp:
+        mp.setattr(
+            Rule_CP02,
+            "_eval_rust_leaf_edits",
+            lambda self, rs_tree, dialect, config: [(0, "SELECT", "noop")],
+        )
+        assert (
+            Linter(config=cfg_mat_rollback)
+            .lint_string("SELECT a from tbl\n", fix=True)
+            .fix_string()[0]
+            == "SELECT a FROM tbl\n"
+        )
+
+    # 2. _materialize_arena_errors with existing/newline edits and out-of-bounds anchor.
+    cfg_lt01 = FluffConfig(
+        overrides={
+            "dialect": "ansi",
+            "rules": "LT01",
+            "use_rust_parser": True,
+            "use_rust_rules": True,
+        }
+    )
+    lt01_rule = Linter(config=cfg_lt01).get_rulepack().rules[0]
+    rs_tree = parsed.root_variant()._rs_tree
+    assert rs_tree is not None and tf is not None
+    errs = Linter._materialize_arena_errors(
+        rs_tree,
+        tf,
+        [
+            (
+                lt01_rule,
+                False,
+                [
+                    (
+                        0,
+                        "synthetic",
+                        [("replace", 0, [("existing", 0), ("newline", "")])],
+                        False,
+                    )
+                ],
+            )
+        ],
+    )
+    assert errs is not None and len(errs) == 1
+    assert (
+        Linter._materialize_arena_errors(
+            rs_tree,
+            tf,
+            [(lt01_rule, True, [(99999, "X", "oob")])],
+        )
+        is None
+    )
+
+    # 3. _materialize_arena_errors returning None falls back cleanly in all 3 callers.
+    cfg_cp01 = FluffConfig(
+        overrides={
+            "dialect": "ansi",
+            "rules": "CP01",
+            "use_rust_parser": True,
+            "use_rust_rules": True,
+        }
+    )
+    with monkeypatch.context() as mp:
+        mp.setattr(
+            Linter, "_materialize_arena_errors", staticmethod(lambda *a, **k: None)
+        )
+        assert (
+            len(
+                Linter(config=cfg_cp01)
+                .lint_string("SELECT a from tbl\n", fix=False)
+                .violations
+            )
+            == 1
+        )
+        assert (
+            Linter(config=cfg_cp01)
+            .lint_string("SELECT a from tbl\n", fix=True)
+            .fix_string()[0]
+            == "SELECT a FROM tbl\n"
+        )
+        assert (
+            Linter(config=cfg_lt01).lint_string("SELECT  1\n", fix=True).fix_string()[0]
+            == "SELECT 1\n"
+        )
+
+    # 4. Exceptions in _eval_rust_leaf_edits and _eval_rust_arena during fix fall back.
+    with monkeypatch.context() as mp:
+        mp.setattr(
+            Rule_CP01,
+            "_eval_rust_leaf_edits",
+            lambda *a, **k: (_ for _ in ()).throw(RuntimeError("leaf boom")),
+        )
+        res = Linter(config=cfg_cp01).lint_string("SELECT a from tbl\n", fix=True)
+        assert res.violations
+
+    with monkeypatch.context() as mp:
+        mp.setattr(
+            Rule_LT01,
+            "_eval_rust_arena",
+            lambda *a, **k: (_ for _ in ()).throw(RuntimeError("arena boom")),
+        )
+        res = Linter(config=cfg_lt01).lint_string("SELECT  1\n", fix=True)
+        assert res.violations
+
+    # 5. Active leaf_batch flushed when subsequent leaf-edit rule changes length (CP01 + CP02 snake).
+    cfg_cp01_cp02 = FluffConfig.from_string(
+        "[sqlfluff]\n"
+        "dialect = ansi\n"
+        "rules = CP01,CP02\n"
+        "use_rust_parser = True\n"
+        "use_rust_rules = True\n"
+        "[sqlfluff:rules:capitalisation.identifiers]\n"
+        "extended_capitalisation_policy = snake\n"
+    )
+    res_flush = Linter(config=cfg_cp01_cp02).lint_string(
+        "SELECT camelCaseCol from myTable\n", fix=True
+    )
+    assert res_flush.has_unmaterialized_rs_tree()
+    assert res_flush.fix_string()[0] == "SELECT camel_case_col FROM my_table\n"
+
+    # 6. Non-fix-compatible rule skipped on pass 2, progress bar updated, formatter dispatched.
+    header_calls: list[tuple[str, list[str]]] = []
+    progress_descs: list[str] = []
+
+    class _DummyFormatter:
+        def dispatch_lint_header(self, fname, rules):
+            header_calls.append((fname, rules))
+
+        def __getattr__(self, _name):
+            return lambda *a, **k: None
+
+    class _DummyProgress:
+        def set_description(self, desc):
+            progress_descs.append(desc)
+
+    with monkeypatch.context() as mp:
+        mp.setattr(Rule_LT01, "is_fix_compatible", False)
+        mp.setattr(
+            Linter,
+            "_make_rule_progress_bar",
+            staticmethod(lambda rules: (_DummyProgress(), rules)),
+        )
+        cfg_combo = FluffConfig(
+            overrides={
+                "dialect": "ansi",
+                "rules": "CP01,LT01",
+                "use_rust_parser": True,
+                "use_rust_rules": True,
+            }
+        )
+        res_fmt = Linter(
+            config=cfg_combo,
+            formatter=_DummyFormatter(),  # type: ignore[arg-type]
+        ).lint_string("SELECT a from tbl\n", fix=True)
+        assert res_fmt.fix_string()[0] == "SELECT a FROM tbl\n"
+        assert progress_descs and header_calls
+
+    # 7. Runaway loop limit with formatter attached.
+    header_calls.clear()
+    step = 0
+
+    def endless(self, rs_tree, dialect, config):
+        nonlocal step
+        step += 1
+        vals = ["sELECT", "seLECT", "selECT", "seleCT"]
+        return [(0, vals[step % len(vals)], "endless")]
+
+    cfg_lim = FluffConfig(
+        overrides={
+            "dialect": "ansi",
+            "rules": "CP01",
+            "use_rust_parser": True,
+            "use_rust_rules": True,
+            "runaway_limit": 2,
+        }
+    )
+    with monkeypatch.context() as mp:
+        mp.setattr(Rule_CP01, "_eval_rust_leaf_edits", endless)
+        res_lim = Linter(
+            config=cfg_lim,
+            formatter=_DummyFormatter(),  # type: ignore[arg-type]
+        ).lint_string("SELECT 1\n", fix=True)
+        assert res_lim.fix_string() == ("SELECT 1\n", False)
+        assert header_calls
+
+    # 8. Arena rule oscillation triggers _warn_unfixable; repeated identical no-op hits last_fixes_sig.
+    arena_osc = 0
+
+    def arena_oscillate(self, rs_tree, dialect, config):
+        nonlocal arena_osc
+        arena_osc += 1
+        ws = "  " if arena_osc % 2 == 1 else " "
+        return [(2, "osc", [("replace", 2, [("whitespace", ws)])], False)]
+
+    with monkeypatch.context() as mp:
+        mp.setattr(Rule_LT01, "_eval_rust_arena", arena_oscillate)
+        res_osc = Linter(config=cfg_lt01).lint_string("SELECT 1\n", fix=True)
+        assert res_osc.fix_string()[0] == "SELECT  1\n"
+
+    with monkeypatch.context() as mp:
+        mp.setattr(Rule_LT01, "lint_phase", "post")
+        mp.setattr(
+            Rule_LT01,
+            "_eval_rust_arena",
+            lambda self, rs_tree, dialect, config: [
+                (2, "noop", [("replace", 2, [("whitespace", " ")])], False)
+            ],
+        )
+        res_same_sig = Linter(config=cfg_lt01).lint_string("SELECT 1\n", fix=True)
+        assert res_same_sig.fix_string()[0] == "SELECT 1\n"
+
+    # 9. Templated file with 'noqa' in template comment falls back to materialized path.
+    res_tmpl_noqa = Linter(config=cfg_cp01).lint_string(
+        "{# noqa: CP01 #}\nSELECT 1\n", fix=False
+    )
+    assert not res_tmpl_noqa.has_unmaterialized_rs_tree()
+    assert res_tmpl_noqa.get_violations() == []
