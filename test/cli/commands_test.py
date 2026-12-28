@@ -2558,7 +2558,10 @@ def test__cli__command_lint_sarif_help_uri(sql, code, help_uri):
     )
     run = json.loads(result.stdout)["runs"][0]
     rules = {rule["id"]: rule for rule in run["tool"]["driver"]["rules"]}
-    assert rules[code].get("helpUri") == help_uri
+    if help_uri is None:
+        assert "helpUri" not in rules[code]
+    else:
+        assert rules[code]["helpUri"] == help_uri
 
 
 def test__cli__command_lint_serialize_github_annotation():
