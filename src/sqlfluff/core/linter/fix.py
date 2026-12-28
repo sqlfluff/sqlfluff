@@ -3,13 +3,14 @@
 import logging
 from collections import defaultdict
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Optional
+from typing import TYPE_CHECKING, Optional, Union
 
-from sqlfluff.core.parser import BaseSegment, PyLexer, SourceFix
+from sqlfluff.core.parser import BaseSegment, Lexer, SourceFix
 from sqlfluff.core.rules.fix import LintFix
 
 if TYPE_CHECKING:  # pragma: no cover
     from sqlfluff.core.dialects import Dialect
+    from sqlfluff.core.parser.lexer import PyLexer, PyRsLexer
 
 
 linter_logger = logging.getLogger("sqlfluff.linter")
@@ -113,7 +114,7 @@ def apply_fixes(
     max_parse_nodes: int = 0,
     fix_even_unparsable: bool = False,
     use_rust_parser: bool = False,
-    lexer: Optional[PyLexer] = None,
+    lexer: Optional[Union["PyLexer", "PyRsLexer"]] = None,
 ) -> tuple["BaseSegment", list["BaseSegment"], list["BaseSegment"], bool]:
     """Apply a dictionary of fixes to this segment.
 
@@ -151,7 +152,7 @@ def apply_fixes(
         return segment, [], [], True
 
     if lexer is None:
-        lexer = PyLexer(dialect=dialect.name)
+        lexer = Lexer(dialect=dialect.name)
 
     seg_buffer = []
     before = []
