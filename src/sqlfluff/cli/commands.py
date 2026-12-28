@@ -1770,6 +1770,7 @@ def quoted_presenter(dumper, data):
 )
 @click.option(
     "--write-output",
+    default=None,
     help=(
         "Optionally provide a filename to write the results to, mostly used in "
         "tandem with --format. NB: Setting an output file re-enables normal "
