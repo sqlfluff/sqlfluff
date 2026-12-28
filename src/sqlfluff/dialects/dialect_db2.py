@@ -1302,6 +1302,20 @@ class WithinGroupClauseSegment(BaseSegment):
     )
 
 
+class VersionNumberSegment(BaseSegment):
+    """A version number with several parts, such as `8.0.3`.
+
+    These lex as more than one numeric literal.
+    """
+
+    type = "version_identifier"
+    match_grammar = Sequence(
+        Ref("NumericLiteralSegment"),
+        AnyNumberOf(Ref("NumericLiteralSegment")),
+        allow_gaps=False,
+    )
+
+
 class CommentOnStatementSegment(BaseSegment):
     """A `COMMENT ON` statement.
 
@@ -1314,11 +1328,7 @@ class CommentOnStatementSegment(BaseSegment):
         Ref("QuotedIdentifierSegment"),
         Ref("QuotedLiteralSegment"),
         Ref("NakedIdentifierSegment"),
-        Sequence(
-            Ref("NumericLiteralSegment"),
-            AnyNumberOf(Ref("NumericLiteralSegment")),
-            allow_gaps=False,
-        ),
+        Ref("VersionNumberSegment"),
     )
 
     _routine_designator = OneOf(
