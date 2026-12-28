@@ -3193,20 +3193,18 @@ class CreateResourceStatementSegment(BaseSegment):
         Ref("OnClusterClauseSegment", optional=True),
         Bracketed(
             Delimited(
-                OneOf(
-                    # {READ | WRITE} {DISK disk_name | ANY DISK}
-                    Sequence(
-                        OneOf("READ", "WRITE"),
-                        OneOf(
-                            Sequence("DISK", Ref("SingleIdentifierGrammar")),
-                            Sequence("ANY", "DISK"),
-                        ),
+                # {READ | WRITE} {DISK disk_name | ANY DISK}
+                Sequence(
+                    OneOf("READ", "WRITE"),
+                    OneOf(
+                        Sequence("DISK", Ref("SingleIdentifierGrammar")),
+                        Sequence("ANY", "DISK"),
                     ),
-                    Sequence("MASTER", "THREAD"),
-                    Sequence("WORKER", "THREAD"),
-                    "QUERY",
-                    Sequence("MEMORY", "RESERVATION"),
                 ),
+                Sequence("MASTER", "THREAD"),
+                Sequence("WORKER", "THREAD"),
+                "QUERY",
+                Sequence("MEMORY", "RESERVATION"),
             ),
         ),
     )
