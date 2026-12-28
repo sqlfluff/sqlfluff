@@ -16,3 +16,6 @@ DENY SELECT ON branch TO alice;
 DENY OWNERSHIP ON TABLE orders TO alice;
 
 DENY SELECT, CREATE BRANCH ON orders TO alice;
+
+-- USER is not a reserved word
+DENY SELECT ON orders TO user;

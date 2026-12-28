@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: 5c7904bd5305629ee5fd97011eefbc05e46c5e70769ed4d8b0600e44f379bb8e
+_hash: c2be32d683c913cb402e85d1eefde22d3f7268c7716be15d9ace9d5e70b7619a
 file:
 - statement:
     show_statement:
@@ -14,6 +14,23 @@ file:
     show_statement:
     - keyword: SHOW
     - keyword: DATABASES
+- statement_terminator: ;
+- statement:
+    show_statement:
+    - keyword: SHOW
+    - keyword: DATABASES
+    - keyword: LIKE
+    - quoted_literal: "'dev%'"
+- statement_terminator: ;
+- statement:
+    show_statement:
+    - keyword: SHOW
+    - keyword: DATABASES
+    - keyword: LIKE
+    - quoted_literal: "'dev%'"
+    - limit_clause:
+        keyword: LIMIT
+        numeric_literal: '10'
 - statement_terminator: ;
 - statement:
     show_statement:
@@ -32,6 +49,32 @@ file:
 - statement:
     show_statement:
     - keyword: SHOW
+    - keyword: SCHEMAS
+    - keyword: FROM
+    - keyword: DATABASE
+    - database_reference:
+        naked_identifier: awsdatacatalog
+    - limit_clause:
+        keyword: LIMIT
+        numeric_literal: '5'
+- statement_terminator: ;
+- statement:
+    show_statement:
+    - keyword: SHOW
+    - keyword: SCHEMAS
+    - keyword: FROM
+    - keyword: DATABASE
+    - database_reference:
+        naked_identifier: dev
+    - keyword: LIKE
+    - quoted_literal: "'pg%'"
+    - limit_clause:
+        keyword: LIMIT
+        numeric_literal: '5'
+- statement_terminator: ;
+- statement:
+    show_statement:
+    - keyword: SHOW
     - keyword: TABLES
 - statement_terminator: ;
 - statement:
@@ -46,6 +89,35 @@ file:
 - statement:
     show_statement:
     - keyword: SHOW
+    - keyword: TABLES
+    - keyword: FROM
+    - keyword: SCHEMA
+    - schema_reference:
+      - naked_identifier: awsdatacatalog
+      - dot: .
+      - naked_identifier: mydb
+    - keyword: LIKE
+    - quoted_literal: "'%'"
+- statement_terminator: ;
+- statement:
+    show_statement:
+    - keyword: SHOW
+    - keyword: TABLES
+    - keyword: FROM
+    - keyword: SCHEMA
+    - schema_reference:
+      - naked_identifier: dev
+      - dot: .
+      - naked_identifier: s1
+    - keyword: LIKE
+    - quoted_literal: "'%view'"
+    - limit_clause:
+        keyword: LIMIT
+        numeric_literal: '1'
+- statement_terminator: ;
+- statement:
+    show_statement:
+    - keyword: SHOW
     - keyword: TABLE
     - table_reference:
         naked_identifier: sales
@@ -86,6 +158,39 @@ file:
       - naked_identifier: public
       - dot: .
       - naked_identifier: sales
+- statement_terminator: ;
+- statement:
+    show_statement:
+    - keyword: SHOW
+    - keyword: COLUMNS
+    - keyword: FROM
+    - keyword: TABLE
+    - table_reference:
+      - naked_identifier: dev
+      - dot: .
+      - naked_identifier: public
+      - dot: .
+      - naked_identifier: sales
+    - keyword: LIKE
+    - quoted_literal: "'cust%'"
+- statement_terminator: ;
+- statement:
+    show_statement:
+    - keyword: SHOW
+    - keyword: COLUMNS
+    - keyword: FROM
+    - keyword: TABLE
+    - table_reference:
+      - naked_identifier: dev
+      - dot: .
+      - naked_identifier: public
+      - dot: .
+      - naked_identifier: sales
+    - keyword: LIKE
+    - quoted_literal: "'cust%'"
+    - limit_clause:
+        keyword: LIMIT
+        numeric_literal: '10'
 - statement_terminator: ;
 - statement:
     show_statement:

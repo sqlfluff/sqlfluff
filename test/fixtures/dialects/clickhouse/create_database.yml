@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: c7b644f583f544519fa5672020a95c4c7c420154354e07e2a0d4203835fd11c0
+_hash: a083ef460afca7f7c0484a86d1241aece1da07fccc8823e5b26f74cd8da841d3
 file:
 - statement:
     create_database_statement:
@@ -25,8 +25,9 @@ file:
     - keyword: DATABASE
     - database_reference:
         naked_identifier: db_name
-    - keyword: COMMENT
-    - quoted_identifier: "'SingleQuoted'"
+    - comment_clause:
+        keyword: COMMENT
+        quoted_literal: "'SingleQuoted'"
 - statement_terminator: ;
 - statement:
     create_database_statement:
@@ -34,8 +35,9 @@ file:
     - keyword: DATABASE
     - database_reference:
         naked_identifier: db_name
-    - keyword: COMMENT
-    - quoted_identifier: '"DoubleQuoted"'
+    - comment_clause:
+        keyword: COMMENT
+        quoted_literal: "'SingleQuoted three words'"
 - statement_terminator: ;
 - statement:
     create_database_statement:
@@ -43,26 +45,9 @@ file:
     - keyword: DATABASE
     - database_reference:
         naked_identifier: db_name
-    - keyword: COMMENT
-    - quoted_identifier: "'SingleQuoted three words'"
-- statement_terminator: ;
-- statement:
-    create_database_statement:
-    - keyword: CREATE
-    - keyword: DATABASE
-    - database_reference:
-        naked_identifier: db_name
-    - keyword: COMMENT
-    - quoted_identifier: '"DoubleQuoted three words"'
-- statement_terminator: ;
-- statement:
-    create_database_statement:
-    - keyword: CREATE
-    - keyword: DATABASE
-    - database_reference:
-        naked_identifier: db_name
-    - keyword: COMMENT
-    - quoted_identifier: "'Weird characters: !@#$%^&*()_+{}|:\"<>?'"
+    - comment_clause:
+        keyword: COMMENT
+        quoted_literal: "'Weird characters: !@#$%^&*()_+{}|:\"<>?'"
 - statement_terminator: ;
 - statement:
     create_database_statement:
@@ -146,8 +131,9 @@ file:
             bracketed:
               start_bracket: (
               end_bracket: )
-    - keyword: COMMENT
-    - quoted_identifier: "'Comment'"
+    - comment_clause:
+        keyword: COMMENT
+        quoted_literal: "'Comment'"
 - statement_terminator: ;
 - statement:
     create_database_statement:
@@ -165,8 +151,9 @@ file:
             bracketed:
               start_bracket: (
               end_bracket: )
-    - keyword: COMMENT
-    - quoted_identifier: "'The temporary database'"
+    - comment_clause:
+        keyword: COMMENT
+        quoted_literal: "'The temporary database'"
 - statement_terminator: ;
 - statement:
     select_statement:

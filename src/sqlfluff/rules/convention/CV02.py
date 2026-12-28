@@ -1,7 +1,8 @@
 """Implementation of Rule CV02."""
 
-from typing import Optional
+from typing import Any, Optional
 
+from sqlfluff.core.config import FluffConfig
 from sqlfluff.core.parser import WordSegment
 from sqlfluff.core.rules import BaseRule, LintFix, LintResult, RuleContext
 from sqlfluff.core.rules.crawlers import SegmentSeekerCrawler
@@ -53,6 +54,20 @@ class Rule_CV02(BaseRule):
     # defined function, and replacing it would name another function.
     crawl_behaviour = SegmentSeekerCrawler({"function"})
     is_fix_compatible = True
+
+    def _eval_rust_unmaterialized(
+        self,
+        rs_tree: Any,
+        dialect: Any,
+        config: FluffConfig,
+    ) -> Optional[bool]:
+        """Fast clean-file check on an unmaterialized arena."""
+        if not _HAS_RUST_CV02:
+            return None  # pragma: no cover
+        found = sqlfluffrs.cv02_violations(rs_tree)
+        if found is not None and not found:
+            return True
+        return None
 
     def _eval_rust(self, context: RuleContext) -> Optional[list[LintResult]]:
         """Rust-native CV02 detection over the arena.

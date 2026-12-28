@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: 3cd046f8028d11e88244e523407c8873989028a94c7d86a42b1a85ee96d2cf6a
+_hash: f08fe73d1baf585052950a66095d50c6f51db51d2c95b1edeecc48ec9ad85df8
 file:
 - statement:
     install_statement:
@@ -89,6 +89,43 @@ file:
     - naked_identifier: latest
 - statement_terminator: ;
 - statement:
+    install_statement:
+    - keyword: INSTALL
+    - keyword: AND
+    - keyword: LOAD
+    - naked_identifier: spatial
+- statement_terminator: ;
+- statement:
+    install_statement:
+    - keyword: INSTALL
+    - keyword: AND
+    - keyword: LOAD
+    - naked_identifier: h3
+    - keyword: FROM
+    - naked_identifier: community
+- statement_terminator: ;
+- statement:
+    install_statement:
+    - keyword: INSTALL
+    - keyword: AND
+    - keyword: LOAD
+    - naked_identifier: spatial
+    - keyword: FROM
+    - naked_identifier: core
+    - keyword: VERSION
+    - quoted_literal: "'v1.1.8'"
+- statement_terminator: ;
+- statement:
+    install_statement:
+    - keyword: FORCE
+    - keyword: INSTALL
+    - keyword: AND
+    - keyword: LOAD
+    - naked_identifier: httpfs
+    - keyword: FROM
+    - naked_identifier: core_nightly
+- statement_terminator: ;
+- statement:
     load_statement:
       keyword: LOAD
       naked_identifier: httpfs
@@ -97,6 +134,24 @@ file:
     load_statement:
       keyword: LOAD
       quoted_literal: "'httpfs'"
+- statement_terminator: ;
+- statement:
+    load_statement:
+    - keyword: LOAD
+    - naked_identifier: my_ext
+    - keyword: FROM
+    - naked_identifier: my_repo
+- statement_terminator: ;
+- statement:
+    load_statement:
+    - keyword: LOAD
+    - naked_identifier: redshift
+    - keyword: FROM
+    - naked_identifier: aws
+    - dot: .
+    - naked_identifier: amazon
+    - dot: .
+    - naked_identifier: com
 - statement_terminator: ;
 - statement:
     load_statement:

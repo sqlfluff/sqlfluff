@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: d02d06d8aeec176fcb32cde8b5f89c0e6de2495eab47c8e31da22e975f5e8fef
+_hash: 6a4685fbeba9a381e8f877391b8ce18d5dca81acc6e917ede2341f215ad23d0a
 file:
 - statement:
     create_table_statement:
@@ -550,8 +550,9 @@ file:
         table_engine_function:
           function_name:
             function_name_identifier: Memory
-    - keyword: COMMENT
-    - quoted_identifier: "'The temporary table'"
+    - comment_clause:
+        keyword: COMMENT
+        quoted_literal: "'The temporary table'"
 - statement_terminator: ;
 - statement:
     create_table_statement:
