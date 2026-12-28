@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: bc8e7d3cc9d1a932e54eb1fdd3e0f644a9efed7557e070330af3e91fe2db2c4b
+_hash: 2ae87a5d452e4cc991fc73e65518104b35982569f397a679de67a98f88ac3df4
 file:
 - statement:
     alter_user_statement:
@@ -149,6 +149,10 @@ file:
     - keyword: ALTER
     - keyword: USER
     - naked_identifier: john
+    - keyword: DROP
+    - keyword: SETTINGS
+    - naked_identifier: max_memory_usage
+    - comma: ','
     - keyword: MODIFY
     - keyword: SETTINGS
     - settings_profile_element:
@@ -156,12 +160,20 @@ file:
         comparison_operator:
           raw_comparison_operator: '='
         numeric_literal: '8'
+- statement_terminator: ;
+- statement:
+    alter_user_statement:
+    - keyword: ALTER
+    - keyword: USER
+    - naked_identifier: john
+    - keyword: DROP
+    - keyword: PROFILES
+    - object_reference:
+        naked_identifier: old_profile
     - comma: ','
-    - settings_profile_element:
-        naked_identifier: DROP
-    - keyword: SETTINGS
-    - settings_profile_element:
-        naked_identifier: max_memory_usage
+    - keyword: ADD
+    - keyword: PROFILES
+    - quoted_literal: "'readonly'"
 - statement_terminator: ;
 - statement:
     alter_user_statement:

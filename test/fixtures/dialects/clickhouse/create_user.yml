@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: c6ee4cdbf3d6f5393b8ada6022fad7a5004e93453e94d2a6033c100267452174
+_hash: 3136060f0a77e56c8fc4fb2a5ef0f12ccc227475a27bb4cd57661a94b26fe347
 file:
 - statement:
     create_user_statement:
@@ -206,13 +206,12 @@ file:
     - keyword: ANY
     - keyword: VALID
     - keyword: FOR
-    - expression:
-        interval_expression:
-          keyword: INTERVAL
-          numeric_literal: '30'
-          date_part: DAY
-        keyword: IN
-        naked_identifier: local_directory
+    - interval_expression:
+        keyword: INTERVAL
+        numeric_literal: '30'
+        date_part: DAY
+    - keyword: IN
+    - naked_identifier: local_directory
 - statement_terminator: ;
 - statement:
     create_user_statement:

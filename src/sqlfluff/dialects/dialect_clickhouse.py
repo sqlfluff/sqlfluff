@@ -2683,22 +2683,23 @@ class CreateUserStatementSegment(BaseSegment):
     type = "create_user_statement"
 
     # {role | CURRENT_USER} [, ...]
-    _role_list = Delimited(OneOf("CURRENT_USER", Ref("RoleReferenceSegment")))
+    _role_list = Delimited("CURRENT_USER", Ref("RoleReferenceSegment"))
     # {role [, ...] | ALL | ANY | NONE} [EXCEPT role [, ...]]
-    _roles = Sequence(
+    _roles = (
         OneOf("NONE", "ALL", "ANY", _role_list),
         Sequence("EXCEPT", _role_list, optional=True),
     )
     # VALID UNTIL 'datetime' or VALID FOR interval
-    _valid = Sequence(
+    _valid = (
         "VALID",
         OneOf(
             Sequence("UNTIL", Ref("QuotedLiteralSegment")),
-            Sequence("FOR", Ref("ExpressionSegment")),
+            # Not any expression, so that a following `IN storage` stays a clause.
+            Sequence("FOR", Ref("IntervalExpressionSegment")),
         ),
     )
-    # What comes after the type of an authentication method.
-    _auth_value = OneOf(
+    # What can come after the type of an authentication method.
+    _auth_values = (
         # BY 'password' [SALT 'salt']
         Sequence(
             "BY",
@@ -2732,53 +2733,51 @@ class CreateUserStatementSegment(BaseSegment):
     # `sha256_password BY 'password'`, `BY 'password'` or `no_password`.
     _auth_method = Sequence(
         OneOf(
-            _auth_value,
+            *_auth_values,
             Sequence(
                 Ref("NakedIdentifierSegment"),
-                Sequence(_auth_value, optional=True),
+                OneOf(*_auth_values, optional=True),
             ),
         ),
-        Sequence(_valid, optional=True),
+        Sequence(*_valid, optional=True),
     )
     # IDENTIFIED [WITH] method [, ...]
-    _identified = Sequence(
+    _identified = (
         "IDENTIFIED",
         Ref.keyword("WITH", optional=True),
         Delimited(_auth_method),
     )
     # HOST {LOCAL | NAME 'name' | REGEXP 'regexp' | IP 'address' | LIKE 'pattern'
     # | ANY | NONE} [, ...], where a kind can take several strings.
-    _host = Sequence(
+    _host = (
         "HOST",
         Delimited(
-            OneOf(
-                "LOCAL",
-                "ANY",
-                "NONE",
-                Sequence(
-                    OneOf("NAME", "REGEXP", "IP", "LIKE"),
-                    Ref("QuotedLiteralSegment"),
-                ),
+            "LOCAL",
+            "ANY",
+            "NONE",
+            Sequence(
+                OneOf("NAME", "REGEXP", "IP", "LIKE"),
                 Ref("QuotedLiteralSegment"),
             ),
+            Ref("QuotedLiteralSegment"),
         ),
     )
     # Clauses shared with `ALTER USER`. They can come in any order.
     _user_clauses = (
         Ref("OnClusterClauseSegment"),
-        Sequence("NOT", "IDENTIFIED", Sequence(_valid, optional=True)),
-        _identified,
-        _host,
-        _valid,
+        Sequence("NOT", "IDENTIFIED", Sequence(*_valid, optional=True)),
+        Sequence(*_identified),
+        Sequence(*_host),
+        Sequence(*_valid),
         # IN access_storage_type
         Sequence("IN", Ref("SingleIdentifierGrammar")),
-        Sequence("DEFAULT", "ROLE", _roles),
+        Sequence("DEFAULT", "ROLE", *_roles),
         Sequence(
             "DEFAULT",
             "DATABASE",
             OneOf("NONE", Ref("DatabaseReferenceSegment")),
         ),
-        Sequence("GRANTEES", _roles),
+        Sequence("GRANTEES", *_roles),
     )
 
     match_grammar = Sequence(
@@ -2792,7 +2791,7 @@ class CreateUserStatementSegment(BaseSegment):
         Delimited(Ref("SingleIdentifierGrammar")),
         AnyNumberOf(
             *_user_clauses,
-            Sequence("ROLE", _roles),
+            Sequence("ROLE", *_roles),
             Sequence("SETTINGS", Delimited(Ref("SettingsProfileElementSegment"))),
         ),
     )
@@ -3043,21 +3042,30 @@ class AlterSettingProfileStatementSegment(BaseSegment):
     type = "alter_setting_profile_statement"
 
     # Changes to the settings and parent profiles, shared with ALTER USER.
-    _settings_changes = (
+    # A comma can also join two changes, as in
+    # `DROP SETTINGS a, ADD SETTINGS b = 1`, so the words that start a change
+    # are not read as a setting or profile name.
+    _change_start = OneOf("ADD", "DROP", "MODIFY")
+    _settings_changes = Delimited(
         # [ADD | MODIFY] SETTINGS ..., SET ...
         Sequence(
             OneOf(
                 Sequence(OneOf("ADD", "MODIFY", optional=True), "SETTINGS"),
                 "SET",
             ),
-            Delimited(Ref("SettingsProfileElementSegment")),
+            Delimited(Ref("SettingsProfileElementSegment", exclude=_change_start)),
         ),
-        Sequence("DROP", "SETTINGS", Delimited(Ref("NakedIdentifierSegment"))),
+        Sequence(
+            "DROP",
+            "SETTINGS",
+            Delimited(Ref("NakedIdentifierSegment", exclude=_change_start)),
+        ),
         Sequence(
             OneOf("ADD", "DROP"),
             "PROFILES",
             Delimited(
-                OneOf(Ref("QuotedLiteralSegment"), Ref("ObjectReferenceSegment"))
+                Ref("QuotedLiteralSegment"),
+                Ref("ObjectReferenceSegment", exclude=_change_start),
             ),
         ),
         Sequence("DROP", "ALL", OneOf("SETTINGS", "PROFILES")),
@@ -3072,7 +3080,7 @@ class AlterSettingProfileStatementSegment(BaseSegment):
         AnyNumberOf(
             Ref("OnClusterClauseSegment"),
             Sequence("RENAME", "TO", Ref("ObjectReferenceSegment")),
-            *_settings_changes,
+            _settings_changes,
             CreateSettingProfileStatementSegment._to_clause,
         ),
     )
@@ -3134,11 +3142,11 @@ class AlterUserStatementSegment(BaseSegment):
         AnyNumberOf(
             *CreateUserStatementSegment._user_clauses,
             Sequence("RENAME", "TO", Ref("SingleIdentifierGrammar")),
-            Sequence("ADD", CreateUserStatementSegment._identified),
+            Sequence("ADD", *CreateUserStatementSegment._identified),
             Sequence("RESET", "AUTHENTICATION", "METHODS", "TO", "NEW"),
             # ADD HOST ..., DROP HOST ...
-            Sequence(OneOf("ADD", "DROP"), CreateUserStatementSegment._host),
-            *AlterSettingProfileStatementSegment._settings_changes,
+            Sequence(OneOf("ADD", "DROP"), *CreateUserStatementSegment._host),
+            AlterSettingProfileStatementSegment._settings_changes,
         ),
     )
 
