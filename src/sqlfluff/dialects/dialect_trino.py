@@ -91,6 +91,7 @@ trino_dialect.bracket_sets("bracket_pairs").update(
 
 trino_dialect.add(
     RightArrowOperator=StringParser("->", SymbolSegment, type="binary_operator"),
+    RightArrowSegment=StringParser("=>", SymbolSegment, type="right_arrow"),
     LambdaArrowSegment=StringParser("->", SymbolSegment, type="lambda_arrow"),
     ExecuteArrowSegment=StringParser("=>", SymbolSegment, type="execute_arrow"),
     StartAngleBracketSegment=StringParser(
@@ -201,6 +202,9 @@ trino_dialect.patch_lexer_matchers(
 )
 
 trino_dialect.replace(
+    LiteralGrammar=ansi_dialect.get_grammar("LiteralGrammar").copy(
+        insert=[Ref("ParameterizedSegment")]
+    ),
     DateTimeLiteralGrammar=OneOf(
         Sequence(
             OneOf("DATE", "TIME", "TIMESTAMP"),
@@ -412,6 +416,7 @@ trino_dialect.replace(
     ),
     FunctionContentsExpressionGrammar=OneOf(
         Ref("LambdaExpressionSegment"),
+        Ref("NamedArgumentSegment"),
         Ref("ExpressionSegment"),
     ),
     TemporaryTransientGrammar=Nothing(),
@@ -717,6 +722,13 @@ class StatementSegment(ansi.StatementSegment):
         Ref("SetSessionStatementSegment"),
         Ref("SetSessionAuthorizationStatementSegment"),
         Ref("ResetSessionStatementSegment"),
+        Ref("SetRoleStatementSegment"),
+        Ref("SetTimeZoneStatementSegment"),
+        Ref("SetPathStatementSegment"),
+        Ref("CallStatementSegment"),
+        Ref("PrepareStatementSegment"),
+        Ref("ExecuteStatementSegment"),
+        Ref("DeallocatePrepareStatementSegment"),
         terminators=[Ref("DelimiterGrammar")],
     )
 
@@ -1341,6 +1353,138 @@ class ResetSessionStatementSegment(BaseSegment):
                 Ref("ParameterNameSegment"),
             ),
         ),
+    )
+
+
+class NamedArgumentSegment(BaseSegment):
+    """Named argument to a function or procedure.
+
+    https://trino.io/docs/current/sql/call.html
+    """
+
+    type = "named_argument"
+    match_grammar: Matchable = Sequence(
+        Ref("SingleIdentifierGrammar"),
+        Ref("RightArrowSegment"),
+        Ref("ExpressionSegment"),
+    )
+
+
+class SetRoleStatementSegment(BaseSegment):
+    """A `SET ROLE` statement.
+
+    https://trino.io/docs/current/sql/set-role.html
+    """
+
+    type = "set_role_statement"
+    match_grammar: Matchable = Sequence(
+        "SET",
+        "ROLE",
+        OneOf("ALL", "NONE", Ref("RoleReferenceSegment")),
+        Sequence("IN", Ref("SingleIdentifierGrammar"), optional=True),
+    )
+
+
+class SetTimeZoneStatementSegment(BaseSegment):
+    """A `SET TIME ZONE` statement.
+
+    https://trino.io/docs/current/sql/set-time-zone.html
+    """
+
+    type = "set_time_zone_statement"
+    match_grammar: Matchable = Sequence(
+        "SET",
+        "TIME",
+        "ZONE",
+        OneOf("LOCAL", Ref("ExpressionSegment")),
+    )
+
+
+class SetPathStatementSegment(BaseSegment):
+    """A `SET PATH` statement.
+
+    https://trino.io/docs/current/sql/set-path.html
+    """
+
+    type = "set_path_statement"
+    match_grammar: Matchable = Sequence(
+        "SET",
+        "PATH",
+        Delimited(Ref("SchemaReferenceSegment")),
+    )
+
+
+class CallStatementSegment(BaseSegment):
+    """A `CALL` statement.
+
+    https://trino.io/docs/current/sql/call.html
+    """
+
+    type = "call_statement"
+    match_grammar: Matchable = Sequence(
+        "CALL",
+        Ref("FunctionSegment"),
+    )
+
+
+class ParameterizedSegment(BaseSegment):
+    """A `?` parameter marker in a prepared statement.
+
+    https://trino.io/docs/current/sql/prepare.html
+    """
+
+    type = "parameterized_expression"
+    match_grammar: Matchable = Ref("QuestionMarkSegment")
+
+
+class PrepareStatementSegment(BaseSegment):
+    """A `PREPARE` statement.
+
+    https://trino.io/docs/current/sql/prepare.html
+    """
+
+    type = "prepare_statement"
+    match_grammar: Matchable = Sequence(
+        "PREPARE",
+        Ref("SingleIdentifierGrammar"),
+        "FROM",
+        Ref("StatementSegment"),
+    )
+
+
+class ExecuteStatementSegment(BaseSegment):
+    """An `EXECUTE` or `EXECUTE IMMEDIATE` statement.
+
+    https://trino.io/docs/current/sql/execute.html
+    https://trino.io/docs/current/sql/execute-immediate.html
+    """
+
+    type = "execute_statement"
+    match_grammar: Matchable = Sequence(
+        "EXECUTE",
+        OneOf(
+            Sequence("IMMEDIATE", Ref("QuotedLiteralSegment")),
+            Ref("SingleIdentifierGrammar"),
+        ),
+        Sequence(
+            "USING",
+            Delimited(Ref("ExpressionSegment")),
+            optional=True,
+        ),
+    )
+
+
+class DeallocatePrepareStatementSegment(BaseSegment):
+    """A `DEALLOCATE PREPARE` statement.
+
+    https://trino.io/docs/current/sql/deallocate-prepare.html
+    """
+
+    type = "deallocate_prepare_statement"
+    match_grammar: Matchable = Sequence(
+        "DEALLOCATE",
+        "PREPARE",
+        Ref("SingleIdentifierGrammar"),
     )
 
 

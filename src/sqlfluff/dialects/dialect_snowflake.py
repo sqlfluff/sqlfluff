@@ -2910,6 +2910,7 @@ class AlterTableStatementSegment(ansi.AlterTableStatementSegment):
 
     match_grammar: Matchable = Sequence(
         "ALTER",
+        Ref.keyword("ICEBERG", optional=True),
         "TABLE",
         Ref("IfExistsGrammar", optional=True),
         Ref("TableReferenceSegment"),

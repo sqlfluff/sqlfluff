@@ -157,6 +157,66 @@ test_merge_statement_with_cte_ignored:
     WHEN NOT MATCHED THEN
     INSERT (b) VALUES (c)
 
+# These statements take the query's values by position, so reordering the
+# targets would write them to the wrong columns or variables.
+test_pass_update_set_column_list_postgres:
+  pass_str: |
+    UPDATE t SET (a, b) = (SELECT max(w), x FROM s GROUP BY x);
+  configs:
+    core:
+      dialect: postgres
+
+test_pass_update_set_column_list_sqlite:
+  pass_str: |
+    UPDATE t SET (a, b) = (SELECT max(w), x FROM s GROUP BY x);
+  configs:
+    core:
+      dialect: sqlite
+
+test_pass_set_variables_bigquery:
+  pass_str: |
+    SET (a, b) = (SELECT AS STRUCT max(w), x FROM s GROUP BY x);
+  configs:
+    core:
+      dialect: bigquery
+
+test_pass_set_variables_snowflake:
+  pass_str: |
+    SET (a, b) = (SELECT max(w), x FROM s GROUP BY x);
+  configs:
+    core:
+      dialect: snowflake
+
+test_pass_set_variables_databricks:
+  pass_str: |
+    SET VAR (a, b) = (SELECT max(w), x FROM s GROUP BY x);
+  configs:
+    core:
+      dialect: databricks
+
+test_pass_set_variables_sparksql:
+  pass_str: |
+    SET VAR (a, b) = (SELECT max(w), x FROM s GROUP BY x);
+  configs:
+    core:
+      dialect: sparksql
+
+test_pass_copy_into_snowflake:
+  pass_str: |
+    COPY INTO t (a, b) FROM (SELECT upper($1), $2 FROM @s);
+  configs:
+    core:
+      dialect: snowflake
+
+test_fail_update_where_subquery_still_reordered:
+  fail_str: |
+    UPDATE t SET a = 1 WHERE EXISTS (SELECT max(w), x FROM s GROUP BY x);
+  fix_str: |
+    UPDATE t SET a = 1 WHERE EXISTS (SELECT x, max(w) FROM s GROUP BY x);
+  configs:
+    core:
+      dialect: postgres
+
 test_create_table_as_select_statements_ignored:
   pass_str: |
     CREATE TABLE new_table AS (
@@ -843,6 +903,81 @@ test_pass_derived_table_column_list_set_expression_postgres:
         UNION ALL
         SELECT a + 2, b FROM t
     ) AS s (x, y)
+
+test_fail_mixed_cte_set_expression_partial_wildcard:
+  # T1 is referenced via SELECT * in a set expression (order-sensitive, skip),
+  # while T2 is referenced with explicit columns (not order-sensitive, fix).
+  # Also exercises caching the WITH statement's set-wildcard table references
+  # across multiple violating CTEs in the same query.
+  fail_str: |
+    WITH T1 AS (
+      SELECT
+        CASE WHEN COL > 1 THEN 'x' ELSE 'y' END AS A,
+        COL AS B
+      FROM T
+    ),
+    T2 AS (
+      SELECT
+        COALESCE(COL, 0) AS A,
+        COL AS B
+      FROM T
+    ),
+    T3 AS (
+      SELECT
+        COALESCE(COL, 1) AS A,
+        COL AS B
+      FROM T
+    )
+    SELECT * FROM T1
+    UNION ALL
+    SELECT A, B FROM T2
+    UNION ALL
+    SELECT A, B FROM T3;
+  fix_str: |
+    WITH T1 AS (
+      SELECT
+        CASE WHEN COL > 1 THEN 'x' ELSE 'y' END AS A,
+        COL AS B
+      FROM T
+    ),
+    T2 AS (
+      SELECT
+        COL AS B,
+        COALESCE(COL, 0) AS A
+      FROM T
+    ),
+    T3 AS (
+      SELECT
+        COL AS B,
+        COALESCE(COL, 1) AS A
+      FROM T
+    )
+    SELECT * FROM T1
+    UNION ALL
+    SELECT A, B FROM T2
+    UNION ALL
+    SELECT A, B FROM T3;
+
+test_pass_cte_used_in_set_under_outer_wildcard_select:
+  # Outer SELECT * wraps a set_expression referencing T1 and T2.
+  pass_str: |
+    WITH T1 AS (
+      SELECT
+        CASE WHEN COL > 1 THEN 'x' ELSE 'y' END AS A,
+        COL AS B
+      FROM T
+    ),
+    T2 AS (
+      SELECT
+        COALESCE(COL, 0) AS A,
+        COL AS B
+      FROM T
+    )
+    SELECT * FROM (
+      SELECT A, B FROM T1
+      UNION ALL
+      SELECT A, B FROM T2
+    ) AS u;
 
 # Row-value comparisons bind the subquery output by position. Reordering the
 # select targets changes which column is compared with which operand.

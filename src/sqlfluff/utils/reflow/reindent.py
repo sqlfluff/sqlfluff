@@ -1607,7 +1607,7 @@ def _lint_line_untaken_positive_indents(
             elements[ip.idx] = new_point
             imbalanced_results += results
             imbalanced_forced.append(ip.closing_indent_balance)
-    if imbalanced_results:
+    if imbalanced_forced:
         # Keep track of the indents we forced, by returning them.
         return imbalanced_results, imbalanced_forced
 
@@ -1872,7 +1872,7 @@ def _lint_line_buffer_indents(
     )
     # If we have any, bank them and return. We don't need to check for
     # negatives because we know we're on the way up.
-    if new_results:
+    if new_indents:
         results += new_results
         # Keep track of any indents we forced
         forced_indents.extend(new_indents)
