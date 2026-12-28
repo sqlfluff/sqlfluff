@@ -11,11 +11,14 @@ on:
       - synchronize
       - labeled
       - unlabeled
+  # The merge queue waits for required checks too.
+  merge_group:
+    types: [checks_requested]
 
 permissions: {}
 
 concurrency:
-  group: semantic-pull-request-${{ github.event.pull_request.number }}
+  group: semantic-pull-request-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -25,7 +28,9 @@ jobs:
     permissions:
       pull-requests: read
     steps:
+      # There is no title to check in the merge queue, so the job just passes.
       - uses: amannn/action-semantic-pull-request@b0fd9c20aede61f407aa35cbbc880859a51ceac5  # v6.1.5
+        if: github.event_name == 'pull_request'
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:

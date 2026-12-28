@@ -53,8 +53,9 @@ SQLFluff is a dialect-flexible SQL linter and auto-fixer supporting 25+ SQL dial
 - Keep messages clear and descriptive
 - Reference issue numbers when applicable
 - Use conventional commit style when appropriate
-- Pull request titles must be `type(scope): subject`, with dialects as scopes
-  (e.g. `fix(tsql): ...`). See "Pull Request Titles" in `CONTRIBUTING.md`
+- Pull request titles must be `type: subject` or `type(scope): subject`. The
+  optional scope is a dialect, rule or component (e.g. `fix(tsql): ...`). See
+  "Pull Request Titles" in `CONTRIBUTING.md`
 
 ## Core Commands
 
