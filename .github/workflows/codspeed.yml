@@ -54,4 +54,55 @@ jobs:
         uses: CodSpeedHQ/action@01e9a8a1ba73bc29137fe35fcee980e6c565fe16  # v5.8.3
         with:
           mode: simulation
-          run: pytest benchmarks --codspeed
+          run: pytest benchmarks/sqlfluff_bench_test.py --codspeed
+
+  benchmarks-rust:
+    name: Run benchmarks (rust)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 1
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: true
+          cache-dependency-glob: |
+            pyproject.toml
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@1.96
+
+      - name: Cache Rust dependencies
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: "sqlfluffrs"
+          cache-on-failure: true
+
+      - name: Install dependencies
+        run: uv pip install --system -e . pytest pytest-codspeed maturin
+
+      - name: Build and install sqlfluffrs
+        env:
+          CARGO_BUILD_JOBS: 4
+          # Keep DWARF debug info so CodSpeed flamegraphs resolve Rust symbols.
+          CARGO_PROFILE_RELEASE_DEBUG: "true"
+          CARGO_PROFILE_RELEASE_STRIP: "false"
+        run: |
+          python utils/rustify.py build
+          maturin build --release --out dist --manifest-path sqlfluffrs/Cargo.toml
+          uv pip install --system --no-deps dist/*.whl
+          python -c "import sqlfluffrs"
+
+      - name: Run benchmarks
+        uses: CodSpeedHQ/action@01e9a8a1ba73bc29137fe35fcee980e6c565fe16  # v5.8.3
+        with:
+          mode: simulation
+          run: pytest benchmarks/sqlfluff_rust_bench_test.py --codspeed
