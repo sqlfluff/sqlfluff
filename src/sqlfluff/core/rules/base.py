@@ -611,6 +611,25 @@ class BaseRule(metaclass=RuleMetaclass):
         """
         return None  # pragma: no cover
 
+    def _rust_rule_spec(
+        self,
+        dialect: "Dialect",
+        config: "FluffConfig",
+    ) -> Optional[Any]:
+        """Optionally return a compiled ``sqlfluffrs.RsRuleSpec`` for batch execution.
+
+        Override in a Rust-native rule so the linter can compile consecutive
+        rules into a cached ``RsRuleBatch`` and evaluate them in a single FFI
+        call (sharing a single ``ReflowSequence`` across reflow rules). Return
+        ``None`` (the default) when the rule is Python-only or when its config
+        requires fallback to individual dispatch / Python ``crawl()``.
+        """
+        return None
+
+    def _is_rust_batch_unpatched(self) -> bool:
+        """Return True if this rule's Rust dispatch hooks have not been monkeypatched."""
+        return True
+
     def _supports_rust_arena(self) -> bool:
         """Return True if this rule can evaluate directly on an unmaterialized arena."""
         return (
@@ -1085,6 +1104,12 @@ class RulePack:
 
     rules: list[BaseRule]
     reference_map: dict[str, set[str]]
+
+    def __getstate__(self) -> dict[str, Any]:
+        """Strip non-picklable runtime caches (e.g. compiled Rust rule batches)."""
+        state = self.__dict__.copy()
+        state.pop("_rust_batch_cache", None)
+        return state
 
     def codes(self) -> Iterator[str]:
         """Returns an iterator through the codes contained in the pack."""

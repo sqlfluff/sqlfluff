@@ -39,6 +39,13 @@ pub enum EditPiece {
     NewWhitespace(String),
     /// Construct a fresh `NewlineSegment()`.
     NewNewline,
+    /// Construct a fresh leaf segment with explicit class, type, and raw text
+    /// (e.g. CV02's `WordSegment(raw="COALESCE", type="function_name_identifier")`).
+    NewLeaf {
+        raw: String,
+        segment_class: String,
+        segment_type: String,
+    },
 }
 
 /// One `LintFix`-equivalent edit emitted by a Rust rule.

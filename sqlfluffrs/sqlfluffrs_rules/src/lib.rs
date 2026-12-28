@@ -20,6 +20,7 @@ pub mod cp04;
 pub mod cp05;
 pub mod cv02;
 pub(crate) mod reflow;
+pub mod registry;
 pub mod result;
 
 #[cfg(feature = "python")]

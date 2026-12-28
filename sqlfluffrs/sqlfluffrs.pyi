@@ -311,6 +311,81 @@ class RsReflowConfig:
 
     def __init__(self, config: Any) -> None: ...
 
+class RsRuleSpec:
+    """Pre-parsed specification for one Rust-native lint rule."""
+
+    @staticmethod
+    def cp01(
+        policy: str,
+        ignore_words: List[str] = ...,
+        ignore_templated: bool = ...,
+    ) -> "RsRuleSpec": ...
+    @staticmethod
+    def cp02(
+        policy: str,
+        unquoted_identifiers_policy: str = ...,
+        dialect: str = ...,
+        ignore_words: List[str] = ...,
+    ) -> "RsRuleSpec": ...
+    @staticmethod
+    def cp03(
+        policy: str,
+        dialect: str = ...,
+        ignore_words: List[str] = ...,
+        ignore_templated: bool = ...,
+    ) -> "RsRuleSpec": ...
+    @staticmethod
+    def cp04(
+        policy: str,
+        ignore_words: List[str] = ...,
+        ignore_templated: bool = ...,
+    ) -> "RsRuleSpec": ...
+    @staticmethod
+    def cp05(
+        policy: str,
+        dialect: str = ...,
+        ignore_words: List[str] = ...,
+        ignore_templated: bool = ...,
+    ) -> "RsRuleSpec": ...
+    @staticmethod
+    def cv02() -> "RsRuleSpec": ...
+    @staticmethod
+    def lt01(reflow_config: Optional[RsReflowConfig] = ...) -> "RsRuleSpec": ...
+    @staticmethod
+    def lt02(reflow_config: Optional[RsReflowConfig] = ...) -> "RsRuleSpec": ...
+    @staticmethod
+    def lt05(
+        ignore_comment_lines: bool = ...,
+        ignore_comment_clauses: bool = ...,
+        ignore_url_comment_lines: bool = ...,
+        reflow_config: Optional[RsReflowConfig] = ...,
+    ) -> "RsRuleSpec": ...
+    @property
+    def code(self) -> str: ...
+    @property
+    def needs_reflow(self) -> bool: ...
+
+class RsRuleBatch:
+    """Frozen, reusable batch of compiled Rust rule specs."""
+
+    def __init__(
+        self,
+        specs: List[RsRuleSpec],
+        reflow_config: Optional[RsReflowConfig] = ...,
+    ) -> None: ...
+    def __len__(self) -> int: ...
+    @property
+    def codes(self) -> List[str]: ...
+
+def eval_rust_rule_batch(
+    tree: RsTree,
+    batch: RsRuleBatch,
+    start_idx: int = ...,
+    stop_on_non_empty: bool = ...,
+) -> List[Tuple[int, int, Any, float]]:
+    """Evaluate a frozen ``RsRuleBatch`` against ``tree`` in a single FFI call."""
+    ...
+
 MISSING_REF_PREFIX: str
 """Sentinel prefix on an ``RsParseError`` message for an unresolvable Ref.
 

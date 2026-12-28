@@ -3,7 +3,7 @@
 from typing import TYPE_CHECKING, Optional
 
 from sqlfluff.core.parser import BaseSegment, SourceFix
-from sqlfluff.core.rules import LintFix, LintResult, RuleContext
+from sqlfluff.core.rules import BaseRule, LintFix, LintResult, RuleContext
 from sqlfluff.core.rules.crawlers import SegmentSeekerCrawler
 from sqlfluff.rules.capitalisation.CP01 import Rule_CP01
 from sqlfluff.utils.identifers import identifiers_policy_applicable
@@ -12,8 +12,12 @@ try:
     import sqlfluffrs
 
     _HAS_SQLFLUFFRS = True
+    _HAS_RUST_RULE_SPEC = hasattr(sqlfluffrs, "RsRuleSpec")
+    _ORIG_CP02_VIOLATIONS = getattr(sqlfluffrs, "cp02_violations", None)
 except ImportError:  # pragma: no cover
     _HAS_SQLFLUFFRS = False
+    _HAS_RUST_RULE_SPEC = False
+    _ORIG_CP02_VIOLATIONS = None
 
 if TYPE_CHECKING:  # pragma: no cover
     from sqlfluff.core.config import FluffConfig
@@ -119,6 +123,37 @@ class Rule_CP02(Rule_CP01):
         "ignore_words_regex",
     ]
     _description_elem = "Unquoted identifiers"
+
+    def _is_rust_batch_unpatched(self) -> bool:
+        return (
+            _HAS_RUST_RULE_SPEC
+            and sqlfluffrs.cp02_violations is _ORIG_CP02_VIOLATIONS
+            and type(self)._eval_rust_leaf_edits is _ORIG_CP02_EVAL_LEAF_EDITS
+            and type(self)._get_or_rebuild_rust_tree
+            is BaseRule._get_or_rebuild_rust_tree
+        )
+
+    def _rust_rule_spec(
+        self,
+        dialect: "Dialect",
+        config: "FluffConfig",
+    ) -> Optional[object]:
+        if not self._is_rust_batch_unpatched():
+            return None
+        if self.name != "capitalisation.identifiers":
+            return None  # pragma: no cover
+        if dialect.name != "clickhouse" and getattr(self, "ignore_words_regex", None):
+            return None
+        raw_unquoted_policy = getattr(self, "unquoted_identifiers_policy")
+        unquoted_policy = (
+            "none" if raw_unquoted_policy is None else str(raw_unquoted_policy)
+        )
+        return sqlfluffrs.RsRuleSpec.cp02(
+            str(getattr(self, "extended_capitalisation_policy")),
+            unquoted_policy,
+            dialect.name,
+            self.ignore_words_list,
+        )
 
     def _eval_rust_leaf_edits(
         self,
@@ -274,3 +309,6 @@ class Rule_CP02(Rule_CP01):
                 ]
                 spans.append((start, text))
         return spans
+
+
+_ORIG_CP02_EVAL_LEAF_EDITS = Rule_CP02._eval_rust_leaf_edits
