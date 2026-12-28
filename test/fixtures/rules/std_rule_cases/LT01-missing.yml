@@ -313,3 +313,11 @@ test_pass_soql_date_n_literal:
   configs:
     core:
       dialect: soql
+
+test_pass_hive_set_value_is_opaque:
+  # Adding spaces would change the value which gets set.
+  pass_str: |
+    SET mapred.job.name = my-job;
+  configs:
+    core:
+      dialect: hive
