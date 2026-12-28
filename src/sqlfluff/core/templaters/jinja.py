@@ -1493,7 +1493,17 @@ class DBTMaterializationExtension(Extension):
                         "The adapter of a materialization must be a literal.",
                         adapter.lineno,
                     )
-                adapter_name = str(adapter.value)
+                if (
+                    not isinstance(adapter.value, str)
+                    or not adapter.value.isidentifier()
+                ):
+                    parser.fail(
+                        f"Invalid adapter name {adapter.value!r} for materialization "
+                        f"{materialization_name!r}. Adapter names must be valid "
+                        "identifiers.",
+                        adapter.lineno,
+                    )
+                adapter_name = adapter.value
             elif target.name == "supported_languages":
                 # dbt passes this to the materialization macro as a parameter.
                 target.set_ctx("param")
