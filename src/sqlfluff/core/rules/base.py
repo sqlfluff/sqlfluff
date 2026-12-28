@@ -59,6 +59,12 @@ if TYPE_CHECKING:  # pragma: no cover
 else:
     _LoggerAdapter = logging.LoggerAdapter
 
+# Shared leaf-indexed arena wire types for `_eval_rust_arena`:
+# `(anchor_leaf_idx, description, [(edit_type, fix_leaf_idx, [(edit_kind, val)])], defer_to_fix)`
+ArenaEditPiece = tuple[str, Any]
+ArenaRawFix = tuple[str, int, list[ArenaEditPiece]]
+ArenaRuleResult = tuple[int, str, list[ArenaRawFix], bool]
+
 # The ghost of a rule (mostly used for testing)
 RuleGhost = namedtuple("RuleGhost", ["code", "name", "description"])
 
@@ -589,6 +595,29 @@ class BaseRule(metaclass=RuleMetaclass):
         """
         return None  # pragma: no cover
 
+    def _eval_rust_arena(
+        self,
+        rs_tree: "RsTree",
+        dialect: "Dialect",
+        config: "FluffConfig",
+    ) -> Optional[list[ArenaRuleResult]]:
+        """Optionally return leaf-indexed arena results directly on ``rs_tree``.
+
+        Returns ``(anchor_leaf_idx, description, raw_fixes, defer_to_fix)``
+        tuples (matching the Rust reflow wire format) so the linter can report
+        violations and apply fixes directly on ``RsTree`` without materializing
+        Python ``BaseSegment`` trees. Return ``None`` (the default) to fall
+        back to materialized ``crawl()``.
+        """
+        return None  # pragma: no cover
+
+    def _supports_rust_arena(self) -> bool:
+        """Return True if this rule can evaluate directly on an unmaterialized arena."""
+        return (
+            type(self)._eval_rust_leaf_edits is not BaseRule._eval_rust_leaf_edits
+            or type(self)._eval_rust_arena is not BaseRule._eval_rust_arena
+        )
+
     def _eval_rust_unmaterialized(
         self,
         rs_tree: "RsTree",
@@ -606,6 +635,10 @@ class BaseRule(metaclass=RuleMetaclass):
         if type(self)._eval_rust_leaf_edits is not BaseRule._eval_rust_leaf_edits:
             edits = self._eval_rust_leaf_edits(rs_tree, dialect, config)
             if edits is not None and not edits:
+                return True
+        elif type(self)._eval_rust_arena is not BaseRule._eval_rust_arena:
+            results = self._eval_rust_arena(rs_tree, dialect, config)
+            if results is not None and not results:
                 return True
         return None
 
@@ -823,7 +856,8 @@ class BaseRule(metaclass=RuleMetaclass):
         # NOTE: We use `.passes_filter` here to do the test for unparsable
         # to avoid duplicating code because that test is already implemented
         # there.
-        anchors = [lerr.segment] + [fix.anchor for fix in lerr.fixes]
+        assert res.anchor is not None
+        anchors = [res.anchor] + [fix.anchor for fix in res.fixes]
         for anchor in anchors:
             if not self.crawl_behaviour.passes_filter(anchor):  # pragma: no cover
                 # NOTE: This clause is untested, because it's a hard to produce

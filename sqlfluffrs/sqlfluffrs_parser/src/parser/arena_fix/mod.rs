@@ -73,7 +73,7 @@ pub enum FallbackReason {
 }
 
 /// A single leaf to insert or substitute as part of an [`EditOp`].
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum LeafSpec {
     /// Insert a new `WhitespaceSegment(raw)`.
     Whitespace(String),
@@ -89,7 +89,7 @@ pub enum LeafSpec {
 
 /// General edit operation anchored on a single leaf node, mirroring
 /// `LintFix.edit_type` (`delete`, `replace`, `create_before`, `create_after`).
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum EditOp {
     Delete,
     Replace(Vec<LeafSpec>),
@@ -98,11 +98,11 @@ pub enum EditOp {
 }
 
 impl EditOp {
-    fn is_create_before(&self) -> bool {
+    pub(crate) fn is_create_before(&self) -> bool {
         matches!(self, Self::CreateBefore(_))
     }
 
-    fn is_create_after(&self) -> bool {
+    pub(crate) fn is_create_after(&self) -> bool {
         matches!(self, Self::CreateAfter(_))
     }
 
@@ -112,6 +112,43 @@ impl EditOp {
             Self::Replace(s) | Self::CreateBefore(s) | Self::CreateAfter(s) => s,
         }
     }
+}
+
+/// Mirror `BaseRule._choose_anchor_segment(..., filter_meta=False)` on the
+/// arena: for `CreateBefore` / `CreateAfter`, walk up ancestors while the
+/// parent does not allow non-code ends (`!loose_ends.contains(class)`) and
+/// `cur` is its first (resp. last) child.
+pub fn hoist_anchor(
+    arena: &Arena,
+    anchor: NodeId,
+    edit_type: WireEditType,
+    loose_ends: &HashSet<String>,
+) -> NodeId {
+    let is_before = match edit_type {
+        WireEditType::CreateBefore => true,
+        WireEditType::CreateAfter => false,
+        WireEditType::Delete | WireEditType::Replace => return anchor,
+    };
+    let mut cur = anchor;
+    while let Some(parent) = arena.parent(cur) {
+        if let Some(cls) = arena.segment_class(parent) {
+            if loose_ends.contains(cls) {
+                break;
+            }
+        }
+        let children = arena.children(parent);
+        let matches_edge = if is_before {
+            children.first() == Some(&cur)
+        } else {
+            children.last() == Some(&cur)
+        };
+        if matches_edge {
+            cur = parent;
+        } else {
+            break;
+        }
+    }
+    cur
 }
 
 #[derive(Default)]
@@ -710,9 +747,40 @@ impl Fixer<'_> {
         let mut loc = start_loc;
         let mut dst = Arena::with_capacity_from(self.arena, self.arena.len());
         let mut plan = Plan::default();
-        let new_root = self.emit_into(&rebuilt, &mut loc, &mut dst, &mut plan)?;
+        let mut raw_out = String::new();
+        let new_root =
+            self.emit_into(&rebuilt, &mut loc, &mut dst, Some(&mut plan), &mut raw_out)?;
+        plan.raw = raw_out;
         dst.set_root(new_root);
         Ok((dst, plan))
+    }
+
+    /// Run all fixes and emit only `(new_arena, new_raw)`, skipping Python
+    /// [`Plan`] recording for unmaterialized arena-native fix loops.
+    pub fn run_arena_only(mut self) -> Result<(Arena, String), FallbackReason> {
+        let root = self.arena.root();
+        let start_loc = self
+            .arena
+            .pos_marker_ref(root)
+            .ok_or(FallbackReason::MissingPositionMarker)?
+            .working_loc();
+        let mut cache = ValidationCache::default();
+        let (rebuilt, before, after, validated) = self.apply(root, start_loc, &mut cache)?;
+        if !validated {
+            return Err(FallbackReason::ValidationFailed);
+        }
+        if !before.is_empty() || !after.is_empty() {
+            return Err(FallbackReason::RootEjectedNonCode);
+        }
+        if !self.fixes.is_empty() {
+            return Err(FallbackReason::UnconsumedFixes);
+        }
+        let mut loc = start_loc;
+        let mut dst = Arena::with_capacity_from(self.arena, self.arena.len());
+        let mut raw_out = String::new();
+        let new_root = self.emit_into(&rebuilt, &mut loc, &mut dst, None, &mut raw_out)?;
+        dst.set_root(new_root);
+        Ok((dst, raw_out))
     }
 }
 

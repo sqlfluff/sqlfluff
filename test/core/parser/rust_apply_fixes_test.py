@@ -17,6 +17,9 @@ def _run_fix(monkeypatch, sql: str, rules: str, use_rust_apply: bool, **extra_co
         monkeypatch.setattr(
             rust_parser, "apply_fixes_rust", lambda *args, **kwargs: None
         )
+        monkeypatch.setattr(
+            rust_parser, "apply_arena_fixes_rust", lambda *args, **kwargs: None
+        )
     overrides = {
         "dialect": "ansi",
         "rules": rules,
@@ -190,6 +193,7 @@ def test__rust_apply_fixes__matches_python_parity(
     """Rust arena fix application matches Python's fixed text and leaf positions."""
     calls = 0
     orig = rust_parser.apply_fixes_rust
+    orig_arena = rust_parser.apply_arena_fixes_rust
 
     def spy(*args, **kwargs):
         nonlocal calls
@@ -198,7 +202,15 @@ def test__rust_apply_fixes__matches_python_parity(
             calls += 1
         return res
 
+    def spy_arena(*args, **kwargs):
+        nonlocal calls
+        res = orig_arena(*args, **kwargs)
+        if res is not None:
+            calls += 1
+        return res
+
     monkeypatch.setattr(rust_parser, "apply_fixes_rust", spy)
+    monkeypatch.setattr(rust_parser, "apply_arena_fixes_rust", spy_arena)
     rs_fixed, rs_tree_raw, rs_leaves, rs_tree = _run_fix(
         monkeypatch, sql, rules, use_rust_apply=True, **extra
     )
@@ -242,6 +254,7 @@ def test__rust_apply_fixes__indent_before_segment_with_changed_start(
     """
     calls = 0
     orig = rust_parser.apply_fixes_rust
+    orig_arena = rust_parser.apply_arena_fixes_rust
 
     def spy(*args, **kwargs):
         nonlocal calls
@@ -250,7 +263,15 @@ def test__rust_apply_fixes__indent_before_segment_with_changed_start(
             calls += 1
         return res
 
+    def spy_arena(*args, **kwargs):
+        nonlocal calls
+        res = orig_arena(*args, **kwargs)
+        if res is not None:
+            calls += 1
+        return res
+
     monkeypatch.setattr(rust_parser, "apply_fixes_rust", spy)
+    monkeypatch.setattr(rust_parser, "apply_arena_fixes_rust", spy_arena)
     rules = "CV11,LT01,LT02"
     rs_fixed, _, rs_leaves, rs_tree = _run_fix(
         monkeypatch, sql, rules, use_rust_apply=True, dialect="postgres"
@@ -291,9 +312,10 @@ def test__rust_apply_fixes__unparsable_fallback_parity(
 
 
 def test__rust_apply_fixes__noop_does_not_fall_back_to_python(monkeypatch):
-    """When apply_fixes_rust succeeds with a no-op, Linter must not re-run Python."""
+    """When Rust fix application succeeds with a no-op, Linter must not re-run Python."""
     py_apply_calls = 0
     rust_apply_calls = 0
+    rust_arena_calls = 0
     orig_py_apply = linter_mod.apply_fixes
 
     def spy_py_apply(*args, **kwargs):
@@ -306,10 +328,19 @@ def test__rust_apply_fixes__noop_does_not_fall_back_to_python(monkeypatch):
         rust_apply_calls += 1
         return tree.raw, lambda: tree
 
+    def noop_rust_arena_apply(
+        rs_tree, raw_fixes, adjust_anchors, templated_file, config
+    ):
+        nonlocal rust_arena_calls
+        rust_arena_calls += 1
+        return rs_tree, rs_tree.raw
+
     monkeypatch.setattr(linter_mod, "apply_fixes", spy_py_apply)
     monkeypatch.setattr(rust_parser, "apply_fixes_rust", noop_rust_apply)
+    monkeypatch.setattr(rust_parser, "apply_arena_fixes_rust", noop_rust_arena_apply)
 
-    cfg = FluffConfig(
+    # Unmaterialized pure-Rust path: hits apply_arena_fixes_rust no-op guard.
+    cfg_unmat = FluffConfig(
         overrides={
             "dialect": "ansi",
             "rules": "LT01",
@@ -317,8 +348,24 @@ def test__rust_apply_fixes__noop_does_not_fall_back_to_python(monkeypatch):
             "use_rust_rules": True,
         }
     )
-    linted = Linter(config=cfg).lint_string("SELECT  1\n", fix=True)
-    assert linted.fix_string()[0] == "SELECT  1\n"
+    linted_unmat = Linter(config=cfg_unmat).lint_string("SELECT  1\n", fix=True)
+    assert linted_unmat.fix_string()[0] == "SELECT  1\n"
+    assert linted_unmat.has_unmaterialized_rs_tree()
+    assert rust_arena_calls > 0
+    assert py_apply_calls == 0
+
+    # Materialized path (triggered by Python rule AL01 alongside LT01): hits
+    # apply_fixes_rust no-op guard without falling back to Python apply_fixes.
+    cfg_mat = FluffConfig(
+        overrides={
+            "dialect": "ansi",
+            "rules": "LT01,AL01",
+            "use_rust_parser": True,
+            "use_rust_rules": True,
+        }
+    )
+    linted_mat = Linter(config=cfg_mat).lint_string("SELECT  1\n", fix=True)
+    assert linted_mat.fix_string()[0] == "SELECT  1\n"
     assert rust_apply_calls > 0
     assert py_apply_calls == 0
 
@@ -523,7 +570,7 @@ def test__rust_apply_fixes__edge_cases(monkeypatch):
 def test__rust_rule_chain__batches_cp01_cp02_cp03_cp04_cp05_into_single_flush(
     monkeypatch,
 ):
-    """Consecutive Rust rules chain Arena -> Arena and flush once without apply_fixes_rust."""
+    """Pure-Rust CP01-05 stays unmaterialized; mixed Python+Rust flushes once."""
     import sqlfluff.core.linter.linter as linter_mod
 
     sql = (
@@ -569,12 +616,32 @@ def test__rust_rule_chain__batches_cp01_cp02_cp03_cp04_cp05_into_single_flush(
     rs_res = Linter(config=cfg_rs).lint_string(sql, fix=True)
     py_res = Linter(config=cfg_py).lint_string(sql, fix=True)
 
-    assert leaf_flush_calls == 1
+    # Pure-Rust path stays completely unmaterialized (zero BaseSegment flush).
+    assert rs_res.has_unmaterialized_rs_tree()
+    assert leaf_flush_calls == 0
     assert apply_fixes_calls == 0
     assert rs_res.fix_string()[0] == py_res.fix_string()[0]
-    assert len(rs_res.violations) == len(py_res.violations)
+    assert rs_res.has_unmaterialized_rs_tree()
+    assert [v.to_dict() for v in rs_res.violations] == [
+        v.to_dict() for v in py_res.violations
+    ]
     assert rs_res.tree is not None and rs_res.tree._rs_tree is not None
     assert rs_res.tree._rs_tree.raw == rs_res.fix_string()[0]
+
+    # When a Python rule (AL01) is also in the rule pack, the materialized
+    # _RustLeafEditBatcher chains CP01-CP05 and flushes once without apply_fixes_rust.
+    cfg_mixed = FluffConfig(
+        overrides={
+            "dialect": "ansi",
+            "rules": "CP01,CP02,CP03,CP04,CP05,AL01",
+            "use_rust_parser": True,
+            "use_rust_rules": True,
+        }
+    )
+    mixed_res = Linter(config=cfg_mixed).lint_string(sql, fix=True)
+    assert leaf_flush_calls == 1
+    assert apply_fixes_calls == 0
+    assert mixed_res.fix_string()[0] == py_res.fix_string()[0]
 
     # Verify RsLeafEditBatch.finish() seals the batch against further mutation.
     started = rs_res.tree._rs_tree.start_leaf_edit_batch([(0, "select")])
@@ -673,7 +740,16 @@ def test__rust_rule_chain__edge_cases(monkeypatch):
             == "SELECT a FROM tbl\n"
         )
 
-    # Length-changing edit declined by RsLeafEditBatch falls back cleanly to crawl().
+    # Length-changing edit declined by RsLeafEditBatch falls back cleanly to
+    # crawl() on the materialized _RustLeafEditBatcher path.
+    cfg_cp01_mat = FluffConfig(
+        overrides={
+            "dialect": "ansi",
+            "rules": "CP01,AL01",
+            "use_rust_parser": True,
+            "use_rust_rules": True,
+        }
+    )
     with monkeypatch.context() as mp:
         mp.setattr(
             Rule_CP01,
@@ -682,7 +758,7 @@ def test__rust_rule_chain__edge_cases(monkeypatch):
         )
         mp.setattr(Rule_CP01, "_eval_rust", lambda self, ctx: None)
         assert (
-            Linter(config=cfg_cp01_rs)
+            Linter(config=cfg_cp01_mat)
             .lint_string("SELECT a from tbl\n", fix=True)
             .fix_string()[0]
             == "SELECT a FROM tbl\n"
@@ -774,3 +850,287 @@ def test__rust_rule_chain__edge_cases(monkeypatch):
         osc_res = Linter(config=cfg_cp01).lint_string("SELECT 1\n", fix=True)
         assert osc_res.fix_string()[0] == "select 1\n"
         assert calls >= 2
+
+
+@pytest.mark.parametrize("fix", [False, True])
+@pytest.mark.parametrize(
+    "sql,rules,extra_cfg",
+    [
+        # Dirty SQL exercising CP01-CP05, CV02, and LT01 together.
+        (
+            "select  ifnull(Col_A,0) as Alias_A, nvl(Other_B,  true) as b_col, "
+            "cast(Val_C as varchar(100)) + count(distinct X_D) as c_col\n"
+            "  -- regular comment without ignore directive\n"
+            "from   my_Table as T_1\n"
+            "where  T_1.flag=false  and  T_1.status is not null\n",
+            "CP01,CP02,CP03,CP04,CP05,CV02,LT01",
+            {},
+        ),
+        # Length-changing snake_case capitalisation in CP02 stays unmaterialized.
+        (
+            "SELECT camelCaseCol, anotherColName FROM myTable\n",
+            "CP02",
+            {"rules": "CP02"},
+        ),
+        # Multi-rule spacing + keyword + coalesce edits with inline comment.
+        (
+            "select a,b   from tbl\nwhere a=1 and\nb = 2  -- inline note\n  order by a\n",
+            "CP01,CV02,LT01",
+            {},
+        ),
+    ],
+)
+def test__unmaterialized_dirty_lint_and_fix_parity(
+    monkeypatch, fix, sql, rules, extra_cfg
+):
+    """Dirty pure-Rust lint & fix stay unmaterialized with exact Python parity."""
+    import pickle
+
+    from sqlfluff.core.linter.runner import ParallelRunner
+    from sqlfluff.core.parser.rust_parser import RustParser
+
+    cfg_str_lines = [
+        "[sqlfluff]",
+        "dialect = ansi",
+        f"rules = {rules}",
+        "use_rust_parser = True",
+    ]
+    if "max_line_length" in extra_cfg:
+        cfg_str_lines.append(f"max_line_length = {extra_cfg['max_line_length']}")
+    extra_sections: list[str] = []
+    if rules == "CP02":
+        extra_sections.extend(
+            [
+                "[sqlfluff:rules:capitalisation.identifiers]",
+                "extended_capitalisation_policy = snake",
+            ]
+        )
+
+    cfg_rs = FluffConfig.from_string(
+        "\n".join(cfg_str_lines + ["use_rust_rules = True"] + extra_sections) + "\n"
+    )
+    cfg_py = FluffConfig.from_string(
+        "\n".join(cfg_str_lines + ["use_rust_rules = False"] + extra_sections) + "\n"
+    )
+
+    mat_calls = 0
+    orig_mat = RustParser.materialize_rs_tree
+
+    def spy_mat(self, *args, **kwargs):
+        nonlocal mat_calls
+        mat_calls += 1
+        return orig_mat(self, *args, **kwargs)
+
+    monkeypatch.setattr(RustParser, "materialize_rs_tree", spy_mat)
+
+    rs_res = Linter(config=cfg_rs).lint_string(sql, fix=fix)
+    py_res = Linter(config=cfg_py).lint_string(sql, fix=fix)
+
+    # Stayed completely unmaterialized during lint / fix!
+    assert rs_res.has_unmaterialized_rs_tree()
+    assert mat_calls == 0
+
+    # Violations (including serialized fixes, positions, descriptions, signatures,
+    # and anchor raw text) match stock Python bit-for-bit.
+    rs_viols = rs_res.get_violations()
+    py_viols = py_res.get_violations()
+    assert len(rs_viols) > 0
+    assert [v.to_dict() for v in rs_viols] == [v.to_dict() for v in py_viols]
+    assert [v.source_signature() for v in rs_viols] == [
+        v.source_signature() for v in py_viols
+    ]
+    assert [v.fixable for v in rs_viols] == [v.fixable for v in py_viols]
+    assert [v.segment.raw for v in rs_viols] == [v.segment.raw for v in py_viols]
+
+    # Unmaterialized fix_string() produces identical fixed SQL without materializing.
+    if fix:
+        rs_fixed, rs_changed = rs_res.fix_string()
+        py_fixed, py_changed = py_res.fix_string()
+        assert rs_changed is True
+        assert (rs_fixed, rs_changed) == (py_fixed, py_changed)
+        assert rs_res.has_unmaterialized_rs_tree()
+        assert mat_calls == 0
+
+    # Parallel worker tree-stripping + pickling preserves violations & segment counts
+    # without materializing .tree.
+    stripped = ParallelRunner._without_unused_tree(rs_res, fix=fix)
+    assert stripped._tree is None
+    assert mat_calls == 0
+    unpickled = pickle.loads(pickle.dumps(stripped))
+    assert [v.to_dict() for v in unpickled.get_violations()] == [
+        v.to_dict() for v in py_viols
+    ]
+    if fix:
+        assert unpickled.source_patches == rs_res.source_patches
+        assert unpickled.fix_string() == (py_fixed, py_changed)
+
+    # Lazy .tree access materializes once and matches Python's final tree leaves.
+    tree = rs_res.tree
+    assert tree is not None and py_res.tree is not None
+    assert mat_calls == 1
+    assert tree.raw == py_res.tree.raw
+    assert [
+        (
+            s.raw,
+            s.pos_marker.source_slice if s.pos_marker else None,
+            s.pos_marker.working_loc if s.pos_marker else None,
+        )
+        for s in tree.raw_segments
+    ] == [
+        (
+            s.raw,
+            s.pos_marker.source_slice if s.pos_marker else None,
+            s.pos_marker.working_loc if s.pos_marker else None,
+        )
+        for s in py_res.tree.raw_segments
+    ]
+
+
+def test__unmaterialized_dirty_fix__runaway_limit_and_noqa_fallback(monkeypatch):
+    """Runaway loop rolls back cleanly and noqa directives fall back as expected."""
+    from sqlfluff.rules.capitalisation.CP01 import Rule_CP01
+
+    # 1. Runaway limit rollback on unmaterialized fix loop.
+    cfg_limit = FluffConfig(
+        overrides={
+            "dialect": "ansi",
+            "rules": "CP01",
+            "use_rust_parser": True,
+            "use_rust_rules": True,
+            "runaway_limit": 2,
+        }
+    )
+    step = 0
+
+    def endless_edits(self, rs_tree, dialect, config):
+        nonlocal step
+        step += 1
+        # Produce distinct same-length strings so previous_versions never triggers first.
+        vals = ["sELECT", "seLECT", "selECT", "seleCT"]
+        return [(0, vals[step % len(vals)], "endless")]
+
+    with monkeypatch.context() as mp:
+        mp.setattr(Rule_CP01, "_eval_rust_leaf_edits", endless_edits)
+        res = Linter(config=cfg_limit).lint_string("SELECT 1\n", fix=True)
+        assert res.has_unmaterialized_rs_tree()
+        assert res.fix_string() == ("SELECT 1\n", False)
+        assert res.violations and all(not v.fixable for v in res.violations)
+
+    # 2. Actual noqa comment falls back and suppresses the violation identically.
+    cfg_noqa_rs = FluffConfig(
+        overrides={
+            "dialect": "ansi",
+            "rules": "CP01",
+            "use_rust_parser": True,
+            "use_rust_rules": True,
+        }
+    )
+    cfg_noqa_py = FluffConfig(
+        overrides={
+            "dialect": "ansi",
+            "rules": "CP01",
+            "use_rust_parser": True,
+            "use_rust_rules": False,
+        }
+    )
+    noqa_sql = "select a from tbl -- noqa: CP01\n"
+    rs_noqa = Linter(config=cfg_noqa_rs).lint_string(noqa_sql, fix=False)
+    py_noqa = Linter(config=cfg_noqa_py).lint_string(noqa_sql, fix=False)
+    assert [v.to_dict() for v in rs_noqa.get_violations()] == [
+        v.to_dict() for v in py_noqa.get_violations()
+    ]
+    assert rs_noqa.get_violations() == []
+
+
+def test__rs_tree_generate_source_patches_parity():
+    """generate_source_patches_from_rs_tree matches Python on plain & templated SQL."""
+    from sqlfluff.core.linter.patch import (
+        generate_source_patches,
+        generate_source_patches_from_rs_tree,
+    )
+
+    samples = [
+        ("select  a,b from tbl\n", "CP01,LT01"),
+        ("select  {{ col }} a,b from tbl\n", "CP01,LT01"),
+        ("{% if true %}\nselect  a,b from tbl\n{% endif %}\n", "CP01,LT01"),
+        ("SELECT 'é' AS a,  'ü' AS b FROM tbl\n", "LT01"),
+    ]
+    for sql, rules in samples:
+        cfg = FluffConfig(
+            overrides={
+                "dialect": "ansi",
+                "rules": rules,
+                "use_rust_parser": True,
+                "use_rust_rules": True,
+            }
+        )
+        res = Linter(config=cfg).lint_string(sql, fix=True)
+        assert res.tree is not None and res.templated_file is not None
+        assert res.tree._rs_tree is not None
+        py_patches = generate_source_patches(res.tree, res.templated_file)
+        rs_patches = generate_source_patches_from_rs_tree(
+            res.tree._rs_tree, res.templated_file
+        )
+        assert rs_patches == py_patches
+
+
+def test__rs_tree_has_noqa_comment_and_last_fixes_signature(monkeypatch):
+    """has_noqa_comment ignores string literals; last_fixes_sig keys on cur_raw."""
+    from sqlfluff.rules.layout.LT01 import Rule_LT01
+
+    cfg = FluffConfig(
+        overrides={
+            "dialect": "ansi",
+            "rules": "CP01",
+            "use_rust_parser": True,
+            "use_rust_rules": True,
+        }
+    )
+    linter = Linter(config=cfg)
+
+    # Plain SQL with no comments -> False.
+    p_plain = linter.parse_string("SELECT 1\n")
+    assert p_plain.root_variant()._rs_tree.has_noqa_comment is False
+
+    # SQL with a normal comment and 'noqa' inside a string literal -> False
+    # (stays unmaterialized!).
+    sql_str_lit = "SELECT 'noqa: CP01' -- regular comment\nfrom tbl\n"
+    res_str_lit = linter.lint_string(sql_str_lit, fix=False)
+    assert res_str_lit.has_unmaterialized_rs_tree()
+    assert res_str_lit._rs_tree.has_noqa_comment is False
+    assert len(res_str_lit.get_violations()) > 0
+
+    # Lowercase and uppercase noqa inside actual comments -> True.
+    for comment_sql in (
+        "select 1 -- noqa: CP01\n",
+        "select 1 /* NOQA: disable=all */\n",
+    ):
+        p = linter.parse_string(comment_sql)
+        assert p.root_variant()._rs_tree.has_noqa_comment is True
+
+    # Two consecutive passes emitting the EXACT SAME (edit_type, leaf_idx, edits)
+    # on a changed file (deleting consecutive leading newlines one by one at
+    # leaf_idx=0) must NOT falsely hit the last_fixes_sig early-stop guard.
+    pass_count = 0
+
+    def delete_one_newline_per_pass(self, rs_tree, dialect, config):
+        nonlocal pass_count
+        pass_count += 1
+        if rs_tree.raw.startswith("\n\n"):
+            return [(0, "drop blank line", [("delete", 0, [])], False)]
+        return []
+
+    cfg_lt01 = FluffConfig(
+        overrides={
+            "dialect": "ansi",
+            "rules": "LT01",
+            "use_rust_parser": True,
+            "use_rust_rules": True,
+        }
+    )
+    with monkeypatch.context() as mp:
+        mp.setattr(Rule_LT01, "_eval_rust_arena", delete_one_newline_per_pass)
+        res = Linter(config=cfg_lt01).lint_string("\n\n\nSELECT 1\n", fix=True)
+        assert res.has_unmaterialized_rs_tree()
+        assert res.fix_string()[0] == "\nSELECT 1\n"
+        assert pass_count >= 3

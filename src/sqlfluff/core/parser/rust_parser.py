@@ -15,6 +15,7 @@ import functools
 import logging
 import os
 import time
+import weakref
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Optional
@@ -100,6 +101,211 @@ def _can_edit_anchor(anchor_seg: BaseSegment, edit_seg: BaseSegment) -> bool:
             and edit_seg.casefold == anchor_seg.casefold
         )
     return True
+
+
+_DIALECT_FIX_META_CACHE: "weakref.WeakKeyDictionary[Any, tuple[list[str], list[str]]]" = weakref.WeakKeyDictionary()
+
+
+def _dialect_fix_metadata(dialect: "Dialect") -> tuple[list[str], list[str]]:
+    """Return cached ``(loose_ends, no_match_grammar)`` segment class names."""
+    cached = _DIALECT_FIX_META_CACHE.get(dialect)
+    if cached is not None:
+        return cached
+    loose_ends: set[str] = set()
+    no_match_grammar: set[str] = set()
+    root_cls = dialect.get_root_segment()
+    items: list[Any] = [
+        *dialect._library.values(),
+        root_cls,
+        BracketedSegment,
+        UnparsableSegment,
+    ]
+    for item in items:
+        if isinstance(item, type) and issubclass(item, BaseSegment):
+            if item.can_start_end_non_code:
+                loose_ends.add(item.__name__)
+            if not hasattr(item, "match_grammar"):
+                no_match_grammar.add(item.__name__)
+    if isinstance(root_cls, type) and issubclass(root_cls, BaseSegment):
+        if root_cls.can_start_end_non_code:
+            loose_ends.add("Root")
+        if not hasattr(root_cls, "match_grammar"):
+            no_match_grammar.add("Root")
+    result = (list(loose_ends), list(no_match_grammar))
+    _DIALECT_FIX_META_CACHE[dialect] = result
+    return result
+
+
+@dataclass(frozen=True, slots=True)
+class ArenaNewLeafMeta:
+    """Typed, hashable metadata for inserting a new raw leaf on an unmaterialized arena."""
+
+    segment_class: str
+    segment_type: str
+    class_type: str
+    raw: str
+    instance_types: tuple[str, ...]
+    class_types: tuple[str, ...]
+    is_code: bool
+    is_whitespace: bool
+    is_comment: bool
+    casefold_code: int = 0
+
+    @classmethod
+    def from_raw_segment(cls, seg: RawSegment) -> "ArenaNewLeafMeta":
+        """Build metadata directly from a template ``RawSegment`` instance."""
+        if seg.casefold is None:
+            cf_code = 0
+        elif seg.casefold is str.upper:
+            cf_code = 1
+        elif seg.casefold is str.lower:
+            cf_code = 2
+        else:  # pragma: no cover
+            raise ValueError(
+                f"Unsupported casefold for ArenaNewLeafMeta: {seg.casefold}"
+            )
+        return cls(
+            segment_class=type(seg).__name__,
+            segment_type=seg.get_type(),
+            class_type=seg.type,
+            raw=seg.raw,
+            instance_types=tuple(seg.instance_types),
+            class_types=tuple(sorted(seg.class_types)),
+            is_code=seg.is_code,
+            is_whitespace=seg.is_whitespace,
+            is_comment=seg.is_comment,
+            casefold_code=cf_code,
+        )
+
+    def to_wire_tuple(
+        self,
+    ) -> tuple[str, str, str, str, list[str], list[str], bool, bool, bool, int]:
+        """Encode to the Rust ``RsParser.apply_arena_fixes`` new-leaf wire tuple."""
+        return (
+            self.segment_class,
+            self.segment_type,
+            self.class_type,
+            self.raw,
+            list(self.instance_types),
+            list(self.class_types),
+            self.is_code,
+            self.is_whitespace,
+            self.is_comment,
+            self.casefold_code,
+        )
+
+
+def apply_arena_fixes_rust(
+    rs_tree: Any,
+    raw_fixes: list[tuple[str, int, list[tuple[str, Any]]]],
+    adjust_anchors: bool,
+    templated_file: Any,
+    config: FluffConfig,
+) -> Optional[tuple[Any, str]]:
+    """Apply leaf-indexed fixes directly on an unmaterialized ``RsTree``.
+
+    Skips Python ``BaseSegment`` traversal and ``RsFixPlan`` recording,
+    returning ``(new_rs_tree, new_raw)`` on success or ``None`` if any fix
+    cannot be applied on the arena (caller should fall back to materialized
+    fixing).
+    """
+    if (
+        rs_tree is None
+        or not raw_fixes
+        or not config.rust_parser_enabled()
+        or templated_file is None
+    ):
+        return None
+    try:
+        from sqlfluffrs import RsFixPlan, RsParseError, RsParser
+    except ImportError:  # pragma: no cover
+        return None
+    if not hasattr(RsParser, "apply_arena_fixes"):
+        return None  # pragma: no cover
+
+    from sqlfluff.core.parser.segments import NewlineSegment, WhitespaceSegment
+
+    edit_type_codes = {
+        "delete": RsFixPlan.EDIT_TYPE_DELETE,
+        "replace": RsFixPlan.EDIT_TYPE_REPLACE,
+        "create_before": RsFixPlan.EDIT_TYPE_CREATE_BEFORE,
+        "create_after": RsFixPlan.EDIT_TYPE_CREATE_AFTER,
+    }
+
+    wire_fixes: list[tuple[int, int, list[tuple[int, int, str]]]] = []
+    wire_new_leaves: list[
+        tuple[str, str, str, str, list[str], list[str], bool, bool, bool, int]
+    ] = []
+    new_leaf_indices: dict[ArenaNewLeafMeta, int] = {}
+
+    for edit_type, fix_leaf_idx, edits in raw_fixes:
+        edit_code = edit_type_codes.get(edit_type)
+        if edit_code is None:
+            return None
+        specs: list[tuple[int, int, str]] = []
+        if edit_type != "delete":
+            if not edits:
+                return None
+            for edit_kind, val in edits:
+                if edit_kind == "whitespace":
+                    specs.append((RsFixPlan.LEAF_SPEC_WHITESPACE, 0, val))
+                elif edit_kind == "newline":
+                    specs.append((RsFixPlan.LEAF_SPEC_NEWLINE, 0, ""))
+                elif edit_kind == "edit_target":
+                    specs.append((RsFixPlan.LEAF_SPEC_EDIT_ANCHOR, fix_leaf_idx, val))
+                elif edit_kind == "existing":
+                    specs.append((RsFixPlan.LEAF_SPEC_COPY_NODE, val, ""))
+                elif edit_kind == "new_leaf":
+                    if not isinstance(val, ArenaNewLeafMeta):
+                        return None
+                    nl_idx = new_leaf_indices.get(val)
+                    if nl_idx is None:
+                        nl_idx = len(wire_new_leaves)
+                        wire_new_leaves.append(val.to_wire_tuple())
+                        new_leaf_indices[val] = nl_idx
+                    specs.append((RsFixPlan.LEAF_SPEC_NEW_LEAF, nl_idx, ""))
+                else:
+                    return None
+        wire_fixes.append((fix_leaf_idx, edit_code, specs))
+
+    dialect_obj = config.get("dialect_obj")
+    loose_ends, no_match_grammar = _dialect_fix_metadata(dialect_obj)
+    ws_cls = (
+        WhitespaceSegment.__name__,
+        WhitespaceSegment.type,
+        list(WhitespaceSegment._class_types),
+    )
+    nl_cls = (
+        NewlineSegment.__name__,
+        NewlineSegment.type,
+        list(NewlineSegment._class_types),
+    )
+    raw_indent_config = config.get_section("indentation") or {}
+    indent_config = (
+        {k: bool(v) for k, v in raw_indent_config.items()}
+        if raw_indent_config
+        else None
+    )
+    try:
+        return RsParser.apply_arena_fixes(
+            rs_tree,
+            dialect_obj.name,
+            templated_file,
+            wire_fixes,
+            wire_new_leaves,
+            adjust_anchors,
+            loose_ends,
+            no_match_grammar,
+            ws_cls,
+            nl_cls,
+            config.get("max_parse_depth"),
+            config.get("max_parse_nodes"),
+            indent_config,
+        )
+    except RsParseError:
+        # Fall back to materialized path so parse-limit SQLParseError carries
+        # the root BaseSegment anchor.
+        return None
 
 
 def apply_fixes_rust(

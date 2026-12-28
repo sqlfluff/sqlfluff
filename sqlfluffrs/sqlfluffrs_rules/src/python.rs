@@ -270,16 +270,17 @@ type PyReflowResult = (
     usize,
     String,
     Vec<(&'static str, usize, Vec<(&'static str, Py<PyAny>)>)>,
+    bool,
 );
 
-/// Encode Rust reflow results into the shared leaf-indexed Python wire format:
-/// `[(anchor_leaf_idx, description, [(kind, fix_anchor_leaf_idx, [(edit_kind, value)])])]`.
+/// Encode Rust rule violations into the shared leaf-indexed Python wire format:
+/// `[(anchor_leaf_idx, description, [(kind, fix_anchor_leaf_idx, [(edit_kind, value)])], defer_to_fix)]`.
 fn encode_reflow_results(
     py: Python<'_>,
     seq: &crate::reflow::ReflowSequence,
-    results: Vec<crate::reflow::ReflowLintResult>,
+    results: Vec<crate::result::RuleViolation>,
 ) -> PyResult<Vec<PyReflowResult>> {
-    use crate::reflow::EditPiece;
+    use crate::result::EditPiece;
 
     if results.is_empty() {
         return Ok(Vec::new());
@@ -296,18 +297,22 @@ fn encode_reflow_results(
                         .edits
                         .into_iter()
                         .map(|e| match e {
+                            EditPiece::Existing(id) => {
+                                Ok(("existing", leaf[&id].into_pyobject(py)?.into_any().unbind()))
+                            }
                             EditPiece::EditTarget(raw) => {
                                 Ok(("edit_target", raw.into_pyobject(py)?.into_any().unbind()))
                             }
                             EditPiece::NewWhitespace(raw) => {
                                 Ok(("whitespace", raw.into_pyobject(py)?.into_any().unbind()))
                             }
+                            EditPiece::NewNewline => Ok(("newline", py.None())),
                         })
                         .collect::<PyResult<Vec<_>>>()?;
                     Ok((f.kind.as_str(), leaf[&f.fix_anchor], edits))
                 })
                 .collect::<PyResult<Vec<_>>>()?;
-            Ok((leaf[&r.anchor], r.description, fixes))
+            Ok((leaf[&r.anchor], r.description, fixes, r.defer_to_fix))
         })
         .collect()
 }

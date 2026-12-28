@@ -2,49 +2,9 @@
 
 use sqlfluffrs_parser::{Arena, NodeId};
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum FixKind {
-    Delete,
-    Replace,
-    CreateAfter,
-    CreateBefore,
-}
-
-impl FixKind {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            FixKind::Delete => "delete",
-            FixKind::Replace => "replace",
-            FixKind::CreateAfter => "create_after",
-            FixKind::CreateBefore => "create_before",
-        }
-    }
-}
-
-/// One segment inside a reflow `LintFix`'s replacement/insertion list.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) enum EditPiece {
-    /// Edit the fix's target segment to a new raw string (`target.edit(raw)`).
-    EditTarget(String),
-    /// Construct a fresh `WhitespaceSegment(raw)`.
-    NewWhitespace(String),
-}
-
-/// One `LintFix` emitted by a reflow pass.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct ReflowFix {
-    pub kind: FixKind,
-    pub fix_anchor: NodeId,
-    pub edits: Vec<EditPiece>,
-}
-
-/// One `LintResult` emitted by a reflow pass (may carry multiple fixes).
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct ReflowLintResult {
-    pub anchor: NodeId,
-    pub description: String,
-    pub fixes: Vec<ReflowFix>,
-}
+pub(crate) use crate::result::{
+    EditPiece, FixKind, RuleFix as ReflowFix, RuleViolation as ReflowLintResult,
+};
 
 /// Python's `repr()` of a `str`.
 pub(crate) fn py_repr(s: &str) -> String {
