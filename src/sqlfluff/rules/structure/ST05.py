@@ -187,7 +187,7 @@ class Rule_ST05(BaseRule):
             ctes=ctes,
             case_preference=case_preference,
             clone_map=clone_map,
-            statement=context.segment,
+            statement=segment[0],
         )
 
         results_list: list[tuple[LintResult, BaseSegment, str, BaseSegment, bool]] = []

@@ -1487,3 +1487,37 @@ test_fail_fix_alias_is_table_with_schema:
     select x.id
     from s.b as x
     join b on x.id = b.id
+
+test_fail_no_fix_tsql_alias_is_insert_target:
+  # The CTE goes before the INSERT, so `INSERT INTO b` would mean the CTE.
+  fail_str: |
+    INSERT INTO b (id)
+    SELECT b.id
+    FROM a
+    JOIN (
+        SELECT id FROM c
+    ) AS b ON a.id = b.id
+  configs:
+    core:
+      dialect: tsql
+
+test_fail_fix_postgres_alias_is_insert_target:
+  # The CTE goes after the INSERT, so it can't hide the table b.
+  fail_str: |
+    INSERT INTO b (id)
+    SELECT b.id
+    FROM a
+    JOIN (
+        SELECT id FROM c
+    ) AS b ON a.id = b.id
+  fix_str: |
+    INSERT INTO b (id)
+    WITH b AS (
+        SELECT id FROM c
+    )
+    SELECT b.id
+    FROM a
+    JOIN b ON a.id = b.id
+  configs:
+    core:
+      dialect: postgres
