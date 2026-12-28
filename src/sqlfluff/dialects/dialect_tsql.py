@@ -4143,11 +4143,15 @@ class BracketedArguments(ansi.BracketedArguments):
 
     match_grammar = Bracketed(
         Delimited(
-            OneOf(
-                # TSQL allows optional MAX in some data types
-                "MAX",
-                Ref("ExpressionSegment"),
+            # TSQL allows optional MAX in some data types
+            "MAX",
+            # The base type in vector(3, float16) is a name, not a column
+            MultiStringParser(
+                ["FLOAT16", "FLOAT32"],
+                CodeSegment,
+                type="data_type_identifier",
             ),
+            Ref("ExpressionSegment"),
             # The brackets might be empty for some cases...
             optional=True,
         ),
