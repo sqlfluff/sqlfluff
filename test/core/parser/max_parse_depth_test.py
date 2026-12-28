@@ -118,6 +118,36 @@ def test_max_parse_depth_rust_parser_exceeds_limit():
     assert exc_info.value.line_pos > 0
 
 
+def test_max_parse_depth_rust_parser_eof_position():
+    """An error at EOF (pos == len(segments)) becomes a SQLParseError (#9747)."""
+    try:
+        from sqlfluff.core.parser.rust_parser import _HAS_RUST_PARSER, RustParser
+    except ImportError:
+        _HAS_RUST_PARSER = False
+
+    if not _HAS_RUST_PARSER:
+        pytest.skip("Rust parser not available")
+
+    from sqlfluff.core.parser import Lexer
+
+    config = FluffConfig(overrides={"dialect": "ansi", "max_parse_depth": 16})
+    parser = RustParser(config=config)
+    segments, _ = Lexer(config=config).lex("SELECT")
+
+    with pytest.raises(SQLParseError) as exc_info:
+        parser.parse(segments, fname="test.sql")
+    assert MESSAGE_PREFIX in exc_info.value.desc()
+    assert exc_info.value.segment is not None
+    assert exc_info.value.segment.raw == "SELECT"
+
+    parsed = _linter_with_depth_limit(16).parse_string("SELECT")
+    assert len(parsed.violations) == 1
+    violation = parsed.violations[0]
+    assert isinstance(violation, SQLParseError)
+    assert MESSAGE_PREFIX in violation.desc()
+    assert violation.segment is not None
+
+
 def test_parse_context_max_parse_depth_zero_disables_limit():
     """ParseContext.from_config with max_parse_depth=0 disables the depth limit.
 

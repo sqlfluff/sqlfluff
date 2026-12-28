@@ -101,6 +101,33 @@ def test__parse_error_without_segment_positions():
     assert "end_file_pos" not in result
 
 
+def test__parse_error_from_rs_parse_error_empty_segments():
+    """An RsParseError with no segments does not raise IndexError."""
+
+    class FakeRsParseError(Exception):
+        pos = 0
+
+    result = SQLParseError.from_rs_parse_error(FakeRsParseError("Bad SQL"), ())
+    assert result.description == "Bad SQL"
+    assert result.segment is None
+
+
+@pytest.mark.parametrize("pos", [-1, 1])
+def test__parse_error_from_rs_parse_error_out_of_range_pos(pos):
+    """Out-of-range RsParseError positions leave the segment unset."""
+    template = TemplatedFile.from_string("SELECT")
+    segment = RawSegment("SELECT", PositionMarker(slice(0, 6), slice(0, 6), template))
+
+    class FakeRsParseError(Exception):
+        pass
+
+    error = FakeRsParseError("Bad SQL")
+    error.pos = pos
+    result = SQLParseError.from_rs_parse_error(error, (segment,))
+    assert result.description == "Bad SQL"
+    assert result.segment is None
+
+
 def assert_pickle_robust(err: SQLBaseError):
     """Test that the class remains the same through copying and pickling."""
     # First try copying (and make sure they still compare equal)
