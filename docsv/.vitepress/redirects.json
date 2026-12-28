@@ -19,7 +19,7 @@
   "perma/plugin_guide": "development/custom-rules",
   "perma/variables": "configuration/templating/index",
   "perma/python_templating": "configuration/templating/python",
-  "perma/guides": "guide/index",
+  "perma/guides": "development/index",
   "perma/contribute_dialect_keywords": "development/dialect#keywords",
   "perma/rule/TQ01": "reference/rules/tsql#tq01",
   "perma/rule/TQ02": "reference/rules/tsql#tq02",
