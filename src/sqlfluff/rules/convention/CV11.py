@@ -398,6 +398,8 @@ class Rule_CV11(BaseRule):
                     # We only care about 2-arguments convert
                     # some dialects allow an optional 3rd argument e.g TSQL
                     # which cannot be rewritten into CAST
+                    if len(convert_content) < 2:
+                        return None
                     if len(convert_content) > 2:
                         # set previous_skipped
                         if previous_skipped is None:
@@ -443,7 +445,7 @@ class Rule_CV11(BaseRule):
                 ).children(sp.is_type("bracketed"))
                 if current_type_casting_style == "cast":
                     cast_content = self._get_children(bracketed)
-                    if len(cast_content) > 2:
+                    if len(cast_content) != 2:
                         return None
 
                     fixes = self._convert_fix_list(
@@ -471,7 +473,7 @@ class Rule_CV11(BaseRule):
                 if current_type_casting_style == "cast":
                     # Get the content of CAST
                     cast_content = self._get_children(bracketed)
-                    if len(cast_content) > 2:
+                    if len(cast_content) != 2:
                         return None
 
                     fixes = self._shorthand_fix_list(
@@ -481,7 +483,7 @@ class Rule_CV11(BaseRule):
                     )
                 elif current_type_casting_style == "convert":
                     convert_content = self._get_children(bracketed)
-                    if len(convert_content) > 2:
+                    if len(convert_content) != 2:
                         return None
 
                     if context.dialect.name in _REVERSED_CONVERT_DIALECTS:
@@ -525,6 +527,8 @@ class Rule_CV11(BaseRule):
                         sp.is_type("function_contents")
                     ).children(sp.is_type("bracketed"))
                     convert_content = self._get_children(bracketed)
+                    if len(convert_content) < 2:
+                        return None
 
                     if context.dialect.name in _REVERSED_CONVERT_DIALECTS:
                         fixes = self._cast_fix_list(
@@ -558,6 +562,8 @@ class Rule_CV11(BaseRule):
                         sp.is_type("function_contents")
                     ).children(sp.is_type("bracketed"))
                     cast_content = self._get_children(bracketed)
+                    if len(cast_content) < 2:
+                        return None
                     fixes = self._convert_fix_list(
                         context,
                         cast_content[1],
@@ -582,6 +588,8 @@ class Rule_CV11(BaseRule):
                 ).children(sp.is_type("bracketed"))
                 if current_type_casting_style == "cast":
                     cast_content = self._get_children(bracketed)
+                    if len(cast_content) < 2:
+                        return None
                     fixes = self._shorthand_fix_list(
                         context,
                         cast_content[0],
@@ -589,6 +597,8 @@ class Rule_CV11(BaseRule):
                     )
                 elif current_type_casting_style == "convert":
                     convert_content = self._get_children(bracketed)
+                    if len(convert_content) < 2:
+                        return None
                     if context.dialect.name in _REVERSED_CONVERT_DIALECTS:
                         fixes = self._shorthand_fix_list(
                             context,
