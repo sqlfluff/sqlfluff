@@ -959,6 +959,16 @@ class AlterTableActionSegment(BaseSegment):
             "LOCATION",
             Ref("QuotedLiteralSegment"),
         ),
+        Sequence(
+            "ROW",
+            "LEVEL",
+            "SECURITY",
+            # The docs show FOR DATASHARES both before and after ON | OFF.
+            Sequence("FOR", "DATASHARES", optional=True),
+            OneOf("ON", "OFF"),
+            Sequence("CONJUNCTION", "TYPE", OneOf("AND", "OR"), optional=True),
+            Sequence("FOR", "DATASHARES", optional=True),
+        ),
     )
 
 
