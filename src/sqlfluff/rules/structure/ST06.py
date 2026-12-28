@@ -321,53 +321,65 @@ class Rule_ST06(BaseRule):
         return False  # pragma: no cover
 
     @staticmethod
-    def _get_set_wildcard_table_refs(
+    def _get_positional_table_refs(
         with_compound_statement: BaseSegment,
     ) -> frozenset[str]:
-        """Return uppercase table_reference names inside set + wildcard selects.
+        """Return uppercase names of tables whose column order is relied upon.
 
-        A CTE is order-sensitive when a ``table_reference`` naming it appears
-        within ``with_compound_statement`` under both a ``set_expression`` and
-        a ``select_statement`` / ``unordered_select_statement_segment`` that
-        contains a ``wildcard_expression``. Computing this once per
-        ``with_compound_statement`` (and caching it in ``context.memory``)
+        A CTE is order-sensitive when all of its columns are passed on by
+        position, i.e. a ``SELECT *`` or ``TABLE x`` reading it sits in a set
+        expression, ``INSERT``, ``CREATE TABLE AS`` or similar. That also
+        applies to a CTE read by ``SELECT *`` in such a CTE. Computing this once
+        per ``with_compound_statement`` (and caching it in ``context.memory``)
         avoids O(N^2) tree crawls on queries with many CTEs.
         """
         desc_types = with_compound_statement.descendant_type_set
-        if (
-            "set_expression" not in desc_types
-            or "wildcard_expression" not in desc_types
-        ):
+        if desc_types.isdisjoint(
+            _ORDER_SENSITIVE_PARENT_TYPES
+        ) or desc_types.isdisjoint({"wildcard_expression", "explicit_table"}):
             return frozenset()
 
-        result: set[str] = set()
-        # Stack items: (segment, in_set, in_wildcard_select).
-        # The booleans track strict ancestors starting from
-        # with_compound_statement, matching with_compound_statement.path_to(ref).
-        stack: list[tuple[BaseSegment, bool, bool]] = [
-            (with_compound_statement, False, False)
-        ]
-        while stack:
-            seg, in_set, in_wildcard_select = stack.pop()
-            ctypes = seg.class_types
-            if in_set and in_wildcard_select and "table_reference" in ctypes:
-                result.add(seg.raw_upper)
-            if not seg.segments:
-                continue
-            seg_desc = seg.descendant_type_set
-            if "table_reference" not in seg_desc:
-                continue
-            next_in_set = in_set or ("set_expression" in ctypes)
-            if not next_in_set and "set_expression" not in seg_desc:
-                continue
-            next_in_wildcard_select = in_wildcard_select or (
-                not ctypes.isdisjoint(_SELECT_STATEMENT_TYPES)
-                and "wildcard_expression" in seg_desc
-            )
-            if not next_in_wildcard_select and "wildcard_expression" not in seg_desc:
-                continue
-            for child in seg.segments:
-                stack.append((child, next_in_set, next_in_wildcard_select))
+        def _refs(root: BaseSegment, ordered: bool) -> set[str]:
+            found: set[str] = set()
+            # Stack items: (segment, order_matters, passes_all_columns).
+            stack: list[tuple[BaseSegment, bool, bool]] = [(root, ordered, False)]
+            while stack:
+                seg, in_ordered, in_all_columns = stack.pop()
+                ctypes = seg.class_types
+                if in_ordered and in_all_columns and "table_reference" in ctypes:
+                    found.add(seg.raw_upper)
+                if not seg.segments or "table_reference" not in seg.descendant_type_set:
+                    continue
+                in_ordered = in_ordered or not ctypes.isdisjoint(
+                    _ORDER_SENSITIVE_PARENT_TYPES
+                )
+                in_all_columns = (
+                    in_all_columns
+                    or "explicit_table" in ctypes
+                    or (
+                        not ctypes.isdisjoint(_SELECT_STATEMENT_TYPES)
+                        and "wildcard_expression" in seg.descendant_type_set
+                    )
+                )
+                for child in seg.segments:
+                    stack.append((child, in_ordered, in_all_columns))
+            return found
+
+        ctes: dict[str, BaseSegment] = {}
+        for seg in with_compound_statement.segments:
+            if "common_table_expression" in seg.class_types:
+                identifier = seg.get_child("identifier")
+                assert identifier is not None
+                ctes[identifier.raw_upper] = seg
+
+        result = _refs(with_compound_statement, False)
+        pending = list(result)
+        while pending:
+            cte = ctes.get(pending.pop())
+            if cte is not None:
+                new_refs = _refs(cte, True) - result
+                result |= new_refs
+                pending.extend(new_refs)
         return frozenset(result)
 
     def _has_comments(self, context: RuleContext, moved_target_ids: set[int]) -> bool:
@@ -563,10 +575,10 @@ class Rule_ST06(BaseRule):
             elif "create_view_statement" in ctypes and create_view is None:
                 create_view = seg
 
-        # CTE is order-sensitive only if CTE is referenced as SELECT * in set expression
+        # CTE is order-sensitive only if all its columns are used by position
         if ctes:
             cte_refs_cache: dict[int, frozenset[str]] = context.memory.setdefault(
-                "st06_set_wildcard_refs", {}
+                "st06_positional_refs", {}
             )
             for idx, cte in reversed(ctes):
                 if idx == 0:
@@ -575,13 +587,13 @@ class Rule_ST06(BaseRule):
                 cte_identifier = cte.get_child("identifier")
                 assert cte_identifier is not None
                 wcs_id = id(with_compound_statement)
-                wildcard_refs = cte_refs_cache.get(wcs_id)
-                if wildcard_refs is None:
-                    wildcard_refs = self._get_set_wildcard_table_refs(
+                positional_refs = cte_refs_cache.get(wcs_id)
+                if positional_refs is None:
+                    positional_refs = self._get_positional_table_refs(
                         with_compound_statement
                     )
-                    cte_refs_cache[wcs_id] = wildcard_refs
-                if cte_identifier.raw_upper in wildcard_refs:
+                    cte_refs_cache[wcs_id] = positional_refs
+                if cte_identifier.raw_upper in positional_refs:
                     return None
 
         # Skip reordering for CREATE VIEW with explicit column list

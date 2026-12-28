@@ -1142,3 +1142,44 @@ test_pass_row_value_global_not_in_subquery_clickhouse:
   pass_str: |
     SELECT id FROM a
     WHERE (id, x) GLOBAL NOT IN (SELECT max(w), x FROM b GROUP BY x);
+
+test_pass_cte_inserted_with_wildcard:
+  pass_str: |
+    with c as (
+        select a + 1 as x, b from t
+    )
+    insert into u
+    select * from c
+
+test_pass_cte_inserted_through_second_cte:
+  pass_str: |
+    with c as (
+        select a + 1 as x, b from t
+    )
+    , d as (select * from c)
+    insert into u
+    select * from d
+
+test_pass_cte_inserted_as_explicit_table:
+  pass_str: |
+    with c as (
+        select a + 1 as x, b from t
+    )
+    insert into u table c
+  configs:
+    core:
+      dialect: postgres
+
+test_fail_cte_inserted_with_named_columns:
+  fail_str: |
+    with c as (
+        select a + 1 as x, b from t
+    )
+    insert into u
+    select x, b from c
+  fix_str: |
+    with c as (
+        select b, a + 1 as x from t
+    )
+    insert into u
+    select x, b from c
