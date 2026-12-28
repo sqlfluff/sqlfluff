@@ -286,6 +286,17 @@ sqlfluff parse test.sql
 ```
 (ensure your virtual environment is activated first).
 
+#### Performance benchmarks
+
+The [benchmarks](./benchmarks) folder holds performance benchmarks for the
+main pipeline (templating, lexing, parsing, linting and
+fixing). [CodSpeed](https://codspeed.io) runs them on every pull request and
+reports any performance change on it. To run them locally:
+```
+tox -e codspeed
+```
+See [benchmarks/README.md](./benchmarks/README.md) for details.
+
 #### How to use and understand the test suite
 
 When developing for SQLFluff, you may not need (or wish) to run the whole test
