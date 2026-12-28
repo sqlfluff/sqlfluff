@@ -2040,7 +2040,7 @@ class AlterFunctionActionSegment(BaseSegment):
             Sequence("SUPPORT", Ref("ParameterNameSegment")),
             Sequence(
                 "SET",
-                Ref("ParameterNameSegment"),
+                Ref("QualifiedParameterNameGrammar"),
                 OneOf(
                     Sequence(
                         OneOf("TO", Ref("EqualsSegment")),
@@ -2058,7 +2058,7 @@ class AlterFunctionActionSegment(BaseSegment):
                     Sequence("FROM", "CURRENT"),
                 ),
             ),
-            Sequence("RESET", OneOf("ALL", Ref("ParameterNameSegment"))),
+            Sequence("RESET", OneOf("ALL", Ref("QualifiedParameterNameGrammar"))),
             min_times=1,
         ),
         Ref.keyword("RESTRICT", optional=True),
@@ -2082,7 +2082,7 @@ class AlterProcedureActionSegment(BaseSegment):
             ),
             Sequence(
                 "SET",
-                Ref("ParameterNameSegment"),
+                Ref("QualifiedParameterNameGrammar"),
                 OneOf(
                     Sequence(
                         OneOf("TO", Ref("EqualsSegment")),
@@ -2100,7 +2100,7 @@ class AlterProcedureActionSegment(BaseSegment):
                     Sequence("FROM", "CURRENT"),
                 ),
             ),
-            Sequence("RESET", OneOf("ALL", Ref("ParameterNameSegment"))),
+            Sequence("RESET", OneOf("ALL", Ref("QualifiedParameterNameGrammar"))),
             min_times=1,
         ),
         Ref.keyword("RESTRICT", optional=True),
@@ -2593,7 +2593,7 @@ class FunctionDefinitionGrammar(ansi.FunctionDefinitionGrammar):
             Sequence("SUPPORT", Ref("ParameterNameSegment")),
             Sequence(
                 "SET",
-                Ref("ParameterNameSegment"),
+                Ref("QualifiedParameterNameGrammar"),
                 OneOf(
                     Sequence(
                         OneOf("TO", Ref("EqualsSegment")),
@@ -2985,7 +2985,7 @@ class AlterRoleStatementSegment(BaseSegment):
                 OneOf(
                     Sequence(
                         "SET",
-                        Ref("ParameterNameSegment"),
+                        Ref("QualifiedParameterNameGrammar"),
                         OneOf(
                             Sequence(
                                 OneOf("TO", Ref("EqualsSegment")),
@@ -3005,7 +3005,9 @@ class AlterRoleStatementSegment(BaseSegment):
                             ),
                         ),
                     ),
-                    Sequence("RESET", OneOf(Ref("ParameterNameSegment"), "ALL")),
+                    Sequence(
+                        "RESET", OneOf(Ref("QualifiedParameterNameGrammar"), "ALL")
+                    ),
                 ),
             ),
         ),
@@ -4637,7 +4639,7 @@ class AlterDatabaseStatementSegment(BaseSegment):
             Sequence("SET", "TABLESPACE", Ref("TablespaceReferenceSegment")),
             Sequence(
                 "SET",
-                Ref("ParameterNameSegment"),
+                Ref("QualifiedParameterNameGrammar"),
                 OneOf(
                     Sequence(
                         OneOf("TO", Ref("EqualsSegment")),
@@ -4655,7 +4657,7 @@ class AlterDatabaseStatementSegment(BaseSegment):
                     Sequence("FROM", "CURRENT"),
                 ),
             ),
-            Sequence("RESET", OneOf("ALL", Ref("ParameterNameSegment"))),
+            Sequence("RESET", OneOf("ALL", Ref("QualifiedParameterNameGrammar"))),
             optional=True,
         ),
     )
@@ -6850,7 +6852,7 @@ class SetStatementSegment(BaseSegment):
         OneOf("SESSION", "LOCAL", optional=True),
         OneOf(
             Sequence(
-                Ref("ParameterNameSegment"),
+                Ref("QualifiedParameterNameGrammar"),
                 OneOf("TO", Ref("EqualsSegment")),
                 OneOf(
                     "DEFAULT",
@@ -6924,7 +6926,7 @@ class AlterSystemStatementSegment(BaseSegment):
         OneOf(
             Sequence(
                 "SET",
-                Ref("ParameterNameSegment"),
+                Ref("QualifiedParameterNameGrammar"),
                 OneOf("TO", Ref("EqualsSegment")),
                 OneOf(
                     "DEFAULT",
@@ -6936,7 +6938,7 @@ class AlterSystemStatementSegment(BaseSegment):
                     ),
                 ),
             ),
-            Sequence("RESET", OneOf("ALL", Ref("ParameterNameSegment"))),
+            Sequence("RESET", OneOf("ALL", Ref("QualifiedParameterNameGrammar"))),
         ),
     )
 
@@ -7226,7 +7228,7 @@ class ResetStatementSegment(BaseSegment):
     type = "reset_statement"
     match_grammar = Sequence(
         "RESET",
-        OneOf("ALL", "ROLE", Ref("ParameterNameSegment")),
+        OneOf("ALL", "ROLE", Ref("QualifiedParameterNameGrammar")),
     )
 
 
@@ -8909,7 +8911,7 @@ class ShowStatementSegment(BaseSegment):
             "LC_CTYPE",
             "SERVER_ENCODING",
             "SERVER_VERSION",
-            Ref("ParameterNameSegment"),
+            Ref("QualifiedParameterNameGrammar"),
         ),
     )
 

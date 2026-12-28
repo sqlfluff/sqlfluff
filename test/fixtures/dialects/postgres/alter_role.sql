@@ -44,3 +44,8 @@ ALTER ROLE ALL RESET ALL;
 ALTER ROLE ALL RESET testing;
 ALTER USER ALL IN DATABASE devel RESET ALL;
 ALTER ROLE ALL IN DATABASE devel RESET testing;
+
+-- Custom parameters have a two-part name
+ALTER ROLE fred SET app.current_tenant = '42';
+ALTER ROLE fred IN DATABASE devel SET app.current_tenant FROM CURRENT;
+ALTER ROLE fred RESET app.current_tenant;
