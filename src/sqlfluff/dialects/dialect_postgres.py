@@ -2785,7 +2785,6 @@ class SelectClauseSegment(ansi.SelectClauseSegment):
             Sequence("ON", "CONFLICT"),
             "LIMIT",
             "RETURNING",
-            "OVERLAPS",
             Ref("SetOperatorSegment"),
             Sequence("WITH", Ref.keyword("NO", optional=True), "DATA"),
             Ref("WithCheckOptionSegment"),
