@@ -338,7 +338,7 @@ def apply_fixes_rust(
     if rs_tree is None or not config.rust_parser_enabled() or templated_file is None:
         return None
     try:
-        from sqlfluffrs import RsFixPlan, RsParser
+        from sqlfluffrs import RsFixPlan, RsParseError, RsParser
     except ImportError:  # pragma: no cover
         return None
     if not hasattr(RsParser, "apply_leaf_fixes"):
