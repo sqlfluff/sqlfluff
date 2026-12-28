@@ -9,6 +9,7 @@ from sqlfluff.core.dialects.common import (
     AliasInfo,
     ObjectReferenceLevel,
     extract_possible_references,
+    is_qualified,
 )
 from sqlfluff.core.parser import (
     BaseSegment,
@@ -33,7 +34,10 @@ from sqlfluff.dialects.dialect_ansi import (
     WithCompoundStatementSegment,
 )
 from sqlfluff.utils.analysis.query import Query, Selectable
-from sqlfluff.utils.analysis.select import get_select_statement_info
+from sqlfluff.utils.analysis.select import (
+    get_select_statement_info,
+    is_lateral_element,
+)
 from sqlfluff.utils.functional import FunctionalContext, Segments
 from sqlfluff.utils.functional.segment_predicates import (
     is_keyword,
@@ -92,6 +96,9 @@ class Rule_ST05(BaseRule):
 
     A subquery whose alias has a column list, like ``s(x, w)``, is reported
     but not fixed: the CTE wouldn't keep the column names.
+
+    A ``LATERAL`` or ``APPLY`` subquery which may use columns of the outer
+    query is reported but not fixed: a CTE can't see those columns.
 
     """
 
@@ -251,6 +258,12 @@ class Rule_ST05(BaseRule):
                         select_source_names.add(a.ref_str)
                     if a.object_reference:
                         select_source_names.add(a.object_reference.raw)
+                # Table functions like UNNEST() can be standalone aliases.
+                has_other_sources = (
+                    len(selectable.select_info.table_aliases)
+                    + len(selectable.select_info.standalone_aliases)
+                    > 1
+                )
                 for table_alias in selectable.select_info.table_aliases:
                     try:
                         query = Query.from_root(
@@ -276,6 +289,7 @@ class Rule_ST05(BaseRule):
                             Segments(selectable_.selectable),
                             select_source_names,
                             dialect,
+                            has_other_sources,
                         )
                         for selectable_ in query.selectables
                     ):
@@ -309,6 +323,9 @@ class Rule_ST05(BaseRule):
             if alias_expression and next(
                 alias_expression.recursive_crawl("bracketed"), None
             ):
+                is_fixable = False
+            # A CTE can't see the columns of the outer query.
+            if _may_use_outer_columns(nsq.table_alias.from_expression_element, dialect):
                 is_fixable = False
 
             # if the subquery is table_expression, get the bracketed child instead.
@@ -369,7 +386,10 @@ def _get_first_select_statement_descendant(
 
 
 def _is_correlated_subquery(
-    nested_select: Segments, select_source_names: set[str], dialect: Dialect
+    nested_select: Segments,
+    select_source_names: set[str],
+    dialect: Dialect,
+    has_other_sources: bool,
 ) -> bool:
     """Given nested select and the sources of its parent, determine if correlated.
 
@@ -378,8 +398,18 @@ def _is_correlated_subquery(
     select_statement = _get_first_select_statement_descendant(nested_select[0])
     if not select_statement:
         return False  # pragma: no cover
-    nested_select_info = get_select_statement_info(select_statement, dialect)
+    nested_select_info = get_select_statement_info(
+        select_statement, dialect, early_exit=False
+    )
     if nested_select_info:
+        # Without a FROM clause, the columns can only come from the other sources
+        # of the parent.
+        if (
+            has_other_sources
+            and nested_select_info.reference_buffer
+            and not select_statement.get_child("from_clause")
+        ):
+            return True
         for r in nested_select_info.reference_buffer:
             for tr in extract_possible_references(
                 r, level=ObjectReferenceLevel.TABLE, dialect_name=dialect.name
@@ -388,6 +418,66 @@ def _is_correlated_subquery(
                 # parent reference.
                 if tr.part in select_source_names:
                     return True
+    return False
+
+
+def _may_use_outer_columns(element: BaseSegment, dialect: Dialect) -> bool:
+    """Check whether a subquery may use the columns of a query around it.
+
+    Only LATERAL and APPLY subqueries, and the subqueries inside them, can. A
+    column is certain to be the subquery's own only if it's qualified with a
+    table of the subquery.
+    """
+    ancestor = element
+    while not is_lateral_element(ancestor):
+        parent = ancestor.get_parent()
+        if not parent:
+            return False
+        ancestor = parent[0]
+    for reference in element.recursive_crawl(
+        "column_reference", "wildcard_identifier", "table_reference"
+    ):
+        # A bare `*` and T-SQL's `@doc.nodes('/a')` don't name a column. A table
+        # reference only does in T-SQL's `t.doc.nodes('/a')`.
+        if not reference.get_child("identifier") or (
+            reference.is_type("table_reference")
+            and not reference.get_child("datatype_method")
+        ):
+            continue
+        if not is_qualified(reference, dialect.name) or not _names_own_table(
+            reference, element, dialect
+        ):
+            return True
+    return False
+
+
+def _names_own_table(
+    reference: BaseSegment, subquery: BaseSegment, dialect: Dialect
+) -> bool:
+    """Check whether a qualified reference starts with a table of the subquery.
+
+    Those are the tables of the selects around the reference. A table with an
+    alias is only known by that, others also by e.g. their schema qualified name.
+    """
+    path = [step.segment for step in subquery.path_to(reference)]
+    for select in path:
+        if not select.is_type("select_statement"):
+            continue
+        select_info = get_select_statement_info(select, dialect)
+        for alias in select_info.table_aliases if select_info else []:
+            # An alias doesn't apply inside its own FROM element, so another `t`
+            # has the column in `FROM t.doc.nodes('/a') AS t(c)`.
+            if alias.from_expression_element in path:
+                continue
+            names = [alias.segment]
+            if not alias.aliased:
+                names.append(alias.object_reference)
+            if any(
+                name
+                and reference.raw_normalized().startswith(f"{name.raw_normalized()}.")
+                for name in names
+            ):
+                return True
     return False
 
 
