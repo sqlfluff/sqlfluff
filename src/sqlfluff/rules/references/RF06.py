@@ -179,6 +179,12 @@ class Rule_RF06(BaseRule):
         if FunctionalContext(context).parent_stack.any(sp.is_type(*ignore_types)):
             return None
 
+        # ClickHouse quotes identifiers with double quotes or backticks. Single
+        # quotes mean a string, even where the grammar treats it as a name (e.g.
+        # ``DROP PART 'all_2_2_0'``), so removing them would change the query.
+        if context.dialect.name == "clickhouse" and context.segment.raw.startswith("'"):
+            return None
+
         identifier_is_quoted = context.segment.is_type("quoted_identifier")
 
         identifier_contents = context.segment.raw
