@@ -38,10 +38,10 @@ def clean_docstring(text: str) -> str:
 
     # Replace single-quoted code snippets with backticks
     # Matches patterns like 'path/to/file.sql', '--option', 'stdin', '-', etc.
-    # Pattern: single quote, followed by content (non-quote chars), followed by
-    # single quote
+    # Pattern: char anything other than letter/digit/underscore, single quote, content (non-quote chars),
+    # single quote, char anything other than letter/digit/underscore
     # This will match code-like strings but not contractions like "it's"
-    cleaned = re.sub(r"'([^']+)'", r"`\1`", cleaned)
+    cleaned = re.sub(r"(?<!\w)'([^'\n]+)'(?!\w)", r"`\1`", cleaned)
 
     return cleaned
 
