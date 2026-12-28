@@ -1,0 +1,88 @@
+# YML test files are auto-generated from SQL files and should not be edited by
+# hand. To help enforce this, the "hash" field in the file must match a hash
+# computed by SQLFluff when running the tests. Please run
+# `python test/generate_parse_fixture_yml.py`  to generate them after adding or
+# altering SQL files.
+_hash: 8dac12571e7ebbbe062ae88179cf883f189850c1f472cf0be1e37c91b7edfa0c
+file:
+- statement:
+    create_resource_statement:
+    - keyword: CREATE
+    - keyword: RESOURCE
+    - object_reference:
+        naked_identifier: cpu
+    - bracketed:
+      - start_bracket: (
+      - keyword: MASTER
+      - keyword: THREAD
+      - comma: ','
+      - keyword: WORKER
+      - keyword: THREAD
+      - end_bracket: )
+- statement_terminator: ;
+- statement:
+    create_resource_statement:
+    - keyword: CREATE
+    - keyword: RESOURCE
+    - object_reference:
+        naked_identifier: local_io
+    - bracketed:
+      - start_bracket: (
+      - keyword: READ
+      - keyword: DISK
+      - naked_identifier: default
+      - comma: ','
+      - keyword: WRITE
+      - keyword: DISK
+      - naked_identifier: default
+      - end_bracket: )
+- statement_terminator: ;
+- statement:
+    create_resource_statement:
+    - keyword: CREATE
+    - keyword: OR
+    - keyword: REPLACE
+    - keyword: RESOURCE
+    - object_reference:
+        naked_identifier: any_io
+    - on_cluster_clause:
+      - keyword: 'ON'
+      - keyword: CLUSTER
+      - naked_identifier: my_cluster
+    - bracketed:
+      - start_bracket: (
+      - keyword: READ
+      - keyword: ANY
+      - keyword: DISK
+      - comma: ','
+      - keyword: WRITE
+      - keyword: ANY
+      - keyword: DISK
+      - end_bracket: )
+- statement_terminator: ;
+- statement:
+    create_resource_statement:
+    - keyword: CREATE
+    - keyword: RESOURCE
+    - keyword: IF
+    - keyword: NOT
+    - keyword: EXISTS
+    - object_reference:
+        naked_identifier: query_slots
+    - bracketed:
+        start_bracket: (
+        keyword: QUERY
+        end_bracket: )
+- statement_terminator: ;
+- statement:
+    create_resource_statement:
+    - keyword: CREATE
+    - keyword: RESOURCE
+    - object_reference:
+        naked_identifier: memory
+    - bracketed:
+      - start_bracket: (
+      - keyword: MEMORY
+      - keyword: RESERVATION
+      - end_bracket: )
+- statement_terminator: ;
