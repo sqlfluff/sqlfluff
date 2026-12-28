@@ -336,7 +336,12 @@ def _create_identifier(name: str, source: BaseSegment) -> IdentifierSegment:
     # parsing (or starts referring to something else). The name of a table is
     # not always the text it came from (e.g. BigQuery
     # ``FROM `project.dataset.table```), so only reuse the text if it matches.
-    if source.raw[0] in '"`[' and name in (source.raw, source.raw[1:-1]):
+    if source.raw[0] in '"`[' and name in (
+        source.raw,
+        source.raw[1:-1],
+        # The name with any escaped quotes resolved.
+        source.raw_normalized(casefold=False),
+    ):
         return IdentifierSegment(
             raw=source.raw, instance_types=source.raw_segments[0].instance_types
         )

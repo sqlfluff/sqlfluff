@@ -351,3 +351,26 @@ test_fail_quoted_alias_keeps_quotes:
   configs:
     core:
       dialect: postgres
+
+test_fail_quoted_alias_with_escaped_quote:
+  fail_str: |
+    select 1 from a as "Q""T"
+    inner join b using (id)
+  fix_str: |
+    select 1 from a as "Q""T"
+    inner join b ON "Q""T".id = b.id
+  configs:
+    core:
+      dialect: postgres
+
+test_fail_snowflake_quoted_alias_with_escaped_quote:
+  # Must not be shortened to ``Q.id``, which parses but names another table.
+  fail_str: |
+    select 1 from a as "Q""T"
+    inner join b using (id)
+  fix_str: |
+    select 1 from a as "Q""T"
+    inner join b ON "Q""T".id = b.id
+  configs:
+    core:
+      dialect: snowflake
