@@ -10594,6 +10594,9 @@ class ShowStatementSegment(BaseSegment):
             optional=True,
         ),
         Sequence("STARTS", "WITH", Ref("QuotedLiteralSegment"), optional=True),
+        # Only documented for SHOW TASKS.
+        # https://docs.snowflake.com/en/sql-reference/sql/show-tasks
+        Sequence("ROOT", "ONLY", optional=True),
         Sequence("WITH", "PRIMARY", Ref("ObjectReferenceSegment"), optional=True),
         Sequence(
             Ref("LimitClauseSegment"),
