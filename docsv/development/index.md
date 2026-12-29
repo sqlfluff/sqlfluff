@@ -26,4 +26,5 @@ below cover the main areas of the codebase and the project workflow.
 
 ## Troubleshooting
 
-For help with using SQLFluff itself, see the [usage guides](/usage/index).
+For help with problems when running SQLFluff, see the
+[troubleshooting guide](/usage/troubleshooting).
