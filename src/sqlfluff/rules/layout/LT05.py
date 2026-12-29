@@ -3,12 +3,12 @@
 import re
 from typing import Optional, cast
 
-from sqlfluff.core.config import FluffConfig
-from sqlfluff.core.parser import Lexer
-from sqlfluff.core.parser.segments import BaseSegment, RawSegment, TemplateSegment
+from sqlfluff.core.parser.lexer import RegexLexer
+from sqlfluff.core.parser.segments import BaseSegment, TemplateSegment
 from sqlfluff.core.rules import LintResult, RuleContext
 from sqlfluff.core.rules.base import BaseRule
 from sqlfluff.core.rules.crawlers import RootOnlyCrawler
+from sqlfluff.core.rules.noqa import IgnoreMask
 from sqlfluff.utils.reflow.sequence import ReflowSequence
 
 _URL_COMMENT_RE = re.compile(r"[a-z][a-z0-9+.-]*://\S+", re.IGNORECASE)
@@ -27,31 +27,30 @@ def _line_raw_index(root: BaseSegment, anchor: BaseSegment) -> Optional[int]:
         return None
 
 
-def _is_unrendered_comment_line(
-    raw_segments: list[RawSegment], anchor: BaseSegment, config: FluffConfig
-) -> bool:
-    """Whether an unrendered source line contains a comment.
+def _unrendered_line_comment(
+    anchor: BaseSegment, inline_comment: Optional[RegexLexer]
+) -> Optional[str]:
+    """Whether an unrendered source line is a comment line: "url", "comment" or None.
 
-    The line has no segments of its own. It is either inside a template
-    comment, or it is template source which we lex to look for a comment.
+    The line has no segments in the parsed tree, so this reads its source.
     """
     assert anchor.pos_marker
-    line_start = anchor.pos_marker.source_slice.start
-    for seg in raw_segments:
-        if (
-            seg.is_type("placeholder")
-            and cast(TemplateSegment, seg).block_type == "comment"
-            and seg.pos_marker
-            and seg.pos_marker.source_slice.start
-            <= line_start
-            < seg.pos_marker.source_slice.stop
-        ):
-            return True
-    line = anchor.pos_marker.source_str()
-    if "{#" in line:
-        return True
-    lexed, _ = Lexer(config=config).lex(line)
-    return any(seg.is_type("comment") for seg in lexed)
+    source = anchor.pos_marker.templated_file.source_str
+    start = anchor.pos_marker.source_slice.start
+    line = source[start : anchor.pos_marker.source_slice.stop]
+    match = inline_comment.search(line) if inline_comment else None
+    if match:
+        comment = line[match[0] : match[1]].lstrip("-#/").strip()
+        if not line[: match[0]].strip() and _URL_COMMENT_RE.fullmatch(comment):
+            return "url"
+        return "comment"
+    for open_mark, close_mark in (("/*", "*/"), ("{#", "#}")):
+        if open_mark in line or close_mark in line:
+            return "comment"
+        # Inside a comment which started on an earlier line.
+        if source.rfind(open_mark, 0, start) > source.rfind(close_mark, 0, start):
+            return "comment"
+    return None
 
 
 class Rule_LT05(BaseRule):
@@ -84,6 +83,21 @@ class Rule_LT05(BaseRule):
             .break_long_lines()
             .get_results()
         )
+
+        # Source lines the template did not render are not in the parsed
+        # tree, so the comment options look at their source text instead.
+        if self.ignore_comment_lines or self.ignore_url_comment_lines:
+            inline_comment = IgnoreMask._get_inline_comment_matcher(context.dialect)
+            for res in results[:]:
+                assert res.anchor
+                if _line_raw_index(context.segment, res.anchor) is not None:
+                    continue
+                kind = _unrendered_line_comment(res.anchor, inline_comment)
+                if (self.ignore_comment_lines and kind) or (
+                    self.ignore_url_comment_lines and kind == "url"
+                ):
+                    self.logger.debug("Purging result on unrendered comment line.")
+                    results.remove(res)
 
         # Ignore lines which contain only a URL comment if appropriate.
         if self.ignore_url_comment_lines and results:
@@ -145,15 +159,7 @@ class Rule_LT05(BaseRule):
                 assert res.anchor.pos_marker
                 raw_idx = _line_raw_index(context.segment, res.anchor)
                 if raw_idx is None:
-                    # A source line which the template did not render.
-                    if _is_unrendered_comment_line(
-                        raw_segments, res.anchor, context.config
-                    ):
-                        self.logger.debug(
-                            "Purging result on unrendered comment line: %s",
-                            res.anchor.pos_marker.line_no,
-                        )
-                        results.remove(res)
+                    # An unrendered source line, handled above.
                     continue
                 for seg_idx in range(raw_idx, len(raw_segments)):
                     seg = raw_segments[seg_idx]

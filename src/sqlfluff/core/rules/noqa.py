@@ -216,9 +216,7 @@ class IgnoreMask:
                     continue
                 first_line = template_seg.pos_marker.source_str().split("\n", 1)[0]
                 stripped = first_line.lstrip()
-                if not stripped:
-                    continue
-                match = inline_comment_regex.search(stripped)
+                match = inline_comment_regex.search(stripped) if stripped else None
                 if match and match[0] == 0:
                     line_no, start_pos = template_seg.pos_marker.source_position()
                     line_pos = start_pos + (len(first_line) - len(stripped))
@@ -236,6 +234,29 @@ class IgnoreMask:
                         ignore_entry.segment = template_seg
                         violations.append(ignore_entry)
                     elif ignore_entry:
+                        ignore_buff.append(ignore_entry)
+                # Later lines of the placeholder are source lines which were
+                # not rendered (e.g. a macro body). They have no comment
+                # segments, so look for a comment anywhere on them. Only
+                # single-line directives count: a range from source that is
+                # not rendered must not reach the rendered lines after it.
+                line_no = template_seg.pos_marker.source_position()[0]
+                for idx, line in enumerate(
+                    template_seg.pos_marker.source_str().split("\n")[1:], start=1
+                ):
+                    match = inline_comment_regex.search(line) if line else None
+                    if not match:
+                        continue
+                    ignore_entry = cls._parse_noqa(
+                        line[match[0] : match[1]],
+                        line_no + idx,
+                        match[0] + 1,
+                        reference_map,
+                    )
+                    if isinstance(ignore_entry, SQLParseError):
+                        ignore_entry.segment = template_seg
+                        violations.append(ignore_entry)
+                    elif ignore_entry and ignore_entry.action is None:
                         ignore_buff.append(ignore_entry)
 
         if ignore_buff:

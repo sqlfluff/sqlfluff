@@ -2310,90 +2310,33 @@ def _source_span_anchor(seg: RawSegment, source_start: int, length: int) -> RawS
 def _unrendered_source_lines(
     elements: ReflowSequenceType,
 ) -> list[tuple[RawSegment, int]]:
-    """Source lines inside template text that reflow did not split out.
+    """Source lines that start inside a placeholder of this reflow line.
 
     A placeholder can hold several lines of the source file: the body of a
-    macro, the body of a loop that did not run, or a tag written across
-    lines. Those newlines are not rendered, so they never become their own
-    reflow lines. ``_source_char_len`` counts only up to the first of them.
-
-    Returns each later source line as ``(anchor, length)``. The anchor's
-    source position is the first character of that line, and the length is
-    the number of characters before the newline.
+    macro, a loop that did not run, or a multi-line comment. Those newlines
+    are not rendered, so the lines after them never become reflow lines of
+    their own. Returns ``(anchor, length)`` for each such line, measured in
+    the source file.
     """
     lines: list[tuple[RawSegment, int]] = []
-    # Placeholder segment, source index where the open line starts, length so far.
-    pending: Optional[tuple[RawSegment, int, int]] = None
-    on_later_line = False
-    seen_slices: set[tuple[int, int]] = set()
-
+    seen: set[int] = set()
     for seg in chain.from_iterable(elem.segments for elem in elements):
-        if seg.is_type("indent"):
+        if not seg.is_type("placeholder") or not seg.pos_marker:
             continue
-        if not seg.pos_marker:  # pragma: no cover
-            break
         source_slice = seg.pos_marker.source_slice
-        if not slice_length(source_slice):
-            continue
-        slice_key = (source_slice.start, source_slice.stop)
-        if slice_key in seen_slices:
-            continue
-        seen_slices.add(slice_key)
-
-        # Until a placeholder introduces a newline, this reflow line is the
-        # line ``_source_char_len`` already measured.
-        if not on_later_line and not seg.is_type("placeholder"):
-            continue
-
-        if seg.is_type("placeholder") or not seg.pos_marker.is_literal():
-            text = seg.pos_marker.source_str()
-        else:
-            text = seg.raw
-
-        if not seg.is_type("placeholder") and "\n" in text:
-            # A rendered segment whose source crosses a newline is the case
-            # ``_source_char_len`` stops for. Count up to that newline and
-            # leave the rest alone.
-            if pending is not None:
-                pending_seg, pending_start, pending_len = pending
-                pending = (
-                    pending_seg,
-                    pending_start,
-                    pending_len + text.index("\n"),
-                )
-            break
-
-        parts = text.split("\n")
-        if on_later_line and pending is not None:
-            pending_seg, pending_start, pending_len = pending
-            pending = (pending_seg, pending_start, pending_len + len(parts[0]))
-        if len(parts) == 1:
-            continue
-
-        if on_later_line and pending is not None:
-            lines.append(
-                (
-                    _source_span_anchor(pending[0], pending[1], pending[2]),
-                    pending[2],
-                )
-            )
-
-        # parts[0] belongs to the line already counted. Each later part is
-        # a source line that starts inside this placeholder.
-        offset = len(parts[0]) + 1
-        for part_idx, part in enumerate(parts[1:], start=1):
-            start = source_slice.start + offset
-            offset += len(part) + 1
-            if part_idx < len(parts) - 1:
-                lines.append((_source_span_anchor(seg, start, len(part)), len(part)))
-            else:
-                pending = (seg, start, len(part))
-                on_later_line = True
-
-    if on_later_line and pending is not None:
-        lines.append(
-            (_source_span_anchor(pending[0], pending[1], pending[2]), pending[2])
-        )
+        source = seg.pos_marker.templated_file.source_str
+        # A line starting at the end of the placeholder is not inside it.
+        newline = source.find("\n", source_slice.start, source_slice.stop - 1)
+        while newline != -1:
+            line_start = newline + 1
+            line_end = source.find("\n", line_start)
+            if line_end == -1:
+                line_end = len(source)
+            if line_start not in seen:
+                seen.add(line_start)
+                length = line_end - line_start
+                lines.append((_source_span_anchor(seg, line_start, length), length))
+            newline = source.find("\n", line_start, source_slice.stop - 1)
     return lines
 
 
@@ -2926,6 +2869,12 @@ def lint_line_length(
     # Make a working copy to mutate.
     elem_buffer: ReflowSequenceType = elements.copy()
     line_buffer: ReflowSequenceType = []
+    # Only a templated file has placeholders which can hide source lines.
+    pos = elements[0].segments[0].pos_marker if elements[0].segments else None
+    templated = not pos or any(
+        file_slice.slice_type != "literal"
+        for file_slice in pos.templated_file.sliced_file
+    )
     results: list[LintResult] = []
 
     last_indent_idx: Optional[int] = None
@@ -3179,7 +3128,8 @@ def lint_line_length(
         # A placeholder can contain newlines the template did not render.
         # Those source lines are part of this reflow line's buffer, and the
         # check above only measured up to the first of them.
-        for anchor, hidden_len in _unrendered_source_lines(line_buffer):
+        hidden_lines = _unrendered_source_lines(line_buffer) if templated else []
+        for anchor, hidden_len in hidden_lines:
             anchor_line = anchor.pos_marker.line_no if anchor.pos_marker else "?"
             if hidden_len <= line_length_limit:
                 reflow_logger.info(

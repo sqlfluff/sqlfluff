@@ -1700,3 +1700,46 @@ test_fail_multiline_jinja_comment_line:
     #}
     SELECT 1
   line_numbers: [2]
+
+test_pass_unrendered_jinja_macro_body_noqa:
+  # A noqa comment on a line inside a macro body applies to that line.
+  pass_str: |
+    {% macro m() %}
+        coalesce(orders.customer_lifetime_value, 0) as customer_lifetime_value_usd  -- noqa: LT05
+    {% endmacro %}
+    select 1
+
+test_pass_unrendered_jinja_macro_body_block_comment_ignored:
+  pass_str: |
+    {% macro m() %}
+        /*
+        a very long line inside a block comment in a macro body that goes over the limit
+        */
+        select 1
+    {% endmacro %}
+    select 1
+  configs:
+    rules:
+      layout.long_lines:
+        ignore_comment_lines: true
+
+test_pass_unrendered_jinja_macro_body_url_comment_ignored:
+  pass_str: |
+    {% macro m() %}
+        -- https://example.com/a/very/long/url/that/goes/over/the/limit/for/line/length
+        select 1
+    {% endmacro %}
+    select 1
+  configs:
+    rules:
+      layout.long_lines:
+        ignore_url_comment_lines: true
+
+test_fail_unrendered_jinja_macro_body_url_comment:
+  fail_str: |
+    {% macro m() %}
+        -- https://example.com/a/very/long/url/that/goes/over/the/limit/for/line/length
+        select 1
+    {% endmacro %}
+    select 1
+  line_numbers: [2]

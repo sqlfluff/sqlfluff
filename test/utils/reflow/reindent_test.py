@@ -1074,40 +1074,30 @@ def test_reflow_empty_inline_loop_comma(dialect, count):
         assert fixed.fix_string()[0] == sql
 
 
-def test_unrendered_source_lines_stop_at_spanning_token():
-    """A rendered token whose source crosses a newline ends the hidden line.
+def test_unrendered_source_lines_measure_lines_inside_placeholders():
+    """Each source line that starts inside a placeholder is measured once.
 
-    ``_source_char_len`` stops at that newline. The unrendered-line walk does
-    the same, so a token that straddles a trimmed newline is not counted twice.
+    A line starting where the placeholder ends is not inside it, and a
+    placeholder seen twice does not report its lines twice.
     """
     sql = (
         "{% macro foo() %}\n"
         "SELECT a_really_long_column_name_that_exceeds_the_limit_of_eighty_characters_here\n"
         "{% endmacro %}1\n"
-        "    {%- if true %}SELECT y{% endif %}\n"
     )
     config = FluffConfig(overrides={"dialect": "ansi"})
     tree = parse_ansi_string(sql, config)
-    segments = tree.raw_segments
     body = next(
         seg
-        for seg in segments
+        for seg in tree.raw_segments
         if seg.is_type("placeholder")
         and seg.pos_marker.source_str().startswith("\nSELECT")
     )
-    spanning = next(seg for seg in segments if seg.raw == "1SELECT")
-    select_line = sql.splitlines()[1]
 
     class _Bag:
         def __init__(self, segs):
             self.segments = segs
 
-    lines = _unrendered_source_lines([_Bag((body, spanning))])
-    # The SELECT line in the macro body, then the next line, counted only up
-    # to the newline inside the spanning token. Nothing else, and nothing
-    # counted twice.
-    assert [length for _, length in lines] == [
-        len(select_line),
-        spanning.pos_marker.source_str().index("\n"),
-    ]
-    assert [anchor.pos_marker.line_no for anchor, _ in lines] == [2, 3]
+    lines = _unrendered_source_lines([_Bag((body,)), _Bag((body,))])
+    assert [length for _, length in lines] == [len(sql.splitlines()[1])]
+    assert [anchor.pos_marker.line_no for anchor, _ in lines] == [2]
