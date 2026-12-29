@@ -257,3 +257,35 @@ def test__parse_context__reentered_deeper_match_resets_saved_state():
 
     assert ctx.terminators == ()
     assert ctx.track_progress is True
+
+
+def test__parse_context__active_reentry_rejected():
+    """Re-entering an active deeper_match instance raises without corrupting state."""
+    ctx = _make_ctx()
+    t1 = Ref("Alpha")
+    t2 = Ref("Beta")
+
+    with ctx.deeper_match(name="Outer", push_terminators=[t1]):
+        cm = ctx.deeper_match(name="Inner", push_terminators=[t2], track_progress=False)
+        with cm:
+            assert ctx.match_depth == 2
+            assert ctx.match_segment == "Inner"
+            assert ctx.terminators == (t1, t2)
+            assert ctx.track_progress is False
+
+            with pytest.raises(RuntimeError, match="not re-entrant"):
+                with cm:
+                    pytest.fail("Should not allow active re-entry")
+
+            # Active frame state must remain intact after rejected re-entry.
+            assert ctx.match_depth == 2
+            assert ctx.match_segment == "Inner"
+            assert ctx._match_stack == ["File", "Outer"]
+            assert ctx.terminators == (t1, t2)
+            assert ctx.track_progress is False
+
+        assert ctx.match_depth == 1
+        assert ctx.match_segment == "Outer"
+        assert ctx._match_stack == ["File"]
+        assert ctx.terminators == (t1,)
+        assert ctx.track_progress is True

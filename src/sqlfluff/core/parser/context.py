@@ -47,6 +47,7 @@ class _DeeperMatchContext:
         "_track_progress",
         "_saved_terminators",
         "_saved_track_progress",
+        "_entered",
     )
 
     def __init__(
@@ -64,8 +65,11 @@ class _DeeperMatchContext:
         self._track_progress = track_progress
         self._saved_terminators: Optional[tuple["Matchable", ...]] = None
         self._saved_track_progress: Optional[bool] = None
+        self._entered = False
 
     def __enter__(self) -> "ParseContext":
+        if self._entered:
+            raise RuntimeError("_DeeperMatchContext is not re-entrant")
         ctx = self._ctx
         next_depth = ctx.match_depth + 1
         if ctx.max_parse_depth > 0 and next_depth > ctx.max_parse_depth:
@@ -114,6 +118,7 @@ class _DeeperMatchContext:
                     if new_terms is not None:
                         ctx.terminators = current + tuple(new_terms)
                         self._saved_terminators = current
+        self._entered = True
         return ctx
 
     def __exit__(
@@ -123,6 +128,7 @@ class _DeeperMatchContext:
         exc_tb: Optional[TracebackType],
     ) -> None:
         ctx = self._ctx
+        self._entered = False
         if self._saved_terminators is not None:
             ctx.terminators = self._saved_terminators
             self._saved_terminators = None
