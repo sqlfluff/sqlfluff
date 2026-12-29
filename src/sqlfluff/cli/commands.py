@@ -5,6 +5,7 @@ import hashlib
 import json
 import logging
 import os
+import re
 import sys
 import time
 from itertools import chain
@@ -993,8 +994,13 @@ def lint(
                         "defaultConfiguration": {
                             "level": "note" if violation["warning"] else "error"
                         },
-                        "helpUri": f"https://docs.sqlfluff.com/en/stable/rules.html#{str(rule_id).lower()}",
                     }
+                    # Only rules have docs pages, not errors such as PRS or TMP.
+                    if re.fullmatch(r"[A-Z]{2}\d\d", str(rule_id)):
+                        rule_info["helpUri"] = (
+                            "https://docs.sqlfluff.com/en/stable/perma/rule/"
+                            f"{rule_id}.html"
+                        )
                     sarif_rules.append(rule_info)
                     rules_seen.add(rule_id)
 

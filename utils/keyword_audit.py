@@ -188,6 +188,7 @@ from sqlfluff.core.parser import (
 )
 from sqlfluff.core.parser.grammar.base import BaseGrammar, Nothing, Ref
 from sqlfluff.core.parser.lexer import PyLexer
+from sqlfluff.core.parser.matchable import Matchable
 from sqlfluff.core.parser.parsers import BaseParser
 
 # Which grammar each copy was made from.
@@ -227,9 +228,15 @@ _WHY_COPIES_MAY_BE_MISSING: Optional[str] = (
 )
 
 
-def _copy_and_record(self: BaseGrammar, *args: Any, **kwargs: Any) -> BaseGrammar:
+def _copy_and_record(
+    self: BaseGrammar,
+    insert: Optional[list[Matchable]] = None,
+    **kwargs: Any,
+) -> BaseGrammar:
     """BaseGrammar.copy, noting which grammar the copy was made from."""
-    copied = _ORIGINAL_COPY(self, *args, **kwargs)
+    # utils/grammar_analysis reads copy()'s `insert` by name from this frame.
+    # If it starts reading another argument, name that one here too.
+    copied = _ORIGINAL_COPY(self, insert, **kwargs)
     _ORIGINAL_BY_COPY_ID[id(copied)] = (copied, self)
     return copied
 

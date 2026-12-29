@@ -90,7 +90,7 @@ databricks_dialect.insert_lexer_matchers(
 databricks_dialect.insert_lexer_matchers(
     # Databricks Pipeline Parameters:
     # https://docs.databricks.com/en/delta-live-tables/parameters.html
-    # Must come before dollar_quote since both start with $
+    # Must come before spark_variable since both start with $
     [
         RegexLexer(
             "pipeline_parameter",
@@ -98,7 +98,7 @@ databricks_dialect.insert_lexer_matchers(
             CodeSegment,
         ),
     ],
-    before="dollar_quote",
+    before="spark_variable",
 )
 
 
@@ -743,6 +743,9 @@ databricks_dialect.replace(
             anti_template=r"^IDENTIFIER$",
         ),
         Ref("BackQuotedIdentifierSegment"),
+        Ref("InterpolatedIdentifierSegment"),
+        Ref("PipelineParameterSegment"),
+        Ref("SparkVariableSegment"),
     ),
     PreTableFunctionKeywordsGrammar=OneOf("STREAM"),
     ColumnGeneratedGrammar=OneOf(

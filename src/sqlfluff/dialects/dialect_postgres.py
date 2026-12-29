@@ -2766,7 +2766,6 @@ class SelectClauseSegment(ansi.SelectClauseSegment):
             Sequence("ON", "CONFLICT"),
             "LIMIT",
             "RETURNING",
-            "OVERLAPS",
             Ref("SetOperatorSegment"),
             Sequence("WITH", Ref.keyword("NO", optional=True), "DATA"),
             Ref("WithCheckOptionSegment"),
@@ -7598,7 +7597,7 @@ class LanguageClauseSegment(BaseSegment):
 
     match_grammar = Sequence(
         "LANGUAGE",
-        OneOf(Ref("NakedIdentifierSegment"), Ref("SingleQuotedIdentifierSegment")),
+        OneOf(Ref("SingleIdentifierGrammar"), Ref("SingleQuotedIdentifierSegment")),
     )
 
 

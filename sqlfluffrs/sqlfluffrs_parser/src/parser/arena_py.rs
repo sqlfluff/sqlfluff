@@ -17,6 +17,9 @@ use pyo3::types::PyDict;
 use super::arena::{Arena, LeafEditUndo, NodeId};
 use super::arena_to_python::materialize_arena_to_python;
 
+type LeafAnchorTuple = (usize, usize, usize, usize, usize, usize, String);
+type TemplatedPatchTuple = (Option<(usize, usize)>, usize, usize, String, &'static str);
+
 type LeafDebugTuple = (
     String,
     String,
@@ -107,6 +110,13 @@ impl PyTree {
     #[getter]
     fn has_comments(&self) -> bool {
         self.inner.has_comments()
+    }
+
+    /// True if any comment leaf contains an ASCII case-insensitive `"noqa"`
+    /// substring. O(1) when `!self.has_comments`.
+    #[getter]
+    fn has_noqa_comment(&self) -> bool {
+        self.inner.has_noqa_comment()
     }
 
     /// `(total_segments, raw_segments)` counts matching `BaseSegment.count_segments`.
@@ -216,6 +226,64 @@ impl PyTree {
                 )
             })
             .collect()
+    }
+
+    /// Return `(source_start, source_stop, templated_start, templated_stop,
+    /// working_line_no, working_line_pos, raw)` for each requested leaf index
+    /// in document order (1:1 with `raw_segments`).
+    ///
+    /// Returns `None` if any index is out of bounds or lacks a `PositionMarker`.
+    fn leaf_anchors_at(&self, indices: Vec<usize>) -> Option<Vec<LeafAnchorTuple>> {
+        if indices.is_empty() {
+            return Some(Vec::new());
+        }
+        let arena = &self.inner;
+        let leaves = arena.raw_segments(arena.root());
+        let mut out = Vec::with_capacity(indices.len());
+        for leaf_idx in indices {
+            let id = *leaves.get(leaf_idx)?;
+            let pm = arena.pos_marker_ref(id)?;
+            out.push((
+                pm.source_slice.start,
+                pm.source_slice.stop,
+                pm.templated_slice.start,
+                pm.templated_slice.stop,
+                pm.working_line_no,
+                pm.working_line_pos,
+                arena.leaf_raw(id).to_owned(),
+            ));
+        }
+        Some(out)
+    }
+
+    /// Return the raw string for each requested leaf index in document order.
+    /// Returns `None` if any index is out of bounds.
+    fn leaf_raws_at(&self, indices: Vec<usize>) -> Option<Vec<String>> {
+        if indices.is_empty() {
+            return Some(Vec::new());
+        }
+        let arena = &self.inner;
+        let leaves = arena.raw_segments(arena.root());
+        let mut out = Vec::with_capacity(indices.len());
+        for leaf_idx in indices {
+            let id = *leaves.get(leaf_idx)?;
+            out.push(arena.leaf_raw(id).to_owned());
+        }
+        Some(out)
+    }
+
+    /// Generate templated-space source patches directly from this arena without
+    /// materializing Python `BaseSegment`s.
+    ///
+    /// Returns `(source_start, source_stop, templated_start, templated_stop,
+    /// fixed_raw, patch_category)` tuples mirroring
+    /// `sqlfluff.core.linter.patch._iter_templated_patches`.
+    fn iter_templated_patches(
+        &self,
+        templated_file: sqlfluffrs_python::templater::templatefile::PySqlFluffTemplatedFile,
+    ) -> Vec<TemplatedPatchTuple> {
+        let tf: Arc<sqlfluffrs_types::TemplatedFile> = templated_file.into();
+        self.inner.iter_templated_patches(&tf)
     }
 
     /// Validate same-length, single-line leaf edits, then clone the arena once

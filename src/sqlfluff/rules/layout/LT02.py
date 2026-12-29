@@ -1,8 +1,20 @@
 """Implementation of Rule LT02."""
 
+from typing import Any, Optional
+
+from sqlfluff.core.config import FluffConfig
 from sqlfluff.core.rules import BaseRule, LintResult, RuleContext
+from sqlfluff.core.rules.base import ArenaRuleResult
 from sqlfluff.core.rules.crawlers import RootOnlyCrawler
+from sqlfluff.utils.reflow.helpers import eval_rust_reflow, eval_rust_reflow_raw
 from sqlfluff.utils.reflow.sequence import ReflowSequence
+
+try:
+    import sqlfluffrs
+
+    _HAS_RUST_REINDENT = hasattr(sqlfluffrs, "reflow_reindent")
+except ImportError:  # pragma: no cover
+    _HAS_RUST_REINDENT = False
 
 
 class Rule_LT02(BaseRule):
@@ -48,6 +60,23 @@ class Rule_LT02(BaseRule):
     targets_templated = True
     template_safe_fixes = True
     _adjust_anchors = True
+
+    def _eval_rust_arena(
+        self,
+        rs_tree: Any,
+        dialect: Any,
+        config: FluffConfig,
+    ) -> Optional[list[ArenaRuleResult]]:
+        """Run indentation checks directly on an unmaterialized arena."""
+        if not _HAS_RUST_REINDENT:
+            return None  # pragma: no cover
+        return eval_rust_reflow_raw(rs_tree, config, sqlfluffrs.reflow_reindent)
+
+    def _eval_rust(self, context: RuleContext) -> Optional[list[LintResult]]:
+        """Run indentation checks on the arena, falling back for unsupported cases."""
+        if not _HAS_RUST_REINDENT:
+            return None  # pragma: no cover
+        return eval_rust_reflow(context, sqlfluffrs.reflow_reindent)
 
     def _eval(self, context: RuleContext) -> list[LintResult]:
         """Indentation not consistent with previous lines.
