@@ -3528,50 +3528,53 @@ class DeclareSegment(BaseSegment):
 
     match_grammar = Sequence(
         Ref.keyword("DECLARE", optional=True),
-        Indent,
-        AnyNumberOf(
-            Delimited(
-                OneOf(
-                    Sequence(
-                        OneOf(
-                            Sequence(
-                                Ref("SingleIdentifierGrammar"),
-                                Ref.keyword("CONSTANT", optional=True),
-                                OneOf(
-                                    Ref("DatatypeSegment"),
-                                    Ref("ColumnTypeReferenceSegment"),
-                                    Ref("RowTypeReferenceSegment"),
-                                ),
-                            ),
-                            Sequence(
-                                "PRAGMA",
-                                Ref("FunctionSegment"),
-                            ),
-                            Ref("CollectionTypeDefinitionSegment"),
-                            Ref("RecordTypeDefinitionSegment"),
-                            Ref("RefCursorTypeDefinitionSegment"),
-                        ),
-                        Sequence("NOT", "NULL", optional=True),
+        Sequence(
+            Indent,
+            AnyNumberOf(
+                Delimited(
+                    OneOf(
                         Sequence(
                             OneOf(
-                                Ref("AssignmentOperatorSegment"),
-                                "DEFAULT",
+                                Sequence(
+                                    Ref("SingleIdentifierGrammar"),
+                                    Ref.keyword("CONSTANT", optional=True),
+                                    OneOf(
+                                        Ref("DatatypeSegment"),
+                                        Ref("ColumnTypeReferenceSegment"),
+                                        Ref("RowTypeReferenceSegment"),
+                                    ),
+                                ),
+                                Sequence(
+                                    "PRAGMA",
+                                    Ref("FunctionSegment"),
+                                ),
+                                Ref("CollectionTypeDefinitionSegment"),
+                                Ref("RecordTypeDefinitionSegment"),
+                                Ref("RefCursorTypeDefinitionSegment"),
                             ),
-                            Ref("ExpressionSegment"),
-                            optional=True,
+                            Sequence("NOT", "NULL", optional=True),
+                            Sequence(
+                                OneOf(
+                                    Ref("AssignmentOperatorSegment"),
+                                    "DEFAULT",
+                                ),
+                                Ref("ExpressionSegment"),
+                                optional=True,
+                            ),
+                            Ref("DelimiterGrammar"),
                         ),
-                        Ref("DelimiterGrammar"),
+                        Ref("CreateProcedureStatementSegment"),
+                        Ref("CreateFunctionStatementSegment"),
+                        Ref("DeclareCursorVariableSegment"),
                     ),
-                    Ref("CreateProcedureStatementSegment"),
-                    Ref("CreateFunctionStatementSegment"),
-                    Ref("DeclareCursorVariableSegment"),
+                    delimiter=Ref("DelimiterGrammar"),
+                    terminators=["BEGIN", "END"],
                 ),
-                delimiter=Ref("DelimiterGrammar"),
-                terminators=["BEGIN", "END"],
+                min_times=1,
             ),
-            min_times=1,
+            Dedent,
+            optional=True,
         ),
-        Dedent,
     )
 
 
