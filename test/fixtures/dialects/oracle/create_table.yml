@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: e3b247154a70aa8f8942d4bbe84e84afbd932734024c51ea87c9740dbaf43aae
+_hash: f996052bdcd48bf9c98bf3cf2c714b8015936a061247390efffdec0285602ba6
 file:
   batch:
   - statement:
@@ -2761,25 +2761,6 @@ file:
   - statement:
       create_table_statement:
       - keyword: CREATE
-      - keyword: TABLE
-      - table_reference:
-          naked_identifier: t_tablespace_set
-      - bracketed:
-          start_bracket: (
-          column_definition:
-            naked_identifier: a
-            data_type:
-              data_type_identifier: NUMBER
-          end_bracket: )
-      - oracle_physical_attributes:
-        - keyword: TABLESPACE
-        - keyword: SET
-        - object_reference:
-            naked_identifier: ts_set
-  - statement_terminator: ;
-  - statement:
-      create_table_statement:
-      - keyword: CREATE
       - keyword: SHARDED
       - keyword: TABLE
       - table_reference:
@@ -2794,6 +2775,23 @@ file:
             - keyword: NOT
             - keyword: 'NULL'
           end_bracket: )
+      - partition_by_segment:
+        - keyword: PARTITION
+        - keyword: BY
+        - keyword: CONSISTENT
+        - keyword: HASH
+        - bracketed:
+            start_bracket: (
+            column_reference:
+              naked_identifier: a
+            end_bracket: )
+        - keyword: PARTITIONS
+        - keyword: AUTO
+      - oracle_physical_attributes:
+        - keyword: TABLESPACE
+        - keyword: SET
+        - object_reference:
+            naked_identifier: ts_set
   - statement_terminator: ;
   - statement:
       create_table_statement:
