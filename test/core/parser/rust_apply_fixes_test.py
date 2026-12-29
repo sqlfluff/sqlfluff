@@ -1383,7 +1383,7 @@ def test__unmaterialized_linter_edge_cases(monkeypatch):
     cfg_mat = FluffConfig(
         overrides={
             "dialect": "ansi",
-            "rules": "CP01,LT02",
+            "rules": "CP01,ST01",
             "use_rust_parser": True,
             "use_rust_rules": True,
         }
@@ -1440,7 +1440,7 @@ def test__unmaterialized_linter_edge_cases(monkeypatch):
     cfg_mat_rollback = FluffConfig(
         overrides={
             "dialect": "ansi",
-            "rules": "CP01,CP02,LT02",
+            "rules": "CP01,CP02,ST01",
             "use_rust_parser": True,
             "use_rust_rules": True,
         }

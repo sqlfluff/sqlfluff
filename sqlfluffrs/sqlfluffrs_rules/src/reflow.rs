@@ -6,6 +6,7 @@ mod config;
 mod depthmap;
 mod elements;
 mod helpers;
+mod reindent;
 mod respace;
 mod sequence;
 
@@ -15,6 +16,8 @@ pub(crate) use config::{ReflowConfig, ReflowTypeConfig};
 pub(crate) use depthmap::PositionType;
 #[cfg(feature = "python")]
 pub(crate) use elements::ReflowElement;
+#[cfg(feature = "python")]
+pub(crate) use reindent::reindent;
 #[cfg(feature = "python")]
 pub(crate) use respace::respace;
 #[cfg(feature = "python")]

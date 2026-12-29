@@ -1,6 +1,8 @@
-//! Shared utilities and fix types used across Rust reflow rules (`LT01`, …).
+//! Shared utilities and fix types used across Rust reflow rules (`LT01`, `LT02`, …).
 
 use sqlfluffrs_parser::{Arena, NodeId};
+
+use super::sequence::ReflowSequence;
 
 pub(crate) use crate::result::{
     EditPiece, FixKind, RuleFix as ReflowFix, RuleViolation as ReflowLintResult,
@@ -63,4 +65,16 @@ pub(crate) fn pretty_segment_name(arena: &Arena, seg: NodeId) -> String {
 /// Whether a segment's position marker is literal (or absent, e.g. synthetic).
 pub(crate) fn is_literal(arena: &Arena, seg: NodeId) -> bool {
     arena.pos_marker_ref(seg).is_none_or(|pm| pm.is_literal())
+}
+
+/// Return `true` if any leaf in `seq` is templated, a template placeholder,
+/// or a template loop marker. Used by plain-SQL Rust reflow passes to decline
+/// templated files cleanly back to Python.
+pub(crate) fn has_templated_segments(arena: &Arena, seq: &ReflowSequence) -> bool {
+    seq.depth_map.iter().any(|(id, _)| {
+        !is_literal(arena, *id)
+            || arena.is_type(*id, "placeholder")
+            || arena.is_type(*id, "template_loop")
+            || arena.is_templated(*id)
+    })
 }

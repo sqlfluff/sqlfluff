@@ -30,6 +30,13 @@ impl ReflowSequence {
             _ => None,
         }
     }
+
+    pub(crate) fn point(&self, idx: usize) -> Option<&ReflowPoint> {
+        match self.elements.get(idx) {
+            Some(ReflowElement::Point(p)) => Some(p),
+            _ => None,
+        }
+    }
 }
 
 struct ReflowBuilder<'a> {
