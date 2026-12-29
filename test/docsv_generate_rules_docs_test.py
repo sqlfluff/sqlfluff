@@ -74,4 +74,4 @@ def test_rule_pages_incorrect_notes(generated_rules_docs: Path) -> None:
     """Ensure rule pages do not contain incorrectly formatted note blocks."""
     for page in generated_rules_docs.glob("*.md"):
         markdown = page.read_text(encoding="utf-8")
-        assert ".. note::" not in markdown
+        assert ".. note:" not in markdown
