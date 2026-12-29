@@ -1014,6 +1014,58 @@ fn lint_line_untaken_positive_indents(
     Some((results, vec![closing_trough]))
 }
 
+/// Match a CTE query bracket reached by LT07's WITH statement crawler
+/// (`reindent._is_cte_query_end_bracket`).
+fn is_cte_query_end_bracket(
+    arena: &Arena,
+    seq: &ReflowSequence,
+    elem_buffer: &[WorkingElement],
+    block_idx: usize,
+) -> bool {
+    let Some(WorkingElement::Block(orig_idx)) = elem_buffer.get(block_idx) else {
+        return false;
+    };
+    let Some(block) = seq.block(*orig_idx) else {
+        return false;
+    };
+    let depth = &block.depth_info;
+    let stack_depth = depth.stack.len();
+    if !arena.is_type(block.segment, "end_bracket")
+        || stack_depth < 3
+        || !arena.is_type(depth.stack[stack_depth - 2], "common_table_expression")
+        // Pipe WITH clauses contain CTEs too, but LT07 does not visit them.
+        || !arena.is_type(depth.stack[stack_depth - 3], "with_compound_statement")
+    {
+        return false;
+    }
+
+    let cte_depth = stack_depth - 2;
+    let cte_node = depth.stack[cte_depth];
+    let bracket_node = depth.stack[stack_depth - 1];
+    // DuckDB's USING KEY (...) is also a direct bracketed child of the CTE.
+    // Only the last such child is the query. Do not rely on it being the last
+    // code child: PostgreSQL SEARCH/CYCLE clauses can follow the query.
+    for elem in elem_buffer.iter().skip(block_idx + 2).step_by(2) {
+        let WorkingElement::Block(next_orig_idx) = *elem else {
+            continue;
+        };
+        let Some(following_block) = seq.block(next_orig_idx) else {
+            break;
+        };
+        let following = &following_block.depth_info;
+        if !following.stack.contains(&cte_node) {
+            break;
+        }
+        if following.stack.len() > cte_depth + 1
+            && arena.is_type(following.stack[cte_depth + 1], "bracketed")
+            && following.stack[cte_depth + 1] != bracket_node
+        {
+            return false;
+        }
+    }
+    true
+}
+
 /// `_lint_line_untaken_negative_indents`.
 fn lint_line_untaken_negative_indents(
     arena: &Arena,
@@ -1046,6 +1098,12 @@ fn lint_line_untaken_negative_indents(
             .filter(|x| !forced_indents.contains(x))
             .collect();
         if ((stop + 1)..=start).all(|v| untaken.contains(&v)) {
+            continue;
+        }
+
+        // LT07 owns line breaks before CTE query closing brackets. Nested
+        // subqueries and CTE column lists still need normal dedent handling.
+        if is_cte_query_end_bracket(arena, seq, elem_buffer, ip.idx + 1) {
             continue;
         }
 
