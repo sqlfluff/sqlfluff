@@ -20,12 +20,7 @@ _ORDER_SENSITIVE_PARENT_TYPES = frozenset(
         "create_table_statement",
         "create_table_as_statement",
         "merge_statement",
-        "copy_into_location_statement",
         "copy_into_table_statement",
-        "copy_statement",
-        "copy_to_statement",
-        "export_statement",
-        "unload_statement",
         # Setting columns or variables, e.g. `SET (a, b) = (SELECT ...)`.
         "set_clause",
         "set_segment",
@@ -58,6 +53,21 @@ _COLUMN_LIST_PASSTHROUGH_TYPES = frozenset(
         "table_expression",
         "with_compound_statement",
         "set_expression",
+    }
+)
+_EXPORT_QUERY_OWNER_TYPES = frozenset(
+    {
+        "copy_into_location_statement",
+        "copy_statement",
+        "copy_to_statement",
+        "export_statement",
+        "unload_statement",
+    }
+)
+_EXPORT_QUERY_PASSTHROUGH_TYPES = frozenset(
+    {
+        "bracketed",
+        "with_compound_statement",
     }
 )
 _SIMPLE_DIRECT_TYPES = frozenset(
@@ -322,6 +332,17 @@ class Rule_ST06(BaseRule):
                 alias = ancestor.get_child("alias_expression")
                 return alias is not None and alias.get_child("bracketed") is not None
             if ctypes.isdisjoint(_COLUMN_LIST_PASSTHROUGH_TYPES):
+                return False
+        return False  # pragma: no cover
+
+    @staticmethod
+    def _is_export_query(parent_stack: tuple[BaseSegment, ...]) -> bool:
+        """Check for a COPY/EXPORT/UNLOAD owner without crossing nested queries."""
+        for ancestor in reversed(parent_stack[:-1]):
+            ctypes = ancestor.class_types
+            if not ctypes.isdisjoint(_EXPORT_QUERY_OWNER_TYPES):
+                return True
+            if ctypes.isdisjoint(_EXPORT_QUERY_PASSTHROUGH_TYPES):
                 return False
         return False  # pragma: no cover
 
@@ -599,6 +620,11 @@ class Rule_ST06(BaseRule):
 
         # A row comparison binds this query's output columns by position.
         if parent_stack and _is_row_comparison_subquery(parent_stack[-1]):
+            return None
+
+        # COPY, EXPORT, and UNLOAD statements export the outer query's columns
+        # by position, while nested subqueries/CTEs remain order-insensitive.
+        if parent_stack and self._is_export_query(parent_stack):
             return None
 
         if parent_stack and any(self._implicit_column_references(parent_stack[-1])):

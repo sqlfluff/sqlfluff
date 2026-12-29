@@ -222,6 +222,13 @@ test_pass_copy_statement_postgres:
     core:
       dialect: postgres
 
+test_pass_copy_statement_greenplum:
+  pass_str: |
+    COPY (SELECT max(w), x FROM s GROUP BY x) TO STDOUT;
+  configs:
+    core:
+      dialect: greenplum
+
 test_pass_copy_statement_duckdb:
   pass_str: |
     COPY (SELECT max(w), x FROM s GROUP BY x) TO 'out.parquet' (FORMAT PARQUET);
@@ -258,6 +265,34 @@ test_pass_unload_statement_athena:
   configs:
     core:
       dialect: athena
+
+test_fail_copy_statement_nested_exists_still_reordered:
+  fail_str: |
+    COPY (
+        SELECT id, EXISTS (SELECT max(w), x FROM b GROUP BY x) FROM a
+    ) TO STDOUT;
+  fix_str: |
+    COPY (
+        SELECT id, EXISTS (SELECT x, max(w) FROM b GROUP BY x) FROM a
+    ) TO STDOUT;
+  configs:
+    core:
+      dialect: postgres
+
+test_fail_copy_statement_nested_cte_still_reordered:
+  fail_str: |
+    COPY (
+        WITH c AS (SELECT max(w) AS m, x FROM b GROUP BY x)
+        SELECT max(m), x FROM c GROUP BY x
+    ) TO STDOUT;
+  fix_str: |
+    COPY (
+        WITH c AS (SELECT x, max(w) AS m FROM b GROUP BY x)
+        SELECT max(m), x FROM c GROUP BY x
+    ) TO STDOUT;
+  configs:
+    core:
+      dialect: postgres
 
 test_fail_update_where_subquery_still_reordered:
   fail_str: |
