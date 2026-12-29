@@ -104,7 +104,7 @@ class DateLiteralNSegment(BaseSegment):
 
     match_grammar = Sequence(
         OneOf(*sorted(date_n_literals)),
-        Ref("ColonSegment"),
+        Ref("ColonPrefixSegment"),
         Ref("NumericLiteralSegment"),
         allow_gaps=False,
     )

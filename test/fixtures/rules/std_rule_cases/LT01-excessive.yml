@@ -633,3 +633,12 @@ test_clickhouse_system_path:
   configs:
     core:
       dialect: clickhouse
+
+test_pass_soql_date_n_literal:
+  # The colon in a SOQL date literal (`LAST_N_WEEKS:5`) is part of the literal,
+  # so it must not be respaced: adding a space makes the statement unparsable.
+  pass_str: |
+    SELECT Id FROM Account WHERE CreatedDate = LAST_N_WEEKS:5
+  configs:
+    core:
+      dialect: soql
