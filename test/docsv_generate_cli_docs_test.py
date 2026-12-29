@@ -73,3 +73,12 @@ def test_cli_docs_do_not_show_click_unset_default(
         markdown = cli_docs_generator.generate_command_markdown(command_info)
 
         assert "Sentinel.UNSET" not in markdown
+
+
+def test_cli_docs_flag_without_default_is_false(
+    cli_docs_generator: ModuleType,
+) -> None:
+    """Flags without an explicit default get "false" as default in docs."""
+    param = click.Option(["--check"], is_flag=True)
+
+    assert cli_docs_generator.format_option_default(param) == "false"

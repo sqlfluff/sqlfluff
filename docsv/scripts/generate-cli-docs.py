@@ -121,7 +121,7 @@ def format_option_default(param: click.Parameter) -> str:
     if param.default is None:
         return ""
     if hasattr(param, "is_flag") and param.is_flag:
-        return "false" if not param.default else "true"
+        return "true" if param.default is True else "false"
     if callable(param.default):
         return "(dynamic)"
     return str(param.default)
