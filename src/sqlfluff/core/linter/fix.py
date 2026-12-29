@@ -257,6 +257,7 @@ def apply_fixes(
             max_parse_depth=max_parse_depth,
             max_parse_nodes=max_parse_nodes,
             use_rust_parser=use_rust_parser,
+            fix_even_unparsable=fix_even_unparsable,
         )
         if s is not seg or pre or post:
             child_changed = True
