@@ -357,12 +357,19 @@ fn reflow_reindent(
 /// Run LT05 (`layout.long_lines`) over the arena, returning leaf-indexed fixes,
 /// or `None` for unsupported edge cases that fall back to Python.
 #[pyfunction]
-#[pyo3(signature = (tree, config, ignore_comment_lines=false, ignore_comment_clauses=false))]
+#[pyo3(signature = (
+    tree,
+    config,
+    ignore_comment_lines=false,
+    ignore_url_comment_lines=false,
+    ignore_comment_clauses=false,
+))]
 fn reflow_break_long_lines(
     py: Python<'_>,
     tree: &PyTree,
     config: &PyReflowConfig,
     ignore_comment_lines: bool,
+    ignore_url_comment_lines: bool,
     ignore_comment_clauses: bool,
 ) -> PyResult<Option<Vec<PyReflowResult>>> {
     tree.with_arena(|arena| {
@@ -372,6 +379,7 @@ fn reflow_break_long_lines(
             &config.config,
             &seq,
             ignore_comment_lines,
+            ignore_url_comment_lines,
             ignore_comment_clauses,
         ) else {
             return Ok(None);

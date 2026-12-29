@@ -49,13 +49,12 @@ class Rule_LT05(BaseRule):
         """Run line-length checks directly on an unmaterialized arena."""
         if not _HAS_RUST_BREAK_LONG_LINES:
             return None  # pragma: no cover
-        if self.ignore_url_comment_lines and rs_tree.has_comments:
-            return None
         return eval_rust_reflow_raw(
             rs_tree,
             config,
             sqlfluffrs.reflow_break_long_lines,
             bool(self.ignore_comment_lines),
+            bool(self.ignore_url_comment_lines),
             bool(self.ignore_comment_clauses),
         )
 
@@ -63,17 +62,11 @@ class Rule_LT05(BaseRule):
         """Run line-length checks on the arena, falling back for unsupported cases."""
         if not _HAS_RUST_BREAK_LONG_LINES:
             return None  # pragma: no cover
-        rs_tree = getattr(context.segment, "_rs_tree", None)
-        if (
-            self.ignore_url_comment_lines
-            and rs_tree is not None
-            and rs_tree.has_comments
-        ):
-            return None
         return eval_rust_reflow(
             context,
             sqlfluffrs.reflow_break_long_lines,
             bool(self.ignore_comment_lines),
+            bool(self.ignore_url_comment_lines),
             bool(self.ignore_comment_clauses),
         )
 

@@ -311,8 +311,10 @@ def test_lt05_rust_skips_materialization_on_clean_file(
 
 @pytest.mark.skipif(not _HAS_RUST_PARSER, reason="Rust parser not available")
 @pytest.mark.parametrize("fix", [False, True])
-def test_lt05_rust_ignore_url_comment_lines_parity(fix):
-    """ignore_url_comment_lines=True (#9661) matches Python on URL comments."""
+def test_lt05_rust_ignore_url_comment_lines_parity(monkeypatch, fix):
+    """ignore_url_comment_lines=True (#9661) runs natively in Rust and matches Python."""
+    from sqlfluff.core.parser.rust_parser import RustParser
+
     sql = (
         "-- https://example.com/very/long/url/that/exceeds/the/configured/"
         "maximum/line/length/limit\n"
@@ -328,13 +330,26 @@ def test_lt05_rust_ignore_url_comment_lines_parity(fix):
         f"[sqlfluff]\ndialect=ansi\nrules=LT05\n"
         f"use_rust_parser=True\nuse_rust_rules=False\n{extra_cfg}"
     )
+    mat_calls = 0
+    orig_mat = RustParser.materialize_rs_tree
+
+    def spy_mat(self, *args, **kwargs):
+        nonlocal mat_calls
+        mat_calls += 1
+        return orig_mat(self, *args, **kwargs)
+
+    monkeypatch.setattr(RustParser, "materialize_rs_tree", spy_mat)
     rs_res = Linter(config=cfg_rs).lint_string(sql, fix=fix)
+    assert rs_res.has_unmaterialized_rs_tree()
+    assert mat_calls == 0
+
     py_res = Linter(config=cfg_py).lint_string(sql, fix=fix)
     assert [v.to_dict() for v in rs_res.get_violations()] == [
         v.to_dict() for v in py_res.get_violations()
     ]
     if fix:
         assert rs_res.fix_string() == py_res.fix_string()
+        assert mat_calls == 0
 
 
 @pytest.mark.skipif(not _HAS_RUST_PARSER, reason="Rust parser not available")

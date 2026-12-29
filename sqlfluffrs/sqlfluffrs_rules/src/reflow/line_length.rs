@@ -1,8 +1,9 @@
 //! LT05 (`layout.long_lines`) — Rust-native line-length linting & reflow.
 //!
 //! Mirrors `lint_line_length` in `src/sqlfluff/utils/reflow/reindent.py` and the
-//! post-filters (`ignore_comment_lines`, `ignore_comment_clauses`) in
-//! `src/sqlfluff/rules/layout/LT05.py`. Supports both plain and templated SQL.
+//! post-filters (`ignore_url_comment_lines`, `ignore_comment_lines`,
+//! `ignore_comment_clauses`) in `src/sqlfluff/rules/layout/LT05.py`. Supports
+//! both plain and templated SQL.
 
 use std::borrow::Cow;
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -608,6 +609,24 @@ fn is_templated_safe_break(
     before_literal || after_literal
 }
 
+/// Exact match for Python's `_URL_COMMENT_RE = re.compile(r"[a-z][a-z0-9+.-]*://\S+", re.IGNORECASE)`.
+fn is_url_comment(s: &str) -> bool {
+    let Some((scheme, rest)) = s.split_once("://") else {
+        return false;
+    };
+    let mut scheme_bytes = scheme.bytes();
+    let Some(first) = scheme_bytes.next() else {
+        return false;
+    };
+    if !first.is_ascii_alphabetic() {
+        return false;
+    }
+    if !scheme_bytes.all(|b| b.is_ascii_alphanumeric() || matches!(b, b'+' | b'.' | b'-')) {
+        return false;
+    }
+    !rest.is_empty() && !rest.chars().any(char::is_whitespace)
+}
+
 /// `ReflowSequence.break_long_lines()` + `Rule_LT05` post-filters.
 /// Returns `None` on unsupported configs or edge cases that require Python.
 pub(crate) fn break_long_lines(
@@ -615,6 +634,7 @@ pub(crate) fn break_long_lines(
     config: &ReflowConfig,
     seq: &ReflowSequence,
     ignore_comment_lines: bool,
+    ignore_url_comment_lines: bool,
     ignore_comment_clauses: bool,
 ) -> Option<Vec<ReflowLintResult>> {
     if config.max_line_length <= 0 {
@@ -782,6 +802,62 @@ pub(crate) fn break_long_lines(
         last_indent_idx = Some(i);
     }
 
+    if !results.is_empty() && ignore_url_comment_lines {
+        if let Some(first_pm) = seq
+            .depth_map
+            .iter()
+            .find_map(|&(id, _)| arena.pos_marker_ref(id))
+        {
+            let source_lines: Vec<&str> = first_pm.templated_file.source_str.split('\n').collect();
+            let templated_lines: Vec<&str> =
+                first_pm.templated_file.templated_str.split('\n').collect();
+            let mut url_comment_lines: HashSet<usize> = HashSet::new();
+            for &(seg, _) in &seq.depth_map {
+                if !arena.is_type(seg, "inline_comment") {
+                    continue;
+                }
+                let pm = arena.pos_marker_ref(seg)?;
+                if !pm.is_literal() {
+                    continue;
+                }
+                let raw = arena.leaf_raw(seg);
+                let mut comment_content = raw;
+                if let Some(trim_start) = arena.trim_start_arc(seg) {
+                    for prefix in trim_start.iter() {
+                        if let Some(stripped) = comment_content.strip_prefix(prefix.as_str()) {
+                            comment_content = stripped;
+                            break;
+                        }
+                    }
+                }
+                let raw_trimmed = raw.trim();
+                let (src_line_no, _) = pm.source_position();
+                let (tmpl_line_no, _) = pm.templated_position();
+                let src_matches = src_line_no
+                    .checked_sub(1)
+                    .and_then(|idx| source_lines.get(idx))
+                    .is_some_and(|line| line.trim() == raw_trimmed);
+                let tmpl_matches = tmpl_line_no
+                    .checked_sub(1)
+                    .and_then(|idx| templated_lines.get(idx))
+                    .is_some_and(|line| line.trim() == raw_trimmed);
+                if src_matches && tmpl_matches && is_url_comment(comment_content.trim()) {
+                    url_comment_lines.insert(pm.working_line_no);
+                }
+            }
+            if !url_comment_lines.is_empty() {
+                let mut filtered = Vec::with_capacity(results.len());
+                for res in results {
+                    let line_no = arena.pos_marker_ref(res.anchor)?.working_line_no;
+                    if !url_comment_lines.contains(&line_no) {
+                        filtered.push(res);
+                    }
+                }
+                results = filtered;
+            }
+        }
+    }
+
     if !results.is_empty() && (ignore_comment_lines || ignore_comment_clauses) {
         let leaf_idx = seq.leaf_index_map();
 
@@ -851,6 +927,21 @@ pub(crate) fn break_long_lines(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn is_url_comment_matches_python_regex() {
+        assert!(is_url_comment("https://example.com/a/long/path"));
+        assert!(is_url_comment("ftp://example.com/a/long/path"));
+        assert!(is_url_comment("Git+ssh.v2-test://example.com/repo"));
+        assert!(!is_url_comment("See https://example.com/a/long/path"));
+        assert!(!is_url_comment("https://example.com/a/long/path docs"));
+        assert!(!is_url_comment("https://a.com https://b.com"));
+        assert!(!is_url_comment("# https://example.com/a/long/path"));
+        assert!(!is_url_comment("mailto:long.address@example.com"));
+        assert!(!is_url_comment("://example.com"));
+        assert!(!is_url_comment("1http://example.com"));
+        assert!(!is_url_comment("https://"));
+    }
 
     #[test]
     fn covered_intervals_handles_overlaps_and_out_of_order_slices() {
