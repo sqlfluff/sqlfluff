@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: 2440f609e86e19c7533be4d6c0466ed08e022a7bd82a7186a6965d8c045bed61
+_hash: 3ab8b1378d3e3e97ea6b4b69abf6ebdfd7218799d7af5a34ec68055eba527397
 file:
   batch:
   - statement:
@@ -2113,4 +2113,61 @@ file:
               object_reference:
                 naked_identifier: nested_ts
             end_bracket: )
+  - statement_terminator: ;
+  - statement:
+      alter_table_statement:
+      - keyword: ALTER
+      - keyword: TABLE
+      - table_reference:
+          naked_identifier: report
+      - alter_table_move_clause:
+        - keyword: MOVE
+        - keyword: PARTITION
+        - object_reference:
+            naked_identifier: p1
+        - keyword: INTERNAL
+        - oracle_physical_attributes:
+            keyword: TABLESPACE
+            object_reference:
+              naked_identifier: users
+  - statement_terminator: ;
+  - statement:
+      alter_table_statement:
+      - keyword: ALTER
+      - keyword: TABLE
+      - table_reference:
+          naked_identifier: report
+      - alter_table_move_clause:
+        - keyword: MOVE
+        - keyword: PARTITION
+        - object_reference:
+            naked_identifier: p1
+        - keyword: EXTERNAL
+        - oracle_physical_attributes:
+            keyword: TABLESPACE
+            object_reference:
+              naked_identifier: users
+  - statement_terminator: ;
+  - statement:
+      alter_table_statement:
+      - keyword: ALTER
+      - keyword: TABLE
+      - table_reference:
+          naked_identifier: report
+      - alter_table_move_clause:
+        - keyword: MOVE
+        - keyword: PARTITION
+        - keyword: FOR
+        - bracketed:
+            start_bracket: (
+            expression:
+              numeric_literal: '10'
+            end_bracket: )
+        - keyword: INTERNAL
+        - keyword: READ
+        - keyword: ONLY
+        - oracle_physical_attributes:
+            keyword: TABLESPACE
+            object_reference:
+              naked_identifier: users
   - statement_terminator: ;
