@@ -85,6 +85,48 @@ test_pass_postgres_bare_function_names_remain_quoted:
     core:
       dialect: postgres
 
+test_pass_postgres_table_and_collation_remain_quoted:
+  # PostgreSQL can't parse `SELECT table`, `SELECT collation` or `FROM table`. It
+  # can parse `t.table` and `AS table`, but the quotes stay there too, as they do
+  # for other reserved keywords.
+  pass_str: |
+    SELECT "table", "collation", t."table", a AS "table" FROM "table" AS t
+  configs:
+    core:
+      dialect: postgres
+
+test_pass_greenplum_table_and_collation_remain_quoted:
+  pass_str: |
+    SELECT "table", "collation" FROM "table"
+  configs:
+    core:
+      dialect: greenplum
+
+test_pass_duckdb_reserved_keywords_remain_quoted:
+  # DuckDB can't parse any of these without the quotes.
+  pass_str: |
+    SELECT
+        "table", "collation", "anti", "asof", "at", "by", "glob", "positional",
+        "semi", "unpack"
+    FROM t
+  configs:
+    core:
+      dialect: duckdb
+
+test_fail_redshift_collation_is_not_reserved:
+  fail_str: SELECT "table", "collation" FROM t
+  fix_str: SELECT "table", collation FROM t
+  configs:
+    core:
+      dialect: redshift
+
+test_fail_materialize_table_and_collation_are_not_reserved:
+  fail_str: SELECT "table", "collation" FROM t
+  fix_str: SELECT table, collation FROM t
+  configs:
+    core:
+      dialect: materialize
+
 test_pass_ansi_bare_function_name_remains_quoted:
   pass_str: SELECT "current_date" FROM events
 

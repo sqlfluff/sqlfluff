@@ -7,6 +7,9 @@ default keyword definition, these keywords are, or have been, an ANSI keyword.
 
 There are also some keywords that are(n't) supported as types and function, but there
 isn't support for that distinction at present.
+
+"non-reserved-(reserved-in-postgres)" is for keywords that Postgres reserves, but which
+are non-reserved here so that valid uses like `SELECT a AS table` parse.
 """
 
 
@@ -152,7 +155,7 @@ postgres_docs_keywords = [
     ("COALESCE", "non-reserved-(cannot-be-function-or-type)"),
     ("COBOL", "not-keyword"),
     ("COLLATE", "reserved"),
-    ("COLLATION", "non-reserved"),
+    ("COLLATION", "non-reserved-(reserved-in-postgres)"),
     ("COLLATION_CATALOG", "not-keyword"),
     ("COLLATION_NAME", "not-keyword"),
     ("COLLATION_SCHEMA", "not-keyword"),
@@ -794,7 +797,7 @@ postgres_docs_keywords = [
     ("SYSTEM_TIME", "not-keyword"),
     ("SYSTEM_USER", "not-keyword"),
     ("T", "not-keyword"),
-    ("TABLE", "non-reserved"),
+    ("TABLE", "non-reserved-(reserved-in-postgres)"),
     ("TABLES", "non-reserved"),
     ("TABLESAMPLE", "reserved-(can-be-function-or-type)"),
     ("TABLESPACE", "non-reserved"),

@@ -41,6 +41,9 @@ materialize_dialect.update_keywords_set_from_multiline_string(
     "reserved_keywords", materialize_reserved_keywords
 )
 
+# Materialize doesn't reserve the keywords that this inherits from PostgreSQL.
+materialize_dialect.sets("leniently_parsed_reserved_keywords").clear()
+
 
 class StatementSegment(ansi.StatementSegment):
     """A generic segment, to any of its child subsegments."""

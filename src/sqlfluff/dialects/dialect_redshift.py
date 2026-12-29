@@ -67,6 +67,9 @@ redshift_dialect.update_keywords_set_from_multiline_string(
     "reserved_keywords", redshift_reserved_keywords
 )
 
+# Redshift reserves `TABLE` in its own list above, and doesn't reserve `COLLATION`.
+redshift_dialect.sets("leniently_parsed_reserved_keywords").clear()
+
 redshift_dialect.sets("bare_functions").clear()
 redshift_dialect.sets("bare_functions").update(
     [
