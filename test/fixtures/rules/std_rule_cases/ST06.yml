@@ -208,6 +208,57 @@ test_pass_copy_into_snowflake:
     core:
       dialect: snowflake
 
+test_pass_copy_into_location_snowflake:
+  pass_str: |
+    COPY INTO 's3://mybucket/unload/' FROM (SELECT max(w), x FROM s GROUP BY x);
+  configs:
+    core:
+      dialect: snowflake
+
+test_pass_copy_statement_postgres:
+  pass_str: |
+    COPY (SELECT max(w), x FROM s GROUP BY x) TO STDOUT;
+  configs:
+    core:
+      dialect: postgres
+
+test_pass_copy_statement_duckdb:
+  pass_str: |
+    COPY (SELECT max(w), x FROM s GROUP BY x) TO 'out.parquet' (FORMAT PARQUET);
+  configs:
+    core:
+      dialect: duckdb
+
+test_pass_copy_to_statement_materialize:
+  pass_str: |
+    COPY (SELECT max(w), x FROM s GROUP BY x) TO STDOUT;
+  configs:
+    core:
+      dialect: materialize
+
+test_pass_export_data_bigquery:
+  pass_str: |
+    EXPORT DATA OPTIONS(uri='gs://bucket/*.csv', format='CSV')
+    AS SELECT max(w), x FROM s GROUP BY x;
+  configs:
+    core:
+      dialect: bigquery
+
+test_pass_export_statement_exasol:
+  pass_str: |
+    EXPORT (SELECT max(w), x FROM s GROUP BY x) INTO LOCAL CSV FILE 'out.csv';
+  configs:
+    core:
+      dialect: exasol
+
+test_pass_unload_statement_athena:
+  pass_str: |
+    UNLOAD (SELECT max(w), x FROM s GROUP BY x)
+    TO 's3://my-bucket/out/' WITH (format = 'PARQUET');
+  configs:
+    core:
+      dialect: athena
+
 test_fail_update_where_subquery_still_reordered:
   fail_str: |
     UPDATE t SET a = 1 WHERE EXISTS (SELECT max(w), x FROM s GROUP BY x);

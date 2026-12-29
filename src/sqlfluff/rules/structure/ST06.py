@@ -20,7 +20,12 @@ _ORDER_SENSITIVE_PARENT_TYPES = frozenset(
         "create_table_statement",
         "create_table_as_statement",
         "merge_statement",
+        "copy_into_location_statement",
         "copy_into_table_statement",
+        "copy_statement",
+        "copy_to_statement",
+        "export_statement",
+        "unload_statement",
         # Setting columns or variables, e.g. `SET (a, b) = (SELECT ...)`.
         "set_clause",
         "set_segment",
