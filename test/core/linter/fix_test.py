@@ -826,9 +826,7 @@ def test__apply_fixes_propagates_fix_even_unparsable():
 
     stmt = next(tree.recursive_crawl("statement"))
     assert "unparsable" in stmt.descendant_type_set | stmt.class_types
-    target = next(
-        seg for seg in stmt.recursive_crawl("whitespace") if seg.raw == "  "
-    )
+    target = next(seg for seg in stmt.recursive_crawl("whitespace") if seg.raw == "  ")
     fixes = dict(compute_anchor_edit_info([LintFix.delete(target)]))
 
     # With fix_even_unparsable=False, the validation-requiring delete inside
