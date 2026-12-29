@@ -1611,11 +1611,9 @@ class ExceptClauseSegment(BaseSegment):
         OneOf(
             Bracketed(
                 Delimited(
-                    OneOf(
-                        # A regular expression, e.g. EXCEPT ('^col')
-                        Ref("QuotedLiteralSegment"),
-                        Ref("SingleIdentifierGrammar"),
-                    ),
+                    # A regular expression, e.g. EXCEPT ('^col')
+                    Ref("QuotedLiteralSegment"),
+                    Ref("SingleIdentifierGrammar"),
                 ),
             ),
             Ref("SingleIdentifierGrammar"),
