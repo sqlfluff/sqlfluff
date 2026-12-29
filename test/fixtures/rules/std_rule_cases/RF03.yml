@@ -2552,3 +2552,89 @@ test_pass_tsql_vector_base_type:
   configs:
     core:
       dialect: tsql
+
+test_pass_oracle_declared_variable_and_loop_record:
+  # PL/SQL variables and loop records aren't columns, so they don't count
+  # as qualified or unqualified references.
+  pass_str: |
+    DECLARE
+        new_name VARCHAR2(128) := 'PK_T';
+        v_count NUMBER;
+    BEGIN
+        FOR r IN (SELECT owner FROM all_tables) LOOP
+            SELECT COUNT(*) INTO v_count
+            FROM all_constraints
+            WHERE owner = r.owner AND constraint_name = new_name;
+        END LOOP;
+    END;
+    /
+  configs:
+    core:
+      dialect: oracle
+
+test_pass_oracle_procedure_parameter_and_variable:
+  pass_str: |
+    CREATE OR REPLACE PROCEDURE p(min_value IN NUMBER) AS
+        v_total NUMBER := 0;
+    BEGIN
+        SELECT COUNT(*) INTO v_total
+        FROM all_constraints
+        WHERE owner = 'SYS' AND ROWNUM > min_value;
+    END;
+    /
+  configs:
+    core:
+      dialect: oracle
+
+test_fail_oracle_inconsistent_column_with_variables:
+  # Columns still have to be qualified consistently, even with PL/SQL
+  # variables between them.
+  fail_str: |
+    DECLARE
+        new_name VARCHAR2(128) := 'PK_T';
+    BEGIN
+        FOR r IN (SELECT owner FROM all_tables) LOOP
+            SELECT all_constraints.owner, constraint_name
+            FROM all_constraints
+            WHERE all_constraints.owner = r.owner
+                AND all_constraints.constraint_name = new_name;
+        END LOOP;
+    END;
+    /
+  fix_str: |
+    DECLARE
+        new_name VARCHAR2(128) := 'PK_T';
+    BEGIN
+        FOR r IN (SELECT owner FROM all_tables) LOOP
+            SELECT all_constraints.owner, all_constraints.constraint_name
+            FROM all_constraints
+            WHERE all_constraints.owner = r.owner
+                AND all_constraints.constraint_name = new_name;
+        END LOOP;
+    END;
+    /
+  configs:
+    core:
+      dialect: oracle
+
+test_fail_oracle_loop_record_in_loop_query:
+  # The loop record is only visible within the body of the loop.
+  fail_str: |
+    BEGIN
+        FOR r IN (SELECT r.owner, owner FROM all_tables) LOOP
+            SELECT COUNT(*) FROM all_constraints
+            WHERE all_constraints.owner = r.owner;
+        END LOOP;
+    END;
+    /
+  fix_str: |
+    BEGIN
+        FOR r IN (SELECT r.owner, all_tables.owner FROM all_tables) LOOP
+            SELECT COUNT(*) FROM all_constraints
+            WHERE all_constraints.owner = r.owner;
+        END LOOP;
+    END;
+    /
+  configs:
+    core:
+      dialect: oracle
