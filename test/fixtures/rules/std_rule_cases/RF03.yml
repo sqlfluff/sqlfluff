@@ -2552,3 +2552,11 @@ test_pass_tsql_vector_base_type:
   configs:
     core:
       dialect: tsql
+
+test_pass_hana_sequence_value:
+  # A sequence isn't a qualified reference to a column.
+  pass_str: |
+    SELECT my_schema.my_seq.NEXTVAL, a FROM my_table
+  configs:
+    core:
+      dialect: hana

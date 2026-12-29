@@ -217,3 +217,16 @@ test_fail_mixed_case_union_preserves_case:
       c,
       d
     FROM tbl1
+
+test_fail_bare_union_hana:
+  fail_str: |
+    SELECT a FROM t
+    UNION
+    SELECT a FROM u
+  fix_str: |
+    SELECT a FROM t
+    UNION DISTINCT
+    SELECT a FROM u
+  configs:
+    core:
+      dialect: hana

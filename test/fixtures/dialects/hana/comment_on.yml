@@ -1,0 +1,85 @@
+# YML test files are auto-generated from SQL files and should not be edited by
+# hand. To help enforce this, the "hash" field in the file must match a hash
+# computed by SQLFluff when running the tests. Please run
+# `python test/generate_parse_fixture_yml.py`  to generate them after adding or
+# altering SQL files.
+_hash: edd3d457fd02c3c5372a8975b31c802811046c83ac57fb2e6792455594971a91
+file:
+- statement:
+    comment_statement:
+    - keyword: COMMENT
+    - keyword: 'ON'
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - keyword: IS
+    - quoted_literal: "'A table'"
+- statement_terminator: ;
+- statement:
+    comment_statement:
+    - keyword: COMMENT
+    - keyword: 'ON'
+    - keyword: VIEW
+    - table_reference:
+      - naked_identifier: my_schema
+      - dot: .
+      - naked_identifier: v
+    - keyword: IS
+    - quoted_literal: "'It''s a view'"
+- statement_terminator: ;
+- statement:
+    comment_statement:
+    - keyword: COMMENT
+    - keyword: 'ON'
+    - keyword: COLUMN
+    - column_reference:
+      - naked_identifier: my_schema
+      - dot: .
+      - naked_identifier: t
+      - dot: .
+      - naked_identifier: a
+    - keyword: IS
+    - quoted_literal: "'A column'"
+- statement_terminator: ;
+- statement:
+    comment_statement:
+    - keyword: COMMENT
+    - keyword: 'ON'
+    - keyword: COLUMN
+    - column_reference:
+      - naked_identifier: t
+      - dot: .
+      - naked_identifier: a
+    - keyword: IS
+    - keyword: 'NULL'
+- statement_terminator: ;
+- statement:
+    comment_statement:
+    - keyword: COMMENT
+    - keyword: 'ON'
+    - keyword: USER
+    - object_reference:
+        naked_identifier: my_user
+    - keyword: IS
+    - quoted_literal: "'A user'"
+- statement_terminator: ;
+- statement:
+    comment_statement:
+    - keyword: COMMENT
+    - keyword: 'ON'
+    - keyword: ROLE
+    - object_reference:
+        naked_identifier: my_role
+    - keyword: IS
+    - quoted_literal: "'A role'"
+- statement_terminator: ;
+- statement:
+    comment_statement:
+    - keyword: COMMENT
+    - keyword: 'ON'
+    - keyword: USERGROUP
+    - object_reference:
+        naked_identifier: my_group
+    - keyword: IS
+    - quoted_literal: "'A group'"
+- statement_terminator: ;

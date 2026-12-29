@@ -1,0 +1,389 @@
+# YML test files are auto-generated from SQL files and should not be edited by
+# hand. To help enforce this, the "hash" field in the file must match a hash
+# computed by SQLFluff when running the tests. Please run
+# `python test/generate_parse_fixture_yml.py`  to generate them after adding or
+# altering SQL files.
+_hash: 1a5859d9ef4bb84e9afcdf9b8af2b7a6b82aea54911ac721b5beba6474536c45
+file:
+- statement:
+    update_statement:
+      keyword: UPDATE
+      table_reference:
+        naked_identifier: t
+      set_clause_list:
+        keyword: SET
+        set_clause:
+          column_reference:
+            naked_identifier: a
+          comparison_operator:
+            raw_comparison_operator: '='
+          numeric_literal: '1'
+- statement_terminator: ;
+- statement:
+    update_statement:
+      keyword: UPDATE
+      table_reference:
+      - naked_identifier: my_schema
+      - dot: .
+      - naked_identifier: t
+      alias_expression:
+        alias_operator:
+          keyword: AS
+        naked_identifier: x
+      set_clause_list:
+      - keyword: SET
+      - set_clause:
+          column_reference:
+            naked_identifier: a
+          comparison_operator:
+            raw_comparison_operator: '='
+          numeric_literal: '1'
+      - comma: ','
+      - set_clause:
+          column_reference:
+          - naked_identifier: x
+          - dot: .
+          - naked_identifier: b
+          comparison_operator:
+            raw_comparison_operator: '='
+          expression:
+            column_reference:
+            - naked_identifier: x
+            - dot: .
+            - naked_identifier: b
+            binary_operator: +
+            numeric_literal: '1'
+      where_clause:
+        keyword: WHERE
+        expression:
+          column_reference:
+          - naked_identifier: x
+          - dot: .
+          - naked_identifier: a
+          comparison_operator:
+            raw_comparison_operator: '='
+          numeric_literal: '2'
+- statement_terminator: ;
+- statement:
+    update_statement:
+      keyword: UPDATE
+      table_reference:
+        naked_identifier: t
+      alias_expression:
+        naked_identifier: x
+      set_clause_list:
+        keyword: SET
+        set_clause:
+          column_reference:
+            naked_identifier: a
+          comparison_operator:
+            raw_comparison_operator: '='
+          keyword: DEFAULT
+- statement_terminator: ;
+- statement:
+    update_statement:
+    - keyword: UPDATE
+    - keyword: TOP
+    - numeric_literal: '100'
+    - table_reference:
+        naked_identifier: t
+    - set_clause_list:
+        keyword: SET
+        set_clause:
+          column_reference:
+            naked_identifier: a
+          comparison_operator:
+            raw_comparison_operator: '='
+          numeric_literal: '1'
+    - where_clause:
+        keyword: WHERE
+        expression:
+          column_reference:
+            naked_identifier: a
+          comparison_operator:
+            raw_comparison_operator: '='
+          numeric_literal: '2'
+- statement_terminator: ;
+- statement:
+    update_statement:
+      keyword: UPDATE
+      table_reference:
+        naked_identifier: t
+      from_clause:
+      - keyword: FROM
+      - from_expression:
+          from_expression_element:
+            table_expression:
+              table_reference:
+                naked_identifier: t
+      - comma: ','
+      - from_expression:
+          from_expression_element:
+            table_expression:
+              table_reference:
+                naked_identifier: u
+      set_clause_list:
+        keyword: SET
+        set_clause:
+        - column_reference:
+            naked_identifier: b
+        - comparison_operator:
+            raw_comparison_operator: '='
+        - column_reference:
+          - naked_identifier: u
+          - dot: .
+          - naked_identifier: b
+      where_clause:
+        keyword: WHERE
+        expression:
+        - column_reference:
+          - naked_identifier: t
+          - dot: .
+          - naked_identifier: a
+        - comparison_operator:
+            raw_comparison_operator: '='
+        - column_reference:
+          - naked_identifier: u
+          - dot: .
+          - naked_identifier: a
+- statement_terminator: ;
+- statement:
+    update_statement:
+      keyword: UPDATE
+      table_reference:
+        naked_identifier: t
+      set_clause_list:
+        keyword: SET
+        set_clause:
+        - column_reference:
+            naked_identifier: b
+        - comparison_operator:
+            raw_comparison_operator: '='
+        - column_reference:
+          - naked_identifier: u
+          - dot: .
+          - naked_identifier: b
+      from_clause:
+      - keyword: FROM
+      - from_expression:
+          from_expression_element:
+            table_expression:
+              table_reference:
+                naked_identifier: t
+      - comma: ','
+      - from_expression:
+          from_expression_element:
+            table_expression:
+              table_reference:
+                naked_identifier: u
+      where_clause:
+        keyword: WHERE
+        expression:
+        - column_reference:
+          - naked_identifier: t
+          - dot: .
+          - naked_identifier: a
+        - comparison_operator:
+            raw_comparison_operator: '='
+        - column_reference:
+          - naked_identifier: u
+          - dot: .
+          - naked_identifier: a
+- statement_terminator: ;
+- statement:
+    update_statement:
+      keyword: UPDATE
+      table_reference:
+        naked_identifier: t
+      set_clause_list:
+        keyword: SET
+        set_clause:
+          bracketed:
+          - start_bracket: (
+          - column_reference:
+              naked_identifier: a
+          - comma: ','
+          - column_reference:
+              naked_identifier: b
+          - end_bracket: )
+          comparison_operator:
+            raw_comparison_operator: '='
+          expression:
+            bracketed:
+              start_bracket: (
+              select_statement:
+                select_clause:
+                - keyword: SELECT
+                - select_clause_element:
+                    column_reference:
+                      naked_identifier: c
+                - comma: ','
+                - select_clause_element:
+                    column_reference:
+                      naked_identifier: d
+                from_clause:
+                  keyword: FROM
+                  from_expression:
+                    from_expression_element:
+                      table_expression:
+                        table_reference:
+                          naked_identifier: u
+                where_clause:
+                  keyword: WHERE
+                  expression:
+                  - column_reference:
+                    - naked_identifier: u
+                    - dot: .
+                    - naked_identifier: a
+                  - comparison_operator:
+                      raw_comparison_operator: '='
+                  - column_reference:
+                    - naked_identifier: t
+                    - dot: .
+                    - naked_identifier: a
+              end_bracket: )
+      where_clause:
+        keyword: WHERE
+        expression:
+          column_reference:
+            naked_identifier: a
+          comparison_operator:
+            raw_comparison_operator: '>'
+          numeric_literal: '1'
+- statement_terminator: ;
+- statement:
+    update_statement:
+      keyword: UPDATE
+      table_reference:
+        naked_identifier: t
+      set_clause_list:
+        keyword: SET
+        set_clause:
+          column_reference:
+            naked_identifier: a
+          comparison_operator:
+            raw_comparison_operator: '='
+          expression:
+            bracketed:
+              start_bracket: (
+              expression:
+                select_statement:
+                  select_clause:
+                    keyword: SELECT
+                    select_clause_element:
+                      function:
+                        function_name:
+                          function_name_identifier: MAX
+                        function_contents:
+                          bracketed:
+                            start_bracket: (
+                            expression:
+                              column_reference:
+                                naked_identifier: c
+                            end_bracket: )
+                  from_clause:
+                    keyword: FROM
+                    from_expression:
+                      from_expression_element:
+                        table_expression:
+                          table_reference:
+                            naked_identifier: u
+              end_bracket: )
+- statement_terminator: ;
+- statement:
+    update_statement:
+      keyword: UPDATE
+      table_reference:
+        naked_identifier: t
+      partition_clause:
+        keyword: PARTITION
+        bracketed:
+          start_bracket: (
+          numeric_literal: '1'
+          end_bracket: )
+      set_clause_list:
+        keyword: SET
+        set_clause:
+          column_reference:
+            naked_identifier: a
+          comparison_operator:
+            raw_comparison_operator: '='
+          numeric_literal: '1'
+- statement_terminator: ;
+- statement:
+    update_statement:
+      keyword: UPDATE
+      table_reference:
+        naked_identifier: t
+      alias_expression:
+        alias_operator:
+          keyword: AS
+        naked_identifier: x
+      partition_clause:
+        keyword: PARTITION
+        bracketed:
+          start_bracket: (
+          numeric_literal: '1'
+          end_bracket: )
+      set_clause_list:
+        keyword: SET
+        set_clause:
+          column_reference:
+            naked_identifier: a
+          comparison_operator:
+            raw_comparison_operator: '='
+          numeric_literal: '1'
+- statement_terminator: ;
+- statement:
+    update_statement:
+    - keyword: UPDATE
+    - table_reference:
+        naked_identifier: t
+    - keyword: FOR
+    - keyword: PORTION
+    - keyword: OF
+    - keyword: APPLICATION_TIME
+    - keyword: FROM
+    - expression:
+        quoted_literal: "'2024-01-01'"
+    - keyword: TO
+    - expression:
+        quoted_literal: "'2024-02-01'"
+    - set_clause_list:
+        keyword: SET
+        set_clause:
+          column_reference:
+            naked_identifier: a
+          comparison_operator:
+            raw_comparison_operator: '='
+          numeric_literal: '1'
+- statement_terminator: ;
+- statement:
+    update_statement:
+      keyword: UPDATE
+      table_reference:
+        naked_identifier: t
+      set_clause_list:
+        keyword: SET
+        set_clause:
+          column_reference:
+            naked_identifier: a
+          comparison_operator:
+            raw_comparison_operator: '='
+          numeric_literal: '1'
+      where_clause:
+        keyword: WHERE
+        expression:
+          column_reference:
+            naked_identifier: a
+          comparison_operator:
+            raw_comparison_operator: '='
+          numeric_literal: '2'
+      hint_clause:
+      - keyword: WITH
+      - keyword: HINT
+      - bracketed:
+          start_bracket: (
+          parameter: NO_CS_JOIN
+          end_bracket: )
+- statement_terminator: ;

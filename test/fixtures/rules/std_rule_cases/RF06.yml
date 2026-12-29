@@ -1120,3 +1120,14 @@ test_fail_names_with_a_word_client_delimiter_remain_quoted:
   configs:
     core:
       dialect: mysql
+
+test_fail_hana_quoted_identifier:
+  # An unquoted identifier can contain a `$` or a `#`, and can't start with a `$` or a
+  # digit.
+  fail_str: |
+    SELECT "A", "B$1", "C#1", "$$P_YEAR$$", "1D", "lower", "SELECT" FROM t
+  fix_str: |
+    SELECT A, B$1, C#1, "$$P_YEAR$$", "1D", "lower", "SELECT" FROM t
+  configs:
+    core:
+      dialect: hana

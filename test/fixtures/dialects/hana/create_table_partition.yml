@@ -1,0 +1,827 @@
+# YML test files are auto-generated from SQL files and should not be edited by
+# hand. To help enforce this, the "hash" field in the file must match a hash
+# computed by SQLFluff when running the tests. Please run
+# `python test/generate_parse_fixture_yml.py`  to generate them after adding or
+# altering SQL files.
+_hash: 2597165eec0747bdccd821375bd1fe7d2989fafbf9d820c21e561b940dff46dd
+file:
+- statement:
+    create_table_statement:
+    - keyword: CREATE
+    - keyword: COLUMN
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - bracketed:
+      - start_bracket: (
+      - column_definition:
+          naked_identifier: a
+          data_type:
+            data_type_identifier: INT
+      - comma: ','
+      - column_definition:
+          naked_identifier: b
+          data_type:
+            data_type_identifier: INT
+      - end_bracket: )
+    - table_partitioning_clause:
+      - keyword: PARTITION
+      - keyword: BY
+      - keyword: HASH
+      - bracketed:
+        - start_bracket: (
+        - column_reference:
+            naked_identifier: a
+        - comma: ','
+        - column_reference:
+            naked_identifier: b
+        - end_bracket: )
+      - keyword: PARTITIONS
+      - numeric_literal: '4'
+- statement_terminator: ;
+- statement:
+    create_table_statement:
+    - keyword: CREATE
+    - keyword: COLUMN
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - bracketed:
+        start_bracket: (
+        column_definition:
+          naked_identifier: a
+          data_type:
+            data_type_identifier: INT
+        end_bracket: )
+    - table_partitioning_clause:
+      - keyword: PARTITION
+      - keyword: BY
+      - keyword: HASH
+      - bracketed:
+          start_bracket: (
+          column_reference:
+            naked_identifier: a
+          end_bracket: )
+      - keyword: PARTITIONS
+      - function:
+          function_name:
+            function_name_identifier: GET_NUM_SERVERS
+          function_contents:
+            bracketed:
+              start_bracket: (
+              end_bracket: )
+- statement_terminator: ;
+- statement:
+    create_table_statement:
+    - keyword: CREATE
+    - keyword: COLUMN
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - bracketed:
+        start_bracket: (
+        column_definition:
+          naked_identifier: a
+          data_type:
+            data_type_identifier: INT
+        end_bracket: )
+    - table_partitioning_clause:
+      - keyword: PARTITION
+      - keyword: BY
+      - keyword: HASH
+      - bracketed:
+          start_bracket: (
+          column_reference:
+            naked_identifier: a
+          end_bracket: )
+      - keyword: PARTITIONS
+      - numeric_literal: '2'
+      - keyword: AT
+      - keyword: LOCATION
+      - bracketed:
+        - start_bracket: (
+        - quoted_literal: "'host1:30003'"
+        - comma: ','
+        - quoted_literal: "'host2:30003'"
+        - end_bracket: )
+- statement_terminator: ;
+- statement:
+    create_table_statement:
+    - keyword: CREATE
+    - keyword: COLUMN
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - bracketed:
+        start_bracket: (
+        column_definition:
+          naked_identifier: a
+          data_type:
+            data_type_identifier: INT
+        end_bracket: )
+    - table_partitioning_clause:
+      - keyword: PARTITION
+      - keyword: BY
+      - keyword: ROUNDROBIN
+      - keyword: PARTITIONS
+      - numeric_literal: '4'
+- statement_terminator: ;
+- statement:
+    create_table_statement:
+    - keyword: CREATE
+    - keyword: COLUMN
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - bracketed:
+        start_bracket: (
+        column_definition:
+          naked_identifier: a
+          data_type:
+            data_type_identifier: DATE
+        end_bracket: )
+    - table_partitioning_clause:
+      - keyword: PARTITION
+      - keyword: BY
+      - keyword: RANGE
+      - bracketed:
+          start_bracket: (
+          column_reference:
+            naked_identifier: a
+          end_bracket: )
+      - bracketed:
+        - start_bracket: (
+        - table_partition_element:
+          - keyword: PARTITION
+          - quoted_literal: "'2010-01-01'"
+          - comparison_operator:
+            - raw_comparison_operator: <
+            - raw_comparison_operator: '='
+          - keyword: VALUES
+          - comparison_operator:
+              raw_comparison_operator: <
+          - quoted_literal: "'2020-01-01'"
+        - comma: ','
+        - table_partition_element:
+          - keyword: PARTITION
+          - keyword: VALUE
+          - comparison_operator:
+              raw_comparison_operator: '='
+          - quoted_literal: "'2020-05-01'"
+        - comma: ','
+        - table_partition_element:
+          - keyword: PARTITION
+          - keyword: VALUES
+          - comparison_operator:
+              raw_comparison_operator: '='
+          - quoted_literal: "'2021-05-01'"
+        - comma: ','
+        - table_partition_element:
+          - keyword: PARTITION
+          - keyword: OTHERS
+        - end_bracket: )
+- statement_terminator: ;
+- statement:
+    create_table_statement:
+    - keyword: CREATE
+    - keyword: COLUMN
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - bracketed:
+        start_bracket: (
+        column_definition:
+          naked_identifier: a
+          data_type:
+            data_type_identifier: INT
+        end_bracket: )
+    - table_partitioning_clause:
+      - keyword: PARTITION
+      - keyword: BY
+      - keyword: RANGE
+      - bracketed:
+          start_bracket: (
+          column_reference:
+            naked_identifier: a
+          end_bracket: )
+      - bracketed:
+        - start_bracket: (
+        - table_partition_element:
+          - keyword: PARTITION
+          - numeric_literal:
+              sign_indicator: '-'
+              numeric_literal: '10'
+          - comparison_operator:
+            - raw_comparison_operator: <
+            - raw_comparison_operator: '='
+          - keyword: VALUES
+          - comparison_operator:
+              raw_comparison_operator: <
+          - numeric_literal: '0'
+          - keyword: PERSISTENT
+          - keyword: MEMORY
+          - keyword: 'ON'
+        - comma: ','
+        - table_partition_element:
+          - keyword: PARTITION
+          - numeric_literal: '0'
+          - comparison_operator:
+            - raw_comparison_operator: <
+            - raw_comparison_operator: '='
+          - keyword: VALUES
+          - comparison_operator:
+              raw_comparison_operator: <
+          - numeric_literal: '10'
+          - keyword: NUMA
+          - keyword: NODE
+          - bracketed:
+              start_bracket: (
+              numeric_literal: '1'
+              end_bracket: )
+        - comma: ','
+        - table_partition_element:
+          - keyword: PARTITION
+          - keyword: OTHERS
+          - keyword: DYNAMIC
+          - keyword: THRESHOLD
+          - numeric_literal: '1000000'
+        - end_bracket: )
+- statement_terminator: ;
+- statement:
+    create_table_statement:
+    - keyword: CREATE
+    - keyword: COLUMN
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - bracketed:
+      - start_bracket: (
+      - column_definition:
+          naked_identifier: a
+          data_type:
+            data_type_identifier: INT
+      - comma: ','
+      - column_definition:
+          naked_identifier: b
+          data_type:
+            data_type_identifier: DATE
+      - end_bracket: )
+    - table_partitioning_clause:
+      - keyword: PARTITION
+      - keyword: BY
+      - keyword: HASH
+      - bracketed:
+          start_bracket: (
+          column_reference:
+            naked_identifier: a
+          end_bracket: )
+      - keyword: PARTITIONS
+      - numeric_literal: '4'
+      - comma: ','
+      - keyword: RANGE
+      - bracketed:
+          start_bracket: (
+          function:
+            function_name:
+              function_name_identifier: YEAR
+            function_contents:
+              bracketed:
+                start_bracket: (
+                expression:
+                  column_reference:
+                    naked_identifier: b
+                end_bracket: )
+          end_bracket: )
+      - bracketed:
+        - start_bracket: (
+        - table_partition_element:
+          - keyword: PARTITION
+          - numeric_literal: '2010'
+          - comparison_operator:
+            - raw_comparison_operator: <
+            - raw_comparison_operator: '='
+          - keyword: VALUES
+          - comparison_operator:
+              raw_comparison_operator: <
+          - numeric_literal: '2020'
+        - comma: ','
+        - table_partition_element:
+          - keyword: PARTITION
+          - keyword: OTHERS
+          - keyword: 'NO'
+          - keyword: DYNAMIC
+        - end_bracket: )
+- statement_terminator: ;
+- statement:
+    create_table_statement:
+    - keyword: CREATE
+    - keyword: COLUMN
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - bracketed:
+      - start_bracket: (
+      - column_definition:
+          naked_identifier: a
+          data_type:
+            data_type_identifier: INT
+      - comma: ','
+      - column_definition:
+          naked_identifier: b
+          data_type:
+            data_type_identifier: NVARCHAR
+            bracketed_arguments:
+              bracketed:
+                start_bracket: (
+                numeric_literal: '8'
+                end_bracket: )
+      - end_bracket: )
+    - table_partitioning_clause:
+      - keyword: PARTITION
+      - keyword: BY
+      - keyword: RANGE
+      - bracketed:
+          start_bracket: (
+          column_reference:
+            naked_identifier: b
+          end_bracket: )
+      - bracketed:
+        - start_bracket: (
+        - table_partition_element:
+          - keyword: PARTITION
+          - keyword: VALUE
+          - comparison_operator:
+              raw_comparison_operator: '='
+          - quoted_literal: "'00000000'"
+          - keyword: IS
+          - keyword: CURRENT
+        - comma: ','
+        - table_partition_element:
+          - keyword: PARTITION
+          - keyword: OTHERS
+        - end_bracket: )
+      - keyword: WITH
+      - keyword: PARTITIONING
+      - keyword: 'ON'
+      - keyword: ANY
+      - keyword: COLUMNS
+      - keyword: 'ON'
+      - keyword: FOR
+      - keyword: NON
+      - keyword: CURRENT
+      - keyword: PARTITIONS
+      - keyword: UNIQUE
+      - keyword: CONSTRAINTS
+      - keyword: 'OFF'
+      - keyword: FOR
+      - keyword: DEFAULT
+      - keyword: STORAGE
+      - keyword: NON
+      - keyword: CURRENT
+      - keyword: PARTITIONS
+      - keyword: PAGE
+      - keyword: LOADABLE
+- statement_terminator: ;
+- statement:
+    create_table_statement:
+    - keyword: CREATE
+    - keyword: COLUMN
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - bracketed:
+        start_bracket: (
+        column_definition:
+          naked_identifier: a
+          data_type:
+            data_type_identifier: NVARCHAR
+            bracketed_arguments:
+              bracketed:
+                start_bracket: (
+                numeric_literal: '8'
+                end_bracket: )
+        end_bracket: )
+    - table_partitioning_clause:
+      - keyword: PARTITION
+      - keyword: BY
+      - keyword: RANGE
+      - bracketed:
+          start_bracket: (
+          column_reference:
+            naked_identifier: a
+          keyword: AS
+          data_type:
+            data_type_identifier: INT
+          end_bracket: )
+      - bracketed:
+          start_bracket: (
+          table_partition_element:
+          - keyword: PARTITION
+          - numeric_literal: '0'
+          - comparison_operator:
+            - raw_comparison_operator: <
+            - raw_comparison_operator: '='
+          - keyword: VALUES
+          - comparison_operator:
+              raw_comparison_operator: <
+          - numeric_literal: '10'
+          end_bracket: )
+      - keyword: FOR
+      - keyword: DEFAULT
+      - keyword: STORAGE
+      - keyword: ALL
+      - keyword: PARTITIONS
+      - keyword: COLUMN
+      - keyword: LOADABLE
+- statement_terminator: ;
+- statement:
+    create_table_statement:
+    - keyword: CREATE
+    - keyword: COLUMN
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - bracketed:
+      - start_bracket: (
+      - column_definition:
+          naked_identifier: a
+          data_type:
+            data_type_identifier: INT
+      - comma: ','
+      - column_definition:
+          naked_identifier: b
+          data_type:
+            data_type_identifier: INT
+      - end_bracket: )
+    - table_partitioning_clause:
+      - keyword: PARTITION
+      - keyword: BY
+      - keyword: RANGE
+      - bracketed:
+          start_bracket: (
+          column_reference:
+            naked_identifier: a
+          end_bracket: )
+      - bracketed:
+        - start_bracket: (
+        - bracketed:
+          - start_bracket: (
+          - table_partition_element:
+            - keyword: PARTITION
+            - numeric_literal: '0'
+            - comparison_operator:
+              - raw_comparison_operator: <
+              - raw_comparison_operator: '='
+            - keyword: VALUES
+            - comparison_operator:
+                raw_comparison_operator: <
+            - numeric_literal: '10'
+            - keyword: INSERT
+            - keyword: 'ON'
+          - comma: ','
+          - table_partition_element:
+            - keyword: PARTITION
+            - numeric_literal: '10'
+            - comparison_operator:
+              - raw_comparison_operator: <
+              - raw_comparison_operator: '='
+            - keyword: VALUES
+            - comparison_operator:
+                raw_comparison_operator: <
+            - numeric_literal: '20'
+            - keyword: INSERT
+            - keyword: 'OFF'
+          - end_bracket: )
+        - keyword: SUBPARTITION
+        - keyword: BY
+        - keyword: RANGE
+        - bracketed:
+            start_bracket: (
+            column_reference:
+              naked_identifier: b
+            end_bracket: )
+        - bracketed:
+          - start_bracket: (
+          - table_partition_element:
+            - keyword: PARTITION
+            - numeric_literal: '0'
+            - comparison_operator:
+              - raw_comparison_operator: <
+              - raw_comparison_operator: '='
+            - keyword: VALUES
+            - comparison_operator:
+                raw_comparison_operator: <
+            - numeric_literal: '5'
+          - comma: ','
+          - table_partition_element:
+            - keyword: PARTITION
+            - keyword: OTHERS
+          - end_bracket: )
+        - comma: ','
+        - bracketed:
+            start_bracket: (
+            table_partition_element:
+            - keyword: PARTITION
+            - numeric_literal: '20'
+            - comparison_operator:
+              - raw_comparison_operator: <
+              - raw_comparison_operator: '='
+            - keyword: VALUES
+            - comparison_operator:
+                raw_comparison_operator: <
+            - numeric_literal: '30'
+            - keyword: PAGE
+            - keyword: LOADABLE
+            end_bracket: )
+        - keyword: SUBPARTITION
+        - keyword: BY
+        - keyword: HASH
+        - bracketed:
+            start_bracket: (
+            column_reference:
+              naked_identifier: b
+            end_bracket: )
+        - keyword: PARTITIONS
+        - numeric_literal: '2'
+        - keyword: AT
+        - keyword: LOCATION
+        - bracketed:
+            start_bracket: (
+            quoted_literal: "'host1:30003'"
+            end_bracket: )
+        - comma: ','
+        - bracketed:
+            start_bracket: (
+            table_partition_element:
+            - keyword: PARTITION
+            - keyword: OTHERS
+            - keyword: GROUP
+            - keyword: NAME
+            - quoted_literal: "'my_group'"
+            end_bracket: )
+        - end_bracket: )
+      - keyword: PRIMARY
+      - keyword: KEY
+      - keyword: UPDATE
+      - keyword: 'OFF'
+- statement_terminator: ;
+- statement:
+    create_table_statement:
+    - keyword: CREATE
+    - keyword: COLUMN
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - bracketed:
+        start_bracket: (
+        column_definition:
+          naked_identifier: a
+          data_type:
+            data_type_identifier: INT
+        end_bracket: )
+    - comment_clause:
+        keyword: COMMENT
+        quoted_literal: "'Partitioned'"
+    - table_partitioning_clause:
+      - keyword: PARTITION
+      - keyword: BY
+      - keyword: HASH
+      - bracketed:
+          start_bracket: (
+          column_reference:
+            naked_identifier: a
+          end_bracket: )
+      - keyword: PARTITIONS
+      - numeric_literal: '4'
+    - keyword: UNLOAD
+    - keyword: PRIORITY
+    - numeric_literal: '5'
+- statement_terminator: ;
+- statement:
+    create_table_statement:
+    - keyword: CREATE
+    - keyword: COLUMN
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - bracketed:
+      - start_bracket: (
+      - column_definition:
+          naked_identifier: a
+          data_type:
+            data_type_identifier: INT
+      - comma: ','
+      - column_definition:
+          naked_identifier: _dataaging
+          data_type:
+            data_type_identifier: NVARCHAR
+            bracketed_arguments:
+              bracketed:
+                start_bracket: (
+                numeric_literal: '8'
+                end_bracket: )
+      - end_bracket: )
+    - table_partitioning_clause:
+      - keyword: PARTITION
+      - keyword: BY
+      - keyword: HASH
+      - bracketed:
+          start_bracket: (
+          column_reference:
+            naked_identifier: a
+          end_bracket: )
+      - keyword: PARTITIONS
+      - numeric_literal: '4'
+      - comma: ','
+      - keyword: RANGE
+      - bracketed:
+          start_bracket: (
+          column_reference:
+            naked_identifier: _dataaging
+          end_bracket: )
+      - bracketed:
+        - start_bracket: (
+        - keyword: USING
+        - keyword: DEFAULT
+        - keyword: STORAGE
+        - bracketed:
+          - start_bracket: (
+          - table_partition_element:
+            - keyword: PARTITION
+            - keyword: VALUE
+            - comparison_operator:
+                raw_comparison_operator: '='
+            - quoted_literal: "'00000000'"
+            - keyword: IS
+            - keyword: CURRENT
+          - comma: ','
+          - table_partition_element:
+            - keyword: PARTITION
+            - keyword: OTHERS
+          - end_bracket: )
+        - end_bracket: )
+- statement_terminator: ;
+- statement:
+    create_table_statement:
+    - keyword: CREATE
+    - keyword: COLUMN
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - bracketed:
+        start_bracket: (
+        column_definition:
+          naked_identifier: a
+          data_type:
+            data_type_identifier: INT
+        end_bracket: )
+    - table_partitioning_clause:
+      - keyword: PARTITION
+      - keyword: BY
+      - keyword: RANGE
+      - bracketed:
+          start_bracket: (
+          column_reference:
+            naked_identifier: a
+          end_bracket: )
+      - bracketed:
+        - start_bracket: (
+        - keyword: USING
+        - keyword: DEFAULT
+        - keyword: STORAGE
+        - bracketed:
+            start_bracket: (
+            table_partition_element:
+            - keyword: PARTITION
+            - numeric_literal: '0'
+            - comparison_operator:
+              - raw_comparison_operator: <
+              - raw_comparison_operator: '='
+            - keyword: VALUES
+            - comparison_operator:
+                raw_comparison_operator: <
+            - numeric_literal: '10'
+            end_bracket: )
+        - keyword: USING
+        - keyword: EXTENDED
+        - keyword: STORAGE
+        - bracketed:
+            start_bracket: (
+            table_partition_element:
+            - keyword: PARTITION
+            - numeric_literal: '10'
+            - comparison_operator:
+              - raw_comparison_operator: <
+              - raw_comparison_operator: '='
+            - keyword: VALUES
+            - comparison_operator:
+                raw_comparison_operator: <
+            - numeric_literal: '20'
+            end_bracket: )
+        - end_bracket: )
+- statement_terminator: ;
+- statement:
+    create_table_statement:
+    - keyword: CREATE
+    - keyword: COLUMN
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - bracketed:
+      - start_bracket: (
+      - column_definition:
+          naked_identifier: a
+          data_type:
+            data_type_identifier: INT
+      - comma: ','
+      - column_definition:
+          naked_identifier: b
+          data_type:
+            data_type_identifier: DATE
+          column_constraint_segment:
+          - keyword: NOT
+          - keyword: 'NULL'
+      - end_bracket: )
+    - table_partitioning_clause:
+      - keyword: PARTITION
+      - keyword: BY
+      - keyword: RANGE
+      - bracketed:
+          start_bracket: (
+          function:
+            function_name:
+              function_name_identifier: YEAR
+            function_contents:
+              bracketed:
+                start_bracket: (
+                expression:
+                  column_reference:
+                    naked_identifier: b
+                end_bracket: )
+          end_bracket: )
+      - bracketed:
+        - start_bracket: (
+        - table_partition_element:
+          - keyword: PARTITION
+          - quoted_literal: "'2020'"
+          - comparison_operator:
+            - raw_comparison_operator: <
+            - raw_comparison_operator: '='
+          - keyword: VALUES
+          - comparison_operator:
+              raw_comparison_operator: <
+          - quoted_literal: "'2021'"
+        - comma: ','
+        - table_partition_element:
+          - keyword: PARTITION
+          - keyword: OTHERS
+          - keyword: DYNAMIC
+          - keyword: INTERVAL
+          - numeric_literal: '2'
+          - keyword: YEAR
+        - end_bracket: )
+- statement_terminator: ;
+- statement:
+    create_table_statement:
+    - keyword: CREATE
+    - keyword: COLUMN
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - bracketed:
+        start_bracket: (
+        column_definition:
+          naked_identifier: a
+          data_type:
+            data_type_identifier: INT
+        end_bracket: )
+    - table_partitioning_clause:
+      - keyword: PARTITION
+      - keyword: BY
+      - keyword: RANGE
+      - bracketed:
+          start_bracket: (
+          column_reference:
+            naked_identifier: a
+          end_bracket: )
+      - bracketed:
+        - start_bracket: (
+        - table_partition_element:
+          - keyword: PARTITION
+          - numeric_literal: '1'
+          - comparison_operator:
+            - raw_comparison_operator: <
+            - raw_comparison_operator: '='
+          - keyword: VALUES
+          - comparison_operator:
+              raw_comparison_operator: <
+          - numeric_literal: '9'
+        - comma: ','
+        - table_partition_element:
+          - keyword: PARTITION
+          - keyword: OTHERS
+          - keyword: DYNAMIC
+          - keyword: INTERVAL
+          - numeric_literal: '10'
+        - end_bracket: )
+- statement_terminator: ;

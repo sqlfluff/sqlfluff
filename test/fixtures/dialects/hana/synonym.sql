@@ -1,0 +1,15 @@
+CREATE SYNONYM s FOR my_schema.t;
+
+CREATE OR REPLACE SYNONYM my_schema.s FOR my_database.my_schema.t;
+
+CREATE PUBLIC SYNONYM s FOR t;
+
+CREATE SCHEMA SYNONYM s FOR my_schema;
+
+CREATE OR REPLACE SCHEMA SYNONYM s FOR my_database.my_schema;
+
+DROP SYNONYM my_schema.s;
+
+DROP PUBLIC SYNONYM s CASCADE;
+
+DROP SCHEMA SYNONYM s;

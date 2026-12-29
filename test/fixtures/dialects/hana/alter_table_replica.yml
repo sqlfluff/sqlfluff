@@ -1,0 +1,140 @@
+# YML test files are auto-generated from SQL files and should not be edited by
+# hand. To help enforce this, the "hash" field in the file must match a hash
+# computed by SQLFluff when running the tests. Please run
+# `python test/generate_parse_fixture_yml.py`  to generate them after adding or
+# altering SQL files.
+_hash: c614fdccc934cd2950951cfe51deacf80decb86f8395cb34006a82bb994aa5da
+file:
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - keyword: ADD
+    - keyword: REPLICA
+    - keyword: AT
+    - quoted_literal: "'host1:30003'"
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - keyword: ADD
+    - keyword: ASYNCHRONOUS
+    - keyword: ROW
+    - keyword: REPLICA
+    - bracketed:
+      - start_bracket: (
+      - column_reference:
+          naked_identifier: a
+      - comma: ','
+      - column_reference:
+          naked_identifier: b
+      - end_bracket: )
+    - table_partitioning_clause:
+      - keyword: PARTITION
+      - keyword: BY
+      - keyword: HASH
+      - bracketed:
+          start_bracket: (
+          column_reference:
+            naked_identifier: a
+          end_bracket: )
+      - keyword: PARTITIONS
+      - numeric_literal: '4'
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - keyword: DROP
+    - keyword: REPLICA
+    - keyword: AT
+    - keyword: ALL
+    - keyword: LOCATIONS
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - keyword: DROP
+    - keyword: REPLICA
+    - keyword: AT
+    - keyword: LOCATIONS
+    - bracketed:
+      - start_bracket: (
+      - quoted_literal: "'host1:30003'"
+      - comma: ','
+      - quoted_literal: "'host2:30003'"
+      - end_bracket: )
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - keyword: ENABLE
+    - keyword: ASYNCHRONOUS
+    - keyword: REPLICA
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - keyword: DISABLE
+    - keyword: REPLICA
+    - keyword: PARTITION
+    - numeric_literal: '2'
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - keyword: MOVE
+    - keyword: REPLICA
+    - keyword: FROM
+    - quoted_literal: "'host1:30003'"
+    - keyword: TO
+    - quoted_literal: "'host2:30003'"
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - keyword: MOVE
+    - keyword: REPLICA
+    - keyword: PARTITION
+    - numeric_literal: '1'
+    - keyword: FROM
+    - keyword: LOCATION
+    - quoted_literal: "'host1:30003'"
+    - keyword: TO
+    - keyword: LOCATION
+    - quoted_literal: "'host2:30003'"
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - keyword: SET
+    - keyword: REPLICA
+    - keyword: SOURCE
+    - keyword: AT
+    - quoted_literal: "'host1:30003'"
+- statement_terminator: ;

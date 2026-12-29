@@ -37,8 +37,8 @@ class Rule_CV11(BaseRule):
         This rule is disabled by default for Teradata because it supports different
         type casting apart from CONVERT and ::
         e.g DATE '2007-01-01', '9999-12-31' (DATE).
-        It is also disabled for Oracle, Athena, and Trino because they do not
-        support ``::`` or a type-casting ``CONVERT`` (Oracle's ``CONVERT``
+        It is also disabled for Oracle, Athena, Trino, and SAP HANA because they
+        do not support ``::`` or a type-casting ``CONVERT`` (Oracle's ``CONVERT``
         converts character sets, not types).
 
     .. note::
@@ -332,11 +332,11 @@ class Rule_CV11(BaseRule):
         # Config type hints
         self.preferred_type_casting_style: str
 
-        # Rule disabled for teradata, athena, trino, or oracle.
+        # Rule disabled for teradata, athena, trino, oracle, or hana.
         # They only support one of the options
         # TODO: add additional dialects that only support a single option here.
         # TODO: add a tier list for dialects support multiples, but not all.
-        if context.dialect.name in ("teradata", "athena", "trino", "oracle"):
+        if context.dialect.name in ("teradata", "athena", "trino", "oracle", "hana"):
             return None
 
         # If we're in a templated section, don't consider the current location.

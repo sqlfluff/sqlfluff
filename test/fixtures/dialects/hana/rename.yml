@@ -1,0 +1,79 @@
+# YML test files are auto-generated from SQL files and should not be edited by
+# hand. To help enforce this, the "hash" field in the file must match a hash
+# computed by SQLFluff when running the tests. Please run
+# `python test/generate_parse_fixture_yml.py`  to generate them after adding or
+# altering SQL files.
+_hash: 1a90736cca194d8d65759fde9cae13b2c240f4114e5b060ed787b1ee8089f1cd
+file:
+- statement:
+    rename_statement:
+    - keyword: RENAME
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - keyword: TO
+    - table_reference:
+        naked_identifier: u
+- statement_terminator: ;
+- statement:
+    rename_statement:
+    - keyword: RENAME
+    - keyword: TABLE
+    - table_reference:
+      - naked_identifier: my_schema
+      - dot: .
+      - naked_identifier: t
+    - keyword: TO
+    - table_reference:
+      - naked_identifier: other_schema
+      - dot: .
+      - naked_identifier: u
+- statement_terminator: ;
+- statement:
+    rename_statement:
+    - keyword: RENAME
+    - keyword: COLUMN
+    - column_reference:
+      - naked_identifier: t
+      - dot: .
+      - naked_identifier: a
+    - keyword: TO
+    - column_reference:
+        naked_identifier: b
+- statement_terminator: ;
+- statement:
+    rename_statement:
+    - keyword: RENAME
+    - keyword: COLUMN
+    - column_reference:
+      - naked_identifier: my_schema
+      - dot: .
+      - naked_identifier: t
+      - dot: .
+      - naked_identifier: a
+    - keyword: TO
+    - column_reference:
+        naked_identifier: b
+- statement_terminator: ;
+- statement:
+    rename_statement:
+    - keyword: RENAME
+    - keyword: INDEX
+    - index_reference:
+      - naked_identifier: my_schema
+      - dot: .
+      - naked_identifier: i
+    - keyword: TO
+    - index_reference:
+        naked_identifier: j
+- statement_terminator: ;
+- statement:
+    rename_statement:
+    - keyword: RENAME
+    - keyword: SCHEMA
+    - schema_reference:
+        naked_identifier: my_schema
+    - keyword: TO
+    - schema_reference:
+        naked_identifier: other_schema
+- statement_terminator: ;

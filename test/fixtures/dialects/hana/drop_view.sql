@@ -1,0 +1,3 @@
+DROP VIEW v;
+
+DROP VIEW my_schema.v RESTRICT;
