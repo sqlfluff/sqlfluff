@@ -228,3 +228,8 @@ ALTER TABLE report MOVE PARTITION p1
 ALTER TABLE report MOVE PARTITION p1
     NESTED TABLE entries STORE AS entries_store
     ((entry_id DEFAULT (1 + 2) NOT NULL, UNIQUE (entry_id)) TABLESPACE nested_ts);
+
+-- Internal and external partitions of a hybrid partitioned table.
+ALTER TABLE report MOVE PARTITION p1 INTERNAL TABLESPACE users;
+ALTER TABLE report MOVE PARTITION p1 EXTERNAL TABLESPACE users;
+ALTER TABLE report MOVE PARTITION FOR (10) INTERNAL READ ONLY TABLESPACE users;
