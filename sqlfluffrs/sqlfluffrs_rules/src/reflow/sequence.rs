@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -242,10 +242,34 @@ impl<'a> ReflowBuilder<'a> {
     }
 }
 
+/// Whether this indent's impulse is suppressed: a `values_clause` used
+/// directly as a table expression (e.g. `FROM (VALUES ...)`) should not
+/// indent its rows one level deeper than `VALUES`, because the
+/// surrounding brackets already provide that level. Mirrors the check in
+/// Python's `ReflowSequence._elements_from_raw_segments`; `INSERT` and
+/// standalone `VALUES` keep the extra level.
+fn is_suppressed_values_indent(depth_info: &DepthInfo) -> bool {
+    let stack = &depth_info.stack_class_types;
+    if stack.len() < 4 {
+        return false;
+    }
+    let has = |idx: usize, ty: &str| stack[idx].iter().any(|t| t == ty);
+    has(stack.len() - 1, "values_clause")
+        && has(stack.len() - 2, "table_expression")
+        && has(stack.len() - 4, "bracketed")
+}
+
 /// `ReflowPoint._generate_indent_stats`.
-pub(super) fn point(arena: &Arena, segments: Vec<NodeId>) -> ReflowPoint {
+pub(super) fn point(
+    arena: &Arena,
+    segments: Vec<NodeId>,
+    suppressed_indents: &HashSet<NodeId>,
+) -> ReflowPoint {
     let (mut trough, mut sum, mut implicit) = (0, 0, Vec::new());
     for &seg in &segments {
+        if suppressed_indents.contains(&seg) {
+            continue;
+        }
         if let Some(is_implicit) = arena.is_implicit(seg) {
             sum += if arena.is_type(seg, "dedent") { -1 } else { 1 };
             if is_implicit {
@@ -304,23 +328,29 @@ pub(crate) fn build(arena: &Arena, config: &ReflowConfig) -> ReflowSequence {
     let depth_map = std::mem::take(&mut b.depth_map);
     let mut elements = Vec::with_capacity(depth_map.len());
     let mut buff: Vec<NodeId> = Vec::new();
+    let mut suppressed_buff: HashSet<NodeId> = HashSet::new();
     for (seg, depth_info) in &depth_map {
         if is_point_segment(arena, *seg) {
             buff.push(*seg);
+            if arena.is_type(*seg, "indent") && is_suppressed_values_indent(depth_info) {
+                suppressed_buff.insert(*seg);
+            }
             continue;
         }
         if !elements.is_empty() || !buff.is_empty() {
             elements.push(ReflowElement::Point(point(
                 arena,
                 std::mem::take(&mut buff),
+                &suppressed_buff,
             )));
         }
+        suppressed_buff.clear();
         elements.push(ReflowElement::Block(Box::new(
             b.block(*seg, depth_info.clone()),
         )));
     }
     if !buff.is_empty() {
-        elements.push(ReflowElement::Point(point(arena, buff)));
+        elements.push(ReflowElement::Point(point(arena, buff, &suppressed_buff)));
     }
     ReflowSequence {
         elements,
@@ -331,7 +361,7 @@ pub(crate) fn build(arena: &Arena, config: &ReflowConfig) -> ReflowSequence {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use sqlfluffrs_parser::parser::{Node, RawSegmentKwargs};
+    use sqlfluffrs_parser::parser::{MetaType, Node, RawSegmentKwargs};
 
     fn raw(segment_type: &str, raw: &str) -> Node {
         Node::new_raw(
@@ -436,5 +466,88 @@ mod tests {
                 .collect::<Vec<_>>(),
             vec![(1, 3), (2, 3)]
         );
+    }
+
+    fn segment(segment_type: &str, children: Vec<Node>) -> Node {
+        Node::Segment {
+            segment_class: format!("{segment_type}Segment").into(),
+            segment_type: Some(segment_type.to_string().into()),
+            pos_marker: None,
+            class_types: vec![segment_type.to_string(), "base".to_string()],
+            children,
+        }
+    }
+
+    fn meta(meta_type: MetaType) -> Node {
+        Node::Meta {
+            meta_type,
+            pos_marker: None,
+            block_uuid: None,
+        }
+    }
+
+    fn point_impulses(tree: &Node) -> Vec<(i32, i32)> {
+        let arena = Arena::from_node(tree);
+        let sequence = build(&arena, &ReflowConfig::from_layout(HashMap::new()));
+        sequence
+            .elements
+            .iter()
+            .filter_map(|e| match e {
+                ReflowElement::Point(point) => Some((point.impulse, point.trough)),
+                ReflowElement::Block(_) => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn bracketed_values_indent_impulse_is_suppressed() {
+        // FROM (VALUES (1)): the values_clause Indent/Dedent pair sits in
+        // a bracketed table_expression, so both impulses are suppressed
+        // and the rows align with VALUES (Python parity, issue 7543).
+        let values = segment(
+            "values_clause",
+            vec![
+                raw("keyword", "VALUES"),
+                meta(MetaType::Indent { is_implicit: false }),
+                raw("numeric_literal", "1"),
+                meta(MetaType::Dedent { is_implicit: false }),
+            ],
+        );
+        let tree = segment(
+            "file",
+            vec![segment(
+                "bracketed",
+                vec![
+                    raw("start_bracket", "("),
+                    segment(
+                        "from_expression_element",
+                        vec![segment("table_expression", vec![values])],
+                    ),
+                    raw("end_bracket", ")"),
+                ],
+            )],
+        );
+        // Points: after VALUES, after "1", after ")". The first two
+        // carry the suppressed Indent and Dedent.
+        assert_eq!(point_impulses(&tree), vec![(0, 0), (0, 0), (0, 0)]);
+    }
+
+    #[test]
+    fn unbracketed_values_indent_impulse_is_kept() {
+        // INSERT-style VALUES: no bracketed table_expression around the
+        // clause, so the rows keep nesting one level deeper.
+        let values = segment(
+            "values_clause",
+            vec![
+                raw("keyword", "VALUES"),
+                meta(MetaType::Indent { is_implicit: false }),
+                raw("numeric_literal", "1"),
+                meta(MetaType::Dedent { is_implicit: false }),
+                raw("end_bracket", ")"),
+            ],
+        );
+        let tree = segment("file", vec![segment("insert_statement", vec![values])]);
+        // Points: after VALUES (Indent), after "1" (Dedent).
+        assert_eq!(point_impulses(&tree), vec![(1, 0), (-1, -1)]);
     }
 }

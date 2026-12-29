@@ -170,6 +170,7 @@ class ReflowSequence:
         """
         elem_buff: ReflowSequenceType = []
         seg_buff: list[RawSegment] = []
+        suppressed_buff: set[int] = set()
         parent_config_cache: dict[tuple[int, ...], ParentStackConfigs] = {
             (): ({}, {}, {}, {})
         }
@@ -186,11 +187,32 @@ class ReflowSequence:
             ):
                 # Add to the buffer and move on.
                 seg_buff.append(seg)
+                if "indent" in seg_types:
+                    # A values_clause used directly as a table expression
+                    # (e.g. FROM (VALUES ...)) should not indent its rows
+                    # one level deeper than VALUES: the surrounding
+                    # brackets already provide that level. Suppress the
+                    # indent impulse of its Indent/Dedent pair. INSERT
+                    # and standalone VALUES keep the extra level.
+                    depth_info = depth_info_map.get(seg.uuid)
+                    if depth_info and len(depth_info.stack_class_types) >= 4:
+                        stack = depth_info.stack_class_types
+                        if (
+                            "values_clause" in stack[-1]
+                            and "table_expression" in stack[-2]
+                            and "bracketed" in stack[-4]
+                        ):
+                            suppressed_buff.add(seg.uuid)
                 continue
             elif elem_buff or seg_buff:
                 # There are elements. The last will have been a block.
                 # Add a point before we add the block. NOTE: It may be empty.
-                elem_buff.append(ReflowPoint(segments=tuple(seg_buff)))
+                elem_buff.append(
+                    ReflowPoint(
+                        segments=tuple(seg_buff),
+                        suppressed_indent_uuids=frozenset(suppressed_buff),
+                    )
+                )
             # Add the block, with config info.
             elem_buff.append(
                 ReflowBlock._from_config_cached(
@@ -204,11 +226,17 @@ class ReflowSequence:
             )
             # Empty the buffer
             seg_buff.clear()
+            suppressed_buff.clear()
 
         # If we ended with a buffer, apply it.
         # TODO: Consider removing this clause?
         if seg_buff:  # pragma: no cover
-            elem_buff.append(ReflowPoint(segments=tuple(seg_buff)))
+            elem_buff.append(
+                ReflowPoint(
+                    segments=tuple(seg_buff),
+                    suppressed_indent_uuids=frozenset(suppressed_buff),
+                )
+            )
         return elem_buff
 
     @classmethod

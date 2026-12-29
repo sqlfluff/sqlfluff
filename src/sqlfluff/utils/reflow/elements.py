@@ -409,6 +409,14 @@ class ReflowPoint(ReflowElement):
     passed in as required.
     """
 
+    #: UUIDs of indent meta segments in this point whose indent impulse
+    #: should be ignored. This is used for the ``Indent``/``Dedent`` pair
+    #: of a ``values_clause`` used as a table expression (e.g.
+    #: ``FROM (VALUES ...)``): the surrounding brackets already provide
+    #: the indent level, so the rows should align with ``VALUES`` rather
+    #: than nest one level deeper as they do in ``INSERT ... VALUES``.
+    suppressed_indent_uuids: frozenset[int] = frozenset()
+
     _stats: Optional[IndentStats] = field(
         default=None, init=False, repr=False, compare=False
     )
@@ -461,7 +469,7 @@ class ReflowPoint(ReflowElement):
         """Iterate through any indent segments and extract their values."""
         values = []
         for seg in self.segments:
-            if seg.is_type("indent"):
+            if seg.is_type("indent") and seg.uuid not in self.suppressed_indent_uuids:
                 indent_seg = cast(Indent, seg)
                 if exclude_block_indents and indent_seg.block_uuid:
                     continue
@@ -471,6 +479,7 @@ class ReflowPoint(ReflowElement):
     @staticmethod
     def _generate_indent_stats(
         segments: Sequence[RawSegment],
+        suppressed_indent_uuids: frozenset[int] = frozenset(),
     ) -> IndentStats:
         """Generate the change in intended indent balance.
 
@@ -480,7 +489,7 @@ class ReflowPoint(ReflowElement):
         running_sum = 0
         implicit_indents: list[int] = []
         for seg in segments:
-            if seg.is_type("indent"):
+            if seg.is_type("indent") and seg.uuid not in suppressed_indent_uuids:
                 indent_seg = cast(Indent, seg)
                 running_sum += indent_seg.indent_val
                 # Do we need to add a new implicit indent?
@@ -500,7 +509,9 @@ class ReflowPoint(ReflowElement):
         """Get the change in intended indent balance from this point."""
         stats = self._stats
         if stats is None:
-            stats = self._generate_indent_stats(self.segments)
+            stats = self._generate_indent_stats(
+                self.segments, self.suppressed_indent_uuids
+            )
             object.__setattr__(self, "_stats", stats)
         return stats
 
