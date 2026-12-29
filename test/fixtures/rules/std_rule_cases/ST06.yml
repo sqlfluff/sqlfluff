@@ -516,6 +516,59 @@ test_pass_create_view_with_explicit_quoted_columns_clickhouse:
       e.dept
     FROM employees e
 
+test_pass_create_materialized_view_with_explicit_columns_postgres:
+  configs:
+    core:
+      dialect: postgres
+  pass_str: |
+    CREATE MATERIALIZED VIEW v (total, id) AS
+    SELECT a + 1, b FROM t
+
+test_pass_create_materialized_view_with_explicit_columns_databricks:
+  configs:
+    core:
+      dialect: databricks
+  pass_str: |
+    CREATE MATERIALIZED VIEW v (total INT, id INT) AS
+    SELECT a + 1, b FROM t
+
+test_pass_alter_view_with_explicit_columns_mysql:
+  configs:
+    core:
+      dialect: mysql
+  pass_str: |
+    ALTER VIEW v (total, id) AS
+    SELECT a + 1, b FROM t
+
+test_pass_create_view_with_explicit_columns_and_bracketed_query:
+  pass_str: |
+    CREATE VIEW v (total, id) AS (SELECT a + 1, b FROM t)
+
+test_fail_create_view_with_bracketed_query:
+  # The brackets hold the query here, not a list of columns.
+  fail_str: |
+    CREATE VIEW v AS (SELECT a + 1 AS total, b FROM t)
+  fix_str: |
+    CREATE VIEW v AS (SELECT b, a + 1 AS total FROM t)
+
+test_fail_create_materialized_view_with_bracketed_query_postgres:
+  configs:
+    core:
+      dialect: postgres
+  fail_str: |
+    CREATE MATERIALIZED VIEW v AS (SELECT a + 1 AS total, b FROM t)
+  fix_str: |
+    CREATE MATERIALIZED VIEW v AS (SELECT b, a + 1 AS total FROM t)
+
+test_fail_alter_view_without_explicit_columns_mysql:
+  configs:
+    core:
+      dialect: mysql
+  fail_str: |
+    ALTER VIEW v AS SELECT a + 1 AS total, b FROM t
+  fix_str: |
+    ALTER VIEW v AS SELECT b, a + 1 AS total FROM t
+
 test_fail_fix_qualified_reference_with_parameterised_cast_snowflake:
   # Regression test for #7192. The existing `::` cases cover simple targets
   # (`b::int`, `'a'::varchar`); this pins the combination that was reported as
@@ -798,6 +851,13 @@ test_pass_derived_table_with_explicit_column_list_postgres:
   configs:
     core:
       dialect: postgres
+  pass_str: |
+    SELECT s.x, s.y FROM (SELECT a + 1, b FROM t) AS s (x, y)
+
+test_pass_derived_table_with_explicit_column_list_tsql:
+  configs:
+    core:
+      dialect: tsql
   pass_str: |
     SELECT s.x, s.y FROM (SELECT a + 1, b FROM t) AS s (x, y)
 

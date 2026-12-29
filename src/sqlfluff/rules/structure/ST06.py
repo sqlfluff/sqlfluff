@@ -34,6 +34,13 @@ _SELECT_STATEMENT_TYPES = frozenset(
         "unordered_select_statement_segment",
     }
 )
+_VIEW_STATEMENT_TYPES = frozenset(
+    {
+        "create_view_statement",
+        "create_materialized_view_statement",
+        "alter_view_statement",
+    }
+)
 _VIEW_EXPLICIT_COLUMN_DESCENDANT_TYPES = frozenset(
     {
         "column_reference",
@@ -272,17 +279,20 @@ class Rule_ST06(BaseRule):
     is_fix_compatible = True
 
     @staticmethod
-    def _is_view_with_explicit_columns(create_view: BaseSegment) -> bool:
-        """Check if a CREATE VIEW statement has an explicit column list.
+    def _is_view_with_explicit_columns(view: BaseSegment) -> bool:
+        """Check if a CREATE or ALTER VIEW statement has an explicit column list.
 
         Args:
-            create_view: The ``create_view_statement`` ancestor segment.
+            view: The view statement ancestor segment.
 
         Returns:
-            True if this CREATE VIEW declares explicit output columns.
+            True if this view declares explicit output columns.
         """
         # Look for a bracketed segment containing column references.
-        for child in create_view.segments:
+        for child in view.segments:
+            # The column list comes before AS, a parenthesized query after it.
+            if "keyword" in child.class_types and child.raw_upper == "AS":
+                break
             if "bracketed" in child.class_types:
                 # ANSI-based dialects (Snowflake, PostgreSQL, etc.) use
                 # column_reference; T-SQL uses index_column_definition;
@@ -301,7 +311,7 @@ class Rule_ST06(BaseRule):
                     for seg in child.segments
                 ):
                     return True
-        # Found a CREATE VIEW but no explicit column list.
+        # Found a view but no explicit column list.
         return False
 
     @staticmethod
@@ -315,7 +325,11 @@ class Rule_ST06(BaseRule):
                 return ancestor.get_child("cte_column_list") is not None
             if "from_expression_element" in ctypes:
                 alias = ancestor.get_child("alias_expression")
-                return alias is not None and alias.get_child("bracketed") is not None
+                # T-SQL wraps the bracketed list in an alias_column_list.
+                return (
+                    alias is not None
+                    and alias.get_child("bracketed", "alias_column_list") is not None
+                )
             if ctypes.isdisjoint(_COLUMN_LIST_PASSTHROUGH_TYPES):
                 return False
         return False  # pragma: no cover
@@ -552,7 +566,7 @@ class Rule_ST06(BaseRule):
         # table column list.
         parent_stack = context.parent_stack
         ctes: list[tuple[int, BaseSegment]] = []
-        create_view: Optional[BaseSegment] = None
+        view: Optional[BaseSegment] = None
         for idx, seg in enumerate(parent_stack):
             ctypes = seg.class_types
             # insert, merge, create table, union, set are order-sensitive
@@ -560,8 +574,8 @@ class Rule_ST06(BaseRule):
                 return None
             if "common_table_expression" in ctypes:
                 ctes.append((idx, seg))
-            elif "create_view_statement" in ctypes and create_view is None:
-                create_view = seg
+            elif not ctypes.isdisjoint(_VIEW_STATEMENT_TYPES) and view is None:
+                view = seg
 
         # CTE is order-sensitive only if CTE is referenced as SELECT * in set expression
         if ctes:
@@ -584,8 +598,8 @@ class Rule_ST06(BaseRule):
                 if cte_identifier.raw_upper in wildcard_refs:
                     return None
 
-        # Skip reordering for CREATE VIEW with explicit column list
-        if create_view is not None and self._is_view_with_explicit_columns(create_view):
+        # Skip reordering for views with explicit column list
+        if view is not None and self._is_view_with_explicit_columns(view):
             return None
 
         # Explicit output names bind directly to this query's target positions.
