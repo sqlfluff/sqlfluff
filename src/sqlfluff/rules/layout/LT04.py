@@ -9,13 +9,18 @@ from sqlfluff.utils.reflow import ReflowSequence
 class Rule_LT04(Rule_LT03):
     """Leading/Trailing comma enforcement.
 
-    The configuration for whether operators should be ``trailing`` or
+    The configuration for whether commas should be ``trailing`` or
     ``leading`` is part of :ref:`layoutconfig`. The default configuration is:
 
     .. code-block:: cfg
 
         [sqlfluff:layout:type:comma]
         line_position = trailing
+
+    By default, a comma can appear on a line by itself. To attach it to
+    the preceding item, use ``line_position = trailing:attached``. Use
+    ``leading:attached`` to attach it to the following item instead.
+    Both settings allow multiple items on the same line.
 
     **Anti-pattern**
 

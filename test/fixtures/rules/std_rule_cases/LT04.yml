@@ -391,6 +391,24 @@ trailing_comma_strict_tsql_exec:
         comma:
           line_position: trailing:strict
 
+trailing_attached_standalone_comma:
+  fail_str: |
+    SELECT
+        a
+      ,
+        b, c
+    FROM t
+  fix_str: |
+    SELECT
+        a,
+        b, c
+    FROM t
+  configs:
+    layout:
+      type:
+        comma:
+          line_position: "trailing:attached"
+
 leading_comma_align_following_pass:
   # Ensure leading:align-following doesn't crash on comma placement
   pass_str: |

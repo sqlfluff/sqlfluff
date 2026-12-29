@@ -2274,6 +2274,9 @@ class StatementSegment(ansi.StatementSegment):
             Ref("XATransactionStatementSegment"),
             Ref("DoStatementSegment"),
             Ref("CacheIndexStatementSegment"),
+            Ref("LoadIndexIntoCacheStatementSegment"),
+            Ref("HandlerStatementSegment"),
+            Ref("BinlogStatementSegment"),
             Ref("ImportTableStatementSegment"),
             Ref("PrepareSegment"),
             Ref("ExecuteSegment"),
@@ -5645,3 +5648,85 @@ class CacheIndexStatementSegment(BaseSegment):
         "IN",
         OneOf("DEFAULT", Ref("SingleIdentifierGrammar")),
     )
+
+
+class LoadIndexIntoCacheStatementSegment(BaseSegment):
+    """A LOAD INDEX INTO CACHE statement.
+
+    https://dev.mysql.com/doc/refman/8.4/en/load-index.html
+    """
+
+    type = "load_index_into_cache_statement"
+    match_grammar = Sequence(
+        "LOAD",
+        "INDEX",
+        "INTO",
+        "CACHE",
+        Delimited(
+            Sequence(
+                Ref("TableReferenceSegment"),
+                Ref("CacheIndexPartitionClauseSegment", optional=True),
+                Sequence(
+                    OneOf("INDEX", "KEY"),
+                    Bracketed(Delimited(Ref("IndexReferenceSegment"))),
+                    optional=True,
+                ),
+                Sequence("IGNORE", "LEAVES", optional=True),
+            ),
+        ),
+    )
+
+
+class HandlerStatementSegment(BaseSegment):
+    """A HANDLER statement.
+
+    https://dev.mysql.com/doc/refman/8.4/en/handler.html
+    """
+
+    type = "handler_statement"
+    match_grammar = Sequence(
+        "HANDLER",
+        Ref("TableReferenceSegment"),
+        OneOf(
+            Sequence("OPEN", Ref("AliasExpressionSegment", optional=True)),
+            Sequence(
+                "READ",
+                OneOf(
+                    "FIRST",
+                    "NEXT",
+                    Sequence(
+                        Ref("IndexReferenceSegment"),
+                        OneOf(
+                            "FIRST",
+                            "NEXT",
+                            "PREV",
+                            "LAST",
+                            Sequence(
+                                OneOf(
+                                    Ref("EqualsSegment"),
+                                    Ref("LessThanOrEqualToSegment"),
+                                    Ref("GreaterThanOrEqualToSegment"),
+                                    Ref("LessThanSegment"),
+                                    Ref("GreaterThanSegment"),
+                                ),
+                                Bracketed(Delimited(Ref("ExpressionSegment"))),
+                            ),
+                        ),
+                    ),
+                ),
+                Ref("WhereClauseSegment", optional=True),
+                Ref("LimitClauseSegment", optional=True),
+            ),
+            "CLOSE",
+        ),
+    )
+
+
+class BinlogStatementSegment(BaseSegment):
+    """A BINLOG statement.
+
+    https://dev.mysql.com/doc/refman/8.4/en/binlog.html
+    """
+
+    type = "binlog_statement"
+    match_grammar = Sequence("BINLOG", Ref("QuotedLiteralSegment"))

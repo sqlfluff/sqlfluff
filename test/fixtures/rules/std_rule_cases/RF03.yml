@@ -2540,3 +2540,15 @@ test_pass_postgres_table_command_order_by:
   configs:
     core:
       dialect: postgres
+
+test_pass_tsql_vector_base_type:
+  # The base type of a vector isn't a column reference, so it mustn't become
+  # `vector(4, t.float32)`.
+  pass_str: |
+    SELECT
+        CAST(t.v AS vector(4, float32)) AS a,
+        CONVERT([vector](4, float16), t.v) AS b
+    FROM t
+  configs:
+    core:
+      dialect: tsql

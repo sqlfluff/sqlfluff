@@ -382,5 +382,5 @@ def test_the_reason_an_entry_was_rejected_is_reported(assemble_site, tmp_path):
 def test_the_shipped_map_loads_cleanly(assemble_site):
     """The validation above must not reject the map actually published."""
     redirects = assemble_site.load_redirect_map(assemble_site.DEFAULT_REDIRECTS)
-    assert len(redirects) == 137
+    assert len(redirects) == 146
     assert redirects["perma/rule/BQ02"] == "reference/rules/bigquery#bq02"

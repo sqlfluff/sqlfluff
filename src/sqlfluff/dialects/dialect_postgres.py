@@ -7617,7 +7617,7 @@ class LanguageClauseSegment(BaseSegment):
 
     match_grammar = Sequence(
         "LANGUAGE",
-        OneOf(Ref("NakedIdentifierSegment"), Ref("SingleQuotedIdentifierSegment")),
+        OneOf(Ref("SingleIdentifierGrammar"), Ref("SingleQuotedIdentifierSegment")),
     )
 
 

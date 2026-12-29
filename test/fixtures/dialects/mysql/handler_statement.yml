@@ -1,0 +1,211 @@
+# YML test files are auto-generated from SQL files and should not be edited by
+# hand. To help enforce this, the "hash" field in the file must match a hash
+# computed by SQLFluff when running the tests. Please run
+# `python test/generate_parse_fixture_yml.py`  to generate them after adding or
+# altering SQL files.
+_hash: 403babbb41e1c6136b94d766175827d89159f072f10ba5e971d5e8dcf939441c
+file:
+- statement:
+    handler_statement:
+    - keyword: HANDLER
+    - table_reference:
+        naked_identifier: t
+    - keyword: OPEN
+- statement_terminator: ;
+- statement:
+    handler_statement:
+    - keyword: HANDLER
+    - table_reference:
+      - naked_identifier: db1
+      - dot: .
+      - naked_identifier: t
+    - keyword: OPEN
+    - alias_expression:
+        alias_operator:
+          keyword: AS
+        naked_identifier: h
+- statement_terminator: ;
+- statement:
+    handler_statement:
+    - keyword: HANDLER
+    - table_reference:
+        naked_identifier: t
+    - keyword: OPEN
+    - alias_expression:
+        naked_identifier: h
+- statement_terminator: ;
+- statement:
+    handler_statement:
+    - keyword: HANDLER
+    - table_reference:
+        naked_identifier: t
+    - keyword: READ
+    - keyword: FIRST
+- statement_terminator: ;
+- statement:
+    handler_statement:
+    - keyword: HANDLER
+    - table_reference:
+        naked_identifier: t
+    - keyword: READ
+    - keyword: NEXT
+    - where_clause:
+        keyword: WHERE
+        expression:
+          column_reference:
+            naked_identifier: a
+          comparison_operator:
+            raw_comparison_operator: '>'
+          numeric_literal: '1'
+    - limit_clause:
+        keyword: LIMIT
+        numeric_literal: '5'
+- statement_terminator: ;
+- statement:
+    handler_statement:
+    - keyword: HANDLER
+    - table_reference:
+        naked_identifier: t
+    - keyword: READ
+    - index_reference:
+        quoted_identifier: '`PRIMARY`'
+    - keyword: FIRST
+- statement_terminator: ;
+- statement:
+    handler_statement:
+    - keyword: HANDLER
+    - table_reference:
+        naked_identifier: t
+    - keyword: READ
+    - index_reference:
+        naked_identifier: idx
+    - keyword: NEXT
+    - limit_clause:
+        keyword: LIMIT
+        numeric_literal: '10'
+- statement_terminator: ;
+- statement:
+    handler_statement:
+    - keyword: HANDLER
+    - table_reference:
+        naked_identifier: t
+    - keyword: READ
+    - index_reference:
+        naked_identifier: idx
+    - keyword: PREV
+- statement_terminator: ;
+- statement:
+    handler_statement:
+    - keyword: HANDLER
+    - table_reference:
+        naked_identifier: t
+    - keyword: READ
+    - index_reference:
+        naked_identifier: idx
+    - keyword: LAST
+- statement_terminator: ;
+- statement:
+    handler_statement:
+    - keyword: HANDLER
+    - table_reference:
+        naked_identifier: t
+    - keyword: READ
+    - index_reference:
+        naked_identifier: idx
+    - comparison_operator:
+        raw_comparison_operator: '='
+    - bracketed:
+        start_bracket: (
+        expression:
+          numeric_literal: '1'
+        end_bracket: )
+- statement_terminator: ;
+- statement:
+    handler_statement:
+    - keyword: HANDLER
+    - table_reference:
+        naked_identifier: t
+    - keyword: READ
+    - index_reference:
+        naked_identifier: idx
+    - comparison_operator:
+      - raw_comparison_operator: '>'
+      - raw_comparison_operator: '='
+    - bracketed:
+      - start_bracket: (
+      - expression:
+          numeric_literal: '1'
+      - comma: ','
+      - expression:
+          quoted_literal: "'a'"
+      - end_bracket: )
+    - where_clause:
+        keyword: WHERE
+        expression:
+          column_reference:
+            naked_identifier: b
+          comparison_operator:
+            raw_comparison_operator: <
+          numeric_literal: '10'
+    - limit_clause:
+      - keyword: LIMIT
+      - numeric_literal: '1'
+      - comma: ','
+      - numeric_literal: '5'
+- statement_terminator: ;
+- statement:
+    handler_statement:
+    - keyword: HANDLER
+    - table_reference:
+        naked_identifier: t
+    - keyword: READ
+    - index_reference:
+        naked_identifier: idx
+    - comparison_operator:
+      - raw_comparison_operator: <
+      - raw_comparison_operator: '='
+    - bracketed:
+        start_bracket: (
+        expression:
+          numeric_literal: '1'
+        end_bracket: )
+- statement_terminator: ;
+- statement:
+    handler_statement:
+    - keyword: HANDLER
+    - table_reference:
+        naked_identifier: t
+    - keyword: READ
+    - index_reference:
+        naked_identifier: idx
+    - comparison_operator:
+        raw_comparison_operator: <
+    - bracketed:
+        start_bracket: (
+        expression:
+          numeric_literal: '1'
+        end_bracket: )
+- statement_terminator: ;
+- statement:
+    handler_statement:
+    - keyword: HANDLER
+    - table_reference:
+        naked_identifier: t
+    - keyword: READ
+    - index_reference:
+        naked_identifier: idx
+    - comparison_operator:
+        raw_comparison_operator: '>'
+    - bracketed:
+        start_bracket: (
+        expression:
+          numeric_literal: '1'
+        end_bracket: )
+- statement_terminator: ;
+- statement:
+    handler_statement:
+    - keyword: HANDLER
+    - table_reference:
+        naked_identifier: t
+    - keyword: CLOSE
+- statement_terminator: ;

@@ -1920,6 +1920,32 @@ class CreateFunctionStatementSegment(postgres.CreateFunctionStatementSegment):
             Sequence("TABLE", Indent, Ref("SelectableGrammar"), Dedent),
             Ref("ExpressionSegment"),
         ),
+        Sequence(
+            Ref("CommaSegment"),
+            Indent,
+            Delimited(Ref("MacroOverloadSegment")),
+            Dedent,
+            optional=True,
+        ),
+    )
+
+
+class MacroOverloadSegment(BaseSegment):
+    """Another overload of a macro, after the first one.
+
+    e.g. `(a, b) AS a + b`. In a table macro, its query has to be bracketed.
+
+    https://duckdb.org/docs/stable/sql/statements/create_macro
+    """
+
+    type = "macro_overload"
+    match_grammar = Sequence(
+        Bracketed(Delimited(Ref("FunctionParameterGrammar"), optional=True)),
+        "AS",
+        OneOf(
+            Sequence("TABLE", Bracketed(Ref("SelectableGrammar"))),
+            Ref("ExpressionSegment"),
+        ),
     )
 
 
