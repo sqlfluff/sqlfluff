@@ -173,6 +173,10 @@ class Rule_AL01(BaseRule):
 - `groups`: Categories like "all", "core", "aliasing"
 - `crawl_behaviour`: Which segment types to examine
 
+When adding a new rule group, also add its code prefix (e.g. "AL") to the
+`scopes` list in `.github/workflows/semantic-pull-requests.yml`, so pull request
+titles can use its rule codes.
+
 ### Dialect System
 
 **Dialects use inheritance and replacement:**
