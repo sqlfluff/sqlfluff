@@ -293,3 +293,20 @@ test_pass_clickhouse_case_sensitive_types_lower_policy:
     rules:
       capitalisation.types:
         extended_capitalisation_policy: lower
+
+test_pass_bigquery_range_type:
+  # The RANGE keyword counts towards the consistent case, like ARRAY does
+  pass_str: |
+    SELECT CAST(a AS RANGE<DATE>), CAST(b AS DATE) FROM t
+  configs:
+    core:
+      dialect: bigquery
+
+test_fail_bigquery_range_type:
+  fail_str: |
+    SELECT CAST(a AS RANGE<date>), CAST(b AS DATE) FROM t
+  fix_str: |
+    SELECT CAST(a AS RANGE<DATE>), CAST(b AS DATE) FROM t
+  configs:
+    core:
+      dialect: bigquery

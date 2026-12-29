@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: 4a710973d30c8441d9debb3de2ba4c73b874b051e1957ae8d0c741a3bbfd495b
+_hash: 2641d713bc872b344682b6b089843851d28f40091fd333705621aa38407dcf04
 file:
 - statement:
     create_table_statement:
@@ -21,7 +21,7 @@ file:
       - column_definition:
           naked_identifier: stay
           data_type:
-            range_type:
+            data_type:
               keyword: RANGE
               start_angle_bracket: <
               data_type:
@@ -31,7 +31,7 @@ file:
       - column_definition:
           naked_identifier: checked_in
           data_type:
-            range_type:
+            data_type:
               keyword: RANGE
               start_angle_bracket: <
               data_type:
@@ -41,7 +41,7 @@ file:
       - column_definition:
           naked_identifier: billed
           data_type:
-            range_type:
+            data_type:
               keyword: RANGE
               start_angle_bracket: <
               data_type:
@@ -58,7 +58,7 @@ file:
               keyword: ARRAY
               start_angle_bracket: <
               data_type:
-                range_type:
+                data_type:
                   keyword: RANGE
                   start_angle_bracket: <
                   data_type:
@@ -74,7 +74,7 @@ file:
         select_clause_element:
           expression:
             data_type:
-              range_type:
+              data_type:
                 keyword: RANGE
                 start_angle_bracket: <
                 data_type:
@@ -89,7 +89,7 @@ file:
         select_clause_element:
           expression:
             data_type:
-              range_type:
+              data_type:
                 keyword: RANGE
                 start_angle_bracket: <
                 data_type:
@@ -104,7 +104,7 @@ file:
         select_clause_element:
           expression:
             data_type:
-              range_type:
+              data_type:
                 keyword: RANGE
                 start_angle_bracket: <
                 data_type:
@@ -131,7 +131,7 @@ file:
                   quoted_literal: "'[2020-01-01, 2020-12-31)'"
                 keyword: AS
                 data_type:
-                  range_type:
+                  data_type:
                     keyword: RANGE
                     start_angle_bracket: <
                     data_type:
@@ -168,7 +168,7 @@ file:
               - comma: ','
               - expression:
                   data_type:
-                    range_type:
+                    data_type:
                       keyword: RANGE
                       start_angle_bracket: <
                       data_type:

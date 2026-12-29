@@ -629,13 +629,14 @@ class ArrayTypeSegment(ansi.ArrayTypeSegment):
     )
 
 
-class RangeTypeSegment(BaseSegment):
+class RangeTypeSegment(ArrayTypeSegment):
     """Expression to construct a RANGE datatype.
 
+    Extends ARRAY so that both follow the same layout rules.
     https://cloud.google.com/bigquery/docs/reference/standard-sql/data-types#range_type
     """
 
-    type = "range_type"
+    type = "data_type"
     match_grammar = Sequence(
         "RANGE",
         Bracketed(
