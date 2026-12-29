@@ -1652,6 +1652,16 @@ class FunctionDefinitionGrammar(ansi.FunctionDefinitionGrammar):
                     optional=True,
                 ),
             ),
+            # Remote functions (`REMOTE WITH CONNECTION`) and Python UDFs
+            # (`WITH CONNECTION`). Like table names, connection names can contain
+            # unquoted dashes, e.g. `us-central1`.
+            # https://cloud.google.com/bigquery/docs/reference/standard-sql/data-definition-language#create_function_statement
+            Sequence(
+                Ref.keyword("REMOTE", optional=True),
+                "WITH",
+                "CONNECTION",
+                Ref("TableReferenceSegment"),
+            ),
             # There is some syntax not implemented here,
             Sequence(
                 "AS",
