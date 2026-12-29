@@ -21,7 +21,7 @@ from typing import TYPE_CHECKING, Any, Optional
 from uuid import UUID
 
 from sqlfluff.core.config import FluffConfig
-from sqlfluff.core.errors import SQLParseError
+from sqlfluff.core.errors import SQLParseBudgetError, SQLParseError
 from sqlfluff.core.parser.context import ParseContext
 from sqlfluff.core.parser.markers import PositionMarker
 from sqlfluff.core.parser.match_result import MatchResult, _get_point_pos_at_idx
@@ -298,8 +298,8 @@ def apply_fixes_rust(
             indent_config,
         )
     except RsParseError as err:
-        if "Maximum parse node count exceeded" in str(err):
-            raise SQLParseError(str(err), segment=tree) from err
+        if SQLParseBudgetError.matches(str(err)):
+            raise SQLParseBudgetError(str(err), segment=tree) from err
         return None
     if plan is None:
         return None
@@ -893,7 +893,7 @@ try:
                 if err.segment is None:
                     anchor = next((seg for seg in segments if seg.is_code), None)
                     if anchor is not None:
-                        err = SQLParseError(
+                        err = type(err)(
                             description=err.description,
                             segment=anchor,
                             ignore=err.ignore,
@@ -936,8 +936,14 @@ try:
                         "internal sqlfluff bug; please raise an issue "
                         "on GitHub.".format(ref_name, dialect_obj.name)
                     ) from e
-                # Convert Rust parse error to SQLParseError with position info
-                raise SQLParseError.from_rs_parse_error(e, code_segments) from e
+                # Convert Rust parse error to SQLParseError (or SQLParseBudgetError
+                # if a parse budget limit was exceeded) with position info.
+                err_cls = (
+                    SQLParseBudgetError
+                    if SQLParseBudgetError.matches(_rs_desc)
+                    else SQLParseError
+                )
+                raise err_cls.from_rs_parse_error(e, code_segments) from e
             # Any other Exception is a bug in sqlfluff, not in the user's SQL.
             except (Exception, KeyboardInterrupt, SystemExit):
                 raise
@@ -948,6 +954,8 @@ try:
                 # the panic can't be pickled, so the error couldn't leave a
                 # worker process.
                 panic = str(e)
+            if SQLParseBudgetError.matches(panic):
+                raise SQLParseBudgetError(panic)
             raise SQLParseError(panic)
 
         def _build_eager_tree_from_match(
@@ -985,7 +993,7 @@ try:
                     ImplicitIndent,
                     Dedent,
                     _get_point_pos_at_idx,
-                    SQLParseError,
+                    SQLParseBudgetError,
                     str.upper,
                     str.lower,
                     parse_context.max_parse_nodes,
@@ -1216,7 +1224,7 @@ try:
                     max_nodes = parse_context.max_parse_nodes
                     if max_nodes > 0 and len(rs_tree) > max_nodes:
                         anchor = next((seg for seg in segments if seg.is_code), None)
-                        raise SQLParseError(
+                        raise SQLParseBudgetError(
                             f"Maximum parse node count exceeded (limit {max_nodes}). "
                             "This may indicate unusually large SQL or a malicious input.",
                             segment=anchor,
