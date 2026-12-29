@@ -358,6 +358,52 @@ test_pass_when_dialect_is_trino:
       convention.casting_style:
         preferred_type_casting_style: shorthand
 
+test_pass_when_dialect_is_oracle_shorthand:
+  pass_str: |
+    select cast(a as number) as bar
+    from foo;
+  configs:
+    core:
+      dialect: oracle
+    rules:
+      convention.casting_style:
+        preferred_type_casting_style: shorthand
+
+test_pass_when_dialect_is_oracle_convert:
+  pass_str: |
+    select cast(a as number) as bar
+    from foo;
+  configs:
+    core:
+      dialect: oracle
+    rules:
+      convention.casting_style:
+        preferred_type_casting_style: convert
+
+test_pass_when_dialect_is_oracle_charset_convert:
+  pass_str: |
+    select convert(col, 'US7ASCII') as bar
+    from foo;
+  configs:
+    core:
+      dialect: oracle
+    rules:
+      convention.casting_style:
+        preferred_type_casting_style: cast
+
+test_pass_when_dialect_is_oracle_consistent:
+  pass_str: |
+    select
+        cast(a as number),
+        convert(col, 'US7ASCII')
+    from foo;
+  configs:
+    core:
+      dialect: oracle
+    rules:
+      convention.casting_style:
+        preferred_type_casting_style: consistent
+
 test_fail_parenthesize_expression_when_config_shorthand_from_cast:
   fail_str: |
     select
