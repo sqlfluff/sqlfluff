@@ -49,6 +49,11 @@ class Rule_CV11(BaseRule):
         ``CONVERT(expr USING transcoding_name)`` is character set transcoding,
         not a type cast, and is left untouched.
 
+    .. note::
+        ClickHouse also accepts ``CAST(expr, 'type')``, where the type is an
+        expression instead of a type name. ``::`` doesn't accept that, so this
+        form is left untouched.
+
     **Anti-pattern**
 
     Using mixture of CONVERT, :: and CAST when ``preferred_type_casting_style``
@@ -357,6 +362,13 @@ class Rule_CV11(BaseRule):
             if not function_name:  # pragma: no cover
                 return None
             elif function_name.raw_upper == "CAST":
+                # ClickHouse's CAST(expr, 'type') takes the type as an expression,
+                # which `::` doesn't accept. Leave it alone.
+                bracketed = functional_context.segment.children(
+                    sp.is_type("function_contents")
+                ).children(sp.is_type("bracketed"))
+                if bracketed.children(sp.is_type("comma")):
+                    return None
                 current_type_casting_style = "cast"
             elif function_name.raw_upper == "CONVERT":
                 # CONVERT(... USING transcoding_name) is character set transcoding,
