@@ -1,0 +1,100 @@
+# YML test files are auto-generated from SQL files and should not be edited by
+# hand. To help enforce this, the "hash" field in the file must match a hash
+# computed by SQLFluff when running the tests. Please run
+# `python test/generate_parse_fixture_yml.py`  to generate them after adding or
+# altering SQL files.
+_hash: f221b0e6ba5250d141ca4c5f57eb6646165a7bab1851cad8992db62298c06a68
+file:
+- statement:
+    create_synonym_statement:
+    - keyword: CREATE
+    - keyword: SYNONYM
+    - object_reference:
+        naked_identifier: s
+    - keyword: FOR
+    - object_reference:
+      - naked_identifier: my_schema
+      - dot: .
+      - naked_identifier: t
+- statement_terminator: ;
+- statement:
+    create_synonym_statement:
+    - keyword: CREATE
+    - keyword: OR
+    - keyword: REPLACE
+    - keyword: SYNONYM
+    - object_reference:
+      - naked_identifier: my_schema
+      - dot: .
+      - naked_identifier: s
+    - keyword: FOR
+    - object_reference:
+      - naked_identifier: my_database
+      - dot: .
+      - naked_identifier: my_schema
+      - dot: .
+      - naked_identifier: t
+- statement_terminator: ;
+- statement:
+    create_synonym_statement:
+    - keyword: CREATE
+    - keyword: PUBLIC
+    - keyword: SYNONYM
+    - object_reference:
+        naked_identifier: s
+    - keyword: FOR
+    - object_reference:
+        naked_identifier: t
+- statement_terminator: ;
+- statement:
+    create_synonym_statement:
+    - keyword: CREATE
+    - keyword: SCHEMA
+    - keyword: SYNONYM
+    - schema_reference:
+        naked_identifier: s
+    - keyword: FOR
+    - schema_reference:
+        naked_identifier: my_schema
+- statement_terminator: ;
+- statement:
+    create_synonym_statement:
+    - keyword: CREATE
+    - keyword: OR
+    - keyword: REPLACE
+    - keyword: SCHEMA
+    - keyword: SYNONYM
+    - schema_reference:
+        naked_identifier: s
+    - keyword: FOR
+    - schema_reference:
+      - naked_identifier: my_database
+      - dot: .
+      - naked_identifier: my_schema
+- statement_terminator: ;
+- statement:
+    drop_synonym_statement:
+    - keyword: DROP
+    - keyword: SYNONYM
+    - object_reference:
+      - naked_identifier: my_schema
+      - dot: .
+      - naked_identifier: s
+- statement_terminator: ;
+- statement:
+    drop_synonym_statement:
+    - keyword: DROP
+    - keyword: PUBLIC
+    - keyword: SYNONYM
+    - object_reference:
+        naked_identifier: s
+    - keyword: CASCADE
+- statement_terminator: ;
+- statement:
+    drop_synonym_statement:
+    - keyword: DROP
+    - keyword: SCHEMA
+    - keyword: SYNONYM
+    - schema_reference:
+        naked_identifier: s
+- statement_terminator: ;

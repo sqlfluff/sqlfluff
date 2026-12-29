@@ -1,0 +1,404 @@
+# YML test files are auto-generated from SQL files and should not be edited by
+# hand. To help enforce this, the "hash" field in the file must match a hash
+# computed by SQLFluff when running the tests. Please run
+# `python test/generate_parse_fixture_yml.py`  to generate them after adding or
+# altering SQL files.
+_hash: a74807e86793fcacb490aab55217fb913a4d698bebd538754d0d75c39504eb30
+file:
+- statement:
+    select_statement:
+      select_clause:
+      - keyword: SELECT
+      - select_clause_element:
+          function:
+            function_name:
+              function_name_identifier: JSON_VALUE
+            function_contents:
+              bracketed:
+              - start_bracket: (
+              - expression:
+                  column_reference:
+                    naked_identifier: doc
+              - comma: ','
+              - expression:
+                  quoted_literal: "'$.id'"
+              - end_bracket: )
+      - comma: ','
+      - select_clause_element:
+          function:
+            function_name:
+              function_name_identifier: JSON_VALUE
+            function_contents:
+              bracketed:
+              - start_bracket: (
+              - expression:
+                  column_reference:
+                    naked_identifier: doc
+              - comma: ','
+              - expression:
+                  quoted_literal: "'$.id'"
+              - keyword: RETURNING
+              - data_type:
+                  data_type_identifier: INTEGER
+              - end_bracket: )
+      - comma: ','
+      - select_clause_element:
+          function:
+            function_name:
+              function_name_identifier: JSON_VALUE
+            function_contents:
+              bracketed:
+              - start_bracket: (
+              - expression:
+                  column_reference:
+                    naked_identifier: doc
+              - comma: ','
+              - expression:
+                  quoted_literal: "'$.id'"
+              - keyword: RETURNING
+              - data_type:
+                  data_type_identifier: NVARCHAR
+                  bracketed_arguments:
+                    bracketed:
+                      start_bracket: (
+                      numeric_literal: '10'
+                      end_bracket: )
+              - keyword: DEFAULT
+              - expression:
+                  quoted_literal: "'none'"
+              - keyword: 'ON'
+              - keyword: EMPTY
+              - keyword: 'NULL'
+              - keyword: 'ON'
+              - keyword: ERROR
+              - end_bracket: )
+      - comma: ','
+      - select_clause_element:
+          function:
+            function_name:
+              function_name_identifier: JSON_VALUE
+            function_contents:
+              bracketed:
+              - start_bracket: (
+              - expression:
+                  quoted_literal: "'{\"a\": 1}'"
+              - comma: ','
+              - expression:
+                  quoted_literal: "'strict $.b'"
+              - keyword: ERROR
+              - keyword: 'ON'
+              - keyword: EMPTY
+              - end_bracket: )
+          alias_expression:
+            alias_operator:
+              keyword: AS
+            naked_identifier: b
+      from_clause:
+        keyword: FROM
+        from_expression:
+          from_expression_element:
+            table_expression:
+              table_reference:
+                naked_identifier: t
+- statement_terminator: ;
+- statement:
+    select_statement:
+      select_clause:
+      - keyword: SELECT
+      - select_clause_element:
+          function:
+            function_name:
+              function_name_identifier: JSON_QUERY
+            function_contents:
+              bracketed:
+              - start_bracket: (
+              - expression:
+                  column_reference:
+                    naked_identifier: doc
+              - comma: ','
+              - expression:
+                  quoted_literal: "'$.items'"
+              - end_bracket: )
+      - comma: ','
+      - select_clause_element:
+          function:
+            function_name:
+              function_name_identifier: JSON_QUERY
+            function_contents:
+              bracketed:
+              - start_bracket: (
+              - expression:
+                  column_reference:
+                    naked_identifier: doc
+              - comma: ','
+              - expression:
+                  quoted_literal: "'$.items'"
+              - keyword: WITH
+              - keyword: WRAPPER
+              - end_bracket: )
+      - comma: ','
+      - select_clause_element:
+          function:
+            function_name:
+              function_name_identifier: JSON_QUERY
+            function_contents:
+              bracketed:
+              - start_bracket: (
+              - expression:
+                  column_reference:
+                    naked_identifier: doc
+              - comma: ','
+              - expression:
+                  quoted_literal: "'$.items'"
+              - keyword: WITHOUT
+              - keyword: ARRAY
+              - keyword: WRAPPER
+              - end_bracket: )
+      - comma: ','
+      - select_clause_element:
+          function:
+            function_name:
+              function_name_identifier: JSON_QUERY
+            function_contents:
+              bracketed:
+              - start_bracket: (
+              - expression:
+                  column_reference:
+                  - naked_identifier: t
+                  - dot: .
+                  - naked_identifier: doc
+              - comma: ','
+              - expression:
+                  quoted_literal: "'$.items'"
+              - keyword: RETURNING
+              - data_type:
+                  data_type_identifier: VARCHAR
+                  bracketed_arguments:
+                    bracketed:
+                      start_bracket: (
+                      numeric_literal: '100'
+                      end_bracket: )
+              - keyword: WITH
+              - keyword: CONDITIONAL
+              - keyword: ARRAY
+              - keyword: WRAPPER
+              - end_bracket: )
+      - comma: ','
+      - select_clause_element:
+          function:
+            function_name:
+              function_name_identifier: JSON_QUERY
+            function_contents:
+              bracketed:
+              - start_bracket: (
+              - expression:
+                  column_reference:
+                    naked_identifier: doc
+              - comma: ','
+              - expression:
+                  quoted_literal: "'$.items'"
+              - keyword: WITH
+              - keyword: UNCONDITIONAL
+              - keyword: WRAPPER
+              - keyword: EMPTY
+              - keyword: ARRAY
+              - keyword: 'ON'
+              - keyword: EMPTY
+              - keyword: EMPTY
+              - keyword: OBJECT
+              - keyword: 'ON'
+              - keyword: ERROR
+              - end_bracket: )
+      from_clause:
+        keyword: FROM
+        from_expression:
+          from_expression_element:
+            table_expression:
+              table_reference:
+                naked_identifier: t
+- statement_terminator: ;
+- statement:
+    select_statement:
+      select_clause:
+      - keyword: SELECT
+      - select_clause_element:
+          column_reference:
+          - naked_identifier: jt
+          - dot: .
+          - naked_identifier: rn
+      - comma: ','
+      - select_clause_element:
+          column_reference:
+          - naked_identifier: jt
+          - dot: .
+          - naked_identifier: item
+      from_clause:
+        keyword: FROM
+        from_expression:
+          from_expression_element:
+            table_expression:
+              function:
+                function_name:
+                  function_name_identifier: JSON_TABLE
+                function_contents:
+                  bracketed:
+                  - start_bracket: (
+                  - expression:
+                      column_reference:
+                      - naked_identifier: t
+                      - dot: .
+                      - naked_identifier: doc
+                  - comma: ','
+                  - expression:
+                      quoted_literal: "'$.items[*]'"
+                  - json_table_columns_clause:
+                      keyword: COLUMNS
+                      bracketed:
+                      - start_bracket: (
+                      - json_table_column_definition:
+                        - naked_identifier: rn
+                        - keyword: FOR
+                        - keyword: ORDINALITY
+                      - comma: ','
+                      - json_table_column_definition:
+                          naked_identifier: item
+                          data_type:
+                            data_type_identifier: INT
+                          keyword: PATH
+                          quoted_literal: "'$.item'"
+                      - end_bracket: )
+                  - end_bracket: )
+            alias_expression:
+              alias_operator:
+                keyword: AS
+              naked_identifier: jt
+- statement_terminator: ;
+- statement:
+    select_statement:
+      select_clause:
+        keyword: SELECT
+        select_clause_element:
+          wildcard_expression:
+            wildcard_identifier:
+              naked_identifier: jt
+              dot: .
+              star: '*'
+      from_clause:
+      - keyword: FROM
+      - from_expression:
+          from_expression_element:
+            table_expression:
+              table_reference:
+                naked_identifier: t
+      - comma: ','
+      - from_expression:
+          from_expression_element:
+            table_expression:
+              function:
+                function_name:
+                  function_name_identifier: JSON_TABLE
+                function_contents:
+                  bracketed:
+                  - start_bracket: (
+                  - expression:
+                      column_reference:
+                      - naked_identifier: t
+                      - dot: .
+                      - naked_identifier: doc
+                  - comma: ','
+                  - expression:
+                      quoted_literal: "'$'"
+                  - json_table_columns_clause:
+                      keyword: COLUMNS
+                      bracketed:
+                      - start_bracket: (
+                      - json_table_column_definition:
+                        - naked_identifier: id
+                        - data_type:
+                            data_type_identifier: BIGINT
+                        - keyword: PATH
+                        - quoted_literal: "'$.id'"
+                        - keyword: DEFAULT
+                        - expression:
+                            numeric_literal: '0'
+                        - keyword: 'ON'
+                        - keyword: EMPTY
+                        - keyword: ERROR
+                        - keyword: 'ON'
+                        - keyword: ERROR
+                      - comma: ','
+                      - json_table_column_definition:
+                        - naked_identifier: raw
+                        - data_type:
+                            data_type_identifier: NVARCHAR
+                            bracketed_arguments:
+                              bracketed:
+                                start_bracket: (
+                                numeric_literal: '100'
+                                end_bracket: )
+                        - keyword: FORMAT
+                        - keyword: JSON
+                        - keyword: PATH
+                        - quoted_literal: "'$.raw'"
+                        - keyword: WITH
+                        - keyword: WRAPPER
+                        - keyword: 'NULL'
+                        - keyword: 'ON'
+                        - keyword: EMPTY
+                      - comma: ','
+                      - json_table_column_definition:
+                        - naked_identifier: utf
+                        - data_type:
+                            data_type_identifier: NVARCHAR
+                            bracketed_arguments:
+                              bracketed:
+                                start_bracket: (
+                                numeric_literal: '100'
+                                end_bracket: )
+                        - keyword: FORMAT
+                        - keyword: JSON
+                        - keyword: ENCODING
+                        - keyword: UTF8
+                        - keyword: PATH
+                        - quoted_literal: "'$.utf'"
+                      - comma: ','
+                      - json_table_column_definition:
+                        - keyword: NESTED
+                        - keyword: PATH
+                        - quoted_literal: "'$.items[*]'"
+                        - json_table_columns_clause:
+                            keyword: COLUMNS
+                            bracketed:
+                              start_bracket: (
+                              json_table_column_definition:
+                                naked_identifier: item
+                                data_type:
+                                  data_type_identifier: NVARCHAR
+                                  bracketed_arguments:
+                                    bracketed:
+                                      start_bracket: (
+                                      numeric_literal: '10'
+                                      end_bracket: )
+                                keyword: PATH
+                                quoted_literal: "'$.item'"
+                              end_bracket: )
+                      - end_bracket: )
+                  - keyword: ERROR
+                  - keyword: 'ON'
+                  - keyword: ERROR
+                  - end_bracket: )
+            alias_expression:
+              alias_operator:
+                keyword: AS
+              naked_identifier: jt
+      where_clause:
+        keyword: WHERE
+        expression:
+          column_reference:
+          - naked_identifier: jt
+          - dot: .
+          - naked_identifier: id
+          comparison_operator:
+            raw_comparison_operator: '>'
+          numeric_literal: '1'
+- statement_terminator: ;

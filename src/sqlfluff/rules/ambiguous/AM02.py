@@ -11,8 +11,8 @@ class Rule_AM02(BaseRule):
     .. note::
        This rule is only enabled for dialects that support ``UNION`` and
        ``UNION DISTINCT`` (``ansi``, ``bigquery``, ``clickhouse``,
-       ``databricks``, ``db2``, ``hive``, ``mysql``, ``redshift``,
-       ``snowflake``, and ``trino``).
+       ``databricks``, ``db2``, ``hana``, ``hive``, ``mysql``,
+       ``redshift``, ``snowflake``, and ``trino``).
 
     **Anti-pattern**
 
@@ -60,6 +60,7 @@ class Rule_AM02(BaseRule):
             "clickhouse",
             "databricks",
             "db2",
+            "hana",
             "hive",
             "mysql",
             "redshift",

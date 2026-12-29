@@ -1,0 +1,12 @@
+MERGE INTO t USING u ON t.a = u.a
+WHEN MATCHED THEN UPDATE SET t.b = u.b
+WHEN NOT MATCHED THEN INSERT VALUES (u.a, u.b);
+
+MERGE INTO my_schema.t AS x USING (SELECT a, b FROM u) AS y ON x.a = y.a
+WHEN MATCHED AND x.a > 1 THEN UPDATE SET b = y.b, c = 1
+WHEN NOT MATCHED AND y.a > 3 THEN INSERT (a, b) VALUES (y.a, y.b);
+
+MERGE INTO t PARTITION (1) x USING :lt_items y ON x.a = y.a
+WHEN MATCHED THEN DELETE;
+
+MERGE INTO t USING my_function(1) AS f ON t.a = f.a WHEN MATCHED THEN DELETE;

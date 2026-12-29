@@ -32,6 +32,7 @@ _dialect_lookup = {
     "exasol": ("dialect_exasol", "exasol_dialect"),
     "flink": ("dialect_flink", "flink_dialect"),
     "greenplum": ("dialect_greenplum", "greenplum_dialect"),
+    "hana": ("dialect_hana", "hana_dialect"),
     "hive": ("dialect_hive", "hive_dialect"),
     "impala": ("dialect_impala", "impala_dialect"),
     "materialize": ("dialect_materialize", "materialize_dialect"),

@@ -172,6 +172,16 @@ test_pass_duckdb_joined_derived_table_no_alias:
     core:
       dialect: duckdb
 
+test_pass_hana_derived_table_no_alias:
+  pass_str: |
+    SELECT *
+    FROM (
+        SELECT 1 AS a FROM dummy
+    )
+  configs:
+    core:
+      dialect: hana
+
 test_pass_snowflake_derived_table_no_alias:
   pass_str: |
     SELECT *

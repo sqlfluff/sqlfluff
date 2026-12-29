@@ -1,0 +1,2015 @@
+# YML test files are auto-generated from SQL files and should not be edited by
+# hand. To help enforce this, the "hash" field in the file must match a hash
+# computed by SQLFluff when running the tests. Please run
+# `python test/generate_parse_fixture_yml.py`  to generate them after adding or
+# altering SQL files.
+_hash: 4a91fa2ab6bc39e4227461bfbd22e98b23c6c7e01758cad0b4376f19791e2e2e
+file:
+- statement:
+    create_table_statement:
+    - keyword: CREATE
+    - keyword: GLOBAL
+    - keyword: TEMPORARY
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: xzy
+    - bracketed:
+      - start_bracket: (
+      - column_definition:
+          naked_identifier: a
+          data_type:
+            data_type_identifier: INT
+      - comma: ','
+      - column_definition:
+          naked_identifier: b
+          data_type:
+            data_type_identifier: NVARCHAR
+            bracketed_arguments:
+              bracketed:
+                start_bracket: (
+                numeric_literal: '10'
+                end_bracket: )
+      - end_bracket: )
+- statement_terminator: ;
+- statement:
+    create_table_statement:
+    - keyword: CREATE
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - bracketed:
+        start_bracket: (
+        column_definition:
+          naked_identifier: a
+          data_type:
+            data_type_identifier: INT
+        end_bracket: )
+- statement_terminator: ;
+- statement:
+    create_table_statement:
+    - keyword: CREATE
+    - keyword: ROW
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - bracketed:
+      - start_bracket: (
+      - column_definition:
+          naked_identifier: a
+          data_type:
+            data_type_identifier: INT
+          column_constraint_segment:
+          - keyword: PRIMARY
+          - keyword: KEY
+      - comma: ','
+      - column_definition:
+          naked_identifier: b
+          data_type:
+            data_type_identifier: INT
+      - end_bracket: )
+- statement_terminator: ;
+- statement:
+    create_table_statement:
+    - keyword: CREATE
+    - keyword: COLUMN
+    - keyword: TABLE
+    - table_reference:
+      - naked_identifier: my_schema
+      - dot: .
+      - naked_identifier: t
+    - bracketed:
+        start_bracket: (
+        column_definition:
+          naked_identifier: a
+          data_type:
+            data_type_identifier: INT
+        end_bracket: )
+- statement_terminator: ;
+- statement:
+    create_table_statement:
+    - keyword: CREATE
+    - keyword: HISTORY
+    - keyword: COLUMN
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - bracketed:
+      - start_bracket: (
+      - column_definition:
+          naked_identifier: a
+          data_type:
+            data_type_identifier: INT
+      - comma: ','
+      - column_definition:
+          naked_identifier: b
+          data_type:
+            data_type_identifier: INT
+      - end_bracket: )
+- statement_terminator: ;
+- statement:
+    create_table_statement:
+    - keyword: CREATE
+    - keyword: GLOBAL
+    - keyword: TEMPORARY
+    - keyword: ROW
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: gtt
+    - bracketed:
+        start_bracket: (
+        column_definition:
+          naked_identifier: a
+          data_type:
+            data_type_identifier: INT
+        end_bracket: )
+    - keyword: 'ON'
+    - keyword: COMMIT
+    - keyword: PRESERVE
+    - keyword: ROWS
+- statement_terminator: ;
+- statement:
+    create_table_statement:
+    - keyword: CREATE
+    - keyword: GLOBAL
+    - keyword: TEMPORARY
+    - keyword: COLUMN
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: gtt
+    - bracketed:
+        start_bracket: (
+        column_definition:
+          naked_identifier: a
+          data_type:
+            data_type_identifier: INT
+        end_bracket: )
+    - keyword: 'ON'
+    - keyword: COMMIT
+    - keyword: DELETE
+    - keyword: ROWS
+- statement_terminator: ;
+- statement:
+    create_table_statement:
+    - keyword: CREATE
+    - keyword: LOCAL
+    - keyword: TEMPORARY
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: '#tmp'
+    - bracketed:
+        start_bracket: (
+        column_definition:
+          naked_identifier: a
+          data_type:
+            data_type_identifier: INT
+        end_bracket: )
+- statement_terminator: ;
+- statement:
+    create_table_statement:
+    - keyword: CREATE
+    - keyword: LOCAL
+    - keyword: TEMPORARY
+    - keyword: ROW
+    - keyword: TABLE
+    - table_reference:
+      - naked_identifier: my_schema
+      - dot: .
+      - naked_identifier: '#tmp'
+    - bracketed:
+        start_bracket: (
+        column_definition:
+          naked_identifier: a
+          data_type:
+            data_type_identifier: INT
+        end_bracket: )
+- statement_terminator: ;
+- statement:
+    create_table_statement:
+    - keyword: CREATE
+    - keyword: LOCAL
+    - keyword: TEMPORARY
+    - keyword: COLUMN
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: '#tmp'
+    - keyword: AS
+    - bracketed:
+        start_bracket: (
+        select_statement:
+          select_clause:
+            keyword: SELECT
+            select_clause_element:
+              column_reference:
+                naked_identifier: a
+          from_clause:
+            keyword: FROM
+            from_expression:
+              from_expression_element:
+                table_expression:
+                  table_reference:
+                    naked_identifier: t
+        end_bracket: )
+    - with_data_clause:
+      - keyword: WITH
+      - keyword: 'NO'
+      - keyword: DATA
+- statement_terminator: ;
+- statement:
+    create_table_statement:
+    - keyword: CREATE
+    - keyword: COLUMN
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: data_types
+    - bracketed:
+      - start_bracket: (
+      - column_definition:
+          naked_identifier: c1
+          data_type:
+            data_type_identifier: DATE
+      - comma: ','
+      - column_definition:
+          naked_identifier: c2
+          data_type:
+            keyword: TIME
+      - comma: ','
+      - column_definition:
+          naked_identifier: c3
+          data_type:
+            data_type_identifier: SECONDDATE
+      - comma: ','
+      - column_definition:
+          naked_identifier: c4
+          data_type:
+            keyword: TIMESTAMP
+      - comma: ','
+      - column_definition:
+          naked_identifier: c5
+          data_type:
+            data_type_identifier: TINYINT
+      - comma: ','
+      - column_definition:
+          naked_identifier: c6
+          data_type:
+            data_type_identifier: SMALLINT
+      - comma: ','
+      - column_definition:
+          naked_identifier: c7
+          data_type:
+            data_type_identifier: INTEGER
+      - comma: ','
+      - column_definition:
+          naked_identifier: c8
+          data_type:
+            data_type_identifier: BIGINT
+      - comma: ','
+      - column_definition:
+          naked_identifier: c9
+          data_type:
+            data_type_identifier: SMALLDECIMAL
+      - comma: ','
+      - column_definition:
+          naked_identifier: c10
+          data_type:
+            data_type_identifier: DECIMAL
+            bracketed_arguments:
+              bracketed:
+              - start_bracket: (
+              - numeric_literal: '10'
+              - comma: ','
+              - numeric_literal: '2'
+              - end_bracket: )
+      - comma: ','
+      - column_definition:
+          naked_identifier: c11
+          data_type:
+            data_type_identifier: REAL
+      - comma: ','
+      - column_definition:
+          naked_identifier: c12
+          data_type:
+            data_type_identifier: DOUBLE
+      - comma: ','
+      - column_definition:
+          naked_identifier: c13
+          data_type:
+            data_type_identifier: FLOAT
+            bracketed_arguments:
+              bracketed:
+                start_bracket: (
+                numeric_literal: '24'
+                end_bracket: )
+      - comma: ','
+      - column_definition:
+          naked_identifier: c14
+          data_type:
+            data_type_identifier: BOOLEAN
+      - comma: ','
+      - column_definition:
+          naked_identifier: c15
+          data_type:
+            data_type_identifier: VARCHAR
+            bracketed_arguments:
+              bracketed:
+                start_bracket: (
+                numeric_literal: '10'
+                end_bracket: )
+      - comma: ','
+      - column_definition:
+          naked_identifier: c16
+          data_type:
+            data_type_identifier: NVARCHAR
+            bracketed_arguments:
+              bracketed:
+                start_bracket: (
+                numeric_literal: '5000'
+                end_bracket: )
+      - comma: ','
+      - column_definition:
+          naked_identifier: c17
+          data_type:
+            data_type_identifier: ALPHANUM
+            bracketed_arguments:
+              bracketed:
+                start_bracket: (
+                numeric_literal: '20'
+                end_bracket: )
+      - comma: ','
+      - column_definition:
+          naked_identifier: c18
+          data_type:
+            data_type_identifier: SHORTTEXT
+            bracketed_arguments:
+              bracketed:
+                start_bracket: (
+                numeric_literal: '100'
+                end_bracket: )
+      - comma: ','
+      - column_definition:
+          naked_identifier: c19
+          data_type:
+            data_type_identifier: VARBINARY
+            bracketed_arguments:
+              bracketed:
+                start_bracket: (
+                numeric_literal: '16'
+                end_bracket: )
+      - comma: ','
+      - column_definition:
+          naked_identifier: c20
+          data_type:
+            data_type_identifier: BLOB
+      - comma: ','
+      - column_definition:
+        - naked_identifier: c21
+        - data_type:
+            data_type_identifier: CLOB
+        - keyword: MEMORY
+        - keyword: THRESHOLD
+        - numeric_literal: '1000'
+      - comma: ','
+      - column_definition:
+        - naked_identifier: c22
+        - data_type:
+            data_type_identifier: NCLOB
+        - keyword: MEMORY
+        - keyword: THRESHOLD
+        - keyword: 'NULL'
+      - comma: ','
+      - column_definition:
+          naked_identifier: c23
+          data_type:
+            data_type_identifier: TEXT
+      - comma: ','
+      - column_definition:
+          naked_identifier: c24
+          data_type:
+            data_type_identifier: BINTEXT
+      - comma: ','
+      - column_definition:
+          naked_identifier: c25
+          data_type:
+            data_type_identifier: INT
+            keyword: ARRAY
+      - comma: ','
+      - column_definition:
+          naked_identifier: c26
+          data_type:
+            data_type_identifier: NVARCHAR
+            bracketed_arguments:
+              bracketed:
+                start_bracket: (
+                numeric_literal: '10'
+                end_bracket: )
+            keyword: ARRAY
+      - comma: ','
+      - column_definition:
+          naked_identifier: c27
+          data_type:
+            data_type_identifier: INT
+            keyword: ARRAY
+            bracketed:
+              start_bracket: (
+              numeric_literal: '10'
+              end_bracket: )
+      - comma: ','
+      - column_definition:
+          naked_identifier: c28
+          data_type:
+          - data_type_identifier: INT
+          - keyword: ARRAY
+          - bracketed:
+              start_bracket: (
+              numeric_literal: '1'
+              comma: ','
+              star: '*'
+              end_bracket: )
+          - keyword: WITHOUT
+          - keyword: DUPLICATES
+      - comma: ','
+      - column_definition:
+          naked_identifier: c29
+          data_type:
+            data_type_identifier: ST_POINT
+            bracketed_arguments:
+              bracketed:
+                start_bracket: (
+                numeric_literal: '4326'
+                end_bracket: )
+      - comma: ','
+      - column_definition:
+          naked_identifier: c30
+          data_type:
+            data_type_identifier: ST_GEOMETRY
+      - comma: ','
+      - column_definition:
+          naked_identifier: c31
+          data_type:
+            data_type_identifier: CHAR
+            bracketed_arguments:
+              bracketed:
+                start_bracket: (
+                numeric_literal: '1'
+                end_bracket: )
+      - comma: ','
+      - column_definition:
+          naked_identifier: c32
+          data_type:
+            data_type_identifier: NCHAR
+            bracketed_arguments:
+              bracketed:
+                start_bracket: (
+                numeric_literal: '2'
+                end_bracket: )
+      - end_bracket: )
+- statement_terminator: ;
+- statement:
+    create_table_statement:
+    - keyword: CREATE
+    - keyword: COLUMN
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - bracketed:
+      - start_bracket: (
+      - column_definition:
+          naked_identifier: a
+          data_type:
+            data_type_identifier: INT
+          column_constraint_segment:
+          - keyword: NOT
+          - keyword: 'NULL'
+      - comma: ','
+      - column_definition:
+        - naked_identifier: b
+        - data_type:
+            data_type_identifier: INT
+        - column_constraint_segment:
+            keyword: 'NULL'
+        - column_constraint_segment:
+            keyword: DEFAULT
+            numeric_literal:
+              sign_indicator: '-'
+              numeric_literal: '1'
+      - comma: ','
+      - column_definition:
+        - naked_identifier: c
+        - data_type:
+            data_type_identifier: NVARCHAR
+            bracketed_arguments:
+              bracketed:
+                start_bracket: (
+                numeric_literal: '10'
+                end_bracket: )
+        - column_constraint_segment:
+            keyword: DEFAULT
+            quoted_literal: "'x'"
+        - column_constraint_segment:
+          - keyword: NOT
+          - keyword: 'NULL'
+        - column_constraint_segment:
+            comment_clause:
+              keyword: COMMENT
+              quoted_literal: "'The third column'"
+      - comma: ','
+      - column_definition:
+          naked_identifier: d
+          data_type:
+            keyword: TIMESTAMP
+          column_constraint_segment:
+            keyword: DEFAULT
+            bare_function: CURRENT_UTCTIMESTAMP
+      - comma: ','
+      - column_definition:
+          naked_identifier: e
+          data_type:
+            data_type_identifier: INT
+          column_constraint_segment:
+            keyword: UNIQUE
+      - comma: ','
+      - column_definition:
+          naked_identifier: f
+          data_type:
+            data_type_identifier: INT
+          column_constraint_segment:
+          - keyword: UNIQUE
+          - keyword: CPBTREE
+      - comma: ','
+      - column_definition:
+          naked_identifier: g
+          data_type:
+            data_type_identifier: INT
+          column_constraint_segment:
+          - keyword: CONSTRAINT
+          - object_reference:
+              naked_identifier: my_unique
+          - keyword: UNIQUE
+          - keyword: BTREE
+      - comma: ','
+      - column_definition:
+          naked_identifier: h
+          data_type:
+            data_type_identifier: INT
+          column_constraint_segment:
+          - keyword: REFERENCES
+          - table_reference:
+              naked_identifier: other_table
+          - bracketed:
+              start_bracket: (
+              column_reference:
+                naked_identifier: id
+              end_bracket: )
+          - keyword: 'ON'
+          - keyword: DELETE
+          - keyword: CASCADE
+      - comma: ','
+      - column_definition:
+          naked_identifier: i
+          data_type:
+            data_type_identifier: INT
+          column_constraint_segment:
+            keyword: CHECK
+            bracketed:
+              start_bracket: (
+              expression:
+                column_reference:
+                  naked_identifier: i
+                comparison_operator:
+                  raw_comparison_operator: '>'
+                numeric_literal: '0'
+              end_bracket: )
+      - comma: ','
+      - column_definition:
+          naked_identifier: j
+          data_type:
+            data_type_identifier: INT
+          keyword: HIDDEN
+      - comma: ','
+      - column_definition:
+        - naked_identifier: k
+        - data_type:
+            data_type_identifier: INT
+        - keyword: NOT
+        - keyword: HIDDEN
+      - comma: ','
+      - column_definition:
+        - naked_identifier: l
+        - data_type:
+            data_type_identifier: NVARCHAR
+            bracketed_arguments:
+              bracketed:
+                start_bracket: (
+                numeric_literal: '10'
+                end_bracket: )
+        - keyword: FUZZY
+        - keyword: SEARCH
+        - keyword: INDEX
+        - keyword: 'ON'
+        - keyword: FUZZY
+        - keyword: SEARCH
+        - keyword: MODE
+        - quoted_literal: "'postcode'"
+      - comma: ','
+      - column_definition:
+        - naked_identifier: m
+        - data_type:
+            data_type_identifier: NVARCHAR
+            bracketed_arguments:
+              bracketed:
+                start_bracket: (
+                numeric_literal: '10'
+                end_bracket: )
+        - keyword: FUZZY
+        - keyword: SEARCH
+        - keyword: INDEX
+        - keyword: 'OFF'
+        - keyword: FUZZY
+        - keyword: SEARCH
+        - keyword: MODE
+        - keyword: 'NULL'
+      - comma: ','
+      - column_definition:
+        - naked_identifier: n
+        - data_type:
+            data_type_identifier: INT
+        - keyword: ENABLE
+        - keyword: SCHEMA
+        - keyword: FLEXIBILITY
+      - comma: ','
+      - column_definition:
+        - naked_identifier: o
+        - data_type:
+            data_type_identifier: INT
+        - keyword: DISABLE
+        - keyword: SCHEMA
+        - keyword: FLEXIBILITY
+      - comma: ','
+      - column_definition:
+        - naked_identifier: p
+        - data_type:
+            data_type_identifier: INT
+        - keyword: PERSISTENT
+        - keyword: MEMORY
+        - keyword: 'ON'
+      - comma: ','
+      - column_definition:
+        - naked_identifier: q
+        - data_type:
+            data_type_identifier: INT
+        - keyword: PAGE
+        - keyword: LOADABLE
+      - comma: ','
+      - column_definition:
+        - naked_identifier: r
+        - data_type:
+            data_type_identifier: INT
+        - keyword: COLUMN
+        - keyword: LOADABLE
+        - keyword: NUMA
+        - keyword: NODE
+        - bracketed:
+          - start_bracket: (
+          - numeric_literal: '1'
+          - comma: ','
+          - numeric_literal: '3'
+          - keyword: TO
+          - numeric_literal: '5'
+          - end_bracket: )
+      - comma: ','
+      - column_definition:
+        - naked_identifier: s
+        - data_type:
+            data_type_identifier: NVARCHAR
+            bracketed_arguments:
+              bracketed:
+                start_bracket: (
+                numeric_literal: '10'
+                end_bracket: )
+        - keyword: CLIENTSIDE
+        - keyword: ENCRYPTION
+        - keyword: 'ON'
+        - keyword: WITH
+        - object_reference:
+          - naked_identifier: my_schema
+          - dot: .
+          - naked_identifier: my_key
+        - keyword: RANDOM
+      - comma: ','
+      - column_definition:
+        - naked_identifier: t
+        - data_type:
+            data_type_identifier: NVARCHAR
+            bracketed_arguments:
+              bracketed:
+                start_bracket: (
+                numeric_literal: '10'
+                end_bracket: )
+        - keyword: CLIENTSIDE
+        - keyword: ENCRYPTION
+        - keyword: 'ON'
+        - keyword: WITH
+        - object_reference:
+            naked_identifier: my_key
+      - end_bracket: )
+- statement_terminator: ;
+- statement:
+    create_table_statement:
+    - keyword: CREATE
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - bracketed:
+        start_bracket: (
+        column_definition:
+          naked_identifier: a
+          data_type:
+            data_type_identifier: INT
+          column_constraint_segment:
+          - keyword: PRIMARY
+          - keyword: KEY
+          - keyword: INVERTED
+          - keyword: HASH
+        end_bracket: )
+- statement_terminator: ;
+- statement:
+    create_table_statement:
+    - keyword: CREATE
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - bracketed:
+        start_bracket: (
+        column_definition:
+          naked_identifier: a
+          data_type:
+            data_type_identifier: INT
+          column_constraint_segment:
+          - keyword: PRIMARY
+          - keyword: KEY
+          - keyword: INVERTED
+        end_bracket: )
+- statement_terminator: ;
+- statement:
+    create_table_statement:
+    - keyword: CREATE
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - bracketed:
+        start_bracket: (
+        column_definition:
+          naked_identifier: a
+          data_type:
+            data_type_identifier: INT
+          column_constraint_segment:
+          - keyword: PRIMARY
+          - keyword: KEY
+          - keyword: BTREE
+        end_bracket: )
+- statement_terminator: ;
+- statement:
+    create_table_statement:
+    - keyword: CREATE
+    - keyword: COLUMN
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - bracketed:
+      - start_bracket: (
+      - column_definition:
+          naked_identifier: a
+          data_type:
+            data_type_identifier: INT
+      - comma: ','
+      - column_definition:
+          naked_identifier: b
+          data_type:
+            data_type_identifier: INT
+      - comma: ','
+      - column_definition:
+          naked_identifier: c
+          data_type:
+            data_type_identifier: INT
+          column_constraint_segment:
+          - keyword: GENERATED
+          - keyword: ALWAYS
+          - keyword: AS
+          - expression:
+            - column_reference:
+                naked_identifier: a
+            - binary_operator: +
+            - column_reference:
+                naked_identifier: b
+      - comma: ','
+      - column_definition:
+        - naked_identifier: d
+        - data_type:
+            data_type_identifier: INT
+        - column_constraint_segment:
+          - keyword: GENERATED
+          - keyword: ALWAYS
+          - keyword: AS
+          - expression:
+              bracketed:
+                start_bracket: (
+                expression:
+                - column_reference:
+                    naked_identifier: a
+                - binary_operator: '*'
+                - column_reference:
+                    naked_identifier: b
+                end_bracket: )
+        - column_constraint_segment:
+          - keyword: NOT
+          - keyword: 'NULL'
+      - comma: ','
+      - column_definition:
+          naked_identifier: e
+          data_type:
+            data_type_identifier: INT
+          column_constraint_segment:
+            keyword: AS
+            expression:
+            - column_reference:
+                naked_identifier: a
+            - binary_operator: '-'
+            - column_reference:
+                naked_identifier: b
+      - end_bracket: )
+- statement_terminator: ;
+- statement:
+    create_table_statement:
+    - keyword: CREATE
+    - keyword: COLUMN
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - bracketed:
+        start_bracket: (
+        column_definition:
+          naked_identifier: a
+          data_type:
+            data_type_identifier: BIGINT
+          column_constraint_segment:
+          - keyword: GENERATED
+          - keyword: ALWAYS
+          - keyword: AS
+          - keyword: IDENTITY
+        end_bracket: )
+- statement_terminator: ;
+- statement:
+    create_table_statement:
+    - keyword: CREATE
+    - keyword: COLUMN
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - bracketed:
+        start_bracket: (
+        column_definition:
+          naked_identifier: a
+          data_type:
+            data_type_identifier: BIGINT
+          column_constraint_segment:
+          - keyword: GENERATED
+          - keyword: BY
+          - keyword: DEFAULT
+          - keyword: AS
+          - keyword: IDENTITY
+          - bracketed:
+            - start_bracket: (
+            - create_sequence_options_segment:
+              - keyword: START
+              - keyword: WITH
+              - numeric_literal: '1'
+            - create_sequence_options_segment:
+              - keyword: INCREMENT
+              - keyword: BY
+              - numeric_literal: '1'
+            - end_bracket: )
+        end_bracket: )
+- statement_terminator: ;
+- statement:
+    create_table_statement:
+    - keyword: CREATE
+    - keyword: COLUMN
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - bracketed:
+        start_bracket: (
+        column_definition:
+        - naked_identifier: a
+        - data_type:
+            data_type_identifier: BIGINT
+        - column_constraint_segment:
+          - keyword: GENERATED
+          - keyword: ALWAYS
+          - keyword: AS
+          - keyword: IDENTITY
+          - bracketed:
+            - start_bracket: (
+            - create_sequence_options_segment:
+              - keyword: START
+              - keyword: WITH
+              - numeric_literal:
+                  sign_indicator: '-'
+                  numeric_literal: '10'
+            - comma: ','
+            - create_sequence_options_segment:
+              - keyword: INCREMENT
+              - keyword: BY
+              - numeric_literal: '2'
+            - comma: ','
+            - create_sequence_options_segment:
+                keyword: MINVALUE
+                numeric_literal:
+                  sign_indicator: '-'
+                  numeric_literal: '10'
+            - comma: ','
+            - create_sequence_options_segment:
+              - keyword: 'NO'
+              - keyword: MAXVALUE
+            - comma: ','
+            - create_sequence_options_segment:
+              - keyword: 'NO'
+              - keyword: CYCLE
+            - comma: ','
+            - create_sequence_options_segment:
+              - keyword: 'NO'
+              - keyword: CACHE
+            - comma: ','
+            - create_sequence_options_segment:
+              - keyword: RESET
+              - keyword: BY
+              - select_statement:
+                  select_clause:
+                    keyword: SELECT
+                    select_clause_element:
+                      function:
+                        function_name:
+                          function_name_identifier: MAX
+                        function_contents:
+                          bracketed:
+                            start_bracket: (
+                            expression:
+                              column_reference:
+                                naked_identifier: a
+                            end_bracket: )
+                  from_clause:
+                    keyword: FROM
+                    from_expression:
+                      from_expression_element:
+                        table_expression:
+                          table_reference:
+                            naked_identifier: t
+            - end_bracket: )
+        - column_constraint_segment:
+          - keyword: PRIMARY
+          - keyword: KEY
+        end_bracket: )
+- statement_terminator: ;
+- statement:
+    create_table_statement:
+    - keyword: CREATE
+    - keyword: COLUMN
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - bracketed:
+      - start_bracket: (
+      - column_definition:
+          naked_identifier: a
+          data_type:
+            data_type_identifier: INT
+      - comma: ','
+      - column_definition:
+          naked_identifier: b
+          data_type:
+            data_type_identifier: INT
+      - comma: ','
+      - column_definition:
+          naked_identifier: c
+          data_type:
+            data_type_identifier: INT
+      - comma: ','
+      - table_constraint:
+        - keyword: PRIMARY
+        - keyword: KEY
+        - bracketed:
+          - start_bracket: (
+          - column_reference:
+              naked_identifier: a
+          - comma: ','
+          - column_reference:
+              naked_identifier: b
+          - end_bracket: )
+      - comma: ','
+      - table_constraint:
+        - keyword: CONSTRAINT
+        - object_reference:
+            naked_identifier: my_unique
+        - keyword: UNIQUE
+        - keyword: BTREE
+        - bracketed:
+          - start_bracket: (
+          - column_reference:
+              naked_identifier: b
+          - comma: ','
+          - column_reference:
+              naked_identifier: c
+          - end_bracket: )
+      - comma: ','
+      - table_constraint:
+        - keyword: CONSTRAINT
+        - object_reference:
+            naked_identifier: my_check
+        - keyword: CHECK
+        - bracketed:
+            start_bracket: (
+            expression:
+            - column_reference:
+                naked_identifier: a
+            - comparison_operator:
+                raw_comparison_operator: '>'
+            - numeric_literal: '0'
+            - binary_operator: AND
+            - column_reference:
+                naked_identifier: b
+            - comparison_operator:
+                raw_comparison_operator: <
+            - numeric_literal: '10'
+            end_bracket: )
+      - comma: ','
+      - table_constraint:
+        - keyword: FOREIGN
+        - keyword: KEY
+        - bracketed:
+            start_bracket: (
+            column_reference:
+              naked_identifier: c
+            end_bracket: )
+        - keyword: REFERENCES
+        - table_reference:
+          - naked_identifier: my_schema
+          - dot: .
+          - naked_identifier: other_table
+      - comma: ','
+      - table_constraint:
+        - keyword: CONSTRAINT
+        - object_reference:
+            naked_identifier: my_fk
+        - keyword: FOREIGN
+        - keyword: KEY
+        - bracketed:
+          - start_bracket: (
+          - column_reference:
+              naked_identifier: b
+          - comma: ','
+          - column_reference:
+              naked_identifier: c
+          - end_bracket: )
+        - keyword: REFERENCES
+        - table_reference:
+            naked_identifier: other_table
+        - bracketed:
+          - start_bracket: (
+          - column_reference:
+              naked_identifier: x
+          - comma: ','
+          - column_reference:
+              naked_identifier: y
+          - end_bracket: )
+        - keyword: 'ON'
+        - keyword: UPDATE
+        - keyword: CASCADE
+        - keyword: 'ON'
+        - keyword: DELETE
+        - keyword: SET
+        - keyword: 'NULL'
+        - keyword: NOT
+        - keyword: ENFORCED
+        - keyword: VALIDATED
+        - keyword: INITIALLY
+        - keyword: DEFERRED
+      - end_bracket: )
+- statement_terminator: ;
+- statement:
+    create_table_statement:
+    - keyword: CREATE
+    - keyword: COLUMN
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - bracketed:
+      - start_bracket: (
+      - column_definition:
+          naked_identifier: a
+          data_type:
+            data_type_identifier: INT
+      - comma: ','
+      - column_definition:
+          naked_identifier: b
+          data_type:
+            data_type_identifier: INT
+      - comma: ','
+      - table_constraint:
+        - keyword: PRIMARY
+        - keyword: KEY
+        - keyword: INVERTED
+        - keyword: VALUE
+        - bracketed:
+          - start_bracket: (
+          - column_reference:
+              naked_identifier: a
+          - comma: ','
+          - column_reference:
+              naked_identifier: b
+          - end_bracket: )
+      - end_bracket: )
+- statement_terminator: ;
+- statement:
+    create_table_statement:
+    - keyword: CREATE
+    - keyword: COLUMN
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - bracketed:
+      - start_bracket: (
+      - column_definition:
+          naked_identifier: a
+          data_type:
+            data_type_identifier: INT
+          column_constraint_segment:
+          - keyword: PRIMARY
+          - keyword: KEY
+      - comma: ','
+      - column_definition:
+        - naked_identifier: valid_from
+        - data_type:
+            keyword: TIMESTAMP
+        - column_constraint_segment:
+          - keyword: NOT
+          - keyword: 'NULL'
+        - column_constraint_segment:
+          - keyword: GENERATED
+          - keyword: ALWAYS
+          - keyword: AS
+          - keyword: ROW
+          - keyword: START
+      - comma: ','
+      - column_definition:
+        - naked_identifier: valid_to
+        - data_type:
+            keyword: TIMESTAMP
+        - column_constraint_segment:
+          - keyword: NOT
+          - keyword: 'NULL'
+        - column_constraint_segment:
+          - keyword: GENERATED
+          - keyword: ALWAYS
+          - keyword: AS
+          - keyword: ROW
+          - keyword: END
+      - comma: ','
+      - period_segment:
+        - keyword: PERIOD
+        - keyword: FOR
+        - keyword: SYSTEM_TIME
+        - bracketed:
+          - start_bracket: (
+          - column_reference:
+              naked_identifier: valid_from
+          - comma: ','
+          - column_reference:
+              naked_identifier: valid_to
+          - end_bracket: )
+      - end_bracket: )
+    - keyword: WITH
+    - keyword: SYSTEM
+    - keyword: VERSIONING
+    - keyword: HISTORY
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t_history
+    - keyword: NOT
+    - keyword: VALIDATED
+- statement_terminator: ;
+- statement:
+    create_table_statement:
+    - keyword: CREATE
+    - keyword: COLUMN
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - bracketed:
+      - start_bracket: (
+      - column_definition:
+          naked_identifier: a
+          data_type:
+            data_type_identifier: INT
+      - comma: ','
+      - column_definition:
+          naked_identifier: valid_from
+          data_type:
+            data_type_identifier: DATE
+          column_constraint_segment:
+          - keyword: NOT
+          - keyword: 'NULL'
+      - comma: ','
+      - column_definition:
+          naked_identifier: valid_to
+          data_type:
+            data_type_identifier: DATE
+          column_constraint_segment:
+          - keyword: NOT
+          - keyword: 'NULL'
+      - comma: ','
+      - period_segment:
+        - keyword: PERIOD
+        - keyword: FOR
+        - keyword: APPLICATION_TIME
+        - bracketed:
+          - start_bracket: (
+          - column_reference:
+              naked_identifier: valid_from
+          - comma: ','
+          - column_reference:
+              naked_identifier: valid_to
+          - end_bracket: )
+      - end_bracket: )
+- statement_terminator: ;
+- statement:
+    create_table_statement:
+    - keyword: CREATE
+    - keyword: COLUMN
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - keyword: LIKE
+    - table_reference:
+      - naked_identifier: my_schema
+      - dot: .
+      - naked_identifier: other_table
+- statement_terminator: ;
+- statement:
+    create_table_statement:
+    - keyword: CREATE
+    - keyword: COLUMN
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - keyword: LIKE
+    - table_reference:
+        naked_identifier: other_table
+    - with_data_clause:
+      - keyword: WITH
+      - keyword: DATA
+- statement_terminator: ;
+- statement:
+    create_table_statement:
+    - keyword: CREATE
+    - keyword: COLUMN
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - keyword: LIKE
+    - table_reference:
+        naked_identifier: other_table
+    - with_data_clause:
+      - keyword: WITH
+      - keyword: 'NO'
+      - keyword: DATA
+    - keyword: WITHOUT
+    - keyword: INDEX
+    - keyword: WITHOUT
+    - keyword: CONSTRAINT
+    - keyword: WITHOUT
+    - keyword: PARTITION
+    - keyword: WITHOUT
+    - keyword: 'NO'
+    - keyword: LOGGING
+    - keyword: WITHOUT
+    - keyword: AUTO
+    - keyword: MERGE
+    - keyword: WITHOUT
+    - keyword: HISTORY
+    - keyword: WITHOUT
+    - keyword: SCHEMA
+    - keyword: FLEXIBILITY
+    - keyword: WITHOUT
+    - keyword: PRELOAD
+    - keyword: WITHOUT
+    - keyword: UNLOAD
+    - keyword: PRIORITY
+    - keyword: WITHOUT
+    - keyword: UNLOAD
+    - keyword: WITHOUT
+    - keyword: FUZZY
+    - keyword: SEARCH
+    - keyword: INDEX
+    - keyword: WITHOUT
+    - keyword: FUZZY
+    - keyword: SEARCH
+    - keyword: MODE
+    - keyword: WITHOUT
+    - keyword: GLOBAL
+    - keyword: TEMPORARY
+    - keyword: WITHOUT
+    - keyword: LOCAL
+    - keyword: TEMPORARY
+    - keyword: WITHOUT
+    - keyword: NUMA
+    - keyword: NODE
+- statement_terminator: ;
+- statement:
+    create_table_statement:
+    - keyword: CREATE
+    - keyword: COLUMN
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - keyword: AS
+    - bracketed:
+        start_bracket: (
+        select_statement:
+          select_clause:
+          - keyword: SELECT
+          - select_clause_element:
+              column_reference:
+                naked_identifier: a
+          - comma: ','
+          - select_clause_element:
+              column_reference:
+                naked_identifier: b
+          from_clause:
+            keyword: FROM
+            from_expression:
+              from_expression_element:
+                table_expression:
+                  table_reference:
+                    naked_identifier: other_table
+        end_bracket: )
+- statement_terminator: ;
+- statement:
+    create_table_statement:
+    - keyword: CREATE
+    - keyword: COLUMN
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - bracketed:
+      - start_bracket: (
+      - column_reference:
+          naked_identifier: x
+      - comma: ','
+      - column_reference:
+          naked_identifier: y
+      - end_bracket: )
+    - keyword: AS
+    - bracketed:
+        start_bracket: (
+        select_statement:
+          select_clause:
+          - keyword: SELECT
+          - select_clause_element:
+              column_reference:
+                naked_identifier: a
+          - comma: ','
+          - select_clause_element:
+              column_reference:
+                naked_identifier: b
+          from_clause:
+            keyword: FROM
+            from_expression:
+              from_expression_element:
+                table_expression:
+                  table_reference:
+                    naked_identifier: other_table
+        end_bracket: )
+    - with_data_clause:
+      - keyword: WITH
+      - keyword: DATA
+- statement_terminator: ;
+- statement:
+    create_table_statement:
+    - keyword: CREATE
+    - keyword: COLUMN
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - keyword: AS
+    - bracketed:
+        start_bracket: (
+        with_compound_statement:
+          keyword: WITH
+          common_table_expression:
+            naked_identifier: q
+            keyword: AS
+            bracketed:
+              start_bracket: (
+              select_statement:
+                select_clause:
+                  keyword: SELECT
+                  select_clause_element:
+                    column_reference:
+                      naked_identifier: a
+                from_clause:
+                  keyword: FROM
+                  from_expression:
+                    from_expression_element:
+                      table_expression:
+                        table_reference:
+                          naked_identifier: u
+              end_bracket: )
+          select_statement:
+            select_clause:
+              keyword: SELECT
+              select_clause_element:
+                column_reference:
+                  naked_identifier: a
+            from_clause:
+              keyword: FROM
+              from_expression:
+                from_expression_element:
+                  table_expression:
+                    table_reference:
+                      naked_identifier: q
+        end_bracket: )
+    - with_data_clause:
+      - keyword: WITH
+      - keyword: DATA
+- statement_terminator: ;
+- statement:
+    create_table_statement:
+    - keyword: CREATE
+    - keyword: COLUMN
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - bracketed:
+        start_bracket: (
+        column_definition:
+          naked_identifier: a
+          data_type:
+            data_type_identifier: INT
+        end_bracket: )
+    - comment_clause:
+        keyword: COMMENT
+        quoted_literal: "'A table'"
+- statement_terminator: ;
+- statement:
+    create_table_statement:
+    - keyword: CREATE
+    - keyword: COLUMN
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - bracketed:
+        start_bracket: (
+        column_definition:
+          naked_identifier: a
+          data_type:
+            data_type_identifier: INT
+        end_bracket: )
+    - keyword: 'NO'
+    - keyword: LOGGING
+    - keyword: RETENTION
+    - numeric_literal: '60'
+    - keyword: 'NO'
+    - keyword: AUTO
+    - keyword: MERGE
+    - keyword: UNLOAD
+    - keyword: PRIORITY
+    - numeric_literal: '5'
+- statement_terminator: ;
+- statement:
+    create_table_statement:
+    - keyword: CREATE
+    - keyword: COLUMN
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - bracketed:
+        start_bracket: (
+        column_definition:
+          naked_identifier: a
+          data_type:
+            data_type_identifier: INT
+        end_bracket: )
+    - keyword: LOGGING
+    - keyword: AUTO
+    - keyword: MERGE
+    - keyword: RECORD
+    - keyword: COMMIT
+    - keyword: TIMESTAMP
+- statement_terminator: ;
+- statement:
+    create_table_statement:
+    - keyword: CREATE
+    - keyword: COLUMN
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - bracketed:
+        start_bracket: (
+        column_definition:
+          naked_identifier: a
+          data_type:
+            data_type_identifier: INT
+        end_bracket: )
+    - keyword: WITH
+    - keyword: MASK
+    - bracketed:
+        start_bracket: (
+        naked_identifier: a
+        keyword: USING
+        expression:
+          quoted_literal: "'****'"
+        end_bracket: )
+- statement_terminator: ;
+- statement:
+    create_table_statement:
+    - keyword: CREATE
+    - keyword: COLUMN
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - bracketed:
+        start_bracket: (
+        column_definition:
+          naked_identifier: a
+          data_type:
+            data_type_identifier: INT
+        end_bracket: )
+    - keyword: WITH
+    - keyword: SCHEMA
+    - keyword: FLEXIBILITY
+- statement_terminator: ;
+- statement:
+    create_table_statement:
+    - keyword: CREATE
+    - keyword: COLUMN
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - bracketed:
+        start_bracket: (
+        column_definition:
+          naked_identifier: a
+          data_type:
+            data_type_identifier: INT
+        end_bracket: )
+    - keyword: WITH
+    - keyword: SCHEMA
+    - keyword: FLEXIBILITY
+    - bracketed:
+      - start_bracket: (
+      - keyword: RECLAIM
+      - keyword: DEFAULT
+      - keyword: DATA
+      - keyword: TYPE
+      - data_type:
+          data_type_identifier: NVARCHAR
+          bracketed_arguments:
+            bracketed:
+              start_bracket: (
+              numeric_literal: '100'
+              end_bracket: )
+      - keyword: 'NO'
+      - keyword: AUTO
+      - keyword: DATA
+      - keyword: TYPE
+      - keyword: PROMOTION
+      - end_bracket: )
+- statement_terminator: ;
+- statement:
+    create_table_statement:
+    - keyword: CREATE
+    - keyword: COLUMN
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - bracketed:
+        start_bracket: (
+        column_definition:
+          naked_identifier: a
+          data_type:
+            data_type_identifier: INT
+        end_bracket: )
+    - keyword: WITH
+    - keyword: SCHEMA
+    - keyword: FLEXIBILITY
+    - bracketed:
+      - start_bracket: (
+      - keyword: 'NO'
+      - keyword: RECLAIM
+      - keyword: 'NO'
+      - keyword: DEFAULT
+      - keyword: DATA
+      - keyword: TYPE
+      - keyword: AUTO
+      - keyword: DATA
+      - keyword: TYPE
+      - keyword: PROMOTION
+      - end_bracket: )
+- statement_terminator: ;
+- statement:
+    create_table_statement:
+    - keyword: CREATE
+    - keyword: COLUMN
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - bracketed:
+        start_bracket: (
+        column_definition:
+          naked_identifier: a
+          data_type:
+            data_type_identifier: INT
+        end_bracket: )
+    - keyword: PERSISTENT
+    - keyword: MEMORY
+    - keyword: 'OFF'
+    - keyword: GROUP
+    - keyword: TYPE
+    - naked_identifier: my_type
+    - keyword: GROUP
+    - keyword: SUBTYPE
+    - naked_identifier: my_subtype
+    - keyword: GROUP
+    - keyword: NAME
+    - naked_identifier: my_group
+    - keyword: GROUP
+    - keyword: LEAD
+- statement_terminator: ;
+- statement:
+    create_table_statement:
+    - keyword: CREATE
+    - keyword: COLUMN
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - bracketed:
+        start_bracket: (
+        column_definition:
+          naked_identifier: a
+          data_type:
+            data_type_identifier: INT
+        end_bracket: )
+    - keyword: NOT
+    - keyword: MOVABLE
+    - keyword: AT
+    - keyword: LOCATION
+    - quoted_literal: "'host1:30003'"
+- statement_terminator: ;
+- statement:
+    create_table_statement:
+    - keyword: CREATE
+    - keyword: COLUMN
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - bracketed:
+        start_bracket: (
+        column_definition:
+          naked_identifier: a
+          data_type:
+            data_type_identifier: INT
+        end_bracket: )
+    - keyword: AT
+    - bracketed:
+      - start_bracket: (
+      - quoted_literal: "'host1:30003'"
+      - comma: ','
+      - quoted_literal: "'host2:30003'"
+      - end_bracket: )
+- statement_terminator: ;
+- statement:
+    create_table_statement:
+    - keyword: CREATE
+    - keyword: COLUMN
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - bracketed:
+        start_bracket: (
+        column_definition:
+          naked_identifier: a
+          data_type:
+            data_type_identifier: INT
+        end_bracket: )
+    - keyword: SYNCHRONOUS
+    - keyword: COLUMN
+    - keyword: REPLICA
+    - bracketed:
+        start_bracket: (
+        column_reference:
+          naked_identifier: a
+        end_bracket: )
+    - keyword: AT
+    - quoted_literal: "'host1:30003'"
+- statement_terminator: ;
+- statement:
+    create_table_statement:
+    - keyword: CREATE
+    - keyword: COLUMN
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - bracketed:
+        start_bracket: (
+        column_definition:
+          naked_identifier: a
+          data_type:
+            data_type_identifier: INT
+        end_bracket: )
+    - keyword: ASYNCHRONOUS
+    - keyword: REPLICA
+- statement_terminator: ;
+- statement:
+    create_table_statement:
+    - keyword: CREATE
+    - keyword: COLUMN
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - bracketed:
+        start_bracket: (
+        column_definition:
+          naked_identifier: a
+          data_type:
+            data_type_identifier: INT
+        end_bracket: )
+    - keyword: UNUSED
+    - keyword: RETENTION
+    - keyword: PERIOD
+    - numeric_literal: '3600'
+- statement_terminator: ;
+- statement:
+    create_table_statement:
+    - keyword: CREATE
+    - keyword: COLUMN
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - bracketed:
+        start_bracket: (
+        column_definition:
+          naked_identifier: a
+          data_type:
+            data_type_identifier: INT
+        end_bracket: )
+    - keyword: UNUSED
+    - keyword: RETENTION
+    - keyword: PERIOD
+    - bracketed:
+      - start_bracket: (
+      - numeric_literal: '3600'
+      - comma: ','
+      - numeric_literal: '0'
+      - end_bracket: )
+- statement_terminator: ;
+- statement:
+    create_table_statement:
+    - keyword: CREATE
+    - keyword: COLUMN
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - bracketed:
+        start_bracket: (
+        column_definition:
+          naked_identifier: a
+          data_type:
+            data_type_identifier: INT
+        end_bracket: )
+    - keyword: NUMA
+    - keyword: NODE
+    - bracketed:
+        start_bracket: (
+        numeric_literal: '1'
+        end_bracket: )
+    - keyword: PAGE
+    - keyword: LOADABLE
+- statement_terminator: ;
+- statement:
+    create_table_statement:
+    - keyword: CREATE
+    - keyword: COLUMN
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - bracketed:
+        start_bracket: (
+        column_definition:
+          naked_identifier: a
+          data_type:
+            data_type_identifier: INT
+        end_bracket: )
+    - keyword: NUMA
+    - keyword: NODE
+    - bracketed:
+      - start_bracket: (
+      - quoted_literal: "'1'"
+      - comma: ','
+      - quoted_literal: "'3'"
+      - keyword: TO
+      - quoted_literal: "'5'"
+      - end_bracket: )
+- statement_terminator: ;
+- statement:
+    create_table_statement:
+    - keyword: CREATE
+    - keyword: COLUMN
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - bracketed:
+        start_bracket: (
+        column_definition:
+          naked_identifier: a
+          data_type:
+            data_type_identifier: INT
+        end_bracket: )
+    - keyword: WITH
+    - keyword: SCHEMA
+    - keyword: FLEXIBILITY
+    - bracketed:
+      - start_bracket: (
+      - keyword: DEFAULT
+      - keyword: DATA
+      - keyword: TYPE
+      - star: '*'
+      - end_bracket: )
+- statement_terminator: ;
+- statement:
+    create_table_statement:
+    - keyword: CREATE
+    - keyword: ROW
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - bracketed:
+        start_bracket: (
+        column_definition:
+          naked_identifier: a
+          data_type:
+            data_type_identifier: INT
+        end_bracket: )
+    - keyword: REPLICA
+    - keyword: AT
+    - keyword: ALL
+    - keyword: LOCATIONS
+- statement_terminator: ;
+- statement:
+    create_table_statement:
+    - keyword: CREATE
+    - keyword: COLUMN
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - keyword: LIKE
+    - table_reference:
+        naked_identifier: other_table
+    - keyword: REPLICA
+    - bracketed:
+      - start_bracket: (
+      - column_reference:
+          naked_identifier: a
+      - comma: ','
+      - column_reference:
+          naked_identifier: b
+      - end_bracket: )
+    - table_partitioning_clause:
+      - keyword: PARTITION
+      - keyword: BY
+      - keyword: HASH
+      - bracketed:
+          start_bracket: (
+          column_reference:
+            naked_identifier: a
+          end_bracket: )
+      - keyword: PARTITIONS
+      - numeric_literal: '4'
+- statement_terminator: ;
+- statement:
+    create_table_statement:
+    - keyword: CREATE
+    - keyword: COLUMN
+    - keyword: TABLE
+    - table_reference:
+      - quoted_identifier: '"MY_SCHEMA"'
+      - dot: .
+      - quoted_identifier: '"T"'
+    - bracketed:
+      - start_bracket: (
+      - column_definition:
+        - quoted_identifier: '"MANDT"'
+        - data_type:
+          - data_type_identifier: NVARCHAR
+          - bracketed_arguments:
+              bracketed:
+                start_bracket: (
+                numeric_literal: '3'
+                end_bracket: )
+          - data_type_identifier: DDIC_CLNT
+        - column_constraint_segment:
+            keyword: DEFAULT
+            quoted_literal: "'000'"
+        - column_constraint_segment:
+          - keyword: NOT
+          - keyword: 'NULL'
+      - comma: ','
+      - column_definition:
+          quoted_identifier: '"A"'
+          data_type:
+          - data_type_identifier: INTEGER
+          - data_type_identifier: CS_INT
+      - comma: ','
+      - column_definition:
+          quoted_identifier: '"B"'
+          data_type:
+          - data_type_identifier: DECIMAL
+          - bracketed_arguments:
+              bracketed:
+              - start_bracket: (
+              - numeric_literal: '15'
+              - comma: ','
+              - numeric_literal: '2'
+              - end_bracket: )
+          - data_type_identifier: CS_FIXED
+      - comma: ','
+      - table_constraint:
+        - keyword: PRIMARY
+        - keyword: KEY
+        - bracketed:
+            start_bracket: (
+            column_reference:
+              quoted_identifier: '"MANDT"'
+            end_bracket: )
+      - end_bracket: )
+    - keyword: UNLOAD
+    - keyword: PRIORITY
+    - numeric_literal: '5'
+    - keyword: AUTO
+    - keyword: MERGE
+- statement_terminator: ;
+- statement:
+    create_table_statement:
+    - keyword: CREATE
+    - keyword: COLUMN
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: a2
+    - keyword: LIKE
+    - table_reference:
+        naked_identifier: a1
+    - with_data_clause:
+      - keyword: WITH
+      - keyword: DATA
+    - keyword: WITH
+    - keyword: INDEX
+    - index_reference:
+        naked_identifier: idx1
+    - keyword: AS
+    - index_reference:
+        naked_identifier: idx2
+    - comma: ','
+    - index_reference:
+        naked_identifier: idx3
+    - keyword: AS
+    - index_reference:
+        naked_identifier: idx4
+- statement_terminator: ;
+- statement:
+    create_table_statement:
+    - keyword: CREATE
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - bracketed:
+        start_bracket: (
+        column_definition:
+          naked_identifier: ssn
+          data_type:
+            data_type_identifier: VARCHAR
+            bracketed_arguments:
+              bracketed:
+                start_bracket: (
+                numeric_literal: '20'
+                end_bracket: )
+        end_bracket: )
+    - keyword: WITH
+    - keyword: SESSION
+    - keyword: USER
+    - keyword: MASK
+    - bracketed:
+        start_bracket: (
+        naked_identifier: ssn
+        keyword: USING
+        expression:
+          quoted_literal: "'****'"
+        end_bracket: )
+- statement_terminator: ;

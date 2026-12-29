@@ -1,0 +1,7 @@
+REPLACE t VALUES (1, 1);
+
+REPLACE t VALUES (1, 9) WHERE a = 1;
+
+REPLACE my_schema.t (a, b) VALUES (1, 8) WITH PRIMARY KEY;
+
+REPLACE t SELECT a + 2, b FROM t;

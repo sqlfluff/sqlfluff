@@ -1,0 +1,255 @@
+# YML test files are auto-generated from SQL files and should not be edited by
+# hand. To help enforce this, the "hash" field in the file must match a hash
+# computed by SQLFluff when running the tests. Please run
+# `python test/generate_parse_fixture_yml.py`  to generate them after adding or
+# altering SQL files.
+_hash: 6e731b5d379a53fca51fc610084fa48064fcfe92985a9ad08afce79916918ecc
+file:
+- statement:
+    create_sequence_statement:
+    - keyword: CREATE
+    - keyword: SEQUENCE
+    - sequence_reference:
+        naked_identifier: my_seq
+- statement_terminator: ;
+- statement:
+    create_sequence_statement:
+    - keyword: CREATE
+    - keyword: SEQUENCE
+    - sequence_reference:
+      - naked_identifier: my_schema
+      - dot: .
+      - naked_identifier: my_seq
+    - create_sequence_options_segment:
+      - keyword: START
+      - keyword: WITH
+      - numeric_literal: '1000'
+    - create_sequence_options_segment:
+      - keyword: INCREMENT
+      - keyword: BY
+      - numeric_literal: '1'
+- statement_terminator: ;
+- statement:
+    create_sequence_statement:
+    - keyword: CREATE
+    - keyword: SEQUENCE
+    - sequence_reference:
+        naked_identifier: my_seq
+    - create_sequence_options_segment:
+      - keyword: START
+      - keyword: WITH
+      - numeric_literal:
+          sign_indicator: '-'
+          numeric_literal: '1'
+    - comma: ','
+    - create_sequence_options_segment:
+      - keyword: INCREMENT
+      - keyword: BY
+      - numeric_literal:
+          sign_indicator: '-'
+          numeric_literal: '1'
+    - comma: ','
+    - create_sequence_options_segment:
+        keyword: MINVALUE
+        numeric_literal:
+          sign_indicator: '-'
+          numeric_literal: '1000'
+    - comma: ','
+    - create_sequence_options_segment:
+        keyword: MAXVALUE
+        numeric_literal:
+          sign_indicator: '-'
+          numeric_literal: '1'
+    - comma: ','
+    - create_sequence_options_segment:
+        keyword: CYCLE
+- statement_terminator: ;
+- statement:
+    create_sequence_statement:
+    - keyword: CREATE
+    - keyword: SEQUENCE
+    - sequence_reference:
+        naked_identifier: my_seq
+    - create_sequence_options_segment:
+      - keyword: 'NO'
+      - keyword: MINVALUE
+    - create_sequence_options_segment:
+      - keyword: 'NO'
+      - keyword: MAXVALUE
+    - create_sequence_options_segment:
+      - keyword: 'NO'
+      - keyword: CYCLE
+    - create_sequence_options_segment:
+        keyword: CACHE
+        numeric_literal: '100'
+- statement_terminator: ;
+- statement:
+    create_sequence_statement:
+    - keyword: CREATE
+    - keyword: SEQUENCE
+    - sequence_reference:
+        naked_identifier: my_seq
+    - create_sequence_options_segment:
+      - keyword: 'NO'
+      - keyword: CACHE
+    - create_sequence_options_segment:
+      - keyword: RESET
+      - keyword: BY
+      - select_statement:
+          select_clause:
+            keyword: SELECT
+            select_clause_element:
+              expression:
+                function:
+                  function_name:
+                    function_name_identifier: IFNULL
+                  function_contents:
+                    bracketed:
+                    - start_bracket: (
+                    - expression:
+                        function:
+                          function_name:
+                            function_name_identifier: MAX
+                          function_contents:
+                            bracketed:
+                              start_bracket: (
+                              expression:
+                                column_reference:
+                                  naked_identifier: a
+                              end_bracket: )
+                    - comma: ','
+                    - expression:
+                        numeric_literal: '0'
+                    - end_bracket: )
+                binary_operator: +
+                numeric_literal: '1'
+          from_clause:
+            keyword: FROM
+            from_expression:
+              from_expression_element:
+                table_expression:
+                  table_reference:
+                    naked_identifier: t
+- statement_terminator: ;
+- statement:
+    create_sequence_statement:
+    - keyword: CREATE
+    - keyword: SEQUENCE
+    - sequence_reference:
+        naked_identifier: my_seq
+    - create_sequence_options_segment:
+      - keyword: RESET
+      - keyword: BY
+      - bracketed:
+          start_bracket: (
+          select_statement:
+            select_clause:
+              keyword: SELECT
+              select_clause_element:
+                function:
+                  function_name:
+                    function_name_identifier: MAX
+                  function_contents:
+                    bracketed:
+                      start_bracket: (
+                      expression:
+                        column_reference:
+                          naked_identifier: a
+                      end_bracket: )
+            from_clause:
+              keyword: FROM
+              from_expression:
+                from_expression_element:
+                  table_expression:
+                    table_reference:
+                      naked_identifier: t
+          end_bracket: )
+- statement_terminator: ;
+- statement:
+    alter_sequence_statement:
+    - keyword: ALTER
+    - keyword: SEQUENCE
+    - sequence_reference:
+        naked_identifier: my_seq
+    - alter_sequence_options_segment:
+      - keyword: RESTART
+      - keyword: WITH
+      - numeric_literal: '2'
+- statement_terminator: ;
+- statement:
+    alter_sequence_statement:
+    - keyword: ALTER
+    - keyword: SEQUENCE
+    - sequence_reference:
+      - naked_identifier: my_schema
+      - dot: .
+      - naked_identifier: my_seq
+    - alter_sequence_options_segment:
+      - keyword: RESTART
+      - keyword: WITH
+      - numeric_literal: '2'
+    - alter_sequence_options_segment:
+      - keyword: INCREMENT
+      - keyword: BY
+      - numeric_literal:
+          sign_indicator: '-'
+          numeric_literal: '5'
+    - alter_sequence_options_segment:
+      - keyword: 'NO'
+      - keyword: CYCLE
+- statement_terminator: ;
+- statement:
+    alter_sequence_statement:
+    - keyword: ALTER
+    - keyword: SEQUENCE
+    - sequence_reference:
+        naked_identifier: my_seq
+    - alter_sequence_options_segment:
+        keyword: MAXVALUE
+        numeric_literal: '100'
+    - comma: ','
+    - alter_sequence_options_segment:
+      - keyword: 'NO'
+      - keyword: CACHE
+    - alter_sequence_options_segment:
+      - keyword: RESET
+      - keyword: BY
+      - select_statement:
+          select_clause:
+            keyword: SELECT
+            select_clause_element:
+              function:
+                function_name:
+                  function_name_identifier: MAX
+                function_contents:
+                  bracketed:
+                    start_bracket: (
+                    expression:
+                      column_reference:
+                        naked_identifier: a
+                    end_bracket: )
+          from_clause:
+            keyword: FROM
+            from_expression:
+              from_expression_element:
+                table_expression:
+                  table_reference:
+                    naked_identifier: t
+- statement_terminator: ;
+- statement:
+    drop_sequence_statement:
+    - keyword: DROP
+    - keyword: SEQUENCE
+    - sequence_reference:
+        naked_identifier: my_seq
+- statement_terminator: ;
+- statement:
+    drop_sequence_statement:
+    - keyword: DROP
+    - keyword: SEQUENCE
+    - sequence_reference:
+      - naked_identifier: my_schema
+      - dot: .
+      - naked_identifier: my_seq
+    - keyword: CASCADE
+- statement_terminator: ;

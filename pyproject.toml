@@ -47,6 +47,7 @@ keywords = [
     "exasol",
     "flink",
     "greenplum",
+    "hana",
     "hive",
     "impala",
     "materialize",

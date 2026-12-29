@@ -1,0 +1,130 @@
+# YML test files are auto-generated from SQL files and should not be edited by
+# hand. To help enforce this, the "hash" field in the file must match a hash
+# computed by SQLFluff when running the tests. Please run
+# `python test/generate_parse_fixture_yml.py`  to generate them after adding or
+# altering SQL files.
+_hash: a0d768dbf0c735b3458450eea3820f27557cd2cddcd0874aec8c8fb36bb7c271
+file:
+- statement:
+    call_statement:
+      keyword: CALL
+      function:
+        function_name:
+          function_name_identifier: my_procedure
+        function_contents:
+          bracketed:
+            start_bracket: (
+            end_bracket: )
+- statement_terminator: ;
+- statement:
+    call_statement:
+      keyword: CALL
+      function:
+        function_name:
+          naked_identifier: my_schema
+          dot: .
+          function_name_identifier: my_procedure
+        function_contents:
+          bracketed:
+          - start_bracket: (
+          - expression:
+              numeric_literal: '1'
+          - comma: ','
+          - expression:
+              quoted_literal: "'x'"
+          - comma: ','
+          - expression:
+              parameter: '?'
+          - end_bracket: )
+- statement_terminator: ;
+- statement:
+    call_statement:
+    - keyword: CALL
+    - function:
+        function_name:
+        - quoted_identifier: '"my_schema"'
+        - dot: .
+        - quoted_identifier: '"my.package::my_procedure"'
+        function_contents:
+          bracketed:
+          - start_bracket: (
+          - expression:
+              bind_variable:
+                colon_prefix: ':'
+                parameter: p1
+          - comma: ','
+          - expression:
+              numeric_literal:
+                sign_indicator: '-'
+                numeric_literal: '5'
+          - comma: ','
+          - expression:
+              column_reference:
+                naked_identifier: a
+              binary_operator: +
+              numeric_literal: '1'
+          - end_bracket: )
+    - keyword: WITH
+    - keyword: OVERVIEW
+- statement_terminator: ;
+- statement:
+    call_statement:
+    - keyword: CALL
+    - function:
+        function_name:
+          function_name_identifier: my_procedure
+        function_contents:
+          bracketed:
+          - start_bracket: (
+          - named_argument:
+              naked_identifier: in_var
+              right_arrow: =>
+              expression:
+                numeric_literal: '1'
+          - comma: ','
+          - named_argument:
+              naked_identifier: out_var
+              right_arrow: =>
+              expression:
+                parameter: '?'
+          - end_bracket: )
+    - keyword: IN
+    - keyword: DEBUG
+    - keyword: MODE
+- statement_terminator: ;
+- statement:
+    call_statement:
+      keyword: CALL
+      function_name:
+        naked_identifier: my_schema
+        dot: .
+        function_name_identifier: my_procedure
+- statement_terminator: ;
+- statement:
+    call_statement:
+      keyword: CALL
+      function:
+        function_name:
+          function_name_identifier: my_procedure
+        function_contents:
+          bracketed:
+            start_bracket: (
+            expression:
+              numeric_literal: '1'
+            end_bracket: )
+      hint_clause:
+      - keyword: WITH
+      - keyword: HINT
+      - bracketed:
+          start_bracket: (
+          function:
+            function_name:
+              function_name_identifier: ROUTE_TO
+            function_contents:
+              bracketed:
+                start_bracket: (
+                expression:
+                  numeric_literal: '1'
+                end_bracket: )
+          end_bracket: )
+- statement_terminator: ;

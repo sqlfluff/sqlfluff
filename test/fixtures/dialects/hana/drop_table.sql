@@ -1,0 +1,5 @@
+DROP TABLE t;
+
+DROP TABLE my_schema.t CASCADE;
+
+DROP TABLE #tmp;

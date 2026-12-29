@@ -242,6 +242,11 @@ fn test_yaml_output_matches_python_greenplum() {
 }
 
 #[test]
+fn test_yaml_output_matches_python_hana() {
+    check_yaml_output_matches_python_for_dialect("hana");
+}
+
+#[test]
 fn test_yaml_output_matches_python_hive() {
     check_yaml_output_matches_python_for_dialect("hive");
 }
@@ -1247,6 +1252,65 @@ fn test_greenplum_fixtures() {
             println!("  {} - {}", name, error);
         }
         panic!("Some greenplum fixture tests failed");
+    }
+}
+
+#[test]
+fn test_hana_fixtures() {
+    env_logger::try_init().ok();
+
+    let fixtures_root = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .unwrap()
+        .join("test/fixtures");
+
+    let tests = FixtureTest::discover("hana", &fixtures_root);
+    println!("\nFound {} hana fixture tests", tests.len());
+
+    if tests.is_empty() {
+        println!("No hana fixtures found - skipping test");
+        return;
+    }
+
+    let mut passed = 0;
+    let mut failed = 0;
+    let mut failed_tests = Vec::new();
+
+    for test in &tests {
+        println!("Running test: {}", test.name);
+        match test.run() {
+            Ok(_ast) => {
+                passed += 1;
+                println!("✓ {}", test.name);
+            }
+            Err(e) => {
+                failed += 1;
+                let error = e.to_string();
+                let error_short = if error.len() > 100 {
+                    format!("{}...", &error[..100])
+                } else {
+                    error
+                };
+                failed_tests.push((&test.name, error_short));
+                println!("✗ {} - {}", test.name, failed_tests.last().unwrap().1);
+            }
+        }
+    }
+
+    println!("\n========================================");
+    println!("Results: {} passed, {} failed", passed, failed);
+    println!(
+        "Pass rate: {:.1}%",
+        (passed as f64 / tests.len() as f64) * 100.0
+    );
+    println!("========================================\n");
+
+    if !failed_tests.is_empty() {
+        println!("Failed tests:");
+        for (name, error) in &failed_tests {
+            println!("  {} - {}", name, error);
+        }
+        panic!("Some hana fixture tests failed");
     }
 }
 

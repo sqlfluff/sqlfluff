@@ -13,8 +13,8 @@ class Rule_AL10(BaseRule):
     and T-SQL.
 
     .. note::
-       BigQuery, DuckDB, Snowflake and SQLite accept a derived table without
-       an alias, so this rule does not apply to them. ClickHouse accepts one
+       BigQuery, DuckDB, SAP HANA, Snowflake and SQLite accept a derived table
+       without an alias, so this rule does not apply to them. ClickHouse accepts one
        as the single source of a ``FROM`` clause and in a ``PASTE JOIN``, but
        requires an alias in other joins and in a comma list. For ClickHouse
        this rule flags derived tables in a ``FROM`` clause with more than one
@@ -52,11 +52,13 @@ class Rule_AL10(BaseRule):
     # Dialects whose grammar makes the derived table alias optional:
     # https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/query-syntax
     # https://duckdb.org/docs/2.0/sql/query_syntax/from.html
+    # https://help.sap.com/docs/SAP_HANA_PLATFORM/4fe29514fd584807ac9f2a04f6754767/20fcf24075191014a89e9dc7b8408b26.html
     # https://docs.snowflake.com/en/sql-reference/constructs/from
     # https://www.sqlite.org/lang_select.html
     _dialects_without_required_alias = [
         "bigquery",
         "duckdb",
+        "hana",
         "snowflake",
         "sqlite",
     ]

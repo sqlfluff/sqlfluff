@@ -358,6 +358,17 @@ test_pass_when_dialect_is_trino:
       convention.casting_style:
         preferred_type_casting_style: shorthand
 
+test_pass_when_dialect_is_hana:
+  pass_str: |
+    select cast(1 as nvarchar(10)) as bar
+    from foo;
+  configs:
+    core:
+      dialect: hana
+    rules:
+      convention.casting_style:
+        preferred_type_casting_style: shorthand
+
 test_pass_when_dialect_is_oracle_shorthand:
   pass_str: |
     select cast(a as number) as bar

@@ -31,6 +31,9 @@ flink:
 greenplum:
   - "/(greenplum)/i"
 
+hana:
+  - "/(hana)/i"
+
 hive:
   - "/(hive)/i"
 

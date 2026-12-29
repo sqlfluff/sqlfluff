@@ -1,0 +1,689 @@
+# YML test files are auto-generated from SQL files and should not be edited by
+# hand. To help enforce this, the "hash" field in the file must match a hash
+# computed by SQLFluff when running the tests. Please run
+# `python test/generate_parse_fixture_yml.py`  to generate them after adding or
+# altering SQL files.
+_hash: aba50a36588168c6ef58188e4f99719bf3ba6e402f93300fce63477cd077ee3f
+file:
+- statement:
+    select_statement:
+      select_clause:
+        keyword: SELECT
+        select_clause_element:
+          column_reference:
+            naked_identifier: a
+      from_clause:
+        keyword: FROM
+        from_expression:
+          from_expression_element:
+            table_expression:
+              table_reference:
+                naked_identifier: t
+      where_clause:
+        keyword: WHERE
+        expression:
+          column_reference:
+            naked_identifier: a
+          comparison_operator:
+            raw_comparison_operator: '='
+          keyword: ANY
+          bracketed:
+          - start_bracket: (
+          - expression:
+              numeric_literal: '1'
+          - comma: ','
+          - expression:
+              numeric_literal: '2'
+          - end_bracket: )
+- statement_terminator: ;
+- statement:
+    select_statement:
+      select_clause:
+        keyword: SELECT
+        select_clause_element:
+          column_reference:
+            naked_identifier: a
+      from_clause:
+        keyword: FROM
+        from_expression:
+          from_expression_element:
+            table_expression:
+              table_reference:
+                naked_identifier: t
+      where_clause:
+        keyword: WHERE
+        expression:
+        - column_reference:
+            naked_identifier: a
+        - comparison_operator:
+          - raw_comparison_operator: <
+          - raw_comparison_operator: '>'
+        - keyword: ALL
+        - bracketed:
+          - start_bracket: (
+          - expression:
+              quoted_literal: "'x'"
+          - comma: ','
+          - expression:
+              quoted_literal: "'y'"
+          - end_bracket: )
+        - binary_operator: AND
+        - column_reference:
+            naked_identifier: b
+        - comparison_operator:
+            raw_comparison_operator: '='
+        - keyword: SOME
+        - bracketed:
+          - start_bracket: (
+          - expression:
+              numeric_literal: '1'
+          - comma: ','
+          - expression:
+              numeric_literal: '2'
+          - end_bracket: )
+- statement_terminator: ;
+- statement:
+    select_statement:
+      select_clause:
+        keyword: SELECT
+        select_clause_element:
+          column_reference:
+            naked_identifier: a
+      from_clause:
+        keyword: FROM
+        from_expression:
+          from_expression_element:
+            table_expression:
+              table_reference:
+                naked_identifier: t
+      where_clause:
+        keyword: WHERE
+        expression:
+          column_reference:
+            naked_identifier: a
+          comparison_operator:
+          - raw_comparison_operator: '>'
+          - raw_comparison_operator: '='
+          keyword: ALL
+          bracketed:
+            start_bracket: (
+            select_statement:
+              select_clause:
+                keyword: SELECT
+                select_clause_element:
+                  column_reference:
+                    naked_identifier: b
+              from_clause:
+                keyword: FROM
+                from_expression:
+                  from_expression_element:
+                    table_expression:
+                      table_reference:
+                        naked_identifier: u
+            end_bracket: )
+- statement_terminator: ;
+- statement:
+    select_statement:
+      select_clause:
+        keyword: SELECT
+        select_clause_element:
+          column_reference:
+            naked_identifier: a
+      from_clause:
+        keyword: FROM
+        from_expression:
+          from_expression_element:
+            table_expression:
+              table_reference:
+                naked_identifier: t
+      where_clause:
+        keyword: WHERE
+        expression:
+          column_reference:
+            naked_identifier: a
+          comparison_operator:
+            raw_comparison_operator: '='
+          keyword: ANY
+          bracketed:
+            start_bracket: (
+            set_expression:
+            - select_statement:
+                select_clause:
+                  keyword: SELECT
+                  select_clause_element:
+                    column_reference:
+                      naked_identifier: b
+                from_clause:
+                  keyword: FROM
+                  from_expression:
+                    from_expression_element:
+                      table_expression:
+                        table_reference:
+                          naked_identifier: u
+            - set_operator:
+                keyword: UNION
+            - select_statement:
+                select_clause:
+                  keyword: SELECT
+                  select_clause_element:
+                    column_reference:
+                      naked_identifier: c
+                from_clause:
+                  keyword: FROM
+                  from_expression:
+                    from_expression_element:
+                      table_expression:
+                        table_reference:
+                          naked_identifier: v
+            end_bracket: )
+- statement_terminator: ;
+- statement:
+    select_statement:
+      select_clause:
+        keyword: SELECT
+        select_clause_element:
+          column_reference:
+            naked_identifier: a
+      from_clause:
+        keyword: FROM
+        from_expression:
+          from_expression_element:
+            table_expression:
+              table_reference:
+                naked_identifier: t
+      where_clause:
+        keyword: WHERE
+        expression:
+          column_reference:
+            naked_identifier: a
+          keyword: LIKE_REGEXPR
+          quoted_literal: "'^[0-9]+\\.\\d$'"
+- statement_terminator: ;
+- statement:
+    select_statement:
+      select_clause:
+        keyword: SELECT
+        select_clause_element:
+          column_reference:
+            naked_identifier: a
+      from_clause:
+        keyword: FROM
+        from_expression:
+          from_expression_element:
+            table_expression:
+              table_reference:
+                naked_identifier: t
+      where_clause:
+        keyword: WHERE
+        expression:
+        - column_reference:
+            naked_identifier: a
+        - keyword: NOT
+        - keyword: LIKE_REGEXPR
+        - quoted_literal: "'abc'"
+        - keyword: FLAG
+        - quoted_literal: "'i'"
+        - binary_operator: AND
+        - column_reference:
+            naked_identifier: b
+        - comparison_operator:
+            raw_comparison_operator: '='
+        - numeric_literal: '1'
+- statement_terminator: ;
+- statement:
+    select_statement:
+      select_clause:
+        keyword: SELECT
+        select_clause_element:
+          column_reference:
+            naked_identifier: a
+      from_clause:
+        keyword: FROM
+        from_expression:
+          from_expression_element:
+            table_expression:
+              table_reference:
+                naked_identifier: t
+      where_clause:
+        keyword: WHERE
+        expression:
+        - column_reference:
+            naked_identifier: a
+        - keyword: LIKE
+        - quoted_literal: "'x%'"
+        - keyword: ESCAPE
+        - quoted_literal: "'\\'"
+        - binary_operator: OR
+        - column_reference:
+            naked_identifier: a
+        - keyword: NOT
+        - keyword: LIKE
+        - quoted_literal: "'%y'"
+- statement_terminator: ;
+- statement:
+    select_statement:
+      select_clause:
+        keyword: SELECT
+        select_clause_element:
+          column_reference:
+            naked_identifier: a
+      from_clause:
+        keyword: FROM
+        from_expression:
+          from_expression_element:
+            table_expression:
+              table_reference:
+                naked_identifier: t
+      where_clause:
+        keyword: WHERE
+        expression:
+        - numeric_literal: '1'
+        - keyword: MEMBER
+        - keyword: OF
+        - column_reference:
+            naked_identifier: arr
+        - binary_operator: OR
+        - numeric_literal: '2'
+        - keyword: NOT
+        - keyword: MEMBER
+        - keyword: OF
+        - column_reference:
+            naked_identifier: arr
+- statement_terminator: ;
+- statement:
+    select_statement:
+      select_clause:
+        keyword: SELECT
+        select_clause_element:
+          column_reference:
+            naked_identifier: a
+      from_clause:
+        keyword: FROM
+        from_expression:
+          from_expression_element:
+            table_expression:
+              table_reference:
+                naked_identifier: t
+      where_clause:
+        keyword: WHERE
+        expression:
+        - column_reference:
+            naked_identifier: a
+        - keyword: BETWEEN
+        - numeric_literal: '1'
+        - keyword: AND
+        - numeric_literal: '2'
+        - binary_operator: AND
+        - column_reference:
+            naked_identifier: b
+        - keyword: IS
+        - keyword: NOT
+        - null_literal: 'NULL'
+        - binary_operator: AND
+        - keyword: EXISTS
+        - bracketed:
+            start_bracket: (
+            select_statement:
+              select_clause:
+                keyword: SELECT
+                select_clause_element:
+                  column_reference:
+                    naked_identifier: c
+              from_clause:
+                keyword: FROM
+                from_expression:
+                  from_expression_element:
+                    table_expression:
+                      table_reference:
+                        naked_identifier: u
+            end_bracket: )
+- statement_terminator: ;
+- statement:
+    select_statement:
+      select_clause:
+        keyword: SELECT
+        select_clause_element:
+          sequence_value:
+            sequence_reference:
+              naked_identifier: my_seq
+            dot: .
+            keyword: NEXTVAL
+      from_clause:
+        keyword: FROM
+        from_expression:
+          from_expression_element:
+            table_expression:
+              table_reference:
+                naked_identifier: DUMMY
+- statement_terminator: ;
+- statement:
+    select_statement:
+      select_clause:
+      - keyword: SELECT
+      - select_clause_element:
+          sequence_value:
+            sequence_reference:
+            - naked_identifier: my_schema
+            - dot: .
+            - naked_identifier: my_seq
+            dot: .
+            keyword: CURRVAL
+          alias_expression:
+            alias_operator:
+              keyword: AS
+            naked_identifier: val
+      - comma: ','
+      - select_clause_element:
+          column_reference:
+            naked_identifier: a
+      from_clause:
+        keyword: FROM
+        from_expression:
+          from_expression_element:
+            table_expression:
+              table_reference:
+                naked_identifier: t
+- statement_terminator: ;
+- statement:
+    select_statement:
+      select_clause:
+        keyword: SELECT
+        select_clause_element:
+          expression:
+            sequence_value:
+              sequence_reference:
+              - quoted_identifier: '"MySchema"'
+              - dot: .
+              - quoted_identifier: '"MySeq"'
+              dot: .
+              keyword: NEXTVAL
+            binary_operator: +
+            numeric_literal: '1'
+      from_clause:
+        keyword: FROM
+        from_expression:
+          from_expression_element:
+            table_expression:
+              table_reference:
+                naked_identifier: DUMMY
+- statement_terminator: ;
+- statement:
+    select_statement:
+      select_clause:
+        keyword: SELECT
+        select_clause_element:
+          column_reference:
+            naked_identifier: a
+      from_clause:
+        keyword: FROM
+        from_expression:
+          from_expression_element:
+            table_expression:
+              table_reference:
+                naked_identifier: t
+      where_clause:
+        keyword: WHERE
+        expression:
+        - column_reference:
+            naked_identifier: a
+        - comparison_operator:
+            raw_comparison_operator: '='
+        - parameter: '?'
+        - binary_operator: AND
+        - column_reference:
+            naked_identifier: b
+        - comparison_operator:
+            raw_comparison_operator: '='
+        - bind_variable:
+            colon_prefix: ':'
+            parameter: p1
+        - binary_operator: AND
+        - column_reference:
+            naked_identifier: c
+        - keyword: IN
+        - bracketed:
+          - start_bracket: (
+          - bind_variable:
+              colon_prefix: ':'
+              parameter: p2
+          - comma: ','
+          - bind_variable:
+              colon_prefix: ':'
+              parameter: limit
+          - end_bracket: )
+- statement_terminator: ;
+- statement:
+    select_statement:
+      select_clause:
+      - keyword: SELECT
+      - select_clause_element:
+          expression:
+            bind_variable:
+              colon_prefix: ':'
+              parameter: p1
+            binary_operator:
+            - pipe: '|'
+            - pipe: '|'
+            quoted_literal: "'_x'"
+          alias_expression:
+            alias_operator:
+              keyword: AS
+            naked_identifier: a
+      - comma: ','
+      - select_clause_element:
+          function:
+            function_name:
+              function_name_identifier: ABS
+            function_contents:
+              bracketed:
+                start_bracket: (
+                expression:
+                  bind_variable:
+                    colon_prefix: ':'
+                    parameter: p2
+                end_bracket: )
+      - comma: ','
+      - select_clause_element:
+          expression:
+            sign_indicator: '-'
+            bind_variable:
+              colon_prefix: ':'
+              parameter: p3
+      from_clause:
+        keyword: FROM
+        from_expression:
+          from_expression_element:
+            table_expression:
+              table_reference:
+                naked_identifier: DUMMY
+- statement_terminator: ;
+- statement:
+    select_statement:
+      select_clause:
+      - keyword: SELECT
+      - select_clause_element:
+          expression:
+            case_expression:
+            - keyword: CASE
+            - when_clause:
+              - keyword: WHEN
+              - expression:
+                  column_reference:
+                    naked_identifier: a
+                  comparison_operator:
+                    raw_comparison_operator: '='
+                  numeric_literal: '1'
+              - keyword: THEN
+              - expression:
+                  bind_variable:
+                    colon_prefix: ':'
+                    parameter: p1
+            - else_clause:
+                keyword: ELSE
+                expression:
+                  null_literal: 'NULL'
+            - keyword: END
+          alias_expression:
+            alias_operator:
+              keyword: AS
+            naked_identifier: b
+      - comma: ','
+      - select_clause_element:
+          expression:
+            case_expression:
+            - keyword: CASE
+            - expression:
+                column_reference:
+                  naked_identifier: a
+            - when_clause:
+              - keyword: WHEN
+              - expression:
+                  numeric_literal: '1'
+              - keyword: THEN
+              - expression:
+                  quoted_literal: "'x'"
+            - keyword: END
+          alias_expression:
+            alias_operator:
+              keyword: AS
+            naked_identifier: c
+      from_clause:
+        keyword: FROM
+        from_expression:
+          from_expression_element:
+            table_expression:
+              table_reference:
+                naked_identifier: t
+- statement_terminator: ;
+- statement:
+    select_statement:
+      select_clause:
+        keyword: SELECT
+        select_clause_element:
+          expression:
+          - quoted_literal: "'a'"
+          - binary_operator:
+            - pipe: '|'
+            - pipe: '|'
+          - column_reference:
+              naked_identifier: b
+          - binary_operator:
+            - pipe: '|'
+            - pipe: '|'
+          - quoted_literal: "'c'"
+      from_clause:
+        keyword: FROM
+        from_expression:
+          from_expression_element:
+            table_expression:
+              table_reference:
+                naked_identifier: t
+      where_clause:
+        keyword: WHERE
+        expression:
+        - column_reference:
+            naked_identifier: a
+        - comparison_operator:
+          - raw_comparison_operator: '!'
+          - raw_comparison_operator: '='
+        - numeric_literal: '1'
+        - binary_operator: AND
+        - column_reference:
+            naked_identifier: c
+        - comparison_operator:
+            raw_comparison_operator: '='
+        - keyword: date
+        - date_constructor_literal: "'2024-01-01'"
+- statement_terminator: ;
+- statement:
+    select_statement:
+      select_clause:
+      - keyword: SELECT
+      - select_clause_element:
+          boolean_literal: 'TRUE'
+      - comma: ','
+      - select_clause_element:
+          boolean_literal: 'FALSE'
+      - comma: ','
+      - select_clause_element:
+          boolean_literal: UNKNOWN
+      - comma: ','
+      - select_clause_element:
+          null_literal: 'NULL'
+      from_clause:
+        keyword: FROM
+        from_expression:
+          from_expression_element:
+            table_expression:
+              table_reference:
+                naked_identifier: t
+      where_clause:
+        keyword: WHERE
+        expression:
+          column_reference:
+            naked_identifier: a
+          comparison_operator:
+            raw_comparison_operator: '='
+          boolean_literal: UNKNOWN
+- statement_terminator: ;
+- statement:
+    select_statement:
+      select_clause:
+      - keyword: SELECT
+      - select_clause_element:
+          numeric_literal: '1'
+      - comma: ','
+      - select_clause_element:
+          numeric_literal: '1.5'
+      - comma: ','
+      - select_clause_element:
+          numeric_literal: '.5'
+      - comma: ','
+      - select_clause_element:
+          numeric_literal: 1e10
+      - comma: ','
+      - select_clause_element:
+          numeric_literal: 1.234e2
+      - comma: ','
+      - select_clause_element:
+          numeric_literal: '0x0abc'
+      - comma: ','
+      - select_clause_element:
+          quoted_literal: "N'abc'"
+      - comma: ','
+      - select_clause_element:
+          quoted_literal: "X'00abcd'"
+      - comma: ','
+      - select_clause_element:
+          quoted_literal: "x'dcba00'"
+      from_clause:
+        keyword: FROM
+        from_expression:
+          from_expression_element:
+            table_expression:
+              table_reference:
+                naked_identifier: DUMMY
+- statement_terminator: ;
+- statement:
+    select_statement:
+      select_clause:
+      - keyword: SELECT
+      - select_clause_element:
+          keyword: date
+          date_constructor_literal: "'2024-01-01'"
+      - comma: ','
+      - select_clause_element:
+          keyword: TIME
+          date_constructor_literal: "'01:02:03'"
+      - comma: ','
+      - select_clause_element:
+          keyword: TIMESTAMP
+          date_constructor_literal: "'2024-01-01 01:02:03'"
+      from_clause:
+        keyword: FROM
+        from_expression:
+          from_expression_element:
+            table_expression:
+              table_reference:
+                naked_identifier: DUMMY
+- statement_terminator: ;

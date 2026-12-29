@@ -201,10 +201,12 @@ def _get_object_references(
                 "explicit_table",
             ],
         )
-        # Exclude collation and model references - they inherit from
+        # Exclude collation, model and sequence references - they inherit from
         # ObjectReferenceSegment but should not be treated as column/table
         # references for linting purposes
-        if not _seg.is_type("collation_reference", "model_reference")
+        if not _seg.is_type(
+            "collation_reference", "model_reference", "sequence_reference"
+        )
         # Exclude references that are aliases inside STRUCT() functions
         and (exclude_ids is None or _seg.uuid not in exclude_ids)
     )

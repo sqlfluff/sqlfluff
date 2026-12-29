@@ -1,0 +1,202 @@
+# YML test files are auto-generated from SQL files and should not be edited by
+# hand. To help enforce this, the "hash" field in the file must match a hash
+# computed by SQLFluff when running the tests. Please run
+# `python test/generate_parse_fixture_yml.py`  to generate them after adding or
+# altering SQL files.
+_hash: d7849736f1357f9ae903ba476c30145ca4e0b9c85fae3370cbe56769d926bed9
+file:
+- statement:
+    alter_view_statement:
+    - keyword: ALTER
+    - keyword: VIEW
+    - table_reference:
+        naked_identifier: v
+    - keyword: AS
+    - select_statement:
+        select_clause:
+          keyword: SELECT
+          select_clause_element:
+            column_reference:
+              naked_identifier: a
+        from_clause:
+          keyword: FROM
+          from_expression:
+            from_expression_element:
+              table_expression:
+                table_reference:
+                  naked_identifier: t
+- statement_terminator: ;
+- statement:
+    alter_view_statement:
+    - keyword: ALTER
+    - keyword: VIEW
+    - table_reference:
+      - naked_identifier: my_schema
+      - dot: .
+      - naked_identifier: v
+    - bracketed:
+        start_bracket: (
+        column_reference:
+          naked_identifier: x
+        end_bracket: )
+    - keyword: AS
+    - bracketed:
+        start_bracket: (
+        select_statement:
+          select_clause:
+            keyword: SELECT
+            select_clause_element:
+              column_reference:
+                naked_identifier: a
+          from_clause:
+            keyword: FROM
+            from_expression:
+              from_expression_element:
+                table_expression:
+                  table_reference:
+                    naked_identifier: t
+        end_bracket: )
+    - keyword: WITH
+    - keyword: 'NO'
+    - keyword: CHECK
+    - keyword: OPTION
+- statement_terminator: ;
+- statement:
+    alter_view_statement:
+    - keyword: ALTER
+    - keyword: VIEW
+    - table_reference:
+        naked_identifier: v
+    - keyword: AS
+    - select_statement:
+        select_clause:
+          keyword: SELECT
+          select_clause_element:
+            column_reference:
+              naked_identifier: a
+        from_clause:
+          keyword: FROM
+          from_expression:
+            from_expression_element:
+              table_expression:
+                table_reference:
+                  naked_identifier: t
+    - keyword: WITH
+    - keyword: 'NO'
+    - keyword: STRUCTURED
+    - keyword: PRIVILEGE
+    - keyword: CHECK
+- statement_terminator: ;
+- statement:
+    alter_view_statement:
+    - keyword: ALTER
+    - keyword: VIEW
+    - table_reference:
+        naked_identifier: v
+    - keyword: ADD
+    - keyword: STATIC
+    - keyword: CACHE
+    - keyword: RETENTION
+    - numeric_literal: '10'
+- statement_terminator: ;
+- statement:
+    alter_view_statement:
+    - keyword: ALTER
+    - keyword: VIEW
+    - table_reference:
+        naked_identifier: v
+    - keyword: ALTER
+    - keyword: CACHE
+    - keyword: RETENTION
+    - numeric_literal: '20'
+- statement_terminator: ;
+- statement:
+    alter_view_statement:
+    - keyword: ALTER
+    - keyword: VIEW
+    - table_reference:
+        naked_identifier: v
+    - keyword: ALTER
+    - keyword: DYNAMIC
+    - keyword: CACHE
+    - keyword: ADD
+    - keyword: AT
+    - keyword: LOCATION
+    - quoted_literal: "'host1:30003'"
+- statement_terminator: ;
+- statement:
+    alter_view_statement:
+    - keyword: ALTER
+    - keyword: VIEW
+    - table_reference:
+        naked_identifier: v
+    - keyword: ALTER
+    - keyword: CACHE
+    - keyword: DROP
+    - keyword: INDEX
+    - keyword: 'ON'
+    - column_reference:
+        naked_identifier: a
+- statement_terminator: ;
+- statement:
+    alter_view_statement:
+    - keyword: ALTER
+    - keyword: VIEW
+    - table_reference:
+        naked_identifier: v
+    - keyword: DROP
+    - keyword: STATIC
+    - keyword: CACHE
+- statement_terminator: ;
+- statement:
+    alter_view_statement:
+    - keyword: ALTER
+    - keyword: VIEW
+    - table_reference:
+        naked_identifier: v
+    - keyword: ADD
+    - keyword: MASK
+    - bracketed:
+        start_bracket: (
+        naked_identifier: a
+        keyword: USING
+        expression:
+          quoted_literal: "'****'"
+        end_bracket: )
+- statement_terminator: ;
+- statement:
+    alter_view_statement:
+    - keyword: ALTER
+    - keyword: VIEW
+    - table_reference:
+        naked_identifier: v
+    - keyword: DROP
+    - keyword: MASK
+    - bracketed:
+      - start_bracket: (
+      - column_reference:
+          naked_identifier: a
+      - comma: ','
+      - column_reference:
+          naked_identifier: b
+      - end_bracket: )
+- statement_terminator: ;
+- statement:
+    alter_view_statement:
+    - keyword: ALTER
+    - keyword: VIEW
+    - table_reference:
+        naked_identifier: v
+    - keyword: READ
+    - keyword: ONLY
+- statement_terminator: ;
+- statement:
+    alter_view_statement:
+    - keyword: ALTER
+    - keyword: VIEW
+    - table_reference:
+        naked_identifier: v
+    - keyword: 'NO'
+    - keyword: DDL
+    - keyword: ONLY
+- statement_terminator: ;

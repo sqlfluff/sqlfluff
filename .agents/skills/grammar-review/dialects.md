@@ -16,6 +16,7 @@ search within it, using the docs version the dialect targets.
 | exasol | <https://docs.exasol.com/db/latest/> (search "SQL reference") |
 | flink | <https://nightlies.apache.org/flink/flink-docs-stable/docs/dev/table/sql/overview/> |
 | greenplum | <https://techdocs.broadcom.com> (search "Greenplum SQL commands"); falls back to postgres |
+| hana | <https://help.sap.com/docs/SAP_HANA_PLATFORM/4fe29514fd584807ac9f2a04f6754767/b4b0eec1968f41a099c828a4a6c8ca0f.html> |
 | hive | <https://cwiki.apache.org/confluence/display/Hive/LanguageManual> |
 | impala | <https://impala.apache.org/docs/build/html/topics/impala_langref.html> |
 | mariadb | <https://mariadb.com/kb/en/sql-statements/> |

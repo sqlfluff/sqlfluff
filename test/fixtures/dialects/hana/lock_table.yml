@@ -1,0 +1,70 @@
+# YML test files are auto-generated from SQL files and should not be edited by
+# hand. To help enforce this, the "hash" field in the file must match a hash
+# computed by SQLFluff when running the tests. Please run
+# `python test/generate_parse_fixture_yml.py`  to generate them after adding or
+# altering SQL files.
+_hash: 252a9db436a63824b9041db939b28181817bbbb02ceacb3e2987c9f913caabc3
+file:
+- statement:
+    lock_table_statement:
+    - keyword: LOCK
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - keyword: IN
+    - keyword: EXCLUSIVE
+    - keyword: MODE
+- statement_terminator: ;
+- statement:
+    lock_table_statement:
+    - keyword: LOCK
+    - keyword: TABLE
+    - table_reference:
+      - naked_identifier: my_schema
+      - dot: .
+      - naked_identifier: t
+    - keyword: IN
+    - keyword: INTENTIONAL
+    - keyword: EXCLUSIVE
+    - keyword: MODE
+    - keyword: WAIT
+    - numeric_literal: '10'
+- statement_terminator: ;
+- statement:
+    lock_table_statement:
+    - keyword: LOCK
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - keyword: IN
+    - keyword: EXCLUSIVE
+    - keyword: MODE
+    - keyword: NOWAIT
+- statement_terminator: ;
+- statement:
+    lock_table_statement:
+    - keyword: LOCK
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - keyword: PARTITION
+    - numeric_literal: '1'
+    - keyword: IN
+    - keyword: EXCLUSIVE
+    - keyword: MODE
+- statement_terminator: ;
+- statement:
+    lock_table_statement:
+    - keyword: LOCK
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - keyword: PARTITION
+    - bracketed:
+        start_bracket: (
+        numeric_literal: '1'
+        end_bracket: )
+    - keyword: IN
+    - keyword: EXCLUSIVE
+    - keyword: MODE
+- statement_terminator: ;

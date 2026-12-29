@@ -1,0 +1,228 @@
+# YML test files are auto-generated from SQL files and should not be edited by
+# hand. To help enforce this, the "hash" field in the file must match a hash
+# computed by SQLFluff when running the tests. Please run
+# `python test/generate_parse_fixture_yml.py`  to generate them after adding or
+# altering SQL files.
+_hash: 0ec724abf9da958b3e7e651ccb919e8641ff7357d2473d498128dc3c76ddb9ef
+file:
+- statement:
+    create_index_statement:
+    - keyword: CREATE
+    - keyword: INDEX
+    - index_reference:
+        naked_identifier: i
+    - keyword: 'ON'
+    - table_reference:
+        naked_identifier: t
+    - bracketed:
+        start_bracket: (
+        index_column_definition:
+          naked_identifier: a
+        end_bracket: )
+- statement_terminator: ;
+- statement:
+    create_index_statement:
+    - keyword: CREATE
+    - keyword: UNIQUE
+    - keyword: INDEX
+    - index_reference:
+      - naked_identifier: my_schema
+      - dot: .
+      - naked_identifier: i
+    - keyword: 'ON'
+    - table_reference:
+      - naked_identifier: my_schema
+      - dot: .
+      - naked_identifier: t
+    - bracketed:
+      - start_bracket: (
+      - index_column_definition:
+          naked_identifier: a
+          keyword: ASC
+      - comma: ','
+      - index_column_definition:
+          naked_identifier: b
+          keyword: DESC
+      - end_bracket: )
+- statement_terminator: ;
+- statement:
+    create_index_statement:
+    - keyword: CREATE
+    - keyword: BTREE
+    - keyword: INDEX
+    - index_reference:
+        naked_identifier: i
+    - keyword: 'ON'
+    - table_reference:
+        naked_identifier: t
+    - bracketed:
+        start_bracket: (
+        index_column_definition:
+          naked_identifier: a
+        end_bracket: )
+- statement_terminator: ;
+- statement:
+    create_index_statement:
+    - keyword: CREATE
+    - keyword: UNIQUE
+    - keyword: CPBTREE
+    - keyword: INDEX
+    - index_reference:
+        naked_identifier: i
+    - keyword: 'ON'
+    - table_reference:
+        naked_identifier: t
+    - bracketed:
+      - start_bracket: (
+      - index_column_definition:
+          naked_identifier: a
+      - comma: ','
+      - index_column_definition:
+          naked_identifier: b
+      - end_bracket: )
+    - keyword: DESC
+    - keyword: FILLFACTOR
+    - numeric_literal: '80'
+    - keyword: NOWAIT
+    - keyword: ONLINE
+- statement_terminator: ;
+- statement:
+    create_index_statement:
+    - keyword: CREATE
+    - keyword: INVERTED
+    - keyword: INDEX
+    - index_reference:
+        naked_identifier: i
+    - keyword: 'ON'
+    - table_reference:
+        naked_identifier: t
+    - bracketed:
+        start_bracket: (
+        index_column_definition:
+          naked_identifier: a
+        end_bracket: )
+- statement_terminator: ;
+- statement:
+    create_index_statement:
+    - keyword: CREATE
+    - keyword: UNIQUE
+    - keyword: INVERTED
+    - keyword: HASH
+    - keyword: INDEX
+    - index_reference:
+        naked_identifier: i
+    - keyword: 'ON'
+    - table_reference:
+        naked_identifier: t
+    - bracketed:
+      - start_bracket: (
+      - index_column_definition:
+          naked_identifier: a
+      - comma: ','
+      - index_column_definition:
+          naked_identifier: b
+      - end_bracket: )
+- statement_terminator: ;
+- statement:
+    create_index_statement:
+    - keyword: CREATE
+    - keyword: INVERTED
+    - keyword: INDIVIDUAL
+    - keyword: INDEX
+    - index_reference:
+        naked_identifier: i
+    - keyword: 'ON'
+    - table_reference:
+        naked_identifier: t
+    - bracketed:
+      - start_bracket: (
+      - index_column_definition:
+          naked_identifier: a
+      - comma: ','
+      - index_column_definition:
+          naked_identifier: b
+      - end_bracket: )
+    - keyword: ONLINE
+- statement_terminator: ;
+- statement:
+    alter_index_statement:
+    - keyword: ALTER
+    - keyword: INDEX
+    - index_reference:
+        naked_identifier: i
+    - keyword: REBUILD
+- statement_terminator: ;
+- statement:
+    alter_index_statement:
+    - keyword: ALTER
+    - keyword: INDEX
+    - index_reference:
+      - naked_identifier: my_schema
+      - dot: .
+      - naked_identifier: i
+    - keyword: UNIQUE
+    - keyword: INVERTED
+    - keyword: VALUE
+- statement_terminator: ;
+- statement:
+    alter_index_statement:
+    - keyword: ALTER
+    - keyword: INDEX
+    - index_reference:
+        naked_identifier: i
+    - keyword: PAGE
+    - keyword: LOADABLE
+- statement_terminator: ;
+- statement:
+    drop_index_statement:
+    - keyword: DROP
+    - keyword: INDEX
+    - index_reference:
+      - naked_identifier: my_schema
+      - dot: .
+      - naked_identifier: i
+- statement_terminator: ;
+- statement:
+    create_index_statement:
+    - keyword: CREATE
+    - keyword: UNIQUE
+    - keyword: INVERTED
+    - keyword: VALUE
+    - keyword: INDEX
+    - index_reference:
+        naked_identifier: idx
+    - keyword: 'ON'
+    - table_reference:
+        naked_identifier: t
+    - bracketed:
+      - start_bracket: (
+      - index_column_definition:
+          naked_identifier: a
+      - comma: ','
+      - index_column_definition:
+          naked_identifier: b
+      - end_bracket: )
+    - keyword: PAGE
+    - keyword: LOADABLE
+- statement_terminator: ;
+- statement:
+    alter_index_statement:
+    - keyword: ALTER
+    - keyword: INDEX
+    - index_reference:
+        naked_identifier: idx
+    - keyword: REBUILD
+    - keyword: ONLINE
+- statement_terminator: ;
+- statement:
+    alter_index_statement:
+    - keyword: ALTER
+    - keyword: INDEX
+    - index_reference:
+        naked_identifier: idx
+    - keyword: UNIQUE
+    - keyword: INVERTED
+    - keyword: HASH
+    - keyword: ONLINE
+    - keyword: PREFERRED
+- statement_terminator: ;

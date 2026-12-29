@@ -1864,3 +1864,32 @@ test_pass_mysql_table_statement_order_by_own_table:
   configs:
     core:
       dialect: mysql
+
+test_pass_hana_sequence_value:
+  # The name before NEXTVAL is a sequence, not a table.
+  pass_str: |
+    SELECT my_schema.my_seq.NEXTVAL, my_seq.CURRVAL, a FROM my_table
+  configs:
+    core:
+      dialect: hana
+
+test_pass_mariadb_schema_sequence_next_value_for:
+  pass_str: |
+    SELECT NEXT VALUE FOR my_schema.my_seq FROM my_table
+  configs:
+    core:
+      dialect: mariadb
+
+test_fail_hana_unknown_table:
+  fail_str: |
+    SELECT u.a, my_schema.my_seq.NEXTVAL FROM t
+  configs:
+    core:
+      dialect: hana
+
+test_pass_hana_local_temporary_table:
+  pass_str: |
+    SELECT #tmp.a FROM #tmp
+  configs:
+    core:
+      dialect: hana

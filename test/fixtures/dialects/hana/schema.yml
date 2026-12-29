@@ -1,0 +1,40 @@
+# YML test files are auto-generated from SQL files and should not be edited by
+# hand. To help enforce this, the "hash" field in the file must match a hash
+# computed by SQLFluff when running the tests. Please run
+# `python test/generate_parse_fixture_yml.py`  to generate them after adding or
+# altering SQL files.
+_hash: 91f3e25791cdf75d5a4cfc88f8d98badd8353a318bf9cc03c15be98f39e3bef3
+file:
+- statement:
+    create_schema_statement:
+    - keyword: CREATE
+    - keyword: SCHEMA
+    - schema_reference:
+        naked_identifier: my_schema
+- statement_terminator: ;
+- statement:
+    create_schema_statement:
+    - keyword: CREATE
+    - keyword: SCHEMA
+    - schema_reference:
+        naked_identifier: my_schema
+    - keyword: OWNED
+    - keyword: BY
+    - role_reference:
+        naked_identifier: system
+- statement_terminator: ;
+- statement:
+    set_schema_statement:
+    - keyword: SET
+    - keyword: SCHEMA
+    - schema_reference:
+        naked_identifier: my_schema
+- statement_terminator: ;
+- statement:
+    drop_schema_statement:
+    - keyword: DROP
+    - keyword: SCHEMA
+    - schema_reference:
+        naked_identifier: my_schema
+    - keyword: CASCADE
+- statement_terminator: ;

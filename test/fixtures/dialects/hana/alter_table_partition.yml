@@ -1,0 +1,829 @@
+# YML test files are auto-generated from SQL files and should not be edited by
+# hand. To help enforce this, the "hash" field in the file must match a hash
+# computed by SQLFluff when running the tests. Please run
+# `python test/generate_parse_fixture_yml.py`  to generate them after adding or
+# altering SQL files.
+_hash: ba22781dc21bf6d9d2839c0732f947fab81a3e474ed031b530df99a345ade858
+file:
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - table_partitioning_clause:
+      - keyword: PARTITION
+      - keyword: BY
+      - keyword: HASH
+      - bracketed:
+          start_bracket: (
+          column_reference:
+            naked_identifier: a
+          end_bracket: )
+      - keyword: PARTITIONS
+      - numeric_literal: '4'
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - table_partitioning_clause:
+      - keyword: PARTITION
+      - keyword: BY
+      - keyword: HASH
+      - bracketed:
+          start_bracket: (
+          column_reference:
+            naked_identifier: a
+          end_bracket: )
+      - keyword: PARTITIONS
+      - numeric_literal: '4'
+      - comma: ','
+      - keyword: RANGE
+      - bracketed:
+          start_bracket: (
+          column_reference:
+            naked_identifier: b
+          end_bracket: )
+      - bracketed:
+          start_bracket: (
+          table_partition_element:
+          - keyword: PARTITION
+          - keyword: OTHERS
+          end_bracket: )
+    - keyword: ONLINE
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - keyword: ADD
+    - keyword: PARTITION
+    - numeric_literal: '200'
+    - comparison_operator:
+      - raw_comparison_operator: <
+      - raw_comparison_operator: '='
+    - keyword: VALUES
+    - comparison_operator:
+        raw_comparison_operator: <
+    - numeric_literal: '300'
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - keyword: ADD
+    - keyword: PARTITION
+    - bracketed:
+      - start_bracket: (
+      - numeric_literal: '100'
+      - comparison_operator:
+        - raw_comparison_operator: <
+        - raw_comparison_operator: '='
+      - keyword: VALUES
+      - comparison_operator:
+          raw_comparison_operator: <
+      - numeric_literal: '200'
+      - end_bracket: )
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - keyword: ADD
+    - keyword: PARTITION
+    - bracketed:
+        start_bracket: (
+        column_reference:
+          naked_identifier: a
+        end_bracket: )
+    - numeric_literal: '100'
+    - comparison_operator:
+      - raw_comparison_operator: <
+      - raw_comparison_operator: '='
+    - keyword: VALUES
+    - comparison_operator:
+        raw_comparison_operator: <
+    - numeric_literal: '200'
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - keyword: ADD
+    - keyword: PARTITION
+    - keyword: OTHERS
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - keyword: ADD
+    - keyword: PARTITION
+    - keyword: FROM
+    - keyword: OTHERS
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - keyword: ADD
+    - keyword: PARTITION
+    - bracketed:
+        start_bracket: (
+        column_reference:
+          naked_identifier: a
+        end_bracket: )
+    - keyword: USING
+    - keyword: DEFAULT
+    - keyword: STORAGE
+    - bracketed:
+      - start_bracket: (
+      - numeric_literal: '10'
+      - comparison_operator:
+        - raw_comparison_operator: <
+        - raw_comparison_operator: '='
+      - keyword: VALUES
+      - comparison_operator:
+          raw_comparison_operator: <
+      - numeric_literal: '20'
+      - end_bracket: )
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - keyword: ADD
+    - keyword: PARTITION
+    - keyword: RANGE
+    - bracketed:
+        start_bracket: (
+        column_reference:
+          naked_identifier: a
+        end_bracket: )
+    - bracketed:
+      - start_bracket: (
+      - bracketed:
+          start_bracket: (
+          table_partition_element:
+          - keyword: PARTITION
+          - numeric_literal: '40'
+          - comparison_operator:
+            - raw_comparison_operator: <
+            - raw_comparison_operator: '='
+          - keyword: VALUES
+          - comparison_operator:
+              raw_comparison_operator: <
+          - numeric_literal: '50'
+          end_bracket: )
+      - keyword: SUBPARTITION
+      - keyword: BY
+      - keyword: RANGE
+      - bracketed:
+          start_bracket: (
+          column_reference:
+            naked_identifier: b
+          end_bracket: )
+      - bracketed:
+          start_bracket: (
+          table_partition_element:
+          - keyword: PARTITION
+          - numeric_literal: '0'
+          - comparison_operator:
+            - raw_comparison_operator: <
+            - raw_comparison_operator: '='
+          - keyword: VALUES
+          - comparison_operator:
+              raw_comparison_operator: <
+          - numeric_literal: '10'
+          end_bracket: )
+      - end_bracket: )
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - keyword: ADD
+    - keyword: RANGE
+    - bracketed:
+        start_bracket: (
+        column_reference:
+          naked_identifier: a
+        end_bracket: )
+    - bracketed:
+      - start_bracket: (
+      - table_partition_element:
+        - keyword: PARTITION
+        - quoted_literal: "'0'"
+        - comparison_operator:
+          - raw_comparison_operator: <
+          - raw_comparison_operator: '='
+        - keyword: VALUES
+        - comparison_operator:
+            raw_comparison_operator: <
+        - quoted_literal: "'10'"
+      - comma: ','
+      - table_partition_element:
+        - keyword: PARTITION
+        - keyword: OTHERS
+      - end_bracket: )
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - keyword: DROP
+    - keyword: PARTITION
+    - keyword: VALUE
+    - comparison_operator:
+        raw_comparison_operator: '='
+    - numeric_literal: '5'
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - keyword: DROP
+    - keyword: PARTITION
+    - bracketed:
+        start_bracket: (
+        column_reference:
+          naked_identifier: a
+        end_bracket: )
+    - numeric_literal: '10'
+    - comparison_operator:
+      - raw_comparison_operator: <
+      - raw_comparison_operator: '='
+    - keyword: VALUES
+    - comparison_operator:
+        raw_comparison_operator: <
+    - numeric_literal: '15'
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - keyword: DROP
+    - keyword: PARTITION
+    - keyword: RANGE
+    - bracketed:
+        start_bracket: (
+        column_reference:
+          naked_identifier: a
+        end_bracket: )
+    - bracketed:
+        start_bracket: (
+        bracketed:
+          start_bracket: (
+          table_partition_element:
+          - keyword: PARTITION
+          - numeric_literal: '10'
+          - comparison_operator:
+            - raw_comparison_operator: <
+            - raw_comparison_operator: '='
+          - keyword: VALUES
+          - comparison_operator:
+              raw_comparison_operator: <
+          - numeric_literal: '15'
+          end_bracket: )
+        end_bracket: )
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - keyword: DROP
+    - keyword: EMPTY
+    - keyword: PARTITIONS
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - keyword: MERGE
+    - keyword: PARTITIONS
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - keyword: MOVE
+    - keyword: PARTITION
+    - numeric_literal: '1'
+    - keyword: TO
+    - quoted_literal: "'host1:30003'"
+    - keyword: PHYSICAL
+    - keyword: ONLINE
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - keyword: MOVE
+    - keyword: TO
+    - keyword: LOCATION
+    - quoted_literal: "'host1:30003'"
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - keyword: MOVE
+    - keyword: PARTITION
+    - numeric_literal: '2'
+    - keyword: PHYSICAL
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - keyword: MOVE
+    - keyword: RANGE
+    - bracketed:
+        start_bracket: (
+        column_reference:
+          naked_identifier: a
+        end_bracket: )
+    - bracketed:
+        start_bracket: (
+        bracketed:
+          start_bracket: (
+          table_partition_element:
+          - keyword: PARTITION
+          - numeric_literal: '5'
+          - comparison_operator:
+            - raw_comparison_operator: <
+            - raw_comparison_operator: '='
+          - keyword: VALUES
+          - comparison_operator:
+              raw_comparison_operator: <
+          - numeric_literal: '10'
+          end_bracket: )
+        end_bracket: )
+    - keyword: TO
+    - quoted_literal: "'host1:30003'"
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - keyword: MOVE
+    - keyword: SUBPARTITIONS
+    - keyword: OF
+    - keyword: RANGE
+    - bracketed:
+        start_bracket: (
+        column_reference:
+          naked_identifier: a
+        end_bracket: )
+    - bracketed:
+        start_bracket: (
+        bracketed:
+          start_bracket: (
+          table_partition_element:
+          - keyword: PARTITION
+          - numeric_literal: '5'
+          - comparison_operator:
+            - raw_comparison_operator: <
+            - raw_comparison_operator: '='
+          - keyword: VALUES
+          - comparison_operator:
+              raw_comparison_operator: <
+          - numeric_literal: '10'
+          end_bracket: )
+        end_bracket: )
+    - keyword: TO
+    - bracketed:
+      - start_bracket: (
+      - quoted_literal: "'host1:30003'"
+      - comma: ','
+      - quoted_literal: "'host2:30003'"
+      - end_bracket: )
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - keyword: ALTER
+    - keyword: PARTITION
+    - numeric_literal: '1'
+    - keyword: PAGE
+    - keyword: LOADABLE
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - keyword: ALTER
+    - keyword: PARTITION
+    - keyword: RANGE
+    - bracketed:
+        start_bracket: (
+        column_reference:
+          naked_identifier: a
+        end_bracket: )
+    - bracketed:
+        start_bracket: (
+        bracketed:
+          start_bracket: (
+          table_partition_element:
+          - keyword: PARTITION
+          - numeric_literal: '10'
+          - comparison_operator:
+            - raw_comparison_operator: <
+            - raw_comparison_operator: '='
+          - keyword: VALUES
+          - comparison_operator:
+              raw_comparison_operator: <
+          - numeric_literal: '20'
+          end_bracket: )
+        end_bracket: )
+    - keyword: PAGE
+    - keyword: LOADABLE
+    - keyword: CASCADE
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - keyword: ALTER
+    - keyword: PARTITION
+    - numeric_literal: '1'
+    - keyword: NUMA
+    - keyword: NODE
+    - bracketed:
+        start_bracket: (
+        quoted_literal: "'4'"
+        end_bracket: )
+    - keyword: IMMEDIATE
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - keyword: ALTER
+    - keyword: PARTITION
+    - numeric_literal: '1'
+    - keyword: PERSISTENT
+    - keyword: MEMORY
+    - keyword: DEFAULT
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - keyword: ALTER
+    - keyword: PARTITION
+    - numeric_literal: '1'
+    - keyword: SET
+    - keyword: GROUP
+    - keyword: NAME
+    - quoted_literal: "'my_group'"
+    - keyword: GROUP
+    - keyword: TYPE
+    - quoted_literal: "'my_type'"
+    - keyword: CASCADE
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - keyword: ALTER
+    - keyword: PARTITION
+    - numeric_literal: '1'
+    - keyword: UNSET
+    - keyword: GROUP
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - keyword: ALTER
+    - keyword: PARTITION
+    - keyword: RANGE
+    - bracketed:
+        start_bracket: (
+        column_reference:
+          naked_identifier: a
+        end_bracket: )
+    - bracketed:
+        start_bracket: (
+        bracketed:
+          start_bracket: (
+          table_partition_element:
+          - keyword: PARTITION
+          - numeric_literal: '10'
+          - comparison_operator:
+            - raw_comparison_operator: <
+            - raw_comparison_operator: '='
+          - keyword: VALUES
+          - comparison_operator:
+              raw_comparison_operator: <
+          - numeric_literal: '20'
+          end_bracket: )
+        end_bracket: )
+    - keyword: PARTITION
+    - keyword: BY
+    - keyword: RANGE
+    - bracketed:
+        start_bracket: (
+        column_reference:
+          naked_identifier: b
+        end_bracket: )
+    - bracketed:
+        start_bracket: (
+        bracketed:
+        - start_bracket: (
+        - table_partition_element:
+          - keyword: PARTITION
+          - numeric_literal: '0'
+          - comparison_operator:
+            - raw_comparison_operator: <
+            - raw_comparison_operator: '='
+          - keyword: VALUES
+          - comparison_operator:
+              raw_comparison_operator: <
+          - numeric_literal: '10'
+        - comma: ','
+        - table_partition_element:
+          - keyword: PARTITION
+          - keyword: OTHERS
+        - end_bracket: )
+        end_bracket: )
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - keyword: ALTER
+    - keyword: PARTITION
+    - keyword: RANGE
+    - bracketed:
+        start_bracket: (
+        column_reference:
+          naked_identifier: a
+        end_bracket: )
+    - bracketed:
+        start_bracket: (
+        bracketed:
+          start_bracket: (
+          table_partition_element:
+          - keyword: PARTITION
+          - numeric_literal: '10'
+          - comparison_operator:
+            - raw_comparison_operator: <
+            - raw_comparison_operator: '='
+          - keyword: VALUES
+          - comparison_operator:
+              raw_comparison_operator: <
+          - numeric_literal: '20'
+          end_bracket: )
+        end_bracket: )
+    - keyword: DROP
+    - keyword: PARTITION
+    - keyword: RANGE
+    - bracketed:
+        start_bracket: (
+        column_reference:
+          naked_identifier: b
+        end_bracket: )
+    - bracketed:
+        start_bracket: (
+        bracketed:
+          start_bracket: (
+          table_partition_element:
+          - keyword: PARTITION
+          - numeric_literal: '0'
+          - comparison_operator:
+            - raw_comparison_operator: <
+            - raw_comparison_operator: '='
+          - keyword: VALUES
+          - comparison_operator:
+              raw_comparison_operator: <
+          - numeric_literal: '10'
+          end_bracket: )
+        end_bracket: )
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - keyword: PARTITION
+    - keyword: OTHERS
+    - keyword: 'NO'
+    - keyword: DYNAMIC
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - keyword: PARTITION
+    - keyword: OTHERS
+    - keyword: DYNAMIC
+    - keyword: THRESHOLD
+    - numeric_literal: '1000000'
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - keyword: PRIMARY
+    - keyword: KEY
+    - keyword: UPDATE
+    - keyword: 'OFF'
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - keyword: FOR
+    - keyword: NON
+    - keyword: CURRENT
+    - keyword: PARTITIONS
+    - keyword: UNIQUE
+    - keyword: CONSTRAINTS
+    - keyword: 'ON'
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - keyword: MOVE
+    - keyword: PARTITION
+    - numeric_literal: '1'
+    - comma: ','
+    - numeric_literal: '2'
+    - keyword: TO
+    - quoted_literal: "'host2:34240'"
+    - comma: ','
+    - keyword: PARTITION
+    - numeric_literal: '3'
+    - comma: ','
+    - numeric_literal: '4'
+    - keyword: TO
+    - quoted_literal: "'host3:34242'"
+    - keyword: ONLINE
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - keyword: ALTER
+    - keyword: PARTITION
+    - keyword: RANGE
+    - bracketed:
+        start_bracket: (
+        column_reference:
+          naked_identifier: a
+        end_bracket: )
+    - bracketed:
+        start_bracket: (
+        bracketed:
+          start_bracket: (
+          table_partition_element:
+          - keyword: PARTITION
+          - numeric_literal: '10'
+          - comparison_operator:
+            - raw_comparison_operator: <
+            - raw_comparison_operator: '='
+          - keyword: VALUES
+          - comparison_operator:
+              raw_comparison_operator: <
+          - numeric_literal: '20'
+          end_bracket: )
+        end_bracket: )
+    - keyword: ADD
+    - keyword: PARTITION
+    - keyword: RANGE
+    - bracketed:
+        start_bracket: (
+        column_reference:
+          naked_identifier: b
+        end_bracket: )
+    - bracketed:
+        start_bracket: (
+        bracketed:
+          start_bracket: (
+          table_partition_element:
+          - keyword: PARTITION
+          - numeric_literal: '100'
+          - comparison_operator:
+            - raw_comparison_operator: <
+            - raw_comparison_operator: '='
+          - keyword: VALUES
+          - comparison_operator:
+              raw_comparison_operator: <
+          - numeric_literal: '200'
+          end_bracket: )
+        end_bracket: )
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - keyword: ALTER
+    - keyword: PARTITION
+    - keyword: OTHERS
+    - keyword: DYNAMIC
+    - keyword: INTERVAL
+    - numeric_literal: '2'
+    - keyword: YEAR
+    - keyword: DISTANCE
+    - numeric_literal: '5'
+    - keyword: YEAR
+    - keyword: PAGE
+    - keyword: LOADABLE
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - keyword: ALTER
+    - keyword: PARTITION
+    - numeric_literal: '1'
+    - comma: ','
+    - numeric_literal: '2'
+    - keyword: 'NO'
+    - keyword: DYNAMIC
+    - keyword: DISTANCE
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - keyword: REFRESH
+    - keyword: DYNAMIC
+    - keyword: DISTANCE
+- statement_terminator: ;

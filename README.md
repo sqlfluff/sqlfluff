@@ -60,6 +60,7 @@ currently supports the following SQL dialects (though perhaps not in full):
 - [Oracle](https://docs.oracle.com/en/database/oracle/oracle-database/21/sqlrf/index.html)
 - [PostgreSQL](https://www.postgresql.org/) (aka Postgres)
 - [Redshift](https://docs.aws.amazon.com/redshift/index.html)
+- [SAP HANA](https://www.sap.com/products/data-cloud/hana.html)
 - [Snowflake](https://www.snowflake.com/)
 - [SOQL](https://developer.salesforce.com/docs/atlas.en-us.soql_sosl.meta/soql_sosl/sforce_api_calls_soql.htm)
 - [SparkSQL](https://spark.apache.org/docs/latest/)

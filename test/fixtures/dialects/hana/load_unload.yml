@@ -1,0 +1,78 @@
+# YML test files are auto-generated from SQL files and should not be edited by
+# hand. To help enforce this, the "hash" field in the file must match a hash
+# computed by SQLFluff when running the tests. Please run
+# `python test/generate_parse_fixture_yml.py`  to generate them after adding or
+# altering SQL files.
+_hash: ad6693e64f3312c2a04f44e1ea13078a223a56a2c0620d200359f646d9aad807
+file:
+- statement:
+    load_statement:
+    - keyword: LOAD
+    - table_reference:
+        naked_identifier: t
+    - keyword: ALL
+- statement_terminator: ;
+- statement:
+    load_statement:
+    - keyword: LOAD
+    - table_reference:
+      - naked_identifier: my_schema
+      - dot: .
+      - naked_identifier: t
+    - keyword: DELTA
+- statement_terminator: ;
+- statement:
+    load_statement:
+    - keyword: LOAD
+    - table_reference:
+        naked_identifier: t
+    - keyword: HISTORY
+    - keyword: ALL
+- statement_terminator: ;
+- statement:
+    load_statement:
+      keyword: LOAD
+      table_reference:
+        naked_identifier: t
+      bracketed:
+      - start_bracket: (
+      - column_reference:
+          naked_identifier: a
+      - comma: ','
+      - column_reference:
+          naked_identifier: b
+      - end_bracket: )
+- statement_terminator: ;
+- statement:
+    unload_statement:
+      keyword: UNLOAD
+      table_reference:
+        naked_identifier: t
+- statement_terminator: ;
+- statement:
+    unload_statement:
+    - keyword: UNLOAD
+    - table_reference:
+        naked_identifier: t
+    - keyword: PARTITION
+    - bracketed:
+      - start_bracket: (
+      - numeric_literal: '1'
+      - comma: ','
+      - numeric_literal: '2'
+      - keyword: DELETE
+      - keyword: PERSISTENT
+      - keyword: MEMORY
+      - end_bracket: )
+- statement_terminator: ;
+- statement:
+    unload_statement:
+    - keyword: UNLOAD
+    - table_reference:
+      - naked_identifier: my_schema
+      - dot: .
+      - naked_identifier: t
+    - keyword: RETAIN
+    - keyword: PERSISTENT
+    - keyword: MEMORY
+- statement_terminator: ;

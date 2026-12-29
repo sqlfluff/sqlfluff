@@ -1,0 +1,180 @@
+# YML test files are auto-generated from SQL files and should not be edited by
+# hand. To help enforce this, the "hash" field in the file must match a hash
+# computed by SQLFluff when running the tests. Please run
+# `python test/generate_parse_fixture_yml.py`  to generate them after adding or
+# altering SQL files.
+_hash: 0fe89b6a929bd250b8eac7a586a83eb0240dbffd3724e4ee25b2c37ada7b0462
+file:
+- statement:
+    delete_statement:
+      keyword: DELETE
+      from_clause:
+        keyword: FROM
+        from_expression:
+          from_expression_element:
+            table_expression:
+              table_reference:
+                naked_identifier: t
+- statement_terminator: ;
+- statement:
+    delete_statement:
+      keyword: DELETE
+      from_clause:
+        keyword: FROM
+        from_expression:
+          from_expression_element:
+            table_expression:
+              table_reference:
+              - naked_identifier: my_schema
+              - dot: .
+              - naked_identifier: t
+      where_clause:
+        keyword: WHERE
+        expression:
+          column_reference:
+            naked_identifier: a
+          comparison_operator:
+            raw_comparison_operator: '='
+          numeric_literal: '1'
+- statement_terminator: ;
+- statement:
+    delete_statement:
+    - keyword: DELETE
+    - keyword: HISTORY
+    - from_clause:
+        keyword: FROM
+        from_expression:
+          from_expression_element:
+            table_expression:
+              table_reference:
+                naked_identifier: t
+    - where_clause:
+        keyword: WHERE
+        expression:
+          column_reference:
+            naked_identifier: a
+          comparison_operator:
+            raw_comparison_operator: '='
+          numeric_literal: '1'
+- statement_terminator: ;
+- statement:
+    delete_statement:
+      keyword: DELETE
+      from_clause:
+        keyword: FROM
+        from_expression:
+          from_expression_element:
+            table_expression:
+              table_reference:
+                naked_identifier: t
+            partition_clause:
+              keyword: PARTITION
+              bracketed:
+                start_bracket: (
+                numeric_literal: '1'
+                end_bracket: )
+      where_clause:
+        keyword: WHERE
+        expression:
+          column_reference:
+            naked_identifier: a
+          comparison_operator:
+            raw_comparison_operator: '='
+          numeric_literal: '1'
+- statement_terminator: ;
+- statement:
+    delete_statement:
+      keyword: DELETE
+      from_clause:
+        keyword: FROM
+        from_expression:
+          from_expression_element:
+            table_expression:
+              table_reference:
+                naked_identifier: t
+      where_clause:
+        keyword: WHERE
+        expression:
+          column_reference:
+            naked_identifier: a
+          keyword: IN
+          bracketed:
+            start_bracket: (
+            select_statement:
+              select_clause:
+                keyword: SELECT
+                select_clause_element:
+                  column_reference:
+                    naked_identifier: a
+              from_clause:
+                keyword: FROM
+                from_expression:
+                  from_expression_element:
+                    table_expression:
+                      table_reference:
+                        naked_identifier: u
+            end_bracket: )
+      hint_clause:
+      - keyword: WITH
+      - keyword: HINT
+      - bracketed:
+          start_bracket: (
+          parameter: NO_CS_JOIN
+          end_bracket: )
+- statement_terminator: ;
+- statement:
+    delete_statement:
+    - keyword: DELETE
+    - from_clause:
+        keyword: FROM
+        from_expression:
+          from_expression_element:
+            table_expression:
+              table_reference:
+                naked_identifier: t
+    - keyword: FOR
+    - keyword: PORTION
+    - keyword: OF
+    - keyword: APPLICATION_TIME
+    - keyword: FROM
+    - expression:
+        quoted_literal: "'2018-8-4'"
+    - keyword: TO
+    - expression:
+        quoted_literal: "'2018-8-8'"
+    - where_clause:
+        keyword: WHERE
+        expression:
+          column_reference:
+            naked_identifier: a
+          comparison_operator:
+            raw_comparison_operator: '='
+          numeric_literal: '1'
+- statement_terminator: ;
+- statement:
+    delete_statement:
+    - keyword: DELETE
+    - from_clause:
+        keyword: FROM
+        from_expression:
+          from_expression_element:
+            table_expression:
+              table_reference:
+                naked_identifier: t
+            partition_clause:
+              keyword: PARTITION
+              bracketed:
+                start_bracket: (
+                numeric_literal: '1'
+                end_bracket: )
+    - keyword: FOR
+    - keyword: PORTION
+    - keyword: OF
+    - keyword: APPLICATION_TIME
+    - keyword: FROM
+    - expression:
+        quoted_literal: "'2018-8-4'"
+    - keyword: TO
+    - expression:
+        quoted_literal: "'2018-8-8'"
+- statement_terminator: ;
