@@ -294,6 +294,7 @@ fixing). [CodSpeed](https://codspeed.io) runs them on every pull request and
 reports any performance change on it. To run them locally:
 ```
 tox -e codspeed
+tox -e build-rs,codspeed-rust  # Rust-backed pipeline
 ```
 See [benchmarks/README.md](./benchmarks/README.md) for details.
 

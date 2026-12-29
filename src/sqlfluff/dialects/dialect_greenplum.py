@@ -92,7 +92,6 @@ class SelectClauseSegment(postgres.SelectClauseSegment):
             "WHERE",
             Sequence("ORDER", "BY"),
             "LIMIT",
-            "OVERLAPS",
             Ref("SetOperatorSegment"),
             Sequence("WITH", Ref.keyword("NO", optional=True), "DATA"),
             Ref("WithCheckOptionSegment"),

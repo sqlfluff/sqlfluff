@@ -906,12 +906,7 @@ impl PyParser {
         indent_config: Option<HashMap<String, bool>>,
     ) -> PyResult<Option<PyFixPlan>> {
         use super::arena::NodeId;
-        use super::arena_fix::{
-            mark_ancestors, EditOp, FallbackReason, Fixer, LeafSpec, NewLeafMeta, WireEditType,
-            WireLeafSpec,
-        };
-        use super::types::RawSegmentKwargs;
-        use sqlfluffrs_types::token::CaseFold;
+        use super::arena_fix::{EditOp, FallbackReason};
         use std::sync::Arc;
 
         let Ok(dialect) = Dialect::from_str(dialect_name) else {
@@ -921,42 +916,9 @@ impl PyParser {
         let templated_file: Arc<sqlfluffrs_types::TemplatedFile> = templated_file.into();
         let loose_ends: hashbrown::HashSet<String> = loose_ends.into_iter().collect();
         let no_match_grammar: hashbrown::HashSet<String> = no_match_grammar.into_iter().collect();
-        let mut parsed_new_leaves = Vec::with_capacity(new_leaves.len());
-        for (
-            segment_class,
-            segment_type,
-            class_type,
-            raw,
-            instance_types,
-            class_types,
-            is_code,
-            is_whitespace,
-            is_comment,
-            casefold_code,
-        ) in new_leaves
-        {
-            let casefold = match casefold_code {
-                0 => CaseFold::None,
-                1 => CaseFold::Upper,
-                2 => CaseFold::Lower,
-                _ => return Ok(None),
-            };
-            parsed_new_leaves.push(NewLeafMeta {
-                segment_class,
-                segment_type,
-                class_type,
-                raw,
-                instance_types,
-                class_types,
-                is_code,
-                is_whitespace,
-                is_comment,
-                kwargs: RawSegmentKwargs {
-                    casefold,
-                    ..RawSegmentKwargs::default()
-                },
-            });
-        }
+        let Some(parsed_new_leaves) = parse_wire_new_leaves(new_leaves) else {
+            return Ok(None);
+        };
 
         tree.with_arena(|arena| {
             let n_nodes = arena.len();
@@ -972,86 +934,33 @@ impl PyParser {
                 let Some(anchor) = NodeId::try_from_index(anchor_idx) else {
                     return Ok(None);
                 };
-                let mut specs = Vec::with_capacity(raw_specs.len());
-                for (spec_kind, node_idx, raw) in raw_specs {
-                    let Ok(kind) = WireLeafSpec::try_from(spec_kind) else {
-                        return Ok(None);
-                    };
-                    let spec = match kind {
-                        WireLeafSpec::Whitespace => LeafSpec::Whitespace(raw),
-                        WireLeafSpec::Newline => LeafSpec::Newline,
-                        WireLeafSpec::EditAnchor => {
-                            if node_idx >= n_nodes {
-                                return Ok(None);
-                            }
-                            let Some(from) = NodeId::try_from_index(node_idx) else {
-                                return Ok(None);
-                            };
-                            LeafSpec::EditAnchor { from, raw }
-                        }
-                        WireLeafSpec::CopyNode => {
-                            if node_idx >= n_nodes {
-                                return Ok(None);
-                            }
-                            let Some(src) = NodeId::try_from_index(node_idx) else {
-                                return Ok(None);
-                            };
-                            LeafSpec::CopyNode(src)
-                        }
-                        WireLeafSpec::NewLeaf => {
-                            if node_idx >= parsed_new_leaves.len() {
-                                return Ok(None);
-                            }
-                            LeafSpec::NewLeaf(node_idx)
-                        }
-                    };
-                    specs.push(spec);
-                }
-                let Ok(edit_kind) = WireEditType::try_from(edit_type) else {
+                let Some((_, op)) =
+                    parse_wire_edit_op(edit_type, raw_specs, parsed_new_leaves.len(), |node_idx| {
+                        (node_idx < n_nodes)
+                            .then(|| NodeId::try_from_index(node_idx))
+                            .flatten()
+                    })
+                else {
                     return Ok(None);
-                };
-                let op = match edit_kind {
-                    WireEditType::Delete => EditOp::Delete,
-                    WireEditType::Replace => EditOp::Replace(specs),
-                    WireEditType::CreateBefore => EditOp::CreateBefore(specs),
-                    WireEditType::CreateAfter => EditOp::CreateAfter(specs),
                 };
                 fix_map.entry(anchor).or_default().push(op);
             }
 
-            let indent_config =
-                crate::parser::intern_indent_config(indent_config.unwrap_or_default());
-            let marked = mark_ancestors(arena, fix_map.keys().copied());
-            let mut validate = |segment_name: &str,
-                                mut tokens: Vec<Token>,
-                                has_opening_unparsables: bool|
-             -> Result<Option<bool>, ParseError> {
-                dialect
-                    .get_bracket_pairs()
-                    .compute_matching_indices(&mut tokens);
-                let mut parser = Parser::new_with_max_parse_depth(
-                    &tokens,
-                    dialect,
-                    indent_config.clone(),
-                    max_parse_depth,
-                )
-                .with_node_limit(max_parse_nodes);
-                parser.validate_segment(segment_name, has_opening_unparsables)
-            };
-
-            let result = Fixer {
+            let result = run_fixer_with_validate(
                 arena,
-                fixes: fix_map,
-                marked,
-                loose_ends: &loose_ends,
-                no_match_grammar: &no_match_grammar,
-                whitespace: &whitespace_class,
-                newline: &newline_class,
-                new_leaves: &parsed_new_leaves,
+                fix_map,
+                dialect,
+                &loose_ends,
+                &no_match_grammar,
+                &whitespace_class,
+                &newline_class,
+                &parsed_new_leaves,
                 templated_file,
-                validate: &mut validate,
-            }
-            .run();
+                max_parse_depth,
+                max_parse_nodes,
+                indent_config,
+                |f| f.run(),
+            );
 
             match result {
                 Ok((new_arena, plan)) => Ok(Some(PyFixPlan {
@@ -1069,6 +978,286 @@ impl PyParser {
             }
         })
     }
+
+    /// Apply leaf-indexed fixes directly on `tree` (`Arc<Arena>`) without
+    /// constructing a Python `BaseSegment` tree or materialization `Plan`.
+    ///
+    /// Wire format for `leaf_fixes`: `(anchor_leaf_idx, edit_type, specs)` where
+    /// `anchor_leaf_idx` and `EditAnchor`/`CopyNode` indices are **leaf indices**
+    /// (into `arena.raw_segments(root)`), using `RsFixPlan.EDIT_TYPE_*` and
+    /// `RsFixPlan.LEAF_SPEC_*` constants. When `adjust_anchors` is true,
+    /// `CreateBefore`/`CreateAfter` anchors are hoisted up the parent chain
+    /// matching `BaseRule._choose_anchor_segment(..., filter_meta=False)`.
+    ///
+    /// Returns `(new_tree, new_raw)` on success, or `None` if any anchor has
+    /// conflicting fixes, validation fails, or a fix falls outside the
+    /// supported subset.
+    #[staticmethod]
+    #[pyo3(signature = (
+        tree,
+        dialect_name,
+        templated_file,
+        leaf_fixes,
+        new_leaves,
+        adjust_anchors,
+        loose_ends,
+        no_match_grammar,
+        whitespace_class,
+        newline_class,
+        max_parse_depth,
+        max_parse_nodes,
+        indent_config=None,
+    ))]
+    #[allow(clippy::too_many_arguments, clippy::type_complexity)]
+    fn apply_arena_fixes(
+        tree: &super::arena_py::PyTree,
+        dialect_name: &str,
+        templated_file: sqlfluffrs_python::templater::templatefile::PySqlFluffTemplatedFile,
+        leaf_fixes: Vec<(usize, u8, Vec<(u8, usize, String)>)>,
+        new_leaves: Vec<WireNewLeafTuple>,
+        adjust_anchors: bool,
+        loose_ends: Vec<String>,
+        no_match_grammar: Vec<String>,
+        whitespace_class: (String, String, Vec<String>),
+        newline_class: (String, String, Vec<String>),
+        max_parse_depth: usize,
+        max_parse_nodes: usize,
+        indent_config: Option<HashMap<String, bool>>,
+    ) -> PyResult<Option<(super::arena_py::PyTree, String)>> {
+        use super::arena::NodeId;
+        use super::arena_fix::{hoist_anchor, EditOp, FallbackReason};
+        use std::sync::Arc;
+
+        let Ok(dialect) = Dialect::from_str(dialect_name) else {
+            log::debug!("apply_arena_fixes fallback: unknown dialect {dialect_name:?}");
+            return Ok(None);
+        };
+        let templated_file: Arc<sqlfluffrs_types::TemplatedFile> = templated_file.into();
+        let loose_ends: hashbrown::HashSet<String> = loose_ends.into_iter().collect();
+        let no_match_grammar: hashbrown::HashSet<String> = no_match_grammar.into_iter().collect();
+        let Some(parsed_new_leaves) = parse_wire_new_leaves(new_leaves) else {
+            return Ok(None);
+        };
+
+        tree.with_arena(|arena| {
+            let leaves = arena.raw_segments(arena.root());
+            let mut fix_map: hashbrown::HashMap<NodeId, Vec<EditOp>> =
+                hashbrown::HashMap::with_capacity(leaf_fixes.len());
+            for (anchor_leaf_idx, edit_type, raw_specs) in leaf_fixes {
+                let Some(&leaf_id) = leaves.get(anchor_leaf_idx) else {
+                    log::debug!(
+                        "apply_arena_fixes fallback: leaf index {anchor_leaf_idx} >= {}",
+                        leaves.len()
+                    );
+                    return Ok(None);
+                };
+                let Some((edit_kind, op)) =
+                    parse_wire_edit_op(edit_type, raw_specs, parsed_new_leaves.len(), |idx| {
+                        leaves.get(idx).copied()
+                    })
+                else {
+                    return Ok(None);
+                };
+                let anchor = if adjust_anchors {
+                    hoist_anchor(arena, leaf_id, edit_kind, &loose_ends)
+                } else {
+                    leaf_id
+                };
+                let entry = fix_map.entry(anchor).or_default();
+                if !entry.contains(&op) {
+                    entry.push(op);
+                }
+            }
+
+            // Mirror `AnchorEditInfo.is_valid`: each anchor may carry at most
+            // one fix, or a single `(CreateBefore, CreateAfter)` pair.
+            for ops in fix_map.values() {
+                let valid = ops.len() <= 1
+                    || (ops.len() == 2
+                        && ((ops[0].is_create_before() && ops[1].is_create_after())
+                            || (ops[0].is_create_after() && ops[1].is_create_before())));
+                if !valid {
+                    log::debug!("apply_arena_fixes fallback: conflicting fixes on same anchor");
+                    return Ok(None);
+                }
+            }
+
+            let result = run_fixer_with_validate(
+                arena,
+                fix_map,
+                dialect,
+                &loose_ends,
+                &no_match_grammar,
+                &whitespace_class,
+                &newline_class,
+                &parsed_new_leaves,
+                templated_file,
+                max_parse_depth,
+                max_parse_nodes,
+                indent_config,
+                |f| f.run_arena_only(),
+            );
+
+            match result {
+                Ok((new_arena, new_raw)) => {
+                    Ok(Some((super::arena_py::PyTree::new(new_arena), new_raw)))
+                }
+                Err(FallbackReason::ParseLimitExceeded(err)) => Err(parse_error_to_pyerr(err)),
+                Err(reason) => {
+                    log::debug!("apply_arena_fixes fallback: {reason:?}");
+                    Ok(None)
+                }
+            }
+        })
+    }
+}
+
+type WireNewLeafTuple = (
+    String,
+    String,
+    String,
+    String,
+    Vec<String>,
+    Vec<String>,
+    bool,
+    bool,
+    bool,
+    u8,
+);
+
+fn parse_wire_new_leaves(
+    new_leaves: Vec<WireNewLeafTuple>,
+) -> Option<Vec<super::arena_fix::NewLeafMeta>> {
+    use super::arena_fix::NewLeafMeta;
+    use super::types::RawSegmentKwargs;
+    use sqlfluffrs_types::token::CaseFold;
+
+    let mut out = Vec::with_capacity(new_leaves.len());
+    for (
+        segment_class,
+        segment_type,
+        class_type,
+        raw,
+        instance_types,
+        class_types,
+        is_code,
+        is_whitespace,
+        is_comment,
+        casefold_code,
+    ) in new_leaves
+    {
+        let casefold = match casefold_code {
+            0 => CaseFold::None,
+            1 => CaseFold::Upper,
+            2 => CaseFold::Lower,
+            _ => return None,
+        };
+        out.push(NewLeafMeta {
+            segment_class,
+            segment_type,
+            class_type,
+            raw,
+            instance_types,
+            class_types,
+            is_code,
+            is_whitespace,
+            is_comment,
+            kwargs: RawSegmentKwargs {
+                casefold,
+                ..RawSegmentKwargs::default()
+            },
+        });
+    }
+    Some(out)
+}
+
+fn parse_wire_edit_op(
+    edit_type: u8,
+    raw_specs: Vec<(u8, usize, String)>,
+    new_leaves_len: usize,
+    resolve_node: impl Fn(usize) -> Option<super::arena::NodeId>,
+) -> Option<(super::arena_fix::WireEditType, super::arena_fix::EditOp)> {
+    use super::arena_fix::{EditOp, LeafSpec, WireEditType, WireLeafSpec};
+
+    let edit_kind = WireEditType::try_from(edit_type).ok()?;
+    let mut specs = Vec::with_capacity(raw_specs.len());
+    for (spec_kind, idx, raw) in raw_specs {
+        let kind = WireLeafSpec::try_from(spec_kind).ok()?;
+        let spec = match kind {
+            WireLeafSpec::Whitespace => LeafSpec::Whitespace(raw),
+            WireLeafSpec::Newline => LeafSpec::Newline,
+            WireLeafSpec::EditAnchor => LeafSpec::EditAnchor {
+                from: resolve_node(idx)?,
+                raw,
+            },
+            WireLeafSpec::CopyNode => LeafSpec::CopyNode(resolve_node(idx)?),
+            WireLeafSpec::NewLeaf => {
+                if idx >= new_leaves_len {
+                    return None;
+                }
+                LeafSpec::NewLeaf(idx)
+            }
+        };
+        specs.push(spec);
+    }
+    let op = match edit_kind {
+        WireEditType::Delete => EditOp::Delete,
+        WireEditType::Replace => EditOp::Replace(specs),
+        WireEditType::CreateBefore => EditOp::CreateBefore(specs),
+        WireEditType::CreateAfter => EditOp::CreateAfter(specs),
+    };
+    Some((edit_kind, op))
+}
+
+#[allow(clippy::too_many_arguments)]
+fn run_fixer_with_validate<R>(
+    arena: &super::arena::Arena,
+    fix_map: hashbrown::HashMap<super::arena::NodeId, Vec<super::arena_fix::EditOp>>,
+    dialect: Dialect,
+    loose_ends: &hashbrown::HashSet<String>,
+    no_match_grammar: &hashbrown::HashSet<String>,
+    whitespace_class: &(String, String, Vec<String>),
+    newline_class: &(String, String, Vec<String>),
+    new_leaves: &[super::arena_fix::NewLeafMeta],
+    templated_file: std::sync::Arc<sqlfluffrs_types::TemplatedFile>,
+    max_parse_depth: usize,
+    max_parse_nodes: usize,
+    indent_config: Option<HashMap<String, bool>>,
+    run_fn: impl FnOnce(super::arena_fix::Fixer<'_>) -> Result<R, super::arena_fix::FallbackReason>,
+) -> Result<R, super::arena_fix::FallbackReason> {
+    use super::arena_fix::{mark_ancestors, Fixer};
+
+    let indent_config = crate::parser::intern_indent_config(indent_config.unwrap_or_default());
+    let marked = mark_ancestors(arena, fix_map.keys().copied());
+    let mut validate = |segment_name: &str,
+                        mut tokens: Vec<Token>,
+                        has_opening_unparsables: bool|
+     -> Result<Option<bool>, ParseError> {
+        dialect
+            .get_bracket_pairs()
+            .compute_matching_indices(&mut tokens);
+        let mut parser = Parser::new_with_max_parse_depth(
+            &tokens,
+            dialect,
+            indent_config.clone(),
+            max_parse_depth,
+        )
+        .with_node_limit(max_parse_nodes);
+        parser.validate_segment(segment_name, has_opening_unparsables)
+    };
+
+    run_fn(Fixer {
+        arena,
+        fixes: fix_map,
+        marked,
+        loose_ends,
+        no_match_grammar,
+        whitespace: whitespace_class,
+        newline: newline_class,
+        new_leaves,
+        templated_file,
+        validate: &mut validate,
+    })
 }
 
 /// Typed result and shared wire constants for `PyParser::apply_leaf_fixes`.

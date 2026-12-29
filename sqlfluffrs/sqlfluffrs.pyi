@@ -220,6 +220,8 @@ class RsTree:
     @property
     def has_comments(self) -> bool: ...
     @property
+    def has_noqa_comment(self) -> bool: ...
+    @property
     def segment_counts(self) -> Tuple[int, int]:
         """``(total_segments, raw_segments)``, matching ``BaseSegment.count_segments``."""
         ...
@@ -250,6 +252,13 @@ class RsTree:
             Optional[Tuple[int, int, int, int, int, int]],
         ]
     ]: ...
+    def leaf_anchors_at(
+        self, indices: List[int]
+    ) -> Optional[List[Tuple[int, int, int, int, int, int, str]]]: ...
+    def leaf_raws_at(self, indices: List[int]) -> Optional[List[str]]: ...
+    def iter_templated_patches(
+        self, templated_file: "TemplatedFile"
+    ) -> List[Tuple[Optional[Tuple[int, int]], int, int, str, str]]: ...
     def start_leaf_edit_batch(
         self, edits: List[Tuple[int, str]]
     ) -> Optional[Tuple["RsLeafEditBatch", str]]: ...
@@ -387,6 +396,35 @@ class RsParser:
         max_parse_nodes: int,
         indent_config: Optional[Dict[str, bool]] = None,
     ) -> Optional[RsFixPlan]: ...
+    @staticmethod
+    def apply_arena_fixes(
+        tree: RsTree,
+        dialect_name: str,
+        templated_file: "TemplatedFile",
+        leaf_fixes: List[Tuple[int, int, List[Tuple[int, int, str]]]],
+        new_leaves: List[
+            Tuple[
+                str,
+                str,
+                str,
+                str,
+                List[str],
+                List[str],
+                bool,
+                bool,
+                bool,
+                int,
+            ]
+        ],
+        adjust_anchors: bool,
+        loose_ends: List[str],
+        no_match_grammar: List[str],
+        whitespace_class: Tuple[str, str, List[str]],
+        newline_class: Tuple[str, str, List[str]],
+        max_parse_depth: int,
+        max_parse_nodes: int,
+        indent_config: Optional[Dict[str, bool]] = None,
+    ) -> Optional[Tuple[RsTree, str]]: ...
 
 def cp01_violations(
     tree: RsTree,
@@ -468,7 +506,13 @@ def reflow_respace(
     tree: RsTree,
     config: RsReflowConfig,
 ) -> Optional[
-    list[tuple[int, str, list[tuple[str, int, list[tuple[str, object]]]]]]
+    list[tuple[int, str, list[tuple[str, int, list[tuple[str, object]]]], bool]]
+]: ...
+def reflow_reindent(
+    tree: RsTree,
+    config: RsReflowConfig,
+) -> Optional[
+    list[tuple[int, str, list[tuple[str, int, list[tuple[str, object]]]], bool]]
 ]: ...
 def reflow_sequence(
     tree: RsTree,

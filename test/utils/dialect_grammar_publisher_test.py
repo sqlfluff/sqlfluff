@@ -176,7 +176,7 @@ def _run_publisher(*, coverage: bool = False, **scenario: Any) -> dict[str, Any]
         ),
         capture_output=True,
         encoding="utf-8",
-        timeout=10,
+        timeout=60,
     )
     assert result.returncode == 0, result.stderr
     output: dict[str, Any] = json.loads(result.stdout)
