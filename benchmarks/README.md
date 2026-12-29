@@ -16,12 +16,14 @@ https://app.codspeed.io/sqlfluff/sqlfluff.
 | `test_fix_string` | The full fix pipeline, up to the fixed SQL |
 
 The pure-Python suite (`sqlfluff_bench_test.py`) pins the Python parser
-(`use_rust_parser = False`), so results do not depend on whether `sqlfluffrs`
-is installed. The Rust suite (`sqlfluff_rust_bench_test.py`) runs the same
-lex, parse, lint, and fix benchmarks with `sqlfluffrs` (`PyRsLexer` and
-`RustParser` / `use_rust_parser = True`), parametrizing lint and fix across
-both Python rules (`py_rules`) and Rust-native rules (`rust_rules`,
-`use_rust_rules = True`). It is skipped automatically if `sqlfluffrs` is not
+(`use_rust_parser = False`) and runs in CI without `sqlfluffrs` installed.
+Locally, note that `Lexer` automatically uses `sqlfluffrs` whenever the
+extension is installed in the environment, regardless of `use_rust_parser`.
+The Rust suite (`sqlfluff_rust_bench_test.py`) runs the same lex, parse, lint,
+and fix benchmarks with `sqlfluffrs` (`PyRsLexer` and `RustParser` /
+`use_rust_parser = True`), parametrizing lint and fix across both Python rules
+(`py_rules`) and Rust-native rules (`rust_rules`, `use_rust_rules = True`).
+It is skipped automatically if the compiled `sqlfluffrs` extension is not
 installed.
 
 ## Running locally

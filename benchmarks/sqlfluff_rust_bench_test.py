@@ -17,11 +17,11 @@ from pathlib import Path
 
 import pytest
 
-pytest.importorskip("sqlfluffrs")
+from sqlfluff.core import FluffConfig, Linter
+from sqlfluff.core.parser.lexer import PyRsLexer
+from sqlfluff.core.parser.rust_parser import RustParser
 
-from sqlfluff.core import FluffConfig, Linter  # noqa: E402
-from sqlfluff.core.parser.lexer import PyRsLexer  # noqa: E402
-from sqlfluff.core.parser.rust_parser import RustParser  # noqa: E402
+pytestmark = pytest.mark.usefixtures("require_rust")
 
 FIXTURES = Path(__file__).parent / "fixtures"
 
