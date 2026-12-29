@@ -1122,13 +1122,14 @@ test_fail_names_with_a_word_client_delimiter_remain_quoted:
       dialect: mysql
 
 test_pass_clickhouse_single_quoted_strings:
-  # Single quotes always mean a string in ClickHouse, so they are never an
-  # unnecessarily quoted identifier.
+  # These are string values in ClickHouse, not quoted identifiers, so removing
+  # the quotes would change the query.
   pass_str: |
     ALTER TABLE visits DROP PARTITION 'JP';
     ALTER TABLE visits DROP PART 'all_2_2_0';
     ALTER TABLE visits ON CLUSTER 'cluster' DELETE WHERE 1;
-    SELECT 1 AS 'x';
+    SYSTEM DROP REPLICA 'r1';
+    SELECT * EXCEPT ('col') FROM visits;
   configs:
     core:
       dialect: clickhouse

@@ -194,7 +194,7 @@ clickhouse_dialect.add(
             # ALTER TABLE visits DETACH PARTITION ID '201901'
             Ref.keyword("ID", optional=True),
             # ALTER TABLE visits ATTACH PARTITION 'JP'
-            Ref("SingleQuotedIdentifierSegment"),
+            Ref("QuotedLiteralSegment"),
         ),
         # ALTER TABLE example DROP PARTITION TRUE;
         Ref("BooleanLiteralGrammar"),
@@ -1609,7 +1609,15 @@ class ExceptClauseSegment(BaseSegment):
     match_grammar = Sequence(
         "EXCEPT",
         OneOf(
-            Bracketed(Delimited(Ref("SingleIdentifierGrammar"))),
+            Bracketed(
+                Delimited(
+                    OneOf(
+                        # A regular expression, e.g. EXCEPT ('^col')
+                        Ref("QuotedLiteralSegment"),
+                        Ref("SingleIdentifierGrammar"),
+                    ),
+                ),
+            ),
             Ref("SingleIdentifierGrammar"),
         ),
     )
@@ -1738,9 +1746,10 @@ class OnClusterClauseSegment(BaseSegment):
         "ON",
         "CLUSTER",
         OneOf(
-            Ref("SingleIdentifierGrammar"),
+            # Before the identifier, which also matches single quotes.
             # Support for placeholders like '{cluster}'
             Ref("QuotedLiteralSegment"),
+            Ref("SingleIdentifierGrammar"),
         ),
     )
 
@@ -3261,7 +3270,10 @@ class SystemReplicaSegment(BaseSegment):
         Sequence(
             "DROP",
             "REPLICA",
-            Ref("SingleIdentifierGrammar"),
+            OneOf(
+                Ref("QuotedLiteralSegment"),
+                Ref("SingleIdentifierGrammar"),
+            ),
             Sequence(
                 "FROM",
                 OneOf(
@@ -3993,8 +4005,8 @@ class AlterTableStatementSegment(BaseSegment):
                         "DROP",
                         OneOf("PARTITION", "PART"),
                         OneOf(
-                            Ref("SingleIdentifierGrammar"),
                             Ref("PartitionExpressionGrammar"),
+                            Ref("SingleIdentifierGrammar"),
                         ),
                     ),
                     # ALTER TABLE ... REPLACE PARTITION partition_expr FROM table1
@@ -4002,8 +4014,8 @@ class AlterTableStatementSegment(BaseSegment):
                         "REPLACE",
                         "PARTITION",
                         OneOf(
-                            Ref("SingleIdentifierGrammar"),
                             Ref("PartitionExpressionGrammar"),
+                            Ref("SingleIdentifierGrammar"),
                         ),
                         "FROM",
                         Ref("TableReferenceSegment"),
