@@ -33,7 +33,11 @@ parser_logger = logging.getLogger("sqlfluff.parser")
 
 
 class _DeeperMatchContext:
-    """Lightweight context manager for :meth:`ParseContext.deeper_match`."""
+    """Lightweight context manager for :meth:`ParseContext.deeper_match`.
+
+    Implemented as a ``__slots__`` class rather than ``@contextmanager`` to
+    avoid generator frame allocation on the parser's hottest call path.
+    """
 
     __slots__ = (
         "_ctx",
@@ -90,6 +94,8 @@ class _DeeperMatchContext:
                 ctx.terminators = tuple(push_terminators) if push_terminators else ()
                 self._saved_terminators = current
             elif push_terminators:
+                # Hot path: avoid list/tuple allocations when pushing a single
+                # terminator or when all pushed terminators are already present.
                 if len(push_terminators) == 1:
                     t = push_terminators[0]
                     if t not in current:
@@ -119,10 +125,12 @@ class _DeeperMatchContext:
         ctx = self._ctx
         if self._saved_terminators is not None:
             ctx.terminators = self._saved_terminators
+            self._saved_terminators = None
         ctx.match_depth -= 1
         ctx.match_segment = ctx._match_stack.pop()
         if self._saved_track_progress is not None:
             ctx.track_progress = self._saved_track_progress
+            self._saved_track_progress = None
 
 
 class ParseContext:

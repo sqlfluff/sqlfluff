@@ -230,3 +230,30 @@ def test__parse_context__max_parse_depth_limit():
     assert ctx.match_depth == 0
     assert ctx.match_segment == "File"
     assert ctx._match_stack == []
+
+
+def test__parse_context__reentered_deeper_match_resets_saved_state():
+    """Re-entering a deeper_match instance does not restore stale state."""
+    ctx = _make_ctx()
+    t1 = Ref("Alpha")
+    t2 = Ref("Beta")
+    cm = ctx.deeper_match(name="Reusable", push_terminators=[t1], track_progress=False)
+
+    with cm:
+        assert ctx.terminators == (t1,)
+        assert ctx.track_progress is False
+    assert ctx.terminators == ()
+    assert ctx.track_progress is True
+
+    # Re-enter when t1 is already present (terminator update is a no-op).
+    # Exiting must preserve (t1, t2) instead of restoring the earlier ().
+    with ctx.deeper_match(name="Outer", push_terminators=[t1, t2]):
+        outer_terms = ctx.terminators
+        with cm:
+            assert ctx.terminators is outer_terms
+            assert ctx.track_progress is False
+        assert ctx.terminators is outer_terms
+        assert ctx.track_progress is True
+
+    assert ctx.terminators == ()
+    assert ctx.track_progress is True
