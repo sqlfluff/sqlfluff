@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: 2e519c7474e6211fd45c8df369db72e01f9706298e4b7cc439d0be20a8e8910f
+_hash: 28feaf7f990fdc6806525f2ca67d7573d692948eca6681909753f77e654bda8c
 file:
   batch:
   - statement:
@@ -2757,4 +2757,44 @@ file:
                 table_expression:
                   table_reference:
                     naked_identifier: emp
+  - statement_terminator: ;
+  - statement:
+      alter_table_statement:
+      - keyword: ALTER
+      - keyword: TABLE
+      - table_reference:
+          naked_identifier: t
+      - alter_table_move_clause:
+          keyword: MOVE
+          oracle_physical_attributes:
+          - keyword: COLUMN
+          - keyword: STORE
+          - keyword: COMPRESS
+          - keyword: ROW
+          - keyword: LEVEL
+          - keyword: LOCKING
+  - statement_terminator: ;
+  - statement:
+      create_table_statement:
+      - keyword: CREATE
+      - keyword: TABLE
+      - table_reference:
+          naked_identifier: t_rll
+      - bracketed:
+          start_bracket: (
+          column_definition:
+            naked_identifier: a
+            data_type:
+              data_type_identifier: NUMBER
+          end_bracket: )
+      - oracle_physical_attributes:
+        - keyword: COLUMN
+        - keyword: STORE
+        - keyword: COMPRESS
+        - keyword: FOR
+        - keyword: QUERY
+        - keyword: HIGH
+        - keyword: ROW
+        - keyword: LEVEL
+        - keyword: LOCKING
   - statement_terminator: ;
