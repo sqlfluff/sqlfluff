@@ -71,8 +71,17 @@ testing.sql
 Ignore files can also be placed in subdirectories of a path which is being
 linted and the sub files will also be applied within that subdirectory.
 
-On Windows and macOS, where paths are usually case-insensitive, patterns
-match regardless of case. On other platforms they are case-sensitive.
+Patterns are case-sensitive on every platform by default. To ignore case, set
+`ignore_paths_case_insensitive` in the configuration file at the root of your
+project:
+
+```ini
+[sqlfluff]
+ignore_paths_case_insensitive = True
+```
+
+This is useful if your project is used on Windows or macOS, where
+`DATABASE/skip.sql` and `database/skip.sql` are usually the same file.
 
 ## `pyproject.toml`
 

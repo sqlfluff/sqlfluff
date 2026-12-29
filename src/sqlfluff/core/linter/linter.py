@@ -1800,8 +1800,14 @@ class Linter:
             # This opens up additional files like `Untitled` in vscode where linting
             # may be desired.
             sql_exts = ("",)
+            ignore_case = self.config.get(
+                "ignore_paths_case_insensitive", default=False
+            )
             for _ in paths_from_path(
-                stdin_filename, target_file_exts=sql_exts, check_non_existent_file=True
+                stdin_filename,
+                target_file_exts=sql_exts,
+                check_non_existent_file=True,
+                ignore_paths_case_insensitive=ignore_case,
             ):
                 linted_path.add(self.lint_string(string, fname=fname, fix=fix))
                 # Only return the first item, as stdin should only be one
@@ -1847,6 +1853,7 @@ class Linter:
         expanded_paths: list[str] = []
         expanded_path_to_linted_dir = {}
         sql_exts = self.config.get("sql_file_exts", default=".sql").lower().split(",")
+        ignore_case = self.config.get("ignore_paths_case_insensitive", default=False)
 
         for path in paths:
             linted_dir = LintedDir(path, retain_files=retain_files)
@@ -1856,6 +1863,7 @@ class Linter:
                 ignore_non_existent_files=ignore_non_existent_files,
                 ignore_files=ignore_files,
                 target_file_exts=sql_exts,
+                ignore_paths_case_insensitive=ignore_case,
             ):
                 expanded_paths.append(fname)
                 expanded_path_to_linted_dir[fname] = linted_dir
@@ -1944,9 +1952,11 @@ class Linter:
         within the path iteratively.
         """
         sql_exts = self.config.get("sql_file_exts", default=".sql").lower().split(",")
+        ignore_case = self.config.get("ignore_paths_case_insensitive", default=False)
         for fname in paths_from_path(
             path,
             target_file_exts=sql_exts,
+            ignore_paths_case_insensitive=ignore_case,
         ):
             if self.formatter:
                 self.formatter.dispatch_path(path)

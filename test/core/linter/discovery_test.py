@@ -4,6 +4,7 @@ import os
 
 import pytest
 
+from sqlfluff.core import FluffConfig, Linter
 from sqlfluff.core.errors import SQLFluffUserError
 from sqlfluff.core.linter.discovery import (
     _load_configfile,
@@ -154,12 +155,9 @@ def test__linter__path_from_paths__ignore_utf8(tmp_path, cp949_locale, encoding)
     ],
 )
 def test__linter__path_from_paths__ignore_case(
-    tmp_path, monkeypatch, ignore_filename, ignore_content, case_insensitive, expected
+    tmp_path, ignore_filename, ignore_content, case_insensitive, expected
 ):
-    """Test that ignore patterns follow the case sensitivity of the platform."""
-    monkeypatch.setattr(
-        "sqlfluff.core.linter.discovery.CASE_INSENSITIVE_PATHS", case_insensitive
-    )
+    """Test that ignore patterns only ignore case when configured to."""
     for name in (
         "Database/Skip.sql",
         "Database/KEEP.sql",
@@ -172,11 +170,15 @@ def test__linter__path_from_paths__ignore_case(
     (tmp_path / ignore_filename).write_text(ignore_content, encoding="utf-8")
 
     # Test both walking the directory, and passing each file explicitly.
-    walked = paths_from_path(str(tmp_path))
+    walked = paths_from_path(
+        str(tmp_path), ignore_paths_case_insensitive=case_insensitive
+    )
     explicit = [
         path
         for sql_file in tmp_path.rglob("*.sql")
-        for path in paths_from_path(str(sql_file))
+        for path in paths_from_path(
+            str(sql_file), ignore_paths_case_insensitive=case_insensitive
+        )
     ]
 
     assert {os.path.basename(path) for path in walked} == expected
@@ -191,15 +193,32 @@ def test__linter__path_from_paths__ignore_case(
         ("ΟΔΟΣ*", "ΟΔΟΣ.sql"),
     ],
 )
-def test__linter__path_from_paths__ignore_case_unicode(
-    tmp_path, monkeypatch, pattern, filename
-):
+def test__linter__path_from_paths__ignore_case_unicode(tmp_path, pattern, filename):
     """Test that case-insensitive ignore patterns use Unicode case folding."""
-    monkeypatch.setattr("sqlfluff.core.linter.discovery.CASE_INSENSITIVE_PATHS", True)
     (tmp_path / filename).write_text("SELECT 1\n", encoding="utf-8")
     (tmp_path / ".sqlfluffignore").write_text(pattern, encoding="utf-8")
 
-    assert paths_from_path(str(tmp_path)) == []
+    assert paths_from_path(str(tmp_path), ignore_paths_case_insensitive=True) == []
+
+
+@pytest.mark.parametrize(("setting", "n_files"), [("", 1), ("True", 0), ("False", 1)])
+def test__linter__ignore_paths_case_insensitive__config(tmp_path, setting, n_files):
+    """Test that the config option reaches every way of finding files."""
+    config = "[sqlfluff]\ndialect = ansi\n"
+    if setting:
+        config += f"ignore_paths_case_insensitive = {setting}\n"
+    (tmp_path / ".sqlfluff").write_text(config, encoding="utf-8")
+    (tmp_path / ".sqlfluffignore").write_text("database/*.SQL\n", encoding="utf-8")
+    sql_file = tmp_path / "Database" / "skip.sql"
+    sql_file.parent.mkdir()
+    sql_file.write_text("SELECT 1\n", encoding="utf-8")
+    linter = Linter(config=FluffConfig.from_path(str(tmp_path)))
+
+    assert len(linter.lint_paths((str(tmp_path),)).get_violations()) == 0
+    assert len(linter.lint_paths((str(tmp_path),)).as_records()) == n_files
+    assert len(list(linter.parse_path(str(tmp_path)))) == n_files
+    stdin = linter.lint_string_wrapped("SELECT 1\n", stdin_filename=str(sql_file))
+    assert len(stdin.as_records()) == n_files
 
 
 def test__linter__path_from_paths__specific_bad_ext():
