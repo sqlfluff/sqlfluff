@@ -2537,6 +2537,33 @@ def test__cli__command_lint_serialize_multiple_files(serialize, write_file, tmp_
         raise Exception
 
 
+@pytest.mark.parametrize(
+    "sql,code,help_uri",
+    [
+        (
+            "SELECT a  + b FROM tbl\n",
+            "LT01",
+            "https://docs.sqlfluff.com/en/stable/perma/rule/LT01.html",
+        ),
+        # Parse errors have no rule page, so no link.
+        ("SELECT FROM WHERE (\n", "PRS", None),
+    ],
+)
+def test__cli__command_lint_sarif_help_uri(sql, code, help_uri):
+    """SARIF output only links to documentation for rules which have a page."""
+    result = invoke_assert_code(
+        ret_code=1,
+        args=[lint, ("-", "--dialect", "ansi", "--format", "sarif")],
+        cli_input=sql,
+    )
+    run = json.loads(result.stdout)["runs"][0]
+    rules = {rule["id"]: rule for rule in run["tool"]["driver"]["rules"]}
+    if help_uri is None:
+        assert "helpUri" not in rules[code]
+    else:
+        assert rules[code]["helpUri"] == help_uri
+
+
 def test__cli__command_lint_serialize_github_annotation():
     """Test format of github-annotation output."""
     fpath = "test/fixtures/linter/identifier_capitalisation.sql"
@@ -3653,6 +3680,65 @@ def test__cli__render_pass():
         ],
         assert_stdout_contains="SELECT 56 FROM sch1.tbl2",
     )
+
+
+@pytest.mark.parametrize(
+    "command", [lint, fix, parse, render], ids=lambda cmd: cmd.name
+)
+def test__cli__large_file_skip_warn(tmp_path, monkeypatch, command):
+    """A directory can opt out of size warnings without disabling skips (#6574)."""
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / ".sqlfluff").write_text(
+        "[sqlfluff]\ndialect = ansi\nlarge_file_skip_byte_limit = 5\n"
+    )
+    subdir = tmp_path / "generated"
+    subdir.mkdir()
+    (subdir / ".sqlfluff").write_text("[sqlfluff]\nlarge_file_skip_warn = False\n")
+    for directory, expect_warning in ((tmp_path, True), (subdir, False)):
+        path = directory / "big.sql"
+        # Invalid Jinja makes all four commands fail if they process the file.
+        path.write_text("SELECT {{\n")
+        result = invoke_assert_code(ret_code=0, args=[command, [str(path)]])
+        assert ("Skipping to avoid parser lock" in result.output) == expect_warning
+
+    # Without the inherited byte limit the same child file must fail templating.
+    result = invoke_assert_code(
+        ret_code=1,
+        args=[
+            command,
+            ["--ignore-local-config", "--dialect", "ansi", str(subdir / "big.sql")],
+        ],
+    )
+    assert "TMP" in result.stdout + result.stderr
+
+
+def test__cli__large_file_skip_warn_with_fail(tmp_path):
+    """Suppressing warnings must not turn a failed pre-commit check into a pass."""
+    config = tmp_path / "extra.cfg"
+    config.write_text(
+        "[sqlfluff]\ndialect = ansi\nlarge_file_skip_byte_limit = 5\n"
+        "large_file_skip_warn = False\nlarge_file_skip_fail = True\n"
+    )
+    path = tmp_path / "big.sql"
+    path.write_text("SELECT 1;\n")
+    result = invoke_assert_code(
+        ret_code=1, args=[lint, ["--config", str(config), str(path)]]
+    )
+    assert "Skipping to avoid parser lock" not in result.output
+
+
+def test__cli__large_file_skip_warn_char_limit(tmp_path):
+    """Only the skip message is suppressed, not the character limit deprecation."""
+    config = tmp_path / "extra.cfg"
+    config.write_text(
+        "[sqlfluff]\ndialect = ansi\nlarge_file_skip_char_limit = 5\n"
+        "large_file_skip_warn = False\n"
+    )
+    result = invoke_assert_code(
+        args=[render, ["--config", str(config), "-"]], cli_input="SELECT 1;\n"
+    )
+    assert "Skipping to avoid parser lock" not in result.output
+    assert "will be removed in a future release" in result.output
 
 
 def test__cli__command_lint_large_file_skip_fail(tmpdir):

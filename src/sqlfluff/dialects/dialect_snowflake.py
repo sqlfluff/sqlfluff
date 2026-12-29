@@ -2910,6 +2910,7 @@ class AlterTableStatementSegment(ansi.AlterTableStatementSegment):
 
     match_grammar: Matchable = Sequence(
         "ALTER",
+        Ref.keyword("ICEBERG", optional=True),
         "TABLE",
         Ref("IfExistsGrammar", optional=True),
         Ref("TableReferenceSegment"),
@@ -10504,6 +10505,7 @@ class ShowStatementSegment(BaseSegment):
         "PIPES",
         "STREAMS",
         "STREAMLITS",
+        "MODELS",
         "NOTEBOOKS",
         "CONNECTIONS",
         Sequence("MANAGED", "ACCOUNTS"),
@@ -11784,6 +11786,7 @@ class UnsetStatementSegment(BaseSegment):
 class UndropStatementSegment(BaseSegment):
     """`UNDROP` statement.
 
+    AGENT: https://docs.snowflake.com/en/sql-reference/sql/undrop-agent
     DATABASE: https://docs.snowflake.com/en/sql-reference/sql/undrop-database.html
     SCHEMA: https://docs.snowflake.com/en/sql-reference/sql/undrop-schema.html
     TABLE: https://docs.snowflake.com/en/sql-reference/sql/undrop-table.html
@@ -11795,6 +11798,10 @@ class UndropStatementSegment(BaseSegment):
     match_grammar = Sequence(
         "UNDROP",
         OneOf(
+            Sequence(
+                "AGENT",
+                Ref("ObjectReferenceSegment"),
+            ),
             Sequence(
                 "DATABASE",
                 Ref("DatabaseReferenceSegment"),

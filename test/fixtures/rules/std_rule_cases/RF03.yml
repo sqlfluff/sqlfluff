@@ -517,6 +517,17 @@ test_pass_trino_lambda_expression:
     core:
       dialect: trino
 
+test_pass_duckdb_lambda_keyword:
+  # This used to be "fixed" to `LAMBDA x: t.x + 1`, which DuckDB rejects.
+  pass_str: |
+    SELECT
+        t.a,
+        list_transform(t.b, LAMBDA x: x + 1) AS r
+    FROM t
+  configs:
+    core:
+      dialect: duckdb
+
 test_pass_snowflake_lambda_expression:
   pass_str: |
     select
@@ -2505,3 +2516,39 @@ test_pass_bigquery_model_argument_consistent:
     rules:
       references.consistent:
         force_enable: true
+
+test_pass_sqlite_in_table_reference:
+  # A table name on the RHS of IN isn't a column reference.
+  pass_str: SELECT a FROM t WHERE a IN main.s
+  configs:
+    core:
+      dialect: sqlite
+    rules:
+      references.consistent:
+        force_enable: true
+
+test_pass_mysql_table_statement_order_by:
+  # `a` belongs to `t2`, not to the outer query.
+  pass_str: SELECT t1.n FROM t1 WHERE t1.n IN (TABLE t2 ORDER BY a LIMIT 1)
+  configs:
+    core:
+      dialect: mysql
+
+test_pass_postgres_table_command_order_by:
+  # `a` belongs to `t2`, not to the outer query.
+  pass_str: SELECT t1.n FROM t1 WHERE t1.n IN (TABLE t2 ORDER BY a LIMIT 1)
+  configs:
+    core:
+      dialect: postgres
+
+test_pass_tsql_vector_base_type:
+  # The base type of a vector isn't a column reference, so it mustn't become
+  # `vector(4, t.float32)`.
+  pass_str: |
+    SELECT
+        CAST(t.v AS vector(4, float32)) AS a,
+        CONVERT([vector](4, float16), t.v) AS b
+    FROM t
+  configs:
+    core:
+      dialect: tsql

@@ -871,19 +871,21 @@ class MergeTreesOrderByClauseSegment(BaseSegment):
         "ORDER",
         "BY",
         OneOf(
-            Sequence(
-                "TUPLE",
-                Bracketed(),  # tuple() not tuple
-            ),
             Bracketed(
                 Delimited(
-                    Ref("ColumnReferenceSegment"),
-                    Ref("ExpressionSegment"),
+                    Sequence(
+                        OneOf(
+                            Ref("ColumnReferenceSegment"),
+                            Ref("ExpressionSegment"),
+                        ),
+                        OneOf("ASC", "DESC", optional=True),
+                    ),
                     # The brackets might be empty i.e. `ORDER BY ()`.
                     optional=True,
                 ),
             ),
             Ref("ColumnReferenceSegment"),
+            Ref("ExpressionSegment"),
         ),
     )
 
@@ -1973,11 +1975,7 @@ class CreateDatabaseStatementSegment(ansi.CreateDatabaseStatementSegment):
         AnySetOf(
             Ref("OnClusterClauseSegment", optional=True),
             Ref("DatabaseEngineSegment", optional=True),
-            Sequence(
-                "COMMENT",
-                Ref("SingleIdentifierGrammar"),
-                optional=True,
-            ),
+            Ref("CommentClauseSegment", optional=True),
         ),
         AnyNumberOf(
             "TABLE",
@@ -2115,13 +2113,7 @@ class CreateTableStatementSegment(ansi.CreateTableStatementSegment):
                 ),
             ),
             AnySetOf(
-                Sequence(
-                    "COMMENT",
-                    OneOf(
-                        Ref("SingleIdentifierGrammar"),
-                        Ref("QuotedIdentifierSegment"),
-                    ),
-                ),
+                Ref("CommentClauseSegment"),
                 Ref("TableTTLSegment"),
                 optional=True,
             ),
@@ -2192,13 +2184,7 @@ class CreateTableStatementSegment(ansi.CreateTableStatementSegment):
                 ),
             ),
             AnySetOf(
-                Sequence(
-                    "COMMENT",
-                    OneOf(
-                        Ref("SingleIdentifierGrammar"),
-                        Ref("QuotedIdentifierSegment"),
-                    ),
-                ),
+                Ref("CommentClauseSegment"),
                 Ref("TableTTLSegment"),
                 optional=True,
             ),
@@ -3087,6 +3073,73 @@ class AlterQuotaStatementSegment(BaseSegment):
             CreateQuotaStatementSegment._quota_clause,
             Sequence("RENAME", "TO", Ref("ObjectReferenceSegment")),
         ),
+    )
+
+
+class CreateNamedCollectionStatementSegment(BaseSegment):
+    """A `CREATE NAMED COLLECTION` statement.
+
+    https://clickhouse.com/docs/sql-reference/statements/create/named-collection
+    """
+
+    type = "create_named_collection_statement"
+    # key = value [[NOT] OVERRIDABLE], shared with ALTER NAMED COLLECTION
+    _key_value = Sequence(
+        Ref("SingleIdentifierGrammar"),
+        Ref("EqualsSegment"),
+        Ref("LiteralGrammar"),
+        Sequence(Ref.keyword("NOT", optional=True), "OVERRIDABLE", optional=True),
+    )
+    match_grammar: Matchable = Sequence(
+        "CREATE",
+        OneOf(
+            Sequence(Ref("OrReplaceGrammar"), "NAMED", "COLLECTION"),
+            Sequence("NAMED", "COLLECTION", Ref("IfNotExistsGrammar", optional=True)),
+        ),
+        Ref("ObjectReferenceSegment"),
+        Ref("OnClusterClauseSegment", optional=True),
+        "AS",
+        Delimited(_key_value),
+    )
+
+
+class AlterNamedCollectionStatementSegment(BaseSegment):
+    """An `ALTER NAMED COLLECTION` statement.
+
+    https://clickhouse.com/docs/sql-reference/statements/alter/named-collection
+    """
+
+    type = "alter_named_collection_statement"
+    match_grammar: Matchable = Sequence(
+        "ALTER",
+        "NAMED",
+        "COLLECTION",
+        Ref("IfExistsGrammar", optional=True),
+        Ref("ObjectReferenceSegment"),
+        Ref("OnClusterClauseSegment", optional=True),
+        Sequence(
+            "SET",
+            Delimited(CreateNamedCollectionStatementSegment._key_value),
+            optional=True,
+        ),
+        Sequence("DELETE", Delimited(Ref("SingleIdentifierGrammar")), optional=True),
+    )
+
+
+class DropNamedCollectionStatementSegment(BaseSegment):
+    """A `DROP NAMED COLLECTION` statement.
+
+    https://clickhouse.com/docs/sql-reference/statements/drop#drop-named-collection
+    """
+
+    type = "drop_named_collection_statement"
+    match_grammar: Matchable = Sequence(
+        "DROP",
+        "NAMED",
+        "COLLECTION",
+        Ref("IfExistsGrammar", optional=True),
+        Ref("ObjectReferenceSegment"),
+        Ref("OnClusterClauseSegment", optional=True),
     )
 
 
@@ -4275,6 +4328,28 @@ class ShowStatementSegment(BaseSegment):
                 ),
                 AnySetOf(Sequence("WITH", "IMPLICIT"), "FINAL"),
             ),
+            # SHOW CLUSTERS, SHOW MERGES, SHOW FUNCTIONS, SHOW ENGINES,
+            # SHOW PROCESSLIST, SHOW FILESYSTEM CACHES
+            "CLUSTERS",
+            "MERGES",
+            "FUNCTIONS",
+            "ENGINES",
+            "PROCESSLIST",
+            Sequence("FILESYSTEM", "CACHES"),
+            # SHOW CLUSTER name
+            Sequence(
+                "CLUSTER",
+                OneOf(Ref("QuotedLiteralSegment"), Ref("SingleIdentifierGrammar")),
+            ),
+            # SHOW [CHANGED] SETTINGS {LIKE | ILIKE} 'pattern'
+            Sequence(
+                Ref.keyword("CHANGED", optional=True),
+                "SETTINGS",
+                OneOf("LIKE", "ILIKE"),
+                Ref("QuotedLiteralSegment"),
+            ),
+            # SHOW SETTING name
+            Sequence("SETTING", Ref("NakedIdentifierSegment")),
         ),
         OneOf(
             Sequence(
@@ -4348,6 +4423,39 @@ class CheckGrantStatementSegment(BaseSegment):
     )
 
 
+class SetStatementSegment(BaseSegment):
+    """A `SET` statement, for settings and query parameters.
+
+    https://clickhouse.com/docs/sql-reference/statements/set
+    """
+
+    type = "set_statement"
+    match_grammar: Matchable = Sequence(
+        "SET",
+        OneOf(
+            # SET TIME ZONE [=] 'timezone'
+            Sequence(
+                "TIME",
+                "ZONE",
+                Ref("EqualsSegment", optional=True),
+                Ref("QuotedLiteralSegment"),
+            ),
+            # SET name [= {value | DEFAULT}] [, ...], where a name alone means
+            # `= 1`. A `param_` name sets a query parameter.
+            Delimited(
+                Sequence(
+                    Ref("NakedIdentifierSegment"),
+                    Sequence(
+                        Ref("EqualsSegment"),
+                        OneOf("DEFAULT", Ref("ExpressionSegment")),
+                        optional=True,
+                    ),
+                ),
+            ),
+        ),
+    )
+
+
 class StatementSegment(ansi.StatementSegment):
     """Overriding StatementSegment to allow for additional segment parsing."""
 
@@ -4365,6 +4473,9 @@ class StatementSegment(ansi.StatementSegment):
             Ref("AlterSettingProfileStatementSegment"),
             Ref("CreateQuotaStatementSegment"),
             Ref("AlterQuotaStatementSegment"),
+            Ref("CreateNamedCollectionStatementSegment"),
+            Ref("AlterNamedCollectionStatementSegment"),
+            Ref("DropNamedCollectionStatementSegment"),
             Ref("SystemStatementSegment"),
             Ref("RenameStatementSegment"),
             Ref("AlterTableStatementSegment"),
@@ -4378,6 +4489,7 @@ class StatementSegment(ansi.StatementSegment):
             Ref("ShowStatementSegment"),
             Ref("CheckStatementSegment"),
             Ref("CheckGrantStatementSegment"),
+            Ref("SetStatementSegment"),
         ]
     )
 

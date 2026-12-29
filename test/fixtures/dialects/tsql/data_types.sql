@@ -100,6 +100,11 @@ DECLARE @hierarchyid_var HIERARCHYID;
 -- Vector type (Azure SQL Database)
 DECLARE @vector_var VECTOR;
 DECLARE @vector_n_var VECTOR(1536);
+DECLARE @vector_float32_var VECTOR(1536, float32);
+DECLARE @vector_float16_var VECTOR(1536, float16);
+SELECT
+    CAST('[1, 2, 3]' AS VECTOR(3, float16)),
+    CONVERT(VECTOR(3, float32), '[1, 2, 3]');
 
 -- User-defined data types
 DECLARE @custom_type MyCustomType;
@@ -110,6 +115,7 @@ DECLARE @sys_type sys.sysname;
 -- Bracketed data type identifiers
 DECLARE @bracketed_type [sys].[sysname];
 DECLARE @bracketed_varchar [varchar](32);
+DECLARE @bracketed_vector [vector](3, float16);
 GO
 
 -- Data types in CREATE TABLE

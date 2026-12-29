@@ -78,6 +78,8 @@ pub enum PlanOp {
     CopyLeaf = 6,
     /// Copy freshly constructed Python leaf `new_leaves[node_idx]` at next 4 `slices`.
     NewLeaf = 7,
+    /// Rebuild copied container `node_idx` with the next `child_count` nodes at next 4 `slices`.
+    CopyContainer = 8,
 }
 
 /// Pre-order materialization plan for Python's `BaseSegment` tree.
@@ -144,7 +146,7 @@ struct ContainerFrame<'a> {
 }
 
 impl<'a> Fixer<'a> {
-    /// Emit a single node into `dst` and `plan`, returning `(new_id, children_to_visit)`
+    /// Emit a single node into `dst` and optionally `plan`, returning `(new_id, children_to_visit)`
     /// if the node is a rebuilt container whose children must be visited next.
     #[allow(clippy::too_many_arguments)]
     fn emit_one<'w>(
@@ -154,7 +156,8 @@ impl<'a> Fixer<'a> {
         parent_idx: usize,
         loc: &mut (usize, usize),
         dst: &mut Arena,
-        plan: &mut Plan,
+        mut plan: Option<&mut Plan>,
+        raw_out: &mut String,
     ) -> Result<(NodeId, Option<ChildSource<'w>>), FallbackReason>
     where
         'a: 'w,
@@ -168,17 +171,21 @@ impl<'a> Fixer<'a> {
                     .pos_marker_ref(id)
                     .ok_or(FallbackReason::MissingPositionMarker)?;
                 if pos.working_loc() == at {
-                    plan.push_op(PlanOp::ReuseSubtree, id.index(), 0, at);
+                    if let Some(p) = plan.as_deref_mut() {
+                        p.push_op(PlanOp::ReuseSubtree, id.index(), 0, at);
+                    }
                     arena.for_each_leaf_raw(id, &mut |raw| {
                         advance_working_loc(loc, raw);
-                        plan.raw.push_str(raw);
+                        raw_out.push_str(raw);
                     });
                     Ok((dst.copy_subtree_from(arena, id, parent, parent_idx), None))
                 } else if arena.children(id).is_empty() {
-                    plan.push_op(PlanOp::RepositionLeaf, id.index(), 0, at);
+                    if let Some(p) = plan.as_deref_mut() {
+                        p.push_op(PlanOp::RepositionLeaf, id.index(), 0, at);
+                    }
                     let raw = arena.leaf_raw(id);
                     advance_working_loc(loc, raw);
-                    plan.raw.push_str(raw);
+                    raw_out.push_str(raw);
                     let new_pos = pos.with_working_position(at.0, at.1);
                     Ok((
                         dst.alloc_from_existing(arena, id, Some(new_pos), None, parent, parent_idx),
@@ -186,7 +193,9 @@ impl<'a> Fixer<'a> {
                     ))
                 } else {
                     let kids = arena.children(id);
-                    plan.push_op(PlanOp::RebuildContainer, id.index(), kids.len(), at);
+                    if let Some(p) = plan.as_deref_mut() {
+                        p.push_op(PlanOp::RebuildContainer, id.index(), kids.len(), at);
+                    }
                     let new_pos = pos.with_working_position(at.0, at.1);
                     let new_id =
                         dst.alloc_from_existing(arena, id, Some(new_pos), None, parent, parent_idx);
@@ -194,7 +203,9 @@ impl<'a> Fixer<'a> {
                 }
             }
             EmitNode::Work(WorkNode::New { kind, text, pos }) => {
-                let (source, templated) = pos.ok_or(FallbackReason::MissingPositionMarker)?;
+                let (source, templated) = self
+                    .resolve_new_pos(*pos)
+                    .ok_or(FallbackReason::MissingPositionMarker)?;
                 let pos_marker = PositionMarker::new(
                     source,
                     templated,
@@ -202,15 +213,19 @@ impl<'a> Fixer<'a> {
                     Some(at.0),
                     Some(at.1),
                 );
-                plan.slices
-                    .extend([source.start, source.stop, templated.start, templated.stop]);
+                if let Some(p) = plan.as_deref_mut() {
+                    p.slices
+                        .extend([source.start, source.stop, templated.start, templated.stop]);
+                }
                 advance_working_loc(loc, text);
-                plan.raw.push_str(text);
+                raw_out.push_str(text);
 
                 let new_id = match kind {
                     NewLeafKind::Whitespace => {
-                        plan.push_op(PlanOp::NewWhitespace, 0, 0, at);
-                        plan.texts.push(text.clone());
+                        if let Some(p) = plan.as_deref_mut() {
+                            p.push_op(PlanOp::NewWhitespace, 0, 0, at);
+                            p.texts.push(text.clone());
+                        }
                         dst.alloc_raw_leaf(
                             self.whitespace.0.clone(),
                             self.whitespace.1.clone(),
@@ -222,7 +237,9 @@ impl<'a> Fixer<'a> {
                         )
                     }
                     NewLeafKind::Newline => {
-                        plan.push_op(PlanOp::NewNewline, 0, 0, at);
+                        if let Some(p) = plan.as_deref_mut() {
+                            p.push_op(PlanOp::NewNewline, 0, 0, at);
+                        }
                         dst.alloc_raw_leaf(
                             self.newline.0.clone(),
                             self.newline.1.clone(),
@@ -234,8 +251,10 @@ impl<'a> Fixer<'a> {
                         )
                     }
                     NewLeafKind::Edit(from) => {
-                        plan.push_op(PlanOp::EditLeaf, from.index(), 0, at);
-                        plan.texts.push(text.clone());
+                        if let Some(p) = plan.as_deref_mut() {
+                            p.push_op(PlanOp::EditLeaf, from.index(), 0, at);
+                            p.texts.push(text.clone());
+                        }
                         dst.alloc_from_existing(
                             arena,
                             *from,
@@ -246,7 +265,9 @@ impl<'a> Fixer<'a> {
                         )
                     }
                     NewLeafKind::Copy(from) => {
-                        plan.push_op(PlanOp::CopyLeaf, from.index(), 0, at);
+                        if let Some(p) = plan.as_deref_mut() {
+                            p.push_op(PlanOp::CopyLeaf, from.index(), 0, at);
+                        }
                         dst.alloc_from_existing(
                             arena,
                             *from,
@@ -258,7 +279,9 @@ impl<'a> Fixer<'a> {
                     }
                     NewLeafKind::Custom(idx) => {
                         let meta = &self.new_leaves[*idx];
-                        plan.push_op(PlanOp::NewLeaf, *idx, 0, at);
+                        if let Some(p) = plan.as_deref_mut() {
+                            p.push_op(PlanOp::NewLeaf, *idx, 0, at);
+                        }
                         dst.alloc_custom_raw_leaf(
                             meta.segment_class.clone(),
                             meta.segment_type.clone(),
@@ -276,7 +299,9 @@ impl<'a> Fixer<'a> {
                 Ok((new_id, None))
             }
             EmitNode::Work(WorkNode::Container { from, children }) => {
-                plan.push_op(PlanOp::RebuildContainer, from.index(), children.len(), at);
+                if let Some(p) = plan.as_deref_mut() {
+                    p.push_op(PlanOp::RebuildContainer, from.index(), children.len(), at);
+                }
                 let new_pos = arena
                     .pos_marker_ref(*from)
                     .ok_or(FallbackReason::MissingPositionMarker)?
@@ -285,20 +310,55 @@ impl<'a> Fixer<'a> {
                     dst.alloc_from_existing(arena, *from, Some(new_pos), None, parent, parent_idx);
                 Ok((new_id, Some(ChildSource::Work(children))))
             }
+            EmitNode::Work(WorkNode::CopiedContainer { from, pos }) => {
+                let (source, templated) = self
+                    .resolve_new_pos(*pos)
+                    .ok_or(FallbackReason::MissingPositionMarker)?;
+                let pos_marker = PositionMarker::new(
+                    source,
+                    templated,
+                    &self.templated_file,
+                    Some(at.0),
+                    Some(at.1),
+                );
+                let kids = arena.children(*from);
+                if let Some(p) = plan {
+                    p.slices
+                        .extend([source.start, source.stop, templated.start, templated.stop]);
+                    p.push_op(PlanOp::CopyContainer, from.index(), kids.len(), at);
+                }
+                let new_id = dst.alloc_from_existing(
+                    arena,
+                    *from,
+                    Some(pos_marker),
+                    None,
+                    parent,
+                    parent_idx,
+                );
+                Ok((new_id, Some(ChildSource::Old(kids))))
+            }
         }
     }
 
-    /// Iteratively emit the rebuilt tree directly into `dst` [`Arena`] while
-    /// recording the pre-order Python materialization [`Plan`].
+    /// Iteratively emit the rebuilt tree directly into `dst` [`Arena`],
+    /// optionally recording the pre-order Python materialization [`Plan`].
     pub(crate) fn emit_into(
         &self,
         root: &WorkNode,
         loc: &mut (usize, usize),
         dst: &mut Arena,
-        plan: &mut Plan,
+        mut plan: Option<&mut Plan>,
+        raw_out: &mut String,
     ) -> Result<NodeId, FallbackReason> {
-        let (root_id, root_children) =
-            self.emit_one(EmitNode::Work(root), None, 0, loc, dst, plan)?;
+        let (root_id, root_children) = self.emit_one(
+            EmitNode::Work(root),
+            None,
+            0,
+            loc,
+            dst,
+            plan.as_deref_mut(),
+            raw_out,
+        )?;
         let mut stack: Vec<ContainerFrame<'_>> = Vec::new();
         if let Some(source) = root_children {
             let len = source.len();
@@ -321,8 +381,15 @@ impl<'a> Fixer<'a> {
             let parent_id = frame.new_id;
             let child_node = frame.source.get(idx);
 
-            let (child_id, grandkids) =
-                self.emit_one(child_node, Some(parent_id), idx, loc, dst, plan)?;
+            let (child_id, grandkids) = self.emit_one(
+                child_node,
+                Some(parent_id),
+                idx,
+                loc,
+                dst,
+                plan.as_deref_mut(),
+                raw_out,
+            )?;
             stack
                 .last_mut()
                 .expect("parent frame still on stack")

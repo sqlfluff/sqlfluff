@@ -8,6 +8,12 @@ DESCRIBE TABLE EXTENDED customer;
 
 DESCRIBE TABLE EXTENDED customer PARTITION (state = 'AR');
 
+DESCRIBE EXTENDED customer AS JSON;
+
+DESCRIBE TABLE EXTENDED salesdb.customer AS JSON;
+
+DESCRIBE TABLE EXTENDED customer PARTITION (state = 'AR') AS JSON;
+
 DESCRIBE customer salesdb.customer.name;
 
 DESCRIBE TABLE customer salesdb.customer.name;

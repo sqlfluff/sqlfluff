@@ -1158,6 +1158,7 @@ class StatementSegment(ansi.StatementSegment):
             Ref("CreateTableAsSelectStatementSegment"),
             # Azure Synapse Analytics specific
             Ref("RenameStatementSegment"),
+            Ref("CreateStatisticsStatementSegment"),
             Ref("UpdateStatisticsStatementSegment"),
             Ref("LabelStatementSegment"),
             Ref("CreateTypeStatementSegment"),
@@ -2917,10 +2918,9 @@ class WhereClauseSegment(BaseSegment):
 
 
 class CreateIndexStatementSegment(BaseSegment):
-    """A `CREATE INDEX` or `CREATE STATISTICS` statement.
+    """A `CREATE INDEX` statement.
 
     https://docs.microsoft.com/en-us/sql/t-sql/statements/create-index-transact-sql
-    https://docs.microsoft.com/en-us/sql/t-sql/statements/create-statistics-transact-sql
     """
 
     type = "create_index_statement"
@@ -2929,7 +2929,7 @@ class CreateIndexStatementSegment(BaseSegment):
         Ref("OrReplaceGrammar", optional=True),
         Sequence("UNIQUE", optional=True),
         OneOf("CLUSTERED", "NONCLUSTERED", optional=True),
-        OneOf("INDEX", "STATISTICS"),
+        "INDEX",
         Ref("IfNotExistsGrammar", optional=True),
         Ref("IndexReferenceSegment"),
         Indent,
@@ -4028,6 +4028,27 @@ class DropStatisticsStatementSegment(BaseSegment):
     )
 
 
+class CreateStatisticsStatementSegment(BaseSegment):
+    """A `CREATE STATISTICS` statement.
+
+    https://learn.microsoft.com/en-us/sql/t-sql/statements/create-statistics-transact-sql
+    """
+
+    type = "create_statistics_statement"
+    match_grammar = Sequence(
+        "CREATE",
+        "STATISTICS",
+        Ref("IndexReferenceSegment"),
+        Indent,
+        "ON",
+        Ref("TableReferenceSegment"),
+        Ref("BracketedIndexColumnListGrammar"),
+        Ref("WhereClauseSegment", optional=True),
+        Ref("StatisticsOptionsSegment", optional=True),
+        Dedent,
+    )
+
+
 class UpdateStatisticsStatementSegment(BaseSegment):
     """An `UPDATE STATISTICS` statement.
 
@@ -4048,7 +4069,42 @@ class UpdateStatisticsStatementSegment(BaseSegment):
             ),
             optional=True,
         ),
-        Sequence("WITH", OneOf("FULLSCAN", "RESAMPLE"), optional=True),
+        Ref("StatisticsOptionsSegment", optional=True),
+    )
+
+
+class StatisticsOptionsSegment(BaseSegment):
+    """The `WITH` options of `CREATE STATISTICS` and `UPDATE STATISTICS`.
+
+    https://learn.microsoft.com/en-us/sql/t-sql/statements/create-statistics-transact-sql
+    https://learn.microsoft.com/en-us/sql/t-sql/statements/update-statistics-transact-sql
+    """
+
+    type = "statistics_options"
+    _option = OneOf(
+        "FULLSCAN",
+        Sequence("SAMPLE", Ref("NumericLiteralSegment"), OneOf("PERCENT", "ROWS")),
+        Sequence("RESAMPLE", Ref("OnPartitionsSegment", optional=True)),
+        "ALL",
+        "COLUMNS",
+        "INDEX",
+        "NORECOMPUTE",
+        Sequence(
+            OneOf("PERSIST_SAMPLE_PERCENT", "INCREMENTAL", "AUTO_DROP"),
+            Ref("EqualsSegment"),
+            OneOf("ON", "OFF"),
+        ),
+        Sequence(
+            OneOf("STATS_STREAM", "ROWCOUNT", "PAGECOUNT", "MAXDOP"),
+            Ref("EqualsSegment"),
+            Ref("LiteralGrammar"),
+        ),
+    )
+    # The docs write the separator as `[ , ]`: the comma is optional.
+    match_grammar = Sequence(
+        "WITH",
+        _option,
+        AnyNumberOf(Sequence(Ref("CommaSegment", optional=True), _option)),
     )
 
 
@@ -4325,11 +4381,15 @@ class BracketedArguments(ansi.BracketedArguments):
 
     match_grammar = Bracketed(
         Delimited(
-            OneOf(
-                # TSQL allows optional MAX in some data types
-                "MAX",
-                Ref("ExpressionSegment"),
+            # TSQL allows optional MAX in some data types
+            "MAX",
+            # The base type in vector(3, float16) is a name, not a column
+            MultiStringParser(
+                ["FLOAT16", "FLOAT32"],
+                CodeSegment,
+                type="data_type_identifier",
             ),
+            Ref("ExpressionSegment"),
             # The brackets might be empty for some cases...
             optional=True,
         ),

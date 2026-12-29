@@ -112,9 +112,10 @@ fn cp01_violations(
 ///
 /// Same `(leaf_index, fixed_raw, concrete_policy)` contract as
 /// [`cp01_violations`]; `policy` additionally accepts `pascal`/`camel`/`snake`
-/// (CP02 reads `extended_capitalisation_policy`). Returns `None` if an
-/// applicable target identifier is templated so the Python rule handles
-/// `_literal_spans` / `SourceFix`.
+/// (CP02 reads `extended_capitalisation_policy`). Skips entirely templated
+/// identifiers in Rust and returns `None` only if an applicable target
+/// identifier is partly templated so the Python rule handles `_literal_spans` /
+/// `SourceFix`.
 #[pyfunction]
 #[pyo3(signature = (tree, policy, unquoted_identifiers_policy="all", dialect="ansi", ignore_words=vec![]))]
 fn cp02_violations(
@@ -269,16 +270,17 @@ type PyReflowResult = (
     usize,
     String,
     Vec<(&'static str, usize, Vec<(&'static str, Py<PyAny>)>)>,
+    bool,
 );
 
-/// Encode Rust reflow results into the shared leaf-indexed Python wire format:
-/// `[(anchor_leaf_idx, description, [(kind, fix_anchor_leaf_idx, [(edit_kind, value)])])]`.
+/// Encode Rust rule violations into the shared leaf-indexed Python wire format:
+/// `[(anchor_leaf_idx, description, [(kind, fix_anchor_leaf_idx, [(edit_kind, value)])], defer_to_fix)]`.
 fn encode_reflow_results(
     py: Python<'_>,
     seq: &crate::reflow::ReflowSequence,
-    results: Vec<crate::reflow::ReflowLintResult>,
+    results: Vec<crate::result::RuleViolation>,
 ) -> PyResult<Vec<PyReflowResult>> {
-    use crate::reflow::EditPiece;
+    use crate::result::EditPiece;
 
     if results.is_empty() {
         return Ok(Vec::new());
@@ -295,18 +297,22 @@ fn encode_reflow_results(
                         .edits
                         .into_iter()
                         .map(|e| match e {
+                            EditPiece::Existing(id) => {
+                                Ok(("existing", leaf[&id].into_pyobject(py)?.into_any().unbind()))
+                            }
                             EditPiece::EditTarget(raw) => {
                                 Ok(("edit_target", raw.into_pyobject(py)?.into_any().unbind()))
                             }
                             EditPiece::NewWhitespace(raw) => {
                                 Ok(("whitespace", raw.into_pyobject(py)?.into_any().unbind()))
                             }
+                            EditPiece::NewNewline => Ok(("newline", py.None())),
                         })
                         .collect::<PyResult<Vec<_>>>()?;
                     Ok((f.kind.as_str(), leaf[&f.fix_anchor], edits))
                 })
                 .collect::<PyResult<Vec<_>>>()?;
-            Ok((leaf[&r.anchor], r.description, fixes))
+            Ok((leaf[&r.anchor], r.description, fixes, r.defer_to_fix))
         })
         .collect()
 }
@@ -328,11 +334,29 @@ fn reflow_respace(
     })
 }
 
+/// Run LT02 (`layout.indent`) over the arena, returning leaf-indexed fixes,
+/// or `None` for templated files / unsupported configs that fall back to Python.
+#[pyfunction]
+fn reflow_reindent(
+    py: Python<'_>,
+    tree: &PyTree,
+    config: &PyReflowConfig,
+) -> PyResult<Option<Vec<PyReflowResult>>> {
+    tree.with_arena(|arena| {
+        let seq = crate::reflow::build(arena, &config.config);
+        let Some(results) = crate::reflow::reindent(arena, &config.config, &seq) else {
+            return Ok(None);
+        };
+        encode_reflow_results(py, &seq, results).map(Some)
+    })
+}
+
 /// Register this crate's rule bindings on the extension module.
 pub fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<PyReflowConfig>()?;
     m.add_function(wrap_pyfunction!(reflow_sequence, m)?)?;
     m.add_function(wrap_pyfunction!(reflow_respace, m)?)?;
+    m.add_function(wrap_pyfunction!(reflow_reindent, m)?)?;
     m.add_function(wrap_pyfunction!(cp01_violations, m)?)?;
     m.add_function(wrap_pyfunction!(cp02_violations, m)?)?;
     m.add_function(wrap_pyfunction!(cp03_violations, m)?)?;

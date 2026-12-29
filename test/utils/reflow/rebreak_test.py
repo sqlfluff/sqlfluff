@@ -55,6 +55,15 @@ def test_reflow__sequence_rebreak_root(raw_sql_in, raw_sql_out, default_config, 
     assert new_seq.get_raw() == raw_sql_out
 
 
+def test_reflow__standalone_comma_indent(default_config):
+    """Moving a standalone comma should preserve the next line's indent."""
+    config = default_config.copy()
+    config.set_value(("layout", "type", "comma", "line_position"), "trailing:attached")
+    root = parse_ansi_string("select\n    a\n,\n    b", config)
+    seq = ReflowSequence.from_root(root, config=config)
+    assert seq.rebreak().get_raw() == "select\n    a,\n    b"
+
+
 @pytest.mark.parametrize(
     "raw_sql_in,target_idx,seq_sql_in,seq_sql_out",
     [
