@@ -487,6 +487,19 @@ def test__templater_param_style(instr, expected_outstr, param_style, values):
     assert str(outstr) == expected_outstr
 
 
+def test__templater_flyway_single_character_names():
+    """Flyway placeholders need only one word character before the closing brace."""
+    t = PlaceholderTemplater(
+        override_context={"param_style": "flyway_var", "x": 42, "flyway:user": "alice"}
+    )
+    outstr, _ = t.process(
+        in_str="SELECT ${x}, ${y}, '${flyway:user}', '${}', '${:x}'",
+        fname="test",
+        config=FluffConfig(overrides={"dialect": "ansi"}),
+    )
+    assert str(outstr) == "SELECT 42, y, 'alice', '${}', '${:x}'"
+
+
 def test__templater_custom_regex():
     """Test custom regex templating."""
     t = PlaceholderTemplater(
