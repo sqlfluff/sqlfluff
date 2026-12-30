@@ -4,7 +4,8 @@ This should be the default response from any `match` method.
 """
 
 from collections import defaultdict
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
+from types import MappingProxyType
 from typing import TYPE_CHECKING, Any, DefaultDict, Optional, Union
 
 from sqlfluff.core.parser.markers import PositionMarker
@@ -27,9 +28,9 @@ def _get_point_pos_at_idx(
         return _prev_pos.end_point_marker()
 
 
-# Shared empty dict for default segment_kwargs to avoid allocating a fresh dict
-# on every MatchResult (especially MatchResult.empty_at). Treat as read-only.
-_EMPTY_SEGMENT_KWARGS: dict[str, Any] = {}
+# Shared immutable empty mapping for default segment_kwargs to avoid allocating
+# a fresh dict on every MatchResult (especially MatchResult.empty_at).
+_EMPTY_SEGMENT_KWARGS: Mapping[str, Any] = MappingProxyType({})
 
 
 class MatchResult:
@@ -71,13 +72,13 @@ class MatchResult:
         self,
         matched_slice: slice,
         matched_class: Optional[type["BaseSegment"]] = None,
-        segment_kwargs: Optional[dict[str, Any]] = None,
+        segment_kwargs: Optional[Mapping[str, Any]] = None,
         insert_segments: tuple[tuple[int, type["MetaSegment"]], ...] = (),
         child_matches: tuple["MatchResult", ...] = (),
     ) -> None:
         self.matched_slice = matched_slice
         self.matched_class = matched_class
-        self.segment_kwargs = (
+        self.segment_kwargs: Mapping[str, Any] = (
             _EMPTY_SEGMENT_KWARGS if segment_kwargs is None else segment_kwargs
         )
         self.insert_segments = insert_segments
@@ -212,7 +213,7 @@ class MatchResult:
         self,
         outer_class: type["BaseSegment"],
         insert_segments: tuple[tuple[int, type["MetaSegment"]], ...] = (),
-        segment_kwargs: Optional[dict[str, Any]] = None,
+        segment_kwargs: Optional[Mapping[str, Any]] = None,
     ) -> "MatchResult":
         """Wrap this result with an outer class.
 

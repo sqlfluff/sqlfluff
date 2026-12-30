@@ -153,3 +153,8 @@ def test__parser__matchresult_empty_at_and_equality():
         MatchResult(slice(1, 1), matched_class=ExampleSegment)
     with pytest.raises(AssertionError, match="child_matches"):
         MatchResult(slice(1, 1), child_matches=(short,))
+
+    # Default segment_kwargs is an immutable empty mapping.
+    assert empty.segment_kwargs == {}
+    with pytest.raises(TypeError):
+        empty.segment_kwargs["key"] = "value"  # type: ignore[index]
