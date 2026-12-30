@@ -58,11 +58,23 @@ class Rule_RF04(BaseRule):
         """Keywords should not be used as identifiers."""
         # Config type hints
         self.ignore_words_regex: str
+        self.unquoted_identifiers_policy: str
 
         # Skip 1 letter identifiers. These can be datepart keywords
         # (e.g. "d" for Snowflake) but most people expect to be able to use them.
         if len(context.segment.raw) == 1:
             return LintResult(memory=context.memory)
+
+        # Oracle permits unreserved keywords in column declarations. These
+        # are not aliases, but the explicit "all" policy still applies.
+        if (
+            context.dialect.name == "oracle"
+            and context.segment.is_type("naked_identifier")
+            and self.unquoted_identifiers_policy != "all"
+            and context.parent_stack
+            and context.parent_stack[-1].is_type("column_definition")
+        ):
+            return None
 
         # Get the ignore list configuration.
         ignore_words_list = self.ignore_words_list
@@ -81,7 +93,7 @@ class Rule_RF04(BaseRule):
             (
                 context.segment.is_type("naked_identifier")
                 and identifiers_policy_applicable(
-                    self.unquoted_identifiers_policy,  # type: ignore
+                    self.unquoted_identifiers_policy,
                     context.parent_stack,
                 )
                 and (

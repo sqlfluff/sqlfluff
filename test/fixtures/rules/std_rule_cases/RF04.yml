@@ -294,3 +294,37 @@ test_pass_clickhouse_format_names_as_aliases:
   configs:
     core:
       dialect: clickhouse
+
+test_pass_oracle_keyword_column_definitions:
+  # Column definitions are not aliases. See #9766.
+  pass_str: |
+    CREATE TABLE products (
+        name VARCHAR2(35) DEFAULT 'BankName' NOT NULL,
+        type VARCHAR2(20),
+        active NUMBER(1),
+        datetime DATE
+    );
+  configs:
+    core:
+      dialect: oracle
+
+test_fail_oracle_keyword_column_definition_all:
+  fail_str: CREATE TABLE products (name VARCHAR2(35))
+  configs:
+    core:
+      dialect: oracle
+    rules:
+      references.keywords:
+        unquoted_identifiers_policy: all
+
+test_fail_oracle_keyword_column_alias:
+  fail_str: SELECT product_name AS name FROM products
+  configs:
+    core:
+      dialect: oracle
+
+test_fail_oracle_keyword_table_alias:
+  fail_str: SELECT product_name FROM products active
+  configs:
+    core:
+      dialect: oracle
