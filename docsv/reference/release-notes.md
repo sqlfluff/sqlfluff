@@ -155,7 +155,7 @@ and so may be the case for versions of some plugins. If one of your plugins
 does use imports in this way, a warning will be presented from this version
 onward, recommending that you update your plugin.
 
-See the [Developing Plugins](../development/plugins) section of the docs for an example.
+See the [Developing Plugins](../usage/extending-sqlfluff/plugins) section of the docs for an example.
 
 ## Upgrading from 1.x to 2.0
 

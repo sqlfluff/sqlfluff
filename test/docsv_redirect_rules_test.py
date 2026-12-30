@@ -126,13 +126,13 @@ def test_a_permalink_to_a_permalink_is_followed(assemble_site):
         {
             "internals": "perma/internals",
             "perma/internals": "perma/architecture",
-            "perma/architecture": "development/architecture",
+            "perma/architecture": "contributing/architecture",
         },
     )
 
-    assert "/en/:version/internals /en/:version/development/architecture 301" in rules
+    assert "/en/:version/internals /en/:version/contributing/architecture 301" in rules
     assert (
-        "/en/:version/perma/internals /en/:version/development/architecture 301"
+        "/en/:version/perma/internals /en/:version/contributing/architecture 301"
         in rules
     )
     assert not any("perma/internals 301" in rule for rule in rules)

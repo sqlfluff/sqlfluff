@@ -1,4 +1,4 @@
-# Developing Custom Rules
+# Creating Custom Rules
 
 It's quite common to have organisation-, or project-specific norms and
 conventions you might want to enforce using SQLFluff. With a little bit
@@ -7,7 +7,7 @@ a plugin architecture to support that.
 
 This guide should be read alongside the code for the
 [SQLFluff example plugin](https://github.com/sqlfluff/sqlfluff/tree/main/plugins/sqlfluff-plugin-example) and the more technical documentation for
-[Developing Plugins](plugins).
+[Plugins](plugins).
 
 # What Plugin do I need?
 
@@ -21,9 +21,9 @@ help you decide what to develop:
    important.
 
    * The *trigger* location: i.e. when should the rule be *called* for
-     evaluation. e.g. [CP01](../reference/rules/capitalisation#cp01) triggers on keywords, because
+     evaluation. e.g. [CP01](/reference/rules/capitalisation#cp01) triggers on keywords, because
      it only needs the information about that keyword to run, but
-     [LT08](../reference/rules/layout#lt08) triggers on `WITH` statements even though it's
+     [LT08](/reference/rules/layout#lt08) triggers on `WITH` statements even though it's
      only interested in specific pieces of whitespace, because it needs the
      full context of the statement to evaluate. You may with to examine the
      parse structure of some example queries you'd want to handle by using
@@ -32,7 +32,7 @@ help you decide what to develop:
 
    * The *anchor* location: i.e. which position will show up in the CLI
      readout back to the user. To continue the example of above, while
-     [LT08](../reference/rules/layout#lt08) *triggers* on a `WITH` statement, it *anchors*
+     [LT08](/reference/rules/layout#lt08) *triggers* on a `WITH` statement, it *anchors*
      on a more specific segment just after where it expected whitespace.
      It specifies this using the `anchor` argument to the
      `sqlfluff.core.rules.base.LintResult` object.

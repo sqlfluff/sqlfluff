@@ -1,4 +1,4 @@
-# Developing Plugins
+# Creating Plugins
 
 *SQLFluff* is extensible through "plugins". We use the [pluggy library](https://pluggy.readthedocs.io/en/latest/) to make linting Rules pluggable, which enable users to implement rules that are just too "organization specific" to be shared, or too platform specific to be included in the core library.
 

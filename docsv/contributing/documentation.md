@@ -1,4 +1,4 @@
-# Contributions
+# Contributing to documentation
 
 Contributing to the docs is one of the easiest and most helpful ways
 to help the project. Documentation changes require relatively little
@@ -19,7 +19,7 @@ directly from [docstrings](https://en.wikipedia.org/wiki/Docstring) in the codeb
 All generation is orchestrated by [`docsv/scripts/generate-all-docs.py`](https://github.com/sqlfluff/sqlfluff/blob/main/docsv/scripts/generate-all-docs.py).
 
 For publishing and version management, see
-[Versioned Docs Hosting](/development/versioned-docs-hosting).
+[Versioned Docs Hosting](/contributing/versioned-docs-hosting).
 
 
 ## Docstrings

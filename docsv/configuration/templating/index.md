@@ -8,7 +8,7 @@ SQL at run time.
 This can range from very simple placeholder templating to complex Jinja
 templating.
 
-SQLFluff supports templated sections in SQL, see [Stage 1, Templater](../../development/architecture#stage-1-the-templater).
+SQLFluff supports templated sections in SQL, see [Stage 1, Templater](../../contributing/architecture#stage-1-the-templater).
 This is achieved by the following set of operations:
 
 1. SQLFluff pre-renders the templated SQL

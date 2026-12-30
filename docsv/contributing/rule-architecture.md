@@ -1,4 +1,4 @@
-# Developing Rules
+# Rule Architecture
 
 `Rules` in `SQLFluff` are implemented as classes inheriting from `BaseRule`.
 SQLFluff crawls through the parse tree of a SQL file, calling the rule's
