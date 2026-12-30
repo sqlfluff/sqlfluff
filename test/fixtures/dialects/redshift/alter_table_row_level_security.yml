@@ -1,0 +1,120 @@
+# YML test files are auto-generated from SQL files and should not be edited by
+# hand. To help enforce this, the "hash" field in the file must match a hash
+# computed by SQLFluff when running the tests. Please run
+# `python test/generate_parse_fixture_yml.py`  to generate them after adding or
+# altering SQL files.
+_hash: 4f41165437c38a30af49262be4071623bb7e5152ebb7463dfa549dab0232d976
+file:
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: tickit_category_redshift
+    - alter_table_action_segment:
+      - keyword: ROW
+      - keyword: LEVEL
+      - keyword: SECURITY
+      - keyword: 'ON'
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: tickit_category_redshift
+    - alter_table_action_segment:
+      - keyword: ROW
+      - keyword: LEVEL
+      - keyword: SECURITY
+      - keyword: 'OFF'
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: tickit_category_redshift
+    - alter_table_action_segment:
+      - keyword: ROW
+      - keyword: LEVEL
+      - keyword: SECURITY
+      - keyword: 'ON'
+      - keyword: CONJUNCTION
+      - keyword: TYPE
+      - keyword: AND
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: tickit_category_redshift
+    - alter_table_action_segment:
+      - keyword: ROW
+      - keyword: LEVEL
+      - keyword: SECURITY
+      - keyword: 'ON'
+      - keyword: CONJUNCTION
+      - keyword: TYPE
+      - keyword: OR
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: tickit_category_redshift
+    - alter_table_action_segment:
+      - keyword: ROW
+      - keyword: LEVEL
+      - keyword: SECURITY
+      - keyword: 'OFF'
+      - keyword: FOR
+      - keyword: DATASHARES
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: tickit_category_redshift
+    - alter_table_action_segment:
+      - keyword: ROW
+      - keyword: LEVEL
+      - keyword: SECURITY
+      - keyword: 'ON'
+      - keyword: CONJUNCTION
+      - keyword: TYPE
+      - keyword: OR
+      - keyword: FOR
+      - keyword: DATASHARES
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: tickit_category_redshift
+    - alter_table_action_segment:
+      - keyword: ROW
+      - keyword: LEVEL
+      - keyword: SECURITY
+      - keyword: FOR
+      - keyword: DATASHARES
+      - keyword: 'ON'
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: tickit_category_redshift
+    - alter_table_action_segment:
+      - keyword: ROW
+      - keyword: LEVEL
+      - keyword: SECURITY
+      - keyword: FOR
+      - keyword: DATASHARES
+      - keyword: 'OFF'
+- statement_terminator: ;

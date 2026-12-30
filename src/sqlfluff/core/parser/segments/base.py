@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import logging
 import weakref
-from collections.abc import Iterator, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from functools import cached_property
 from io import StringIO
@@ -1766,7 +1766,7 @@ class BaseSegment(metaclass=SegmentMetaclass):
     def from_result_segments(
         cls,
         result_segments: tuple[BaseSegment, ...],
-        segment_kwargs: dict[str, Any],
+        segment_kwargs: Mapping[str, Any],
     ) -> BaseSegment:
         """Create an instance of this class from a tuple of matched segments."""
         return cls(segments=result_segments, **segment_kwargs)

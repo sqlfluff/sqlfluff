@@ -1112,6 +1112,21 @@ snowflake_dialect.add(
         ),
     ),
     CopyTagsGrammar=Sequence("COPY", "TAGS"),
+    TagAllowedValuesGrammar=Sequence(
+        "ALLOWED_VALUES",
+        Delimited(Ref("QuotedLiteralSegment")),
+    ),
+    TagPropagationGrammar=Sequence(
+        "PROPAGATE",
+        Ref("EqualsSegment"),
+        OneOf("ON_DEPENDENCY_AND_DATA_MOVEMENT", "ON_DEPENDENCY", "ON_DATA_MOVEMENT"),
+        Sequence(
+            "ON_CONFLICT",
+            Ref("EqualsSegment"),
+            OneOf("ALLOWED_VALUES_SEQUENCE", "MERGE", Ref("QuotedLiteralSegment")),
+            optional=True,
+        ),
+    ),
     # The SET/UNSET actions those policies share between the ALTER
     # statements of tables, views and dynamic tables.
     AggregationPolicyActionGrammar=OneOf(
@@ -7467,12 +7482,8 @@ class CreateStatementSegment(BaseSegment):
             ),
             Ref("CommentEqualsClauseSegment"),
             # For tags
-            Sequence(
-                "ALLOWED_VALUES",
-                Delimited(
-                    Ref("QuotedLiteralSegment"),
-                ),
-            ),
+            Ref("TagAllowedValuesGrammar"),
+            Ref("TagPropagationGrammar"),
             # For network policy
             Sequence(
                 "ALLOWED_IP_LIST",
@@ -13998,20 +14009,18 @@ class AlterTagStatementSegment(BaseSegment):
             ),
             Sequence(
                 "SET",
-                Ref("CommentEqualsClauseSegment"),
+                AnySetOf(
+                    Ref("TagAllowedValuesGrammar"),
+                    Ref("TagPropagationGrammar"),
+                    Ref("CommentEqualsClauseSegment"),
+                    min_times=1,
+                ),
             ),
-            Sequence("UNSET", "COMMENT"),
             Sequence(
-                OneOf(
-                    "ADD",
-                    "DROP",
-                ),
-                "ALLOWED_VALUES",
-                Delimited(
-                    Ref("QuotedLiteralSegment"),
-                ),
+                "UNSET",
+                OneOf("ALLOWED_VALUES", "PROPAGATE", "ON_CONFLICT", "COMMENT"),
             ),
-            Sequence("UNSET", "ALLOWED_VALUES"),
+            Sequence(OneOf("ADD", "DROP"), Ref("TagAllowedValuesGrammar")),
         ),
     )
 

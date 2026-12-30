@@ -510,6 +510,9 @@ class StatementSegment(ansi.StatementSegment):
             Ref("UnloadStatementSegment"),
             Ref("PrepareStatementSegment"),
             Ref("ExecuteStatementSegment"),
+            Ref("DeallocateStatementSegment"),
+            Ref("OptimizeTableStatementSegment"),
+            Ref("VacuumStatementSegment"),
             Ref("ShowStatementSegment"),
             Ref("UsingExternalFunctionSegment"),
         ],
@@ -758,6 +761,51 @@ class ExecuteStatementSegment(BaseSegment):
             ),
             optional=True,
         ),
+    )
+
+
+class DeallocateStatementSegment(BaseSegment):
+    """A `DEALLOCATE PREPARE` statement.
+
+    https://docs.aws.amazon.com/athena/latest/ug/sql-deallocate-prepare.html
+    """
+
+    type = "deallocate_statement"
+    match_grammar = Sequence(
+        "DEALLOCATE",
+        "PREPARE",
+        Ref("ObjectReferenceSegment"),
+    )
+
+
+class OptimizeTableStatementSegment(BaseSegment):
+    """An `OPTIMIZE` statement, which compacts an Iceberg table.
+
+    https://docs.aws.amazon.com/athena/latest/ug/optimize-statement.html
+    """
+
+    type = "optimize_table_statement"
+    match_grammar = Sequence(
+        "OPTIMIZE",
+        Ref("TableReferenceSegment"),
+        "REWRITE",
+        "DATA",
+        "USING",
+        "BIN_PACK",
+        Ref("WhereClauseSegment", optional=True),
+    )
+
+
+class VacuumStatementSegment(BaseSegment):
+    """A `VACUUM` statement, which cleans up an Iceberg table.
+
+    https://docs.aws.amazon.com/athena/latest/ug/vacuum-statement.html
+    """
+
+    type = "vacuum_statement"
+    match_grammar = Sequence(
+        "VACUUM",
+        Ref("TableReferenceSegment"),
     )
 
 

@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: 2e129ebb2a9bc0340cf4834d3b140cbdad9ef64618c05d1c39ef8b6bb5d26f8e
+_hash: 8bbad56036785a6493eba65e22b06879975c79694cb8e8b11d17396d2b210e86
 file:
 - statement:
     check_statement:
@@ -29,7 +29,7 @@ file:
         naked_identifier: t0
     - keyword: PARTITION
     - keyword: ID
-    - quoted_identifier: "'201003'"
+    - quoted_literal: "'201003'"
     - format_clause:
         keyword: FORMAT
         format_name:

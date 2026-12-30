@@ -744,6 +744,22 @@ def test__templater_python_invalid_template(in_str, error_fragment, ignore):
     assert error_fragment in excinfo.value.desc()
 
 
+@pytest.mark.parametrize("name", ["foo", "sqlfluff"])
+@pytest.mark.parametrize("ignore", ["", "templating"], ids=["strict", "ignore"])
+def test__templater_python_missing_numeric_key(name, ignore):
+    """A missing numeric mapping key follows the same policy as a string key."""
+    t = PythonTemplater(override_context={name: {1: 42}})
+    config = FluffConfig(overrides={"dialect": "ansi", "ignore": ignore})
+    sql = f"SELECT {{{name}[0]}}, {{{name}[1]}}"
+    if ignore:
+        templated_file, violations = t.process(in_str=sql, fname="test", config=config)
+        assert str(templated_file) == "SELECT 0, 42"
+        assert violations == []
+    else:
+        with pytest.raises(SQLTemplaterError, match="Failure in Python templating: 0"):
+            t.process(in_str=sql, fname="test", config=config)
+
+
 def test__templater_python_ignore_templating_numeric_index():
     """Numeric indexes into missing variables don't crash with ignore=templating."""
     t = PythonTemplater(override_context={})

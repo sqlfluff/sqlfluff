@@ -64,6 +64,7 @@ def _warm_worker_initializer(  # pragma: no cover
     config_bytes: bytes,
     setup_func_module: Optional[str] = None,
     setup_func_name: Optional[str] = None,
+    recursion_limit: Optional[int] = None,
 ) -> None:
     """Generic pool initializer for warm workers.
 
@@ -83,6 +84,8 @@ def _warm_worker_initializer(  # pragma: no cover
     t0 = time.perf_counter()
     is_main_process.set(False)
     signal.signal(signal.SIGINT, signal.SIG_IGN)
+    if recursion_limit is not None:
+        sys.setrecursionlimit(recursion_limit)
 
     # Phase 1: Pre-import modules to warm up the import cache.
     for mod_name in init_modules:
@@ -388,6 +391,7 @@ class ParallelRunner(BaseRunner):
                 self._root_config_for_workers(),
                 self.retain_files,
                 fix,
+                sys.getrecursionlimit(),
             ),
         )
         completed_normally = False
@@ -437,9 +441,13 @@ class ParallelRunner(BaseRunner):
         pickled_root_config: Optional[bytes],
         retain_files: bool,
         fix: bool = True,
+        recursion_limit: Optional[int] = None,
     ) -> None:
         """Set up a pool worker, and keep what it needs for every file."""
         cls._init_global()
+        # Spawned workers start with Python's default recursion limit.
+        if recursion_limit is not None:
+            sys.setrecursionlimit(recursion_limit)
         _worker_state.set(_WorkerState(pickled_root_config, retain_files, fix))
 
     @staticmethod
@@ -509,8 +517,9 @@ class ParallelRunner(BaseRunner):
         a file that has fixable violations, and otherwise send the counts
         instead.
         """
-        if linted_file.has_unmaterialized_rs_tree() and not (
-            fix and linted_file.num_violations(fixable=True, filter_warning=False)
+        if linted_file.has_unmaterialized_rs_tree() and (
+            not (fix and linted_file.num_violations(fixable=True, filter_warning=False))
+            or linted_file.source_patches is not None
         ):
             assert linted_file._rs_tree is not None
             return linted_file._replace(
@@ -711,7 +720,12 @@ class WarmWorkerRunner(MultiProcessRunner):
                 pool = self.POOL_TYPE(
                     processes=self.processes,
                     initializer=_warm_worker_initializer,
-                    initargs=(init_modules, config_bytes, *setup_ref),
+                    initargs=(
+                        init_modules,
+                        config_bytes,
+                        *setup_ref,
+                        sys.getrecursionlimit(),
+                    ),
                 )
                 templater._warm_pool = pool
                 templater._warm_pool_processes = self.processes

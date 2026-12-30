@@ -20,9 +20,9 @@ python -m utils.grammar_analysis smells --all-dialects --format json --output gr
 The checks inspect the expanded Python grammar. Paths identify positions within
 a named grammar or a segment's `match_grammar`. Findings in inherited definitions
 can appear in multiple dialects. GL02 and GL03 recognise named `Sequence` and
-`OneOf` helpers on the segment class and its base classes and still check their
-contents. GL04 skips alternatives that contain unsupported matcher types or
-custom case-folding functions.
+`OneOf` helpers (class attributes, reused `match_grammar` definitions, and
+named library grammars) and still check their contents. GL04 skips alternatives
+that contain unsupported matcher types or custom case-folding functions.
 
 Findings are advisory and produce exit status zero. Review any proposed changes
 in the context of the surrounding grammar. The JSON report includes a schema
