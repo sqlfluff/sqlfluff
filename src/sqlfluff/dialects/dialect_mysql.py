@@ -2119,6 +2119,32 @@ class GrantStatementSegment(ansi.GrantStatementSegment):
     )
 
 
+class RevokeStatementSegment(ansi.RevokeStatementSegment):
+    """A `REVOKE` statement, MySQL specific.
+
+    https://dev.mysql.com/doc/refman/8.4/en/revoke.html
+    """
+
+    match_grammar: Matchable = Sequence(
+        "REVOKE",
+        Ref("IfExistsGrammar", optional=True),
+        OneOf(
+            # Role names come first so that a lone role named after a
+            # permission keyword, e.g. `monitor`, stays a role.
+            Delimited(Ref("RoleReferenceSegment")),
+            Sequence(
+                Ref("AccessPermissionsSegment"),
+                # REVOKE ALL PRIVILEGES, GRANT OPTION FROM ... names no object.
+                Sequence("ON", Ref("AccessObjectSegment"), optional=True),
+            ),
+            Sequence("PROXY", "ON", Ref("RoleReferenceSegment")),
+        ),
+        "FROM",
+        Ref("AccessTargetSegment"),
+        Sequence("IGNORE", "UNKNOWN", "USER", optional=True),
+    )
+
+
 class SetDefaultRoleStatementSegment(BaseSegment):
     """A `SET DEFAULT ROLE` statement.
 
