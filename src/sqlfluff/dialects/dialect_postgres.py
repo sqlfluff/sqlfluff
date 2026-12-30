@@ -3072,8 +3072,20 @@ class ExplainStatementSegment(ansi.ExplainStatementSegment):
     EXPLAIN [ ( option [, ...] ) ] statement
     EXPLAIN [ ANALYZE ] [ VERBOSE ] statement
 
-    https://www.postgresql.org/docs/14/sql-explain.html
+    where statement is any SELECT, INSERT, UPDATE, DELETE, MERGE, VALUES, EXECUTE,
+    DECLARE, CREATE TABLE AS, or CREATE MATERIALIZED VIEW AS statement.
+
+    https://www.postgresql.org/docs/current/sql-explain.html
     """
+
+    explainable_stmt = ansi.ExplainStatementSegment.explainable_stmt.copy(
+        insert=[
+            Ref("ExecuteStatementSegment"),
+            Ref("DeclareStatementSegment"),
+            Ref("CreateTableAsStatementSegment"),
+            Ref("CreateMaterializedViewStatementSegment"),
+        ],
+    )
 
     match_grammar = Sequence(
         "EXPLAIN",
@@ -3089,7 +3101,7 @@ class ExplainStatementSegment(ansi.ExplainStatementSegment):
             Bracketed(Delimited(Ref("ExplainOptionSegment"))),
             optional=True,
         ),
-        ansi.ExplainStatementSegment.explainable_stmt,
+        explainable_stmt,
     )
 
 
