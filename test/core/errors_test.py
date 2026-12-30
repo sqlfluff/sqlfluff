@@ -363,6 +363,18 @@ def test__lint_error_strip_for_ipc():
     assert "LintFix" in repr(stripped.fixes[0])
     # Idempotent and pickle-safe.
     assert stripped.strip_for_ipc() == stripped
+    assert stripped.segment != object()
+    assert stripped.rule != object()
+    assert stripped.fixes[0] != object()
     assert_pickle_robust(stripped)
     # Significantly smaller than the full segment + LintFix + BaseRule pickle.
     assert len(pickle.dumps(stripped)) < len(pickle.dumps(orig))
+
+    # Seven-arg subclasses without defer_to_fix in __init__ also strip cleanly.
+    template = TemplatedFile.from_string("foobar")
+    segment = RawSegment("foobar", PositionMarker(slice(0, 6), slice(0, 6), template))
+    legacy_err = _SevenArgLintError("Foo", segment=segment, rule=Rule_T078)
+    stripped_legacy = legacy_err.strip_for_ipc()
+    assert isinstance(stripped_legacy, _SevenArgLintError)
+    assert stripped_legacy.defer_to_fix is False
+    assert_pickle_robust(stripped_legacy)

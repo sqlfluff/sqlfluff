@@ -583,7 +583,7 @@ class SQLLintError(SQLBaseError):
             f if isinstance(f, _SerializedLintFix) else _SerializedLintFix(f.to_dict())
             for f in self.fixes
         ]
-        return type(self)(
+        stripped = type(self)(
             description=self.description or "",
             segment=cast(Union["BaseSegment", _ArenaAnchor], segment),
             rule=cast("BaseRule", rule),
@@ -591,8 +591,9 @@ class SQLLintError(SQLBaseError):
             ignore=self.ignore,
             fatal=self.fatal,
             warning=self.warning,
-            defer_to_fix=self.defer_to_fix,
         )
+        stripped.defer_to_fix = self.defer_to_fix
+        return stripped
 
     def __reduce__(
         self,

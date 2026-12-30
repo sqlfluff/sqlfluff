@@ -957,8 +957,8 @@ class TestErrorRecoveryAndDeadlocks:
             runner._worker_init_data = None
             runner._worker_linter_cache = None
 
-    def test_tree_preserved_for_fix_with_violations(self):
-        """Fix mode keeps tree when violations exist (needed for persist_tree)."""
+    def test_tree_dropped_for_fix_with_violations(self):
+        """Fix mode drops tree when source_patches are computed in the worker."""
         from multiprocessing.shared_memory import SharedMemory as SHM
 
         config = FluffConfig(overrides={"dialect": "ansi", "rules": "CP01"})
