@@ -117,12 +117,13 @@ class MatchResult:
         )
 
     def __len__(self) -> int:
-        return self.matched_slice.stop - self.matched_slice.start
+        length: int = self.matched_slice.stop - self.matched_slice.start
+        return length
 
     def __bool__(self) -> bool:
         """A MatchResult is truthy if it has length or inserts."""
-        return self.matched_slice.stop > self.matched_slice.start or bool(
-            self.insert_segments
+        return bool(
+            self.matched_slice.stop > self.matched_slice.start or self.insert_segments
         )
 
     def __str__(self) -> str:
@@ -157,9 +158,10 @@ class MatchResult:
 
     def is_better_than(self, other: "MatchResult") -> bool:
         """A match is better compared on length."""
-        return (self.matched_slice.stop - self.matched_slice.start) > (
+        better: bool = (self.matched_slice.stop - self.matched_slice.start) > (
             other.matched_slice.stop - other.matched_slice.start
         )
+        return better
 
     def append(
         self,
