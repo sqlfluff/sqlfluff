@@ -3,7 +3,7 @@
 :star2: **First** - thanks for being interested in improving SQLFluff! :smiley:
 
 :star2: **Second** - please read and familiarise yourself with both the content
-of this guide and also our [code of conduct](CODE_OF_CONDUCT.md). More information to get started on contributing to SQLFluff (e.g. setting up dev environment, codebase architecture) can be found in the [contributing section](https://docs.sqlfluff.com/en/stable/contributing/setting-up-development-environment.html).
++of this guide and also our [code of conduct](CODE_OF_CONDUCT.md). More information to get started on contributing to SQLFluff (e.g. setting up dev environment, codebase architecture) can be found in the [contributing section](https://docs.sqlfluff.com/en/latest/contributing/setting-up-development-environment.html).
 
 :star2: **Third** - the best way to get started contributing, is to use the
 tool in anger and then to submit bugs and features through GitHub.
