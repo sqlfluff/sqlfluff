@@ -1031,3 +1031,20 @@ test_pass_postgres_quoted_aggregate_options:
     rules:
       capitalisation.identifiers:
         extended_capitalisation_policy: lower
+
+test_pass_postgres_xml_argument_keywords:
+  pass_str: |
+    SELECT XMLPARSE(DOCUMENT '<a/>') AS doc FROM tbl;
+    SELECT XMLPARSE(CONTENT '<a/>') AS fragment FROM tbl;
+    SELECT XMLEXISTS('/a' PASSING '<a/>') AS found FROM tbl;
+    SELECT XMLROOT(payload, VERSION '1.0') AS doc FROM tbl;
+  configs:
+    core:
+      dialect: postgres
+
+test_pass_postgres_xml_ref_before_literal:
+  pass_str: |
+    SELECT XMLEXISTS('/a' passing by REF '<a/>') AS found FROM tbl;
+  configs:
+    core:
+      dialect: postgres

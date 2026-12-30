@@ -410,6 +410,12 @@ postgres_dialect.sets("cannot_be_type_keywords").update(
     get_keywords(postgres_keywords, "non-reserved-(cannot-be-function-or-type)")
 )
 
+# XML argument keywords can also be type names. Keep the data type fallback
+# available without letting these keywords set the identifier case in CP02.
+postgres_dialect.sets("xml_argument_keywords").update(
+    ["CONTENT", "DOCUMENT", "PASSING", "REF", "VERSION"]
+)
+
 # Native types handled by the generic datatype branch still follow CP05.
 # https://www.postgresql.org/docs/current/datatype.html
 postgres_dialect.sets("builtin_types").update(
@@ -1164,6 +1170,7 @@ postgres_dialect.replace(
                     sorted(
                         {"NOT"}
                         | dialect.sets("builtin_types")
+                        | dialect.sets("xml_argument_keywords")
                         | dialect.sets("cannot_be_type_keywords")
                         | dialect.sets("reserved_keywords")
                     )

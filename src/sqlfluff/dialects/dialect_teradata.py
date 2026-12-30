@@ -183,7 +183,7 @@ teradata_dialect.add(
         "CHARACTER",
         "SET",
         OneOf(
-            TypedParser("word", CodeSegment, type="character_set"),
+            TypedParser("word", IdentifierSegment, type="character_set"),
             Ref("QuotedIdentifierSegment"),
         ),
     ),

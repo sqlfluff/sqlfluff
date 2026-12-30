@@ -407,3 +407,9 @@ test_fail_materialize_native_types:
     rules:
       capitalisation.types:
         extended_capitalisation_policy: upper
+
+test_pass_teradata_character_set:
+  pass_str: create table t (a varchar(10) character set LATIN);
+  configs:
+    core:
+      dialect: teradata
