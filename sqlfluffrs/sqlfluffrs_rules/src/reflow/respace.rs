@@ -42,6 +42,14 @@ fn would_join_words(arena: &Arena, prev: &ReflowBlock, next: &ReflowBlock) -> bo
     matches!((p.chars().last(), n.chars().next()), (Some(a), Some(b)) if is_word_char(a) && is_word_char(b))
 }
 
+fn is_numeric_literal_size_prefix_boundary(
+    arena: &Arena,
+    prev: &ReflowBlock,
+    next: &ReflowBlock,
+) -> bool {
+    arena.is_type(prev.segment, "numeric_literal") && arena.is_type(next.segment, "size_prefix")
+}
+
 fn would_fuse_tokens(
     arena: &Arena,
     prev: Option<&ReflowBlock>,
@@ -144,7 +152,9 @@ fn determine_constraints<'a>(
 
     if pre == "touch" || post == "touch" {
         if let (Some(p), Some(n)) = (prev, next) {
-            if would_join_words(arena, p, n) {
+            if would_join_words(arena, p, n)
+                && !is_numeric_literal_size_prefix_boundary(arena, p, n)
+            {
                 if pre == "touch" {
                     pre = "single";
                 }

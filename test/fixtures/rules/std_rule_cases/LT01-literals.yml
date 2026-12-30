@@ -124,6 +124,66 @@ test_pass_sparksql_multi_units_interval_minus:
     core:
       dialect: sparksql
 
+pass_oracle_storage_size_suffixes:
+  pass_str: CREATE TABLE t (id NUMBER) STORAGE (INITIAL 140k NEXT 10P MAXSIZE 10E OPTIMAL 10e);
+  configs:
+    core:
+      dialect: oracle
+
+pass_oracle_storage_size_without_suffix:
+  pass_str: CREATE TABLE t (id NUMBER) STORAGE (INITIAL 140);
+  configs:
+    core:
+      dialect: oracle
+
+fix_oracle_storage_size_suffixes:
+  fail_str: |
+    CREATE TABLE t (id NUMBER) STORAGE (INITIAL 140 k NEXT 10 P MAXSIZE 10 E OPTIMAL 10 e);
+  fix_str: |
+    CREATE TABLE t (id NUMBER) STORAGE (INITIAL 140k NEXT 10P MAXSIZE 10E OPTIMAL 10e);
+  configs:
+    core:
+      dialect: oracle
+
+fix_oracle_storage_size_suffix_newline:
+  fail_str: "CREATE TABLE t (id NUMBER) STORAGE (INITIAL 140\nk);"
+  fix_str: "CREATE TABLE t (id NUMBER) STORAGE (INITIAL 140k);"
+  configs:
+    core:
+      dialect: oracle
+
+fix_oracle_storage_size_suffix_with_block_comment:
+  fail_str: "CREATE TABLE t (id NUMBER) STORAGE  (INITIAL 140 /* c */ K);"
+  fix_str: "CREATE TABLE t (id NUMBER) STORAGE (INITIAL 140 /* c */ K);"
+  configs:
+    core:
+      dialect: oracle
+
+fix_oracle_storage_size_suffix_with_line_comment:
+  fail_str: "CREATE TABLE t (id NUMBER) STORAGE  (INITIAL 140 -- c\nK);"
+  fix_str: "CREATE TABLE t (id NUMBER) STORAGE (INITIAL 140 -- c\nK);"
+  configs:
+    core:
+      dialect: oracle
+
+fix_oracle_quota_size_suffix:
+  fail_str: CREATE USER u IDENTIFIED BY x QUOTA 10 M ON ts;
+  fix_str: CREATE USER u IDENTIFIED BY x QUOTA 10M ON ts;
+  configs:
+    core:
+      dialect: oracle
+
+fix_oracle_storage_size_suffix_user_single_spacing:
+  fail_str: CREATE TABLE t (id NUMBER) STORAGE (INITIAL 140k);
+  fix_str: CREATE TABLE t (id NUMBER) STORAGE (INITIAL 140 k);
+  configs:
+    core:
+      dialect: oracle
+    layout:
+      type:
+        size_prefix:
+          spacing_before: single
+
 test_fail_old_python_test:
   fail_str: SELECT a +'b'+'c' FROM tbl;
   fix_str: SELECT a + 'b' + 'c' FROM tbl;

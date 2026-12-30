@@ -68,6 +68,18 @@ def _would_join_words(
     )
 
 
+def _is_numeric_literal_size_prefix_boundary(
+    prev_block: Optional["ReflowBlock"], next_block: Optional["ReflowBlock"]
+) -> bool:
+    """Is this a numeric literal followed by a size suffix segment?"""
+    if not prev_block or not next_block:
+        return False
+    return bool(
+        prev_block.segments[-1].is_type("numeric_literal")
+        and next_block.segments[0].is_type("size_prefix")
+    )
+
+
 def _would_fuse_tokens(
     prev_block: Optional["ReflowBlock"], next_block: Optional["ReflowBlock"]
 ) -> bool:
@@ -305,9 +317,12 @@ def determine_constraints(
         )
 
     # Two words can't touch without becoming one, so the closest spacing which
-    # keeps the file's meaning is a single space.
-    if "touch" in (pre_constraint, post_constraint) and _would_join_words(
-        prev_block, next_block
+    # keeps the file's meaning is a single space. A size suffix is lexed as a
+    # separate word segment but is semantically part of the numeric literal.
+    if (
+        "touch" in (pre_constraint, post_constraint)
+        and _would_join_words(prev_block, next_block)
+        and not _is_numeric_literal_size_prefix_boundary(prev_block, next_block)
     ):
         if pre_constraint == "touch":
             pre_constraint = "single"
