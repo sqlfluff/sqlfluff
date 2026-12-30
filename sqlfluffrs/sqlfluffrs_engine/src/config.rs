@@ -436,7 +436,8 @@ impl ResolvedConfig {
         match self.get(&["core", "ignore_paths_case_insensitive"]) {
             Some(ConfigValue::Bool(b)) => *b,
             Some(ConfigValue::Int(i)) => *i != 0,
-            Some(ConfigValue::Str(s)) => !s.is_empty(),
+            // Floats are kept as strings here, but Python reads them as numbers.
+            Some(ConfigValue::Str(s)) => s.parse::<f64>().map_or(!s.is_empty(), |f| f != 0.0),
             Some(ConfigValue::None | ConfigValue::Section(_)) | None => false,
         }
     }
@@ -505,6 +506,8 @@ mod tests {
             ("yes", true),
             ("False", false),
             ("0", false),
+            ("0.0", false),
+            ("0.5", true),
             ("None", false),
         ] {
             let line = format!("ignore_paths_case_insensitive = {value}");
