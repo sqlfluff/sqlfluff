@@ -30,6 +30,7 @@ from sqlfluff.utils.analysis.query import Query
 from sqlfluff.utils.analysis.select import (
     SelectStatementColumnsAndTables,
     get_variable_names,
+    is_lateral_element,
 )
 
 _DML_TYPES = ("update_statement", "delete_statement", "merge_statement")
@@ -461,7 +462,7 @@ def _is_dml_source(parent: Query, child: Query) -> bool:
         if segment.is_type("function"):
             return False
         if segment.is_type("from_expression_element"):
-            return not _is_lateral_element(segment)
+            return not is_lateral_element(segment)
         if segment.is_type("table_expression", "bracketed") and (
             _parent_segment(segment) is statement
         ):
@@ -485,7 +486,7 @@ def _sees_outer_columns(selectable: BaseSegment) -> bool:
         if parent.is_type("select_statement", "function"):
             return True
         if parent.is_type("from_expression_element"):
-            if _is_lateral_element(parent):
+            if is_lateral_element(parent):
                 return True
             # A plain derived table can't see the columns of the query whose
             # FROM clause holds it, so skip that query.
@@ -510,7 +511,7 @@ def _sees_parent_from(selectable: BaseSegment) -> bool:
         if parent.is_type("select_statement", "function"):
             return True
         if parent.is_type("from_expression_element"):
-            return _is_lateral_element(parent)
+            return is_lateral_element(parent)
         parent = _parent_segment(parent)
     # No SELECT around the subquery, e.g. in the WHERE clause of an UPDATE.
     return True
@@ -528,18 +529,6 @@ def _enclosing_select(segment: BaseSegment) -> Optional[BaseSegment]:
     while parent and not parent.is_type("select_statement"):
         parent = _parent_segment(parent)
     return parent
-
-
-def _is_lateral_element(element: BaseSegment) -> bool:
-    """Check whether a FROM expression element is a LATERAL or APPLY join."""
-    if any(seg.raw_upper == "LATERAL" for seg in element.get_children("keyword")):
-        return True
-    parent = _parent_segment(element)
-    return bool(
-        parent
-        and parent.is_type("join_clause")
-        and any(seg.raw_upper == "APPLY" for seg in parent.get_children("keyword"))
-    )
 
 
 def _normalized_parts(reference: BaseSegment, dialect_name: str) -> tuple[str, ...]:

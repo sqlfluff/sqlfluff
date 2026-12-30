@@ -521,6 +521,18 @@ def get_aliases_from_select(
     return table_aliases, standalone_aliases
 
 
+def is_lateral_element(element: BaseSegment) -> bool:
+    """Check whether a FROM expression element is a LATERAL or APPLY join."""
+    if any(seg.raw_upper == "LATERAL" for seg in element.get_children("keyword")):
+        return True
+    parent = element.get_parent()
+    return bool(
+        parent
+        and parent[0].is_type("join_clause")
+        and any(seg.raw_upper == "APPLY" for seg in parent[0].get_children("keyword"))
+    )
+
+
 def _has_value_table_function(
     table_expr: BaseSegment, dialect: Optional[Dialect]
 ) -> bool:

@@ -1372,3 +1372,252 @@ test_fail_fix_subquery_alias_without_column_list_next_to_one:
   configs:
     core:
       dialect: postgres
+
+test_pass_tsql_apply_subquery_without_from:
+  # The subquery reads q, which a CTE can't see.
+  pass_str: |
+    SELECT q.id, x.v
+    FROM q
+    CROSS APPLY (SELECT q.a + 1 AS v) AS x;
+  configs:
+    core:
+      dialect: tsql
+
+test_pass_tsql_apply_subquery_without_from_unqualified_column:
+  # Without a FROM clause, a can only be a column of q.
+  pass_str: |
+    SELECT q.id, x.v
+    FROM q
+    OUTER APPLY (SELECT LEN(a) AS v) AS x;
+  configs:
+    core:
+      dialect: tsql
+
+test_pass_tsql_apply_subquery_without_from_xml_method:
+  pass_str: |
+    SELECT e.id, x.event_date
+    FROM events AS e
+    CROSS APPLY (
+        SELECT e.event_xml.value('(event/@timestamp)[1]', 'datetime') AS event_date
+    ) AS x;
+  configs:
+    core:
+      dialect: tsql
+
+test_pass_postgres_lateral_subquery_without_from:
+  # The other source is a table function.
+  pass_str: |
+    select i, x.v
+    from generate_series(1, 3) as i
+    cross join lateral (select i * 2 as v) as x
+  configs:
+    core:
+      dialect: postgres
+
+test_pass_postgres_lateral_subquery_from_unaliased_table_function:
+  # The inner FROM clause has no table alias, but a.tags is still a column
+  # of the outer query.
+  pass_str: |
+    select a.id, s.n
+    from a
+    cross join lateral (select count(*) as n from unnest(a.tags)) as s
+  configs:
+    core:
+      dialect: postgres
+
+test_pass_duckdb_implicit_lateral_subquery_without_from:
+  # DuckDB doesn't need the LATERAL keyword.
+  pass_str: |
+    SELECT t.i, t2.j
+    FROM t
+    JOIN (SELECT i + 1 AS j) AS t2 ON TRUE
+  configs:
+    core:
+      dialect: duckdb
+
+test_fail_no_fix_tsql_apply_subquery_unqualified_columns:
+  # rid and id may be columns of r or of q, so the subquery stays where it
+  # can see q.
+  fail_str: |
+    SELECT q.id, x.v
+    FROM q
+    CROSS APPLY (SELECT TOP 1 v FROM r WHERE rid = id) AS x;
+  configs:
+    core:
+      dialect: tsql
+
+test_fail_no_fix_tsql_apply_subquery_unqualified_column_with_dot:
+  # [r.id] is one name, not the id of r.
+  fail_str: |
+    SELECT q.id, x.v
+    FROM q
+    CROSS APPLY (SELECT TOP 1 r.v FROM r WHERE r.id = [r.id]) AS x;
+  configs:
+    core:
+      dialect: tsql
+
+test_fail_no_fix_tsql_apply_subquery_nested_correlation:
+  fail_str: |
+    SELECT q.id, x.v
+    FROM q
+    CROSS APPLY (
+        SELECT TOP 1 r.v
+        FROM r
+        WHERE EXISTS (SELECT 1 FROM s WHERE s.id = q.id)
+    ) AS x;
+  configs:
+    core:
+      dialect: tsql
+
+test_fail_no_fix_tsql_apply_subquery_nested_wildcard:
+  fail_str: |
+    SELECT q.id, x.v
+    FROM q
+    CROSS APPLY (
+        SELECT TOP 1 r.v
+        FROM r
+        WHERE EXISTS (SELECT r.* INTERSECT SELECT q.*)
+    ) AS x;
+  configs:
+    core:
+      dialect: tsql
+
+test_fail_no_fix_tsql_apply_subquery_outer_alias_case_and_quotes:
+  # [o] is the outer O.
+  fail_str: |
+    SELECT O.id, x.v
+    FROM orders AS O
+    CROSS APPLY (SELECT TOP 1 r.v FROM r WHERE r.id = [o].id) AS x;
+  configs:
+    core:
+      dialect: tsql
+
+test_fail_no_fix_tsql_apply_subquery_method_of_outer_column:
+  fail_str: |
+    SELECT q.id, x.v
+    FROM q
+    CROSS APPLY (SELECT TOP 1 r.v FROM r ORDER BY q.geo.STDistance(r.geo)) AS x;
+  configs:
+    core:
+      dialect: tsql
+
+test_fail_no_fix_tsql_apply_subquery_from_outer_xml_column:
+  fail_str: |
+    SELECT q.id, x.v
+    FROM q
+    CROSS APPLY (
+        SELECT n.c.value('.', 'int') AS v
+        FROM q.doc.nodes('/a') AS n(c)
+    ) AS x;
+  configs:
+    core:
+      dialect: tsql
+
+test_fail_no_fix_tsql_apply_subquery_from_outer_xml_column_same_alias:
+  # q.doc belongs to the outer q, q.c to the inner one.
+  fail_str: |
+    SELECT q.id, x.v
+    FROM q
+    CROSS APPLY (
+        SELECT (
+            SELECT q.c.value('.', 'int') AS n
+            FROM q.doc.nodes('/a') AS q(c)
+            FOR XML PATH('b'), TYPE
+        ) AS v
+    ) AS x;
+  configs:
+    core:
+      dialect: tsql
+
+test_fail_no_fix_tsql_nested_apply_subquery_in_cte:
+  # Neither subquery can move: the inner one reads q, the table of the
+  # outermost query.
+  fail_str: |
+    WITH c AS (
+        SELECT q.id, x.w
+        FROM q
+        CROSS APPLY (
+            SELECT y.w
+            FROM r
+            CROSS APPLY (SELECT TOP 1 s.w FROM s WHERE s.id = q.id) AS y
+        ) AS x
+    )
+    SELECT c.id FROM c;
+  configs:
+    core:
+      dialect: tsql
+
+test_fail_no_fix_postgres_subquery_in_lateral_subquery_in_cte:
+  # The derived table y isn't lateral itself, but can still see q.
+  fail_str: |
+    with c as (
+        select q.id, x.w
+        from q
+        cross join lateral (
+            select y.w
+            from r
+            join (select s.w, s.id from s where s.k = q.k) as y on y.id = r.id
+        ) as x
+    )
+    select c.id from c
+  configs:
+    core:
+      dialect: postgres
+
+test_fail_fix_tsql_apply_subquery_without_columns:
+  fail_str: |
+    SELECT q.id, x.v
+    FROM q
+    CROSS APPLY (SELECT 1 AS v) AS x;
+  fix_str: |
+    WITH x AS (SELECT 1 AS v)
+    SELECT q.id, x.v
+    FROM q
+    CROSS APPLY x;
+  configs:
+    core:
+      dialect: tsql
+
+test_fail_fix_tsql_apply_subquery_columns_qualified_with_own_table:
+  fail_str: |
+    SELECT q.id, x.v
+    FROM q
+    CROSS APPLY (
+        SELECT TOP 1 *
+        FROM dbo.r
+        WHERE EXISTS (SELECT 1 FROM s WHERE s.id = [R].id)
+        ORDER BY dbo.r.d DESC
+    ) AS x;
+  fix_str: |
+    WITH x AS (
+        SELECT TOP 1 *
+        FROM dbo.r
+        WHERE EXISTS (SELECT 1 FROM s WHERE s.id = [R].id)
+        ORDER BY dbo.r.d DESC
+    )
+    SELECT q.id, x.v
+    FROM q
+    CROSS APPLY x;
+  configs:
+    core:
+      dialect: tsql
+
+test_fail_fix_tsql_apply_subquery_from_xml_variable:
+  fail_str: |
+    SELECT q.id, x.v
+    FROM q
+    CROSS APPLY (
+        SELECT n.c.value('.', 'int') AS v
+        FROM @doc.nodes('/a') AS n(c)
+    ) AS x;
+  fix_str: |
+    WITH x AS (
+        SELECT n.c.value('.', 'int') AS v
+        FROM @doc.nodes('/a') AS n(c)
+    )
+    SELECT q.id, x.v
+    FROM q
+    CROSS APPLY x;
+  configs:
+    core:
+      dialect: tsql
