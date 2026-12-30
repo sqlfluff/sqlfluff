@@ -983,10 +983,15 @@ class TestErrorRecoveryAndDeadlocks:
             from sqlfluff.core.linter import LintedFile
 
             assert isinstance(result, LintedFile)
-            # fix=True AND violations → tree must be kept.
-            assert result.tree is not None
+            # fix=True computes source_patches in the worker, so tree is dropped
+            # while fix_string() / persist_tree() still work cleanly.
+            assert result.tree is None
+            assert result.source_patches is not None
             assert result.templated_file is not None
             assert len(result.violations) > 0
+            fixed_str, changed = result.fix_string()
+            assert changed is True
+            assert fixed_str != "SELECT a from b\n"
             os.unlink(fname)
         finally:
             shm.close()

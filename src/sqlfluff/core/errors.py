@@ -13,7 +13,7 @@ https://stackoverflow.com/questions/49715881/how-to-pickle-inherited-exceptions
 
 import logging
 from collections.abc import Sequence
-from typing import TYPE_CHECKING, Any, Optional, Union
+from typing import TYPE_CHECKING, Any, Optional, Union, cast
 
 if TYPE_CHECKING:  # pragma: no cover
     from sqlfluff.core.parser import BaseSegment, PositionMarker
@@ -30,7 +30,7 @@ SerializedObject = dict[str, Union[str, int, bool, list["SerializedObject"]]]
 
 
 def _extract_position(
-    segment: Optional[Union["BaseSegment", "_ArenaAnchor"]],
+    segment: Optional[Union["BaseSegment", "_ArenaAnchor", "_SerializedAnchor"]],
 ) -> dict[str, int]:
     """Return the source span, including the source of templated segments."""
     if segment:
@@ -38,6 +38,89 @@ def _extract_position(
         assert position
         return position.to_source_dict()
     return {}
+
+
+class _SerializedAnchor:
+    """Plain-data segment stand-in for IPC without ``BaseSegment`` or ``TemplatedFile``."""
+
+    __slots__ = ("_source_dict", "_line_no", "_line_pos")
+
+    def __init__(
+        self,
+        source_dict: dict[str, int],
+        line_no: int = 0,
+        line_pos: int = 0,
+    ) -> None:
+        self._source_dict = source_dict
+        self._line_no = line_no
+        self._line_pos = line_pos
+
+    @property
+    def pos_marker(self) -> "_SerializedAnchor":
+        return self
+
+    def source_position(self) -> tuple[int, int]:
+        return (self._line_no, self._line_pos)
+
+    def to_source_dict(self) -> dict[str, int]:
+        return dict(self._source_dict)
+
+    def __reduce__(
+        self,
+    ) -> tuple[type["_SerializedAnchor"], tuple[dict[str, int], int, int]]:
+        return type(self), (self._source_dict, self._line_no, self._line_pos)
+
+    def __eq__(self, other: Any) -> bool:
+        if not isinstance(other, _SerializedAnchor):
+            return False
+        return (
+            self._source_dict == other._source_dict
+            and self._line_no == other._line_no
+            and self._line_pos == other._line_pos
+        )
+
+
+class _SerializedRule:
+    """Plain-data rule stand-in for IPC without pickling a ``BaseRule`` instance."""
+
+    __slots__ = ("code", "name")
+
+    def __init__(self, code: str, name: str) -> None:
+        self.code = code
+        self.name = name
+
+    def __reduce__(self) -> tuple[type["_SerializedRule"], tuple[str, str]]:
+        return type(self), (self.code, self.name)
+
+    def __eq__(self, other: Any) -> bool:
+        if not isinstance(other, _SerializedRule):
+            return False
+        return self.code == other.code and self.name == other.name
+
+
+class _SerializedLintFix:
+    """Plain-data ``LintFix`` stand-in for IPC without ``BaseSegment`` trees."""
+
+    __slots__ = ("_dict",)
+
+    def __init__(self, data: dict[str, Any]) -> None:
+        self._dict = data
+
+    def to_dict(self) -> dict[str, Any]:
+        return dict(self._dict)
+
+    def __reduce__(self) -> tuple[type["_SerializedLintFix"], tuple[dict[str, Any]]]:
+        return type(self), (self._dict,)
+
+    def __eq__(self, other: Any) -> bool:
+        if not isinstance(other, _SerializedLintFix):
+            return False
+        return self._dict == other._dict
+
+    def __repr__(self) -> str:
+        return (
+            f"<LintFix: {self._dict.get('type', '?')} {self._dict.get('edit', '')!r}>"
+        )
 
 
 class _ArenaAnchor:
@@ -471,6 +554,46 @@ class SQLLintError(SQLBaseError):
             warning=warning,
         )
 
+    def strip_for_ipc(self) -> "SQLLintError":
+        """Return a copy with plain-data stand-ins for ``segment``, ``rule``, and ``fixes``.
+
+        Used at the multiprocessing worker boundary when the main process only
+        needs reporting/serialization metadata (``line_no``, ``rule_code()``,
+        ``fixable``, ``to_dict()``) and not AST segments or ``BaseRule`` instances.
+        """
+        segment: Any
+        if (
+            self.segment is None
+            or isinstance(self.segment, _SerializedAnchor)
+            or self.segment.pos_marker is None
+        ):
+            segment = self.segment
+        else:
+            segment = _SerializedAnchor(
+                _extract_position(self.segment),
+                line_no=self.line_no,
+                line_pos=self.line_pos,
+            )
+        rule: Any = (
+            self.rule
+            if isinstance(self.rule, _SerializedRule)
+            else _SerializedRule(self.rule.code, self.rule.name)
+        )
+        fixes: list[Any] = [
+            f if isinstance(f, _SerializedLintFix) else _SerializedLintFix(f.to_dict())
+            for f in self.fixes
+        ]
+        return type(self)(
+            description=self.description or "",
+            segment=cast(Union["BaseSegment", _ArenaAnchor], segment),
+            rule=cast("BaseRule", rule),
+            fixes=cast(Sequence[Union["LintFix", _ArenaLintFix]], fixes),
+            ignore=self.ignore,
+            fatal=self.fatal,
+            warning=self.warning,
+            defer_to_fix=self.defer_to_fix,
+        )
+
     def __reduce__(
         self,
     ) -> tuple[type["SQLLintError"], tuple[Any, ...]]:
@@ -532,13 +655,17 @@ class SQLLintError(SQLBaseError):
             (
                 f._edit_raws
                 if isinstance(f, _ArenaLintFix)
-                else (tuple(e.raw for e in f.edit) if f.edit else None)
+                else (
+                    (f._dict.get("edit", ""),)
+                    if isinstance(f, _SerializedLintFix)
+                    else (tuple(e.raw for e in f.edit) if f.edit else None)
+                )
             )
             for f in self.fixes
         )
         _source_fixes: list[tuple[str, int, int]] = []
         for fix in self.fixes:
-            if isinstance(fix, _ArenaLintFix) or not fix.edit:
+            if isinstance(fix, (_ArenaLintFix, _SerializedLintFix)) or not fix.edit:
                 continue
             for edit in fix.edit:
                 for source_edit in edit.source_fixes:

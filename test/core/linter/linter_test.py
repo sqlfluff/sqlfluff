@@ -750,8 +750,9 @@ def test__parallel_runner__apply_bad_root_config():
     [
         # The main process won't read the tree of a clean file it doesn't keep.
         ("test/fixtures/linter/passing.sql", False, True, False),
-        # In fix mode, it reads the tree to write fixes.
-        ("test/fixtures/linter/comma_errors.sql", False, True, True),
+        # In fix mode, source_patches are already computed in the worker, so
+        # the tree is dropped too.
+        ("test/fixtures/linter/comma_errors.sql", False, True, False),
         # In lint mode, it never writes fixes, so even fixable files drop the tree.
         ("test/fixtures/linter/comma_errors.sql", False, False, False),
         # And it may read any tree of a file it keeps.
@@ -778,8 +779,9 @@ def test__parallel_runner__apply_leaves_out_unused_tree(
 @pytest.mark.parametrize(
     "fix,expected_trees",
     [
-        # In fix mode, the clean file drops its tree; the fixable one keeps it.
-        (True, {"passing.sql": False, "comma_errors.sql": True}),
+        # In fix mode, source_patches are computed in the worker so both files
+        # drop their trees while still producing identical fixed output/records.
+        (True, {"passing.sql": False, "comma_errors.sql": False}),
         # In lint mode, no fixes are written so both files drop their trees.
         (False, {"passing.sql": False, "comma_errors.sql": False}),
     ],
