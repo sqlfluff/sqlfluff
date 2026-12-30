@@ -10566,7 +10566,12 @@ class ShowStatementSegment(BaseSegment):
                 Sequence("GIT", "REPOSITORY"),
                 Sequence("IMAGE", "REPOSITORY"),
             ),
-            Ref("ObjectReferenceSegment", optional=True),
+            # The name is optional, so don't read `ROOT ONLY` as the name.
+            Ref(
+                "ObjectReferenceSegment",
+                exclude=Sequence("ROOT", "ONLY"),
+                optional=True,
+            ),
         ),
     )
 

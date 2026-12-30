@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: 1a5001074ba9d31958e69eb821e7ef1e32c124da244f7b6ad9e096a7a2db4d9d
+_hash: 18b26edac888da789c5d2a978239844449e34f3844d92e41c1d8191a240e6fbc
 file:
 - statement:
     show_statement:
@@ -62,4 +62,22 @@ file:
         numeric_literal: '10'
     - keyword: FROM
     - quoted_literal: "'load_orders'"
+- statement_terminator: ;
+- statement:
+    show_statement:
+    - keyword: SHOW
+    - keyword: TASKS
+    - keyword: IN
+    - keyword: DATABASE
+    - keyword: ROOT
+    - keyword: ONLY
+- statement_terminator: ;
+- statement:
+    show_statement:
+    - keyword: SHOW
+    - keyword: TASKS
+    - keyword: IN
+    - keyword: SCHEMA
+    - keyword: ROOT
+    - keyword: ONLY
 - statement_terminator: ;
