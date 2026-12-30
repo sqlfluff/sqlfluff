@@ -123,3 +123,33 @@ def test__parser__matchresult2_apply_zero_length_with_context(
         seg.to_tuple(show_raw=True, include_meta=True) for seg in out_segments
     )
     assert serialised == (("dedent", ""),)
+
+
+def test__parser__matchresult_empty_at_and_equality():
+    """Test MatchResult.empty_at, equality, repr, len, bool, and validation."""
+    empty = MatchResult.empty_at(3)
+    assert empty == MatchResult(slice(3, 3))
+    assert empty != MatchResult.empty_at(4)
+    assert empty != "not a MatchResult"
+    assert len(empty) == 0
+    assert not empty
+    assert "matched_slice=slice(3, 3, None)" in repr(empty)
+
+    # Zero-length match with inserts is truthy even though len is 0.
+    insert_only = MatchResult(slice(2, 2), insert_segments=((2, Indent),))
+    assert len(insert_only) == 0
+    assert bool(insert_only) is True
+
+    # Non-empty match comparisons.
+    short = MatchResult(slice(1, 2))
+    longer = MatchResult(slice(1, 4))
+    assert len(short) == 1
+    assert bool(short) is True
+    assert longer.is_better_than(short)
+    assert not short.is_better_than(longer)
+
+    # Zero-length validation still rejects matched_class and child_matches.
+    with pytest.raises(AssertionError, match="matched_class"):
+        MatchResult(slice(1, 1), matched_class=ExampleSegment)
+    with pytest.raises(AssertionError, match="child_matches"):
+        MatchResult(slice(1, 1), child_matches=(short,))
