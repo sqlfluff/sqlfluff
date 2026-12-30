@@ -417,7 +417,7 @@ class SQLParseError(SQLBaseError):
     def __init__(
         self,
         description: Optional[str] = None,
-        segment: Optional["BaseSegment"] = None,
+        segment: Optional[Union["BaseSegment", _ArenaAnchor]] = None,
         line_no: int = 0,
         line_pos: int = 0,
         ignore: bool = False,
@@ -425,7 +425,7 @@ class SQLParseError(SQLBaseError):
         warning: Optional[bool] = None,
     ) -> None:
         # Store the segment on creation - we might need it later
-        self.segment = segment
+        self.segment: Optional[Union["BaseSegment", _ArenaAnchor]] = segment
         super().__init__(
             description=description,
             pos=segment.pos_marker if segment else None,
