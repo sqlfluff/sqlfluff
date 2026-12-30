@@ -117,12 +117,14 @@ class Rule_CV10(BaseRule):
             # Narrow Optional[PositionMarker] to non-None (for mypy).
             assert pos_marker is not None
 
+            source_str = pos_marker.source_str()
             # Check whether the quote characters are inside the template.
-            # For the leading quote we need to account for string prefix characters.
-            leading_quote_inside_template = pos_marker.source_str()[:2].lstrip(
+            # For the leading quote we need to account for 1- or 2-char string
+            # prefix characters (e.g. r, b, rb, br).
+            leading_quote_inside_template = source_str[:3].lstrip(
                 self._string_prefix_chars
-            )[0] not in ['"', "'"]
-            trailing_quote_inside_template = pos_marker.source_str()[-1] not in [
+            )[:1] not in ['"', "'"]
+            trailing_quote_inside_template = source_str[-1:] not in [
                 '"',
                 "'",
             ]
@@ -174,7 +176,7 @@ class Rule_CV10(BaseRule):
         if fixed_string != context.segment.raw:
             # We can't just set the primary type, but we have to ensure that the
             # subtypes are properly set too so that the re-parse checks pass.
-            if fixed_string[0] == "'":
+            if fixed_string[-1] == "'":
                 _instance_types = ("quoted_literal", "single_quote")
             else:
                 _instance_types = ("quoted_literal", "double_quote")
