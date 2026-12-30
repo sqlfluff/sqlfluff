@@ -8615,6 +8615,9 @@ class TableExpressionSegment(ansi.TableExpressionSegment):
     """
 
     match_grammar: Matchable = OneOf(
+        # `ONLY` comes first, otherwise `ONLY (t)` is read as a function
+        # called `ONLY`.
+        Sequence("ONLY", OptionallyBracketed(Ref("TableReferenceSegment"))),
         Ref("ValuesClauseSegment"),
         Ref("BareFunctionSegment"),
         Sequence(
