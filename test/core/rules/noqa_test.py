@@ -29,6 +29,17 @@ def test__linter__raises_malformed_noqa():
         result.check_tuples()
 
 
+def test__linter__raises_malformed_noqa_in_unrendered_block():
+    """A badly formatted noqa inside a macro body is still raised."""
+    lntr = Linter(dialect="ansi")
+    result = lntr.lint_string_wrapped(
+        "{% macro m() %}\n    select 1 --noqa missing colon\n{% endmacro %}\nselect 1\n"
+    )
+
+    with pytest.raises(SQLParseError):
+        result.check_tuples()
+
+
 @pytest.mark.parametrize(
     "input,expected",
     [

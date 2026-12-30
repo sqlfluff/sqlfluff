@@ -1743,3 +1743,32 @@ test_fail_unrendered_jinja_macro_body_url_comment:
     {% endmacro %}
     select 1
   line_numbers: [2]
+
+test_pass_unrendered_jinja_macro_body_inline_comment_ignored:
+  # A comment-only line inside a macro body counts as a comment line.
+  pass_str: |
+    {% macro m() %}
+        -- a very long comment line inside a macro body that goes well over the limit
+        select 1
+    {% endmacro %}
+    select 1
+  configs:
+    rules:
+      layout.long_lines:
+        ignore_comment_lines: true
+
+test_pass_unrendered_jinja_macro_body_one_line_block_comment_ignored:
+  pass_str: |
+    {% macro m() %}
+        /* a very long block comment on one line inside a macro body, over the limit */
+        select 1
+    {% endmacro %}
+    select 1
+  configs:
+    rules:
+      layout.long_lines:
+        ignore_comment_lines: true
+
+test_pass_unrendered_jinja_tag_split_at_end_of_file:
+  # The last source line sits inside a placeholder, with no newline after it.
+  pass_str: "select 1\n{% if false %}\nselect 2 {% endif\n %}"
