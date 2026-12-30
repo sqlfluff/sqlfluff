@@ -263,3 +263,114 @@ test_fail_qualified_wildcard_still_fixed:
   fix_str: |
     select a.*, b.* from a
     inner join b ON a.id = b.id
+
+test_fail_using_alias_is_not_fixed:
+  # PostgreSQL allows an alias for the USING clause, which ON cannot have.
+  fail_str: |
+    select a.x from a
+    inner join b using (id) as j
+  # An unfixable violation: no fixes are proposed at all.
+  violations:
+    - code: ST07
+      description: Found USING statement. Expected only ON statements.
+      name: structure.using
+      warning: False
+      fixes: []
+      start_line_no: 2
+      start_line_pos: 14
+      start_file_pos: 31
+      end_line_no: 2
+      end_line_pos: 19
+      end_file_pos: 36
+  configs:
+    core:
+      dialect: postgres
+
+test_fail_duckdb_asof_join_is_not_fixed:
+  # The last USING column of an ASOF join is compared with >=, not =.
+  fail_str: |
+    select t.x from trades as t
+    asof join prices as p using (symbol, ts)
+  configs:
+    core:
+      dialect: duckdb
+
+test_fail_snowflake_asof_join_still_fixed:
+  # In Snowflake the USING columns of an ASOF join are all equalities.
+  fail_str: |
+    select t.x from trades as t
+    asof join prices as p match_condition (t.ts >= p.ts) using (symbol)
+  fix_str: |
+    select t.x from trades as t
+    asof join prices as p match_condition (t.ts >= p.ts) ON t.symbol = p.symbol
+  configs:
+    core:
+      dialect: snowflake
+
+test_fail_quoted_identifiers_are_kept:
+  fail_str: |
+    select 1 from "order"
+    inner join b using ("when")
+  fix_str: |
+    select 1 from "order"
+    inner join b ON "order"."when" = b."when"
+  configs:
+    core:
+      dialect: postgres
+
+test_fail_single_quoted_alias:
+  fail_str: |
+    select 1 from a as 'x'
+    inner join b using (id)
+  fix_str: |
+    select 1 from a as 'x'
+    inner join b ON x.id = b.id
+  configs:
+    core:
+      dialect: duckdb
+
+test_fail_bigquery_backticked_path:
+  # The implicit alias is the last part of the path, not the whole of it.
+  fail_str: |
+    select 1 from `project.dataset.a`
+    inner join b using (id)
+  fix_str: |
+    select 1 from `project.dataset.a`
+    inner join b ON a.id = b.id
+  configs:
+    core:
+      dialect: bigquery
+
+test_fail_quoted_alias_keeps_quotes:
+  fail_str: |
+    select 1 from a as "Q T"
+    inner join b using (id)
+  fix_str: |
+    select 1 from a as "Q T"
+    inner join b ON "Q T".id = b.id
+  configs:
+    core:
+      dialect: postgres
+
+test_fail_quoted_alias_with_escaped_quote:
+  fail_str: |
+    select 1 from a as "Q""T"
+    inner join b using (id)
+  fix_str: |
+    select 1 from a as "Q""T"
+    inner join b ON "Q""T".id = b.id
+  configs:
+    core:
+      dialect: postgres
+
+test_fail_snowflake_quoted_alias_with_escaped_quote:
+  # Must not be shortened to ``Q.id``, which parses but names another table.
+  fail_str: |
+    select 1 from a as "Q""T"
+    inner join b using (id)
+  fix_str: |
+    select 1 from a as "Q""T"
+    inner join b ON "Q""T".id = b.id
+  configs:
+    core:
+      dialect: snowflake

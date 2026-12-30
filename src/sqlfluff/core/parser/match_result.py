@@ -4,11 +4,10 @@ This should be the default response from any `match` method.
 """
 
 from collections import Counter, defaultdict
-from collections.abc import Sequence
-from dataclasses import dataclass, field, replace
+from collections.abc import Mapping, Sequence
+from types import MappingProxyType
 from typing import TYPE_CHECKING, Any, DefaultDict, Optional, Union
 
-from sqlfluff.core.helpers.slice import slice_length
 from sqlfluff.core.parser.markers import PositionMarker
 from sqlfluff.core.parser.metadata import MetaSegmentExclusions, match_bounds
 
@@ -30,9 +29,18 @@ def _get_point_pos_at_idx(
         return _prev_pos.end_point_marker()
 
 
-@dataclass(frozen=True)
+# Shared immutable empty mapping for default segment_kwargs to avoid allocating
+# a fresh dict on every MatchResult (especially MatchResult.empty_at).
+_EMPTY_SEGMENT_KWARGS: Mapping[str, Any] = MappingProxyType({})
+
+
 class MatchResult:
     """This should be the default response from any `match` method.
+
+    Implemented as a ``__slots__`` class rather than ``@dataclass(frozen=True)``
+    to avoid per-instance ``object.__setattr__`` and default-dict allocation
+    overhead on the parser's hottest allocation path. Instances are treated as
+    immutable by convention.
 
     All references and indices are in reference to a single root tuple
     of segments. This result contains enough information to actually
@@ -53,43 +61,72 @@ class MatchResult:
     classes later.
     """
 
-    # Slice in the reference tuple
-    matched_slice: slice
-    # Reference to the kind of segment to create.
-    # NOTE: If this is null, it means we've matched a sequence of segments
-    # but not yet created a container to put them in.
-    matched_class: Optional[type["BaseSegment"]] = None
-    # kwargs to pass to the segment on creation.
-    segment_kwargs: dict[str, Any] = field(default_factory=dict)
-    # Types and indices to add in new segments (they'll be meta segments)
-    insert_segments: tuple[tuple[int, type["MetaSegment"]], ...] = field(
-        default_factory=tuple
+    __slots__ = (
+        "matched_slice",
+        "matched_class",
+        "segment_kwargs",
+        "insert_segments",
+        "child_matches",
     )
-    # Child segment matches (this is the recursive bit)
-    child_matches: tuple["MatchResult", ...] = field(default_factory=tuple)
 
-    def __post_init__(self) -> None:
-        """Do some lightweight validation post instantiation."""
-        if not slice_length(self.matched_slice):
+    def __init__(
+        self,
+        matched_slice: slice,
+        matched_class: Optional[type["BaseSegment"]] = None,
+        segment_kwargs: Optional[Mapping[str, Any]] = None,
+        insert_segments: tuple[tuple[int, type["MetaSegment"]], ...] = (),
+        child_matches: tuple["MatchResult", ...] = (),
+    ) -> None:
+        self.matched_slice = matched_slice
+        self.matched_class = matched_class
+        self.segment_kwargs: Mapping[str, Any] = (
+            _EMPTY_SEGMENT_KWARGS if segment_kwargs is None else segment_kwargs
+        )
+        self.insert_segments = insert_segments
+        self.child_matches = child_matches
+        if matched_slice.stop <= matched_slice.start:
             # Zero length matches with inserts are allowed, but not with
             # matched_class or child_matches.
-            assert not self.matched_class, (
+            assert not matched_class, (
                 "Tried to create zero length MatchResult with "
                 "`matched_class`. This MatchResult is invalid. "
-                f"{self.matched_class} @{self.matched_slice}"
+                f"{matched_class} @{matched_slice}"
             )
-            assert not self.child_matches, (
+            assert not child_matches, (
                 "Tried to create zero length MatchResult with "
                 "`child_matches`. Is this allowed?! "
                 f"Result: {self}"
             )
 
+    def __eq__(self, other: object) -> bool:
+        if not isinstance(other, MatchResult):
+            return NotImplemented
+        return (
+            self.matched_slice == other.matched_slice
+            and self.matched_class == other.matched_class
+            and self.segment_kwargs == other.segment_kwargs
+            and self.insert_segments == other.insert_segments
+            and self.child_matches == other.child_matches
+        )
+
+    def __repr__(self) -> str:
+        return (
+            f"MatchResult(matched_slice={self.matched_slice!r}, "
+            f"matched_class={self.matched_class!r}, "
+            f"segment_kwargs={self.segment_kwargs!r}, "
+            f"insert_segments={self.insert_segments!r}, "
+            f"child_matches={self.child_matches!r})"
+        )
+
     def __len__(self) -> int:
-        return slice_length(self.matched_slice)
+        length: int = self.matched_slice.stop - self.matched_slice.start
+        return length
 
     def __bool__(self) -> bool:
         """A MatchResult is truthy if it has length or inserts."""
-        return len(self) > 0 or bool(self.insert_segments)
+        return bool(
+            self.matched_slice.stop > self.matched_slice.start or self.insert_segments
+        )
 
     def __str__(self) -> str:
         return self.stringify()
@@ -111,11 +148,22 @@ class MatchResult:
     @classmethod
     def empty_at(cls, idx: int) -> "MatchResult":
         """Create an empty match at a particular index."""
-        return cls(slice(idx, idx))
+        # Hot path: bypass __init__ validation since an empty slice with no
+        # matched_class or child_matches is always valid.
+        res = cls.__new__(cls)
+        res.matched_slice = slice(idx, idx)
+        res.matched_class = None
+        res.segment_kwargs = _EMPTY_SEGMENT_KWARGS
+        res.insert_segments = ()
+        res.child_matches = ()
+        return res
 
     def is_better_than(self, other: "MatchResult") -> bool:
         """A match is better compared on length."""
-        return len(self) > len(other)
+        better: bool = (self.matched_slice.stop - self.matched_slice.start) > (
+            other.matched_slice.stop - other.matched_slice.start
+        )
+        return better
 
     def append(
         self,
@@ -128,10 +176,16 @@ class MatchResult:
         match.
         """
         # If the current match is empty, just return the other.
-        if not len(self) and not self.insert_segments:
+        if (
+            self.matched_slice.stop <= self.matched_slice.start
+            and not self.insert_segments
+        ):
             return other
         # If the same is true of the other, just return self.
-        if not len(other) and not other.insert_segments:
+        if (
+            other.matched_slice.stop <= other.matched_slice.start
+            and not other.insert_segments
+        ):
             return self  # pragma: no cover
 
         # Otherwise the two must follow each other.
@@ -160,7 +214,7 @@ class MatchResult:
         self,
         outer_class: type["BaseSegment"],
         insert_segments: tuple[tuple[int, type["MetaSegment"]], ...] = (),
-        segment_kwargs: dict[str, Any] = {},
+        segment_kwargs: Optional[Mapping[str, Any]] = None,
     ) -> "MatchResult":
         """Wrap this result with an outer class.
 
@@ -170,7 +224,10 @@ class MatchResult:
         # If it's a failed (empty) match, then just pass straight
         # through. It's not valid to add a matched class to an empty
         # result.
-        if not slice_length(self.matched_slice) and not self.insert_segments:
+        if (
+            self.matched_slice.stop <= self.matched_slice.start
+            and not self.insert_segments
+        ):
             assert not insert_segments, "Cannot wrap inserts onto an empty match."
             return self
 
@@ -217,7 +274,7 @@ class MatchResult:
         # every level of a potentially large tree (e.g. long column/UNION/IN
         # lists produce nodes with many trigger locations).
         result_segments_list: list["BaseSegment"] = []
-        if not slice_length(self.matched_slice):
+        if self.matched_slice.stop <= self.matched_slice.start:
             assert not self.matched_class, (
                 "Tried to apply zero length MatchResult with "
                 "`matched_class`. This MatchResult is invalid. "
@@ -357,8 +414,12 @@ class MatchResult:
                 rebuilt.append(match)
             else:
                 rebuilt.append(
-                    replace(
-                        match, child_matches=children, insert_segments=tuple(inserts)
+                    MatchResult(
+                        matched_slice=match.matched_slice,
+                        matched_class=match.matched_class,
+                        segment_kwargs=match.segment_kwargs,
+                        insert_segments=tuple(inserts),
+                        child_matches=children,
                     )
                 )
         return rebuilt[0]

@@ -6,6 +6,7 @@ any children, and the output of the lexer.
 
 import functools
 import weakref
+from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any, Callable, Optional, Union, cast
 
 import regex as re
@@ -400,7 +401,7 @@ class RawSegment(BaseSegment):
     def from_result_segments(
         cls,
         result_segments: tuple[BaseSegment, ...],
-        segment_kwargs: dict[str, Any],
+        segment_kwargs: Mapping[str, Any],
     ) -> "RawSegment":
         """Create a RawSegment from result segments."""
         assert len(result_segments) == 1
