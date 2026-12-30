@@ -443,6 +443,61 @@ oracle_dialect.add(
         ),
     ),
     OracleCollectionItemGrammar=OneOf("COLUMN_VALUE", Ref("ColumnReferenceSegment")),
+    OracleInmemoryMemcompressGrammar=OneOf(
+        Sequence("NO", "MEMCOMPRESS"),
+        Sequence(
+            "MEMCOMPRESS",
+            "FOR",
+            OneOf(
+                "DML",
+                Sequence("QUERY", OneOf("LOW", "HIGH", optional=True)),
+                Sequence("CAPACITY", OneOf("LOW", "HIGH", optional=True)),
+                Sequence("ARCHIVE", OneOf("LOW", "HIGH", optional=True)),
+            ),
+        ),
+    ),
+    OracleInmemoryAttributesGrammar=AnySetOf(
+        Ref("OracleInmemoryMemcompressGrammar"),
+        Sequence(
+            "PRIORITY",
+            OneOf("NONE", "LOW", "MEDIUM", "HIGH", "CRITICAL"),
+        ),
+        # NOTE: Both the AUTO/BY and FOR SERVICE sub-options are
+        # individually optional. This means bare `DISTRIBUTE`
+        # (with neither sub-option) is accepted by the grammar.
+        # This is intentional: Oracle allows `DISTRIBUTE` alone
+        # to reset to the default distribution method.
+        Sequence(
+            "DISTRIBUTE",
+            OneOf(
+                "AUTO",
+                Sequence(
+                    "BY",
+                    OneOf(
+                        Sequence("ROWID", "RANGE"),
+                        "PARTITION",
+                        "SUBPARTITION",
+                    ),
+                ),
+                optional=True,
+            ),
+            Sequence(
+                "FOR",
+                "SERVICE",
+                OneOf(
+                    "DEFAULT",
+                    "ALL",
+                    "NONE",
+                    Ref("ObjectReferenceSegment"),
+                ),
+                optional=True,
+            ),
+        ),
+        OneOf(
+            Sequence("DUPLICATE", Ref.keyword("ALL", optional=True)),
+            Sequence("NO", "DUPLICATE"),
+        ),
+    ),
     OracleTableCompressionGrammar=OneOf(
         "NOCOMPRESS",
         Sequence(
@@ -1364,26 +1419,12 @@ class OracleIlmClauseSegment(BaseSegment):
             Sequence(
                 "SET",
                 "INMEMORY",
-                Sequence(
-                    "MEMCOMPRESS",
-                    "FOR",
-                    OneOf("DML", "QUERY", "CAPACITY"),
-                    OneOf("LOW", "HIGH", optional=True),
-                    optional=True,
-                ),
-                Sequence(
-                    "PRIORITY",
-                    OneOf("NONE", "LOW", "MEDIUM", "HIGH", "CRITICAL"),
-                    optional=True,
-                ),
+                Ref("OracleInmemoryAttributesGrammar", optional=True),
             ),
             Sequence(
                 "MODIFY",
                 "INMEMORY",
-                "MEMCOMPRESS",
-                "FOR",
-                OneOf("DML", "QUERY", "CAPACITY"),
-                OneOf("LOW", "HIGH", optional=True),
+                Ref("OracleInmemoryMemcompressGrammar"),
             ),
             Sequence("NO", "INMEMORY"),
         ),
@@ -3233,64 +3274,7 @@ class OraclePhysicalAttributesSegment(BaseSegment):
         OneOf(
             Sequence(
                 "INMEMORY",
-                AnySetOf(
-                    OneOf(
-                        Sequence("NO", "MEMCOMPRESS"),
-                        Sequence(
-                            "MEMCOMPRESS",
-                            "FOR",
-                            OneOf(
-                                "DML",
-                                Sequence("QUERY", OneOf("LOW", "HIGH", optional=True)),
-                                Sequence(
-                                    "CAPACITY", OneOf("LOW", "HIGH", optional=True)
-                                ),
-                                Sequence(
-                                    "ARCHIVE", OneOf("LOW", "HIGH", optional=True)
-                                ),
-                            ),
-                        ),
-                    ),
-                    Sequence(
-                        "PRIORITY",
-                        OneOf("NONE", "LOW", "MEDIUM", "HIGH", "CRITICAL"),
-                    ),
-                    # NOTE: Both the AUTO/BY and FOR SERVICE sub-options are
-                    # individually optional. This means bare `DISTRIBUTE`
-                    # (with neither sub-option) is accepted by the grammar.
-                    # This is intentional: Oracle allows `DISTRIBUTE` alone
-                    # to reset to the default distribution method.
-                    Sequence(
-                        "DISTRIBUTE",
-                        OneOf(
-                            "AUTO",
-                            Sequence(
-                                "BY",
-                                OneOf(
-                                    Sequence("ROWID", "RANGE"),
-                                    "PARTITION",
-                                    "SUBPARTITION",
-                                ),
-                            ),
-                            optional=True,
-                        ),
-                        Sequence(
-                            "FOR",
-                            "SERVICE",
-                            OneOf(
-                                "DEFAULT",
-                                "ALL",
-                                "NONE",
-                                Ref("ObjectReferenceSegment"),
-                            ),
-                            optional=True,
-                        ),
-                    ),
-                    OneOf(
-                        Sequence("DUPLICATE", Ref.keyword("ALL", optional=True)),
-                        Sequence("NO", "DUPLICATE"),
-                    ),
-                ),
+                Ref("OracleInmemoryAttributesGrammar", optional=True),
             ),
             Sequence("NO", "INMEMORY"),
         ),

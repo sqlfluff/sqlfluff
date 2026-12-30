@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: 3e4c4084b8f4130972f0b7503d1466158051a2a9c196f3baeb5b59230da8cb59
+_hash: 1e1da3b520fbc3b06eb45c4aa24e8c0815ec3d179fadfca6572423cfb62befc5
 file:
   batch:
   - statement:
@@ -250,4 +250,89 @@ file:
           oracle_ilm_clause:
           - keyword: ILM
           - keyword: DISABLE_ALL
+  - statement_terminator: ;
+  - statement:
+      alter_table_statement:
+      - keyword: ALTER
+      - keyword: TABLE
+      - table_reference:
+          naked_identifier: t
+      - alter_table_properties:
+          oracle_ilm_clause:
+          - keyword: ILM
+          - keyword: DISABLE
+          - keyword: POLICY
+          - naked_identifier: p1
+  - statement_terminator: ;
+  - statement:
+      alter_table_statement:
+      - keyword: ALTER
+      - keyword: TABLE
+      - table_reference:
+          naked_identifier: t
+      - alter_table_properties:
+          oracle_ilm_clause:
+          - keyword: ILM
+          - keyword: DELETE_ALL
+  - statement_terminator: ;
+  - statement:
+      alter_table_statement:
+      - keyword: ALTER
+      - keyword: TABLE
+      - table_reference:
+          naked_identifier: t
+      - alter_table_properties:
+          oracle_ilm_clause:
+          - keyword: ILM
+          - keyword: ENABLE_ALL
+  - statement_terminator: ;
+  - statement:
+      alter_table_statement:
+      - keyword: ALTER
+      - keyword: TABLE
+      - table_reference:
+          naked_identifier: t
+      - alter_table_properties:
+          oracle_ilm_clause:
+          - keyword: ILM
+          - keyword: ADD
+          - keyword: POLICY
+          - keyword: SET
+          - keyword: INMEMORY
+          - keyword: PRIORITY
+          - keyword: HIGH
+          - keyword: DISTRIBUTE
+          - keyword: AUTO
+          - keyword: DUPLICATE
+          - keyword: ALL
+          - keyword: SEGMENT
+          - keyword: AFTER
+          - numeric_literal: '1'
+          - keyword: DAY
+          - keyword: OF
+          - keyword: CREATION
+  - statement_terminator: ;
+  - statement:
+      alter_table_statement:
+      - keyword: ALTER
+      - keyword: TABLE
+      - table_reference:
+          naked_identifier: t
+      - alter_table_properties:
+          oracle_ilm_clause:
+          - keyword: ILM
+          - keyword: ADD
+          - keyword: POLICY
+          - keyword: MODIFY
+          - keyword: INMEMORY
+          - keyword: MEMCOMPRESS
+          - keyword: FOR
+          - keyword: CAPACITY
+          - keyword: HIGH
+          - keyword: AFTER
+          - numeric_literal: '30'
+          - keyword: DAYS
+          - keyword: OF
+          - keyword: 'NO'
+          - keyword: ACCESS
   - statement_terminator: ;
