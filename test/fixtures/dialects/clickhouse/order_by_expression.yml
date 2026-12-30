@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: 0cac38e30011455d9da975c5458ebf7dbb97146c11ec44e4b06dfe14e73ae21f
+_hash: 3bdf8dbcdfc1367b42ad147c071b8407ac321b39537a179e5de8dcea7791afc2
 file:
 - statement:
     create_table_statement:
@@ -16,7 +16,7 @@ file:
     - on_cluster_clause:
       - keyword: 'ON'
       - keyword: CLUSTER
-      - quoted_identifier: "'{cluster}'"
+      - quoted_literal: "'{cluster}'"
     - bracketed:
       - start_bracket: (
       - column_definition:
