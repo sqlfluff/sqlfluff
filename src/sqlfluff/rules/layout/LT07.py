@@ -151,7 +151,7 @@ class Rule_LT07(BaseRule):
         for seg in cte_end_brackets:
             contains_non_whitespace = False
             seen_template = False
-            idx = context.segment.raw_segment_index(seg)
+            idx = context.segment.raw_segment_index_by_id(seg)
             self.logger.debug("End bracket %s has idx %s", seg, idx)
             # Search backward through the raw segments from just before
             # the location of the bracket. We index rather than slice, as

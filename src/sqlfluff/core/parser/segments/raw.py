@@ -271,6 +271,12 @@ class RawSegment(BaseSegment):
         """Iterate raw segments, mostly for searching."""
         return [self]
 
+    def raw_segment_index_by_id(self, raw_segment: BaseSegment) -> int:
+        """Return 0 when `raw_segment` matches this leaf, avoiding index caching."""
+        if raw_segment is self:
+            return 0
+        return self.raw_segments.index(cast("RawSegment", raw_segment))
+
     def raw_trimmed(self) -> str:
         """Return a trimmed version of the raw content.
 
