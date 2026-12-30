@@ -94,3 +94,28 @@ test_pass_distinct_subquery_inside_count:
         )
     FROM
         dataset_name.table_name;
+
+test_pass_distinct_row_constructor_inside_count:
+  pass_str: SELECT COUNT(DISTINCT (a, b)) FROM foo
+  configs:
+    core:
+      dialect: postgres
+
+test_pass_distinct_row_constructor_inside_count_no_space:
+  pass_str: SELECT COUNT(DISTINCT(a, b)) FROM foo
+  configs:
+    core:
+      dialect: postgres
+
+test_pass_distinct_row_constructor_inside_array_agg:
+  pass_str: SELECT ARRAY_AGG(DISTINCT (a, b) ORDER BY a) FROM foo
+  configs:
+    core:
+      dialect: postgres
+
+test_fail_distinct_double_parens_row_constructor_inside_count:
+  fail_str: SELECT COUNT(DISTINCT ((a, b))) FROM foo
+  fix_str: SELECT COUNT(DISTINCT (a, b)) FROM foo
+  configs:
+    core:
+      dialect: postgres
