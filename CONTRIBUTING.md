@@ -20,7 +20,7 @@ with documentation improvements. Keep in mind that there are linting checks in
 place for good formatting so keep an eye on the tests whenever submitting a PR.
 :star2: **Fifth** - if you are so inclined - pull requests on the core codebase
 are always welcome. Dialect additions are often a good entry point for new
-contributors, and we have [a dialect contribution guide](https://docs.sqlfluff.com/en/stable/contributing/dialect.html)
+contributors, and we have [a dialect contribution guide](https://docs.sqlfluff.com/en/latest/contributing/dialect.html)
 to help you through your first contribution. Bear in mind that all the tests
 should pass, and test coverage should not decrease unduly as part of the
 changes which you make. You may find it useful to familiarise yourself with the
