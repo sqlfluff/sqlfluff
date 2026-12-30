@@ -294,6 +294,120 @@ test_fail_copy_statement_nested_cte_still_reordered:
     core:
       dialect: postgres
 
+test_pass_export_data_cte_wildcard_bigquery:
+  pass_str: |
+    EXPORT DATA OPTIONS(uri='gs://bucket/*.csv', format='CSV') AS
+    WITH final AS (
+        SELECT max(w) AS m, x FROM b GROUP BY x
+    )
+    SELECT * FROM final;
+  configs:
+    core:
+      dialect: bigquery
+
+test_pass_copy_statement_from_subquery_wildcard_postgres:
+  pass_str: |
+    COPY (
+        SELECT * FROM (SELECT max(w) AS m, x FROM b GROUP BY x) AS sub
+    ) TO STDOUT;
+  configs:
+    core:
+      dialect: postgres
+
+test_pass_copy_statement_chained_cte_qualified_wildcard_postgres:
+  pass_str: |
+    COPY (
+        WITH a AS (SELECT max(w) AS m, x FROM b GROUP BY x),
+        final AS (SELECT * FROM a)
+        SELECT final.* FROM final
+    ) TO STDOUT;
+  configs:
+    core:
+      dialect: postgres
+
+test_pass_copy_statement_join_qualified_wildcard_postgres:
+  pass_str: |
+    COPY (
+        SELECT sub.*
+        FROM t
+        INNER JOIN (SELECT max(w) AS m, x FROM b GROUP BY x) AS sub ON t.x = sub.x
+    ) TO STDOUT;
+  configs:
+    core:
+      dialect: postgres
+
+test_pass_copy_statement_cte_through_subquery_wildcard_postgres:
+  pass_str: |
+    COPY (
+        WITH a AS (SELECT max(w) AS m, x FROM b GROUP BY x)
+        SELECT *, 1 AS flag
+        FROM (SELECT * FROM a) AS sub
+        INNER JOIN t ON sub.x = t.x
+    ) TO STDOUT;
+  configs:
+    core:
+      dialect: postgres
+
+test_fail_copy_statement_from_subquery_without_wildcard_still_reordered:
+  fail_str: |
+    COPY (
+        SELECT m, x FROM (SELECT max(w) AS m, x FROM b GROUP BY x) AS sub
+    ) TO STDOUT;
+  fix_str: |
+    COPY (
+        SELECT m, x FROM (SELECT x, max(w) AS m FROM b GROUP BY x) AS sub
+    ) TO STDOUT;
+  configs:
+    core:
+      dialect: postgres
+
+test_fail_copy_statement_join_other_qualified_wildcard_still_reordered:
+  fail_str: |
+    COPY (
+        SELECT t.*
+        FROM t
+        INNER JOIN (SELECT max(w) AS m, x FROM b GROUP BY x) AS sub ON t.x = sub.x
+    ) TO STDOUT;
+  fix_str: |
+    COPY (
+        SELECT t.*
+        FROM t
+        INNER JOIN (SELECT x, max(w) AS m FROM b GROUP BY x) AS sub ON t.x = sub.x
+    ) TO STDOUT;
+  configs:
+    core:
+      dialect: postgres
+
+test_fail_copy_statement_unused_cte_with_wildcard_still_reordered:
+  fail_str: |
+    COPY (
+        WITH unused AS (SELECT max(w) AS m, x FROM b GROUP BY x),
+        final AS (SELECT 1 AS a)
+        SELECT * FROM final
+    ) TO STDOUT;
+  fix_str: |
+    COPY (
+        WITH unused AS (SELECT x, max(w) AS m FROM b GROUP BY x),
+        final AS (SELECT 1 AS a)
+        SELECT * FROM final
+    ) TO STDOUT;
+  configs:
+    core:
+      dialect: postgres
+
+test_fail_copy_statement_exists_under_wildcard_still_reordered:
+  fail_str: |
+    COPY (
+        SELECT * FROM a WHERE EXISTS (SELECT max(w), x FROM b GROUP BY x)
+    ) TO STDOUT;
+  fix_str: |
+    COPY (
+        SELECT * FROM a WHERE EXISTS (SELECT x, max(w) FROM b GROUP BY x)
+    ) TO STDOUT;
+  configs:
+    core:
+      dialect: postgres
+
 test_fail_update_where_subquery_still_reordered:
   fail_str: |
     UPDATE t SET a = 1 WHERE EXISTS (SELECT max(w), x FROM s GROUP BY x);

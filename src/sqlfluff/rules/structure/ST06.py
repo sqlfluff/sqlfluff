@@ -1,7 +1,7 @@
 """Implementation of Rule ST06."""
 
 from collections.abc import Iterator
-from typing import Optional
+from typing import Any, Optional
 
 from sqlfluff.core.parser import BaseSegment
 from sqlfluff.core.rules import (
@@ -68,6 +68,23 @@ _EXPORT_QUERY_PASSTHROUGH_TYPES = frozenset(
     {
         "bracketed",
         "with_compound_statement",
+    }
+)
+_EXPORT_FROM_PASSTHROUGH_TYPES = frozenset(
+    {
+        "bracketed",
+        "from_clause",
+        "from_expression",
+        "join_clause",
+    }
+)
+_FROM_WALK_STOP_TYPES = frozenset(
+    {
+        "select_statement",
+        "unordered_select_statement_segment",
+        "with_compound_statement",
+        "join_on_condition",
+        "expression",
     }
 )
 _SIMPLE_DIRECT_TYPES = frozenset(
@@ -250,6 +267,135 @@ def _is_row_comparison_subquery(select: BaseSegment) -> bool:
     return False  # pragma: no cover
 
 
+def _select_wildcard_targets(
+    select_stmt: BaseSegment,
+) -> tuple[bool, frozenset[str]]:
+    """Return ``(has_unqualified_star, qualified_prefixes_upper)`` for ``select_stmt``."""
+    select_clause = select_stmt.get_child("select_clause")
+    if (
+        select_clause is None
+        or "wildcard_expression" not in select_clause.descendant_type_set
+    ):
+        return False, frozenset()
+    has_unqualified = False
+    prefixes: set[str] = set()
+    for elem in select_clause.get_children("select_clause_element"):
+        wildcard = elem.get_child("wildcard_expression")
+        if wildcard is None:
+            continue
+        wildcard_id = wildcard.get_child("wildcard_identifier")
+        if wildcard_id is None:
+            continue  # pragma: no cover
+        identifiers = list(wildcard_id.get_children("identifier"))
+        if not identifiers:
+            has_unqualified = True
+        else:
+            prefixes.add(identifiers[-1].raw_upper)
+    return has_unqualified, frozenset(prefixes)
+
+
+def _from_element_matches_wildcard(
+    from_elem: BaseSegment,
+    has_unqualified: bool,
+    prefixes: frozenset[str],
+) -> bool:
+    """Return whether ``from_elem``'s columns are expanded by the wildcard."""
+    if has_unqualified:
+        return True
+    if not prefixes:
+        return False
+    alias = from_elem.get_child("alias_expression")
+    if alias is not None:
+        ident = alias.get_child("identifier")
+        if ident is not None:
+            return ident.raw_upper in prefixes
+    table_expr = from_elem.get_child("table_expression")
+    if table_expr is not None:
+        table_ref = table_expr.get_child("table_reference")
+        if table_ref is not None:
+            return table_ref.raw_upper in prefixes
+    return False  # pragma: no cover
+
+
+def _direct_from_elements(select_stmt: BaseSegment) -> Iterator[BaseSegment]:
+    """Yield ``from_expression_element`` segments owned directly by ``select_stmt``."""
+    from_clause = select_stmt.get_child("from_clause")
+    if from_clause is None:
+        return  # pragma: no cover
+    stack = list(from_clause.segments)
+    while stack:
+        seg = stack.pop()
+        ctypes = seg.class_types
+        if "from_expression_element" in ctypes:
+            yield seg
+            continue
+        if not ctypes.isdisjoint(_FROM_WALK_STOP_TYPES):
+            continue
+        if seg.segments:
+            stack.extend(seg.segments)
+
+
+def _get_export_wildcard_cte_refs(
+    with_compound_statement: BaseSegment,
+) -> frozenset[str]:
+    """Return uppercase CTE names whose columns pass through wildcards to the output."""
+    if "wildcard_expression" not in with_compound_statement.descendant_type_set:
+        return frozenset()
+
+    cte_bodies: dict[str, BaseSegment] = {}
+    worklist: list[BaseSegment] = []
+    query_wrapper_types = _SELECT_STATEMENT_TYPES | {"bracketed", "set_expression"}
+    for child in with_compound_statement.segments:
+        ctypes = child.class_types
+        if "common_table_expression" in ctypes:
+            ident = child.get_child("identifier")
+            if ident is not None:
+                cte_bodies[ident.raw_upper] = child
+        elif not ctypes.isdisjoint(query_wrapper_types):
+            worklist.append(child)
+
+    exported_ctes: set[str] = set()
+    visited_queries: set[int] = set()
+    while worklist:
+        query = worklist.pop()
+        query_id = id(query)
+        if query_id in visited_queries:
+            continue  # pragma: no cover
+        visited_queries.add(query_id)
+        ctypes = query.class_types
+        if not ctypes.isdisjoint(_SELECT_STATEMENT_TYPES):
+            has_unqualified, prefixes = _select_wildcard_targets(query)
+            if not has_unqualified and not prefixes:
+                continue  # pragma: no cover
+            for from_elem in _direct_from_elements(query):
+                if not _from_element_matches_wildcard(
+                    from_elem, has_unqualified, prefixes
+                ):
+                    continue  # pragma: no cover
+                table_expr = from_elem.get_child("table_expression")
+                if table_expr is None:
+                    continue  # pragma: no cover
+                table_ref = table_expr.get_child("table_reference")
+                if table_ref is not None:
+                    name = table_ref.raw_upper
+                    if name not in exported_ctes and name in cte_bodies:
+                        exported_ctes.add(name)
+                        worklist.append(cte_bodies[name])
+                else:
+                    bracket = table_expr.get_child("bracketed")
+                    if bracket is not None:
+                        worklist.append(bracket)
+        else:
+            for child in query.segments:
+                if "common_table_expression" not in child.class_types and not (
+                    child.class_types.isdisjoint(
+                        query_wrapper_types | {"with_compound_statement"}
+                    )
+                ):
+                    worklist.append(child)
+    return frozenset(exported_ctes)
+
+
 class Rule_ST06(BaseRule):
     """Select wildcards then simple targets before calculations and aggregates.
 
@@ -336,14 +482,66 @@ class Rule_ST06(BaseRule):
         return False  # pragma: no cover
 
     @staticmethod
-    def _is_export_query(parent_stack: tuple[BaseSegment, ...]) -> bool:
-        """Check for a COPY/EXPORT/UNLOAD owner without crossing nested queries."""
-        for ancestor in reversed(parent_stack[:-1]):
+    def _is_export_query(
+        parent_stack: tuple[BaseSegment, ...],
+        memory: dict[str, Any],
+    ) -> bool:
+        """Check for a COPY/EXPORT/UNLOAD owner, following wildcard CTEs/subqueries."""
+        idx = len(parent_stack) - 2
+        while idx >= 0:
+            ancestor = parent_stack[idx]
             ctypes = ancestor.class_types
             if not ctypes.isdisjoint(_EXPORT_QUERY_OWNER_TYPES):
                 return True
-            if ctypes.isdisjoint(_EXPORT_QUERY_PASSTHROUGH_TYPES):
-                return False
+            if not ctypes.isdisjoint(_EXPORT_QUERY_PASSTHROUGH_TYPES):
+                idx -= 1
+                continue
+            if "common_table_expression" in ctypes:
+                if idx == 0:
+                    return False  # pragma: no cover
+                wcs = parent_stack[idx - 1]
+                if "with_compound_statement" not in wcs.class_types:
+                    return False  # pragma: no cover
+                cte_ident = ancestor.get_child("identifier")
+                if cte_ident is None:
+                    return False  # pragma: no cover
+                cache: dict[int, frozenset[str]] = memory.setdefault(
+                    "st06_export_wildcard_ctes", {}
+                )
+                wcs_id = id(wcs)
+                exported_ctes = cache.get(wcs_id)
+                if exported_ctes is None:
+                    exported_ctes = _get_export_wildcard_cte_refs(wcs)
+                    cache[wcs_id] = exported_ctes
+                if cte_ident.raw_upper not in exported_ctes:
+                    return False
+                idx -= 2
+                continue
+            if "table_expression" in ctypes:
+                if idx == 0:
+                    return False  # pragma: no cover
+                from_elem = parent_stack[idx - 1]
+                if "from_expression_element" not in from_elem.class_types:
+                    return False  # pragma: no cover
+                outer_idx = idx - 2
+                while outer_idx >= 0 and not parent_stack[
+                    outer_idx
+                ].class_types.isdisjoint(_EXPORT_FROM_PASSTHROUGH_TYPES):
+                    outer_idx -= 1
+                if outer_idx < 0 or parent_stack[outer_idx].class_types.isdisjoint(
+                    _SELECT_STATEMENT_TYPES
+                ):
+                    return False  # pragma: no cover
+                has_unqualified, prefixes = _select_wildcard_targets(
+                    parent_stack[outer_idx]
+                )
+                if not _from_element_matches_wildcard(
+                    from_elem, has_unqualified, prefixes
+                ):
+                    return False
+                idx = outer_idx - 1
+                continue
+            return False
         return False  # pragma: no cover
 
     @staticmethod
@@ -623,8 +821,8 @@ class Rule_ST06(BaseRule):
             return None
 
         # COPY, EXPORT, and UNLOAD statements export the outer query's columns
-        # by position, while nested subqueries/CTEs remain order-insensitive.
-        if parent_stack and self._is_export_query(parent_stack):
+        # by position, including CTEs and FROM subqueries expanded via wildcards.
+        if parent_stack and self._is_export_query(parent_stack, context.memory):
             return None
 
         if parent_stack and any(self._implicit_column_references(parent_stack[-1])):
