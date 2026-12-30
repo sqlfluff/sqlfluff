@@ -21,10 +21,11 @@ class Rule_ST10(BaseRule):
     an automatic fix, and instead invites the user to resolve the problem
     manually.
 
-    Comparisons containing SQLite's ``random()`` or ``randomblob()`` are
-    skipped because repeated calls can return different values within one
-    statement. This includes nested calls. Other functions retain the usual
-    checks, including unknown functions.
+    Comparisons containing a function that the dialect's vendor documents as
+    returning a random value on each call, such as ``random()`` in PostgreSQL
+    or ``RAND()`` in MySQL, are skipped because repeated calls can return
+    different values within one statement. This includes nested calls. Other
+    functions retain the usual checks, including unknown functions.
 
     **Anti-pattern**
 
@@ -52,9 +53,52 @@ class Rule_ST10(BaseRule):
     config_keywords = []
     crawl_behaviour = SegmentSeekerCrawler({"expression"})
     is_fix_compatible = False
-    # SQLite documents these calls as producing random values on each invocation.
-    # https://www.sqlite.org/lang_corefunc.html#random
-    _nondeterministic_functions = {"sqlite": {"RANDOM", "RANDOMBLOB"}}
+    # Each vendor below documents these calls as producing random values on each
+    # invocation, so comparing two of them is not a constant expression.
+    # This rule does not inspect call arguments, so a seeded call such as
+    # ``RAND(5)`` is exempted too, even though vendors document the seeded form
+    # as repeatable. That misses a redundant comparison rather than reporting a
+    # valid one.
+    # Dialect names are listed in full because the lookup below is by exact
+    # name and does not follow dialect inheritance.
+    _nondeterministic_functions = {
+        dialect: functions
+        for dialects, functions in (
+            # https://www.sqlite.org/lang_corefunc.html#random
+            (("sqlite",), {"RANDOM", "RANDOMBLOB"}),
+            # https://www.postgresql.org/docs/current/functions-math.html
+            # https://www.postgresql.org/docs/current/functions-uuid.html
+            (
+                ("postgres", "greenplum", "materialize"),
+                {"RANDOM", "RANDOM_NORMAL", "GEN_RANDOM_UUID"},
+            ),
+            # https://duckdb.org/docs/stable/sql/functions/numeric
+            (("duckdb",), {"RANDOM"}),
+            # https://docs.aws.amazon.com/redshift/latest/dg/r_RANDOM.html
+            (("redshift",), {"RANDOM"}),
+            # https://dev.mysql.com/doc/refman/8.4/en/mathematical-functions.html
+            # https://dev.mysql.com/doc/refman/8.4/en/miscellaneous-functions.html
+            (("mysql", "mariadb", "doris", "starrocks"), {"RAND", "UUID"}),
+            # https://docs.snowflake.com/en/sql-reference/functions/random
+            # https://docs.snowflake.com/en/sql-reference/functions/uuid_string
+            (("snowflake",), {"RANDOM", "UUID_STRING"}),
+            # https://cloud.google.com/bigquery/docs/reference/standard-sql/mathematical_functions
+            (("bigquery",), {"RAND"}),
+            # https://learn.microsoft.com/en-us/sql/t-sql/functions/newid-transact-sql
+            # https://learn.microsoft.com/en-us/sql/t-sql/functions/rand-transact-sql
+            (("tsql",), {"NEWID", "RAND"}),
+            # https://trino.io/docs/current/functions/math.html
+            # https://trino.io/docs/current/functions/uuid.html
+            (("trino", "athena"), {"RAND", "RANDOM", "UUID"}),
+            # https://spark.apache.org/docs/latest/api/sql/math-functions/
+            # https://spark.apache.org/docs/latest/api/sql/misc-functions/
+            (("sparksql", "databricks"), {"RAND", "RANDN", "RANDOM", "UUID"}),
+            # https://clickhouse.com/docs/sql-reference/functions/random-functions
+            # https://clickhouse.com/docs/sql-reference/functions/uuid-functions
+            (("clickhouse",), {"RAND", "RAND64", "RANDCANONICAL", "GENERATEUUIDV4"}),
+        )
+        for dialect in dialects
+    }
 
     def _eval(self, context: RuleContext) -> EvalResultType:
         return [lint_result for lint_result in self._eval_gen(context)]

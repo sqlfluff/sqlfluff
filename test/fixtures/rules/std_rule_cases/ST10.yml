@@ -284,3 +284,123 @@ test_fail_deterministic_functions_sqlite:
   configs:
     core:
       dialect: sqlite
+
+test_pass_random_function_comparison_postgres:
+  pass_str: |
+    SELECT random() = random();
+  configs:
+    core:
+      dialect: postgres
+
+test_pass_gen_random_uuid_comparison_postgres:
+  pass_str: |
+    SELECT gen_random_uuid() = gen_random_uuid();
+  configs:
+    core:
+      dialect: postgres
+
+test_pass_random_function_comparison_redshift:
+  pass_str: |
+    SELECT random() = random();
+  configs:
+    core:
+      dialect: redshift
+
+test_pass_random_function_comparison_duckdb:
+  pass_str: |
+    SELECT random() = random();
+  configs:
+    core:
+      dialect: duckdb
+
+test_pass_rand_function_comparison_mysql:
+  pass_str: |
+    SELECT RAND() = RAND();
+  configs:
+    core:
+      dialect: mysql
+
+test_pass_uuid_function_comparison_mariadb:
+  pass_str: |
+    SELECT UUID() = UUID();
+  configs:
+    core:
+      dialect: mariadb
+
+test_pass_random_function_comparison_snowflake:
+  pass_str: |
+    SELECT RANDOM() = RANDOM();
+  configs:
+    core:
+      dialect: snowflake
+
+test_pass_rand_function_comparison_bigquery:
+  pass_str: |
+    SELECT RAND() = RAND();
+  configs:
+    core:
+      dialect: bigquery
+
+test_pass_newid_function_comparison_tsql:
+  pass_str: |
+    SELECT NEWID() = NEWID();
+  configs:
+    core:
+      dialect: tsql
+
+test_pass_random_function_comparison_trino:
+  pass_str: |
+    SELECT random() = random();
+  configs:
+    core:
+      dialect: trino
+
+test_pass_nested_random_in_where_athena:
+  pass_str: |
+    SELECT * FROM my_table WHERE abs(rand()) <> abs(rand());
+  configs:
+    core:
+      dialect: athena
+
+test_pass_rand_function_comparison_sparksql:
+  pass_str: |
+    SELECT rand() = rand();
+  configs:
+    core:
+      dialect: sparksql
+
+test_pass_uuid_function_comparison_databricks:
+  pass_str: |
+    SELECT uuid() = uuid();
+  configs:
+    core:
+      dialect: databricks
+
+test_pass_randcanonical_function_comparison_clickhouse:
+  pass_str: |
+    SELECT randCanonical() = randCanonical();
+  configs:
+    core:
+      dialect: clickhouse
+
+test_fail_deterministic_function_postgres:
+  fail_str: |
+    SELECT * FROM my_table WHERE lower(my_table.email) = lower(my_table.email);
+  configs:
+    core:
+      dialect: postgres
+
+test_fail_random_function_comparison_oracle:
+  fail_str: |
+    SELECT random() = random();
+  configs:
+    core:
+      dialect: oracle
+
+test_pass_seeded_rand_comparison_tsql:
+  # The rule does not inspect arguments, so a seeded call is exempt as well.
+  pass_str: |
+    SELECT RAND(5) = RAND(5);
+  configs:
+    core:
+      dialect: tsql
