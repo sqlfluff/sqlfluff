@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: 6288c34f8fe941b43daa1c2fad7e3792a8683e7b770743e8180618e67b97b591
+_hash: 8c77afc433d5f244652a35aed2ad140d1c02e17090d54ad18412761caae46a40
 file:
 - batch:
     statement:
@@ -1758,7 +1758,9 @@ file:
                 - comma: ','
                 - naked_identifier: sals
               - keyword: LIMIT
-              - naked_identifier: v_limit
+              - expression:
+                  column_reference:
+                    naked_identifier: v_limit
           - statement_terminator: ;
           - statement:
               exit_statement:
@@ -2074,7 +2076,8 @@ file:
                 - keyword: INTO
                 - naked_identifier: empids
               - keyword: LIMIT
-              - numeric_literal: '10'
+              - expression:
+                  numeric_literal: '10'
           - statement_terminator: ;
           - statement:
               function:
@@ -2151,4 +2154,48 @@ file:
       - keyword: END
     statement_terminator: ;
     slash_buffer_executor:
+      slash: /
+- batch:
+  - statement:
+      fetch_statement:
+      - keyword: FETCH
+      - naked_identifier: c1
+      - bulk_collect_into_clause:
+        - keyword: BULK
+        - keyword: COLLECT
+        - keyword: INTO
+        - naked_identifier: vals
+      - keyword: LIMIT
+      - expression:
+          column_reference:
+            naked_identifier: batch_size
+          binary_operator: +
+          numeric_literal: '1'
+  - statement_terminator: ;
+  - statement:
+      begin_end_block:
+      - keyword: BEGIN
+      - statement:
+          fetch_statement:
+          - keyword: FETCH
+          - naked_identifier: c1
+          - bulk_collect_into_clause:
+            - keyword: BULK
+            - keyword: COLLECT
+            - keyword: INTO
+            - naked_identifier: vals
+          - keyword: LIMIT
+          - expression:
+              bracketed:
+                start_bracket: (
+                expression:
+                  column_reference:
+                    naked_identifier: batch_size
+                  binary_operator: +
+                  numeric_literal: '1'
+                end_bracket: )
+      - statement_terminator: ;
+      - keyword: END
+  - statement_terminator: ;
+  - slash_buffer_executor:
       slash: /

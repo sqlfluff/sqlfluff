@@ -4773,7 +4773,7 @@ class FetchStatementSegment(BaseSegment):
                 Ref("BulkCollectIntoClauseSegment"),
                 Sequence(
                     "LIMIT",
-                    OneOf(Ref("NumericLiteralSegment"), Ref("SingleIdentifierGrammar")),
+                    Ref("ExpressionSegment"),
                     optional=True,
                 ),
             ),

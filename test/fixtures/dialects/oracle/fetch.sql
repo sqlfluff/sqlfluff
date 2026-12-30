@@ -334,3 +334,10 @@ BEGIN
   CLOSE c1;
 END;
 /
+
+FETCH c1 BULK COLLECT INTO vals LIMIT batch_size + 1;
+
+BEGIN
+  FETCH c1 BULK COLLECT INTO vals LIMIT (batch_size + 1);
+END;
+/
