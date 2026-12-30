@@ -228,3 +228,7 @@ ALTER TABLE report MOVE PARTITION p1
 ALTER TABLE report MOVE PARTITION p1
     NESTED TABLE entries STORE AS entries_store
     ((entry_id DEFAULT (1 + 2) NOT NULL, UNIQUE (entry_id)) TABLESPACE nested_ts);
+
+-- Hybrid columnar compression with or without row level locking.
+ALTER TABLE report MOVE COLUMN STORE COMPRESS ROW LEVEL LOCKING;
+ALTER TABLE report MOVE COLUMN STORE COMPRESS NO ROW LEVEL LOCKING;

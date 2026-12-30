@@ -3108,7 +3108,13 @@ class OraclePhysicalAttributesSegment(BaseSegment):
                     ),
                     optional=True,
                 ),
-                Sequence("NO", "ROW", "LEVEL", "LOCKING", optional=True),
+                Sequence(
+                    Ref.keyword("NO", optional=True),
+                    "ROW",
+                    "LEVEL",
+                    "LOCKING",
+                    optional=True,
+                ),
             ),
         ),
         # Monitoring (deprecated but still valid)
