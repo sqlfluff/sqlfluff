@@ -60,7 +60,7 @@ from sqlfluff.core.parser.segments.base import BaseSegment, SourceFix
 from sqlfluff.core.plugin.host import is_main_process
 from sqlfluff.core.rules import BaseRule, RulePack, get_ruleset
 from sqlfluff.core.rules.crawlers import forget_walk_index
-from sqlfluff.core.rules.fix import LintFix
+from sqlfluff.core.rules.fix import LintFix, arena_fixes_unsafe_for_template
 from sqlfluff.core.rules.noqa import IgnoreMask
 
 if TYPE_CHECKING:  # pragma: no cover
@@ -1433,20 +1433,24 @@ class Linter:
         cls,
         rs_tree: Any,
         templated_file: "TemplatedFile",
+        is_plain_literal: bool,
         crawler: BaseRule,
         leaf_edits_full: list[tuple[int, str, str]],
         ignore_mask: Optional[IgnoreMask],
         need_errors: bool,
     ) -> Optional[tuple[list[SQLBaseError], list[tuple[int, str]]]]:
-        """Filter leaf-edit results through ``ignore_mask``.
+        """Filter leaf-edit results through template safety and ``ignore_mask``.
 
-        Mirrors ``BaseRule._process_lint_result``: noqa-ignored violations drop
-        both the error and its fix while marking the directive used.
+        Mirrors ``BaseRule._process_lint_result``: template-unsafe fixes are
+        discarded (retaining the violation as unfixable), and noqa-ignored
+        violations drop both the error and its fix while marking the directive
+        used.
         """
         if not leaf_edits_full:
             return [], []
+        check_template = not is_plain_literal and not crawler.template_safe_fixes
         check_noqa = ignore_mask is not None and ignore_mask.has_ignores
-        if not need_errors and not check_noqa:
+        if not need_errors and not check_template and not check_noqa:
             return [], [(idx, raw) for idx, raw, _ in leaf_edits_full]
 
         anchor_indices = list({idx for idx, _, _ in leaf_edits_full})
@@ -1461,19 +1465,28 @@ class Linter:
         for leaf_idx, fixed_raw, desc in leaf_edits_full:
             anchor = anchors_by_idx[leaf_idx]
             fix = _ArenaLintFix("replace", anchor, (fixed_raw,))
-            err = SQLLintError(
-                rule=crawler,
-                segment=anchor,
-                fixes=[fix],
-                description=desc,
-            )
-            if check_noqa:
-                assert ignore_mask is not None
-                if not ignore_mask.ignore_masked_violations([err]):
-                    continue
-            if need_errors:
-                kept_errors.append(err)
-            kept_edits.append((leaf_idx, fixed_raw))
+            fixes: list[Union[LintFix, _ArenaLintFix]] = [fix]
+            keep_fix = True
+            if check_template and arena_fixes_unsafe_for_template(
+                [fix], templated_file
+            ):
+                fixes = []
+                keep_fix = False
+            if need_errors or check_noqa:
+                err = SQLLintError(
+                    rule=crawler,
+                    segment=anchor,
+                    fixes=fixes,
+                    description=desc,
+                )
+                if check_noqa:
+                    assert ignore_mask is not None
+                    if not ignore_mask.ignore_masked_violations([err]):
+                        continue
+                if need_errors:
+                    kept_errors.append(err)
+            if keep_fix:
+                kept_edits.append((leaf_idx, fixed_raw))
         return kept_errors, kept_edits
 
     @classmethod
@@ -1481,6 +1494,7 @@ class Linter:
         cls,
         rs_tree: Any,
         templated_file: "TemplatedFile",
+        is_plain_literal: bool,
         crawler: BaseRule,
         arena_results: list[Any],
         ignore_mask: Optional[IgnoreMask],
@@ -1488,22 +1502,25 @@ class Linter:
     ) -> Optional[
         tuple[list[SQLBaseError], list[tuple[str, int, list[tuple[str, Any]]]]]
     ]:
-        """Filter ``_eval_rust_arena`` results through ``ignore_mask``."""
+        """Filter ``_eval_rust_arena`` results through template safety and ``ignore_mask``."""
         if not arena_results:
             return [], []
+        check_template = not is_plain_literal and not crawler.template_safe_fixes
         check_noqa = ignore_mask is not None and ignore_mask.has_ignores
-        if not need_errors and not check_noqa:
+        if not need_errors and not check_template and not check_noqa:
             return [], [f for _, _, raw_fixes, _ in arena_results for f in raw_fixes]
 
         anchor_indices_set: set[int] = set()
         for anchor_idx, _, raw_fixes, _ in arena_results:
-            anchor_indices_set.add(anchor_idx)
-            if need_errors:
+            if need_errors or check_noqa:
+                anchor_indices_set.add(anchor_idx)
+            if need_errors or check_template:
                 for _, fix_idx, edits in raw_fixes:
                     anchor_indices_set.add(fix_idx)
-                    for edit_kind, val in edits:
-                        if edit_kind == "existing":
-                            anchor_indices_set.add(val)
+                    if need_errors:
+                        for edit_kind, val in edits:
+                            if edit_kind == "existing":
+                                anchor_indices_set.add(val)
 
         anchors_by_idx = cls._build_arena_anchors(
             rs_tree, templated_file, list(anchor_indices_set)
@@ -1515,10 +1532,10 @@ class Linter:
         kept_raw_fixes: list[tuple[str, int, list[tuple[str, Any]]]] = []
         for anchor_idx, desc, raw_fixes, defer_to_fix in arena_results:
             arena_fixes: list[_ArenaLintFix] = []
-            if need_errors:
+            if need_errors or check_template:
                 for edit_type, fix_idx, edits in raw_fixes:
                     fix_anchor = anchors_by_idx[fix_idx]
-                    if edit_type == "delete":
+                    if not need_errors or edit_type == "delete":
                         edit_raws: Optional[tuple[str, ...]] = None
                     else:
                         raw_parts: list[str] = []
@@ -1536,22 +1553,32 @@ class Linter:
                         edit_raws = tuple(raw_parts)
                     arena_fixes.append(_ArenaLintFix(edit_type, fix_anchor, edit_raws))
 
-            anchor = anchors_by_idx[anchor_idx]
-            err = SQLLintError(
-                rule=crawler,
-                segment=anchor,
-                fixes=arena_fixes,
-                description=desc,
-                defer_to_fix=defer_to_fix,
-            )
-            if check_noqa:
-                assert ignore_mask is not None
-                if not ignore_mask.ignore_masked_violations([err]):
-                    continue
-            if need_errors:
-                kept_errors.append(err)
-            if raw_fixes:
-                kept_raw_fixes.extend(raw_fixes)
+            kept_raw = raw_fixes
+            if (
+                check_template
+                and arena_fixes
+                and arena_fixes_unsafe_for_template(arena_fixes, templated_file)
+            ):
+                arena_fixes = []
+                kept_raw = []
+
+            if need_errors or check_noqa:
+                anchor = anchors_by_idx[anchor_idx]
+                err = SQLLintError(
+                    rule=crawler,
+                    segment=anchor,
+                    fixes=arena_fixes,
+                    description=desc,
+                    defer_to_fix=defer_to_fix,
+                )
+                if check_noqa:
+                    assert ignore_mask is not None
+                    if not ignore_mask.ignore_masked_violations([err]):
+                        continue
+                if need_errors:
+                    kept_errors.append(err)
+            if kept_raw:
+                kept_raw_fixes.extend(kept_raw)
         return kept_errors, kept_raw_fixes
 
     @classmethod
@@ -1682,7 +1709,9 @@ class Linter:
         rule_timings: RuleTimingsType = []
         pending: list[tuple[BaseRule, bool, list[Any]]] = []
         initial_linting_errors: list[SQLBaseError] = list(noqa_violations)
-        fast_batch_anchors = not (ignore_mask is not None and ignore_mask.has_ignores)
+        fast_batch_anchors = is_plain_literal and not (
+            ignore_mask is not None and ignore_mask.has_ignores
+        )
 
         for crawler in rule_pack.rules:
             t0 = time.monotonic()
@@ -1706,14 +1735,13 @@ class Linter:
             if outcome is None:
                 return None
             if outcome:
-                if not is_plain_literal:
-                    return None
                 if fast_batch_anchors:
                     pending.append((crawler, is_leaf_edit, outcome))
                 elif is_leaf_edit:
                     filtered_leaf = cls._filter_arena_leaf_edits(
                         rs_tree,
                         templated_file,
+                        is_plain_literal,
                         crawler,
                         outcome,
                         ignore_mask,
@@ -1726,6 +1754,7 @@ class Linter:
                     filtered_arena = cls._filter_arena_results(
                         rs_tree,
                         templated_file,
+                        is_plain_literal,
                         crawler,
                         outcome,
                         ignore_mask,
@@ -1743,6 +1772,9 @@ class Linter:
             if batched_errors is None:
                 return None
             initial_linting_errors.extend(batched_errors)
+
+        if not is_plain_literal and config.get("ignore_templated_areas", default=True):
+            initial_linting_errors = cls.remove_templated_errors(initial_linting_errors)
 
         if formatter:
             formatter.dispatch_lint_header(
@@ -1839,12 +1871,10 @@ class Linter:
                                 (crawler.code, crawler.name, time.monotonic() - t0)
                             )
                             continue
-                        if not is_plain_literal:
-                            return None
-
                         filtered_leaf = cls._filter_arena_leaf_edits(
                             active_rs_tree,
                             templated_file,
+                            is_plain_literal,
                             crawler,
                             leaf_edits_full,
                             ignore_mask,
@@ -1860,39 +1890,46 @@ class Linter:
                             )
                             continue
 
-                        new_batch: Optional["RsLeafEditBatch"] = None
-                        if leaf_batch is None:
-                            started = active_rs_tree.start_leaf_edit_batch(leaf_edits)
-                            new_batch, new_raw = (
-                                started if started is not None else (None, None)
-                            )
-                        else:
-                            # Drop snapshot so Arc::make_mut mutates in place.
-                            del active_rs_tree
-                            new_raw = leaf_batch.apply(leaf_edits)
+                        if is_plain_literal:
+                            new_batch: Optional["RsLeafEditBatch"] = None
+                            if leaf_batch is None:
+                                started = active_rs_tree.start_leaf_edit_batch(
+                                    leaf_edits
+                                )
+                                new_batch, new_raw = (
+                                    started if started is not None else (None, None)
+                                )
+                            else:
+                                # Drop snapshot so Arc::make_mut mutates in place.
+                                del active_rs_tree
+                                new_raw = leaf_batch.apply(leaf_edits)
 
-                        if new_raw is not None:
-                            if is_first_pass and first_pass_errors:
-                                initial_linting_errors += first_pass_errors
-                            fixes_returned = True
-                            if new_raw != cur_raw and new_raw not in previous_versions:
-                                if new_batch is not None:
-                                    leaf_batch = new_batch
-                                cur_raw = new_raw
-                                previous_versions.add(new_raw)
-                                changed = True
-                                last_fixes_sig = None
+                            if new_raw is not None:
+                                if is_first_pass and first_pass_errors:
+                                    initial_linting_errors += first_pass_errors
+                                fixes_returned = True
+                                if (
+                                    new_raw != cur_raw
+                                    and new_raw not in previous_versions
+                                ):
+                                    if new_batch is not None:
+                                        leaf_batch = new_batch
+                                    cur_raw = new_raw
+                                    previous_versions.add(new_raw)
+                                    changed = True
+                                    last_fixes_sig = None
+                                    continue
+                                if leaf_batch is not None:
+                                    leaf_batch.rollback()
+                                if new_raw != cur_raw:
+                                    cls._warn_unfixable(crawler.code)
+                                rule_timings.append(
+                                    (crawler.code, crawler.name, time.monotonic() - t0)
+                                )
                                 continue
-                            if leaf_batch is not None:
-                                leaf_batch.rollback()
-                            if new_raw != cur_raw:
-                                cls._warn_unfixable(crawler.code)
-                            rule_timings.append(
-                                (crawler.code, crawler.name, time.monotonic() - t0)
-                            )
-                            continue
 
-                        # Same-length batch declined (e.g. snake_case changed length);
+                        # Same-length batch declined (e.g. snake_case changed length)
+                        # or templated file (use full arena_fix::position_new parity):
                         # flush batch and apply via general arena_fix below.
                         if leaf_batch is not None:
                             cur_rs_tree = leaf_batch.finish()
@@ -1920,11 +1957,10 @@ class Linter:
                                 (crawler.code, crawler.name, time.monotonic() - t0)
                             )
                             continue
-                        if not is_plain_literal:
-                            return None
                         filtered_arena = cls._filter_arena_results(
                             cur_rs_tree,
                             templated_file,
+                            is_plain_literal,
                             crawler,
                             arena_opt,
                             ignore_mask,
@@ -2004,6 +2040,9 @@ class Linter:
                 cur_rs_tree = leaf_batch.finish()
                 leaf_batch = None
 
+        if not is_plain_literal and config.get("ignore_templated_areas", default=True):
+            initial_linting_errors = cls.remove_templated_errors(initial_linting_errors)
+
         source_patches = generate_source_patches_from_rs_tree(
             cur_rs_tree, templated_file
         )
@@ -2039,13 +2078,12 @@ class Linter:
     ]:
         """Run pure-Rust lint and fix directly on an unmaterialized ``RsTree``.
 
-        Handles both clean and dirty plain-literal SQL — including files with
-        ``noqa`` directives — without constructing Python ``BaseSegment`` trees
-        (clean templated SQL is also kept unmaterialized). Returns ``None`` to
-        trigger lazy materialization and fall back to ``lint_fix_parsed``
-        whenever a Python/plugin rule is in the rule pack, a Rust rule
-        declines, a templated file has violations, or an unexpected exception
-        occurs.
+        Handles clean and dirty SQL — including files with ``noqa`` directives
+        and Jinja/placeholder templates — without constructing Python
+        ``BaseSegment`` trees. Returns ``None`` to trigger lazy materialization
+        and fall back to ``lint_fix_parsed`` whenever a Python/plugin rule is
+        in the rule pack, a Rust rule declines, an arena fix declines, or an
+        unexpected exception occurs.
         """
         rs_tree = variant._rs_tree
         if (
