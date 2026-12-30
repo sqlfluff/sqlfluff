@@ -17,6 +17,6 @@ SELECT @ (a - b), |/ abs(c), ||/ d FROM t;
 
 SELECT @x, |/x, ||/x FROM t WHERE @ x > 1;
 
-SELECT a || /* comment */ b FROM t;
+SELECT a ||/* comment */ b FROM t;
 
 SELECT x BETWEEN @ a AND 10, x NOT BETWEEN ||/ a AND !! b FROM t;
