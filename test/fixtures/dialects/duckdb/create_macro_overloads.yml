@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: b6135c34750ce15c7610d88ddaf2d4e1ae4db77f6ca48186fc41e6e4478a3028
+_hash: cb55b289911e1b4ba1d0b446758211c24c5d31bd1e5fce6bf722988453eabe48
 file:
 - statement:
     create_function_statement:
@@ -15,10 +15,10 @@ file:
         bracketed:
         - start_bracket: (
         - data_type:
-            data_type_identifier: a
+            naked_identifier: a
         - comma: ','
         - data_type:
-            data_type_identifier: b
+            naked_identifier: b
         - end_bracket: )
     - keyword: AS
     - expression:
@@ -32,13 +32,13 @@ file:
         bracketed:
         - start_bracket: (
         - data_type:
-            data_type_identifier: a
+            naked_identifier: a
         - comma: ','
         - data_type:
-            data_type_identifier: b
+            naked_identifier: b
         - comma: ','
         - data_type:
-            data_type_identifier: c
+            naked_identifier: c
         - end_bracket: )
         keyword: AS
         expression:
@@ -120,7 +120,7 @@ file:
             data_type_identifier: name
         - comma: ','
         - data_type:
-            data_type_identifier: greeting
+            naked_identifier: greeting
         - assignment_operator: :=
         - expression:
             quoted_literal: "'Hello'"
@@ -149,13 +149,13 @@ file:
         bracketed:
         - start_bracket: (
         - data_type:
-            data_type_identifier: a
+            naked_identifier: a
         - comma: ','
         - data_type:
-            data_type_identifier: b
+            naked_identifier: b
         - comma: ','
         - data_type:
-            data_type_identifier: c
+            naked_identifier: c
         - end_bracket: )
         keyword: AS
         expression:
@@ -196,7 +196,7 @@ file:
         bracketed:
           start_bracket: (
           data_type:
-            data_type_identifier: n
+            naked_identifier: n
           end_bracket: )
     - keyword: AS
     - keyword: TABLE
@@ -230,10 +230,10 @@ file:
       - bracketed:
         - start_bracket: (
         - data_type:
-            data_type_identifier: start
+            naked_identifier: start
         - comma: ','
         - data_type:
-            data_type_identifier: stop
+            naked_identifier: stop
         - end_bracket: )
       - keyword: AS
       - keyword: TABLE
@@ -265,13 +265,13 @@ file:
       - bracketed:
         - start_bracket: (
         - data_type:
-            data_type_identifier: start
+            naked_identifier: start
         - comma: ','
         - data_type:
-            data_type_identifier: stop
+            naked_identifier: stop
         - comma: ','
         - data_type:
-            data_type_identifier: step
+            naked_identifier: step
         - end_bracket: )
       - keyword: AS
       - keyword: TABLE
