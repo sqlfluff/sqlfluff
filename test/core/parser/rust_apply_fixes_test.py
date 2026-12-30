@@ -364,9 +364,10 @@ def test__rust_apply_fixes__noop_does_not_fall_back_to_python(monkeypatch):
     assert rust_arena_calls > 0
     assert py_apply_calls == 0
 
-    # Materialized path (triggered by Python rule AL01 alongside LT01): hits
-    # apply_fixes_rust no-op guard without falling back to Python apply_fixes.
-    cfg_mat = FluffConfig(
+    # Hybrid path (Python rule AL01 alongside Rust LT01): LT01 stays on the
+    # arena session and hits apply_arena_fixes_rust's no-op guard.
+    prev_arena_calls = rust_arena_calls
+    cfg_hybrid = FluffConfig(
         overrides={
             "dialect": "ansi",
             "rules": "LT01,AL01",
@@ -374,8 +375,23 @@ def test__rust_apply_fixes__noop_does_not_fall_back_to_python(monkeypatch):
             "use_rust_rules": True,
         }
     )
-    linted_mat = Linter(config=cfg_mat).lint_string("SELECT  1\n", fix=True)
-    assert linted_mat.fix_string()[0] == "SELECT  1\n"
+    linted_hybrid = Linter(config=cfg_hybrid).lint_string("SELECT  1\n", fix=True)
+    assert linted_hybrid.fix_string()[0] == "SELECT  1\n"
+    assert rust_arena_calls > prev_arena_calls
+    assert py_apply_calls == 0
+
+    # Materialized Python-rule path (AL01 emitting a fix): hits apply_fixes_rust
+    # no-op guard without falling back to Python apply_fixes.
+    cfg_mat = FluffConfig(
+        overrides={
+            "dialect": "ansi",
+            "rules": "AL01",
+            "use_rust_parser": True,
+            "use_rust_rules": True,
+        }
+    )
+    linted_mat = Linter(config=cfg_mat).lint_string("SELECT a FROM tbl t\n", fix=True)
+    assert linted_mat.fix_string()[0] == "SELECT a FROM tbl t\n"
     assert rust_apply_calls > 0
     assert py_apply_calls == 0
 
@@ -639,7 +655,7 @@ def test__rust_rule_chain__batches_cp01_cp02_cp03_cp04_cp05_into_single_flush(
     assert rs_res.tree._rs_tree.raw == rs_res.fix_string()[0]
 
     # When a Python rule (AL01) is also in the rule pack, the materialized
-    # _RustLeafEditBatcher chains CP01-CP05 and flushes once without apply_fixes_rust.
+    # _RustArenaSession chains CP01-CP05 and flushes once without apply_fixes_rust.
     cfg_mixed = FluffConfig(
         overrides={
             "dialect": "ansi",
@@ -694,7 +710,7 @@ def test__rust_rule_chain__edge_cases(monkeypatch):
     assert len(lint_res.violations) > 0
 
     # ignore_words_regex forces _eval_rust_leaf_edits -> None fallback in both
-    # lint-only (_eval_rust) and fix (_RustLeafEditBatcher) paths. Use patterns
+    # lint-only and fix (_RustArenaSession) paths. Use patterns
     # that match real tokens in `sql` so the assertion verifies the ignored
     # tokens stay untouched and match Python-only execution.
     regex_cfg_body = (
@@ -750,8 +766,8 @@ def test__rust_rule_chain__edge_cases(monkeypatch):
             == "SELECT a FROM tbl\n"
         )
 
-    # Length-changing edit declined by RsLeafEditBatch falls back cleanly to
-    # crawl() on the materialized _RustLeafEditBatcher path.
+    # Out-of-bounds leaf edit declined by both RsLeafEditBatch and arena_fix
+    # falls back cleanly to crawl() on the hybrid _RustArenaSession path.
     cfg_cp01_mat = FluffConfig(
         overrides={
             "dialect": "ansi",
@@ -764,7 +780,7 @@ def test__rust_rule_chain__edge_cases(monkeypatch):
         mp.setattr(
             Rule_CP01,
             "_eval_rust_leaf_edits",
-            lambda self, rs_tree, dialect, config: [(0, "LONGER_KEYWORD", "bad")],
+            lambda self, rs_tree, dialect, config: [(9999, "X", "bad")],
         )
         mp.setattr(Rule_CP01, "_eval_rust", lambda self, ctx: None)
         assert (
@@ -1383,13 +1399,13 @@ def test__arena_new_leaf_meta_and_apply_arena_fixes_edge_cases(monkeypatch):
 
 
 def test__unmaterialized_linter_edge_cases(monkeypatch):
-    """Cover edge-case branches in _RustLeafEditBatcher and unmaterialized lint/fix."""
-    from sqlfluff.core.linter.linter import _RustLeafEditBatcher
+    """Cover edge-case branches in _RustArenaSession and unmaterialized lint/fix."""
+    from sqlfluff.core.linter.linter import _RustArenaSession
     from sqlfluff.rules.capitalisation.CP01 import Rule_CP01
     from sqlfluff.rules.capitalisation.CP02 import Rule_CP02
     from sqlfluff.rules.layout.LT01 import Rule_LT01
 
-    # 1. _RustLeafEditBatcher: active_rs_tree is None, plus materialized noop & oscillate.
+    # 1. _RustArenaSession: active_rs_tree is None, plus materialized noop & oscillate.
     cfg_mat = FluffConfig(
         overrides={
             "dialect": "ansi",
@@ -1401,16 +1417,15 @@ def test__unmaterialized_linter_edge_cases(monkeypatch):
     parsed = Linter(config=cfg_mat).parse_string("SELECT 1\n")
     assert parsed.tree is not None
     tf = parsed.root_variant().templated_file
-    batcher = _RustLeafEditBatcher(tf, None)
+    session = _RustArenaSession(cfg_mat, tf, None)
     cp01 = Linter(config=cfg_mat).get_rulepack().rules[0]
     with monkeypatch.context() as mp:
         mp.setattr(cp01, "_get_or_rebuild_rust_tree", lambda *a, **k: None)
         assert (
-            batcher.try_run_rule(
+            session.try_run_rule(
                 cp01,
                 parsed.tree,
-                cfg_mat,
-                tf,
+                True,
                 None,
                 True,
                 set(),
@@ -1445,7 +1460,7 @@ def test__unmaterialized_linter_edge_cases(monkeypatch):
             == "select 1\n"
         )
 
-    # Trigger _RustLeafEditBatcher rollback when _batch is already active from an
+    # Trigger _RustArenaSession rollback when _leaf_batch is already active from an
     # earlier rule on the same pass (CP01 opens batch, CP02 emits a no-op edit).
     cfg_mat_rollback = FluffConfig(
         overrides={
