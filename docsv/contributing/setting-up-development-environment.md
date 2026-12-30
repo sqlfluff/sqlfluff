@@ -43,6 +43,7 @@ for the desired package and version.
 To build a simple interactive Docker container, run the following commands:
 ```shell
 make build
+make start
 make shell
 ```
 This container installs all Python dependencies, and mounts the project directory into
@@ -196,13 +197,13 @@ for development, and which parts of the test suite you may find most useful.
 ### dbt templater tests
 
 The dbt templater tests require a locally running Postgres instance. See the
-required connection parameters in `plugins/sqlfluff-templater-dbt/test/fixtures/dbt/profiles.yml`.
+required connection parameters in `plugins/sqlfluff-templater-dbt/test/fixtures/dbt/profiles_yml/profiles.yml`.
 We recommend using https://postgresapp.com/.
 
 To run the dbt-related tests you will have to explicitly include these tests:
 
 ```shell
-tox -e cov-init,dbt019-py310,cov-report-dbt -- plugins/sqlfluff-templater-dbt
+tox -e cov-init,dbt180,cov-report-dbt -- plugins/sqlfluff-templater-dbt
 ```
 
 For more information on adding and running test cases see the [Parser Test README](https://github.com/sqlfluff/sqlfluff/blob/main/test/fixtures/dialects/README.md) and the [Rules Test README](https://github.com/sqlfluff/sqlfluff/blob/main/test/fixtures/rules/std_rule_cases/README.md).
