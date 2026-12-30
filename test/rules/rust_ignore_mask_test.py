@@ -68,8 +68,14 @@ def _assert_parity(
             "Expected pure-Rust run to stay unmaterialized"
         )
 
-    rs_viols = rs_res.get_violations(warn_unused_ignores=warn_unused_ignores)
-    py_viols = py_res.get_violations(warn_unused_ignores=warn_unused_ignores)
+    rs_viols = rs_res.get_violations(
+        filter_warning=not warn_unused_ignores,
+        warn_unused_ignores=warn_unused_ignores,
+    )
+    py_viols = py_res.get_violations(
+        filter_warning=not warn_unused_ignores,
+        warn_unused_ignores=warn_unused_ignores,
+    )
     assert [v.to_dict() for v in rs_viols] == [v.to_dict() for v in py_viols]
     assert [v.source_signature() for v in rs_viols] == [
         v.source_signature() for v in py_viols
@@ -290,3 +296,112 @@ def test_ignore_mask_from_rs_tree_direct_parity_and_metadata_guard():
             rule_pack.reference_map,
             dialect=cfg.get("dialect_obj"),
         )
+
+
+@pytest.mark.parametrize(
+    "sql",
+    [
+        # Skipped-source placeholder with valid -- noqa directive on first line.
+        "SELECT 1;\n{% if false %}-- noqa: disable=CP01\n{% endif %}\n",
+        # Skipped-source placeholder with malformed -- noqa directive on first line.
+        "SELECT 1;\n{% if false %}-- noqa bad_syntax\n{% endif %}\n",
+        # Skipped-source placeholder starting with blank line.
+        "SELECT 1;\n{% if false %}\n{% endif %}\n",
+        # Skipped-source placeholder with non-comment text.
+        "SELECT 1;\n{% if false %}SELECT 2{% endif %}\n",
+    ],
+)
+def test_unmaterialized_noqa_placeholder_parity(monkeypatch, sql):
+    """Templated placeholder noqa scanning matches IgnoreMask.from_tree without materializing."""
+    mat_calls = 0
+    orig_mat = RustParser.materialize_rs_tree
+
+    def spy_mat(self, *args, **kwargs):
+        nonlocal mat_calls
+        mat_calls += 1
+        return orig_mat(self, *args, **kwargs)
+
+    monkeypatch.setattr(RustParser, "materialize_rs_tree", spy_mat)
+
+    _assert_parity(
+        sql,
+        rules="CP01,CP02,CP03,CP04,CP05,CV02,LT01,LT05",
+        fix=False,
+        expect_unmaterialized=True,
+        warn_unused_ignores=True,
+    )
+    assert mat_calls == 0
+
+
+def test_arena_filter_helpers_and_fallback_coverage(monkeypatch):
+    """Cover edge cases in _build_arena_anchors, _filter_arena_*, and fallbacks."""
+    from sqlfluff.rules.capitalisation.CP01 import Rule_CP01
+    from sqlfluff.rules.layout.LT01 import Rule_LT01
+
+    cfg = _make_config(use_rust_rules=True, rules="CP01,LT01")
+    linter = Linter(config=cfg)
+    parsed = linter.parse_string("SELECT  1 -- noqa: LT05\n", config=cfg)
+    variant = parsed.root_variant()
+    assert variant is not None and variant._rs_tree is not None
+    rs_tree = variant._rs_tree
+    tf = variant.templated_file
+    rule_pack = linter.get_rulepack(config=cfg)
+    cp01, lt01 = rule_pack.rules
+
+    # Empty inputs return empty collections cleanly.
+    assert Linter._build_arena_anchors(rs_tree, tf, []) == {}
+    assert Linter._filter_arena_leaf_edits(rs_tree, tf, cp01, [], None, True) == (
+        [],
+        [],
+    )
+    assert Linter._filter_arena_results(rs_tree, tf, lt01, [], None, True) == ([], [])
+
+    # _filter_arena_results with edit_kind == "existing" and "new_leaf".
+    res_existing = Linter._filter_arena_results(
+        rs_tree,
+        tf,
+        lt01,
+        [(0, "synthetic", [("replace", 0, [("existing", 0), ("newline", "")])], False)],
+        None,
+        True,
+    )
+    assert res_existing is not None and len(res_existing[0]) == 1
+
+    # Out-of-bounds leaf indices return None and trigger materialized fallback.
+    assert (
+        Linter._filter_arena_leaf_edits(
+            rs_tree, tf, cp01, [(9999, "X", "oob")], None, True
+        )
+        is None
+    )
+    assert (
+        Linter._filter_arena_results(
+            rs_tree,
+            tf,
+            lt01,
+            [(9999, "oob", [("delete", 9999, [])], False)],
+            None,
+            True,
+        )
+        is None
+    )
+
+    with monkeypatch.context() as mp:
+        mp.setattr(
+            Rule_CP01,
+            "_eval_rust_leaf_edits",
+            lambda self, t, d, c: [(9999, "X", "oob")],
+        )
+        for fix in (False, True):
+            res = Linter(config=cfg).lint_string("SELECT 1 -- noqa: LT05\n", fix=fix)
+            assert not res.has_unmaterialized_rs_tree()
+
+    with monkeypatch.context() as mp:
+        mp.setattr(
+            Rule_LT01,
+            "_eval_rust_arena",
+            lambda self, t, d, c: [(9999, "oob", [("delete", 9999, [])], False)],
+        )
+        for fix in (False, True):
+            res = Linter(config=cfg).lint_string("SELECT 1 -- noqa: LT05\n", fix=fix)
+            assert not res.has_unmaterialized_rs_tree()

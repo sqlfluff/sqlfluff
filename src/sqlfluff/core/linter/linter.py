@@ -1853,8 +1853,6 @@ class Linter:
                             return None
                         first_pass_errors, leaf_edits = filtered_leaf
                         if not leaf_edits:
-                            if is_first_pass and first_pass_errors:
-                                initial_linting_errors += first_pass_errors
                             del active_rs_tree
                             rule_timings.append(
                                 (crawler.code, crawler.name, time.monotonic() - t0)
