@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: 06cad93f8e6fb93125dc10f8f809051b85c28673b3ba5b57cd991ff0786a373a
+_hash: 84fd5868b1a2a37c118baaaa61be4e50aa816b3b600caa9362a5a2166f0ffb52
 file:
 - statement:
     with_compound_statement:
@@ -545,6 +545,596 @@ file:
       - keyword: SET
       - column_reference:
           naked_identifier: is_cycle
+      - keyword: USING
+      - column_reference:
+          naked_identifier: path
+    - select_statement:
+        select_clause:
+          keyword: SELECT
+          select_clause_element:
+            wildcard_expression:
+              wildcard_identifier:
+                star: '*'
+        from_clause:
+          keyword: FROM
+          from_expression:
+            from_expression_element:
+              table_expression:
+                table_reference:
+                  naked_identifier: search_graph
+- statement_terminator: ;
+- statement:
+    with_compound_statement:
+    - keyword: WITH
+    - keyword: RECURSIVE
+    - common_table_expression:
+      - naked_identifier: search_graph
+      - cte_column_list:
+          bracketed:
+            start_bracket: (
+            identifier_list:
+            - naked_identifier: id
+            - comma: ','
+            - naked_identifier: link
+            - comma: ','
+            - naked_identifier: data
+            - comma: ','
+            - naked_identifier: depth
+            end_bracket: )
+      - keyword: AS
+      - bracketed:
+          start_bracket: (
+          set_expression:
+          - select_statement:
+              select_clause:
+              - keyword: SELECT
+              - select_clause_element:
+                  column_reference:
+                  - naked_identifier: g
+                  - dot: .
+                  - naked_identifier: id
+              - comma: ','
+              - select_clause_element:
+                  column_reference:
+                  - naked_identifier: g
+                  - dot: .
+                  - naked_identifier: link
+              - comma: ','
+              - select_clause_element:
+                  column_reference:
+                  - naked_identifier: g
+                  - dot: .
+                  - naked_identifier: data
+              - comma: ','
+              - select_clause_element:
+                  numeric_literal: '1'
+              from_clause:
+                keyword: FROM
+                from_expression:
+                  from_expression_element:
+                    table_expression:
+                      table_reference:
+                        naked_identifier: graph
+                    alias_expression:
+                      naked_identifier: g
+          - set_operator:
+            - keyword: UNION
+            - keyword: ALL
+          - select_statement:
+              select_clause:
+              - keyword: SELECT
+              - select_clause_element:
+                  column_reference:
+                  - naked_identifier: g
+                  - dot: .
+                  - naked_identifier: id
+              - comma: ','
+              - select_clause_element:
+                  column_reference:
+                  - naked_identifier: g
+                  - dot: .
+                  - naked_identifier: link
+              - comma: ','
+              - select_clause_element:
+                  column_reference:
+                  - naked_identifier: g
+                  - dot: .
+                  - naked_identifier: data
+              - comma: ','
+              - select_clause_element:
+                  expression:
+                    column_reference:
+                    - naked_identifier: sg
+                    - dot: .
+                    - naked_identifier: depth
+                    binary_operator: +
+                    numeric_literal: '1'
+              from_clause:
+              - keyword: FROM
+              - from_expression:
+                  from_expression_element:
+                    table_expression:
+                      table_reference:
+                        naked_identifier: graph
+                    alias_expression:
+                      naked_identifier: g
+              - comma: ','
+              - from_expression:
+                  from_expression_element:
+                    table_expression:
+                      table_reference:
+                        naked_identifier: search_graph
+                    alias_expression:
+                      naked_identifier: sg
+              where_clause:
+                keyword: WHERE
+                expression:
+                - column_reference:
+                  - naked_identifier: g
+                  - dot: .
+                  - naked_identifier: id
+                - comparison_operator:
+                    raw_comparison_operator: '='
+                - column_reference:
+                  - naked_identifier: sg
+                  - dot: .
+                  - naked_identifier: link
+          end_bracket: )
+      - keyword: SEARCH
+      - keyword: DEPTH
+      - keyword: FIRST
+      - keyword: BY
+      - column_reference:
+          naked_identifier: id
+      - comma: ','
+      - column_reference:
+          naked_identifier: link
+      - keyword: SET
+      - column_reference:
+          naked_identifier: ordercol
+    - select_statement:
+        select_clause:
+          keyword: SELECT
+          select_clause_element:
+            wildcard_expression:
+              wildcard_identifier:
+                star: '*'
+        from_clause:
+          keyword: FROM
+          from_expression:
+            from_expression_element:
+              table_expression:
+                table_reference:
+                  naked_identifier: search_graph
+- statement_terminator: ;
+- statement:
+    with_compound_statement:
+    - keyword: WITH
+    - keyword: RECURSIVE
+    - common_table_expression:
+      - naked_identifier: search_graph
+      - cte_column_list:
+          bracketed:
+            start_bracket: (
+            identifier_list:
+            - naked_identifier: id
+            - comma: ','
+            - naked_identifier: link
+            - comma: ','
+            - naked_identifier: data
+            - comma: ','
+            - naked_identifier: depth
+            end_bracket: )
+      - keyword: AS
+      - bracketed:
+          start_bracket: (
+          set_expression:
+          - select_statement:
+              select_clause:
+              - keyword: SELECT
+              - select_clause_element:
+                  column_reference:
+                  - naked_identifier: g
+                  - dot: .
+                  - naked_identifier: id
+              - comma: ','
+              - select_clause_element:
+                  column_reference:
+                  - naked_identifier: g
+                  - dot: .
+                  - naked_identifier: link
+              - comma: ','
+              - select_clause_element:
+                  column_reference:
+                  - naked_identifier: g
+                  - dot: .
+                  - naked_identifier: data
+              - comma: ','
+              - select_clause_element:
+                  numeric_literal: '1'
+              from_clause:
+                keyword: FROM
+                from_expression:
+                  from_expression_element:
+                    table_expression:
+                      table_reference:
+                        naked_identifier: graph
+                    alias_expression:
+                      naked_identifier: g
+          - set_operator:
+            - keyword: UNION
+            - keyword: ALL
+          - select_statement:
+              select_clause:
+              - keyword: SELECT
+              - select_clause_element:
+                  column_reference:
+                  - naked_identifier: g
+                  - dot: .
+                  - naked_identifier: id
+              - comma: ','
+              - select_clause_element:
+                  column_reference:
+                  - naked_identifier: g
+                  - dot: .
+                  - naked_identifier: link
+              - comma: ','
+              - select_clause_element:
+                  column_reference:
+                  - naked_identifier: g
+                  - dot: .
+                  - naked_identifier: data
+              - comma: ','
+              - select_clause_element:
+                  expression:
+                    column_reference:
+                    - naked_identifier: sg
+                    - dot: .
+                    - naked_identifier: depth
+                    binary_operator: +
+                    numeric_literal: '1'
+              from_clause:
+              - keyword: FROM
+              - from_expression:
+                  from_expression_element:
+                    table_expression:
+                      table_reference:
+                        naked_identifier: graph
+                    alias_expression:
+                      naked_identifier: g
+              - comma: ','
+              - from_expression:
+                  from_expression_element:
+                    table_expression:
+                      table_reference:
+                        naked_identifier: search_graph
+                    alias_expression:
+                      naked_identifier: sg
+              where_clause:
+                keyword: WHERE
+                expression:
+                - column_reference:
+                  - naked_identifier: g
+                  - dot: .
+                  - naked_identifier: id
+                - comparison_operator:
+                    raw_comparison_operator: '='
+                - column_reference:
+                  - naked_identifier: sg
+                  - dot: .
+                  - naked_identifier: link
+          end_bracket: )
+      - keyword: CYCLE
+      - column_reference:
+          naked_identifier: id
+      - comma: ','
+      - column_reference:
+          naked_identifier: link
+      - keyword: SET
+      - column_reference:
+          naked_identifier: is_cycle
+      - keyword: USING
+      - column_reference:
+          naked_identifier: path
+    - select_statement:
+        select_clause:
+          keyword: SELECT
+          select_clause_element:
+            wildcard_expression:
+              wildcard_identifier:
+                star: '*'
+        from_clause:
+          keyword: FROM
+          from_expression:
+            from_expression_element:
+              table_expression:
+                table_reference:
+                  naked_identifier: search_graph
+- statement_terminator: ;
+- statement:
+    with_compound_statement:
+    - keyword: WITH
+    - keyword: RECURSIVE
+    - common_table_expression:
+      - naked_identifier: search_graph
+      - cte_column_list:
+          bracketed:
+            start_bracket: (
+            identifier_list:
+            - naked_identifier: id
+            - comma: ','
+            - naked_identifier: link
+            - comma: ','
+            - naked_identifier: data
+            - comma: ','
+            - naked_identifier: depth
+            end_bracket: )
+      - keyword: AS
+      - bracketed:
+          start_bracket: (
+          set_expression:
+          - select_statement:
+              select_clause:
+              - keyword: SELECT
+              - select_clause_element:
+                  column_reference:
+                  - naked_identifier: g
+                  - dot: .
+                  - naked_identifier: id
+              - comma: ','
+              - select_clause_element:
+                  column_reference:
+                  - naked_identifier: g
+                  - dot: .
+                  - naked_identifier: link
+              - comma: ','
+              - select_clause_element:
+                  column_reference:
+                  - naked_identifier: g
+                  - dot: .
+                  - naked_identifier: data
+              - comma: ','
+              - select_clause_element:
+                  numeric_literal: '1'
+              from_clause:
+                keyword: FROM
+                from_expression:
+                  from_expression_element:
+                    table_expression:
+                      table_reference:
+                        naked_identifier: graph
+                    alias_expression:
+                      naked_identifier: g
+          - set_operator:
+            - keyword: UNION
+            - keyword: ALL
+          - select_statement:
+              select_clause:
+              - keyword: SELECT
+              - select_clause_element:
+                  column_reference:
+                  - naked_identifier: g
+                  - dot: .
+                  - naked_identifier: id
+              - comma: ','
+              - select_clause_element:
+                  column_reference:
+                  - naked_identifier: g
+                  - dot: .
+                  - naked_identifier: link
+              - comma: ','
+              - select_clause_element:
+                  column_reference:
+                  - naked_identifier: g
+                  - dot: .
+                  - naked_identifier: data
+              - comma: ','
+              - select_clause_element:
+                  expression:
+                    column_reference:
+                    - naked_identifier: sg
+                    - dot: .
+                    - naked_identifier: depth
+                    binary_operator: +
+                    numeric_literal: '1'
+              from_clause:
+              - keyword: FROM
+              - from_expression:
+                  from_expression_element:
+                    table_expression:
+                      table_reference:
+                        naked_identifier: graph
+                    alias_expression:
+                      naked_identifier: g
+              - comma: ','
+              - from_expression:
+                  from_expression_element:
+                    table_expression:
+                      table_reference:
+                        naked_identifier: search_graph
+                    alias_expression:
+                      naked_identifier: sg
+              where_clause:
+                keyword: WHERE
+                expression:
+                - column_reference:
+                  - naked_identifier: g
+                  - dot: .
+                  - naked_identifier: id
+                - comparison_operator:
+                    raw_comparison_operator: '='
+                - column_reference:
+                  - naked_identifier: sg
+                  - dot: .
+                  - naked_identifier: link
+          end_bracket: )
+      - keyword: CYCLE
+      - column_reference:
+          naked_identifier: id
+      - keyword: SET
+      - column_reference:
+          naked_identifier: is_cycle
+      - keyword: TO
+      - quoted_literal: "'Y'"
+      - keyword: DEFAULT
+      - quoted_literal: "'N'"
+      - keyword: USING
+      - column_reference:
+          naked_identifier: path
+    - select_statement:
+        select_clause:
+          keyword: SELECT
+          select_clause_element:
+            wildcard_expression:
+              wildcard_identifier:
+                star: '*'
+        from_clause:
+          keyword: FROM
+          from_expression:
+            from_expression_element:
+              table_expression:
+                table_reference:
+                  naked_identifier: search_graph
+- statement_terminator: ;
+- statement:
+    with_compound_statement:
+    - keyword: WITH
+    - keyword: RECURSIVE
+    - common_table_expression:
+      - naked_identifier: search_graph
+      - cte_column_list:
+          bracketed:
+            start_bracket: (
+            identifier_list:
+            - naked_identifier: id
+            - comma: ','
+            - naked_identifier: link
+            - comma: ','
+            - naked_identifier: data
+            - comma: ','
+            - naked_identifier: depth
+            end_bracket: )
+      - keyword: AS
+      - bracketed:
+          start_bracket: (
+          set_expression:
+          - select_statement:
+              select_clause:
+              - keyword: SELECT
+              - select_clause_element:
+                  column_reference:
+                  - naked_identifier: g
+                  - dot: .
+                  - naked_identifier: id
+              - comma: ','
+              - select_clause_element:
+                  column_reference:
+                  - naked_identifier: g
+                  - dot: .
+                  - naked_identifier: link
+              - comma: ','
+              - select_clause_element:
+                  column_reference:
+                  - naked_identifier: g
+                  - dot: .
+                  - naked_identifier: data
+              - comma: ','
+              - select_clause_element:
+                  numeric_literal: '1'
+              from_clause:
+                keyword: FROM
+                from_expression:
+                  from_expression_element:
+                    table_expression:
+                      table_reference:
+                        naked_identifier: graph
+                    alias_expression:
+                      naked_identifier: g
+          - set_operator:
+            - keyword: UNION
+            - keyword: ALL
+          - select_statement:
+              select_clause:
+              - keyword: SELECT
+              - select_clause_element:
+                  column_reference:
+                  - naked_identifier: g
+                  - dot: .
+                  - naked_identifier: id
+              - comma: ','
+              - select_clause_element:
+                  column_reference:
+                  - naked_identifier: g
+                  - dot: .
+                  - naked_identifier: link
+              - comma: ','
+              - select_clause_element:
+                  column_reference:
+                  - naked_identifier: g
+                  - dot: .
+                  - naked_identifier: data
+              - comma: ','
+              - select_clause_element:
+                  expression:
+                    column_reference:
+                    - naked_identifier: sg
+                    - dot: .
+                    - naked_identifier: depth
+                    binary_operator: +
+                    numeric_literal: '1'
+              from_clause:
+              - keyword: FROM
+              - from_expression:
+                  from_expression_element:
+                    table_expression:
+                      table_reference:
+                        naked_identifier: graph
+                    alias_expression:
+                      naked_identifier: g
+              - comma: ','
+              - from_expression:
+                  from_expression_element:
+                    table_expression:
+                      table_reference:
+                        naked_identifier: search_graph
+                    alias_expression:
+                      naked_identifier: sg
+              where_clause:
+                keyword: WHERE
+                expression:
+                - column_reference:
+                  - naked_identifier: g
+                  - dot: .
+                  - naked_identifier: id
+                - comparison_operator:
+                    raw_comparison_operator: '='
+                - column_reference:
+                  - naked_identifier: sg
+                  - dot: .
+                  - naked_identifier: link
+          end_bracket: )
+      - keyword: SEARCH
+      - keyword: BREADTH
+      - keyword: FIRST
+      - keyword: BY
+      - column_reference:
+          naked_identifier: id
+      - keyword: SET
+      - column_reference:
+          naked_identifier: ordercol
+      - keyword: CYCLE
+      - column_reference:
+          naked_identifier: id
+      - comma: ','
+      - column_reference:
+          naked_identifier: link
+      - keyword: SET
+      - column_reference:
+          naked_identifier: is_cycle
+      - keyword: TO
+      - boolean_literal: 'true'
+      - keyword: DEFAULT
+      - boolean_literal: 'false'
       - keyword: USING
       - column_reference:
           naked_identifier: path
