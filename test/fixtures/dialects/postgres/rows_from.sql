@@ -25,7 +25,7 @@ SELECT *
 FROM orders
 INNER JOIN LATERAL ROWS FROM (unnest(orders.items)) AS i ON true;
 
--- Without FROM, rows is still a normal table or function name
+-- Without ROWS FROM, rows is still a normal table or function name
 SELECT * FROM rows;
 
 SELECT * FROM rows(1);
