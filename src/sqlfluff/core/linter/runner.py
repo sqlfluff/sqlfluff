@@ -28,7 +28,7 @@ from types import TracebackType
 from typing import Any, Callable, NamedTuple, Optional, Union
 
 from sqlfluff.core import FluffConfig, Linter
-from sqlfluff.core.errors import SQLFluffSkipFile
+from sqlfluff.core.errors import SQLFluffSkipFile, SQLLintError
 from sqlfluff.core.linter import LintedFile, RenderedFile
 from sqlfluff.core.linter.common import DeferredRenderTask
 from sqlfluff.core.plugin.host import is_main_process
@@ -509,29 +509,37 @@ class ParallelRunner(BaseRunner):
 
     @staticmethod
     def _without_unused_tree(linted_file: LintedFile, fix: bool = True) -> LintedFile:
-        """Leave out a parse tree which the main process won't read.
+        """Leave out parse trees and heavy violation payloads the main process won't read.
 
         When files aren't retained, the main process only reads a file's
-        tree to write its fixes and to count its segments. Large trees are
-        slow to send between processes, so we keep the tree only when fixing
-        a file that has fixable violations, and otherwise send the counts
-        instead.
+        tree to write its fixes (when ``source_patches`` haven't already been
+        generated) and to count its segments, and only reads plain-data
+        metadata from violations. Stripping unused trees and AST/rule/fix
+        references on ``SQLLintError`` keeps IPC payloads tiny.
         """
-        if linted_file.has_unmaterialized_rs_tree() and (
-            not (fix and linted_file.num_violations(fixable=True, filter_warning=False))
-            or linted_file.source_patches is not None
-        ):
+        stripped_violations = [
+            v.strip_for_ipc() if isinstance(v, SQLLintError) else v
+            for v in linted_file.violations
+        ]
+        needs_tree_for_fix = (
+            fix
+            and linted_file.source_patches is None
+            and bool(linted_file.num_violations(fixable=True, filter_warning=False))
+        )
+        if linted_file.has_unmaterialized_rs_tree() and not needs_tree_for_fix:
             assert linted_file._rs_tree is not None
             return linted_file._replace(
                 tree=None,
+                violations=stripped_violations,
                 segment_counts=linted_file._rs_tree.segment_counts,
             )
-        if not linted_file.tree or (
-            fix and linted_file.num_violations(fixable=True, filter_warning=False)
-        ):
+        if not linted_file.tree or needs_tree_for_fix:
+            if stripped_violations:
+                return linted_file._replace(violations=stripped_violations)
             return linted_file
         return linted_file._replace(
             tree=None,
+            violations=stripped_violations,
             segment_counts=(
                 linted_file.tree.count_segments(raw_only=False),
                 linted_file.tree.count_segments(raw_only=True),

@@ -343,3 +343,47 @@ def test__lint_error_pickle_seven_arg_subclass():
     segment = RawSegment("foobar", PositionMarker(slice(0, 6), slice(0, 6), template))
     err = _SevenArgLintError("Foo", segment=segment, rule=Rule_T078)
     assert_pickle_robust(err)
+
+
+def test__lint_error_strip_for_ipc():
+    """strip_for_ipc() preserves metadata/to_dict() while dropping heavy AST objects."""
+    from sqlfluff.core.errors import (
+        _SerializedAnchor,
+        _SerializedLintFix,
+        _SerializedRule,
+    )
+
+    cfg = FluffConfig(overrides={"dialect": "ansi", "rules": "CP01"})
+    result = Linter(config=cfg).lint_string("SELECT a from b\n")
+    lint_errors = [v for v in result.violations if isinstance(v, SQLLintError)]
+    assert len(lint_errors) == 1
+    orig = lint_errors[0]
+
+    stripped = orig.strip_for_ipc()
+    assert isinstance(stripped.segment, _SerializedAnchor)
+    assert isinstance(stripped.rule, _SerializedRule)
+    assert isinstance(stripped.fixes[0], _SerializedLintFix)
+    assert stripped.segment != orig.segment
+    assert stripped.rule != orig.rule
+    assert stripped.fixes[0] != orig.fixes[0]
+    assert stripped.to_dict() == orig.to_dict()
+    assert stripped.rule_code() == orig.rule_code()
+    assert stripped.rule_name() == orig.rule_name()
+    assert stripped.check_tuple() == orig.check_tuple()
+    assert stripped.fixable == orig.fixable
+    assert stripped.source_signature()[:2] == orig.source_signature()[:2]
+    assert "LintFix" in repr(stripped.fixes[0])
+    # Idempotent and pickle-safe.
+    assert stripped.strip_for_ipc() == stripped
+    assert_pickle_robust(stripped)
+    # Significantly smaller than the full segment + LintFix + BaseRule pickle.
+    assert len(pickle.dumps(stripped)) < len(pickle.dumps(orig))
+
+    # Seven-arg subclasses without defer_to_fix in __init__ also strip cleanly.
+    template = TemplatedFile.from_string("foobar")
+    segment = RawSegment("foobar", PositionMarker(slice(0, 6), slice(0, 6), template))
+    legacy_err = _SevenArgLintError("Foo", segment=segment, rule=Rule_T078)
+    stripped_legacy = legacy_err.strip_for_ipc()
+    assert isinstance(stripped_legacy, _SevenArgLintError)
+    assert stripped_legacy.defer_to_fix is False
+    assert_pickle_robust(stripped_legacy)
