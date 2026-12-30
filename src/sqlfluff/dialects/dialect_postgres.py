@@ -4317,7 +4317,7 @@ class WithCheckOptionSegment(BaseSegment):
 
     type = "with_check_option"
     match_grammar: Matchable = Sequence(
-        "WITH", OneOf("CASCADED", "LOCAL"), "CHECK", "OPTION"
+        "WITH", OneOf("CASCADED", "LOCAL", optional=True), "CHECK", "OPTION"
     )
 
 
