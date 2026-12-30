@@ -238,7 +238,7 @@ test instructions.
 ## Building Package
 
 New versions of SQLFluff will be published to PyPI automatically via
-[GitHub Actions](.github/workflows/publish-sqlfluff-release-to-pypi.yaml)
+[GitHub Actions](https://github.com/sqlfluff/sqlfluff/blob/main/.github/workflows/publish-sqlfluff-release-to-pypi.yaml)
 whenever a new release is published to GitHub.
 
 ### Release checklist
