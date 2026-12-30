@@ -1,0 +1,68 @@
+# YML test files are auto-generated from SQL files and should not be edited by
+# hand. To help enforce this, the "hash" field in the file must match a hash
+# computed by SQLFluff when running the tests. Please run
+# `python test/generate_parse_fixture_yml.py`  to generate them after adding or
+# altering SQL files.
+_hash: 37bf5f3bcaf0d4a4671a723df7daf5e8239e0d20107ff0bc4e275e9919e08c10
+file:
+- statement:
+    show_procedure_statement:
+    - keyword: SHOW
+    - keyword: PROCEDURE
+    - function_name:
+        function_name_identifier: test_spl2
+- statement_terminator: ;
+- statement:
+    show_procedure_statement:
+    - keyword: SHOW
+    - keyword: PROCEDURE
+    - function_name:
+        naked_identifier: public
+        dot: .
+        function_name_identifier: test_sp2
+    - procedure_parameter_list:
+        bracketed:
+          start_bracket: (
+          end_bracket: )
+- statement_terminator: ;
+- statement:
+    show_procedure_statement:
+    - keyword: SHOW
+    - keyword: PROCEDURE
+    - function_name:
+        function_name_identifier: test_sp2
+    - procedure_parameter_list:
+        bracketed:
+        - start_bracket: (
+        - data_type:
+            keyword: int
+        - comma: ','
+        - data_type:
+            keyword: varchar
+        - end_bracket: )
+- statement_terminator: ;
+- statement:
+    show_procedure_statement:
+    - keyword: SHOW
+    - keyword: PROCEDURE
+    - function_name:
+        function_name_identifier: test_sp2
+    - procedure_parameter_list:
+        bracketed:
+        - start_bracket: (
+        - parameter: f1
+        - keyword: IN
+        - data_type:
+            keyword: int
+        - comma: ','
+        - parameter: f2
+        - keyword: INOUT
+        - data_type:
+            keyword: varchar
+        - comma: ','
+        - parameter: f3
+        - keyword: OUT
+        - data_type:
+            keyword: varchar
+        - end_bracket: )
+- statement_terminator: ;

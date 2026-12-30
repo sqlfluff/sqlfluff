@@ -277,6 +277,46 @@ test_fail_no_fix_implicit_column_references:
     FROM table_name
     GROUP BY 1, 2
 
+test_fail_no_fix_order_by_all_clickhouse:
+  fail_str: |
+    SELECT
+        LOWER(a_field) AS a_field,
+        b_field
+    FROM table_name
+    order by all
+  configs:
+    core:
+      dialect: clickhouse
+
+test_fail_no_fix_order_by_all_duckdb:
+  fail_str: |
+    SELECT
+        LOWER(a_field) AS a_field,
+        b_field
+    FROM table_name
+    ORDER BY ALL DESC
+  configs:
+    core:
+      dialect: duckdb
+
+test_fail_fix_group_by_all:
+  # Unlike ORDER BY ALL, the result doesn't depend on the order of the targets.
+  fail_str: |
+    SELECT
+        LOWER(a_field) AS a_field,
+        b_field
+    FROM table_name
+    GROUP BY ALL
+  fix_str: |
+    SELECT
+        b_field,
+        LOWER(a_field) AS a_field
+    FROM table_name
+    GROUP BY ALL
+  configs:
+    core:
+      dialect: duckdb
+
 test_pass_cte_used_in_set:
   pass_str: |
     WITH T1 AS (

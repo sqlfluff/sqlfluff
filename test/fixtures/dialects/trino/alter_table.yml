@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: 753fea3410ca662ecf3665053ad470c7bb0caae8b81e73be767cedf3f014df11
+_hash: 2fa82999521e85fc40ad7d3b933d660f9260fc41cfd8d95fe692845357ecca6d
 file:
 - statement:
     alter_table_statement:
@@ -305,6 +305,17 @@ file:
     - keyword: ROLE
     - role_reference:
         naked_identifier: r1
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t1
+    - keyword: SET
+    - keyword: AUTHORIZATION
+    - role_reference:
+        naked_identifier: user
 - statement_terminator: ;
 - statement:
     alter_table_statement:

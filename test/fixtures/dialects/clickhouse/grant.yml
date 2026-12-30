@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: 6ee0a95d0f331d5ca5ef79a316178959a38a1653bb91c125ccac28b0de367e98
+_hash: 73d971c4b751ec70d73d1ab8d1f096ed5ca3ab9a6e436ffb646952141978ae7e
 file:
 - statement:
     access_statement:
@@ -406,4 +406,22 @@ file:
       - access_target:
           role_reference:
             naked_identifier: user_name
+- statement_terminator: ;
+- statement:
+    access_statement:
+      grant_statement:
+      - keyword: GRANT
+      - access_permissions:
+          access_permission:
+            keyword: SELECT
+      - keyword: 'ON'
+      - access_object:
+          wildcard_identifier:
+            naked_identifier: db
+            dot: .
+            star: '*'
+      - keyword: TO
+      - access_target:
+          role_reference:
+            quoted_identifier: "'john'"
 - statement_terminator: ;

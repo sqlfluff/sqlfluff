@@ -1,50 +1,12 @@
-//! Shared utilities and fix types used across Rust reflow rules (`LT01`, …).
+//! Shared utilities and fix types used across Rust reflow rules (`LT01`, `LT02`, …).
 
 use sqlfluffrs_parser::{Arena, NodeId};
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum FixKind {
-    Delete,
-    Replace,
-    CreateAfter,
-    CreateBefore,
-}
+use super::sequence::ReflowSequence;
 
-impl FixKind {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            FixKind::Delete => "delete",
-            FixKind::Replace => "replace",
-            FixKind::CreateAfter => "create_after",
-            FixKind::CreateBefore => "create_before",
-        }
-    }
-}
-
-/// One segment inside a reflow `LintFix`'s replacement/insertion list.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) enum EditPiece {
-    /// Edit the fix's target segment to a new raw string (`target.edit(raw)`).
-    EditTarget(String),
-    /// Construct a fresh `WhitespaceSegment(raw)`.
-    NewWhitespace(String),
-}
-
-/// One `LintFix` emitted by a reflow pass.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct ReflowFix {
-    pub kind: FixKind,
-    pub fix_anchor: NodeId,
-    pub edits: Vec<EditPiece>,
-}
-
-/// One `LintResult` emitted by a reflow pass (may carry multiple fixes).
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct ReflowLintResult {
-    pub anchor: NodeId,
-    pub description: String,
-    pub fixes: Vec<ReflowFix>,
-}
+pub(crate) use crate::result::{
+    EditPiece, FixKind, RuleFix as ReflowFix, RuleViolation as ReflowLintResult,
+};
 
 /// Python's `repr()` of a `str`.
 pub(crate) fn py_repr(s: &str) -> String {
@@ -103,4 +65,16 @@ pub(crate) fn pretty_segment_name(arena: &Arena, seg: NodeId) -> String {
 /// Whether a segment's position marker is literal (or absent, e.g. synthetic).
 pub(crate) fn is_literal(arena: &Arena, seg: NodeId) -> bool {
     arena.pos_marker_ref(seg).is_none_or(|pm| pm.is_literal())
+}
+
+/// Return `true` if any leaf in `seq` is templated, a template placeholder,
+/// or a template loop marker. Used by plain-SQL Rust reflow passes to decline
+/// templated files cleanly back to Python.
+pub(crate) fn has_templated_segments(arena: &Arena, seq: &ReflowSequence) -> bool {
+    seq.depth_map.iter().any(|(id, _)| {
+        !is_literal(arena, *id)
+            || arena.is_type(*id, "placeholder")
+            || arena.is_type(*id, "template_loop")
+            || arena.is_templated(*id)
+    })
 }

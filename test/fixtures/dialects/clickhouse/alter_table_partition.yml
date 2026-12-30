@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: 87b5ca74dea4ae75c5fdb3e52639acd44e5070b6b8f5179909d3e44b94f03270
+_hash: 69f25b94ed4bb840450f3206d22db2480ba11112013b314a7ccb609029155b15
 file:
 - statement:
     alter_table_statement:
@@ -13,7 +13,7 @@ file:
         naked_identifier: mt
     - keyword: DETACH
     - keyword: PARTITION
-    - quoted_identifier: "'2020-11-21'"
+    - quoted_literal: "'2020-11-21'"
 - statement_terminator: ;
 - statement:
     alter_table_statement:
@@ -23,7 +23,7 @@ file:
         naked_identifier: mt
     - keyword: DETACH
     - keyword: PART
-    - quoted_identifier: "'all_2_2_0'"
+    - quoted_literal: "'all_2_2_0'"
 - statement_terminator: ;
 - statement:
     alter_table_statement:
@@ -38,7 +38,7 @@ file:
     - keyword: DETACH
     - keyword: PARTITION
     - keyword: ID
-    - quoted_identifier: "'202011'"
+    - quoted_literal: "'202011'"
 - statement_terminator: ;
 - statement:
     alter_table_statement:
@@ -58,7 +58,7 @@ file:
         naked_identifier: visits
     - keyword: ATTACH
     - keyword: PART
-    - quoted_identifier: "'201901_2_2_0'"
+    - quoted_literal: "'201901_2_2_0'"
 - statement_terminator: ;
 - statement:
     alter_table_statement:
@@ -78,7 +78,7 @@ file:
         naked_identifier: monthly
     - keyword: ATTACH
     - keyword: PARTITION
-    - quoted_identifier: "'2026-11-30'"
+    - quoted_literal: "'2026-11-30'"
     - keyword: FROM
     - table_reference:
         naked_identifier: daily
@@ -126,7 +126,7 @@ file:
     - keyword: DROP
     - keyword: DETACHED
     - keyword: PARTITION
-    - quoted_identifier: "'2020-11-21'"
+    - quoted_literal: "'2020-11-21'"
 - statement_terminator: ;
 - statement:
     alter_table_statement:
@@ -147,7 +147,7 @@ file:
         naked_identifier: mt
     - keyword: FORGET
     - keyword: PARTITION
-    - quoted_identifier: "'20201121'"
+    - quoted_literal: "'20201121'"
 - statement_terminator: ;
 - statement:
     alter_table_statement:
@@ -169,7 +169,7 @@ file:
         naked_identifier: users
     - keyword: FETCH
     - keyword: PART
-    - quoted_identifier: "'201901_2_2_0'"
+    - quoted_literal: "'201901_2_2_0'"
     - keyword: FROM
     - quoted_literal: "'/clickhouse/tables/01-01/visits'"
 - statement_terminator: ;
@@ -181,7 +181,7 @@ file:
         naked_identifier: hits
     - keyword: MOVE
     - keyword: PART
-    - quoted_identifier: "'20190301_14343_16206_438'"
+    - quoted_literal: "'20190301_14343_16206_438'"
     - keyword: TO
     - keyword: VOLUME
     - quoted_literal: "'slow'"
@@ -194,7 +194,7 @@ file:
         naked_identifier: hits
     - keyword: MOVE
     - keyword: PARTITION
-    - quoted_identifier: "'2019-09-01'"
+    - quoted_literal: "'2019-09-01'"
     - keyword: TO
     - keyword: DISK
     - quoted_literal: "'fast_ssd'"
@@ -225,7 +225,7 @@ file:
       - naked_identifier: events
     - keyword: MOVE
     - keyword: PART
-    - quoted_identifier: "'all_0_0_0'"
+    - quoted_literal: "'all_0_0_0'"
     - keyword: TO
     - keyword: SHARD
     - quoted_literal: "'/clickhouse/tables/02/events'"
@@ -294,7 +294,7 @@ file:
     - keyword: DROP
     - keyword: PARTITION
     - keyword: ID
-    - quoted_identifier: "'201901'"
+    - quoted_literal: "'201901'"
 - statement_terminator: ;
 - statement:
     alter_table_statement:

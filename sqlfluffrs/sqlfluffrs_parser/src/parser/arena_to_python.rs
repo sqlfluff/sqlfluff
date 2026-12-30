@@ -483,8 +483,21 @@ pub(crate) fn materialize_arena_to_python<'py>(
                         cd.set_item(&ctx.keys.parent, &parent_ref)?;
                         cd.set_item(&ctx.keys.parent_idx, &py_idx)?;
                     }
-                    // Reuse child's PositionMarker for single-child containers when available.
-                    let pos_marker = if len == 1 && arena.pos_marker_ref(id).is_some() {
+                    // Reuse child's PositionMarker for single-child containers only
+                    // when the container and its sole child share the exact same
+                    // position marker (after arena_fix or leaf-edit batches, an
+                    // edited leaf's slice may collapse to a zero-width point while
+                    // its single-child container keeps the original span).
+                    let pos_marker = if len == 1
+                        && match (arena.pos_marker_ref(id), arena.pos_marker_ref(child_ids[0])) {
+                            (Some(p), Some(c)) => {
+                                p.source_slice == c.source_slice
+                                    && p.templated_slice == c.templated_slice
+                                    && p.working_line_no == c.working_line_no
+                                    && p.working_line_pos == c.working_line_pos
+                            }
+                            _ => false,
+                        } {
                         let cd = child_objs[0]
                             .getattr(&ctx.keys.dict_attr)?
                             .cast_into::<PyDict>()?;

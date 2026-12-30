@@ -20,7 +20,7 @@ use std::sync::{Arc, OnceLock};
 
 use hashbrown::{HashMap, HashSet, HashTable};
 use sqlfluffrs_types::token::CaseFold;
-use sqlfluffrs_types::{PositionMarker, Token};
+use sqlfluffrs_types::{PositionMarker, Slice, TemplatedFile, Token};
 
 use super::match_result::{quoted_value_str, MatchResult, MatchedClass, MetaSegment};
 use super::types::{MetaType, Node, RawSegmentKwargs};
@@ -500,8 +500,8 @@ pub(crate) struct PathStep {
     pub(crate) code_idxs: Vec<usize>,
 }
 
-/// Saved `(NodeId, old_raw)` entries for rollback of a leaf-text edit step.
-pub(crate) type LeafEditUndo = Vec<(NodeId, String)>;
+/// Saved `(NodeId, old_raw, old_pos_marker)` entries for rollback of a leaf-text edit step.
+pub(crate) type LeafEditUndo = Vec<(NodeId, String, Option<PositionMarker>)>;
 
 /// Result of starting a same-length leaf-edit batch on an immutable [`Arena`].
 pub(crate) struct LeafEditBatchInit {
@@ -2420,11 +2420,110 @@ impl Arena {
         edits: Vec<(usize, String)>,
     ) -> (String, LeafEditUndo) {
         let mut undo = Vec::with_capacity(edits.len());
+        let mut edited_ids: HashSet<NodeId> = HashSet::with_capacity(edits.len());
+        let mut touched_parents: Vec<NodeId> = Vec::new();
+        let mut seen_parents: HashSet<NodeId> = HashSet::new();
         for (leaf_idx, new_raw) in edits {
             let id = leaves[leaf_idx];
             if let ArenaKind::Raw { raw, .. } = &mut self.nodes[id.idx()].kind {
+                if *raw == new_raw {
+                    continue;
+                }
                 let old_raw = std::mem::replace(raw, new_raw);
-                undo.push((id, old_raw));
+                let old_pm = self.nodes[id.idx()].pos_marker.clone();
+                undo.push((id, old_raw, old_pm));
+                edited_ids.insert(id);
+                if let Some(pid) = self.parent(id) {
+                    if seen_parents.insert(pid) {
+                        touched_parents.push(pid);
+                    }
+                }
+            }
+        }
+        // Mirror `BaseSegment._position_segments` / `arena_fix::position_new`
+        // for edited leaves on untemplated literal files so that lazy
+        // `to_python_segments` materialization matches Python's `apply_fixes`
+        // leaf `pos_marker` slices exactly.
+        for pid in touched_parents {
+            let children: Vec<NodeId> = self.children(pid).to_vec();
+            let n_children = children.len();
+            for (idx, &cid) in children.iter().enumerate() {
+                if !edited_ids.contains(&cid) {
+                    continue;
+                }
+                let Some(orig_pm) = self.nodes[cid.idx()].pos_marker.clone() else {
+                    continue;
+                };
+                let (start_src, start_tmpl, start_loc) = if idx > 0 {
+                    let Some(prev_pm) = self.pos_marker_ref(children[idx - 1]) else {
+                        continue;
+                    };
+                    (
+                        prev_pm.source_slice.stop,
+                        prev_pm.templated_slice.stop,
+                        prev_pm
+                            .templated_file
+                            .get_line_pos_of_char_pos(prev_pm.templated_slice.stop, false),
+                    )
+                } else {
+                    let Some(parent_pm) = self.pos_marker_ref(pid) else {
+                        continue;
+                    };
+                    (
+                        parent_pm.source_slice.start,
+                        parent_pm.templated_slice.start,
+                        parent_pm.working_loc(),
+                    )
+                };
+
+                let mut end_info: Option<(usize, usize, (usize, usize))> = None;
+                for &fwd_id in &children[idx + 1..n_children] {
+                    if edited_ids.contains(&fwd_id) {
+                        continue;
+                    }
+                    let mut first_leaf = fwd_id;
+                    while let Some(&c) = self.children(first_leaf).first() {
+                        first_leaf = c;
+                    }
+                    if let Some(fwd_pm) = self.pos_marker_ref(first_leaf) {
+                        end_info = Some((
+                            fwd_pm.source_slice.start,
+                            fwd_pm.templated_slice.start,
+                            fwd_pm.working_loc(),
+                        ));
+                    }
+                    break;
+                }
+
+                let (src_slice, tmpl_slice) = match end_info {
+                    Some((end_src, end_tmpl, end_loc)) if start_loc != end_loc => (
+                        Slice {
+                            start: start_src,
+                            stop: end_src,
+                        },
+                        Slice {
+                            start: start_tmpl,
+                            stop: end_tmpl,
+                        },
+                    ),
+                    _ => (
+                        Slice {
+                            start: start_src,
+                            stop: start_src,
+                        },
+                        Slice {
+                            start: start_tmpl,
+                            stop: start_tmpl,
+                        },
+                    ),
+                };
+                self.nodes[cid.idx()].pos_marker = Some(PositionMarker::new(
+                    src_slice,
+                    tmpl_slice,
+                    &orig_pm.templated_file,
+                    Some(orig_pm.working_line_no),
+                    Some(orig_pm.working_line_pos),
+                ));
             }
         }
         (self.raw(self.root), undo)
@@ -2448,13 +2547,207 @@ impl Arena {
         Some(self.apply_leaf_text_edits_unchecked(leaves, edits))
     }
 
-    /// Restore leaf raw text from an undo log returned by
+    /// Restore leaf raw text and position markers from an undo log returned by
     /// [`Self::apply_leaf_text_edits_with_undo`].
     pub(crate) fn rollback_leaf_text_edits(&mut self, undo: LeafEditUndo) {
-        for (id, old_raw) in undo.into_iter().rev() {
+        for (id, old_raw, old_pm) in undo.into_iter().rev() {
             if let ArenaKind::Raw { raw, .. } = &mut self.nodes[id.idx()].kind {
                 *raw = old_raw;
             }
+            self.nodes[id.idx()].pos_marker = old_pm;
+        }
+    }
+
+    /// True if any comment leaf contains an ASCII case-insensitive `"noqa"`
+    /// substring. O(1) when `!self.has_comments()`.
+    pub fn has_noqa_comment(&self) -> bool {
+        if !self.has_comments() {
+            return false;
+        }
+        self.nodes.iter().enumerate().any(|(idx, node)| {
+            if !matches!(node.kind, ArenaKind::Raw { .. }) {
+                return false;
+            }
+            let id = NodeId(idx as u32);
+            self.is_comment(id)
+                && self
+                    .leaf_raw(id)
+                    .as_bytes()
+                    .windows(4)
+                    .any(|w| w.eq_ignore_ascii_case(b"noqa"))
+        })
+    }
+
+    /// Return true if the joined raw text of `id` equals `expected`, without
+    /// allocating an intermediate `String`.
+    pub(crate) fn raw_matches_str(&self, id: NodeId, expected: &str) -> bool {
+        let mut rem = expected.as_bytes();
+        let mut stack = vec![id];
+        while let Some(cur) = stack.pop() {
+            let kids = self.children(cur);
+            if kids.is_empty() {
+                let leaf = self.leaf_raw(cur).as_bytes();
+                let Some(rest) = rem.strip_prefix(leaf) else {
+                    return false;
+                };
+                rem = rest;
+            } else {
+                stack.extend(kids.iter().rev());
+            }
+        }
+        rem.is_empty()
+    }
+
+    /// Generate templated-space source edit patches directly from this arena,
+    /// mirroring `sqlfluff.core.linter.patch._iter_templated_patches`.
+    ///
+    /// Returns `(source_slice_opt, templated_start, templated_stop, fixed_raw,
+    /// patch_category)` tuples. `source_slice_opt` is `None` for `"mid_point"`
+    /// deletions (`start_diff > 0`) so the Python caller maps the templated
+    /// slice via `TemplatedFile.templated_slice_to_source_slice` without
+    /// risking a Rust panic on boundary slices.
+    #[allow(clippy::type_complexity)]
+    pub(crate) fn iter_templated_patches(
+        &self,
+        tf: &TemplatedFile,
+    ) -> Vec<(Option<(usize, usize)>, usize, usize, String, &'static str)> {
+        let tmpl_c2b: Option<Vec<usize>> = if tf.templated_str.is_ascii() {
+            None
+        } else {
+            let mut map: Vec<usize> = tf
+                .templated_str
+                .char_indices()
+                .map(|(byte_idx, _)| byte_idx)
+                .collect();
+            map.push(tf.templated_str.len());
+            Some(map)
+        };
+        let mut out = Vec::new();
+        self.iter_templated_patches_rec(self.root, tf, tmpl_c2b.as_deref(), &mut out);
+        out
+    }
+
+    #[allow(clippy::type_complexity)]
+    fn iter_templated_patches_rec(
+        &self,
+        id: NodeId,
+        tf: &TemplatedFile,
+        tmpl_c2b: Option<&[usize]>,
+        out: &mut Vec<(Option<(usize, usize)>, usize, usize, String, &'static str)>,
+    ) {
+        let Some(pm) = self.pos_marker_ref(id) else {
+            return;
+        };
+        let templated_raw = match tmpl_c2b {
+            None => &tf.templated_str[pm.templated_slice.start..pm.templated_slice.stop],
+            Some(map) => {
+                &tf.templated_str[map[pm.templated_slice.start]..map[pm.templated_slice.stop]]
+            }
+        };
+        if self.raw_matches_str(id, templated_raw) {
+            return;
+        }
+        if tf.is_source_slice_literal(&pm.source_slice) {
+            out.push((
+                Some((pm.source_slice.start, pm.source_slice.stop)),
+                pm.templated_slice.start,
+                pm.templated_slice.stop,
+                self.raw(id),
+                "literal",
+            ));
+            return;
+        }
+        let all_children = self.children(id);
+        if all_children.is_empty() {
+            return;
+        }
+        let mut end = all_children.len();
+        while end > 0
+            && (self.is_type(all_children[end - 1], "end_of_file")
+                || self.is_type(all_children[end - 1], "indent"))
+        {
+            end -= 1;
+        }
+        let segments = &all_children[..end];
+
+        let mut inside_next = vec![false; segments.len()];
+        let mut next_start: Option<usize> = None;
+        for idx in (0..segments.len()).rev() {
+            let Some(c_pm) = self.pos_marker_ref(segments[idx]) else {
+                continue;
+            };
+            if c_pm.templated_slice.start != c_pm.templated_slice.stop {
+                next_start = Some(c_pm.templated_slice.start);
+            } else if let Some(ns) = next_start {
+                inside_next[idx] = ns < c_pm.templated_slice.start;
+            }
+        }
+
+        let mut source_idx = pm.source_slice.start;
+        let mut templated_idx = pm.templated_slice.start;
+        let mut insert_buff = String::new();
+        let mut first_segment_pos: Option<&PositionMarker> = None;
+
+        for (idx, &seg) in segments.iter().enumerate() {
+            let Some(c_pm) = self.pos_marker_ref(seg) else {
+                continue;
+            };
+            if c_pm.is_point() {
+                let c_raw = self.raw(seg);
+                if !c_raw.is_empty() {
+                    insert_buff.push_str(&c_raw);
+                    if first_segment_pos.is_none() {
+                        first_segment_pos = Some(c_pm);
+                    }
+                    continue;
+                }
+            }
+            let is_empty_templated_placeholder = self.is_type(seg, "placeholder")
+                && self.leaf_raw(seg).is_empty()
+                && c_pm.templated_slice.start == c_pm.templated_slice.stop
+                && c_pm.source_slice.start != c_pm.source_slice.stop
+                && self.block_type(seg).as_deref() == Some("templated");
+            if is_empty_templated_placeholder || inside_next[idx] {
+                continue;
+            }
+
+            let start_diff = c_pm.templated_slice.start as isize - templated_idx as isize;
+            if start_diff > 0 || !insert_buff.is_empty() {
+                let fsp = first_segment_pos.unwrap_or(c_pm);
+                let ts_stop = fsp
+                    .templated_slice
+                    .start
+                    .max(templated_idx)
+                    .max(c_pm.templated_slice.start);
+                let source_slice_opt = if start_diff > 0 {
+                    None
+                } else {
+                    Some((source_idx, fsp.source_slice.start.max(source_idx)))
+                };
+                out.push((
+                    source_slice_opt,
+                    templated_idx,
+                    ts_stop,
+                    std::mem::take(&mut insert_buff),
+                    "mid_point",
+                ));
+                first_segment_pos = None;
+            }
+
+            self.iter_templated_patches_rec(seg, tf, tmpl_c2b, out);
+            source_idx = c_pm.source_slice.stop;
+            templated_idx = c_pm.templated_slice.stop;
+        }
+
+        let end_diff = pm.templated_slice.stop as isize - templated_idx as isize;
+        if end_diff != 0 || !insert_buff.is_empty() {
+            out.push((
+                Some((source_idx, pm.source_slice.stop)),
+                templated_idx,
+                pm.templated_slice.stop,
+                insert_buff,
+                "end_point",
+            ));
         }
     }
 
