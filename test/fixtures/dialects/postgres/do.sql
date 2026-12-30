@@ -51,3 +51,8 @@ DO U&'\0441\043B\043E\043D';
 
 DO 'SELECT foo'
 'bar';
+
+-- the language can be a quoted identifier, before or after the code block
+DO LANGUAGE "plpgsql" $$ BEGIN NULL; END $$;
+
+DO $$ BEGIN NULL; END $$ LANGUAGE "plpgsql";

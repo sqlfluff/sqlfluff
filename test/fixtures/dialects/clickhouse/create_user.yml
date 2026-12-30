@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: 21eefdf7f0a0123c09698e6628bb651718b9de77e8d513411ac9f676b404fa32
+_hash: 1e28d9a3ff6dc9855e25abe0a56d7d77696e2e2e0cd56d466b3ea380174165f2
 file:
 - statement:
     create_user_statement:
@@ -30,4 +30,19 @@ file:
     - keyword: CREATE
     - keyword: USER
     - naked_identifier: yet_another_user
+- statement_terminator: ;
+- statement:
+    create_user_statement:
+    - keyword: CREATE
+    - keyword: USER
+    - quoted_identifier: "'john'"
+- statement_terminator: ;
+- statement:
+    create_user_statement:
+    - keyword: CREATE
+    - keyword: USER
+    - quoted_identifier: "'john'"
+    - keyword: IDENTIFIED
+    - keyword: BY
+    - quoted_literal: "'secret'"
 - statement_terminator: ;

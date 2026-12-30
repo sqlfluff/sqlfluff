@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: 3782eb6e30fd4124b40aed397c8745b7162aade8d8851c4e8b749f53eace7823
+_hash: 0a90d5924187f0c5dededb9e8f311fbe232419561993210b174cc8be5ff1fee9
 file:
 - statement:
     create_materialized_view_statement:
@@ -410,7 +410,7 @@ file:
     - on_cluster_clause:
       - keyword: 'ON'
       - keyword: CLUSTER
-      - quoted_identifier: "'{cluster}'"
+      - quoted_literal: "'{cluster}'"
     - engine:
         keyword: ENGINE
         comparison_operator:
@@ -527,7 +527,7 @@ file:
     - on_cluster_clause:
       - keyword: 'ON'
       - keyword: CLUSTER
-      - quoted_identifier: "'{cluster}'"
+      - quoted_literal: "'{cluster}'"
     - keyword: TO
     - table_reference:
       - naked_identifier: stg_lay
@@ -725,7 +725,7 @@ file:
     - on_cluster_clause:
       - keyword: 'ON'
       - keyword: CLUSTER
-      - quoted_identifier: "'{cluster}'"
+      - quoted_literal: "'{cluster}'"
     - keyword: TO
     - table_reference:
       - naked_identifier: db
@@ -915,7 +915,7 @@ file:
     - on_cluster_clause:
       - keyword: 'ON'
       - keyword: CLUSTER
-      - quoted_identifier: "'{cluster}'"
+      - quoted_literal: "'{cluster}'"
     - keyword: TO
     - table_reference:
       - naked_identifier: db
@@ -962,7 +962,7 @@ file:
     - on_cluster_clause:
       - keyword: 'ON'
       - keyword: CLUSTER
-      - quoted_identifier: "'{cluster}'"
+      - quoted_literal: "'{cluster}'"
     - keyword: TO
     - table_reference:
       - naked_identifier: db
@@ -1044,7 +1044,7 @@ file:
     - on_cluster_clause:
       - keyword: 'ON'
       - keyword: CLUSTER
-      - quoted_identifier: "'{cluster}'"
+      - quoted_literal: "'{cluster}'"
     - keyword: TO
     - table_reference:
       - naked_identifier: db
@@ -1148,7 +1148,7 @@ file:
     - on_cluster_clause:
       - keyword: 'ON'
       - keyword: CLUSTER
-      - quoted_identifier: "'{cluster}'"
+      - quoted_literal: "'{cluster}'"
     - keyword: TO
     - table_reference:
       - naked_identifier: db
@@ -1294,7 +1294,7 @@ file:
     - on_cluster_clause:
       - keyword: 'ON'
       - keyword: CLUSTER
-      - quoted_identifier: "'{cluster}'"
+      - quoted_literal: "'{cluster}'"
     - keyword: TO
     - table_reference:
       - naked_identifier: db

@@ -2785,7 +2785,6 @@ class SelectClauseSegment(ansi.SelectClauseSegment):
             Sequence("ON", "CONFLICT"),
             "LIMIT",
             "RETURNING",
-            "OVERLAPS",
             Ref("SetOperatorSegment"),
             Sequence("WITH", Ref.keyword("NO", optional=True), "DATA"),
             Ref("WithCheckOptionSegment"),
@@ -3073,8 +3072,20 @@ class ExplainStatementSegment(ansi.ExplainStatementSegment):
     EXPLAIN [ ( option [, ...] ) ] statement
     EXPLAIN [ ANALYZE ] [ VERBOSE ] statement
 
-    https://www.postgresql.org/docs/14/sql-explain.html
+    where statement is any SELECT, INSERT, UPDATE, DELETE, MERGE, VALUES, EXECUTE,
+    DECLARE, CREATE TABLE AS, or CREATE MATERIALIZED VIEW AS statement.
+
+    https://www.postgresql.org/docs/current/sql-explain.html
     """
+
+    explainable_stmt = ansi.ExplainStatementSegment.explainable_stmt.copy(
+        insert=[
+            Ref("ExecuteStatementSegment"),
+            Ref("DeclareStatementSegment"),
+            Ref("CreateTableAsStatementSegment"),
+            Ref("CreateMaterializedViewStatementSegment"),
+        ],
+    )
 
     match_grammar = Sequence(
         "EXPLAIN",
@@ -3090,7 +3101,7 @@ class ExplainStatementSegment(ansi.ExplainStatementSegment):
             Bracketed(Delimited(Ref("ExplainOptionSegment"))),
             optional=True,
         ),
-        ansi.ExplainStatementSegment.explainable_stmt,
+        explainable_stmt,
     )
 
 
@@ -6864,7 +6875,18 @@ class SetStatementSegment(BaseSegment):
                 ),
             ),
             Sequence(
-                "TIME", "ZONE", OneOf(Ref("QuotedLiteralSegment"), "LOCAL", "DEFAULT")
+                "TIME",
+                "ZONE",
+                OneOf(
+                    "LOCAL",
+                    "DEFAULT",
+                    Ref("QuotedLiteralSegment"),
+                    Ref("NumericLiteralSegment"),
+                    Ref("QualifiedNumericLiteralSegment"),
+                    Ref("IntervalExpressionSegment"),
+                    Ref("NakedIdentifierSegment"),
+                    Ref("QuotedIdentifierSegment"),
+                ),
             ),
             Sequence("SCHEMA", Ref("QuotedLiteralSegment")),
             Sequence("ROLE", OneOf("NONE", Ref("RoleReferenceSegment"))),
@@ -7226,7 +7248,12 @@ class ResetStatementSegment(BaseSegment):
     type = "reset_statement"
     match_grammar = Sequence(
         "RESET",
-        OneOf("ALL", "ROLE", Ref("ParameterNameSegment")),
+        OneOf(
+            "ALL",
+            "ROLE",
+            Sequence("TIME", "ZONE"),
+            Ref("ParameterNameSegment"),
+        ),
     )
 
 
@@ -7617,7 +7644,7 @@ class LanguageClauseSegment(BaseSegment):
 
     match_grammar = Sequence(
         "LANGUAGE",
-        OneOf(Ref("NakedIdentifierSegment"), Ref("SingleQuotedIdentifierSegment")),
+        OneOf(Ref("SingleIdentifierGrammar"), Ref("SingleQuotedIdentifierSegment")),
     )
 
 
@@ -8588,6 +8615,9 @@ class TableExpressionSegment(ansi.TableExpressionSegment):
     """
 
     match_grammar: Matchable = OneOf(
+        # `ONLY` comes first, otherwise `ONLY (t)` is read as a function
+        # called `ONLY`.
+        Sequence("ONLY", OptionallyBracketed(Ref("TableReferenceSegment"))),
         Ref("ValuesClauseSegment"),
         Ref("BareFunctionSegment"),
         Sequence(
@@ -8909,6 +8939,7 @@ class ShowStatementSegment(BaseSegment):
             "LC_CTYPE",
             "SERVER_ENCODING",
             "SERVER_VERSION",
+            Sequence("TIME", "ZONE"),
             Ref("ParameterNameSegment"),
         ),
     )

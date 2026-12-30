@@ -152,3 +152,46 @@ def test__cv02_dispatch__end_to_end(use_rust_parser, use_rust_rules):
         "Use 'COALESCE' instead of 'IFNULL'.",
         "Use 'COALESCE' instead of 'NVL'.",
     ]
+
+
+@pytest.mark.skipif(
+    not _HAS_RUST_CV02_DISPATCH, reason="Rust parser or cv02_violations not available"
+)
+@pytest.mark.parametrize("fix", [False, True])
+def test__cv02_dispatch__skips_materialization_on_clean_file(monkeypatch, fix):
+    """Clean CV02 lint/fix runs purely on the unmaterialized arena."""
+    from sqlfluff.core.parser.rust_parser import RustParser
+
+    mat_calls = 0
+    orig_mat = RustParser.materialize_rs_tree
+
+    def spy_mat(self, *args, **kwargs):
+        nonlocal mat_calls
+        mat_calls += 1
+        return orig_mat(self, *args, **kwargs)
+
+    monkeypatch.setattr(RustParser, "materialize_rs_tree", spy_mat)
+
+    sql = "SELECT coalesce(foo, 0) AS bar FROM baz;\n"
+    with mock.patch(
+        "sqlfluffrs.cv02_violations", wraps=sqlfluffrs.cv02_violations
+    ) as spy:
+        res = _linter("True").lint_string(sql, fix=fix)
+
+    assert spy.called
+    assert res.violations == []
+    assert res.has_unmaterialized_rs_tree()
+    assert mat_calls == 0
+
+    # When Rust declines (returns None), CV02 falls back to materialized Python.
+    with mock.patch("sqlfluffrs.cv02_violations", return_value=None):
+        res_fallback = _linter("True").lint_string(
+            "SELECT ifnull(foo, 0) AS bar FROM baz;\n", fix=fix
+        )
+
+    assert mat_calls == 1
+    assert len(res_fallback.get_violations()) == 1
+    if fix:
+        assert (
+            res_fallback.fix_string()[0] == "SELECT COALESCE(foo, 0) AS bar FROM baz;\n"
+        )

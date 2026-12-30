@@ -1,0 +1,138 @@
+# YML test files are auto-generated from SQL files and should not be edited by
+# hand. To help enforce this, the "hash" field in the file must match a hash
+# computed by SQLFluff when running the tests. Please run
+# `python test/generate_parse_fixture_yml.py`  to generate them after adding or
+# altering SQL files.
+_hash: 3722dc0e6784aa131392d876bf348c8c36a9310fe03482951e2100507b11d1b3
+file:
+- statement:
+    show_grants_statement:
+    - keyword: SHOW
+    - keyword: GRANTS
+    - keyword: 'ON'
+    - keyword: DATABASE
+    - database_reference:
+        naked_identifier: demo_db
+- statement_terminator: ;
+- statement:
+    show_grants_statement:
+    - keyword: SHOW
+    - keyword: GRANTS
+    - keyword: 'ON'
+    - keyword: SCHEMA
+    - schema_reference:
+      - naked_identifier: demo_db
+      - dot: .
+      - naked_identifier: demo_schema
+    - keyword: FOR
+    - user_reference:
+        naked_identifier: alice
+- statement_terminator: ;
+- statement:
+    show_grants_statement:
+    - keyword: SHOW
+    - keyword: GRANTS
+    - keyword: 'ON'
+    - keyword: TABLE
+    - table_reference:
+      - naked_identifier: demo_schema
+      - dot: .
+      - naked_identifier: t
+    - keyword: FOR
+    - keyword: ROLE
+    - role_reference:
+        naked_identifier: sales
+    - keyword: LIMIT
+    - numeric_literal: '10'
+- statement_terminator: ;
+- statement:
+    show_grants_statement:
+    - keyword: SHOW
+    - keyword: GRANTS
+    - keyword: 'ON'
+    - table_reference:
+      - naked_identifier: demo_db
+      - dot: .
+      - naked_identifier: demo_schema
+      - dot: .
+      - naked_identifier: t
+    - keyword: FOR
+    - keyword: PUBLIC
+- statement_terminator: ;
+- statement:
+    show_grants_statement:
+    - keyword: SHOW
+    - keyword: GRANTS
+    - keyword: 'ON'
+    - table_reference:
+        naked_identifier: t
+- statement_terminator: ;
+- statement:
+    show_grants_statement:
+    - keyword: SHOW
+    - keyword: GRANTS
+    - keyword: 'ON'
+    - keyword: FUNCTION
+    - function_name:
+        naked_identifier: demo_schema
+        dot: .
+        function_name_identifier: f
+    - procedure_parameter_list:
+        bracketed:
+        - start_bracket: (
+        - data_type:
+            keyword: int
+        - comma: ','
+        - data_type:
+            keyword: varchar
+        - end_bracket: )
+- statement_terminator: ;
+- statement:
+    show_grants_statement:
+    - keyword: SHOW
+    - keyword: GRANTS
+    - keyword: 'ON'
+    - keyword: FUNCTION
+    - function_name:
+      - naked_identifier: demo_db
+      - dot: .
+      - naked_identifier: demo_schema
+      - dot: .
+      - function_name_identifier: f
+- statement_terminator: ;
+- statement:
+    show_grants_statement:
+    - keyword: SHOW
+    - keyword: GRANTS
+    - keyword: 'ON'
+    - keyword: TEMPLATE
+    - object_reference:
+      - naked_identifier: demo_db
+      - dot: .
+      - naked_identifier: demo_schema
+      - dot: .
+      - naked_identifier: my_template
+- statement_terminator: ;
+- statement:
+    show_grants_statement:
+    - keyword: SHOW
+    - keyword: GRANTS
+    - keyword: FOR
+    - user_reference:
+        naked_identifier: alice
+- statement_terminator: ;
+- statement:
+    show_grants_statement:
+    - keyword: SHOW
+    - keyword: GRANTS
+    - keyword: FOR
+    - keyword: ROLE
+    - role_reference:
+        naked_identifier: sales
+    - keyword: FROM
+    - keyword: DATABASE
+    - database_reference:
+        naked_identifier: demo_db
+    - keyword: LIMIT
+    - numeric_literal: '100'
+- statement_terminator: ;

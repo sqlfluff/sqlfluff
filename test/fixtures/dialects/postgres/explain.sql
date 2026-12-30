@@ -68,3 +68,21 @@ explain (analyze, serialize text) select 1;
 explain (analyze, serialize binary, memory) select 1;
 
 select memory, serialize, generic_plan from explain_tbl;
+
+explain execute query(100, 200);
+
+explain analyze verbose execute query;
+
+explain (analyze, buffers) execute query('a');
+
+explain declare c cursor for select 1;
+
+explain (costs off) declare c scroll cursor with hold for select a from foo;
+
+explain create table bar as select a from foo;
+
+explain analyze create temp table if not exists bar (a) on commit drop as select 1 with no data;
+
+explain create materialized view baz as select a from foo;
+
+explain (analyze) create materialized view if not exists baz as select a from foo with no data;

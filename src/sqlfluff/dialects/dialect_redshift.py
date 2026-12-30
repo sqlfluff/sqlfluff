@@ -2155,10 +2155,94 @@ class ShowDatasharesStatementSegment(BaseSegment):
     )
 
 
+class ShowProcedureStatementSegment(BaseSegment):
+    """A `SHOW PROCEDURE` statement.
+
+    https://docs.aws.amazon.com/redshift/latest/dg/r_SHOW_PROCEDURE.html
+    """
+
+    type = "show_procedure_statement"
+    match_grammar = Sequence(
+        "SHOW",
+        "PROCEDURE",
+        Ref("FunctionNameSegment"),
+        Ref("ProcedureParameterListSegment", optional=True),
+    )
+
+
+class ShowGrantsStatementSegment(BaseSegment):
+    """A `SHOW GRANTS` statement.
+
+    https://docs.aws.amazon.com/redshift/latest/dg/r_SHOW_GRANTS.html
+    """
+
+    type = "show_grants_statement"
+    _grantee = OneOf(
+        "PUBLIC",
+        Sequence("ROLE", Ref("RoleReferenceSegment")),
+        Ref("UserReferenceSegment"),
+    )
+    _limit = Sequence("LIMIT", Ref("NumericLiteralSegment"), optional=True)
+    match_grammar = Sequence(
+        "SHOW",
+        "GRANTS",
+        OneOf(
+            Sequence(
+                "ON",
+                OneOf(
+                    Sequence("DATABASE", Ref("DatabaseReferenceSegment")),
+                    Sequence("SCHEMA", Ref("SchemaReferenceSegment")),
+                    Sequence(
+                        "FUNCTION",
+                        Ref("FunctionNameSegment"),
+                        Ref("ProcedureParameterListSegment", optional=True),
+                    ),
+                    Sequence("TEMPLATE", Ref("ObjectReferenceSegment")),
+                    Sequence(
+                        Ref.keyword("TABLE", optional=True),
+                        Ref("TableReferenceSegment"),
+                    ),
+                ),
+                Sequence("FOR", _grantee, optional=True),
+                _limit,
+            ),
+            Sequence(
+                "FOR",
+                _grantee,
+                Sequence(
+                    "FROM",
+                    "DATABASE",
+                    Ref("DatabaseReferenceSegment"),
+                    optional=True,
+                ),
+                _limit,
+            ),
+        ),
+    )
+
+
+class CancelStatementSegment(BaseSegment):
+    """A `CANCEL` statement.
+
+    https://docs.aws.amazon.com/redshift/latest/dg/r_CANCEL.html
+    """
+
+    type = "cancel_statement"
+    match_grammar = Sequence(
+        "CANCEL",
+        Ref("NumericLiteralSegment"),
+        Ref("QuotedLiteralSegment", optional=True),
+    )
+
+
 class ShowStatementSegment(BaseSegment):
     """A `SHOW` statement.
 
     https://docs.aws.amazon.com/redshift/latest/dg/r_SHOW.html
+    https://docs.aws.amazon.com/redshift/latest/dg/r_SHOW_COLUMNS.html
+    https://docs.aws.amazon.com/redshift/latest/dg/r_SHOW_DATABASES.html
+    https://docs.aws.amazon.com/redshift/latest/dg/r_SHOW_SCHEMAS.html
+    https://docs.aws.amazon.com/redshift/latest/dg/r_SHOW_TABLES.html
     """
 
     type = "show_statement"
@@ -2203,6 +2287,9 @@ class ShowStatementSegment(BaseSegment):
             "PRIVILEGES",
             Ref("ParameterNameSegment"),
         ),
+        # `DATABASES`, `SCHEMAS`, `TABLES` and `COLUMNS` all take these two options.
+        Sequence("LIKE", Ref("QuotedLiteralSegment"), optional=True),
+        Ref("LimitClauseSegment", optional=True),
     )
 
 
@@ -2605,6 +2692,9 @@ class StatementSegment(postgres.StatementSegment):
             Ref("DescDatashareStatementSegment"),
             Ref("DropDatashareStatementSegment"),
             Ref("ShowDatasharesStatementSegment"),
+            Ref("ShowProcedureStatementSegment"),
+            Ref("ShowGrantsStatementSegment"),
+            Ref("CancelStatementSegment"),
             # The generic SHOW segment is listed after the dedicated ShowModel
             # and ShowDatashares segments so those still match first.
             Ref("ShowStatementSegment"),
@@ -3161,6 +3251,22 @@ class CreateMaterializedViewStatementSegment(
             OptionallyBracketed(Sequence("EXECUTE", Ref("FunctionSegment"))),
         ),
         Ref("WithDataClauseSegment", optional=True),
+    )
+
+
+class RefreshMaterializedViewStatementSegment(
+    postgres.RefreshMaterializedViewStatementSegment
+):
+    """A `REFRESH MATERIALIZED VIEW` statement.
+
+    `RESTRICT` and `CASCADE` set whether dependent materialized views are
+    refreshed too.
+
+    https://docs.aws.amazon.com/redshift/latest/dg/materialized-view-refresh-sql-command.html
+    """
+
+    match_grammar = postgres.RefreshMaterializedViewStatementSegment.match_grammar.copy(
+        insert=[Ref("DropBehaviorGrammar", optional=True)],
     )
 
 

@@ -194,7 +194,7 @@ clickhouse_dialect.add(
             # ALTER TABLE visits DETACH PARTITION ID '201901'
             Ref.keyword("ID", optional=True),
             # ALTER TABLE visits ATTACH PARTITION 'JP'
-            Ref("SingleQuotedIdentifierSegment"),
+            Ref("QuotedLiteralSegment"),
         ),
         # ALTER TABLE example DROP PARTITION TRUE;
         Ref("BooleanLiteralGrammar"),
@@ -871,19 +871,21 @@ class MergeTreesOrderByClauseSegment(BaseSegment):
         "ORDER",
         "BY",
         OneOf(
-            Sequence(
-                "TUPLE",
-                Bracketed(),  # tuple() not tuple
-            ),
             Bracketed(
                 Delimited(
-                    Ref("ColumnReferenceSegment"),
-                    Ref("ExpressionSegment"),
+                    Sequence(
+                        OneOf(
+                            Ref("ColumnReferenceSegment"),
+                            Ref("ExpressionSegment"),
+                        ),
+                        OneOf("ASC", "DESC", optional=True),
+                    ),
                     # The brackets might be empty i.e. `ORDER BY ()`.
                     optional=True,
                 ),
             ),
             Ref("ColumnReferenceSegment"),
+            Ref("ExpressionSegment"),
         ),
     )
 
@@ -1607,7 +1609,13 @@ class ExceptClauseSegment(BaseSegment):
     match_grammar = Sequence(
         "EXCEPT",
         OneOf(
-            Bracketed(Delimited(Ref("SingleIdentifierGrammar"))),
+            Bracketed(
+                Delimited(
+                    # A regular expression, e.g. EXCEPT ('^col')
+                    Ref("QuotedLiteralSegment"),
+                    Ref("SingleIdentifierGrammar"),
+                ),
+            ),
             Ref("SingleIdentifierGrammar"),
         ),
     )
@@ -1736,9 +1744,10 @@ class OnClusterClauseSegment(BaseSegment):
         "ON",
         "CLUSTER",
         OneOf(
-            Ref("SingleIdentifierGrammar"),
+            # Before the identifier, which also matches single quotes.
             # Support for placeholders like '{cluster}'
             Ref("QuotedLiteralSegment"),
+            Ref("SingleIdentifierGrammar"),
         ),
     )
 
@@ -1973,11 +1982,7 @@ class CreateDatabaseStatementSegment(ansi.CreateDatabaseStatementSegment):
         AnySetOf(
             Ref("OnClusterClauseSegment", optional=True),
             Ref("DatabaseEngineSegment", optional=True),
-            Sequence(
-                "COMMENT",
-                Ref("SingleIdentifierGrammar"),
-                optional=True,
-            ),
+            Ref("CommentClauseSegment", optional=True),
         ),
         AnyNumberOf(
             "TABLE",
@@ -2115,13 +2120,7 @@ class CreateTableStatementSegment(ansi.CreateTableStatementSegment):
                 ),
             ),
             AnySetOf(
-                Sequence(
-                    "COMMENT",
-                    OneOf(
-                        Ref("SingleIdentifierGrammar"),
-                        Ref("QuotedIdentifierSegment"),
-                    ),
-                ),
+                Ref("CommentClauseSegment"),
                 Ref("TableTTLSegment"),
                 optional=True,
             ),
@@ -2192,13 +2191,7 @@ class CreateTableStatementSegment(ansi.CreateTableStatementSegment):
                 ),
             ),
             AnySetOf(
-                Sequence(
-                    "COMMENT",
-                    OneOf(
-                        Ref("SingleIdentifierGrammar"),
-                        Ref("QuotedIdentifierSegment"),
-                    ),
-                ),
+                Ref("CommentClauseSegment"),
                 Ref("TableTTLSegment"),
                 optional=True,
             ),
@@ -3157,6 +3150,105 @@ class DropNamedCollectionStatementSegment(BaseSegment):
     )
 
 
+class CreateWorkloadStatementSegment(BaseSegment):
+    """A `CREATE WORKLOAD` statement.
+
+    https://clickhouse.com/docs/sql-reference/statements/create/workload
+    """
+
+    type = "create_workload_statement"
+    match_grammar: Matchable = Sequence(
+        "CREATE",
+        OneOf(
+            Sequence(Ref("OrReplaceGrammar"), "WORKLOAD"),
+            Sequence("WORKLOAD", Ref("IfNotExistsGrammar", optional=True)),
+        ),
+        Ref("ObjectReferenceSegment"),
+        Ref("OnClusterClauseSegment", optional=True),
+        # IN parent_name
+        Sequence("IN", Ref("ObjectReferenceSegment"), optional=True),
+        # SETTINGS setting = value [FOR resource_name] [, ...]
+        Sequence(
+            "SETTINGS",
+            Delimited(
+                Sequence(
+                    Ref("SingleIdentifierGrammar"),
+                    Ref("EqualsSegment"),
+                    Ref("LiteralGrammar"),
+                    Sequence("FOR", Ref("ObjectReferenceSegment"), optional=True),
+                ),
+            ),
+            optional=True,
+        ),
+    )
+
+
+class CreateResourceStatementSegment(BaseSegment):
+    """A `CREATE RESOURCE` statement.
+
+    https://clickhouse.com/docs/sql-reference/statements/create/resource
+    """
+
+    type = "create_resource_statement"
+    match_grammar: Matchable = Sequence(
+        "CREATE",
+        OneOf(
+            Sequence(Ref("OrReplaceGrammar"), "RESOURCE"),
+            Sequence("RESOURCE", Ref("IfNotExistsGrammar", optional=True)),
+        ),
+        Ref("ObjectReferenceSegment"),
+        Ref("OnClusterClauseSegment", optional=True),
+        Bracketed(
+            Delimited(
+                # {READ | WRITE} {DISK disk_name | ANY DISK}
+                Sequence(
+                    OneOf("READ", "WRITE"),
+                    OneOf(
+                        Sequence("DISK", Ref("SingleIdentifierGrammar")),
+                        Sequence("ANY", "DISK"),
+                    ),
+                ),
+                Sequence("MASTER", "THREAD"),
+                Sequence("WORKER", "THREAD"),
+                "QUERY",
+                Sequence("MEMORY", "RESERVATION"),
+            ),
+        ),
+    )
+
+
+class DropWorkloadStatementSegment(BaseSegment):
+    """A `DROP WORKLOAD` statement.
+
+    https://clickhouse.com/docs/sql-reference/statements/drop#drop-workload
+    """
+
+    type = "drop_workload_statement"
+    match_grammar: Matchable = Sequence(
+        "DROP",
+        "WORKLOAD",
+        Ref("IfExistsGrammar", optional=True),
+        Ref("ObjectReferenceSegment"),
+        Ref("OnClusterClauseSegment", optional=True),
+    )
+
+
+class DropResourceStatementSegment(BaseSegment):
+    """A `DROP RESOURCE` statement.
+
+    https://clickhouse.com/docs/sql-reference/statements/drop#drop-resource
+    """
+
+    type = "drop_resource_statement"
+    match_grammar: Matchable = Sequence(
+        "DROP",
+        "RESOURCE",
+        Ref("IfExistsGrammar", optional=True),
+        Ref("ObjectReferenceSegment"),
+        Ref("OnClusterClauseSegment", optional=True),
+    )
+
+
 class DropViewStatementSegment(ansi.DropViewStatementSegment):
     """A `DROP VIEW` statement.
 
@@ -3275,7 +3367,10 @@ class SystemReplicaSegment(BaseSegment):
         Sequence(
             "DROP",
             "REPLICA",
-            Ref("SingleIdentifierGrammar"),
+            OneOf(
+                Ref("QuotedLiteralSegment"),
+                Ref("SingleIdentifierGrammar"),
+            ),
             Sequence(
                 "FROM",
                 OneOf(
@@ -3520,6 +3615,34 @@ class SystemUnfreezeSegment(BaseSegment):
     )
 
 
+class SystemViewSegment(BaseSegment):
+    """A `SYSTEM ... VIEW` or `SYSTEM ... VIEWS` statement.
+
+    These manage refreshable materialized views.
+
+    https://clickhouse.com/docs/sql-reference/statements/system#managing-refreshable-materialized-views
+    """
+
+    type = "system_view_segment"
+
+    match_grammar = OneOf(
+        Sequence(
+            OneOf(
+                Sequence(
+                    OneOf("START", "STOP"), Ref.keyword("REPLICATED", optional=True)
+                ),
+                "PAUSE",
+                "REFRESH",
+                "WAIT",
+                "CANCEL",
+            ),
+            "VIEW",
+            Ref("TableReferenceSegment"),
+        ),
+        Sequence(OneOf("START", "STOP", "PAUSE"), "VIEWS"),
+    )
+
+
 class SystemStatementSegment(BaseSegment):
     """A `SYSTEM ...` statement.
 
@@ -3545,6 +3668,7 @@ class SystemStatementSegment(BaseSegment):
             Ref("SystemUnfreezeSegment"),
             Ref("SystemModelSegment"),
             Ref("SystemDictionarySegment"),
+            Ref("SystemViewSegment"),
         ),
     )
 
@@ -4007,8 +4131,8 @@ class AlterTableStatementSegment(BaseSegment):
                         "DROP",
                         OneOf("PARTITION", "PART"),
                         OneOf(
-                            Ref("SingleIdentifierGrammar"),
                             Ref("PartitionExpressionGrammar"),
+                            Ref("SingleIdentifierGrammar"),
                         ),
                     ),
                     # ALTER TABLE ... REPLACE PARTITION partition_expr FROM table1
@@ -4016,8 +4140,8 @@ class AlterTableStatementSegment(BaseSegment):
                         "REPLACE",
                         "PARTITION",
                         OneOf(
-                            Ref("SingleIdentifierGrammar"),
                             Ref("PartitionExpressionGrammar"),
+                            Ref("SingleIdentifierGrammar"),
                         ),
                         "FROM",
                         Ref("TableReferenceSegment"),
@@ -4490,6 +4614,10 @@ class StatementSegment(ansi.StatementSegment):
             Ref("CreateNamedCollectionStatementSegment"),
             Ref("AlterNamedCollectionStatementSegment"),
             Ref("DropNamedCollectionStatementSegment"),
+            Ref("CreateWorkloadStatementSegment"),
+            Ref("CreateResourceStatementSegment"),
+            Ref("DropWorkloadStatementSegment"),
+            Ref("DropResourceStatementSegment"),
             Ref("SystemStatementSegment"),
             Ref("RenameStatementSegment"),
             Ref("AlterTableStatementSegment"),

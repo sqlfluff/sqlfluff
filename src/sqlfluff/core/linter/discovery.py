@@ -36,6 +36,17 @@ IgnoreSpecRecord = tuple[str, str, IgnoreSpec]
 IgnoreSpecRecords = list[IgnoreSpecRecord]
 
 
+class _CaseInsensitiveSpec:
+    """Wraps a spec of case-folded patterns, to match paths in any case."""
+
+    def __init__(self, spec: IgnoreSpec) -> None:
+        self._spec = spec
+
+    def match_file(self, file: str) -> object:
+        """Return a truthy match result if the file is ignored."""
+        return self._spec.match_file(file.casefold())
+
+
 def _check_ignore_specs(
     absolute_filepath: str, ignore_specs: IgnoreSpecRecords
 ) -> Optional[str]:
@@ -50,7 +61,9 @@ def _check_ignore_specs(
     return None
 
 
-def _load_specs_from_lines(lines: Iterable[str], logging_reference: str) -> IgnoreSpec:
+def _load_specs_from_lines(
+    lines: Iterable[str], logging_reference: str, case_insensitive: bool = False
+) -> IgnoreSpec:
     """Load the ignore spec from an iterable of lines.
 
     Raises SQLFluffUserError if unparsable for any reason.
@@ -60,6 +73,12 @@ def _load_specs_from_lines(lines: Iterable[str], logging_reference: str) -> Igno
         # but older pathspec versions raise an error for it. Drop it
         # so that behaviour does not depend on the pathspec version.
         cleaned_lines = [line for line in lines if line.rstrip() != "!"]
+        if case_insensitive:
+            return _CaseInsensitiveSpec(
+                pathspec.PathSpec.from_lines(
+                    "gitignore", [line.casefold() for line in cleaned_lines]
+                )
+            )
         return pathspec.PathSpec.from_lines("gitignore", cleaned_lines)
     except Exception:
         _error_msg = f"Error parsing ignore patterns in {logging_reference}"
@@ -69,16 +88,20 @@ def _load_specs_from_lines(lines: Iterable[str], logging_reference: str) -> Igno
         raise SQLFluffUserError(_error_msg)
 
 
-def _load_ignorefile(dirpath: str, filename: str) -> IgnoreSpecRecord:
+def _load_ignorefile(
+    dirpath: str, filename: str, case_insensitive: bool = False
+) -> IgnoreSpecRecord:
     """Load a sqlfluffignore file, returning the parsed spec."""
     filepath = os.path.join(dirpath, filename)
     # NOTE: Always read as UTF-8, with or without a BOM, like config files.
     with open(filepath, mode="r", encoding="utf-8-sig") as f:
-        spec = _load_specs_from_lines(f, filepath)
+        spec = _load_specs_from_lines(f, filepath, case_insensitive)
     return dirpath, filename, spec
 
 
-def _load_configfile(dirpath: str, filename: str) -> Optional[IgnoreSpecRecord]:
+def _load_configfile(
+    dirpath: str, filename: str, case_insensitive: bool = False
+) -> Optional[IgnoreSpecRecord]:
     """Load ignore specs from a standard config file.
 
     This function leverages the caching used in the config module
@@ -111,11 +134,13 @@ def _load_configfile(dirpath: str, filename: str) -> Optional[IgnoreSpecRecord]:
         pattern_lines = [str(p).strip() for p in patterns if str(p).strip()]
     # By reaching here, we think there is a valid set of ignore patterns
     # to process.
-    spec = _load_specs_from_lines(pattern_lines, filepath)
+    spec = _load_specs_from_lines(pattern_lines, filepath, case_insensitive)
     return dirpath, filename, spec
 
 
-ignore_file_loaders: dict[str, Callable[[str, str], Optional[IgnoreSpecRecord]]] = {
+ignore_file_loaders: dict[
+    str, Callable[[str, str, bool], Optional[IgnoreSpecRecord]]
+] = {
     ".sqlfluffignore": _load_ignorefile,
     "pyproject.toml": _load_configfile,
     ".sqlfluff": _load_configfile,
@@ -190,6 +215,7 @@ def _iter_files_in_path(
     ignore_files: bool,
     outer_ignore_specs: IgnoreSpecRecords,
     lower_file_exts: tuple[str, ...],
+    ignore_paths_case_insensitive: bool,
 ) -> Iterator[str]:
     """Handle directory paths being passed to paths_from_path.
 
@@ -216,7 +242,9 @@ def _iter_files_in_path(
         # to the inner buffer if found.
         if ignore_files:
             for ignore_file in set(filenames) & ignore_filename_set:
-                ignore_spec = ignore_file_loaders[ignore_file](dirname, ignore_file)
+                ignore_spec = ignore_file_loaders[ignore_file](
+                    dirname, ignore_file, ignore_paths_case_insensitive
+                )
                 if ignore_spec:
                     inner_ignore_specs.append(ignore_spec)
 
@@ -258,6 +286,7 @@ def paths_from_path(
     working_path: str = os.getcwd(),
     target_file_exts: Sequence[str] = (".sql",),
     check_non_existent_file: bool = False,
+    ignore_paths_case_insensitive: bool = False,
 ) -> list[str]:
     """Return a set of sql file paths from a potentially more ambiguous path string.
 
@@ -296,7 +325,9 @@ def paths_from_path(
             Path(path).absolute(),
             Path(working_path) if isinstance(working_path, str) else working_path,
         ):
-            ignore_spec = ignore_file_loaders[ignore_file](ignore_path, ignore_file)
+            ignore_spec = ignore_file_loaders[ignore_file](
+                ignore_path, ignore_file, ignore_paths_case_insensitive
+            )
             if ignore_spec:
                 outer_ignore_specs.append(ignore_spec)
 
@@ -309,5 +340,11 @@ def paths_from_path(
     # Otherwise, it's not an exact path and we're going to walk the path
     # progressively, processing ignore files as we go.
     return sorted(
-        _iter_files_in_path(path, ignore_files, outer_ignore_specs, lower_file_exts)
+        _iter_files_in_path(
+            path,
+            ignore_files,
+            outer_ignore_specs,
+            lower_file_exts,
+            ignore_paths_case_insensitive,
+        )
     )

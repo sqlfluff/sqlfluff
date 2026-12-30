@@ -1,0 +1,21 @@
+DECLARE
+BEGIN
+    NULL;
+END;
+/
+
+BEGIN
+    DECLARE
+    BEGIN
+        NULL;
+    END;
+END;
+/
+
+CREATE TRIGGER trg_test BEFORE INSERT ON t_test
+FOR EACH ROW
+DECLARE
+BEGIN
+    NULL;
+END;
+/
