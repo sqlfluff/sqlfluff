@@ -3150,6 +3150,105 @@ class DropNamedCollectionStatementSegment(BaseSegment):
     )
 
 
+class CreateWorkloadStatementSegment(BaseSegment):
+    """A `CREATE WORKLOAD` statement.
+
+    https://clickhouse.com/docs/sql-reference/statements/create/workload
+    """
+
+    type = "create_workload_statement"
+    match_grammar: Matchable = Sequence(
+        "CREATE",
+        OneOf(
+            Sequence(Ref("OrReplaceGrammar"), "WORKLOAD"),
+            Sequence("WORKLOAD", Ref("IfNotExistsGrammar", optional=True)),
+        ),
+        Ref("ObjectReferenceSegment"),
+        Ref("OnClusterClauseSegment", optional=True),
+        # IN parent_name
+        Sequence("IN", Ref("ObjectReferenceSegment"), optional=True),
+        # SETTINGS setting = value [FOR resource_name] [, ...]
+        Sequence(
+            "SETTINGS",
+            Delimited(
+                Sequence(
+                    Ref("SingleIdentifierGrammar"),
+                    Ref("EqualsSegment"),
+                    Ref("LiteralGrammar"),
+                    Sequence("FOR", Ref("ObjectReferenceSegment"), optional=True),
+                ),
+            ),
+            optional=True,
+        ),
+    )
+
+
+class CreateResourceStatementSegment(BaseSegment):
+    """A `CREATE RESOURCE` statement.
+
+    https://clickhouse.com/docs/sql-reference/statements/create/resource
+    """
+
+    type = "create_resource_statement"
+    match_grammar: Matchable = Sequence(
+        "CREATE",
+        OneOf(
+            Sequence(Ref("OrReplaceGrammar"), "RESOURCE"),
+            Sequence("RESOURCE", Ref("IfNotExistsGrammar", optional=True)),
+        ),
+        Ref("ObjectReferenceSegment"),
+        Ref("OnClusterClauseSegment", optional=True),
+        Bracketed(
+            Delimited(
+                # {READ | WRITE} {DISK disk_name | ANY DISK}
+                Sequence(
+                    OneOf("READ", "WRITE"),
+                    OneOf(
+                        Sequence("DISK", Ref("SingleIdentifierGrammar")),
+                        Sequence("ANY", "DISK"),
+                    ),
+                ),
+                Sequence("MASTER", "THREAD"),
+                Sequence("WORKER", "THREAD"),
+                "QUERY",
+                Sequence("MEMORY", "RESERVATION"),
+            ),
+        ),
+    )
+
+
+class DropWorkloadStatementSegment(BaseSegment):
+    """A `DROP WORKLOAD` statement.
+
+    https://clickhouse.com/docs/sql-reference/statements/drop#drop-workload
+    """
+
+    type = "drop_workload_statement"
+    match_grammar: Matchable = Sequence(
+        "DROP",
+        "WORKLOAD",
+        Ref("IfExistsGrammar", optional=True),
+        Ref("ObjectReferenceSegment"),
+        Ref("OnClusterClauseSegment", optional=True),
+    )
+
+
+class DropResourceStatementSegment(BaseSegment):
+    """A `DROP RESOURCE` statement.
+
+    https://clickhouse.com/docs/sql-reference/statements/drop#drop-resource
+    """
+
+    type = "drop_resource_statement"
+    match_grammar: Matchable = Sequence(
+        "DROP",
+        "RESOURCE",
+        Ref("IfExistsGrammar", optional=True),
+        Ref("ObjectReferenceSegment"),
+        Ref("OnClusterClauseSegment", optional=True),
+    )
+
+
 class DropViewStatementSegment(ansi.DropViewStatementSegment):
     """A `DROP VIEW` statement.
 
@@ -4515,6 +4614,10 @@ class StatementSegment(ansi.StatementSegment):
             Ref("CreateNamedCollectionStatementSegment"),
             Ref("AlterNamedCollectionStatementSegment"),
             Ref("DropNamedCollectionStatementSegment"),
+            Ref("CreateWorkloadStatementSegment"),
+            Ref("CreateResourceStatementSegment"),
+            Ref("DropWorkloadStatementSegment"),
+            Ref("DropResourceStatementSegment"),
             Ref("SystemStatementSegment"),
             Ref("RenameStatementSegment"),
             Ref("AlterTableStatementSegment"),
