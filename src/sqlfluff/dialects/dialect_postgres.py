@@ -8618,6 +8618,30 @@ class TableExpressionSegment(ansi.TableExpressionSegment):
         # `ONLY` comes first, otherwise `ONLY (t)` is read as a function
         # called `ONLY`.
         Sequence("ONLY", OptionallyBracketed(Ref("TableReferenceSegment"))),
+        Sequence(
+            "ROWS",
+            "FROM",
+            Bracketed(
+                Delimited(
+                    Sequence(
+                        Ref("FunctionSegment"),
+                        Sequence(
+                            "AS",
+                            Bracketed(
+                                Delimited(
+                                    Sequence(
+                                        Ref("SingleIdentifierGrammar"),
+                                        Ref("DatatypeSegment"),
+                                    )
+                                )
+                            ),
+                            optional=True,
+                        ),
+                    )
+                )
+            ),
+            Sequence("WITH", "ORDINALITY", optional=True),
+        ),
         Ref("ValuesClauseSegment"),
         Ref("BareFunctionSegment"),
         Sequence(
