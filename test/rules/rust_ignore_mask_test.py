@@ -350,13 +350,14 @@ def test_arena_filter_helpers_and_fallback_coverage(monkeypatch):
 
     # Empty inputs return empty collections cleanly.
     assert Linter._build_arena_anchors(rs_tree, tf, []) == {}
+    assert Linter._materialize_arena_errors(rs_tree, tf, []) == []
     assert Linter._filter_arena_leaf_edits(rs_tree, tf, cp01, [], None, True) == (
         [],
         [],
     )
     assert Linter._filter_arena_results(rs_tree, tf, lt01, [], None, True) == ([], [])
 
-    # _filter_arena_results with edit_kind == "existing" and "new_leaf".
+    # _filter_arena_results with edit_kind == "existing" and "newline".
     res_existing = Linter._filter_arena_results(
         rs_tree,
         tf,
