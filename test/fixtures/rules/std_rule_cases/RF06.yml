@@ -1133,3 +1133,31 @@ test_pass_clickhouse_single_quoted_strings:
   configs:
     core:
       dialect: clickhouse
+
+
+test_pass_oracle_quoted_using_index_local:
+  # Unquoted LOCAL in a USING INDEX clause parses as a partitioning keyword
+  # rather than an index name, so the quotes are load-bearing.
+  pass_str: |
+    ALTER TABLE t ADD CONSTRAINT pk_local PRIMARY KEY (id) USING INDEX "LOCAL";
+  configs:
+    core:
+      dialect: oracle
+
+test_pass_oracle_quoted_using_index_global:
+  pass_str: |
+    ALTER TABLE t ADD CONSTRAINT pk_global PRIMARY KEY (id) USING INDEX "GLOBAL";
+  configs:
+    core:
+      dialect: oracle
+
+test_pass_oracle_quoted_using_index_local_case_insensitive:
+  pass_str: |
+    ALTER TABLE t ADD CONSTRAINT pk_local PRIMARY KEY (id) USING INDEX "local";
+  configs:
+    core:
+      dialect: oracle
+    rules:
+      references.quoting:
+        case_sensitive: false
+

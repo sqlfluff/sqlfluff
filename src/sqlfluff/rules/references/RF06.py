@@ -326,6 +326,15 @@ class Rule_RF06(BaseRule):
             "cannot_be_type_keywords"
         ) and self._is_bare_type_or_function_name(context):
             return None
+        # In Oracle, unquoted LOCAL and GLOBAL in a USING INDEX clause parse as
+        # partitioning keywords rather than an index name, so the quotes are
+        # load-bearing there.
+        if (
+            context.dialect.name == "oracle"
+            and identifier_contents.upper() in {"LOCAL", "GLOBAL"}
+            and self._is_unqualified_index_reference(context)
+        ):
+            return None
         # MySQL rejects an unquoted name that starts with `$` and has another
         # `$` in it, like `$$`, and deprecates a leading `$` in any other.
         if context.dialect.name == "mysql" and identifier_contents.startswith("$"):
@@ -360,6 +369,16 @@ class Rule_RF06(BaseRule):
             description=f"Unnecessary quoted identifier {context.segment.raw}.",
             memory=memory,
         )
+
+    @staticmethod
+    def _is_unqualified_index_reference(context: RuleContext) -> bool:
+        """Is the identifier the only part of an unqualified index reference?"""
+        if not context.parent_stack:
+            return False
+        parent = context.parent_stack[-1]
+        return parent.is_type("index_reference") and len(
+            [seg for seg in parent.segments if seg.is_code]
+        ) == 1
 
     @staticmethod
     def _client_delimiters(context: RuleContext) -> frozenset[str]:
