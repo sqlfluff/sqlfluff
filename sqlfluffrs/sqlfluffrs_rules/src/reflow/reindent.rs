@@ -12,20 +12,21 @@ use sqlfluffrs_parser::{Arena, NodeId};
 use super::config::ReflowConfig;
 use super::elements::{IndentStats, ReflowBlock, ReflowElement, ReflowPoint};
 use super::helpers::{
-    has_templated_segments, is_literal, py_repr, EditPiece, FixKind, ReflowFix, ReflowLintResult,
+    consumed_whitespace, has_templated_segments, is_literal, py_repr, EditPiece, FixKind,
+    ReflowFix, ReflowLintResult,
 };
 use super::sequence::ReflowSequence;
 
-/// Segment inside a mutable working `ReflowPoint` during a single reindent pass.
+/// Segment inside a mutable working `ReflowPoint` during a reflow pass.
 #[derive(Clone, Debug)]
-enum PointSeg {
+pub(super) enum PointSeg {
     Existing(NodeId),
     SyntheticWhitespace(String),
     SyntheticNewline,
 }
 
 impl PointSeg {
-    fn is_whitespace(&self, arena: &Arena) -> bool {
+    pub(super) fn is_whitespace(&self, arena: &Arena) -> bool {
         match self {
             PointSeg::Existing(id) => arena.is_type(*id, "whitespace"),
             PointSeg::SyntheticWhitespace(_) => true,
@@ -33,7 +34,7 @@ impl PointSeg {
         }
     }
 
-    fn is_newline(&self, arena: &Arena) -> bool {
+    pub(super) fn is_newline(&self, arena: &Arena) -> bool {
         match self {
             PointSeg::Existing(id) => arena.is_type(*id, "newline"),
             PointSeg::SyntheticNewline => true,
@@ -41,7 +42,7 @@ impl PointSeg {
         }
     }
 
-    fn raw<'a>(&'a self, arena: &'a Arena) -> &'a str {
+    pub(super) fn raw<'a>(&'a self, arena: &'a Arena) -> &'a str {
         match self {
             PointSeg::Existing(id) => arena.leaf_raw(*id),
             PointSeg::SyntheticWhitespace(s) => s.as_str(),
@@ -52,47 +53,77 @@ impl PointSeg {
 
 /// Mutable working copy of a `ReflowPoint` in `elem_buffer`.
 #[derive(Clone)]
-struct WorkingPoint {
-    segs: Vec<PointSeg>,
-    stats: IndentStats,
+pub(super) struct WorkingPoint {
+    pub(super) segs: Vec<PointSeg>,
+    pub(super) stats: IndentStats,
 }
 
 impl WorkingPoint {
-    fn from_point(p: &ReflowPoint) -> Self {
+    pub(super) fn from_point(p: &ReflowPoint) -> Self {
         Self {
             segs: p.segments.iter().copied().map(PointSeg::Existing).collect(),
             stats: p.indent_stats(),
         }
     }
 
-    fn empty() -> Self {
+    pub(super) fn empty() -> Self {
         Self {
             segs: Vec::new(),
             stats: IndentStats::default(),
         }
     }
 
-    fn num_newlines(&self, arena: &Arena) -> usize {
-        self.segs.iter().filter(|s| s.is_newline(arena)).count()
+    pub(super) fn num_newlines(&self, arena: &Arena) -> usize {
+        self.segs
+            .iter()
+            .filter(|s| match s {
+                PointSeg::SyntheticNewline => true,
+                PointSeg::SyntheticWhitespace(_) => false,
+                PointSeg::Existing(id) => {
+                    arena.is_type(*id, "newline")
+                        || consumed_whitespace(arena, *id).is_some_and(|src| src.contains('\n'))
+                }
+            })
+            .count()
     }
 
-    /// `ReflowPoint._get_indent_segment` for plain/synthetic segments.
-    /// Returns the index in `self.segs` of the indent whitespace segment (if any).
-    fn get_indent_segment_idx(&self, arena: &Arena) -> Option<usize> {
+    pub(super) fn has_untemplated_newline(&self, arena: &Arena) -> bool {
+        self.segs.iter().any(|s| match s {
+            PointSeg::SyntheticNewline => true,
+            PointSeg::SyntheticWhitespace(_) => false,
+            PointSeg::Existing(id) => {
+                (arena.is_type(*id, "newline") && is_literal(arena, *id))
+                    || consumed_whitespace(arena, *id).is_some_and(|src| src.contains('\n'))
+            }
+        })
+    }
+
+    /// `ReflowPoint._get_indent_segment` for plain, synthetic, and consumed-placeholder segments.
+    /// Returns the index in `self.segs` of the indent segment (if any).
+    pub(super) fn get_indent_segment_idx(&self, arena: &Arena) -> Option<usize> {
         let mut indent_idx: Option<usize> = None;
         for (i, seg) in self.segs.iter().enumerate().rev() {
+            if let PointSeg::Existing(id) = seg {
+                if !is_literal(arena, *id) {
+                    continue;
+                }
+            }
             if seg.is_newline(arena) {
                 return indent_idx;
             } else if seg.is_whitespace(arena) {
                 indent_idx = Some(i);
+            } else if let PointSeg::Existing(id) = seg {
+                if consumed_whitespace(arena, *id).is_some_and(|src| src.contains('\n')) {
+                    return Some(i);
+                }
             }
         }
         None
     }
 
-    /// `ReflowPoint.indent_to` (plain-SQL branches).
-    /// Returns `None` if an unsupported/synthetic anchor case is encountered.
-    fn indent_to(
+    /// `ReflowPoint.indent_to` (non-placeholder branches; returns `None` for
+    /// placeholder `SourceFix` or unsupported synthetic anchor cases so Python handles them).
+    pub(super) fn indent_to(
         &self,
         arena: &Arena,
         desired_indent: &str,
@@ -100,6 +131,15 @@ impl WorkingPoint {
         after: Option<NodeId>,
     ) -> Option<(Vec<ReflowLintResult>, WorkingPoint)> {
         let indent_idx = self.get_indent_segment_idx(arena);
+
+        if let Some(idx) = indent_idx {
+            if let PointSeg::Existing(id) = self.segs[idx] {
+                if arena.is_type(id, "placeholder") {
+                    // Placeholder SourceFix handling stays in Python.
+                    return None;
+                }
+            }
+        }
 
         if self.num_newlines(arena) > 0 {
             if let Some(idx) = indent_idx {
@@ -199,11 +239,12 @@ impl WorkingPoint {
         }
 
         // No newline currently in this point.
+        // Python iterates `reversed(self.segments)` without breaking, which picks
+        // the first whitespace segment in forward order.
         let ws_idx = self
             .segs
             .iter()
             .enumerate()
-            .rev()
             .find(|(_, seg)| seg.is_whitespace(arena))
             .map(|(i, _)| i);
 
@@ -217,6 +258,11 @@ impl WorkingPoint {
                     new_segs.push(PointSeg::SyntheticWhitespace(desired_indent.to_string()));
                 }
                 let (fix, description, anchor) = if let Some(b) = before {
+                    let before_raw = if arena.is_type(b, "placeholder") {
+                        arena.source_str(b).unwrap_or("")
+                    } else {
+                        arena.leaf_raw(b)
+                    };
                     (
                         ReflowFix {
                             kind: FixKind::CreateBefore,
@@ -226,7 +272,7 @@ impl WorkingPoint {
                         format!(
                             "Expected line break and {} before {}.",
                             desc_indent,
-                            py_repr(arena.leaf_raw(b))
+                            py_repr(before_raw)
                         ),
                         b,
                     )
@@ -322,13 +368,13 @@ fn indent_description(indent: &str) -> Option<String> {
 }
 
 #[derive(Clone)]
-enum WorkingElement {
+pub(super) enum WorkingElement {
     Block(usize), // index into original `seq.elements`
     Point(WorkingPoint),
 }
 
 impl WorkingElement {
-    fn first_existing_segment(&self, seq: &ReflowSequence) -> Option<NodeId> {
+    pub(super) fn first_existing_segment(&self, seq: &ReflowSequence) -> Option<NodeId> {
         match self {
             WorkingElement::Block(orig_idx) => seq.elements[*orig_idx].first_segment(),
             WorkingElement::Point(p) => p.segs.first().and_then(|s| match s {
@@ -338,7 +384,17 @@ impl WorkingElement {
         }
     }
 
-    fn is_type(&self, arena: &Arena, seq: &ReflowSequence, target: &str) -> bool {
+    pub(super) fn last_existing_segment(&self, seq: &ReflowSequence) -> Option<NodeId> {
+        match self {
+            WorkingElement::Block(orig_idx) => seq.elements[*orig_idx].first_segment(),
+            WorkingElement::Point(p) => p.segs.last().and_then(|s| match s {
+                PointSeg::Existing(id) => Some(*id),
+                _ => None,
+            }),
+        }
+    }
+
+    pub(super) fn is_type(&self, arena: &Arena, seq: &ReflowSequence, target: &str) -> bool {
         match self {
             WorkingElement::Block(orig_idx) => seq.elements[*orig_idx].is_type(arena, target),
             WorkingElement::Point(p) => p.segs.iter().any(|s| match s {
@@ -753,31 +809,32 @@ fn revise_comment_lines(
     }
 }
 
-/// `_deduce_line_current_indent` (plain-SQL).
-fn deduce_line_current_indent(
+/// `_deduce_line_current_indent`.
+/// Returns `None` if an unexpected templated indent is encountered (matching Python's
+/// `NotImplementedError` so callers fall back to Python).
+pub(super) fn deduce_line_current_indent(
     arena: &Arena,
     elem_buffer: &[WorkingElement],
     last_line_break_idx: Option<usize>,
-) -> String {
-    let first_has_segs = match &elem_buffer[0] {
+) -> Option<String> {
+    let first_has_segs = match elem_buffer.first()? {
         WorkingElement::Block(_) => true,
         WorkingElement::Point(p) => !p.segs.is_empty(),
     };
     if !first_has_segs {
-        return String::new();
+        return Some(String::new());
     }
+
+    let mut indent_seg: Option<&PointSeg> = None;
 
     // Mirrors Python's `elif last_line_break_idx:` (falsy for None and Some(0)).
     if let Some(lb_idx) = last_line_break_idx.filter(|&i| i != 0) {
         if let WorkingElement::Point(p) = &elem_buffer[lb_idx] {
             if let Some(indent_idx) = p.get_indent_segment_idx(arena) {
-                return p.segs[indent_idx].raw(arena).to_string();
+                indent_seg = Some(&p.segs[indent_idx]);
             }
         }
-        return String::new();
-    }
-
-    if let WorkingElement::Point(p0) = &elem_buffer[0] {
+    } else if let WorkingElement::Point(p0) = &elem_buffer[0] {
         let is_start_of_file = match p0.segs.first() {
             Some(PointSeg::Existing(id)) => arena
                 .pos_marker_ref(*id)
@@ -785,15 +842,62 @@ fn deduce_line_current_indent(
             _ => false,
         };
         if is_start_of_file {
-            for seg in p0.segs.iter().rev() {
-                if seg.is_whitespace(arena) {
-                    return seg.raw(arena).to_string();
+            if let Some(seg0 @ PointSeg::Existing(id0)) = p0.segs.first() {
+                if arena.is_type(*id0, "placeholder") {
+                    if arena
+                        .source_str(*id0)
+                        .is_some_and(|s| s.starts_with([' ', '\t']))
+                    {
+                        indent_seg = Some(seg0);
+                    }
+                } else {
+                    for seg in p0.segs.iter().rev() {
+                        indent_seg = Some(seg);
+                        let is_templated = match seg {
+                            PointSeg::Existing(id) => arena.is_templated(*id),
+                            _ => false,
+                        };
+                        if seg.is_whitespace(arena) && !is_templated {
+                            break;
+                        }
+                    }
+                    if let Some(seg) = indent_seg {
+                        if !seg.is_whitespace(arena) {
+                            indent_seg = None;
+                        }
+                    }
                 }
             }
         }
     }
 
-    String::new()
+    let Some(seg) = indent_seg else {
+        return Some(String::new());
+    };
+
+    match seg {
+        PointSeg::Existing(id) if arena.is_type(*id, "placeholder") => {
+            let src = arena.source_str(*id).unwrap_or("");
+            Some(src.rsplit('\n').next().unwrap_or("").to_string())
+        }
+        PointSeg::Existing(id) => {
+            if arena.pos_marker_ref(*id).is_some() && arena.is_templated(*id) {
+                return None;
+            }
+            let raw = arena.leaf_raw(*id);
+            if raw.contains('\n') {
+                return None;
+            }
+            Some(raw.to_string())
+        }
+        PointSeg::SyntheticWhitespace(s) => {
+            if s.contains('\n') {
+                return None;
+            }
+            Some(s.clone())
+        }
+        PointSeg::SyntheticNewline => None,
+    }
 }
 
 /// `_calculate_desired_starting_indent`.
@@ -858,7 +962,7 @@ fn lint_line_starting_indent(
         arena,
         elem_buffer,
         indent_points.last()?.last_line_break_idx,
-    );
+    )?;
     let desired_indent_units = indent_line.desired_indent_units(forced_indents);
     let desired_starting_indent = calculate_desired_starting_indent(
         desired_indent_units,
@@ -876,7 +980,7 @@ fn lint_line_starting_indent(
                 arena,
                 elem_buffer,
                 indent_points[0].last_line_break_idx,
-            );
+            )?;
             if current_indent.chars().count() == last_indent.chars().count() {
                 return Some(Vec::new());
             }

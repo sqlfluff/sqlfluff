@@ -381,8 +381,8 @@ class ReflowSequence:
 
         target_raws = target_segment.raw_segments
         assert target_raws
-        pre_idx = root_segment.raw_segment_index(target_raws[0])
-        post_idx = root_segment.raw_segment_index(target_raws[-1]) + 1
+        pre_idx = root_segment.raw_segment_index_by_id(target_raws[0])
+        post_idx = root_segment.raw_segment_index_by_id(target_raws[-1]) + 1
         initial_idx = (pre_idx, post_idx)
         if sides in ("both", "before"):
             # Catch at least the previous segment

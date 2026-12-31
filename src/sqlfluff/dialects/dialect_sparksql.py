@@ -567,6 +567,7 @@ sparksql_dialect.replace(
             OneOf(
                 Ref("FunctionSegment"),
                 Ref("BareFunctionSegment"),
+                Ref("ExpressionSegment"),
             ),
         ),
     ),

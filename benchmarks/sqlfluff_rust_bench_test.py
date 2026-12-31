@@ -13,11 +13,13 @@ Requires ``sqlfluffrs`` to be built and installed; skipped automatically if
 ``sqlfluffrs`` is not importable.
 """
 
+import pickle
 from pathlib import Path
 
 import pytest
 
 from sqlfluff.core import FluffConfig, Linter
+from sqlfluff.core.linter.runner import ParallelRunner
 from sqlfluff.core.parser.lexer import PyRsLexer
 from sqlfluff.core.parser.rust_parser import RustParser
 
@@ -121,3 +123,26 @@ def test_fix_string(benchmark, use_rust_rules):
     fixed_sql, success = benchmark(fix)
     assert success
     assert fixed_sql != sql
+
+
+@pytest.mark.parametrize("fix", [False, True], ids=["lint", "fix"])
+@pytest.mark.parametrize(
+    "use_rust_rules", [False, True], ids=["py_rules", "rust_rules"]
+)
+def test_ipc_roundtrip_linted_file(benchmark, fix, use_rust_rules):
+    """Strip, pickle, and unpickle a Rust-linted LintedFile across worker IPC."""
+    sql = _read("ansi_model.sql")
+    linter = Linter(config=_config("ansi", use_rust_rules=use_rust_rules))
+    linted = linter.lint_string(sql, fix=fix)
+    assert linted.violations
+
+    def roundtrip():
+        stripped = ParallelRunner._without_unused_tree(linted, fix=fix)
+        return pickle.loads(pickle.dumps(stripped))
+
+    result = benchmark(roundtrip)
+    assert result.violations
+    if fix:
+        fixed_sql, success = result.fix_string()
+        assert success
+        assert fixed_sql != sql

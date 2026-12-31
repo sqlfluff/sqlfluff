@@ -510,6 +510,15 @@ def reflow_reindent(
 ) -> Optional[
     list[tuple[int, str, list[tuple[str, int, list[tuple[str, object]]]], bool]]
 ]: ...
+def reflow_break_long_lines(
+    tree: RsTree,
+    config: RsReflowConfig,
+    ignore_comment_lines: bool = ...,
+    ignore_url_comment_lines: bool = ...,
+    ignore_comment_clauses: bool = ...,
+) -> Optional[
+    list[tuple[int, str, list[tuple[str, int, list[tuple[str, object]]]], bool]]
+]: ...
 def reflow_sequence(
     tree: RsTree,
     config: RsReflowConfig,

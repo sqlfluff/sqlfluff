@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import logging
 import weakref
-from collections.abc import Iterator, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from functools import cached_property
 from io import StringIO
@@ -152,6 +152,7 @@ _SEGMENTS_ONLY_CACHED_PROPS = frozenset(
         "direct_descendant_type_set",
         "raw_upper",
         "raw_segments",
+        "_raw_segment_id_indices",
         "raw_segments_with_ancestors",
         "source_fixes",
         "first_non_whitespace_segment_raw_upper",
@@ -476,6 +477,9 @@ class BaseSegment(metaclass=SegmentMetaclass):
         # This is set on the root FileSegment by the Rust parser for efficient
         # rule evaluation, but isn't needed after pickling.
         s.pop("_rs_tree", None)
+        # Drop id()-keyed segment index because memory addresses change across
+        # pickle / deepcopy and worker IPC boundaries.
+        s.pop("_raw_segment_id_indices", None)
         return s
 
     def __setstate__(self, state: dict[str, Any]) -> None:
@@ -636,6 +640,12 @@ class BaseSegment(metaclass=SegmentMetaclass):
                     (seg.__class__.__name__, seg.raw, seg.pos_marker.working_loc), idx
                 )
         return by_uuid, by_position
+
+    @_cached_property
+    def _raw_segment_id_indices(self) -> dict[int, int]:
+        """Map `id(seg)` to its first index in `raw_segments`."""
+        raws = self.raw_segments
+        return {id(raws[i]): i for i in range(len(raws) - 1, -1, -1)}
 
     @_cached_property
     def raw_segments_with_ancestors(
@@ -1356,6 +1366,20 @@ class BaseSegment(metaclass=SegmentMetaclass):
             return self.raw_segments.index(cast("RawSegment", raw_segment))
         return idx
 
+    def raw_segment_index_by_id(self, raw_segment: BaseSegment) -> int:
+        """Return the index of `raw_segment` in `raw_segments` by object identity.
+
+        Unlike `raw_segment_index()`, which mirrors `list.index()` equality
+        and can match an earlier equal copy, this locates `raw_segment` itself
+        in O(1) after initial caching without indexing every leaf's position
+        marker. Falls back to `raw_segments.index()` if `raw_segment` is not
+        an element of `raw_segments` by identity.
+        """
+        idx = self._raw_segment_id_indices.get(id(raw_segment))
+        if idx is not None:
+            return idx
+        return self.raw_segments.index(cast("RawSegment", raw_segment))
+
     def raw_normalized(self, casefold: bool = True) -> str:
         """Iterate raw segments, return normalized value."""
         return "".join(seg.raw_normalized(casefold) for seg in self.get_raw_segments())
@@ -1766,7 +1790,7 @@ class BaseSegment(metaclass=SegmentMetaclass):
     def from_result_segments(
         cls,
         result_segments: tuple[BaseSegment, ...],
-        segment_kwargs: dict[str, Any],
+        segment_kwargs: Mapping[str, Any],
     ) -> BaseSegment:
         """Create an instance of this class from a tuple of matched segments."""
         return cls(segments=result_segments, **segment_kwargs)
