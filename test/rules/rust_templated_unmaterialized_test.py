@@ -264,3 +264,21 @@ def test_arena_fixes_unsafe_for_template_edge_cases():
         [_ArenaLintFix("create_before", _ArenaAnchor(inner_tpl_pm, "b"), (" ",))],
         tf_multi,
     )
+
+    # Multiple literal fixes spanning different template blocks are unsafe.
+    parsed_blocks = Linter(config=cfg).parse_string(
+        "SELECT a {% if true %}FROM tbl{% endif %}\n", config=cfg
+    )
+    tf_blocks = parsed_blocks.root_variant().templated_file
+    assert tf_blocks is not None and parsed_blocks.tree is not None
+    raw_segs = parsed_blocks.tree.raw_segments
+    seg_a = next(s for s in raw_segs if s.raw == "a")
+    seg_tbl = next(s for s in raw_segs if s.raw == "tbl")
+    assert seg_a.pos_marker is not None and seg_tbl.pos_marker is not None
+    fix_a = _ArenaLintFix("replace", _ArenaAnchor(seg_a.pos_marker, "a"), ("A",))
+    fix_tbl = _ArenaLintFix(
+        "replace", _ArenaAnchor(seg_tbl.pos_marker, "tbl"), ("TBL",)
+    )
+    assert not arena_fixes_unsafe_for_template([fix_a], tf_blocks)
+    assert not arena_fixes_unsafe_for_template([fix_tbl], tf_blocks)
+    assert arena_fixes_unsafe_for_template([fix_a, fix_tbl], tf_blocks)
