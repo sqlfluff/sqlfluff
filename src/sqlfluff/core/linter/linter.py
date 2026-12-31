@@ -1262,6 +1262,7 @@ class Linter:
                                     max_parse_depth=config.get("max_parse_depth"),
                                     max_parse_nodes=config.get("max_parse_nodes"),
                                     use_rust_parser=config.rust_parser_enabled(),
+                                    lexer=Lexer(config=config),
                                 )
 
                                 # Check for infinite loops. We use a combination of the
