@@ -232,9 +232,6 @@ duckdb_dialect.add(
     PowerOperatorSegment=TypedParser(
         "power_operator", SymbolSegment, type="binary_operator"
     ),
-    AbsoluteValueOperatorSegment=TypedParser(
-        "at", SymbolSegment, type="sign_indicator"
-    ),
     FactorialOperatorSegment=TypedParser(
         "not", SymbolSegment, type="factorial_operator"
     ),
@@ -368,13 +365,10 @@ duckdb_dialect.replace(
             Ref("PowerOperatorSegment"),
         ]
     ),
-    # Add @ prefix operator for absolute value
-    Expression_A_Unary_Operator_Grammar=postgres_dialect.get_grammar(
-        "Expression_A_Unary_Operator_Grammar"
-    ).copy(
-        insert=[
-            Ref("AbsoluteValueOperatorSegment"),
-        ]
+    # The `@` prefix operator for absolute value. Unlike postgres, DuckDB types it
+    # as a sign, so LT01 keeps it against its operand.
+    AbsoluteValueOperatorSegment=TypedParser(
+        "at", SymbolSegment, type="sign_indicator"
     ),
     # Add postfix factorial operator support
     Expression_C_Grammar=Sequence(
