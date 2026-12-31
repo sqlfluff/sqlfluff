@@ -108,7 +108,7 @@ test_pass_distinct_row_constructor_inside_count_no_space:
       dialect: postgres
 
 test_pass_distinct_row_constructor_inside_array_agg:
-  pass_str: SELECT ARRAY_AGG(DISTINCT (a, b) ORDER BY a) FROM foo
+  pass_str: SELECT ARRAY_AGG(DISTINCT (a, b) ORDER BY (a, b)) FROM foo
   configs:
     core:
       dialect: postgres
