@@ -120,7 +120,7 @@ class SQLFluffViolationReporter(QualityReporter):
                 )
                 logger.warning(f"{printable_command}")
                 execute(command, self.driver.exit_codes)
-                return [pathlib.Path(f.name).read_text()]
+                return [pathlib.Path(f.name).read_text(encoding="utf-8")]
             finally:
                 os.remove(f.name)
 
