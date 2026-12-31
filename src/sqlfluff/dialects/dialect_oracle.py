@@ -2571,10 +2571,21 @@ class CreateTableStatementSegment(BaseSegment):
     """
 
     type = "create_table_statement"
+    _partitioning = Sequence(
+        Ref("PartitionBySegment"),
+        Ref("OraclePhysicalAttributesSegment", optional=True),
+        optional=True,
+    )
+
     match_grammar: Matchable = Sequence(
         "CREATE",
         Ref("OrReplaceGrammar", optional=True),
-        Ref("TemporaryGrammar", optional=True),
+        OneOf(
+            Ref("TemporaryGrammar"),
+            "SHARDED",
+            "DUPLICATED",
+            optional=True,
+        ),
         "TABLE",
         Ref("IfNotExistsGrammar", optional=True),
         Ref("TableReferenceSegment"),
@@ -2593,12 +2604,14 @@ class CreateTableStatementSegment(BaseSegment):
                 Ref("OnCommitGrammar", optional=True),
                 Ref("OraclePhysicalAttributesSegment", optional=True),
                 Ref("OracleIlmClauseSegment", optional=True),
+                _partitioning,
             ),
             # Create AS syntax:
             Sequence(
                 Ref("OnCommitGrammar", optional=True),
                 Ref("OraclePhysicalAttributesSegment", optional=True),
                 Ref("OracleIlmClauseSegment", optional=True),
+                _partitioning,
                 "AS",
                 OptionallyBracketed(Ref("SelectableGrammar")),
             ),
@@ -2606,6 +2619,23 @@ class CreateTableStatementSegment(BaseSegment):
             Sequence("LIKE", Ref("TableReferenceSegment")),
         ),
         Ref("TableEndClauseSegment", optional=True),
+    )
+
+
+class PartitionBySegment(BaseSegment):
+    """The `PARTITION BY CONSISTENT HASH` clause of a sharded table.
+
+    https://docs.oracle.com/en/database/oracle/oracle-database/19/sqlrf/CREATE-TABLE.html
+    """
+
+    type = "partition_by_segment"
+    match_grammar: Matchable = Sequence(
+        "PARTITION",
+        "BY",
+        "CONSISTENT",
+        "HASH",
+        Bracketed(Delimited(Ref("ColumnReferenceSegment"))),
+        Sequence("PARTITIONS", "AUTO", optional=True),
     )
 
 
@@ -3239,8 +3269,12 @@ class OraclePhysicalAttributesSegment(BaseSegment):
     match_grammar: Matchable = AnySetOf(
         # Segment creation policy (Oracle 11g+)
         Sequence("SEGMENT", "CREATION", OneOf("IMMEDIATE", "DEFERRED")),
-        # Tablespace placement
-        Sequence("TABLESPACE", Ref("ObjectReferenceSegment")),
+        # Tablespace placement (a tablespace set for sharded tables)
+        Sequence(
+            "TABLESPACE",
+            Ref.keyword("SET", optional=True),
+            Ref("ObjectReferenceSegment"),
+        ),
         # Block-level space management
         Sequence("PCTFREE", Ref("NumericLiteralSegment")),
         Sequence("PCTUSED", Ref("NumericLiteralSegment")),
