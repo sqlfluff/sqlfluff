@@ -112,7 +112,12 @@ rules in the `core` group.
 rules = core
 ```
 
-More information about 'core rules' can be found in the [Rules Reference](../reference/rules/).
+The `core` group is the set of rules SQLFluff considers essential: every rule
+whose `groups` include `core`. At the time of writing that is 29 rules:
+`AL02` (aliasing.column), `AL03` (aliasing.expression), `AL04` (aliasing.unique.table), `AL05` (aliasing.unused), `AL06` (aliasing.length), `AL08` (aliasing.unique.column), `AL09` (aliasing.self_alias.column), `AL10` (aliasing.required), `AM01` (ambiguous.distinct), `AM02` (ambiguous.union), `AM06` (ambiguous.column_references), `CP01` (capitalisation.keywords), `CP05` (capitalisation.types), `CV03` (convention.select_trailing_comma), `CV04` (convention.count_rows), `CV05` (convention.is_null), `JJ01` (jinja.padding), `LT01` (layout.spacing), `LT02` (layout.indent), `LT05` (layout.long_lines), `LT06` (layout.functions), `LT07` (layout.cte_bracket), `LT08` (layout.cte_newline), `LT10` (layout.select_modifiers), `LT11` (layout.set_operators), `LT12` (layout.end_of_file), `RF01` (references.from), `ST03` (structure.unused_cte), `ST08` (structure.distinct). Because this list changes as rules are added, treat the
+[Rules Reference](../reference/rules/) — which shows each rule's groups — as
+the authoritative source, and use `sqlfluff rules` to see the groups of the
+rules in your installed version.
 
 Additionally, some rules have a special `force_enable` configuration
 option, which allows to enable the given rule even for dialects where it is
