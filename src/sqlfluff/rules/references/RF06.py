@@ -330,6 +330,16 @@ class Rule_RF06(BaseRule):
         # `$` in it, like `$$`, and deprecates a leading `$` in any other.
         if context.dialect.name == "mysql" and identifier_contents.startswith("$"):
             return None
+        # In Oracle's USING INDEX clause, bare unquoted LOCAL and GLOBAL parse as
+        # the LOCAL/GLOBAL partitioned-index modifiers before IndexReferenceSegment,
+        # so unquoting `"LOCAL"` or `"GLOBAL"` changes the AST and meaning.
+        # Qualified names like `my_schema."LOCAL"` remain safe to unquote.
+        if (
+            context.dialect.name == "oracle"
+            and identifier_contents.upper() in ("LOCAL", "GLOBAL")
+            and self._is_bare_using_index_reference(context)
+        ):
+            return None
         # The mysql and mariadb clients end a statement at the delimiter set by
         # `DELIMITER`, even inside a name that isn't quoted. So after
         # `DELIMITER $$`, `$$` or `a$$b` would end the statement there.
@@ -443,6 +453,20 @@ class Rule_RF06(BaseRule):
             ).is_type("numeric_literal")
             for element in elements[:1]
         )
+
+    @staticmethod
+    def _is_bare_using_index_reference(context: RuleContext) -> bool:
+        """Whether the segment is an unqualified `index_reference` in `USING INDEX`."""
+        if len(context.parent_stack) < 2:
+            return False
+        parent = context.parent_stack[-1]
+        grandparent = context.parent_stack[-2]
+        if not (
+            parent.is_type("index_reference")
+            and grandparent.is_type("using_index_clause")
+        ):
+            return False
+        return not any(seg.is_type("dot") for seg in parent.segments)
 
     @staticmethod
     def _is_bare_type_or_function_name(context: RuleContext) -> bool:

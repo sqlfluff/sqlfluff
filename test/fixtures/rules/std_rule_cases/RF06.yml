@@ -1133,3 +1133,52 @@ test_pass_clickhouse_single_quoted_strings:
   configs:
     core:
       dialect: clickhouse
+
+test_pass_oracle_using_index_local_global_quoted:
+  # Unquoting bare "LOCAL" or "GLOBAL" in USING INDEX changes the AST to the
+  # LOCAL/GLOBAL partitioned-index keywords rather than an index reference.
+  pass_str: |
+    CREATE TABLE t (
+        id NUMBER,
+        CONSTRAINT t_pk PRIMARY KEY (id) USING INDEX "LOCAL"
+    );
+    CREATE TABLE t2 (
+        id NUMBER,
+        CONSTRAINT t2_pk PRIMARY KEY (id) USING INDEX "GLOBAL"
+    );
+  configs:
+    core:
+      dialect: oracle
+
+test_pass_oracle_using_index_local_global_case_insensitive:
+  pass_str: |
+    CREATE TABLE t (
+        id NUMBER,
+        CONSTRAINT t_pk PRIMARY KEY (id) USING INDEX "local"
+    );
+    CREATE TABLE t2 (
+        id NUMBER,
+        CONSTRAINT t2_pk PRIMARY KEY (id) USING INDEX "global"
+    );
+  configs:
+    core:
+      dialect: oracle
+    rules:
+      references.quoting:
+        case_sensitive: false
+
+test_fail_oracle_using_index_qualified_local_unquoted:
+  # A schema-qualified index name is not ambiguous with the LOCAL/GLOBAL modifier.
+  fail_str: |
+    CREATE TABLE t (
+        id NUMBER,
+        CONSTRAINT t_pk PRIMARY KEY (id) USING INDEX my_schema."LOCAL"
+    );
+  fix_str: |
+    CREATE TABLE t (
+        id NUMBER,
+        CONSTRAINT t_pk PRIMARY KEY (id) USING INDEX my_schema.LOCAL
+    );
+  configs:
+    core:
+      dialect: oracle
