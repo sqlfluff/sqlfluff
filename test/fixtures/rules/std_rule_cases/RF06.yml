@@ -946,6 +946,44 @@ test_fail_oracle_redundant_quoted_alias:
     core:
       dialect: oracle
 
+test_pass_oracle_using_index_keywords_remain_quoted:
+  pass_str: |
+    ALTER TABLE t ADD CONSTRAINT pk_local PRIMARY KEY (id) USING INDEX "LOCAL";
+    ALTER TABLE t ADD CONSTRAINT pk_global PRIMARY KEY (id) USING INDEX "GLOBAL";
+    CREATE TABLE t (id NUMBER PRIMARY KEY USING INDEX "LOCAL");
+    CREATE TABLE t (id NUMBER PRIMARY KEY USING INDEX "GLOBAL");
+  configs:
+    core:
+      dialect: oracle
+
+test_pass_oracle_using_index_keywords_remain_quoted_case_insensitive:
+  pass_str: |
+    ALTER TABLE t ADD CONSTRAINT pk_local PRIMARY KEY (id) USING INDEX "local";
+    ALTER TABLE t ADD CONSTRAINT pk_global PRIMARY KEY (id) USING INDEX "global";
+  configs:
+    core:
+      dialect: oracle
+    rules:
+      references.quoting:
+        case_sensitive: false
+
+test_fix_oracle_quoted_identifiers_near_using_index:
+  fail_str: |
+    ALTER TABLE t ADD CONSTRAINT pk_local PRIMARY KEY (id) USING INDEX s."LOCAL";
+    ALTER TABLE t ADD CONSTRAINT pk_global PRIMARY KEY (id) USING INDEX s."GLOBAL";
+    ALTER TABLE t ADD CONSTRAINT pk_named PRIMARY KEY (id) USING INDEX "MY_IDX";
+    SELECT "LOCAL", "GLOBAL" FROM t;
+    ALTER INDEX "LOCAL" REBUILD;
+  fix_str: |
+    ALTER TABLE t ADD CONSTRAINT pk_local PRIMARY KEY (id) USING INDEX s.LOCAL;
+    ALTER TABLE t ADD CONSTRAINT pk_global PRIMARY KEY (id) USING INDEX s.GLOBAL;
+    ALTER TABLE t ADD CONSTRAINT pk_named PRIMARY KEY (id) USING INDEX MY_IDX;
+    SELECT LOCAL, GLOBAL FROM t;
+    ALTER INDEX LOCAL REBUILD;
+  configs:
+    core:
+      dialect: oracle
+
 test_fix_mysql_quoted_qualified_function_name:
   fail_str: |
     SELECT `app`.`my_func`(1) FROM t;
