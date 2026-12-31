@@ -570,7 +570,7 @@ postgres_dialect.add(
         Sequence("ENCODING", Ref("SingleIdentifierGrammar"), optional=True),
     ),
     JsonValueExpressionGrammar=Sequence(
-        Ref("ExpressionSegment"),
+        Ref("ExpressionSegment", terminators=[Ref("JsonNullClauseGrammar")]),
         Ref("JsonFormatClauseGrammar", optional=True),
     ),
     JsonPassingClauseGrammar=Sequence(
@@ -600,6 +600,14 @@ postgres_dialect.add(
         OneOf("KEEP", "OMIT"),
         "QUOTES",
         Sequence("ON", "SCALAR", "STRING", optional=True),
+    ),
+    # Shared clauses of the SQL/JSON constructor functions.
+    # https://www.postgresql.org/docs/17/functions-json.html#FUNCTIONS-JSON-CREATION-TABLE
+    JsonNullClauseGrammar=Sequence(OneOf("NULL", "ABSENT"), "ON", "NULL"),
+    JsonKeyValueGrammar=Sequence(
+        Ref("ExpressionSegment"),
+        OneOf("VALUE", Ref("ColonSegment")),
+        Ref("JsonValueExpressionGrammar"),
     ),
     # N.B. this MultilineConcatenateDelimiterGrammar is only created
     # to parse multiline-concatenated string literals
@@ -2576,8 +2584,77 @@ class JsonQueryFunctionNameSegment(BaseSegment):
     )
 
 
+class JsonObjectFunctionContentsSegment(BaseSegment):
+    """JSON_OBJECT and JSON_OBJECTAGG function contents.
+
+    https://www.postgresql.org/docs/17/functions-json.html#FUNCTIONS-JSON-CREATION-TABLE
+    """
+
+    type = "function_contents"
+    match_grammar: Matchable = Bracketed(
+        Delimited(Ref("JsonKeyValueGrammar"), optional=True),
+        Ref("JsonNullClauseGrammar", optional=True),
+        Ref("JsonUniqueKeysGrammar", optional=True),
+        Ref("JsonReturningClauseGrammar", optional=True),
+    )
+
+
+class JsonObjectFunctionNameSegment(BaseSegment):
+    """JSON_OBJECT and JSON_OBJECTAGG function name segment.
+
+    Need to specify as type function_name so that linting rules identify it properly.
+    """
+
+    type = "function_name"
+    match_grammar: Matchable = OneOf(
+        StringParser("JSON_OBJECT", WordSegment, type="function_name_identifier"),
+        StringParser("JSON_OBJECTAGG", WordSegment, type="function_name_identifier"),
+    )
+
+
+class JsonArrayFunctionContentsSegment(BaseSegment):
+    """JSON_ARRAY and JSON_ARRAYAGG function contents.
+
+    https://www.postgresql.org/docs/17/functions-json.html#FUNCTIONS-JSON-CREATION-TABLE
+    """
+
+    type = "function_contents"
+    match_grammar: Matchable = Bracketed(
+        OneOf(
+            Sequence(
+                Ref("SelectableGrammar"),
+                Ref("JsonFormatClauseGrammar", optional=True),
+            ),
+            Sequence(
+                Delimited(Ref("JsonValueExpressionGrammar")),
+                Ref(
+                    "OrderByClauseSegment",
+                    terminators=[Ref("JsonNullClauseGrammar")],
+                    optional=True,
+                ),
+            ),
+            optional=True,
+        ),
+        Ref("JsonNullClauseGrammar", optional=True),
+        Ref("JsonReturningClauseGrammar", optional=True),
+    )
+
+
+class JsonArrayFunctionNameSegment(BaseSegment):
+    """JSON_ARRAY and JSON_ARRAYAGG function name segment.
+
+    Need to specify as type function_name so that linting rules identify it properly.
+    """
+
+    type = "function_name"
+    match_grammar: Matchable = OneOf(
+        StringParser("JSON_ARRAY", WordSegment, type="function_name_identifier"),
+        StringParser("JSON_ARRAYAGG", WordSegment, type="function_name_identifier"),
+    )
+
+
 class FunctionSegment(ansi.FunctionSegment):
-    """A scalar or aggregate function, with SQL/JSON query function support."""
+    """A scalar or aggregate function, with SQL/JSON function support."""
 
     match_grammar = ansi.FunctionSegment.match_grammar.copy(
         insert=[
@@ -2588,6 +2665,16 @@ class FunctionSegment(ansi.FunctionSegment):
             Sequence(
                 Ref("JsonQueryFunctionNameSegment"),
                 Ref("JsonQueryFunctionContentsSegment"),
+            ),
+            Sequence(
+                Ref("JsonObjectFunctionNameSegment"),
+                Ref("JsonObjectFunctionContentsSegment"),
+                Ref("PostFunctionGrammar", optional=True),
+            ),
+            Sequence(
+                Ref("JsonArrayFunctionNameSegment"),
+                Ref("JsonArrayFunctionContentsSegment"),
+                Ref("PostFunctionGrammar", optional=True),
             ),
         ],
         at=0,
