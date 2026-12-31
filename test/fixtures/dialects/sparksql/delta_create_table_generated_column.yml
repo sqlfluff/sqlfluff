@@ -1,0 +1,127 @@
+# YML test files are auto-generated from SQL files and should not be edited by
+# hand. To help enforce this, the "hash" field in the file must match a hash
+# computed by SQLFluff when running the tests. Please run
+# `python test/generate_parse_fixture_yml.py`  to generate them after adding or
+# altering SQL files.
+_hash: 9e57bd1f2cec78d3148c2cf35de730ed348b2553698fb81080e423119436dfbc
+file:
+  statement:
+    create_table_statement:
+    - keyword: CREATE
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: events
+    - bracketed:
+      - start_bracket: (
+      - column_definition:
+          column_reference:
+            naked_identifier: id
+          data_type:
+            primitive_type:
+              keyword: BIGINT
+      - comma: ','
+      - column_definition:
+          column_reference:
+            naked_identifier: event_time
+          data_type:
+            primitive_type:
+              keyword: TIMESTAMP
+      - comma: ','
+      - column_definition:
+          column_reference:
+            naked_identifier: total
+          data_type:
+            primitive_type:
+              keyword: BIGINT
+          column_constraint_segment:
+          - keyword: GENERATED
+          - keyword: ALWAYS
+          - keyword: AS
+          - bracketed:
+              start_bracket: (
+              expression:
+                column_reference:
+                  naked_identifier: id
+                binary_operator: +
+                numeric_literal: '1'
+              end_bracket: )
+      - comma: ','
+      - column_definition:
+          column_reference:
+            naked_identifier: event_date
+          data_type:
+            primitive_type:
+              keyword: DATE
+          column_constraint_segment:
+          - keyword: GENERATED
+          - keyword: ALWAYS
+          - keyword: AS
+          - bracketed:
+              start_bracket: (
+              expression:
+                cast_expression:
+                  column_reference:
+                    naked_identifier: event_time
+                  casting_operator: '::'
+                  data_type:
+                    primitive_type:
+                      keyword: DATE
+              end_bracket: )
+      - comma: ','
+      - column_definition:
+          column_reference:
+            naked_identifier: size_band
+          data_type:
+            primitive_type:
+              keyword: STRING
+          column_constraint_segment:
+          - keyword: GENERATED
+          - keyword: ALWAYS
+          - keyword: AS
+          - bracketed:
+              start_bracket: (
+              expression:
+                case_expression:
+                - keyword: CASE
+                - when_clause:
+                  - keyword: WHEN
+                  - expression:
+                      column_reference:
+                        naked_identifier: id
+                      comparison_operator:
+                        raw_comparison_operator: '>'
+                      numeric_literal: '100'
+                  - keyword: THEN
+                  - expression:
+                      quoted_literal: "'big'"
+                - else_clause:
+                    keyword: ELSE
+                    expression:
+                      quoted_literal: "'small'"
+                - keyword: END
+              end_bracket: )
+      - comma: ','
+      - column_definition:
+          column_reference:
+            naked_identifier: bucket
+          data_type:
+            primitive_type:
+              keyword: BIGINT
+          column_constraint_segment:
+          - keyword: GENERATED
+          - keyword: ALWAYS
+          - keyword: AS
+          - bracketed:
+              start_bracket: (
+              expression:
+                column_reference:
+                  naked_identifier: id
+                binary_operator: '%'
+                numeric_literal: '10'
+              end_bracket: )
+      - end_bracket: )
+    - using_clause:
+        keyword: USING
+        data_source_format:
+          keyword: DELTA
+  statement_terminator: ;
