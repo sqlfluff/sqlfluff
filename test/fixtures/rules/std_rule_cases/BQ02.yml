@@ -88,3 +88,21 @@ test_pass_other_dialect:
     rules:
       bigquery.use_final_variable:
         use_final_variable: false
+
+test_fail_default_consistent_mismatch:
+  fail_str: |
+    SELECT WITH(a AS 1, a) AS x;
+    SELECT WITH(b AS 1, b + 1) AS y;
+  configs:
+    core:
+      dialect: bigquery
+
+test_fail_true_unassigned_final_reference:
+  fail_str: |
+    SELECT WITH(a AS 1, missing_name) AS x;
+  configs:
+    core:
+      dialect: bigquery
+    rules:
+      bigquery.use_final_variable:
+        use_final_variable: true
