@@ -251,8 +251,10 @@ def test_hybrid_custom_python_plugin_rule_order_and_noqa_batching(monkeypatch):
     assert leaf_flushes >= 1
 
 
-def test_hybrid_rebuilt_arena_has_full_metadata_false_preserves_kwargs():
+def test_hybrid_rebuilt_arena_has_full_metadata_false_preserves_kwargs(monkeypatch):
     """Rebuilt arena (has_full_metadata=False) safely declines arena materialization."""
+    from sqlfluff.rules.convention.CV02 import Rule_CV02
+
     sql = 'SELECT "Quoted_Col"  ,  IFNULL(b, 0) from tbl -- note\n'
     cfg = _make_config(use_rust_rules=True, rules="CP01,CV02,LT01,AL01")
     linter = Linter(config=cfg)
@@ -264,6 +266,16 @@ def test_hybrid_rebuilt_arena_has_full_metadata_false_preserves_kwargs():
     rebuilt = rust_parser.rebuild_rs_tree(tree, parsed.root_variant().templated_file)
     assert rebuilt is not None
     assert rebuilt.has_full_metadata is False
+
+    cv02_eval_rust_calls = 0
+    orig_cv02_eval_rust = Rule_CV02._eval_rust
+
+    def spy_cv02_eval_rust(self, context):
+        nonlocal cv02_eval_rust_calls
+        cv02_eval_rust_calls += 1
+        return orig_cv02_eval_rust(self, context)
+
+    monkeypatch.setattr(Rule_CV02, "_eval_rust", spy_cv02_eval_rust)
 
     # Attach the lossy rebuilt arena and run hybrid lint_fix_parsed: must NOT
     # lose quoted_value or trim_start on the resulting tree, and CV02 falls
@@ -277,6 +289,7 @@ def test_hybrid_rebuilt_arena_has_full_metadata_false_preserves_kwargs():
         fix=True,
         templated_file=parsed.root_variant().templated_file,
     )
+    assert cv02_eval_rust_calls >= 1
     assert fixed_tree.raw == 'SELECT "Quoted_Col", COALESCE(b, 0) FROM tbl -- note\n'
     quoted = next(s for s in fixed_tree.raw_segments if s.raw == '"Quoted_Col"')
     assert quoted.quoted_value is not None
