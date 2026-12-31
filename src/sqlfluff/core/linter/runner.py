@@ -368,6 +368,12 @@ class ParallelRunner(BaseRunner):
             ):
                 yield fname, DeferredRenderTask(fname, fix)
         else:
+            if self.processes > 1:
+                linter_logger.info(
+                    "The '%s' templater renders in the main process. "
+                    "Only parsing and linting run in parallel.",
+                    self.linter.templater.name,
+                )
             yield from super().iter_partials(fnames, fix=fix)
 
     def run(self, fnames: list[str], fix: bool) -> Iterator[LintedFile]:
