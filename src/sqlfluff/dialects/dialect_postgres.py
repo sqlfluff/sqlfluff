@@ -3657,16 +3657,23 @@ class AlterTableActionSegment(BaseSegment):
                         AnyNumberOf(Ref("AlterSequenceOptionsSegment")), optional=True
                     ),
                 ),
-                Sequence(
-                    OneOf(
+                AnyNumberOf(
+                    Sequence(
+                        "SET",
+                        "GENERATED",
+                        OneOf("ALWAYS", Sequence("BY", "DEFAULT")),
+                    ),
+                    Sequence("SET", Ref("AlterSequenceOptionsSegment")),
+                    Sequence(
+                        "RESTART",
                         Sequence(
-                            "SET",
-                            "GENERATED",
-                            OneOf("ALWAYS", Sequence("BY", "DEFAULT")),
+                            Ref.keyword("WITH", optional=True),
+                            Ref("SignedSegmentGrammar", optional=True),
+                            Ref("NumericLiteralSegment"),
+                            optional=True,
                         ),
-                        Sequence("SET", Ref("AlterSequenceOptionsSegment")),
-                        Sequence("RESTART", "WITH", Ref("NumericLiteralSegment")),
-                    )
+                    ),
+                    min_times=1,
                 ),
                 Sequence(
                     "DROP",

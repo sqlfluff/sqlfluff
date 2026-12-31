@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: 32a7a92878075bf0c88271242f2ce673533b2d31add22494274e34e1cc7013c4
+_hash: d96e7380aaeaa29705bd5553e92f700cb705c111a2fbfdf80a3f0d48449e0aa0
 file:
 - statement:
     alter_table_statement:
@@ -1314,6 +1314,116 @@ file:
         - keyword: RESTART
         - keyword: WITH
         - numeric_literal: '3'
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: orders
+    - alter_table_action_segment:
+      - keyword: ALTER
+      - keyword: COLUMN
+      - column_reference:
+          naked_identifier: id
+      - keyword: RESTART
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: orders
+    - alter_table_action_segment:
+      - keyword: ALTER
+      - column_reference:
+          naked_identifier: id
+      - keyword: RESTART
+      - numeric_literal: '50'
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: orders
+    - alter_table_action_segment:
+      - keyword: ALTER
+      - keyword: COLUMN
+      - column_reference:
+          naked_identifier: id
+      - keyword: SET
+      - alter_sequence_options_segment:
+          keyword: MINVALUE
+          sign_indicator: '-'
+          numeric_literal: '10'
+      - keyword: RESTART
+      - keyword: WITH
+      - sign_indicator: '-'
+      - numeric_literal: '5'
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: orders
+    - alter_table_action_segment:
+      - keyword: ALTER
+      - keyword: COLUMN
+      - column_reference:
+          naked_identifier: id
+      - keyword: SET
+      - keyword: GENERATED
+      - keyword: BY
+      - keyword: DEFAULT
+      - keyword: RESTART
+      - keyword: WITH
+      - numeric_literal: '50'
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: orders
+    - alter_table_action_segment:
+      - keyword: ALTER
+      - keyword: COLUMN
+      - column_reference:
+          naked_identifier: id
+      - keyword: SET
+      - alter_sequence_options_segment:
+        - keyword: INCREMENT
+        - keyword: BY
+        - numeric_literal: '5'
+      - keyword: SET
+      - alter_sequence_options_segment:
+          keyword: CACHE
+          numeric_literal: '20'
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - alter_table_action_segment:
+      - keyword: ALTER
+      - column_reference:
+          quoted_identifier: '"ID"'
+      - keyword: RESTART
+      - keyword: SET
+      - keyword: GENERATED
+      - keyword: ALWAYS
+    - comma: ','
+    - alter_table_action_segment:
+      - keyword: ALTER
+      - column_reference:
+          naked_identifier: name
+      - keyword: SET
+      - keyword: NOT
+      - keyword: 'NULL'
 - statement_terminator: ;
 - statement:
     alter_table_statement:
