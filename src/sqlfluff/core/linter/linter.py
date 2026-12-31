@@ -464,6 +464,12 @@ class _RustArenaSession:
         is_leaf_edit = (
             type(crawler)._eval_rust_leaf_edits is not BaseRule._eval_rust_leaf_edits
         )
+        if (
+            fix
+            and not active_rs_tree.has_full_metadata
+            and (not is_leaf_edit or not self._is_plain_literal)
+        ):
+            return None
 
         try:
             if is_leaf_edit:
