@@ -52,7 +52,7 @@ this is done in the wild in one of the following ways:
 
 2. Using a dedicated templating library such as [jinja2](https://jinja.palletsprojects.com/). This allows
    a lot more flexibility and more powerful expressions and macros. See
-   the [templating section](#templating) for more detail on how this works.
+   the [templating section](/configuration/templating/) for more detail on how this works.
 
    - Often there are tools like [dbt](https://getdbt.com) or [apache airflow](https://airflow.apache.org) which allow
      [templated](https://en.wikipedia.org/wiki/Template_processor) sql to be used directly, and they will implement a

@@ -865,6 +865,19 @@ class TestErrorRecoveryAndDeadlocks:
         # The error path cleaned up the pool pointer it was handed.
         assert lntr.templater._warm_pool is None
 
+    def test_workers_use_recursion_limit(self):
+        """Warm workers use the main process's recursion limit."""
+        lntr = Linter(config=FluffConfig(overrides={"dialect": "ansi"}))
+        r = WarmWorkerRunner(lntr, lntr.config, processes=1)
+        original_limit = sys.getrecursionlimit()
+        sys.setrecursionlimit(5000)
+        try:
+            list(r.run([], fix=False))
+            assert lntr.templater._warm_pool.apply(sys.getrecursionlimit) == 5000
+        finally:
+            sys.setrecursionlimit(original_limit)
+            WarmWorkerRunner._terminate_pool(lntr.templater)
+
     def test_sequential_runner_handles_exception_gracefully(self, tmp_path):
         """SequentialRunner logs errors but doesn't crash the loop."""
         (tmp_path / "good.sql").write_text("SELECT 1\n")
@@ -944,8 +957,8 @@ class TestErrorRecoveryAndDeadlocks:
             runner._worker_init_data = None
             runner._worker_linter_cache = None
 
-    def test_tree_preserved_for_fix_with_violations(self):
-        """Fix mode keeps tree when violations exist (needed for persist_tree)."""
+    def test_tree_dropped_for_fix_with_violations(self):
+        """Fix mode drops tree when source_patches are computed in the worker."""
         from multiprocessing.shared_memory import SharedMemory as SHM
 
         config = FluffConfig(overrides={"dialect": "ansi", "rules": "CP01"})
@@ -970,10 +983,15 @@ class TestErrorRecoveryAndDeadlocks:
             from sqlfluff.core.linter import LintedFile
 
             assert isinstance(result, LintedFile)
-            # fix=True AND violations → tree must be kept.
-            assert result.tree is not None
+            # fix=True computes source_patches in the worker, so tree is dropped
+            # while fix_string() / persist_tree() still work cleanly.
+            assert result.tree is None
+            assert result.source_patches is not None
             assert result.templated_file is not None
             assert len(result.violations) > 0
+            fixed_str, changed = result.fix_string()
+            assert changed is True
+            assert fixed_str != "SELECT a from b\n"
             os.unlink(fname)
         finally:
             shm.close()

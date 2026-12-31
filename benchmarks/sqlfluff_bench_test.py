@@ -12,11 +12,13 @@ The inputs live in ``benchmarks/fixtures`` rather than ``test/fixtures`` so
 that editing a test case never changes what a benchmark measures.
 """
 
+import pickle
 from pathlib import Path
 
 import pytest
 
 from sqlfluff.core import FluffConfig, Lexer, Linter, Parser
+from sqlfluff.core.linter.runner import MultiProcessRunner, ParallelRunner
 from sqlfluff.core.templaters import JinjaTemplater
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -116,3 +118,39 @@ def test_fix_string(benchmark):
     fixed_sql, success = benchmark(fix)
     assert success
     assert fixed_sql != sql
+
+
+@pytest.mark.parametrize("fix", [False, True], ids=["lint", "fix"])
+def test_ipc_roundtrip_linted_file(benchmark, fix):
+    """Strip, pickle, and unpickle a LintedFile across the worker IPC boundary."""
+    sql = _read("ansi_model.sql")
+    linter = Linter(config=_config("ansi"))
+    linted = linter.lint_string(sql, fix=fix)
+    assert linted.violations
+
+    def roundtrip():
+        stripped = ParallelRunner._without_unused_tree(linted, fix=fix)
+        return pickle.loads(pickle.dumps(stripped))
+
+    result = benchmark(roundtrip)
+    assert result.violations
+    if fix:
+        fixed_sql, success = result.fix_string()
+        assert success
+        assert fixed_sql != sql
+
+
+def test_ipc_roundtrip_worker_config(benchmark):
+    """Pickle and unpickle the root FluffConfig sent once to each worker."""
+    config = _config("ansi")
+    runner = MultiProcessRunner(
+        Linter(config=config), config, processes=2, retain_files=False
+    )
+
+    def roundtrip():
+        payload = runner._root_config_for_workers()
+        assert payload is not None
+        return pickle.loads(payload)
+
+    restored = benchmark(roundtrip)
+    assert restored.get("dialect") == "ansi"

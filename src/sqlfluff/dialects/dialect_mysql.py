@@ -2058,6 +2058,33 @@ class RoleReferenceSegment(ansi.RoleReferenceSegment):
     )
 
 
+class AccessPermissionSegment(ansi.AccessPermissionSegment):
+    """An access permission, with the MySQL static privileges.
+
+    https://dev.mysql.com/doc/refman/8.4/en/privileges-provided.html
+    """
+
+    match_grammar = ansi.AccessPermissionSegment.match_grammar.copy(
+        insert=[
+            Sequence("ALTER", Ref.keyword("ROUTINE", optional=True)),
+            Sequence("CREATE", "TABLESPACE"),
+            Sequence("CREATE", "TEMPORARY", "TABLES"),
+            Sequence("DROP", Ref.keyword("ROLE", optional=True)),
+            Ref.keyword("EVENT"),
+            Ref.keyword("FILE"),
+            Sequence("GRANT", "OPTION"),
+            Ref.keyword("INDEX"),
+            Sequence("LOCK", "TABLES"),
+            Ref.keyword("PROCESS"),
+            Ref.keyword("RELOAD"),
+            Sequence("REPLICATION", OneOf("CLIENT", "SLAVE")),
+            Sequence("SHOW", OneOf("DATABASES", "VIEW")),
+            Ref.keyword("SHUTDOWN"),
+            Ref.keyword("SUPER"),
+        ],
+    )
+
+
 class GrantStatementSegment(ansi.GrantStatementSegment):
     """A `GRANT` statement, MySQL specific.
 
@@ -2089,6 +2116,32 @@ class GrantStatementSegment(ansi.GrantStatementSegment):
             Sequence("WITH", "ADMIN", "OPTION"),
             optional=True,
         ),
+    )
+
+
+class RevokeStatementSegment(ansi.RevokeStatementSegment):
+    """A `REVOKE` statement, MySQL specific.
+
+    https://dev.mysql.com/doc/refman/8.4/en/revoke.html
+    """
+
+    match_grammar: Matchable = Sequence(
+        "REVOKE",
+        Ref("IfExistsGrammar", optional=True),
+        OneOf(
+            # Role names come first so that a lone role named after a
+            # permission keyword, e.g. `monitor`, stays a role.
+            Delimited(Ref("RoleReferenceSegment")),
+            Sequence(
+                Ref("AccessPermissionsSegment"),
+                # REVOKE ALL PRIVILEGES, GRANT OPTION FROM ... names no object.
+                Sequence("ON", Ref("AccessObjectSegment"), optional=True),
+            ),
+            Sequence("PROXY", "ON", Ref("RoleReferenceSegment")),
+        ),
+        "FROM",
+        Ref("AccessTargetSegment"),
+        Sequence("IGNORE", "UNKNOWN", "USER", optional=True),
     )
 
 
@@ -2320,6 +2373,11 @@ class StatementSegment(ansi.StatementSegment):
             Ref("CreateServerStatementSegment"),
             Ref("AlterServerStatementSegment"),
             Ref("DropServerStatementSegment"),
+            Ref("CreateResourceGroupStatementSegment"),
+            Ref("AlterResourceGroupStatementSegment"),
+            Ref("DropResourceGroupStatementSegment"),
+            Ref("SetResourceGroupStatementSegment"),
+            Ref("CloneStatementSegment"),
             Ref("InstallPluginStatementSegment"),
             Ref("UninstallPluginStatementSegment"),
             Ref("InstallComponentStatementSegment"),
@@ -4789,6 +4847,152 @@ class DropServerStatementSegment(BaseSegment):
         "SERVER",
         Ref("IfExistsGrammar", optional=True),
         OneOf(Ref("ServerReferenceSegment"), Ref("QuotedLiteralSegment")),
+    )
+
+
+class ResourceGroupReferenceSegment(ansi.ObjectReferenceSegment):
+    """A reference to a resource group."""
+
+    type = "resource_group_reference"
+
+
+class ResourceGroupOptionsSegment(BaseSegment):
+    """The VCPU and THREAD_PRIORITY options of a resource group."""
+
+    type = "resource_group_options"
+    match_grammar: Matchable = AnyNumberOf(
+        Sequence(
+            "VCPU",
+            Ref("EqualsSegment", optional=True),
+            Delimited(
+                Sequence(
+                    Ref("NumericLiteralSegment"),
+                    Sequence(
+                        Ref("MinusSegment"), Ref("NumericLiteralSegment"), optional=True
+                    ),
+                )
+            ),
+        ),
+        Sequence(
+            "THREAD_PRIORITY",
+            Ref("EqualsSegment", optional=True),
+            Ref("SignedSegmentGrammar", optional=True),
+            Ref("NumericLiteralSegment"),
+        ),
+    )
+
+
+class CreateResourceGroupStatementSegment(BaseSegment):
+    """A `CREATE RESOURCE GROUP` statement.
+
+    https://dev.mysql.com/doc/refman/8.4/en/create-resource-group.html
+    """
+
+    type = "create_resource_group_statement"
+    match_grammar: Matchable = Sequence(
+        "CREATE",
+        "RESOURCE",
+        "GROUP",
+        Ref("ResourceGroupReferenceSegment"),
+        "TYPE",
+        Ref("EqualsSegment"),
+        OneOf("SYSTEM", "USER"),
+        Ref("ResourceGroupOptionsSegment", optional=True),
+        OneOf("ENABLE", "DISABLE", optional=True),
+    )
+
+
+class AlterResourceGroupStatementSegment(BaseSegment):
+    """An `ALTER RESOURCE GROUP` statement.
+
+    https://dev.mysql.com/doc/refman/8.4/en/alter-resource-group.html
+    """
+
+    type = "alter_resource_group_statement"
+    match_grammar: Matchable = Sequence(
+        "ALTER",
+        "RESOURCE",
+        "GROUP",
+        Ref("ResourceGroupReferenceSegment"),
+        Ref("ResourceGroupOptionsSegment", optional=True),
+        Sequence(
+            OneOf("ENABLE", "DISABLE"),
+            Ref.keyword("FORCE", optional=True),
+            optional=True,
+        ),
+    )
+
+
+class DropResourceGroupStatementSegment(BaseSegment):
+    """A `DROP RESOURCE GROUP` statement.
+
+    https://dev.mysql.com/doc/refman/8.4/en/drop-resource-group.html
+    """
+
+    type = "drop_resource_group_statement"
+    match_grammar: Matchable = Sequence(
+        "DROP",
+        "RESOURCE",
+        "GROUP",
+        Ref("ResourceGroupReferenceSegment"),
+        Ref.keyword("FORCE", optional=True),
+    )
+
+
+class SetResourceGroupStatementSegment(BaseSegment):
+    """A `SET RESOURCE GROUP` statement.
+
+    https://dev.mysql.com/doc/refman/8.4/en/set-resource-group.html
+    """
+
+    type = "set_resource_group_statement"
+    match_grammar: Matchable = Sequence(
+        "SET",
+        "RESOURCE",
+        "GROUP",
+        Ref("ResourceGroupReferenceSegment"),
+        Sequence("FOR", Delimited(Ref("NumericLiteralSegment")), optional=True),
+    )
+
+
+class CloneStatementSegment(BaseSegment):
+    """A `CLONE` statement.
+
+    https://dev.mysql.com/doc/refman/8.4/en/clone.html
+    """
+
+    type = "clone_statement"
+    match_grammar: Matchable = Sequence(
+        "CLONE",
+        OneOf(
+            Sequence(
+                "LOCAL",
+                "DATA",
+                "DIRECTORY",
+                Ref("EqualsSegment", optional=True),
+                Ref("QuotedLiteralSegment"),
+            ),
+            Sequence(
+                "INSTANCE",
+                "FROM",
+                Ref("RoleReferenceSegment"),
+                Ref("ColonSegment"),
+                Ref("NumericLiteralSegment"),
+                "IDENTIFIED",
+                "BY",
+                Ref("QuotedLiteralSegment"),
+                Sequence(
+                    "DATA",
+                    "DIRECTORY",
+                    Ref("EqualsSegment", optional=True),
+                    Ref("QuotedLiteralSegment"),
+                    optional=True,
+                ),
+                Sequence(
+                    "REQUIRE", Ref.keyword("NO", optional=True), "SSL", optional=True
+                ),
+            ),
+        ),
     )
 
 

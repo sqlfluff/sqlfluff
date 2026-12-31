@@ -1264,6 +1264,52 @@ class CreateVolumeStatementSegment(BaseSegment):
     )
 
 
+class DropShareStatementSegment(BaseSegment):
+    """Drop Share Statement.
+
+    https://docs.databricks.com/aws/en/sql/language-manual/sql-ref-syntax-ddl-drop-share
+    """
+
+    type = "drop_share_statement"
+
+    match_grammar = Sequence(
+        "DROP",
+        "SHARE",
+        Ref("IfExistsGrammar", optional=True),
+        Ref("ObjectReferenceSegment"),
+    )
+
+
+class DropConnectionStatementSegment(BaseSegment):
+    """Drop Connection Statement.
+
+    https://docs.databricks.com/aws/en/sql/language-manual/sql-ref-syntax-ddl-drop-connection
+    """
+
+    type = "drop_connection_statement"
+    match_grammar = Sequence(
+        "DROP",
+        "CONNECTION",
+        Ref("IfExistsGrammar", optional=True),
+        Ref("ObjectReferenceSegment"),
+    )
+
+
+class DropRecipientStatementSegment(BaseSegment):
+    """Drop Recipient Statement.
+
+    https://docs.databricks.com/aws/en/sql/language-manual/sql-ref-syntax-ddl-drop-recipient
+    """
+
+    type = "drop_recipient_statement"
+    match_grammar = Sequence(
+        "DROP",
+        "RECIPIENT",
+        Ref("IfExistsGrammar", optional=True),
+        Ref("ObjectReferenceSegment"),
+    )
+
+
 class DropVolumeStatementSegment(BaseSegment):
     """Drop Volume Statement.
 
@@ -3710,6 +3756,9 @@ class StatementSegment(sparksql.StatementSegment):
                 Ref("DropCatalogStatementSegment"),
                 Ref("AlterVolumeStatementSegment"),
                 Ref("CreateVolumeStatementSegment"),
+                Ref("DropConnectionStatementSegment"),
+                Ref("DropRecipientStatementSegment"),
+                Ref("DropShareStatementSegment"),
                 Ref("DropVolumeStatementSegment"),
                 Ref("CreateDatabaseStatementSegment"),
                 Ref("SetTimeZoneStatementSegment"),

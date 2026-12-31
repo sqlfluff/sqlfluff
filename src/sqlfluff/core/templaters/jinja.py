@@ -3,6 +3,7 @@
 import copy
 import importlib
 import importlib.util
+import io
 import logging
 import os.path
 import pkgutil
@@ -28,6 +29,7 @@ from jinja2 import (
     TemplateSyntaxError,
     meta,
 )
+from jinja2.compiler import CodeGenerator, Frame
 from jinja2.defaults import DEFAULT_POLICIES
 from jinja2.exceptions import TemplateNotFound, UndefinedError
 from jinja2.ext import ExprStmtExtension, Extension
@@ -145,6 +147,71 @@ def _compile_macro_template(template: str, env: Environment) -> CodeType:
             _MACRO_CODE_CACHE.clear()
         _MACRO_CODE_CACHE[key] = code
     return code
+
+
+_TRACKING_CODEGEN_CACHE: dict[type[CodeGenerator], type[CodeGenerator]] = {}
+_TRACKING_CODEGEN_CACHE_MAX_SIZE = 32
+
+
+def _get_tracking_code_generator_class(
+    base_cls: type[CodeGenerator],
+) -> type[CodeGenerator]:
+    """Return a ``CodeGenerator`` subclass that also records undeclared names."""
+    cached = _TRACKING_CODEGEN_CACHE.get(base_cls)
+    if cached is not None:
+        return cached
+
+    class _TrackingCodeGenerator(base_cls):  # type: ignore[valid-type, misc]
+        def __init__(self, *args: Any, **kwargs: Any) -> None:
+            super().__init__(*args, **kwargs)
+            self.undeclared_identifiers: set[str] = set()
+
+        def enter_frame(self, frame: Frame) -> None:
+            super().enter_frame(frame)
+            for _, (action, param) in frame.symbols.loads.items():
+                if action == "resolve" and param not in self.environment.globals:
+                    self.undeclared_identifiers.add(param)
+
+    if len(_TRACKING_CODEGEN_CACHE) >= _TRACKING_CODEGEN_CACHE_MAX_SIZE:
+        _TRACKING_CODEGEN_CACHE.clear()  # pragma: no cover
+    _TRACKING_CODEGEN_CACHE[base_cls] = _TrackingCodeGenerator
+    return _TrackingCodeGenerator
+
+
+def _generate_and_find_undeclared(
+    env: Environment,
+    in_str: str,
+    syntax_tree: jinja2.nodes.Template,
+) -> tuple[Optional[str], set[str]]:
+    """Generate Python template source and collect undeclared names in one pass.
+
+    Mirrors ``jinja2.meta.find_undeclared_variables`` without discarding the
+    generated Python source, so ``JinjaTemplater.process`` does not parse and
+    code-generate ``in_str`` a second time when ``JinjaTracer`` renders it.
+    Falls back to ``meta.find_undeclared_variables`` if ``env`` overrides
+    ``_generate``, ``compile``, or ``from_string``.
+    """
+    env_type = type(env)
+    if (
+        env_type._generate is not Environment._generate
+        or env_type.compile is not Environment.compile
+        or env_type.from_string is not Environment.from_string
+        or "_generate" in env.__dict__
+        or "compile" in env.__dict__
+        or "from_string" in env.__dict__
+    ):
+        return None, meta.find_undeclared_variables(syntax_tree)
+
+    generator_cls = _get_tracking_code_generator_class(env.code_generator_class)
+    stream = io.StringIO()
+    try:
+        codegen = generator_cls(env, None, None, stream, False, env.optimized)
+        codegen.visit(syntax_tree)
+    except TemplateSyntaxError:
+        env.handle_exception(source=in_str)
+    # _TrackingCodeGenerator populates undeclared_identifiers during visit().
+    undeclared: set[str] = codegen.undeclared_identifiers  # type: ignore[attr-defined]
+    return stream.getvalue(), undeclared
 
 
 class UndefinedRecorder:
@@ -932,8 +999,8 @@ class JinjaTemplater(PythonTemplater):
         # catastrophic errors.
         try:
             syntax_tree = env.parse(in_str)
-            potentially_undefined_variables = meta.find_undeclared_variables(
-                syntax_tree
+            generated_source, potentially_undefined_variables = (
+                _generate_and_find_undeclared(env, in_str, syntax_tree)
             )
         except Exception as err:
             templater_error = SQLTemplaterError(
@@ -951,11 +1018,34 @@ class JinjaTemplater(PythonTemplater):
             ignore_templating=("templating" in config.get("ignore")),
         )
 
+        # Reuse the Python source already generated above when JinjaTracer
+        # renders the unmodified template, preserving trace-first render order
+        # and deferring bytecode compilation until that render actually runs.
+        slice_render_func = render_func
+        if (
+            generated_source is not None
+            and type(self).construct_render_func is JinjaTemplater.construct_render_func
+            and "construct_render_func" not in self.__dict__
+        ):
+            compiled_code: Optional[CodeType] = None
+
+            def _cached_render_func(template_str: str) -> str:
+                nonlocal compiled_code
+                if template_str == in_str:
+                    if compiled_code is None:
+                        compiled_code = env._compile(generated_source, "<template>")
+                    return env.template_class.from_code(
+                        env, compiled_code, env.make_globals(live_context), None
+                    ).render()
+                return render_func(template_str)
+
+            slice_render_func = _cached_render_func
+
         try:
             # Slice the file once rendered.
             raw_sliced, sliced_file, out_str = self.slice_file(
                 in_str,
-                render_func=render_func,
+                render_func=slice_render_func,
                 config=config,
             )
             return (

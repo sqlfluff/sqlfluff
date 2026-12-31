@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: de81017434202c9ed35c7d7d0f9d836e6bef78059a3a46225e5bb431a6003f60
+_hash: cb0c5357349f4d490d91945d4ea5efdbb0bb62b596b93228d2300ee49335db5f
 file:
 - statement:
     explain_statement:
@@ -353,4 +353,213 @@ file:
             table_expression:
               table_reference:
                 naked_identifier: explain_tbl
+- statement_terminator: ;
+- statement:
+    explain_statement:
+      keyword: explain
+      execute_statement:
+        keyword: execute
+        object_reference:
+          naked_identifier: query
+        bracketed:
+        - start_bracket: (
+        - expression:
+            numeric_literal: '100'
+        - comma: ','
+        - expression:
+            numeric_literal: '200'
+        - end_bracket: )
+- statement_terminator: ;
+- statement:
+    explain_statement:
+    - keyword: explain
+    - keyword: analyze
+    - keyword: verbose
+    - execute_statement:
+        keyword: execute
+        object_reference:
+          naked_identifier: query
+- statement_terminator: ;
+- statement:
+    explain_statement:
+      keyword: explain
+      bracketed:
+      - start_bracket: (
+      - explain_option:
+          keyword: analyze
+      - comma: ','
+      - explain_option:
+          keyword: buffers
+      - end_bracket: )
+      execute_statement:
+        keyword: execute
+        object_reference:
+          naked_identifier: query
+        bracketed:
+          start_bracket: (
+          expression:
+            quoted_literal: "'a'"
+          end_bracket: )
+- statement_terminator: ;
+- statement:
+    explain_statement:
+      keyword: explain
+      declare_statement:
+      - keyword: declare
+      - object_reference:
+          naked_identifier: c
+      - keyword: cursor
+      - keyword: for
+      - select_statement:
+          select_clause:
+            keyword: select
+            select_clause_element:
+              numeric_literal: '1'
+- statement_terminator: ;
+- statement:
+    explain_statement:
+      keyword: explain
+      bracketed:
+        start_bracket: (
+        explain_option:
+        - keyword: costs
+        - keyword: 'off'
+        end_bracket: )
+      declare_statement:
+      - keyword: declare
+      - object_reference:
+          naked_identifier: c
+      - keyword: scroll
+      - keyword: cursor
+      - keyword: with
+      - keyword: hold
+      - keyword: for
+      - select_statement:
+          select_clause:
+            keyword: select
+            select_clause_element:
+              column_reference:
+                naked_identifier: a
+          from_clause:
+            keyword: from
+            from_expression:
+              from_expression_element:
+                table_expression:
+                  table_reference:
+                    naked_identifier: foo
+- statement_terminator: ;
+- statement:
+    explain_statement:
+      keyword: explain
+      create_table_as_statement:
+      - keyword: create
+      - keyword: table
+      - table_reference:
+          naked_identifier: bar
+      - keyword: as
+      - select_statement:
+          select_clause:
+            keyword: select
+            select_clause_element:
+              column_reference:
+                naked_identifier: a
+          from_clause:
+            keyword: from
+            from_expression:
+              from_expression_element:
+                table_expression:
+                  table_reference:
+                    naked_identifier: foo
+- statement_terminator: ;
+- statement:
+    explain_statement:
+    - keyword: explain
+    - keyword: analyze
+    - create_table_as_statement:
+      - keyword: create
+      - keyword: temp
+      - keyword: table
+      - keyword: if
+      - keyword: not
+      - keyword: exists
+      - table_reference:
+          naked_identifier: bar
+      - bracketed:
+          start_bracket: (
+          column_reference:
+            naked_identifier: a
+          end_bracket: )
+      - keyword: 'on'
+      - keyword: commit
+      - keyword: drop
+      - keyword: as
+      - select_statement:
+          select_clause:
+            keyword: select
+            select_clause_element:
+              numeric_literal: '1'
+      - with_data_clause:
+        - keyword: with
+        - keyword: 'no'
+        - keyword: data
+- statement_terminator: ;
+- statement:
+    explain_statement:
+      keyword: explain
+      create_materialized_view_statement:
+      - keyword: create
+      - keyword: materialized
+      - keyword: view
+      - table_reference:
+          naked_identifier: baz
+      - keyword: as
+      - select_statement:
+          select_clause:
+            keyword: select
+            select_clause_element:
+              column_reference:
+                naked_identifier: a
+          from_clause:
+            keyword: from
+            from_expression:
+              from_expression_element:
+                table_expression:
+                  table_reference:
+                    naked_identifier: foo
+- statement_terminator: ;
+- statement:
+    explain_statement:
+      keyword: explain
+      bracketed:
+        start_bracket: (
+        explain_option:
+          keyword: analyze
+        end_bracket: )
+      create_materialized_view_statement:
+      - keyword: create
+      - keyword: materialized
+      - keyword: view
+      - keyword: if
+      - keyword: not
+      - keyword: exists
+      - table_reference:
+          naked_identifier: baz
+      - keyword: as
+      - select_statement:
+          select_clause:
+            keyword: select
+            select_clause_element:
+              column_reference:
+                naked_identifier: a
+          from_clause:
+            keyword: from
+            from_expression:
+              from_expression_element:
+                table_expression:
+                  table_reference:
+                    naked_identifier: foo
+      - with_data_clause:
+        - keyword: with
+        - keyword: 'no'
+        - keyword: data
 - statement_terminator: ;

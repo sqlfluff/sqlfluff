@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: 851c9136b8ff2612d4a5672be0ed5e4f612931feb9cea9b0537599fe5df2172f
+_hash: 09e68acb5032c976780ff0abbc86b759c9767fa6119838e36e4fc7780a58ecd6
 file:
 - statement:
     create_statement:
@@ -55,4 +55,65 @@ file:
     - keyword: TAG
     - object_reference:
         naked_identifier: my_or_alter_tag
+- statement_terminator: ;
+- statement:
+    create_statement:
+    - keyword: CREATE
+    - keyword: TAG
+    - object_reference:
+        naked_identifier: t
+    - keyword: PROPAGATE
+    - comparison_operator:
+        raw_comparison_operator: '='
+    - keyword: ON_DEPENDENCY
+- statement_terminator: ;
+- statement:
+    create_statement:
+    - keyword: CREATE
+    - keyword: TAG
+    - object_reference:
+        naked_identifier: t
+    - keyword: ALLOWED_VALUES
+    - quoted_literal: "'a'"
+    - comma: ','
+    - quoted_literal: "'b'"
+    - keyword: PROPAGATE
+    - comparison_operator:
+        raw_comparison_operator: '='
+    - keyword: ON_DEPENDENCY
+    - keyword: ON_CONFLICT
+    - comparison_operator:
+        raw_comparison_operator: '='
+    - keyword: ALLOWED_VALUES_SEQUENCE
+- statement_terminator: ;
+- statement:
+    create_statement:
+    - keyword: CREATE
+    - keyword: TAG
+    - object_reference:
+        naked_identifier: t
+    - keyword: PROPAGATE
+    - comparison_operator:
+        raw_comparison_operator: '='
+    - keyword: ON_DEPENDENCY_AND_DATA_MOVEMENT
+    - keyword: ON_CONFLICT
+    - comparison_operator:
+        raw_comparison_operator: '='
+    - quoted_literal: "'HIGHLY CONFIDENTIAL'"
+- statement_terminator: ;
+- statement:
+    create_statement:
+    - keyword: CREATE
+    - keyword: TAG
+    - object_reference:
+        naked_identifier: t
+    - keyword: PROPAGATE
+    - comparison_operator:
+        raw_comparison_operator: '='
+    - keyword: ON_DATA_MOVEMENT
+    - comment_equals_clause:
+        keyword: COMMENT
+        comparison_operator:
+          raw_comparison_operator: '='
+        quoted_literal: "'x'"
 - statement_terminator: ;

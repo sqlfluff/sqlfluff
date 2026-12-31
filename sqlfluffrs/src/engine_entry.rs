@@ -306,9 +306,12 @@ pub fn engine_parse_paths<'py>(
             exts
         };
         let ignore_paths = read_str_list(&config, "ignore_paths");
+        let ignore_case = config
+            .call_method1("get", ("ignore_paths_case_insensitive",))?
+            .is_truthy()?;
         let cwd = std::env::current_dir()
             .map_err(|e| pyo3::exceptions::PyOSError::new_err(e.to_string()))?;
-        let discovered = discovery::discover_files(&paths, &exts, &ignore_paths, &cwd)
+        let discovered = discovery::discover_files(&paths, &exts, &ignore_paths, ignore_case, &cwd)
             .map_err(|e| pyo3::exceptions::PyValueError::new_err(e.to_string()))?;
         for path in discovered {
             let raw = std::fs::read_to_string(&path)

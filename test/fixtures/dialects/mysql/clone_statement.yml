@@ -1,0 +1,80 @@
+# YML test files are auto-generated from SQL files and should not be edited by
+# hand. To help enforce this, the "hash" field in the file must match a hash
+# computed by SQLFluff when running the tests. Please run
+# `python test/generate_parse_fixture_yml.py`  to generate them after adding or
+# altering SQL files.
+_hash: b20c41861a2edf90c9bc404e7728e8a4afbeff3623ca2f340e93eeb936e8dbcf
+file:
+- statement:
+    clone_statement:
+    - keyword: CLONE
+    - keyword: LOCAL
+    - keyword: DATA
+    - keyword: DIRECTORY
+    - comparison_operator:
+        raw_comparison_operator: '='
+    - quoted_literal: "'/path/to/clone_dir'"
+- statement_terminator: ;
+- statement:
+    clone_statement:
+    - keyword: CLONE
+    - keyword: LOCAL
+    - keyword: DATA
+    - keyword: DIRECTORY
+    - quoted_literal: "'/path/to/clone_dir'"
+- statement_terminator: ;
+- statement:
+    clone_statement:
+    - keyword: CLONE
+    - keyword: INSTANCE
+    - keyword: FROM
+    - role_reference:
+      - quoted_identifier: "'user'"
+      - at_sign_literal: '@'
+      - quoted_identifier: "'example.com'"
+    - colon: ':'
+    - numeric_literal: '3306'
+    - keyword: IDENTIFIED
+    - keyword: BY
+    - quoted_literal: "'password'"
+- statement_terminator: ;
+- statement:
+    clone_statement:
+    - keyword: CLONE
+    - keyword: INSTANCE
+    - keyword: FROM
+    - role_reference:
+      - quoted_identifier: "'user'"
+      - at_sign_literal: '@'
+      - quoted_identifier: "'example.com'"
+    - colon: ':'
+    - numeric_literal: '3306'
+    - keyword: IDENTIFIED
+    - keyword: BY
+    - quoted_literal: "'password'"
+    - keyword: DATA
+    - keyword: DIRECTORY
+    - comparison_operator:
+        raw_comparison_operator: '='
+    - quoted_literal: "'/path/to/clone_dir'"
+    - keyword: REQUIRE
+    - keyword: SSL
+- statement_terminator: ;
+- statement:
+    clone_statement:
+    - keyword: CLONE
+    - keyword: INSTANCE
+    - keyword: FROM
+    - role_reference:
+      - quoted_identifier: "'user'"
+      - at_sign_literal: '@'
+      - quoted_identifier: "'example.com'"
+    - colon: ':'
+    - numeric_literal: '3306'
+    - keyword: IDENTIFIED
+    - keyword: BY
+    - quoted_literal: "'password'"
+    - keyword: REQUIRE
+    - keyword: 'NO'
+    - keyword: SSL
+- statement_terminator: ;
