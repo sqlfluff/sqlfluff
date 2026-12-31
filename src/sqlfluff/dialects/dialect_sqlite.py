@@ -791,7 +791,7 @@ class ConflictTargetSegment(BaseSegment):
 
     type = "conflict_target"
     match_grammar = Sequence(
-        Delimited(Ref("IndexColumnDefinitionSegment")),
+        Bracketed(Delimited(Ref("IndexColumnDefinitionSegment"))),
         Sequence("WHERE", Ref("ExpressionSegment"), optional=True),
     )
 
