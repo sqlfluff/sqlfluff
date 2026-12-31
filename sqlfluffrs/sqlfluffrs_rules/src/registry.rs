@@ -124,8 +124,8 @@ impl RustRuleSpec {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum RuleEvalOutcome {
     /// Rule declined native evaluation (e.g. `LT02` on templated SQL, `CP02`
-    /// on a partly templated identifier, `LT05` with `ignore_url_comment_lines`
-    /// on commented SQL) — caller should fall back to Python.
+    /// on a partly templated identifier, or an unsupported layout/reflow
+    /// configuration) — caller should fall back to Python.
     Declined,
     /// Pure leaf text replacements `(leaf_index, fixed_raw, description)`.
     LeafEdits(Vec<(usize, String, String)>),

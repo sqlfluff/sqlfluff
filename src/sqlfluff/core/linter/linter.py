@@ -1857,6 +1857,28 @@ class Linter:
                 kept_edits.append((leaf_idx, fixed_raw))
         return kept_errors, kept_edits
 
+    @staticmethod
+    def _extract_arena_edit_raws(
+        edits: list[tuple[str, Any]],
+        anchors_by_idx: dict[int, _ArenaAnchor],
+    ) -> Optional[tuple[str, ...]]:
+        """Decode Rust arena edit pieces into raw strings for ``_ArenaLintFix``."""
+        raw_parts: list[str] = []
+        for edit_kind, val in edits:
+            if edit_kind == "existing":
+                raw_parts.append(anchors_by_idx[val].raw)
+            elif edit_kind in ("edit_target", "whitespace"):
+                raw_parts.append(val)
+            elif edit_kind == "newline":
+                raw_parts.append("\n")
+            elif edit_kind == "new_leaf":
+                raw_parts.append(val.raw)
+            elif edit_kind == "new_leaf_spec":
+                raw_parts.append(val[0])
+            else:  # pragma: no cover
+                return None
+        return tuple(raw_parts)
+
     @classmethod
     def _filter_arena_results(
         cls,
@@ -1906,21 +1928,9 @@ class Linter:
                     if not need_errors or edit_type == "delete":
                         edit_raws: Optional[tuple[str, ...]] = None
                     else:
-                        raw_parts: list[str] = []
-                        for edit_kind, val in edits:
-                            if edit_kind == "existing":
-                                raw_parts.append(anchors_by_idx[val].raw)
-                            elif edit_kind in ("edit_target", "whitespace"):
-                                raw_parts.append(val)
-                            elif edit_kind == "newline":
-                                raw_parts.append("\n")
-                            elif edit_kind == "new_leaf":
-                                raw_parts.append(val.raw)
-                            elif edit_kind == "new_leaf_spec":
-                                raw_parts.append(val[0])
-                            else:  # pragma: no cover
-                                return None
-                        edit_raws = tuple(raw_parts)
+                        edit_raws = cls._extract_arena_edit_raws(edits, anchors_by_idx)
+                        if edit_raws is None:  # pragma: no cover
+                            return None
                     arena_fixes.append(_ArenaLintFix(edit_type, fix_anchor, edit_raws))
 
             kept_raw = raw_fixes
@@ -2003,21 +2013,11 @@ class Linter:
                         if edit_type == "delete":
                             edit_raws: Optional[tuple[str, ...]] = None
                         else:
-                            raw_parts: list[str] = []
-                            for edit_kind, val in edits:
-                                if edit_kind == "existing":
-                                    raw_parts.append(anchors_by_idx[val].raw)
-                                elif edit_kind in ("edit_target", "whitespace"):
-                                    raw_parts.append(val)
-                                elif edit_kind == "newline":
-                                    raw_parts.append("\n")
-                                elif edit_kind == "new_leaf":
-                                    raw_parts.append(val.raw)
-                                elif edit_kind == "new_leaf_spec":
-                                    raw_parts.append(val[0])
-                                else:  # pragma: no cover
-                                    return None
-                            edit_raws = tuple(raw_parts)
+                            edit_raws = cls._extract_arena_edit_raws(
+                                edits, anchors_by_idx
+                            )
+                            if edit_raws is None:  # pragma: no cover
+                                return None
                         fixes.append(_ArenaLintFix(edit_type, fix_anchor, edit_raws))
                     errors.append(
                         SQLLintError(

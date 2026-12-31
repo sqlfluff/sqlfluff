@@ -463,3 +463,45 @@ def test_registry_edge_cases_and_cache_coverage(monkeypatch):
             mp.setattr(sqlfluffrs, fn_name, lambda *a, **k: [])
         for rule in rules_345:
             assert rule._rust_rule_spec(dialect, cfg_cp345) is None
+
+    # 6. CP02 with unquoted_identifiers_policy=none skips Rust batch construction.
+    cfg_cp02_none = _make_config(
+        use_rust_rules=True,
+        rules="CP02",
+        extra_cfg=(
+            "[sqlfluff:rules:capitalisation.identifiers]\n"
+            "unquoted_identifiers_policy = none\n"
+        ),
+    )
+    cp02_rule = Linter(config=cfg_cp02_none).get_rulepack().rules[0]
+    assert (
+        cp02_rule._rust_rule_spec(cfg_cp02_none.get("dialect_obj"), cfg_cp02_none)
+        is None
+    )
+    _assert_parity(
+        "SELECT BadCol FROM tbl\n",
+        rules="CP02",
+        fix=False,
+        extra_cfg=(
+            "[sqlfluff:rules:capitalisation.identifiers]\n"
+            "unquoted_identifiers_policy = none\n"
+        ),
+        expect_unmaterialized=True,
+    )
+
+    # 7. RsRuleBatch rejects specs carrying conflicting RsReflowConfig values.
+    cfg_a = _make_config(
+        use_rust_rules=True, rules="LT01", extra_cfg="max_line_length = 80\n"
+    )
+    cfg_b = _make_config(
+        use_rust_rules=True, rules="LT05", extra_cfg="max_line_length = 40\n"
+    )
+    rc_a = ReflowConfig.from_fluff_config(cfg_a).get_rust_config()
+    rc_b = ReflowConfig.from_fluff_config(cfg_b).get_rust_config()
+    with pytest.raises(ValueError, match="same RsReflowConfig"):
+        sqlfluffrs.RsRuleBatch(
+            [
+                sqlfluffrs.RsRuleSpec.lt01(rc_a),
+                sqlfluffrs.RsRuleSpec.lt05(False, False, False, rc_b),
+            ]
+        )

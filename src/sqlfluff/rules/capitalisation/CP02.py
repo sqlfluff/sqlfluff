@@ -145,9 +145,9 @@ class Rule_CP02(Rule_CP01):
         if dialect.name != "clickhouse" and getattr(self, "ignore_words_regex", None):
             return None
         raw_unquoted_policy = getattr(self, "unquoted_identifiers_policy")
-        unquoted_policy = (
-            "none" if raw_unquoted_policy is None else str(raw_unquoted_policy)
-        )
+        if raw_unquoted_policy is None or raw_unquoted_policy == "none":
+            return None
+        unquoted_policy = str(raw_unquoted_policy)
         return sqlfluffrs.RsRuleSpec.cp02(
             str(getattr(self, "extended_capitalisation_policy")),
             unquoted_policy,

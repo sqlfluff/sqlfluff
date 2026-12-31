@@ -507,15 +507,34 @@ pub struct PyRuleBatch {
 impl PyRuleBatch {
     #[new]
     #[pyo3(signature = (specs, reflow_config=None))]
-    fn new(specs: Vec<PyRef<'_, PyRuleSpec>>, reflow_config: Option<&PyReflowConfig>) -> Self {
-        let resolved_reflow = reflow_config
-            .map(|c| Arc::clone(&c.config))
-            .or_else(|| specs.iter().find_map(|s| s.reflow_config.clone()));
+    fn new(
+        specs: Vec<PyRef<'_, PyRuleSpec>>,
+        reflow_config: Option<&PyReflowConfig>,
+    ) -> PyResult<Self> {
+        let resolved_reflow = if let Some(cfg) = reflow_config {
+            Some(Arc::clone(&cfg.config))
+        } else {
+            let mut found: Option<Arc<crate::reflow::ReflowConfig>> = None;
+            for spec in &specs {
+                if let Some(cfg) = &spec.reflow_config {
+                    if let Some(existing) = &found {
+                        if !Arc::ptr_eq(existing, cfg) && existing != cfg {
+                            return Err(pyo3::exceptions::PyValueError::new_err(
+                                "All specs in an RsRuleBatch must share the same RsReflowConfig",
+                            ));
+                        }
+                    } else {
+                        found = Some(Arc::clone(cfg));
+                    }
+                }
+            }
+            found
+        };
         let rules = specs.iter().map(|s| s.spec.clone()).collect();
-        Self {
+        Ok(Self {
             rules,
             reflow_config: resolved_reflow,
-        }
+        })
     }
 
     fn __len__(&self) -> usize {

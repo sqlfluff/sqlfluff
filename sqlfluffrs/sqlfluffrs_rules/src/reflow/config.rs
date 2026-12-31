@@ -8,7 +8,7 @@ fn split_exclusions(s: &str) -> Vec<String> {
 }
 
 /// `[sqlfluff:layout:type:<type>]` for one segment type.
-#[derive(Default, Clone, Debug)]
+#[derive(Default, Clone, Debug, PartialEq, Eq)]
 pub struct ReflowTypeConfig {
     pub spacing_before: Option<String>,
     pub spacing_after: Option<String>,
@@ -19,7 +19,7 @@ pub struct ReflowTypeConfig {
 }
 
 /// Rust representation of Python's `ReflowConfig`.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ReflowConfig {
     pub types: HashMap<String, ReflowTypeConfig>,
     pub tab_space_size: usize,
