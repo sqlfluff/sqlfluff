@@ -935,6 +935,20 @@ and `from_clause`, are the segment types to use in
 `[sqlfluff:layout:type:<type>]` section headings.
 :::
 
+In SQLite, both `->` and `->>` have the type `column_path_operator`.
+Each operator is a single token, so the default `spacing_within = touch`
+does not remove spaces around it. To remove those spaces on the same
+line, use `spacing_before` and `spacing_after`:
+
+```ini
+[sqlfluff:layout:type:column_path_operator]
+spacing_before = touch
+spacing_after = touch
+```
+
+With this configuration, `sqlfluff fix` changes
+`payload ->> '$.city'` to `payload->>'$.city'`.
+
 Within these configurable sections there are a few key elements which are
 available:
 
