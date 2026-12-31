@@ -766,8 +766,8 @@ def test__rust_rule_chain__edge_cases(monkeypatch):
             == "SELECT a FROM tbl\n"
         )
 
-    # Out-of-bounds leaf edit declined by both RsLeafEditBatch and arena_fix
-    # falls back cleanly to crawl() on the hybrid _RustArenaSession path.
+    # Length-changing leaf edit declined by RsLeafEditBatch and then by
+    # apply_arena_fixes_rust falls back cleanly to crawl() on _RustArenaSession.
     cfg_cp01_mat = FluffConfig(
         overrides={
             "dialect": "ansi",
@@ -780,8 +780,9 @@ def test__rust_rule_chain__edge_cases(monkeypatch):
         mp.setattr(
             Rule_CP01,
             "_eval_rust_leaf_edits",
-            lambda self, rs_tree, dialect, config: [(9999, "X", "bad")],
+            lambda self, rs_tree, dialect, config: [(0, "LONGER_KEYWORD", "bad")],
         )
+        mp.setattr(rust_parser, "apply_arena_fixes_rust", lambda *a, **k: None)
         mp.setattr(Rule_CP01, "_eval_rust", lambda self, ctx: None)
         assert (
             Linter(config=cfg_cp01_mat)

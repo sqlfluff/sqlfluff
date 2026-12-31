@@ -253,8 +253,8 @@ def test_hybrid_custom_python_plugin_rule_order_and_noqa_batching(monkeypatch):
 
 def test_hybrid_rebuilt_arena_has_full_metadata_false_preserves_kwargs():
     """Rebuilt arena (has_full_metadata=False) safely declines arena materialization."""
-    sql = 'SELECT "Quoted_Col"  ,  b from tbl -- note\n'
-    cfg = _make_config(use_rust_rules=True, rules="CP01,LT01,AL01")
+    sql = 'SELECT "Quoted_Col"  ,  IFNULL(b, 0) from tbl -- note\n'
+    cfg = _make_config(use_rust_rules=True, rules="CP01,CV02,LT01,AL01")
     linter = Linter(config=cfg)
     parsed = linter.parse_string(sql, config=cfg)
     tree = parsed.tree
@@ -266,7 +266,8 @@ def test_hybrid_rebuilt_arena_has_full_metadata_false_preserves_kwargs():
     assert rebuilt.has_full_metadata is False
 
     # Attach the lossy rebuilt arena and run hybrid lint_fix_parsed: must NOT
-    # lose quoted_value or trim_start on the resulting tree.
+    # lose quoted_value or trim_start on the resulting tree, and CV02 falls
+    # back cleanly through _eval_rust() on the rebuilt arena.
     tree._rs_tree = rebuilt
     rule_pack = linter.get_rulepack(config=cfg)
     fixed_tree, _, _, _ = Linter.lint_fix_parsed(
@@ -276,7 +277,7 @@ def test_hybrid_rebuilt_arena_has_full_metadata_false_preserves_kwargs():
         fix=True,
         templated_file=parsed.root_variant().templated_file,
     )
-    assert fixed_tree.raw == 'SELECT "Quoted_Col", b FROM tbl -- note\n'
+    assert fixed_tree.raw == 'SELECT "Quoted_Col", COALESCE(b, 0) FROM tbl -- note\n'
     quoted = next(s for s in fixed_tree.raw_segments if s.raw == '"Quoted_Col"')
     assert quoted.quoted_value is not None
     comment = next(s for s in fixed_tree.raw_segments if s.is_type("inline_comment"))
