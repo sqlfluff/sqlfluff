@@ -18,6 +18,8 @@ use super::arena::{Arena, LeafEditUndo, NodeId};
 use super::arena_to_python::materialize_arena_to_python;
 
 type LeafAnchorTuple = (usize, usize, usize, usize, usize, usize, String);
+type NoqaCommentLeafTuple = (String, String, usize, usize, usize, usize, usize, usize);
+type NoqaPlaceholderLeafTuple = (usize, usize, usize, usize, usize, usize);
 type TemplatedPatchTuple = (Option<(usize, usize)>, usize, usize, String, &'static str);
 
 type LeafDebugTuple = (
@@ -117,6 +119,26 @@ impl PyTree {
     #[getter]
     fn has_noqa_comment(&self) -> bool {
         self.inner.has_noqa_comment()
+    }
+
+    /// True if `RawSegmentKwargs` and `Meta::block_uuid` were preserved on
+    /// construction (so `to_python_segments` and `noqa_comment_leaves` are
+    /// lossless).
+    #[getter]
+    fn has_full_metadata(&self) -> bool {
+        self.inner.has_full_metadata()
+    }
+
+    /// Return `(raw_trimmed, raw, s_start, s_stop, t_start, t_stop, ln, lp)`
+    /// for every `inline_comment` / `block_comment` leaf containing `"noqa"`.
+    fn noqa_comment_leaves(&self) -> Vec<NoqaCommentLeafTuple> {
+        self.inner.noqa_comment_leaves()
+    }
+
+    /// Return `(s_start, s_stop, t_start, t_stop, ln, lp)` for every
+    /// `placeholder` meta leaf with `block_type in ("literal", "skipped_source")`.
+    fn noqa_placeholder_leaves(&self) -> Vec<NoqaPlaceholderLeafTuple> {
+        self.inner.noqa_placeholder_leaves()
     }
 
     /// `(total_segments, raw_segments)` counts matching `BaseSegment.count_segments`.
