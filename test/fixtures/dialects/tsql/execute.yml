@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: 9345daec21a584bb050cecc837df2cc90f54910647c4d2e27d910c059d22991c
+_hash: 9c7b1ffe40c92fcf0135999e0623e956679e39b9f1cd9e8c419e72e31a913bfd
 file:
 - batch:
   - statement:
@@ -226,12 +226,13 @@ file:
         keyword: DECLARE
         parameter: '@statement'
         data_type:
-          keyword: nvarchar
-          bracketed_arguments:
-            bracketed:
-              start_bracket: (
-              keyword: max
-              end_bracket: )
+          primitive_type:
+            data_type_identifier: nvarchar
+            bracketed_arguments:
+              bracketed:
+                start_bracket: (
+                keyword: max
+                end_bracket: )
         comparison_operator:
           raw_comparison_operator: '='
         expression:
@@ -258,13 +259,14 @@ file:
       - parameter: '@s1'
       - keyword: AS
       - data_type:
-          keyword: varchar
-          bracketed_arguments:
-            bracketed:
-              start_bracket: (
-              expression:
-                integer_literal: '10'
-              end_bracket: )
+          primitive_type:
+            data_type_identifier: varchar
+            bracketed_arguments:
+              bracketed:
+                start_bracket: (
+                expression:
+                  integer_literal: '10'
+                end_bracket: )
       - comparison_operator:
           raw_comparison_operator: '='
       - expression:
@@ -275,13 +277,14 @@ file:
         keyword: DECLARE
         parameter: '@s2'
         data_type:
-          keyword: varchar
-          bracketed_arguments:
-            bracketed:
-              start_bracket: (
-              expression:
-                integer_literal: '10'
-              end_bracket: )
+          primitive_type:
+            data_type_identifier: varchar
+            bracketed_arguments:
+              bracketed:
+                start_bracket: (
+                expression:
+                  integer_literal: '10'
+                end_bracket: )
         comparison_operator:
           raw_comparison_operator: '='
         expression:
@@ -394,7 +397,8 @@ file:
       - parameter: '@CheckDate'
       - keyword: AS
       - data_type:
-          keyword: DATETIME
+          primitive_type:
+            data_type_identifier: DATETIME
       - comparison_operator:
           raw_comparison_operator: '='
       - expression:
@@ -457,7 +461,8 @@ file:
       - parameter: '@retstat'
       - keyword: AS
       - data_type:
-          keyword: INT
+          primitive_type:
+            data_type_identifier: INT
   - statement_terminator: ;
   - statement:
       execute_script_statement:
@@ -484,13 +489,14 @@ file:
       - parameter: '@proc_name'
       - keyword: AS
       - data_type:
-          keyword: VARCHAR
-          bracketed_arguments:
-            bracketed:
-              start_bracket: (
-              expression:
-                integer_literal: '30'
-              end_bracket: )
+          primitive_type:
+            data_type_identifier: VARCHAR
+            bracketed_arguments:
+              bracketed:
+                start_bracket: (
+                expression:
+                  integer_literal: '30'
+                end_bracket: )
       - comparison_operator:
           raw_comparison_operator: '='
       - expression:
@@ -604,13 +610,14 @@ file:
       - parameter: '@returnstatus'
       - keyword: AS
       - data_type:
-          keyword: NVARCHAR
-          bracketed_arguments:
-            bracketed:
-              start_bracket: (
-              expression:
-                integer_literal: '15'
-              end_bracket: )
+          primitive_type:
+            data_type_identifier: NVARCHAR
+            bracketed_arguments:
+              bracketed:
+                start_bracket: (
+                expression:
+                  integer_literal: '15'
+                end_bracket: )
   - statement_terminator: ;
   - statement:
       execute_script_statement:
@@ -659,78 +666,85 @@ file:
             - column_reference:
                 quoted_identifier: '[Reporting Level]'
             - data_type:
-                keyword: INT
+                primitive_type:
+                  data_type_identifier: INT
             - keyword: NOT
             - keyword: 'NULL'
             - comma: ','
             - column_reference:
                 quoted_identifier: '[ID of Employee]'
             - data_type:
-                keyword: INT
+                primitive_type:
+                  data_type_identifier: INT
             - keyword: NOT
             - keyword: 'NULL'
             - comma: ','
             - column_reference:
                 quoted_identifier: '[Employee First Name]'
             - data_type:
-                keyword: NVARCHAR
-                bracketed_arguments:
-                  bracketed:
-                    start_bracket: (
-                    expression:
-                      integer_literal: '50'
-                    end_bracket: )
+                primitive_type:
+                  data_type_identifier: NVARCHAR
+                  bracketed_arguments:
+                    bracketed:
+                      start_bracket: (
+                      expression:
+                        integer_literal: '50'
+                      end_bracket: )
             - keyword: NOT
             - keyword: 'NULL'
             - comma: ','
             - column_reference:
                 quoted_identifier: '[Employee Last Name]'
             - data_type:
-                keyword: NVARCHAR
-                bracketed_arguments:
-                  bracketed:
-                    start_bracket: (
-                    expression:
-                      integer_literal: '50'
-                    end_bracket: )
+                primitive_type:
+                  data_type_identifier: NVARCHAR
+                  bracketed_arguments:
+                    bracketed:
+                      start_bracket: (
+                      expression:
+                        integer_literal: '50'
+                      end_bracket: )
             - keyword: NOT
             - keyword: 'NULL'
             - comma: ','
             - column_reference:
                 quoted_identifier: '[Employee ID of Manager]'
             - data_type:
-                keyword: NVARCHAR
-                bracketed_arguments:
-                  bracketed:
-                    start_bracket: (
-                    keyword: MAX
-                    end_bracket: )
+                primitive_type:
+                  data_type_identifier: NVARCHAR
+                  bracketed_arguments:
+                    bracketed:
+                      start_bracket: (
+                      keyword: MAX
+                      end_bracket: )
             - keyword: NOT
             - keyword: 'NULL'
             - comma: ','
             - column_reference:
                 quoted_identifier: '[Manager First Name]'
             - data_type:
-                keyword: NVARCHAR
-                bracketed_arguments:
-                  bracketed:
-                    start_bracket: (
-                    expression:
-                      integer_literal: '50'
-                    end_bracket: )
+                primitive_type:
+                  data_type_identifier: NVARCHAR
+                  bracketed_arguments:
+                    bracketed:
+                      start_bracket: (
+                      expression:
+                        integer_literal: '50'
+                      end_bracket: )
             - keyword: NOT
             - keyword: 'NULL'
             - comma: ','
             - column_reference:
                 quoted_identifier: '[Manager Last Name]'
             - data_type:
-                keyword: NVARCHAR
-                bracketed_arguments:
-                  bracketed:
-                    start_bracket: (
-                    expression:
-                      integer_literal: '50'
-                    end_bracket: )
+                primitive_type:
+                  data_type_identifier: NVARCHAR
+                  bracketed_arguments:
+                    bracketed:
+                      start_bracket: (
+                      expression:
+                        integer_literal: '50'
+                      end_bracket: )
             - keyword: NOT
             - keyword: 'NULL'
             - end_bracket: )
@@ -756,7 +770,8 @@ file:
             - column_reference:
                 naked_identifier: ProductID
             - data_type:
-                keyword: INT
+                primitive_type:
+                  data_type_identifier: INT
             - comma: ','
             - column_reference:
                 quoted_identifier: '[Name]'
@@ -766,7 +781,8 @@ file:
             - column_reference:
                 naked_identifier: ListPrice
             - data_type:
-                keyword: MONEY
+                primitive_type:
+                  data_type_identifier: MONEY
             - end_bracket: )
           - comma: ','
           - bracketed:
@@ -779,7 +795,8 @@ file:
             - column_reference:
                 naked_identifier: NumberOfOrders
             - data_type:
-                keyword: INT
+                primitive_type:
+                  data_type_identifier: INT
             - end_bracket: )
           - end_bracket: )
   - statement_terminator: ;

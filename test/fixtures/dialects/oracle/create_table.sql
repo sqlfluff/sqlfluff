@@ -562,6 +562,10 @@ NOLOGGING
 TABLESPACE temp_ts
 AS SELECT * FROM emp;
 
+-- COLUMN STORE COMPRESS with row level locking
+CREATE TABLE t_hcc_row_locking (a NUMBER)
+COLUMN STORE COMPRESS FOR QUERY HIGH ROW LEVEL LOCKING;
+
 -- Sharded and duplicated tables
 CREATE SHARDED TABLE t_sharded (
     a NUMBER NOT NULL

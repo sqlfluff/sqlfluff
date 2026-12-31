@@ -384,8 +384,10 @@ def get_variable_names(
     BigQuery, the names include the variables of the ``DECLARE`` statements at the
     top of the file and in the ``BEGIN`` blocks around the query, assuming that a
     variable is declared before it is used. In the body of a function or
-    procedure, the variables of the script around it don't count. The names are
-    in lower case and without backticks.
+    procedure, the variables of the script around it don't count. In Oracle,
+    the names include the variables declared in the blocks and subprograms
+    around the query, their parameters, and the index or record of a ``FOR``
+    loop around it. The names are in lower case and without backticks.
     """
     sql_variables: set[str] = set()
 
@@ -420,9 +422,43 @@ def get_variable_names(
             for name in _iter_bigquery_parameters(parent_stack[routine:])
         }
 
+    elif dialect_name == "oracle":
+        sql_variables |= {
+            name.raw.strip('"').lower() for name in _iter_oracle_variables(parent_stack)
+        }
+
     # TODO: Add any additional dialect specific variable names
 
     return sql_variables
+
+
+def _iter_oracle_variables(
+    parent_stack: tuple[BaseSegment, ...],
+) -> Iterator[BaseSegment]:
+    """Get the PL/SQL variables, parameters and loop variables in scope.
+
+    A query can use the variables declared in each enclosing block or
+    subprogram, the parameters of each enclosing subprogram, and the index
+    or record of each enclosing ``FOR`` loop. The loop variable is only
+    visible within the body of the loop, not in the query which feeds it.
+    Names declared outside the file, such as package globals, are not
+    included.
+    """
+    for idx, parent in enumerate(parent_stack):
+        # Variables and constants declared in an enclosing block or
+        # subprogram. Only the identifiers directly in the declaration
+        # section name a variable: a cursor, type or subprogram declared
+        # there keeps its name inside its own segment.
+        for declare in parent.get_children("declare_segment"):
+            yield from declare.get_children("identifier")
+        if parent.is_type("create_function_statement", "create_procedure_statement"):
+            for parameter_list in parent.get_children("function_parameter_list"):
+                for bracketed in parameter_list.get_children("bracketed"):
+                    yield from bracketed.get_children("parameter")
+        elif parent.is_type("for_loop_statement") and idx + 1 < len(parent_stack):
+            # The body of the loop is the next segment around the query.
+            if parent_stack[idx + 1].is_type("loop_statement"):
+                yield from parent.get_children("identifier")
 
 
 def _iter_bigquery_parameters(

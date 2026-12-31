@@ -2,7 +2,7 @@
 
 from typing import Optional
 
-from sqlfluff.core.dialects.common import iter_raw_references
+from sqlfluff.core.dialects.common import AliasInfo, iter_raw_references
 from sqlfluff.core.parser import (
     BaseSegment,
     IdentifierSegment,
@@ -97,6 +97,15 @@ class Rule_ST07(BaseRule):
             sp.is_type("join_clause", "from_expression_element")
         )
 
+        # PostgreSQL allows ``USING (...) AS alias``, which has no equivalent
+        # once the clause becomes ON. In DuckDB, the last USING column of an
+        # ASOF join is an inequality rather than an equality. Flag both but
+        # leave them unfixable.
+        if segment.children(sp.is_type("alias_expression")) or (
+            context.dialect.name == "duckdb" and segment.children(sp.is_keyword("asof"))
+        ):
+            return unfixable_result
+
         # We can only safely fix the first join clause
         if segment.get(0) != tables_in_join.get(1):
             return unfixable_result
@@ -115,7 +124,6 @@ class Rule_ST07(BaseRule):
             return unfixable_result
 
         using_col_segments = _extract_cols_from_using(segment, using_anchor)
-        using_cols = [seg.raw for seg in using_col_segments]
 
         # A USING join de-duplicates the join columns, so any reference whose
         # leading identifier is a USING column -- a bare ``field_1`` in the
@@ -185,17 +193,18 @@ class Rule_ST07(BaseRule):
         table_b = alias_by_element.get(right_element.uuid) if right_element else None
         if table_a is None or table_b is None:  # pragma: no cover
             return unfixable_result
-        edit_segments = [
+        edit_segments: list[BaseSegment] = [
             KeywordSegment(raw="ON"),
             WhitespaceSegment(raw=" "),
-        ] + _generate_join_conditions(
-            table_a.ref_str,
-            table_b.ref_str,
-            using_cols,
-        )
-
+        ]
         assert table_a.segment
         assert table_b.segment
+        edit_segments += _generate_join_conditions(
+            table_a,
+            table_b,
+            using_col_segments,
+        )
+
         fixes = [
             LintFix.create_before(
                 anchor_segment=insert_after_anchor,
@@ -262,22 +271,16 @@ def _extract_cols_from_using(join_clause: Segments, using_segs: Segments) -> Seg
 
 
 def _generate_join_conditions(
-    table_a_ref: str, table_b_ref: str, columns: list[str]
+    table_a: AliasInfo, table_b: AliasInfo, columns: Segments
 ) -> list[BaseSegment]:
     edit_segments: list[BaseSegment] = []
     for col in columns:
         edit_segments = edit_segments + [
-            _create_col_reference(
-                table_a_ref,
-                col,
-            ),
+            _create_col_reference(table_a, col),
             WhitespaceSegment(raw=" "),
             SymbolSegment(raw="="),
             WhitespaceSegment(raw=" "),
-            _create_col_reference(
-                table_b_ref,
-                col,
-            ),
+            _create_col_reference(table_b, col),
             WhitespaceSegment(raw=" "),
             KeywordSegment(raw="AND"),
             WhitespaceSegment(raw=" "),
@@ -316,10 +319,30 @@ def _extract_deletion_sequence_and_anchor(
     return to_delete, insert_anchor
 
 
-def _create_col_reference(table_ref: str, column_name: str) -> ColumnReferenceSegment:
+def _create_col_reference(
+    table: AliasInfo, column: BaseSegment
+) -> ColumnReferenceSegment:
+    assert table.segment
     segments = (
-        IdentifierSegment(raw=table_ref, type="naked_identifier"),
+        _create_identifier(table.ref_str, table.segment),
         SymbolSegment(raw=".", type="symbol"),
-        IdentifierSegment(raw=column_name, type="naked_identifier"),
+        _create_identifier(column.raw, column),
     )
     return ColumnReferenceSegment(segments=segments, pos_marker=None)
+
+
+def _create_identifier(name: str, source: BaseSegment) -> IdentifierSegment:
+    # A quoted name has to keep its quotes and its lexed type, or it stops
+    # parsing (or starts referring to something else). The name of a table is
+    # not always the text it came from (e.g. BigQuery
+    # ``FROM `project.dataset.table```), so only reuse the text if it matches.
+    if source.raw[0] in '"`[' and name in (
+        source.raw,
+        source.raw[1:-1],
+        # The name with any escaped quotes resolved.
+        source.raw_normalized(casefold=False),
+    ):
+        return IdentifierSegment(
+            raw=source.raw, instance_types=source.raw_segments[0].instance_types
+        )
+    return IdentifierSegment(raw=name, type="naked_identifier")

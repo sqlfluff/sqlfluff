@@ -3,12 +3,20 @@
 import fnmatch
 import logging
 from dataclasses import dataclass
-from typing import Optional, Union, cast
+from typing import TYPE_CHECKING, Any, Optional, Union, cast
 
 from sqlfluff.core.dialects import Dialect
-from sqlfluff.core.errors import SQLBaseError, SQLParseError, SQLUnusedNoQaWarning
-from sqlfluff.core.parser import BaseSegment, RawSegment, RegexLexer
+from sqlfluff.core.errors import (
+    SQLBaseError,
+    SQLParseError,
+    SQLUnusedNoQaWarning,
+    _ArenaAnchor,
+)
+from sqlfluff.core.parser import BaseSegment, PositionMarker, RawSegment, RegexLexer
 from sqlfluff.core.parser.segments import TemplateSegment
+
+if TYPE_CHECKING:  # pragma: no cover
+    from sqlfluff.core.templaters import TemplatedFile
 
 # Instantiate the linter logger
 linter_logger: logging.Logger = logging.getLogger("sqlfluff.linter")
@@ -237,6 +245,109 @@ class IgnoreMask:
                         violations.append(ignore_entry)
                     elif ignore_entry:
                         ignore_buff.append(ignore_entry)
+
+        if ignore_buff:
+            linter_logger.info("Parsed noqa directives from file: %r", ignore_buff)
+        return cls(ignore_buff), violations
+
+    @classmethod
+    def from_rs_tree(
+        cls,
+        rs_tree: Any,
+        templated_file: "TemplatedFile",
+        reference_map: dict[str, set[str]],
+        dialect: Optional[Dialect] = None,
+        *,
+        include_placeholders: bool = True,
+    ) -> tuple["IgnoreMask", list[SQLBaseError]]:
+        """Look for inline ignore comments directly on an unmaterialized ``RsTree``.
+
+        Mirrors :meth:`from_tree` without materializing Python ``BaseSegment``
+        trees, attaching lightweight :class:`_ArenaAnchor` objects to any
+        malformed-noqa :class:`SQLParseError`s.
+
+        Requires ``rs_tree.has_full_metadata`` so comment ``trim_start`` /
+        ``trim_chars`` metadata is intact for ``raw_trimmed()`` parity.
+        """
+        if not rs_tree.has_full_metadata:
+            raise ValueError(
+                "IgnoreMask.from_rs_tree requires an RsTree with full metadata."
+            )
+        ignore_buff: list[NoQaDirective] = []
+        violations: list[SQLBaseError] = []
+
+        for (
+            raw_trimmed,
+            raw,
+            s_start,
+            s_end,
+            t_start,
+            t_end,
+            ln,
+            lp,
+        ) in rs_tree.noqa_comment_leaves():
+            comment_content = raw_trimmed.strip()
+            if comment_content.endswith("*/"):
+                comment_content = comment_content[:-2].rstrip()
+            if comment_content.startswith("/*"):
+                comment_content = comment_content[2:].lstrip()
+            pm = PositionMarker(
+                slice(s_start, s_end),
+                slice(t_start, t_end),
+                templated_file,
+                ln,
+                lp,
+            )
+            comment_line, comment_pos = pm.source_position()
+            ignore_entry = cls._parse_noqa(
+                comment_content, comment_line, comment_pos, reference_map
+            )
+            if isinstance(ignore_entry, SQLParseError):
+                ignore_entry.segment = _ArenaAnchor(pm, raw=raw)
+                violations.append(ignore_entry)
+            elif ignore_entry:
+                ignore_buff.append(ignore_entry)
+
+        if include_placeholders:
+            inline_comment_regex = cls._get_inline_comment_matcher(dialect)
+            if inline_comment_regex is not None:
+                for (
+                    s_start,
+                    s_end,
+                    t_start,
+                    t_end,
+                    ln,
+                    lp,
+                ) in rs_tree.noqa_placeholder_leaves():
+                    pm = PositionMarker(
+                        slice(s_start, s_end),
+                        slice(t_start, t_end),
+                        templated_file,
+                        ln,
+                        lp,
+                    )
+                    first_line = pm.source_str().split("\n", 1)[0]
+                    stripped = first_line.lstrip()
+                    if not stripped:
+                        continue
+                    match = inline_comment_regex.search(stripped)
+                    if match and match[0] == 0:
+                        line_no, start_pos = pm.source_position()
+                        line_pos = start_pos + (len(first_line) - len(stripped))
+                        inline_comment = inline_comment_regex.construct_segment(
+                            stripped[: match[1]], pm
+                        )
+                        ignore_entry = cls._parse_noqa(
+                            inline_comment.raw_trimmed(),
+                            line_no,
+                            line_pos,
+                            reference_map,
+                        )
+                        if isinstance(ignore_entry, SQLParseError):
+                            ignore_entry.segment = _ArenaAnchor(pm, raw="")
+                            violations.append(ignore_entry)
+                        elif ignore_entry:
+                            ignore_buff.append(ignore_entry)
 
         if ignore_buff:
             linter_logger.info("Parsed noqa directives from file: %r", ignore_buff)

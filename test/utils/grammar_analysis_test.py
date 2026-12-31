@@ -148,6 +148,39 @@ def test_checks_inside_inherited_named_helper(
     assert finding.node_path == ("match_grammar", "elements[0]", "elements[1]")
 
 
+@pytest.mark.parametrize("parent,wrapper", [(Sequence, Sequence), (OneOf, OneOf)])
+def test_preserves_reused_segment_match_grammar(
+    parent: type[Sequence] | type[OneOf],
+    wrapper: type[Sequence] | type[OneOf],
+) -> None:
+    """Keep a sibling or base segment's match_grammar when composed in a wrapper."""
+
+    class SharedSegment(BaseSegment):
+        """A sibling segment whose match_grammar is reused."""
+
+        type = "shared"
+        match_grammar = wrapper("B", "C")
+
+    class BaseSegmentWithMatch(BaseSegment):
+        """A base segment whose match_grammar is reused by its subclass."""
+
+        type = "composed"
+        match_grammar = wrapper("D", "E")
+
+    class ComposedSegment(BaseSegmentWithMatch):
+        """A segment composing both sibling and base match_grammars."""
+
+        match_grammar = parent(
+            "A",
+            SharedSegment.match_grammar,
+            BaseSegmentWithMatch.match_grammar,
+        )
+
+    assert not list(
+        find_smells(_dialect(Shared=SharedSegment, Composed=ComposedSegment))
+    )
+
+
 @pytest.mark.parametrize("wrapper", [Sequence, OneOf])
 def test_gl01_still_reports_named_singleton_wrapper(
     wrapper: type[Sequence] | type[OneOf],

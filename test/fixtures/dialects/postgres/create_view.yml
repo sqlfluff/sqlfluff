@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: 6eb2b143abcbfdb55f08d7ddfbbacd84c5f549d36eb2aee964aee6ec58585720
+_hash: 40c10d5e12c3b28f211b94e5539f3bcc8930d6f48a5e6527bd5899ddce6dcdb6
 file:
 - statement:
     create_view_statement:
@@ -409,6 +409,66 @@ file:
           keyword: select
           select_clause_element:
             numeric_literal: '1'
+- statement_terminator: ;
+- statement:
+    create_view_statement:
+    - keyword: create
+    - keyword: view
+    - table_reference:
+        naked_identifier: foo
+    - keyword: as
+    - select_statement:
+        select_clause:
+          keyword: select
+          select_clause_element:
+            wildcard_expression:
+              wildcard_identifier:
+                star: '*'
+        from_clause:
+          keyword: from
+          from_expression:
+            from_expression_element:
+              table_expression:
+                table_reference:
+                  naked_identifier: OTHER_VIEW
+    - with_check_option:
+      - keyword: with
+      - keyword: check
+      - keyword: option
+- statement_terminator: ;
+- statement:
+    create_view_statement:
+    - keyword: create
+    - keyword: view
+    - table_reference:
+        naked_identifier: foo
+    - keyword: as
+    - select_statement:
+        select_clause:
+          keyword: select
+          select_clause_element:
+            wildcard_expression:
+              wildcard_identifier:
+                star: '*'
+        from_clause:
+          keyword: from
+          from_expression:
+            from_expression_element:
+              table_expression:
+                table_reference:
+                  naked_identifier: OTHER_VIEW
+        where_clause:
+          keyword: where
+          expression:
+            column_reference:
+              naked_identifier: a
+            comparison_operator:
+              raw_comparison_operator: '>'
+            numeric_literal: '1'
+    - with_check_option:
+      - keyword: with
+      - keyword: check
+      - keyword: option
 - statement_terminator: ;
 - statement:
     create_view_statement:

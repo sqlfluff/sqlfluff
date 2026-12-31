@@ -62,7 +62,7 @@ class BlockConfig:
 
 
 # Shared read-only defaults returned by `get_parent_block_config()` and
-# `_get_block_config(..., allow_default=True)`. Callers must never mutate them.
+# `ReflowBlock._from_config_cached()`. Callers must never mutate them.
 _DEFAULT_BLOCK_CONFIG = BlockConfig()
 _EMPTY_LIST_BLOCK_CONFIG = BlockConfig(keyword_line_position_exclusions=[])
 
@@ -160,12 +160,19 @@ class ReflowConfig:
             object.__setattr__(self, "_rust_config", sqlfluffrs.RsReflowConfig(self))
         return self._rust_config
 
-    def _get_block_config(
+    def get_block_config(
         self,
         block_class_types: AbstractSet[str],
         depth_info: Optional[DepthInfo] = None,
-        allow_default: bool = False,
     ) -> BlockConfig:
+        """Given the class types of a ReflowBlock return spacing config.
+
+        When fetching the config for a single class type for a simple block
+        we should just get an appropriate simple config back.
+        >>> cfg = ReflowConfig.from_dict({"comma": {"spacing_before": "touch"}})
+        >>> cfg.get_block_config({"comma"})  # doctest: +ELLIPSIS
+        BlockConfig(spacing_before='touch', spacing_after='single', ...)
+        """
         config_types = self.config_types
         config_dict = self._config_dict
         block_config: Optional[BlockConfig] = None
@@ -224,19 +231,6 @@ class ReflowConfig:
         # there should only be one.
         # TODO: Extend (or at least harden) this code to handle multiple
         # configured (and matched) types much better.
-        if block_config is None and allow_default:
-            if not config_types.isdisjoint(block_class_types):
-                key = (
-                    block_class_types
-                    if isinstance(block_class_types, frozenset)
-                    else frozenset(block_class_types)
-                )
-                return self.get_parent_block_config(key)
-            return (
-                _EMPTY_LIST_BLOCK_CONFIG
-                if had_configured_parent
-                else _DEFAULT_BLOCK_CONFIG
-            )
         if not config_types.isdisjoint(block_class_types):
             if block_config is None:
                 block_config = BlockConfig()
@@ -247,21 +241,6 @@ class ReflowConfig:
                 keyword_line_position_exclusions=[] if had_configured_parent else None
             )
         return block_config
-
-    def get_block_config(
-        self,
-        block_class_types: AbstractSet[str],
-        depth_info: Optional[DepthInfo] = None,
-    ) -> BlockConfig:
-        """Given the class types of a ReflowBlock return spacing config.
-
-        When fetching the config for a single class type for a simple block
-        we should just get an appropriate simple config back.
-        >>> cfg = ReflowConfig.from_dict({"comma": {"spacing_before": "touch"}})
-        >>> cfg.get_block_config({"comma"})  # doctest: +ELLIPSIS
-        BlockConfig(spacing_before='touch', spacing_after='single', ...)
-        """
-        return self._get_block_config(block_class_types, depth_info)
 
     def get_parent_block_config(self, class_types: frozenset[str]) -> BlockConfig:
         """Get the block config for a parent segment's class types.

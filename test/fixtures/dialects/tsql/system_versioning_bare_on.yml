@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: 7f15596cad6537397348a58a8cd2d1a33d3d9d1fc74d750582d7b7c559860333
+_hash: 3722d54c951fcda33914e1098c5d4bd9b7fe87af818084861e692ff2a2154220
 file:
   batch:
   - statement:
@@ -17,7 +17,8 @@ file:
           column_definition:
             naked_identifier: a
             data_type:
-              keyword: int
+              primitive_type:
+                data_type_identifier: int
           end_bracket: )
       - table_option_statement:
           keyword: WITH
@@ -40,12 +41,14 @@ file:
         - column_definition:
             naked_identifier: a
             data_type:
-              keyword: int
+              primitive_type:
+                data_type_identifier: int
         - comma: ','
         - column_definition:
             naked_identifier: ValidFrom
             data_type:
-              keyword: datetime2
+              primitive_type:
+                data_type_identifier: datetime2
             column_constraint_segment:
             - keyword: GENERATED
             - keyword: ALWAYS
@@ -56,7 +59,8 @@ file:
         - column_definition:
             naked_identifier: ValidTo
             data_type:
-              keyword: datetime2
+              primitive_type:
+                data_type_identifier: datetime2
             column_constraint_segment:
             - keyword: GENERATED
             - keyword: ALWAYS
@@ -89,12 +93,14 @@ file:
         - column_definition:
             naked_identifier: a
             data_type:
-              keyword: int
+              primitive_type:
+                data_type_identifier: int
         - comma: ','
         - column_definition:
             naked_identifier: ValidFrom
             data_type:
-              keyword: datetime2
+              primitive_type:
+                data_type_identifier: datetime2
             column_constraint_segment:
             - keyword: GENERATED
             - keyword: ALWAYS
@@ -105,7 +111,8 @@ file:
         - column_definition:
             naked_identifier: ValidTo
             data_type:
-              keyword: datetime2
+              primitive_type:
+                data_type_identifier: datetime2
             column_constraint_segment:
             - keyword: GENERATED
             - keyword: ALWAYS
@@ -147,12 +154,14 @@ file:
         - column_definition:
             naked_identifier: a
             data_type:
-              keyword: int
+              primitive_type:
+                data_type_identifier: int
         - comma: ','
         - column_definition:
             naked_identifier: ValidFrom
             data_type:
-              keyword: datetime2
+              primitive_type:
+                data_type_identifier: datetime2
             column_constraint_segment:
             - keyword: GENERATED
             - keyword: ALWAYS
@@ -163,7 +172,8 @@ file:
         - column_definition:
             naked_identifier: ValidTo
             data_type:
-              keyword: datetime2
+              primitive_type:
+                data_type_identifier: datetime2
             column_constraint_segment:
             - keyword: GENERATED
             - keyword: ALWAYS
