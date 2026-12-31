@@ -278,6 +278,14 @@ sqlite_dialect.replace(
             Ref("SingleIdentifierGrammar"),
         ),
         Sequence(
+            "ALTER",
+            Sequence("COLUMN", optional=True),
+            Ref("ColumnReferenceSegment"),
+            OneOf("SET", "DROP"),
+            "NOT",
+            "NULL",
+        ),
+        Sequence(
             "ADD", Sequence("COLUMN", optional=True), Ref("ColumnDefinitionSegment")
         ),
         Sequence(
