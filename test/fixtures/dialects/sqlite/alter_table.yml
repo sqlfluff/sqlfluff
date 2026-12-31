@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: 752b7fc012b17e70ad36f108082b3eba1114fa8c60a90291ce1f6e1c0dc6020b
+_hash: 5e5a3c145bf828cc52240ac4d89281b34769ec1841bad10ad7a052b106b9c169
 file:
 - statement:
     alter_table_statement:
@@ -93,4 +93,58 @@ file:
     - keyword: COLUMN
     - column_reference:
         naked_identifier: age
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: users
+    - keyword: ALTER
+    - keyword: COLUMN
+    - column_reference:
+        naked_identifier: name
+    - keyword: SET
+    - keyword: NOT
+    - keyword: 'NULL'
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: users
+    - keyword: ALTER
+    - keyword: COLUMN
+    - column_reference:
+        naked_identifier: name
+    - keyword: DROP
+    - keyword: NOT
+    - keyword: 'NULL'
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: users
+    - keyword: ALTER
+    - column_reference:
+        naked_identifier: name
+    - keyword: SET
+    - keyword: NOT
+    - keyword: 'NULL'
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: users
+    - keyword: ALTER
+    - column_reference:
+        naked_identifier: name
+    - keyword: DROP
+    - keyword: NOT
+    - keyword: 'NULL'
 - statement_terminator: ;
