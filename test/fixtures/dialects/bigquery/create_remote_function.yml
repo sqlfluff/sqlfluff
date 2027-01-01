@@ -1,0 +1,296 @@
+# YML test files are auto-generated from SQL files and should not be edited by
+# hand. To help enforce this, the "hash" field in the file must match a hash
+# computed by SQLFluff when running the tests. Please run
+# `python test/generate_parse_fixture_yml.py`  to generate them after adding or
+# altering SQL files.
+_hash: 06057af23f4e216607c8635b945a07926df17cef178b9b84636b894b5d301357
+file:
+- statement:
+    create_function_statement:
+    - keyword: CREATE
+    - keyword: FUNCTION
+    - function_name:
+        naked_identifier: mydataset
+        dot: .
+        function_name_identifier: remoteMultiplyInputs
+    - function_parameter_list:
+        bracketed:
+        - start_bracket: (
+        - parameter: x
+        - data_type:
+            data_type_identifier: FLOAT64
+        - comma: ','
+        - parameter: y
+        - data_type:
+            data_type_identifier: FLOAT64
+        - end_bracket: )
+    - keyword: RETURNS
+    - data_type:
+        data_type_identifier: FLOAT64
+    - function_definition:
+      - keyword: REMOTE
+      - keyword: WITH
+      - keyword: CONNECTION
+      - table_reference:
+        - naked_identifier: us
+        - dot: .
+        - naked_identifier: myconnection
+      - options_segment:
+          keyword: OPTIONS
+          bracketed:
+            start_bracket: (
+            parameter: endpoint
+            comparison_operator:
+              raw_comparison_operator: '='
+            quoted_literal: '"https://us-central1-myproject.cloudfunctions.net/multiply"'
+            end_bracket: )
+- statement_terminator: ;
+- statement:
+    create_function_statement:
+    - keyword: CREATE
+    - keyword: TEMP
+    - keyword: FUNCTION
+    - function_name:
+        function_name_identifier: tempRemoteMultiplyInputs
+    - function_parameter_list:
+        bracketed:
+        - start_bracket: (
+        - parameter: x
+        - data_type:
+            data_type_identifier: FLOAT64
+        - comma: ','
+        - parameter: y
+        - data_type:
+            data_type_identifier: FLOAT64
+        - end_bracket: )
+    - keyword: RETURNS
+    - data_type:
+        data_type_identifier: FLOAT64
+    - function_definition:
+      - keyword: REMOTE
+      - keyword: WITH
+      - keyword: CONNECTION
+      - table_reference:
+        - naked_identifier: us
+        - dot: .
+        - naked_identifier: myconnection
+      - options_segment:
+          keyword: OPTIONS
+          bracketed:
+            start_bracket: (
+            parameter: endpoint
+            comparison_operator:
+              raw_comparison_operator: '='
+            quoted_literal: '"https://us-central1-myproject.cloudfunctions.net/multiply"'
+            end_bracket: )
+- statement_terminator: ;
+- statement:
+    create_function_statement:
+    - keyword: CREATE
+    - keyword: OR
+    - keyword: REPLACE
+    - keyword: FUNCTION
+    - function_name:
+      - naked_identifier: myproject
+      - dot: .
+      - naked_identifier: mydataset
+      - dot: .
+      - function_name_identifier: remote_add
+    - function_parameter_list:
+        bracketed:
+        - start_bracket: (
+        - parameter: x
+        - data_type:
+            data_type_identifier: INT64
+        - comma: ','
+        - parameter: y
+        - data_type:
+            data_type_identifier: INT64
+        - end_bracket: )
+    - keyword: RETURNS
+    - data_type:
+        data_type_identifier: INT64
+    - function_definition:
+      - keyword: REMOTE
+      - keyword: WITH
+      - keyword: CONNECTION
+      - table_reference:
+        - naked_identifier: myproject
+        - dot: .
+        - naked_identifier: us
+        - dot: .
+        - naked_identifier: myconnection
+      - options_segment:
+          keyword: OPTIONS
+          bracketed:
+          - start_bracket: (
+          - parameter: endpoint
+          - comparison_operator:
+              raw_comparison_operator: '='
+          - quoted_literal: "'https://us-central1-myproject.cloudfunctions.net/add'"
+          - comma: ','
+          - parameter: max_batching_rows
+          - comparison_operator:
+              raw_comparison_operator: '='
+          - numeric_literal: '50'
+          - end_bracket: )
+- statement_terminator: ;
+- statement:
+    create_function_statement:
+    - keyword: CREATE
+    - keyword: FUNCTION
+    - keyword: IF
+    - keyword: NOT
+    - keyword: EXISTS
+    - function_name:
+        quoted_identifier: '`my-project.mydataset`'
+        dot: .
+        function_name_identifier: encrypt
+    - function_parameter_list:
+        bracketed:
+          start_bracket: (
+          parameter: x
+          data_type:
+            data_type_identifier: BYTES
+          end_bracket: )
+    - keyword: RETURNS
+    - data_type:
+        data_type_identifier: BYTES
+    - function_definition:
+      - keyword: REMOTE
+      - keyword: WITH
+      - keyword: CONNECTION
+      - table_reference:
+          quoted_identifier: '`my-project.us-central1.my-connection`'
+      - options_segment:
+          keyword: OPTIONS
+          bracketed:
+          - start_bracket: (
+          - parameter: endpoint
+          - comparison_operator:
+              raw_comparison_operator: '='
+          - quoted_literal: "'https://us-central1-myproject.cloudfunctions.net/encrypt'"
+          - comma: ','
+          - parameter: user_defined_context
+          - comparison_operator:
+              raw_comparison_operator: '='
+          - array_literal:
+            - start_square_bracket: '['
+            - expression:
+                bracketed:
+                - start_bracket: (
+                - quoted_literal: '"mode"'
+                - comma: ','
+                - quoted_literal: '"encryption"'
+                - end_bracket: )
+            - comma: ','
+            - expression:
+                bracketed:
+                - start_bracket: (
+                - quoted_literal: '"version"'
+                - comma: ','
+                - quoted_literal: '"1"'
+                - end_bracket: )
+            - end_square_bracket: ']'
+          - end_bracket: )
+- statement_terminator: ;
+- statement:
+    create_function_statement:
+    - keyword: CREATE
+    - keyword: FUNCTION
+    - function_name:
+        naked_identifier: mydataset
+        dot: .
+        function_name_identifier: quoted_parts
+    - function_parameter_list:
+        bracketed:
+          start_bracket: (
+          parameter: x
+          data_type:
+            data_type_identifier: INT64
+          end_bracket: )
+    - keyword: RETURNS
+    - data_type:
+        data_type_identifier: INT64
+    - function_definition:
+      - keyword: REMOTE
+      - keyword: WITH
+      - keyword: CONNECTION
+      - table_reference:
+        - quoted_identifier: '`my-project`'
+        - dot: .
+        - quoted_identifier: '`us-central1`'
+        - dot: .
+        - quoted_identifier: '`my-connection`'
+      - options_segment:
+          keyword: OPTIONS
+          bracketed:
+            start_bracket: (
+            parameter: endpoint
+            comparison_operator:
+              raw_comparison_operator: '='
+            quoted_literal: "'https://us-central1-myproject.cloudfunctions.net/f'"
+            end_bracket: )
+- statement_terminator: ;
+- statement:
+    create_function_statement:
+    - keyword: CREATE
+    - keyword: FUNCTION
+    - function_name:
+        naked_identifier: mydataset
+        dot: .
+        function_name_identifier: unquoted_location
+    - function_parameter_list:
+        bracketed:
+          start_bracket: (
+          parameter: x
+          data_type:
+            data_type_identifier: INT64
+          end_bracket: )
+    - keyword: RETURNS
+    - data_type:
+        data_type_identifier: INT64
+    - function_definition:
+      - keyword: REMOTE
+      - keyword: WITH
+      - keyword: CONNECTION
+      - table_reference:
+        - quoted_identifier: '`my-project`'
+        - dot: .
+        - naked_identifier: us
+        - dash: '-'
+        - naked_identifier: central1
+        - dot: .
+        - quoted_identifier: '`my-connection`'
+      - options_segment:
+          keyword: OPTIONS
+          bracketed:
+            start_bracket: (
+            parameter: endpoint
+            comparison_operator:
+              raw_comparison_operator: '='
+            quoted_literal: "'https://us-central1-myproject.cloudfunctions.net/f'"
+            end_bracket: )
+- statement_terminator: ;
+- statement:
+    create_function_statement:
+    - keyword: CREATE
+    - keyword: FUNCTION
+    - function_name:
+        naked_identifier: mydataset
+        dot: .
+        function_name_identifier: no_options
+    - function_parameter_list:
+        bracketed:
+          start_bracket: (
+          end_bracket: )
+    - keyword: RETURNS
+    - data_type:
+        data_type_identifier: INT64
+    - function_definition:
+      - keyword: REMOTE
+      - keyword: WITH
+      - keyword: CONNECTION
+      - table_reference:
+          naked_identifier: myconnection
+- statement_terminator: ;
