@@ -1,0 +1,381 @@
+# YML test files are auto-generated from SQL files and should not be edited by
+# hand. To help enforce this, the "hash" field in the file must match a hash
+# computed by SQLFluff when running the tests. Please run
+# `python test/generate_parse_fixture_yml.py`  to generate them after adding or
+# altering SQL files.
+_hash: 512f33a2d39cead5bd152b57f942c7c71cccc42bb06f8ab08da898adb3350968
+file:
+- statement:
+    show_statement:
+    - keyword: SHOW
+    - keyword: WAREHOUSES
+    flow_operator: ->>
+    select_statement:
+      select_clause:
+      - keyword: SELECT
+      - select_clause_element:
+          column_reference:
+            quoted_identifier: '"name"'
+      - comma: ','
+      - select_clause_element:
+          column_reference:
+            quoted_identifier: '"state"'
+      - comma: ','
+      - select_clause_element:
+          column_reference:
+            quoted_identifier: '"type"'
+      - comma: ','
+      - select_clause_element:
+          column_reference:
+            quoted_identifier: '"size"'
+      from_clause:
+        keyword: FROM
+        from_expression:
+          from_expression_element:
+            table_expression:
+              table_reference:
+                column_index_identifier_segment: $1
+- statement_terminator: ;
+- statement:
+    show_statement:
+    - keyword: SHOW
+    - keyword: WAREHOUSES
+    flow_operator: ->>
+    select_statement:
+      select_clause:
+      - keyword: SELECT
+      - select_clause_element:
+          column_reference:
+            quoted_identifier: '"name"'
+      - comma: ','
+      - select_clause_element:
+          column_reference:
+            quoted_identifier: '"size"'
+      from_clause:
+        keyword: FROM
+        from_expression:
+          from_expression_element:
+            table_expression:
+              table_reference:
+                column_index_identifier_segment: $1
+      where_clause:
+        keyword: WHERE
+        expression:
+          column_reference:
+            quoted_identifier: '"size"'
+          keyword: IN
+          bracketed:
+          - start_bracket: (
+          - quoted_literal: "'Small'"
+          - comma: ','
+          - quoted_literal: "'Medium'"
+          - end_bracket: )
+      orderby_clause:
+      - keyword: ORDER
+      - keyword: BY
+      - column_reference:
+          quoted_identifier: '"name"'
+- statement_terminator: ;
+- statement:
+  - select_statement:
+      select_clause:
+        keyword: SELECT
+        select_clause_element:
+          wildcard_expression:
+            wildcard_identifier:
+              star: '*'
+      from_clause:
+        keyword: FROM
+        from_expression:
+          from_expression_element:
+            table_expression:
+              table_reference:
+                naked_identifier: table_1
+  - flow_operator: ->>
+  - select_statement:
+      select_clause:
+        keyword: SELECT
+        select_clause_element:
+          wildcard_expression:
+            wildcard_identifier:
+              star: '*'
+      from_clause:
+        keyword: FROM
+        from_expression:
+          from_expression_element:
+            table_expression:
+              table_reference:
+                naked_identifier: table_2
+  - flow_operator: ->>
+  - select_statement:
+      select_clause:
+      - keyword: SELECT
+      - select_clause_element:
+          column_reference:
+          - naked_identifier: a
+          - dot: .
+          - naked_identifier: id
+      - comma: ','
+      - select_clause_element:
+          column_reference:
+          - naked_identifier: b
+          - dot: .
+          - naked_identifier: id
+      from_clause:
+        keyword: FROM
+        from_expression:
+          from_expression_element:
+            table_expression:
+              table_reference:
+                column_index_identifier_segment: $1
+            alias_expression:
+              alias_operator:
+                keyword: AS
+              naked_identifier: a
+          join_clause:
+          - keyword: INNER
+          - keyword: JOIN
+          - from_expression_element:
+              table_expression:
+                table_reference:
+                  column_index_identifier_segment: $2
+              alias_expression:
+                alias_operator:
+                  keyword: AS
+                naked_identifier: b
+          - join_on_condition:
+              keyword: 'ON'
+              expression:
+              - column_reference:
+                - naked_identifier: a
+                - dot: .
+                - naked_identifier: id
+              - comparison_operator:
+                  raw_comparison_operator: '='
+              - column_reference:
+                - naked_identifier: b
+                - dot: .
+                - naked_identifier: id
+- statement_terminator: ;
+- statement:
+  - create_table_statement:
+    - keyword: CREATE
+    - keyword: OR
+    - keyword: REPLACE
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: test_sql_pipe_dml
+    - bracketed:
+        start_bracket: (
+        column_definition:
+          naked_identifier: a
+          data_type:
+            data_type_identifier: INT
+        end_bracket: )
+  - flow_operator: ->>
+  - insert_statement:
+    - keyword: INSERT
+    - keyword: INTO
+    - table_reference:
+        naked_identifier: test_sql_pipe_dml
+    - values_clause:
+      - keyword: VALUES
+      - bracketed:
+          start_bracket: (
+          expression:
+            numeric_literal: '1'
+          end_bracket: )
+      - comma: ','
+      - bracketed:
+          start_bracket: (
+          expression:
+            numeric_literal: '2'
+          end_bracket: )
+      - comma: ','
+      - bracketed:
+          start_bracket: (
+          expression:
+            numeric_literal: '3'
+          end_bracket: )
+  - flow_operator: ->>
+  - delete_statement:
+    - keyword: DELETE
+    - keyword: FROM
+    - table_reference:
+        naked_identifier: test_sql_pipe_dml
+    - where_clause:
+        keyword: WHERE
+        expression:
+          column_reference:
+            naked_identifier: a
+          comparison_operator:
+            raw_comparison_operator: '='
+          numeric_literal: '1'
+  - flow_operator: ->>
+  - select_statement:
+      select_clause:
+      - keyword: SELECT
+      - select_clause_element:
+          expression:
+            bracketed:
+              start_bracket: (
+              expression:
+                select_statement:
+                  select_clause:
+                    keyword: SELECT
+                    select_clause_element:
+                      column_reference:
+                        quoted_identifier: '"number of rows inserted"'
+                  from_clause:
+                    keyword: FROM
+                    from_expression:
+                      from_expression_element:
+                        table_expression:
+                          table_reference:
+                            column_index_identifier_segment: $2
+              end_bracket: )
+          alias_expression:
+            alias_operator:
+              keyword: AS
+            naked_identifier: rows_inserted
+      - comma: ','
+      - select_clause_element:
+          expression:
+            bracketed:
+              start_bracket: (
+              expression:
+                select_statement:
+                  select_clause:
+                    keyword: SELECT
+                    select_clause_element:
+                      column_reference:
+                        quoted_identifier: '"number of rows deleted"'
+                  from_clause:
+                    keyword: FROM
+                    from_expression:
+                      from_expression_element:
+                        table_expression:
+                          table_reference:
+                            column_index_identifier_segment: $1
+              end_bracket: )
+          alias_expression:
+            alias_operator:
+              keyword: AS
+            naked_identifier: rows_deleted
+- statement_terminator: ;
+- statement:
+  - transaction_statement:
+    - keyword: BEGIN
+    - keyword: TRANSACTION
+  - flow_operator: ->>
+  - update_statement:
+      keyword: UPDATE
+      table_reference:
+        naked_identifier: test_sql_pipe_dml
+      set_clause_list:
+        keyword: SET
+        set_clause:
+          column_reference:
+            naked_identifier: a
+          comparison_operator:
+            raw_comparison_operator: '='
+          numeric_literal: '2'
+      where_clause:
+        keyword: WHERE
+        expression:
+          column_reference:
+            naked_identifier: a
+          comparison_operator:
+            raw_comparison_operator: '='
+          numeric_literal: '3'
+  - flow_operator: ->>
+  - transaction_statement:
+      keyword: COMMIT
+  - flow_operator: ->>
+  - drop_table_statement:
+    - keyword: DROP
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: test_sql_pipe_dml
+- statement_terminator: ;
+- statement:
+  - select_statement:
+      select_clause:
+        keyword: SELECT
+        select_clause_element:
+          function:
+            function_name:
+              function_name_identifier: FILTER
+            function_contents:
+              bracketed:
+                start_bracket: (
+                expression:
+                  column_reference:
+                    naked_identifier: vals
+                comma: ','
+                lambda_function:
+                  parameter: x
+                  lambda_arrow: ->
+                  expression:
+                    column_reference:
+                      naked_identifier: x
+                    comparison_operator:
+                      raw_comparison_operator: '>'
+                    numeric_literal: '1'
+                end_bracket: )
+          alias_expression:
+            alias_operator:
+              keyword: AS
+            naked_identifier: kept
+      from_clause:
+        keyword: FROM
+        from_expression:
+          from_expression_element:
+            table_expression:
+              table_reference:
+                naked_identifier: table_1
+  - flow_operator: ->>
+  - select_statement:
+      select_clause:
+        keyword: SELECT
+        select_clause_element:
+          column_reference:
+            naked_identifier: kept
+      from_clause:
+        keyword: FROM
+        from_expression:
+          from_expression_element:
+            table_expression:
+              table_reference:
+                column_index_identifier_segment: $1
+- statement_terminator: ;
+- statement:
+    scripting_block_statement:
+    - keyword: BEGIN
+    - statement:
+        show_statement:
+        - keyword: SHOW
+        - keyword: TABLES
+        flow_operator: ->>
+        select_statement:
+          select_clause:
+            keyword: SELECT
+            select_clause_element:
+              column_reference:
+                quoted_identifier: '"name"'
+          from_clause:
+            keyword: FROM
+            from_expression:
+              from_expression_element:
+                table_expression:
+                  table_reference:
+                    column_index_identifier_segment: $1
+    - statement_terminator: ;
+    - statement:
+        return_statement:
+          keyword: RETURN
+          expression:
+            numeric_literal: '1'
+    - statement_terminator: ;
+    - keyword: END
+- statement_terminator: ;

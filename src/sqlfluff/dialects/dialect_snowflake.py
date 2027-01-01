@@ -80,6 +80,8 @@ snowflake_dialect.insert_lexer_matchers(
     [
         # Keyword assigner needed for keyword functions.
         StringLexer("parameter_assigner", "=>", CodeSegment),
+        # The flow operator needs to come before "->", which is a prefix of it.
+        StringLexer("flow_operator", "->>", CodeSegment),
         StringLexer("right_arrow", "->", CodeSegment),
         RegexLexer("stage_path", r"(?:@[^\s;)]+|'@[^']+')", CodeSegment),
         # Column selector
@@ -385,6 +387,7 @@ snowflake_dialect.add(
     ParameterAssignerSegment=StringParser(
         "=>", SymbolSegment, type="parameter_assigner"
     ),
+    FlowOperatorSegment=StringParser("->>", SymbolSegment, type="flow_operator"),
     LambdaArrowSegment=StringParser("->", SymbolSegment, type="lambda_arrow"),
     FunctionAssignerSegment=StringParser("->", SymbolSegment, type="function_assigner"),
     # Walrus operator for Snowflake scripting block statements
@@ -2135,9 +2138,13 @@ class FunctionDefinitionGrammar(ansi.FunctionDefinitionGrammar):
 
 
 class StatementSegment(ansi.StatementSegment):
-    """A generic segment, to any of its child subsegments."""
+    """A generic segment, to any of its child subsegments.
 
-    match_grammar = (
+    Statements can be chained with the flow operator (`->>`).
+    https://docs.snowflake.com/en/sql-reference/operators-flow
+    """
+
+    _single_statement = (
         ansi.StatementSegment.match_grammar.copy(
             # NOTE: The Scripting Block segment must be tried before
             # we get to the transaction statement (from the ansi dialect)
@@ -2300,6 +2307,11 @@ class StatementSegment(ansi.StatementSegment):
             Ref("CreateTriggerStatementSegment"),
             Ref("DropTriggerStatementSegment"),
         ],
+    )
+
+    match_grammar = Delimited(
+        _single_statement,
+        delimiter=Ref("FlowOperatorSegment"),
     )
 
 
