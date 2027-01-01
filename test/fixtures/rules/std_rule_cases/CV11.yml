@@ -1101,3 +1101,111 @@ test_fail_snowflake_subscripted_cast_to_shorthand:
     rules:
       convention.casting_style:
         preferred_type_casting_style: shorthand
+
+test_pass_consistent_ignores_single_arg_convert:
+  pass_str: SELECT CAST(1 AS int), CONVERT(a) FROM t;
+  configs:
+    core:
+      dialect: postgres
+    rules:
+      convention.casting_style:
+        preferred_type_casting_style: consistent
+
+test_pass_consistent_ignores_single_arg_cast:
+  pass_str: SELECT 1::int, CAST(a) FROM t;
+  configs:
+    core:
+      dialect: postgres
+    rules:
+      convention.casting_style:
+        preferred_type_casting_style: consistent
+
+test_pass_cast_ignores_single_arg_convert:
+  pass_str: SELECT CONVERT(a) FROM t;
+  configs:
+    core:
+      dialect: postgres
+    rules:
+      convention.casting_style:
+        preferred_type_casting_style: cast
+
+test_pass_shorthand_ignores_single_arg_cast:
+  pass_str: SELECT CAST(a) FROM t;
+  configs:
+    core:
+      dialect: postgres
+    rules:
+      convention.casting_style:
+        preferred_type_casting_style: shorthand
+
+test_pass_convert_ignores_single_arg_cast:
+  pass_str: SELECT CAST(a) FROM t;
+  configs:
+    core:
+      dialect: postgres
+    rules:
+      convention.casting_style:
+        preferred_type_casting_style: convert
+
+test_pass_consistent_ignores_single_arg_cast_after_convert:
+  pass_str: SELECT CONVERT(int, 1), CAST(a) FROM t;
+  configs:
+    core:
+      dialect: postgres
+    rules:
+      convention.casting_style:
+        preferred_type_casting_style: consistent
+
+test_pass_consistent_ignores_single_arg_convert_after_shorthand:
+  pass_str: SELECT 1::int, CONVERT(a) FROM t;
+  configs:
+    core:
+      dialect: postgres
+    rules:
+      convention.casting_style:
+        preferred_type_casting_style: consistent
+
+test_pass_shorthand_ignores_single_arg_convert:
+  pass_str: SELECT CONVERT(a) FROM t;
+  configs:
+    core:
+      dialect: postgres
+    rules:
+      convention.casting_style:
+        preferred_type_casting_style: shorthand
+
+test_pass_convert_ignores_empty_cast:
+  pass_str: SELECT CAST() FROM t;
+  configs:
+    core:
+      dialect: postgres
+    rules:
+      convention.casting_style:
+        preferred_type_casting_style: convert
+
+test_pass_shorthand_ignores_empty_cast:
+  pass_str: SELECT CAST() FROM t;
+  configs:
+    core:
+      dialect: postgres
+    rules:
+      convention.casting_style:
+        preferred_type_casting_style: shorthand
+
+test_pass_cast_ignores_empty_convert:
+  pass_str: SELECT CONVERT() FROM t;
+  configs:
+    core:
+      dialect: postgres
+    rules:
+      convention.casting_style:
+        preferred_type_casting_style: cast
+
+test_pass_shorthand_ignores_empty_convert:
+  pass_str: SELECT CONVERT() FROM t;
+  configs:
+    core:
+      dialect: postgres
+    rules:
+      convention.casting_style:
+        preferred_type_casting_style: shorthand
