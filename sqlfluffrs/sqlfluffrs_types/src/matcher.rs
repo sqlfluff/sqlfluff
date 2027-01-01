@@ -92,11 +92,73 @@ impl BracketPairSet {
     }
 }
 
+/// Bitset of leading UTF-8 bytes that a [`LexMatcher`] can match at the start
+/// of an input slice.
+///
+/// ASCII bytes (`0..128`) are stored in two `u64` bitmasks (`ascii_lo` for
+/// `0..64`, `ascii_hi` for `64..128`). Multi-byte UTF-8 sequences always start
+/// with a byte `>= 128`, represented conservatively by `non_ascii`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct FirstByteSet {
+    pub ascii_lo: u64,
+    pub ascii_hi: u64,
+    pub non_ascii: bool,
+}
+
+impl FirstByteSet {
+    pub const ANY: Self = Self {
+        ascii_lo: u64::MAX,
+        ascii_hi: u64::MAX,
+        non_ascii: true,
+    };
+
+    pub const EMPTY: Self = Self {
+        ascii_lo: 0,
+        ascii_hi: 0,
+        non_ascii: false,
+    };
+
+    pub const NON_ASCII_ONLY: Self = Self {
+        ascii_lo: 0,
+        ascii_hi: 0,
+        non_ascii: true,
+    };
+
+    pub const fn new(ascii_lo: u64, ascii_hi: u64, non_ascii: bool) -> Self {
+        Self {
+            ascii_lo,
+            ascii_hi,
+            non_ascii,
+        }
+    }
+
+    pub const fn from_byte(b: u8) -> Self {
+        if b < 64 {
+            Self::new(1u64 << b, 0, false)
+        } else if b < 128 {
+            Self::new(0, 1u64 << (b - 64), false)
+        } else {
+            Self::NON_ASCII_ONLY
+        }
+    }
+
+    #[inline]
+    pub const fn contains_ascii(&self, b: u8) -> bool {
+        if b < 64 {
+            (self.ascii_lo & (1u64 << b)) != 0
+        } else if b < 128 {
+            (self.ascii_hi & (1u64 << (b - 64))) != 0
+        } else {
+            self.non_ascii
+        }
+    }
+}
+
 #[derive(Debug, Clone)]
 pub enum LexerMode {
-    String(String),                           // Match a literal string
-    Regex(Regex, fn(&str) -> bool),           // Match using a regex
-    FancyRegex(FancyRegex, fn(&str) -> bool), // Match using a regex
+    String(String),         // Match a literal string
+    Regex(Regex),           // Match using a regex
+    FancyRegex(FancyRegex), // Match using a fancy regex
     Function(fn(&str) -> Option<&str>),
     /// Never matches: a kind of token that a stateful lexer emits itself
     /// (see `sqlfluffrs_lexer`'s `client_script`). It only gives those tokens
@@ -107,8 +169,8 @@ pub enum LexerMode {
 impl Display for LexerMode {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match *self {
-            LexerMode::Regex(_, _) => write!(f, "RegexMatcher"),
-            LexerMode::FancyRegex(_, _) => write!(f, "FancyRegexMatcher"),
+            LexerMode::Regex(_) => write!(f, "RegexMatcher"),
+            LexerMode::FancyRegex(_) => write!(f, "FancyRegexMatcher"),
             LexerMode::String(_) => write!(f, "StringMatcher"),
             LexerMode::Function(_) => write!(f, "FunctionMatcher"),
             LexerMode::Emitted => write!(f, "EmittedToken"),
@@ -132,6 +194,7 @@ pub struct LexMatcher {
     // pub dialect: Dialect,
     pub name: String,
     pub mode: LexerMode,
+    pub first_bytes: FirstByteSet,
     pub token_class_func: TokenGenerator,
     pub subdivider: Option<Box<LexMatcher>>,
     pub trim_post_subdivide: Option<Box<LexMatcher>>,
@@ -174,10 +237,15 @@ impl LexMatcher {
         token_class_func: TokenGenerator,
         config: LexMatcherConfig,
     ) -> Self {
+        let first_bytes = template
+            .as_bytes()
+            .first()
+            .map_or(FirstByteSet::ANY, |&b| FirstByteSet::from_byte(b));
         Self {
             // dialect,
             name: name.to_string(),
             mode: LexerMode::String(template.to_string()),
+            first_bytes,
             token_class_func,
             subdivider: config.subdivider,
             trim_post_subdivide: config.trim_post_subdivide,
@@ -196,13 +264,13 @@ impl LexMatcher {
         pattern: &str,
         token_class_func: TokenGenerator,
         fallback_lexer: Option<fn(&str) -> Option<&str>>,
-        precheck: fn(&str) -> bool,
+        first_bytes: FirstByteSet,
         config: LexMatcherConfig,
     ) -> Self {
         let mode = match RegexBuilder::new(pattern).build() {
-            Ok(regex) => LexerMode::Regex(regex, precheck),
+            Ok(regex) => LexerMode::Regex(regex),
             Err(_) => match FancyRegexBuilder::new(pattern).build() {
-                Ok(regex) => LexerMode::FancyRegex(regex, precheck),
+                Ok(regex) => LexerMode::FancyRegex(regex),
                 Err(_) => {
                     if let Some(fallback) = fallback_lexer {
                         LexerMode::Function(fallback)
@@ -220,6 +288,7 @@ impl LexMatcher {
             // dialect,
             name: name.to_string(),
             mode,
+            first_bytes,
             token_class_func,
             subdivider: config.subdivider,
             trim_post_subdivide: config.trim_post_subdivide,
@@ -238,7 +307,7 @@ impl LexMatcher {
         template: &str,
         token_class_func: TokenGenerator,
         fallback_lexer: Option<fn(&str) -> Option<&str>>,
-        precheck: fn(&str) -> bool,
+        first_bytes: FirstByteSet,
         config: LexMatcherConfig,
     ) -> Self {
         let pattern = format!(r"(?s)\A(?:{})", template);
@@ -248,7 +317,7 @@ impl LexMatcher {
             &pattern,
             token_class_func,
             fallback_lexer,
-            precheck,
+            first_bytes,
             config,
         )
     }
@@ -259,7 +328,6 @@ impl LexMatcher {
         template: &str,
         token_class_func: TokenGenerator,
         fallback_lexer: Option<fn(&str) -> Option<&str>>,
-        precheck: fn(&str) -> bool,
         config: LexMatcherConfig,
     ) -> Self {
         let pattern = format!(r"(?:{})", template);
@@ -269,7 +337,7 @@ impl LexMatcher {
             &pattern,
             token_class_func,
             fallback_lexer,
-            precheck,
+            FirstByteSet::ANY,
             config,
         )
     }
@@ -280,6 +348,7 @@ impl LexMatcher {
         Self {
             name: name.to_string(),
             mode: LexerMode::Emitted,
+            first_bytes: FirstByteSet::EMPTY,
             token_class_func,
             subdivider: config.subdivider,
             trim_post_subdivide: config.trim_post_subdivide,
@@ -303,24 +372,14 @@ impl LexMatcher {
             LexerMode::String(template) => input
                 .starts_with(template)
                 .then(|| LexedElement::new(template, self)),
-            LexerMode::Regex(regex, is_match_valid) => {
-                if !(is_match_valid)(input) {
-                    return None;
-                }
-                regex
-                    .find(input)
-                    .map(|mat| LexedElement::new(mat.as_str(), self))
-            }
-            LexerMode::FancyRegex(regex, is_match_valid) => {
-                if !(is_match_valid)(input) {
-                    return None;
-                }
-                regex
-                    .find(input)
-                    .ok()
-                    .flatten()
-                    .map(|mat| LexedElement::new(mat.as_str(), self))
-            }
+            LexerMode::Regex(regex) => regex
+                .find(input)
+                .map(|mat| LexedElement::new(mat.as_str(), self)),
+            LexerMode::FancyRegex(regex) => regex
+                .find(input)
+                .ok()
+                .flatten()
+                .map(|mat| LexedElement::new(mat.as_str(), self)),
             LexerMode::Function(function) => (function)(input).map(|s| LexedElement::new(s, self)),
             LexerMode::Emitted => unreachable!("{self} is emitted, never matched"),
         };
@@ -341,8 +400,8 @@ impl LexMatcher {
                 let end = start + template.len();
                 (start, end)
             }),
-            LexerMode::Regex(regex, _) => regex.find(input).map(|mat| (mat.start(), mat.end())),
-            LexerMode::FancyRegex(regex, _) => regex
+            LexerMode::Regex(regex) => regex.find(input).map(|mat| (mat.start(), mat.end())),
+            LexerMode::FancyRegex(regex) => regex
                 .find(input)
                 .ok()
                 .flatten()
@@ -435,5 +494,36 @@ impl LexMatcher {
                 casefold: self.casefold,
             },
         )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn first_byte_set_ascii_and_non_ascii() {
+        assert!(FirstByteSet::ANY.contains_ascii(0));
+        assert!(FirstByteSet::ANY.contains_ascii(63));
+        assert!(FirstByteSet::ANY.contains_ascii(64));
+        assert!(FirstByteSet::ANY.contains_ascii(127));
+        assert!(FirstByteSet::ANY.non_ascii);
+
+        assert!(!FirstByteSet::EMPTY.contains_ascii(b'a'));
+        assert!(!FirstByteSet::EMPTY.non_ascii);
+
+        let lo = FirstByteSet::from_byte(b'\'');
+        assert!(lo.contains_ascii(b'\''));
+        assert!(!lo.contains_ascii(b'"'));
+        assert!(!lo.non_ascii);
+
+        let hi = FirstByteSet::from_byte(b'z');
+        assert!(hi.contains_ascii(b'z'));
+        assert!(!hi.contains_ascii(b'a'));
+        assert!(!hi.non_ascii);
+
+        let na = FirstByteSet::from_byte(0xC3);
+        assert!(!na.contains_ascii(b'a'));
+        assert!(na.non_ascii);
     }
 }
