@@ -505,6 +505,8 @@ def rebreak_sequence(
                     root_segment=root_segment,
                     lint_results=new_results,
                     strip_newlines=True,
+                    # The target now starts its line.
+                    prev_starts_line=True,
                     indent_unit=indent_unit,
                     tab_space_size=tab_space_size,
                 )
@@ -535,6 +537,7 @@ def rebreak_sequence(
                         root_segment=root_segment,
                         lint_results=[],
                         anchor_on="after",
+                        prev_starts_line=True,
                         indent_unit=indent_unit,
                         tab_space_size=tab_space_size,
                     )

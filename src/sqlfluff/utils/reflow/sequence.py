@@ -676,7 +676,7 @@ class ReflowSequence:
                 tab_space_size=tab_space_size,
                 mutate_results=mutate_in_place,
                 prev_starts_line=(
-                    idx >= 2 and "newline" in elements[idx - 2].class_types
+                    idx >= 2 and "newline" in new_elements[idx - 2].class_types
                 ),
             )
             # If filter has been set, optionally unset the returned values.

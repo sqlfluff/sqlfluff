@@ -477,3 +477,41 @@ leading_comma_in_jinja_loop_same_in_every_iteration:
         {% endfor %}
         d
     FROM t
+
+test_fail_touch_leading_moves_comma:
+  fail_str: |
+    SELECT
+        a,
+        b,
+        c
+    FROM t
+  fix_str: |
+    SELECT
+        a
+        ,b
+        ,c
+    FROM t
+  configs:
+    layout:
+      type:
+        comma:
+          line_position: leading
+          spacing_after: "touch:leading"
+
+test_fail_touch_leading_moves_comma_past_comment:
+  fail_str: |
+    SELECT
+        a, -- x
+        b
+    FROM t
+  fix_str: |
+    SELECT
+        a -- x
+        ,b
+    FROM t
+  configs:
+    layout:
+      type:
+        comma:
+          line_position: leading
+          spacing_after: "touch:leading"

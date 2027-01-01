@@ -498,6 +498,7 @@ fn delete(seg: NodeId, description: &str) -> ReflowLintResult {
 }
 
 /// `ReflowReflowPoint.respace_point` for one point. `None` = leave it to Python.
+#[allow(clippy::too_many_arguments)]
 fn respace_point(
     arena: &Arena,
     point: &ReflowPoint,

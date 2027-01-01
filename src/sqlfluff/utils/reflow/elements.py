@@ -935,6 +935,7 @@ class ReflowPoint(ReflowElement):
         anchor_on: str = "before",
         indent_unit: str = "space",
         tab_space_size: int = 4,
+        prev_starts_line: bool = False,
     ) -> tuple[list[LintResult], "ReflowPoint"]:
         """Respace a point based on given constraints.
 
@@ -961,6 +962,7 @@ class ReflowPoint(ReflowElement):
             indent_unit=indent_unit,
             tab_space_size=tab_space_size,
             mutate_results=False,
+            prev_starts_line=prev_starts_line,
         )
 
     def _respace_point(
