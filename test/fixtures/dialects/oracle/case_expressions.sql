@@ -272,13 +272,13 @@ SELECT
     END CASE AS result
 FROM abc;
 
--- Test 27: CASE expression ending with END identifier
+-- Test 27: CASE expression with an alias without AS
 SELECT
     CASE
         WHEN x = 5 THEN 1
         WHEN x = 10 THEN 2
         ELSE 0
-    END my_case AS result
+    END result
 FROM abc;
 
 -- Test 28: CASE expression with bracketed condition
