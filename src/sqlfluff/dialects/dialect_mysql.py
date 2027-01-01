@@ -985,70 +985,7 @@ class CreateTableStatementSegment(ansi.CreateTableStatementSegment):
             ),
             # Partition Options
             # https://dev.mysql.com/doc/refman/8.0/en/create-table.html#create-table-partitioning
-            Sequence(
-                "PARTITION",
-                "BY",
-                OneOf(
-                    Sequence(
-                        Ref.keyword("LINEAR", optional=True),
-                        OneOf(
-                            Sequence("HASH", Ref("ExpressionSegment")),
-                            Sequence(
-                                "KEY",
-                                Sequence(
-                                    "ALGORITHM",
-                                    Ref("EqualsSegment"),
-                                    Ref("NumericLiteralSegment"),
-                                    optional=True,
-                                ),
-                                Delimited(Ref("ColumnReferenceSegment")),
-                            ),
-                        ),
-                    ),
-                    Sequence(
-                        OneOf("RANGE", "LIST"),
-                        OneOf(
-                            Ref("ExpressionSegment"),
-                            Bracketed(Delimited(Ref("ColumnReferenceSegment"))),
-                        ),
-                    ),
-                ),
-                Sequence("PARTITIONS", Ref("NumericLiteralSegment"), optional=True),
-                Sequence(
-                    "SUBPARTITION",
-                    "BY",
-                    Sequence(
-                        Ref.keyword("LINEAR", optional=True),
-                        OneOf(
-                            Sequence("HASH", Ref("ExpressionSegment")),
-                            Sequence(
-                                "KEY",
-                                Sequence(
-                                    "ALGORITHM",
-                                    Ref("EqualsSegment"),
-                                    Ref("NumericLiteralSegment"),
-                                    optional=True,
-                                ),
-                                Bracketed(Ref("ColumnReferenceSegment")),
-                            ),
-                        ),
-                    ),
-                    Sequence(
-                        "SUBPARTITIONS",
-                        Ref("NumericLiteralSegment"),
-                        optional=True,
-                    ),
-                    optional=True,
-                ),
-                # optional partition_definition(s)
-                AnyNumberOf(
-                    Bracketed(
-                        Delimited(
-                            Ref("PartitionDefinitionGrammar"),
-                        ),
-                    ),
-                ),
-            ),
+            Ref("PartitionOptionsGrammar"),
         ),
     )
 
@@ -1768,6 +1705,77 @@ mysql_dialect.add(
             ),
         ),
     ),
+    # The PARTITION BY clause, shared by CREATE TABLE and ALTER TABLE.
+    # https://dev.mysql.com/doc/refman/8.4/en/create-table.html#create-table-partitioning
+    PartitionOptionsGrammar=Sequence(
+        "PARTITION",
+        "BY",
+        OneOf(
+            Sequence(
+                Ref.keyword("LINEAR", optional=True),
+                OneOf(
+                    Sequence("HASH", Ref("ExpressionSegment")),
+                    Sequence(
+                        "KEY",
+                        Sequence(
+                            "ALGORITHM",
+                            Ref("EqualsSegment"),
+                            Ref("NumericLiteralSegment"),
+                            optional=True,
+                        ),
+                        Bracketed(
+                            Delimited(Ref("ColumnReferenceSegment"), optional=True)
+                        ),
+                    ),
+                ),
+            ),
+            Sequence(
+                OneOf("RANGE", "LIST"),
+                OneOf(
+                    Sequence(
+                        "COLUMNS",
+                        Bracketed(Delimited(Ref("ColumnReferenceSegment"))),
+                    ),
+                    Ref("ExpressionSegment"),
+                ),
+            ),
+        ),
+        Sequence("PARTITIONS", Ref("NumericLiteralSegment"), optional=True),
+        Sequence(
+            "SUBPARTITION",
+            "BY",
+            Sequence(
+                Ref.keyword("LINEAR", optional=True),
+                OneOf(
+                    Sequence("HASH", Ref("ExpressionSegment")),
+                    Sequence(
+                        "KEY",
+                        Sequence(
+                            "ALGORITHM",
+                            Ref("EqualsSegment"),
+                            Ref("NumericLiteralSegment"),
+                            optional=True,
+                        ),
+                        Bracketed(Delimited(Ref("ColumnReferenceSegment"))),
+                    ),
+                ),
+            ),
+            Sequence(
+                "SUBPARTITIONS",
+                Ref("NumericLiteralSegment"),
+                optional=True,
+            ),
+            optional=True,
+        ),
+        # optional partition_definition(s)
+        AnyNumberOf(
+            Bracketed(
+                Delimited(
+                    Ref("PartitionDefinitionGrammar"),
+                ),
+            ),
+        ),
+    ),
     # The ALTER TABLE partition options which don't just name existing partitions.
     # https://dev.mysql.com/doc/refman/8.4/en/alter-table-partition-operations.html
     AlterTablePartitionDefinitionGrammar=OneOf(
@@ -1788,6 +1796,7 @@ mysql_dialect.add(
             Bracketed(Delimited(Ref("PartitionDefinitionGrammar"))),
         ),
         Sequence("REMOVE", "PARTITIONING"),
+        Ref("PartitionOptionsGrammar"),
     ),
     # ADD PARTITION IF NOT EXISTS; MariaDB only.
     AddPartitionIfNotExistsGrammar=Nothing(),

@@ -13,6 +13,7 @@ from sqlfluff.core.parser import (
     Indent,
     Matchable,
     MultiStringParser,
+    Nothing,
     OneOf,
     OptionallyBracketed,
     Ref,
@@ -60,6 +61,9 @@ doris_dialect.add(
         )
     ),
 )
+
+# Doris has its own partition syntax, see PartitionSegment.
+doris_dialect.replace(PartitionOptionsGrammar=Nothing())
 
 
 class ColumnDefinitionSegment(mysql.ColumnDefinitionSegment):
