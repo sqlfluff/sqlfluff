@@ -1,0 +1,338 @@
+# YML test files are auto-generated from SQL files and should not be edited by
+# hand. To help enforce this, the "hash" field in the file must match a hash
+# computed by SQLFluff when running the tests. Please run
+# `python test/generate_parse_fixture_yml.py`  to generate them after adding or
+# altering SQL files.
+_hash: 1e1da3b520fbc3b06eb45c4aa24e8c0815ec3d179fadfca6572423cfb62befc5
+file:
+  batch:
+  - statement:
+      alter_table_statement:
+      - keyword: ALTER
+      - keyword: TABLE
+      - table_reference:
+          naked_identifier: t
+      - alter_table_properties:
+          oracle_ilm_clause:
+          - keyword: ILM
+          - keyword: ADD
+          - keyword: POLICY
+          - keyword: ROW
+          - keyword: STORE
+          - keyword: COMPRESS
+          - keyword: ADVANCED
+          - keyword: SEGMENT
+          - keyword: AFTER
+          - numeric_literal: '3'
+          - keyword: MONTHS
+          - keyword: OF
+          - keyword: 'NO'
+          - keyword: MODIFICATION
+  - statement_terminator: ;
+  - statement:
+      alter_table_statement:
+      - keyword: ALTER
+      - keyword: TABLE
+      - table_reference:
+          naked_identifier: t
+      - alter_table_properties:
+          oracle_ilm_clause:
+          - keyword: ILM
+          - keyword: ENABLE
+          - keyword: POLICY
+          - naked_identifier: p1
+  - statement_terminator: ;
+  - statement:
+      alter_table_statement:
+      - keyword: ALTER
+      - keyword: TABLE
+      - table_reference:
+          naked_identifier: t
+      - alter_table_move_clause:
+        - keyword: MOVE
+        - keyword: PARTITION
+        - object_reference:
+            naked_identifier: p1
+        - oracle_ilm_clause:
+          - keyword: ILM
+          - keyword: ADD
+          - keyword: POLICY
+          - keyword: ROW
+          - keyword: STORE
+          - keyword: COMPRESS
+          - keyword: ADVANCED
+          - keyword: SEGMENT
+          - keyword: AFTER
+          - numeric_literal: '3'
+          - keyword: MONTHS
+          - keyword: OF
+          - keyword: 'NO'
+          - keyword: MODIFICATION
+  - statement_terminator: ;
+  - statement:
+      create_table_statement:
+      - keyword: CREATE
+      - keyword: TABLE
+      - table_reference:
+          naked_identifier: t
+      - bracketed:
+          start_bracket: (
+          column_definition:
+            naked_identifier: a
+            data_type:
+              data_type_identifier: NUMBER
+          end_bracket: )
+      - oracle_ilm_clause:
+        - keyword: ILM
+        - keyword: ADD
+        - keyword: POLICY
+        - keyword: ROW
+        - keyword: STORE
+        - keyword: COMPRESS
+        - keyword: ADVANCED
+        - keyword: SEGMENT
+        - keyword: AFTER
+        - numeric_literal: '3'
+        - keyword: MONTHS
+        - keyword: OF
+        - keyword: 'NO'
+        - keyword: MODIFICATION
+  - statement_terminator: ;
+  - statement:
+      alter_table_statement:
+      - keyword: ALTER
+      - keyword: TABLE
+      - table_reference:
+          naked_identifier: t
+      - alter_table_properties:
+          oracle_ilm_clause:
+          - keyword: ILM
+          - keyword: ADD
+          - keyword: POLICY
+          - keyword: TIER
+          - keyword: TO
+          - tablespace_reference:
+              naked_identifier: archive_ts
+  - statement_terminator: ;
+  - statement:
+      alter_table_statement:
+      - keyword: ALTER
+      - keyword: TABLE
+      - table_reference:
+          naked_identifier: t
+      - alter_table_properties:
+          oracle_ilm_clause:
+          - keyword: ILM
+          - keyword: ADD
+          - keyword: POLICY
+          - keyword: TIER
+          - keyword: TO
+          - tablespace_reference:
+              naked_identifier: archive_ts
+          - keyword: READ
+          - keyword: ONLY
+          - keyword: SEGMENT
+          - keyword: AFTER
+          - numeric_literal: '1'
+          - keyword: YEAR
+          - keyword: OF
+          - keyword: 'NO'
+          - keyword: ACCESS
+  - statement_terminator: ;
+  - statement:
+      alter_table_statement:
+      - keyword: ALTER
+      - keyword: TABLE
+      - table_reference:
+          naked_identifier: t
+      - alter_table_properties:
+          oracle_ilm_clause:
+          - keyword: ILM
+          - keyword: ADD
+          - keyword: POLICY
+          - keyword: COLUMN
+          - keyword: STORE
+          - keyword: COMPRESS
+          - keyword: FOR
+          - keyword: QUERY
+          - keyword: ROW
+          - keyword: AFTER
+          - numeric_literal: '30'
+          - keyword: DAYS
+          - keyword: OF
+          - keyword: 'NO'
+          - keyword: MODIFICATION
+  - statement_terminator: ;
+  - statement:
+      alter_table_statement:
+      - keyword: ALTER
+      - keyword: TABLE
+      - table_reference:
+          naked_identifier: t
+      - alter_table_properties:
+          oracle_ilm_clause:
+          - keyword: ILM
+          - keyword: ADD
+          - keyword: POLICY
+          - keyword: COMPRESS
+          - keyword: FOR
+          - keyword: ARCHIVE
+          - keyword: HIGH
+          - keyword: GROUP
+          - keyword: 'ON'
+          - function_name:
+              function_name_identifier: my_policy_fn
+  - statement_terminator: ;
+  - statement:
+      alter_table_statement:
+      - keyword: ALTER
+      - keyword: TABLE
+      - table_reference:
+          naked_identifier: t
+      - alter_table_properties:
+          oracle_ilm_clause:
+          - keyword: ILM
+          - keyword: ADD
+          - keyword: POLICY
+          - keyword: SET
+          - keyword: INMEMORY
+          - keyword: MEMCOMPRESS
+          - keyword: FOR
+          - keyword: QUERY
+          - keyword: LOW
+          - keyword: SEGMENT
+          - keyword: AFTER
+          - numeric_literal: '7'
+          - keyword: DAYS
+          - keyword: OF
+          - keyword: CREATION
+  - statement_terminator: ;
+  - statement:
+      alter_table_statement:
+      - keyword: ALTER
+      - keyword: TABLE
+      - table_reference:
+          naked_identifier: t
+      - alter_table_properties:
+          oracle_ilm_clause:
+          - keyword: ILM
+          - keyword: ADD
+          - keyword: POLICY
+          - keyword: 'NO'
+          - keyword: INMEMORY
+          - keyword: AFTER
+          - numeric_literal: '2'
+          - keyword: MONTHS
+          - keyword: OF
+          - keyword: 'NO'
+          - keyword: ACCESS
+  - statement_terminator: ;
+  - statement:
+      alter_table_statement:
+      - keyword: ALTER
+      - keyword: TABLE
+      - table_reference:
+          naked_identifier: t
+      - alter_table_properties:
+          oracle_ilm_clause:
+          - keyword: ILM
+          - keyword: DELETE
+          - keyword: POLICY
+          - naked_identifier: p1
+  - statement_terminator: ;
+  - statement:
+      alter_table_statement:
+      - keyword: ALTER
+      - keyword: TABLE
+      - table_reference:
+          naked_identifier: t
+      - alter_table_properties:
+          oracle_ilm_clause:
+          - keyword: ILM
+          - keyword: DISABLE_ALL
+  - statement_terminator: ;
+  - statement:
+      alter_table_statement:
+      - keyword: ALTER
+      - keyword: TABLE
+      - table_reference:
+          naked_identifier: t
+      - alter_table_properties:
+          oracle_ilm_clause:
+          - keyword: ILM
+          - keyword: DISABLE
+          - keyword: POLICY
+          - naked_identifier: p1
+  - statement_terminator: ;
+  - statement:
+      alter_table_statement:
+      - keyword: ALTER
+      - keyword: TABLE
+      - table_reference:
+          naked_identifier: t
+      - alter_table_properties:
+          oracle_ilm_clause:
+          - keyword: ILM
+          - keyword: DELETE_ALL
+  - statement_terminator: ;
+  - statement:
+      alter_table_statement:
+      - keyword: ALTER
+      - keyword: TABLE
+      - table_reference:
+          naked_identifier: t
+      - alter_table_properties:
+          oracle_ilm_clause:
+          - keyword: ILM
+          - keyword: ENABLE_ALL
+  - statement_terminator: ;
+  - statement:
+      alter_table_statement:
+      - keyword: ALTER
+      - keyword: TABLE
+      - table_reference:
+          naked_identifier: t
+      - alter_table_properties:
+          oracle_ilm_clause:
+          - keyword: ILM
+          - keyword: ADD
+          - keyword: POLICY
+          - keyword: SET
+          - keyword: INMEMORY
+          - keyword: PRIORITY
+          - keyword: HIGH
+          - keyword: DISTRIBUTE
+          - keyword: AUTO
+          - keyword: DUPLICATE
+          - keyword: ALL
+          - keyword: SEGMENT
+          - keyword: AFTER
+          - numeric_literal: '1'
+          - keyword: DAY
+          - keyword: OF
+          - keyword: CREATION
+  - statement_terminator: ;
+  - statement:
+      alter_table_statement:
+      - keyword: ALTER
+      - keyword: TABLE
+      - table_reference:
+          naked_identifier: t
+      - alter_table_properties:
+          oracle_ilm_clause:
+          - keyword: ILM
+          - keyword: ADD
+          - keyword: POLICY
+          - keyword: MODIFY
+          - keyword: INMEMORY
+          - keyword: MEMCOMPRESS
+          - keyword: FOR
+          - keyword: CAPACITY
+          - keyword: HIGH
+          - keyword: AFTER
+          - numeric_literal: '30'
+          - keyword: DAYS
+          - keyword: OF
+          - keyword: 'NO'
+          - keyword: ACCESS
+  - statement_terminator: ;

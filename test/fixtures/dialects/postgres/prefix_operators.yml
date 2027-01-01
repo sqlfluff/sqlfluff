@@ -1,0 +1,265 @@
+# YML test files are auto-generated from SQL files and should not be edited by
+# hand. To help enforce this, the "hash" field in the file must match a hash
+# computed by SQLFluff when running the tests. Please run
+# `python test/generate_parse_fixture_yml.py`  to generate them after adding or
+# altering SQL files.
+_hash: de7a86869d540bd7988f0ffd9d4cbc00fe0235b7ef66d548bf2bacf23deabff2
+file:
+- statement:
+    select_statement:
+      select_clause:
+        keyword: SELECT
+        select_clause_element:
+          expression:
+            full_text_search_operator: '!!'
+            function:
+              function_name:
+                function_name_identifier: to_tsquery
+              function_contents:
+                bracketed:
+                  start_bracket: (
+                  expression:
+                    quoted_literal: "'cat'"
+                  end_bracket: )
+- statement_terminator: ;
+- statement:
+    select_statement:
+      select_clause:
+        keyword: SELECT
+        select_clause_element:
+          expression:
+            full_text_search_operator: '!!'
+            quoted_literal: "'cat & rat'"
+- statement_terminator: ;
+- statement:
+    select_statement:
+      select_clause:
+        keyword: SELECT
+        select_clause_element:
+          expression:
+            full_text_search_operator: '!!'
+            column_reference:
+              naked_identifier: query
+      from_clause:
+        keyword: FROM
+        from_expression:
+          from_expression_element:
+            table_expression:
+              table_reference:
+                naked_identifier: searches
+- statement_terminator: ;
+- statement:
+    select_statement:
+      select_clause:
+        keyword: SELECT
+        select_clause_element:
+          expression:
+            full_text_search_operator: '!!'
+            function:
+              function_name:
+                function_name_identifier: CAST
+              function_contents:
+                bracketed:
+                  start_bracket: (
+                  expression:
+                    quoted_literal: "'cat'"
+                  keyword: AS
+                  data_type:
+                    keyword: tsquery
+                  end_bracket: )
+- statement_terminator: ;
+- statement:
+    select_statement:
+      select_clause:
+        keyword: SELECT
+        select_clause_element:
+          expression:
+          - function:
+              function_name:
+                function_name_identifier: to_tsvector
+              function_contents:
+                bracketed:
+                  start_bracket: (
+                  expression:
+                    column_reference:
+                      naked_identifier: body
+                  end_bracket: )
+          - binary_operator: '@@'
+          - full_text_search_operator: '!!'
+          - function:
+              function_name:
+                function_name_identifier: to_tsquery
+              function_contents:
+                bracketed:
+                  start_bracket: (
+                  expression:
+                    quoted_literal: "'rat'"
+                  end_bracket: )
+      from_clause:
+        keyword: FROM
+        from_expression:
+          from_expression_element:
+            table_expression:
+              table_reference:
+                naked_identifier: docs
+- statement_terminator: ;
+- statement:
+    select_statement:
+      select_clause:
+      - keyword: SELECT
+      - select_clause_element:
+          expression:
+            prefix_operator: '@'
+            numeric_literal:
+              sign_indicator: '-'
+              numeric_literal: '5.0'
+      - comma: ','
+      - select_clause_element:
+          expression:
+            prefix_operator: '|/'
+            numeric_literal: '25.0'
+      - comma: ','
+      - select_clause_element:
+          expression:
+            prefix_operator: '||/'
+            numeric_literal: '64.0'
+- statement_terminator: ;
+- statement:
+    select_statement:
+      select_clause:
+      - keyword: SELECT
+      - select_clause_element:
+          expression:
+            prefix_operator: '@'
+            bracketed:
+              start_bracket: (
+              expression:
+              - column_reference:
+                  naked_identifier: a
+              - binary_operator: '-'
+              - column_reference:
+                  naked_identifier: b
+              end_bracket: )
+      - comma: ','
+      - select_clause_element:
+          expression:
+            prefix_operator: '|/'
+            function:
+              function_name:
+                function_name_identifier: abs
+              function_contents:
+                bracketed:
+                  start_bracket: (
+                  expression:
+                    column_reference:
+                      naked_identifier: c
+                  end_bracket: )
+      - comma: ','
+      - select_clause_element:
+          expression:
+            prefix_operator: '||/'
+            column_reference:
+              naked_identifier: d
+      from_clause:
+        keyword: FROM
+        from_expression:
+          from_expression_element:
+            table_expression:
+              table_reference:
+                naked_identifier: t
+- statement_terminator: ;
+- statement:
+    select_statement:
+      select_clause:
+      - keyword: SELECT
+      - select_clause_element:
+          expression:
+            prefix_operator: '@'
+            column_reference:
+              naked_identifier: x
+      - comma: ','
+      - select_clause_element:
+          expression:
+            prefix_operator: '|/'
+            column_reference:
+              naked_identifier: x
+      - comma: ','
+      - select_clause_element:
+          expression:
+            prefix_operator: '||/'
+            column_reference:
+              naked_identifier: x
+      from_clause:
+        keyword: FROM
+        from_expression:
+          from_expression_element:
+            table_expression:
+              table_reference:
+                naked_identifier: t
+      where_clause:
+        keyword: WHERE
+        expression:
+          prefix_operator: '@'
+          column_reference:
+            naked_identifier: x
+          comparison_operator:
+            raw_comparison_operator: '>'
+          numeric_literal: '1'
+- statement_terminator: ;
+- statement:
+    select_statement:
+      select_clause:
+        keyword: SELECT
+        select_clause_element:
+          expression:
+          - column_reference:
+              naked_identifier: a
+          - binary_operator:
+            - pipe: '|'
+            - pipe: '|'
+          - column_reference:
+              naked_identifier: b
+      from_clause:
+        keyword: FROM
+        from_expression:
+          from_expression_element:
+            table_expression:
+              table_reference:
+                naked_identifier: t
+- statement_terminator: ;
+- statement:
+    select_statement:
+      select_clause:
+      - keyword: SELECT
+      - select_clause_element:
+          expression:
+          - column_reference:
+              naked_identifier: x
+          - keyword: BETWEEN
+          - prefix_operator: '@'
+          - column_reference:
+              naked_identifier: a
+          - keyword: AND
+          - numeric_literal: '10'
+      - comma: ','
+      - select_clause_element:
+          expression:
+          - column_reference:
+              naked_identifier: x
+          - keyword: NOT
+          - keyword: BETWEEN
+          - prefix_operator: '||/'
+          - column_reference:
+              naked_identifier: a
+          - keyword: AND
+          - full_text_search_operator: '!!'
+          - column_reference:
+              naked_identifier: b
+      from_clause:
+        keyword: FROM
+        from_expression:
+          from_expression_element:
+            table_expression:
+              table_reference:
+                naked_identifier: t
+- statement_terminator: ;

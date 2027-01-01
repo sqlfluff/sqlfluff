@@ -488,6 +488,10 @@ pub struct Arena {
     /// and `arena_fix` rebuilds.
     classes: Arc<ClassTable>,
     root: NodeId,
+    /// True when `RawSegmentKwargs` (trim/quote/casefold) and `Meta::block_uuid`
+    /// were preserved during construction (`from_match_result` / `from_node`),
+    /// false when built via the lossy `from_flat_segments` rebuild path.
+    has_full_metadata: bool,
 }
 
 /// A single step on a path between two nodes — mirrors Python's `PathStep`
@@ -521,6 +525,7 @@ impl Arena {
             children_pool: Arc::new(Vec::new()),
             classes: Arc::new(ClassTable::default()),
             root: NodeId(0),
+            has_full_metadata: true,
         };
         let root = arena.ingest(node, None, 0);
         arena.root = root;
@@ -544,6 +549,7 @@ impl Arena {
             children_pool: Arc::new(Vec::with_capacity(est_nodes)),
             classes: Arc::new(ClassTable::default()),
             root: NodeId(0),
+            has_full_metadata: true,
         };
 
         let root_class = MatchedClass::root();
@@ -677,6 +683,7 @@ impl Arena {
             children_pool: Arc::new(Vec::with_capacity(n)),
             classes: Arc::new(ClassTable::default()),
             root: NodeId(0),
+            has_full_metadata: false,
         };
         let mut seg_class_cache: Vec<Option<ClassId>> = vec![None; classes.len()];
 
@@ -1605,6 +1612,14 @@ impl Arena {
             .any(|n| n.flags.contains(NodeFlags::IS_COMMENT))
     }
 
+    /// True when `RawSegmentKwargs` (trim/quote/casefold) and `Meta::block_uuid`
+    /// were faithfully preserved on construction (so `materialize_arena_to_python`
+    /// and `raw_trimmed` are 100% lossless).
+    #[inline]
+    pub fn has_full_metadata(&self) -> bool {
+        self.has_full_metadata
+    }
+
     /// Total segment count and raw-leaf count (mirrors
     /// `(tree.count_segments(raw_only=False), tree.count_segments(raw_only=True))`).
     pub fn segment_counts(&self) -> (usize, usize) {
@@ -1722,6 +1737,45 @@ impl Arena {
 
     pub fn raw_upper(&self, id: NodeId) -> String {
         self.raw_cow(id).to_uppercase()
+    }
+
+    /// Return the trimmed raw text of a leaf node, mirroring Python's
+    /// `RawSegment.raw_trimmed()`.
+    pub fn raw_trimmed(&self, id: NodeId) -> Cow<'_, str> {
+        let ArenaKind::Raw { raw, kwargs, .. } = &self.node(id).kind else {
+            return Cow::Borrowed("");
+        };
+        let Some(kw) = kwargs.as_deref() else {
+            return Cow::Borrowed(raw.as_str());
+        };
+        let mut s = raw.as_str();
+        if let Some(ref trim_start) = kw.trim_start {
+            for seq in trim_start.iter() {
+                if !seq.is_empty() {
+                    if let Some(rest) = s.strip_prefix(seq.as_str()) {
+                        s = rest;
+                    }
+                }
+            }
+        }
+        if let Some(ref trim_chars) = kw.trim_chars {
+            // Mirrors `RawSegment.raw_trimmed()`: when `trim_chars` is truthy,
+            // Python resets `raw_buff = self.raw` before stripping `trim_chars`.
+            if !trim_chars.is_empty() {
+                s = raw.as_str();
+                for seq in trim_chars.iter() {
+                    if !seq.is_empty() {
+                        while let Some(rest) = s.strip_prefix(seq.as_str()) {
+                            s = rest;
+                        }
+                        while let Some(rest) = s.strip_suffix(seq.as_str()) {
+                            s = rest;
+                        }
+                    }
+                }
+            }
+        }
+        Cow::Borrowed(s)
     }
 
     /// Semantic type string (mirrors [`Node::get_type`]).
@@ -2168,6 +2222,7 @@ impl Arena {
             children_pool: Arc::new(Vec::with_capacity(cap)),
             classes: Arc::new(ClassTable::default()),
             root: NodeId(0),
+            has_full_metadata: true,
         }
     }
 
@@ -2180,6 +2235,7 @@ impl Arena {
             children_pool: Arc::new(Vec::with_capacity(cap)),
             classes: Arc::clone(&src.classes),
             root: NodeId(0),
+            has_full_metadata: src.has_full_metadata,
         }
     }
 
@@ -2576,6 +2632,86 @@ impl Arena {
                     .windows(4)
                     .any(|w| w.eq_ignore_ascii_case(b"noqa"))
         })
+    }
+
+    /// Return `(raw_trimmed, raw, source_start, source_stop, templated_start,
+    /// templated_stop, working_line_no, working_line_pos)` for every
+    /// `inline_comment` / `block_comment` leaf in pre-order containing an ASCII
+    /// case-insensitive `"noqa"` substring, mirroring the comment pass of
+    /// `IgnoreMask.from_tree`.
+    #[allow(clippy::type_complexity)]
+    pub fn noqa_comment_leaves(
+        &self,
+    ) -> Vec<(String, String, usize, usize, usize, usize, usize, usize)> {
+        let mut out = Vec::new();
+        for (idx, node) in self.nodes.iter().enumerate() {
+            if !node.flags.contains(NodeFlags::IS_COMMENT) {
+                continue;
+            }
+            let ArenaKind::Raw { raw, .. } = &node.kind else {
+                continue;
+            };
+            if !raw
+                .as_bytes()
+                .windows(4)
+                .any(|w| w.eq_ignore_ascii_case(b"noqa"))
+            {
+                continue;
+            }
+            let id = NodeId(idx as u32);
+            if !self.is_type(id, "comment")
+                || !(self.is_type(id, "inline_comment") || self.is_type(id, "block_comment"))
+            {
+                continue;
+            }
+            let Some(pm) = node.pos_marker.as_ref() else {
+                continue;
+            };
+            out.push((
+                self.raw_trimmed(id).into_owned(),
+                raw.clone(),
+                pm.source_slice.start,
+                pm.source_slice.stop,
+                pm.templated_slice.start,
+                pm.templated_slice.stop,
+                pm.working_line_no,
+                pm.working_line_pos,
+            ));
+        }
+        out
+    }
+
+    /// Return `(source_start, source_stop, templated_start, templated_stop,
+    /// working_line_no, working_line_pos)` for every template `placeholder`
+    /// leaf in pre-order whose `block_type` is `"literal"` or
+    /// `"skipped_source"`, mirroring the placeholder pass of
+    /// `IgnoreMask.from_tree`.
+    pub fn noqa_placeholder_leaves(&self) -> Vec<(usize, usize, usize, usize, usize, usize)> {
+        let mut out = Vec::new();
+        for node in &self.nodes {
+            let ArenaKind::Meta {
+                meta_type: ArenaMeta::Template(tpl),
+                ..
+            } = &node.kind
+            else {
+                continue;
+            };
+            if tpl.1 != "literal" && tpl.1 != "skipped_source" {
+                continue;
+            }
+            let Some(pm) = node.pos_marker.as_ref() else {
+                continue;
+            };
+            out.push((
+                pm.source_slice.start,
+                pm.source_slice.stop,
+                pm.templated_slice.start,
+                pm.templated_slice.stop,
+                pm.working_line_no,
+                pm.working_line_pos,
+            ));
+        }
+        out
     }
 
     /// Return true if the joined raw text of `id` equals `expected`, without
@@ -3708,5 +3844,145 @@ mod tests {
             .find(|&id| doris.leaf_raw(id) == ")")
             .expect("expected ')' leaf");
         assert!(doris.is_type(close_paren, "symbol"));
+    }
+
+    #[test]
+    fn raw_trimmed_and_noqa_leaves_and_full_metadata() {
+        let tf = Arc::new(TemplatedFile::from(
+            "SELECT 1 -- noqa: CP01\n/* noqa: disable=all */\n-- plain comment\n".to_string(),
+        ));
+        let pm = |s0, s1, ln, lp| {
+            Some(PositionMarker::new(
+                Slice {
+                    start: s0,
+                    stop: s1,
+                },
+                Slice {
+                    start: s0,
+                    stop: s1,
+                },
+                &tf,
+                Some(ln),
+                Some(lp),
+            ))
+        };
+        let tree = Node::Segment {
+            segment_class: "FileSegment".into(),
+            segment_type: Some("file".into()),
+            pos_marker: pm(0, 64, 1, 1),
+            class_types: vec!["file".to_string()],
+            children: vec![
+                Node::new_raw_with_class_types(
+                    "CommentSegment".to_string(),
+                    "inline_comment".to_string(),
+                    "comment".to_string(),
+                    "-- noqa: CP01".to_string(),
+                    pm(9, 22, 1, 10),
+                    vec!["inline_comment".to_string()],
+                    &["comment".to_string()],
+                    RawSegmentKwargs {
+                        trim_start: Some(Arc::new(vec!["--".to_string(), "#".to_string()])),
+                        ..Default::default()
+                    },
+                ),
+                Node::new_raw_with_class_types(
+                    "CommentSegment".to_string(),
+                    "block_comment".to_string(),
+                    "comment".to_string(),
+                    "/* noqa: disable=all */".to_string(),
+                    pm(23, 46, 2, 1),
+                    vec!["block_comment".to_string()],
+                    &["comment".to_string()],
+                    RawSegmentKwargs::default(),
+                ),
+                Node::new_raw_with_class_types(
+                    "CommentSegment".to_string(),
+                    "inline_comment".to_string(),
+                    "comment".to_string(),
+                    "-- plain comment".to_string(),
+                    pm(47, 63, 3, 1),
+                    vec!["inline_comment".to_string()],
+                    &["comment".to_string()],
+                    RawSegmentKwargs {
+                        trim_start: Some(Arc::new(vec!["--".to_string()])),
+                        ..Default::default()
+                    },
+                ),
+                // Both trim_start and trim_chars set: trim_chars resets to raw.
+                Node::new_raw_with_class_types(
+                    "RawSegment".to_string(),
+                    "quoted_literal".to_string(),
+                    "literal".to_string(),
+                    "--'hello'--".to_string(),
+                    pm(0, 11, 1, 1),
+                    vec!["quoted_literal".to_string()],
+                    &["literal".to_string()],
+                    RawSegmentKwargs {
+                        trim_start: Some(Arc::new(vec!["--".to_string()])),
+                        trim_chars: Some(Arc::new(vec!["-".to_string(), "'".to_string()])),
+                        ..Default::default()
+                    },
+                ),
+                Node::Meta {
+                    meta_type: MetaType::Template {
+                        source_str: "-- noqa: LT05".to_string(),
+                        block_type: "skipped_source".to_string(),
+                    },
+                    pos_marker: pm(9, 22, 1, 10),
+                    block_uuid: None,
+                },
+                Node::Meta {
+                    meta_type: MetaType::Template {
+                        source_str: "{% if x %}".to_string(),
+                        block_type: "block_start".to_string(),
+                    },
+                    pos_marker: pm(0, 10, 1, 1),
+                    block_uuid: None,
+                },
+            ],
+        };
+        let arena = Arena::from_node(&tree);
+        assert!(arena.has_full_metadata());
+        let cloned = arena.clone();
+        assert!(cloned.has_full_metadata());
+        let derived = Arena::with_capacity_from(&arena, 1);
+        assert!(derived.has_full_metadata());
+
+        let kids = arena.children(arena.root());
+        assert_eq!(arena.raw_trimmed(kids[0]), " noqa: CP01");
+        assert_eq!(arena.raw_trimmed(kids[1]), "/* noqa: disable=all */");
+        assert_eq!(arena.raw_trimmed(kids[3]), "hello");
+        assert_eq!(arena.raw_trimmed(kids[4]), "");
+
+        let comment_leaves = arena.noqa_comment_leaves();
+        assert_eq!(comment_leaves.len(), 2);
+        assert_eq!(comment_leaves[0].0, " noqa: CP01");
+        assert_eq!(comment_leaves[0].1, "-- noqa: CP01");
+        assert_eq!(comment_leaves[1].0, "/* noqa: disable=all */");
+
+        let placeholder_leaves = arena.noqa_placeholder_leaves();
+        assert_eq!(placeholder_leaves, vec![(9, 22, 9, 22, 1, 10)]);
+
+        // Rebuilt arena from flat segments reports has_full_metadata() == false.
+        let flat = Arena::from_flat_segments(
+            &tf,
+            &[0, 1],
+            &[0, 1],
+            &[1, 0],
+            &[
+                ("FileSegment".to_string(), "file".to_string(), vec![]),
+                (
+                    "KeywordSegment".to_string(),
+                    "keyword".to_string(),
+                    vec!["base".to_string(), "raw".to_string(), "keyword".to_string()],
+                ),
+            ],
+            vec![Vec::new()],
+            &["SELECT".to_string()],
+            &[-1; 12],
+        )
+        .unwrap();
+        assert!(!flat.has_full_metadata());
+        assert!(!Arena::with_capacity_from(&flat, 1).has_full_metadata());
     }
 }

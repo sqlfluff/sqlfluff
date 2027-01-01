@@ -14,6 +14,8 @@ https://app.codspeed.io/sqlfluff/sqlfluff.
 | `test_lint_rules` | Running every default rule on a parsed tree |
 | `test_lint_string[...]` | The full lint pipeline on a plain and a Jinja file |
 | `test_fix_string` | The full fix pipeline, up to the fixed SQL |
+| `test_ipc_roundtrip_linted_file[...]` | Stripping, pickling, and unpickling a `LintedFile` across the worker IPC boundary (`lint` and `fix`) |
+| `test_ipc_roundtrip_worker_config` | Pickling and unpickling the root `FluffConfig` sent once to each worker |
 
 The pure-Python suite (`sqlfluff_bench_test.py`) pins the Python parser
 (`use_rust_parser = False`) and runs in CI without `sqlfluffrs` installed.

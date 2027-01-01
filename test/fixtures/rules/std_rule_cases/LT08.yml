@@ -387,3 +387,30 @@ test_pass_blank_line_after_cte_leading_align_following_comma:
       type:
         comma:
           line_position: "leading:align-following"
+
+test_pass_duckdb_using_key_is_not_the_end_of_the_cte:
+  pass_str: |
+    WITH RECURSIVE tbl (a, b) USING KEY (a) AS (
+        SELECT 1, 2
+    )
+
+    SELECT * FROM tbl
+  configs:
+    core:
+      dialect: duckdb
+
+test_fail_duckdb_using_key_no_blank_line_after_cte:
+  fail_str: |
+    WITH RECURSIVE tbl (a, b) USING KEY (a) AS (
+        SELECT 1, 2
+    )
+    SELECT * FROM tbl
+  fix_str: |
+    WITH RECURSIVE tbl (a, b) USING KEY (a) AS (
+        SELECT 1, 2
+    )
+
+    SELECT * FROM tbl
+  configs:
+    core:
+      dialect: duckdb

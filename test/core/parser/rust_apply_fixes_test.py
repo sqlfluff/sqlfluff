@@ -20,6 +20,7 @@ def _run_fix(monkeypatch, sql: str, rules: str, use_rust_apply: bool, **extra_co
         monkeypatch.setattr(
             rust_parser, "apply_arena_fixes_rust", lambda *args, **kwargs: None
         )
+    rule_cfg = extra_core.pop("rule_cfg", "")
     overrides = {
         "dialect": "ansi",
         "rules": rules,
@@ -27,7 +28,11 @@ def _run_fix(monkeypatch, sql: str, rules: str, use_rust_apply: bool, **extra_co
         "use_rust_rules": True,
         **extra_core,
     }
-    cfg = FluffConfig(overrides=overrides)
+    if rule_cfg:
+        cfg_lines = ["[sqlfluff]"] + [f"{k} = {v}" for k, v in overrides.items()]
+        cfg = FluffConfig.from_string("\n".join(cfg_lines) + "\n" + rule_cfg + "\n")
+    else:
+        cfg = FluffConfig(overrides=overrides)
     linted = Linter(config=cfg).lint_string(sql, fix=True)
     assert linted.tree is not None
     leaves = [
@@ -55,12 +60,17 @@ def _run_fix(monkeypatch, sql: str, rules: str, use_rust_apply: bool, **extra_co
             {"max_line_length": 20},
             True,
         ),
-        # CP01 with a noqa directive (forces apply_fixes_rust instead of the
-        # no-noqa leaf-edit batch fast path) to exercise EditAnchor in arena_fix.
+        # CP01 with ignore_words_regex (declines the arena leaf-edit path while
+        # keeping _rs_tree enabled) to exercise EditAnchor in apply_fixes_rust.
         (
             "SELECT a, b from tbl WHERE c = 1 -- noqa: LT01\n",
             "CP01",
-            {},
+            {
+                "rule_cfg": (
+                    "[sqlfluff:rules:capitalisation.keywords]\n"
+                    "ignore_words_regex = ^nevermatch$"
+                )
+            },
             True,
         ),
         (
@@ -1656,9 +1666,9 @@ def test__unmaterialized_linter_edge_cases(monkeypatch):
         res_same_sig = Linter(config=cfg_lt01).lint_string("SELECT 1\n", fix=True)
         assert res_same_sig.fix_string()[0] == "SELECT 1\n"
 
-    # 9. Templated file with 'noqa' in template comment falls back to materialized path.
+    # 9. Templated file with 'noqa' in template comment stays unmaterialized.
     res_tmpl_noqa = Linter(config=cfg_cp01).lint_string(
         "{# noqa: CP01 #}\nSELECT 1\n", fix=False
     )
-    assert not res_tmpl_noqa.has_unmaterialized_rs_tree()
+    assert res_tmpl_noqa.has_unmaterialized_rs_tree()
     assert res_tmpl_noqa.get_violations() == []

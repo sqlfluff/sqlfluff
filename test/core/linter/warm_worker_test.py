@@ -957,8 +957,8 @@ class TestErrorRecoveryAndDeadlocks:
             runner._worker_init_data = None
             runner._worker_linter_cache = None
 
-    def test_tree_preserved_for_fix_with_violations(self):
-        """Fix mode keeps tree when violations exist (needed for persist_tree)."""
+    def test_tree_dropped_for_fix_with_violations(self):
+        """Fix mode drops tree when source_patches are computed in the worker."""
         from multiprocessing.shared_memory import SharedMemory as SHM
 
         config = FluffConfig(overrides={"dialect": "ansi", "rules": "CP01"})
@@ -983,10 +983,15 @@ class TestErrorRecoveryAndDeadlocks:
             from sqlfluff.core.linter import LintedFile
 
             assert isinstance(result, LintedFile)
-            # fix=True AND violations → tree must be kept.
-            assert result.tree is not None
+            # fix=True computes source_patches in the worker, so tree is dropped
+            # while fix_string() / persist_tree() still work cleanly.
+            assert result.tree is None
+            assert result.source_patches is not None
             assert result.templated_file is not None
             assert len(result.violations) > 0
+            fixed_str, changed = result.fix_string()
+            assert changed is True
+            assert fixed_str != "SELECT a from b\n"
             os.unlink(fname)
         finally:
             shm.close()

@@ -75,7 +75,10 @@ impl PyReflowConfig {
                 types,
                 tab_space_size: reflow_config.getattr("tab_space_size")?.extract()?,
                 indent_unit: reflow_config.getattr("indent_unit")?.extract()?,
+                max_line_length: reflow_config.getattr("max_line_length")?.extract()?,
                 implicit_indents: reflow_config.getattr("implicit_indents")?.extract()?,
+                trailing_comments: reflow_config.getattr("trailing_comments")?.extract()?,
+                list_wrapping: reflow_config.getattr("list_wrapping")?.extract()?,
                 ignore_comment_lines: reflow_config.getattr("ignore_comment_lines")?.extract()?,
                 skip_indentation_in: reflow_config.getattr("skip_indentation_in")?.extract()?,
                 skip_implicit_indents_in: reflow_config
@@ -351,12 +354,47 @@ fn reflow_reindent(
     })
 }
 
+/// Run LT05 (`layout.long_lines`) over the arena, returning leaf-indexed fixes,
+/// or `None` for unsupported edge cases that fall back to Python.
+#[pyfunction]
+#[pyo3(signature = (
+    tree,
+    config,
+    ignore_comment_lines=false,
+    ignore_url_comment_lines=false,
+    ignore_comment_clauses=false,
+))]
+fn reflow_break_long_lines(
+    py: Python<'_>,
+    tree: &PyTree,
+    config: &PyReflowConfig,
+    ignore_comment_lines: bool,
+    ignore_url_comment_lines: bool,
+    ignore_comment_clauses: bool,
+) -> PyResult<Option<Vec<PyReflowResult>>> {
+    tree.with_arena(|arena| {
+        let seq = crate::reflow::build(arena, &config.config);
+        let Some(results) = crate::reflow::break_long_lines(
+            arena,
+            &config.config,
+            &seq,
+            ignore_comment_lines,
+            ignore_url_comment_lines,
+            ignore_comment_clauses,
+        ) else {
+            return Ok(None);
+        };
+        encode_reflow_results(py, &seq, results).map(Some)
+    })
+}
+
 /// Register this crate's rule bindings on the extension module.
 pub fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<PyReflowConfig>()?;
     m.add_function(wrap_pyfunction!(reflow_sequence, m)?)?;
     m.add_function(wrap_pyfunction!(reflow_respace, m)?)?;
     m.add_function(wrap_pyfunction!(reflow_reindent, m)?)?;
+    m.add_function(wrap_pyfunction!(reflow_break_long_lines, m)?)?;
     m.add_function(wrap_pyfunction!(cp01_violations, m)?)?;
     m.add_function(wrap_pyfunction!(cp02_violations, m)?)?;
     m.add_function(wrap_pyfunction!(cp03_violations, m)?)?;

@@ -182,6 +182,9 @@ postgres_dialect.insert_lexer_matchers(
             segment_kwargs={"type": "numeric_literal"},
         ),
         StringLexer("full_text_search_operator", "!!", SymbolSegment),
+        # The square and cube root operators. Not the start of a comment, as in
+        # `a ||/* comment */ b`.
+        RegexLexer("root_operator", r"\|\|?/(?!\*)", SymbolSegment),
         # `#` and `##` are operators in PostgreSQL, not comments as in ANSI. After
         # the JSON operators, so that `#>`, `#>>` and `#-` lex as one.
         RegexLexer("hash", r"##?", CodeSegment),
@@ -824,6 +827,13 @@ postgres_dialect.add(
     FullTextSearchOperatorSegment=TypedParser(
         "full_text_search_operator", LiteralSegment, type="full_text_search_operator"
     ),
+    # Square root `|/`, cube root `||/` and absolute value `@`.
+    RootOperatorSegment=TypedParser(
+        "root_operator", SymbolSegment, type="prefix_operator"
+    ),
+    AbsoluteValueOperatorSegment=StringParser(
+        "@", SymbolSegment, type="prefix_operator"
+    ),
     JsonTypeGrammar=OneOf("VALUE", "SCALAR", "ARRAY", "OBJECT"),
     JsonUniqueKeysGrammar=Sequence(
         OneOf("WITH", "WITHOUT"),
@@ -984,6 +994,26 @@ postgres_dialect.replace(
             ),
             Ref("SingleIdentifierGrammar", exclude=Ref("NakedIdentifierSegment")),
         ),
+    ),
+    Expression_A_Unary_Operator_Grammar=ansi_dialect.get_grammar(
+        "Expression_A_Unary_Operator_Grammar"
+    ).copy(
+        insert=[
+            Ref("FullTextSearchOperatorSegment"),
+            Ref("RootOperatorSegment"),
+            Ref("AbsoluteValueOperatorSegment"),
+        ]
+    ),
+    # The same operators where only a restricted expression is allowed, such as
+    # the lower bound of BETWEEN.
+    Expression_B_Unary_Operator_Grammar=ansi_dialect.get_grammar(
+        "Expression_B_Unary_Operator_Grammar"
+    ).copy(
+        insert=[
+            Ref("FullTextSearchOperatorSegment"),
+            Ref("RootOperatorSegment"),
+            Ref("AbsoluteValueOperatorSegment"),
+        ]
     ),
     Expression_C_Grammar=Sequence(
         Ref("WalrusOperatorSegment", optional=True),
@@ -4317,7 +4347,7 @@ class WithCheckOptionSegment(BaseSegment):
 
     type = "with_check_option"
     match_grammar: Matchable = Sequence(
-        "WITH", OneOf("CASCADED", "LOCAL"), "CHECK", "OPTION"
+        "WITH", OneOf("CASCADED", "LOCAL", optional=True), "CHECK", "OPTION"
     )
 
 
@@ -7689,27 +7719,33 @@ class CTEDefinitionSegment(ansi.CTEDefinitionSegment):
             Ref("SelectableGrammar"),
             parse_mode=ParseMode.GREEDY,
         ),
-        OneOf(
-            Sequence(
-                "SEARCH",
-                OneOf(
-                    "BREADTH",
-                    "DEPTH",
-                ),
-                "FIRST",
-                "BY",
-                Ref("ColumnReferenceSegment"),
-                "SET",
-                Ref("ColumnReferenceSegment"),
+        Sequence(
+            "SEARCH",
+            OneOf(
+                "BREADTH",
+                "DEPTH",
             ),
+            "FIRST",
+            "BY",
+            Delimited(Ref("ColumnReferenceSegment")),
+            "SET",
+            Ref("ColumnReferenceSegment"),
+            optional=True,
+        ),
+        Sequence(
+            "CYCLE",
+            Delimited(Ref("ColumnReferenceSegment")),
+            "SET",
+            Ref("ColumnReferenceSegment"),
             Sequence(
-                "CYCLE",
-                Ref("ColumnReferenceSegment"),
-                "SET",
-                Ref("ColumnReferenceSegment"),
-                "USING",
-                Ref("ColumnReferenceSegment"),
+                "TO",
+                Ref("LiteralGrammar"),
+                "DEFAULT",
+                Ref("LiteralGrammar"),
+                optional=True,
             ),
+            "USING",
+            Ref("ColumnReferenceSegment"),
             optional=True,
         ),
     )
@@ -8618,6 +8654,30 @@ class TableExpressionSegment(ansi.TableExpressionSegment):
         # `ONLY` comes first, otherwise `ONLY (t)` is read as a function
         # called `ONLY`.
         Sequence("ONLY", OptionallyBracketed(Ref("TableReferenceSegment"))),
+        Sequence(
+            "ROWS",
+            "FROM",
+            Bracketed(
+                Delimited(
+                    Sequence(
+                        Ref("FunctionSegment"),
+                        Sequence(
+                            "AS",
+                            Bracketed(
+                                Delimited(
+                                    Sequence(
+                                        Ref("SingleIdentifierGrammar"),
+                                        Ref("DatatypeSegment"),
+                                    )
+                                )
+                            ),
+                            optional=True,
+                        ),
+                    )
+                )
+            ),
+            Sequence("WITH", "ORDINALITY", optional=True),
+        ),
         Ref("ValuesClauseSegment"),
         Ref("BareFunctionSegment"),
         Sequence(

@@ -10577,7 +10577,12 @@ class ShowStatementSegment(BaseSegment):
                 Sequence("GIT", "REPOSITORY"),
                 Sequence("IMAGE", "REPOSITORY"),
             ),
-            Ref("ObjectReferenceSegment", optional=True),
+            # The name is optional, so don't read `ROOT ONLY` as the name.
+            Ref(
+                "ObjectReferenceSegment",
+                exclude=Sequence("ROOT", "ONLY"),
+                optional=True,
+            ),
         ),
     )
 
@@ -10605,6 +10610,9 @@ class ShowStatementSegment(BaseSegment):
             optional=True,
         ),
         Sequence("STARTS", "WITH", Ref("QuotedLiteralSegment"), optional=True),
+        # Only documented for SHOW TASKS.
+        # https://docs.snowflake.com/en/sql-reference/sql/show-tasks
+        Sequence("ROOT", "ONLY", optional=True),
         Sequence("WITH", "PRIMARY", Ref("ObjectReferenceSegment"), optional=True),
         Sequence(
             Ref("LimitClauseSegment"),

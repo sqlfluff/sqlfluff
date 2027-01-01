@@ -647,6 +647,24 @@ class ArrayTypeSegment(ansi.ArrayTypeSegment):
     )
 
 
+class RangeTypeSegment(ArrayTypeSegment):
+    """Expression to construct a RANGE datatype.
+
+    Extends ARRAY so that both follow the same layout rules.
+    https://cloud.google.com/bigquery/docs/reference/standard-sql/data-types#range_type
+    """
+
+    type = "data_type"
+    match_grammar = Sequence(
+        "RANGE",
+        Bracketed(
+            Ref("DatatypeSegment"),
+            bracket_type="angle",
+            bracket_pairs_set="angle_bracket_pairs",
+        ),
+    )
+
+
 class ForSystemTimeAsOfSegment(BaseSegment):
     """A `FOR SYSTEM_TIME AS OF` syntax.
 
@@ -1864,6 +1882,7 @@ class DatatypeSegment(ansi.DatatypeSegment):
         ),
         Sequence("ANY", "TYPE"),  # SQL UDFs can specify this "type"
         Ref("ArrayTypeSegment"),
+        Ref("RangeTypeSegment"),
         Ref("StructTypeSegment"),
         Ref("TableTypeSegment"),
     )

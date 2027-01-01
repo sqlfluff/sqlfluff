@@ -6,6 +6,7 @@ https://duckdb.org/docs/
 from sqlfluff.core.dialects import load_raw_dialect
 from sqlfluff.core.parser import (
     AnyNumberOf,
+    AnySetOf,
     BaseSegment,
     BinaryOperatorSegment,
     Bracketed,
@@ -98,6 +99,7 @@ duckdb_dialect.sets("unreserved_keywords").update(
         "OVERWRITE",
         "OVERWRITE_OR_IGNORE",
         "PARQUET_VERSION",
+        "PARTITIONED",
         "PARTITION_BY",
         "PERCENT",
         "PER_THREAD_OUTPUT",
@@ -118,6 +120,7 @@ duckdb_dialect.sets("unreserved_keywords").update(
         "SEMI",
         "SEP",
         "SHREDDING",
+        "SORTED",
         "STRUCT",
         "SUFFIX",
         "TIMESTAMPFORMAT",
@@ -231,9 +234,6 @@ duckdb_dialect.add(
     # DuckDB math operators
     PowerOperatorSegment=TypedParser(
         "power_operator", SymbolSegment, type="binary_operator"
-    ),
-    AbsoluteValueOperatorSegment=TypedParser(
-        "at", SymbolSegment, type="sign_indicator"
     ),
     FactorialOperatorSegment=TypedParser(
         "not", SymbolSegment, type="factorial_operator"
@@ -368,13 +368,10 @@ duckdb_dialect.replace(
             Ref("PowerOperatorSegment"),
         ]
     ),
-    # Add @ prefix operator for absolute value
-    Expression_A_Unary_Operator_Grammar=postgres_dialect.get_grammar(
-        "Expression_A_Unary_Operator_Grammar"
-    ).copy(
-        insert=[
-            Ref("AbsoluteValueOperatorSegment"),
-        ]
+    # The `@` prefix operator for absolute value. Unlike postgres, DuckDB types it
+    # as a sign, so LT01 keeps it against its operand.
+    AbsoluteValueOperatorSegment=TypedParser(
+        "at", SymbolSegment, type="sign_indicator"
     ),
     # Add postfix factorial operator support
     Expression_C_Grammar=Sequence(
@@ -877,6 +874,12 @@ class CreateTableStatementSegment(ansi.CreateTableStatementSegment):
     As specified in https://duckdb.org/docs/sql/statements/create_table.html
     """
 
+    _storage = Sequence(
+        AnySetOf(Ref("PartitionedBySegment"), Ref("SortedBySegment")),
+        Sequence("WITH", Ref("RelationOptionsSegment"), optional=True),
+        optional=True,
+    )
+
     match_grammar = Sequence(
         "CREATE",
         Ref("OrReplaceGrammar", optional=True),
@@ -886,40 +889,126 @@ class CreateTableStatementSegment(ansi.CreateTableStatementSegment):
         Ref("TableReferenceSegment"),
         OneOf(
             Sequence(
+                _storage,
                 "AS",
                 OptionallyBracketed(Ref("SelectableGrammar")),
             ),
             # Columns and comment syntax:
-            Bracketed(
-                Delimited(
-                    Sequence(
-                        Ref("ColumnReferenceSegment"),
-                        OneOf(
-                            Sequence(
-                                Ref("DatatypeSegment"),
-                                AnyNumberOf(
-                                    OneOf(
-                                        Ref("ColumnConstraintSegment"),
+            Sequence(
+                Bracketed(
+                    Delimited(
+                        Sequence(
+                            Ref("ColumnReferenceSegment"),
+                            OneOf(
+                                Sequence(
+                                    Ref("DatatypeSegment"),
+                                    AnyNumberOf(
+                                        OneOf(
+                                            Ref("ColumnConstraintSegment"),
+                                        ),
                                     ),
                                 ),
-                            ),
-                            Sequence(
-                                Ref(
-                                    "DatatypeSegment",
-                                    optional=True,
-                                    exclude=Ref.keyword("AS"),
+                                Sequence(
+                                    Ref(
+                                        "DatatypeSegment",
+                                        optional=True,
+                                        exclude=Ref.keyword("AS"),
+                                    ),
+                                    Sequence("GENERATED", "ALWAYS", optional=True),
+                                    "AS",
+                                    Bracketed(Ref("ExpressionSegment")),
+                                    OneOf("STORED", "VIRTUAL", optional=True),
                                 ),
-                                Sequence("GENERATED", "ALWAYS", optional=True),
-                                "AS",
-                                Bracketed(Ref("ExpressionSegment")),
-                                OneOf("STORED", "VIRTUAL", optional=True),
                             ),
                         ),
-                    ),
-                    Ref("TableConstraintSegment"),
-                )
+                        Ref("TableConstraintSegment"),
+                    )
+                ),
+                _storage,
             ),
         ),
+    )
+
+
+class PartitionedBySegment(BaseSegment):
+    """The `PARTITIONED BY` clause of a table.
+
+    The expressions can be transforms such as `day(ts)`.
+
+    https://duckdb.org/docs/stable/sql/statements/create_table.html
+    """
+
+    type = "partitioned_by_clause"
+    match_grammar = Sequence(
+        "PARTITIONED",
+        "BY",
+        Bracketed(Delimited(Ref("ExpressionSegment"))),
+    )
+
+
+class SortedBySegment(BaseSegment):
+    """The `SORTED BY` clause of a table.
+
+    https://duckdb.org/docs/stable/sql/statements/create_table.html
+    """
+
+    type = "sorted_by_clause"
+    match_grammar = Sequence(
+        "SORTED",
+        "BY",
+        Bracketed(
+            Delimited(
+                Sequence(
+                    Ref("ExpressionSegment"),
+                    # Only `ALTER TABLE` accepts a direction.
+                    OneOf("ASC", "DESC", optional=True),
+                    Sequence("NULLS", OneOf("FIRST", "LAST"), optional=True),
+                ),
+            ),
+        ),
+    )
+
+
+class RelationOptionSegment(postgres.RelationOptionSegment):
+    """An option of a table or an index, whose name can be quoted.
+
+    e.g. `'format-version' = 2`
+    """
+
+    match_grammar = Sequence(
+        OneOf(
+            Ref("QuotedLiteralSegment"),
+            Ref("QuotedIdentifierSegment"),
+            Delimited(
+                Ref("PropertiesNakedIdentifierSegment"),
+                delimiter=Ref("DotSegment"),
+            ),
+        ),
+        Sequence(
+            Ref("EqualsSegment"),
+            OneOf(
+                Ref("DefinitionArgumentValueGrammar"),
+                Ref("ExpressionSegment"),
+            ),
+            optional=True,
+        ),
+    )
+
+
+class AlterTableActionSegment(postgres.AlterTableActionSegment):
+    """An action of an `ALTER TABLE` statement.
+
+    https://duckdb.org/docs/stable/sql/statements/alter_table.html
+    """
+
+    match_grammar = postgres.AlterTableActionSegment.match_grammar.copy(
+        insert=[
+            Sequence(
+                "SET",
+                OneOf(Ref("PartitionedBySegment"), Ref("SortedBySegment")),
+            ),
+            Sequence("RESET", OneOf("PARTITIONED", "SORTED"), "BY"),
+        ],
     )
 
 
@@ -1994,8 +2083,12 @@ class CopyStatementSegment(postgres.CopyStatementSegment):
 
     type = "copy_statement"
 
-    _target_subset = OneOf(
-        Ref("QuotedLiteralSegment"), Sequence("PROGRAM", Ref("QuotedLiteralSegment"))
+    _file = OneOf(
+        Ref("QuotedLiteralSegment"),
+        Ref("QuotedIdentifierSegment"),
+        Ref("ParameterizedSegment"),
+        Ref("DollarNumericLiteralSegment"),
+        Bracketed(Ref("ExpressionSegment")),
     )
 
     _table_definition = Sequence(
@@ -2003,9 +2096,8 @@ class CopyStatementSegment(postgres.CopyStatementSegment):
         Bracketed(Delimited(Ref("ColumnReferenceSegment")), optional=True),
     )
 
-    # DuckDB COPY TO options
     # https://duckdb.org/docs/stable/sql/statements/copy.html
-    _copy_to_option = Sequence(
+    _options = Sequence(
         Ref.keyword("WITH", optional=True),
         Bracketed(
             Delimited(
@@ -2150,14 +2242,22 @@ class CopyStatementSegment(postgres.CopyStatementSegment):
                         Ref("ObjectLiteralSegment"),
                     ),
                     Sequence("ARRAY", Ref("BooleanLiteralGrammar", optional=True)),
+                    # Extensions can add formats with their own options, so any
+                    # name is valid. An option without a value means true.
+                    Sequence(
+                        Ref("ParameterNameSegment"),
+                        OneOf(
+                            Ref("ExpressionSegment"),
+                            Bracketed(Delimited(Ref("ExpressionSegment"))),
+                            Ref("StarSegment"),
+                            optional=True,
+                        ),
+                    ),
                 )
             )
         ),
         optional=True,
     )
-
-    # DuckDB COPY FROM options (keeping PostgreSQL compatibility for now)
-    _copy_from_option = postgres.CopyStatementSegment._option
 
     match_grammar = Sequence(
         "COPY",
@@ -2166,15 +2266,15 @@ class CopyStatementSegment(postgres.CopyStatementSegment):
             Sequence(
                 OneOf(_table_definition, Bracketed(Ref("SelectableGrammar"))),
                 "TO",
-                Ref("QuotedLiteralSegment"),
-                _copy_to_option,
+                _file,
+                _options,
             ),
             # COPY FROM
             Sequence(
                 _table_definition,
                 "FROM",
-                Ref("QuotedLiteralSegment"),
-                _copy_from_option,
+                _file,
+                _options,
             ),
             # COPY FROM DATABASE
             # https://duckdb.org/docs/stable/sql/statements/copy#copy-from-database--to
@@ -2204,7 +2304,7 @@ class ExportStatementSegment(BaseSegment):
         "DATABASE",
         Sequence(Ref("DatabaseReferenceSegment"), "TO", optional=True),
         Ref("QuotedLiteralSegment"),
-        CopyStatementSegment._copy_to_option,
+        CopyStatementSegment._options,
     )
 
 

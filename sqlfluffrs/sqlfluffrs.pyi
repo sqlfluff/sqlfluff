@@ -222,6 +222,14 @@ class RsTree:
     @property
     def has_noqa_comment(self) -> bool: ...
     @property
+    def has_full_metadata(self) -> bool: ...
+    def noqa_comment_leaves(
+        self,
+    ) -> List[Tuple[str, str, int, int, int, int, int, int]]: ...
+    def noqa_placeholder_leaves(
+        self,
+    ) -> List[Tuple[int, int, int, int, int, int]]: ...
+    @property
     def segment_counts(self) -> Tuple[int, int]:
         """``(total_segments, raw_segments)``, matching ``BaseSegment.count_segments``."""
         ...
@@ -511,6 +519,15 @@ def reflow_respace(
 def reflow_reindent(
     tree: RsTree,
     config: RsReflowConfig,
+) -> Optional[
+    list[tuple[int, str, list[tuple[str, int, list[tuple[str, object]]]], bool]]
+]: ...
+def reflow_break_long_lines(
+    tree: RsTree,
+    config: RsReflowConfig,
+    ignore_comment_lines: bool = ...,
+    ignore_url_comment_lines: bool = ...,
+    ignore_comment_clauses: bool = ...,
 ) -> Optional[
     list[tuple[int, str, list[tuple[str, int, list[tuple[str, object]]]], bool]]
 ]: ...
