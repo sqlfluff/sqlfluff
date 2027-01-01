@@ -13,6 +13,7 @@ from sqlfluff.core.rules import LintResult
 from sqlfluff.utils.reflow.elements import ReflowBlock, ReflowPoint
 from sqlfluff.utils.reflow.helpers import fixes_from_results
 from sqlfluff.utils.reflow.respace import (
+    _boundary_allows_word_join,
     _find_alignment_siblings,
     _is_numeric_literal_size_prefix_boundary,
     determine_constraints,
@@ -74,6 +75,12 @@ def parse_ansi_string(sql, config):
 
 def _constraints_between_types(config, sql, left_type, right_type):
     """Return constraints for the first adjacent block pair with given types."""
+    prev_block, next_block = _blocks_between_types(config, sql, left_type, right_type)
+    return determine_constraints(prev_block, next_block)
+
+
+def _blocks_between_types(config, sql, left_type, right_type):
+    """Return the first adjacent block pair with the given segment types."""
     root = Linter(config=config).parse_string(sql).tree
     sequence = ReflowSequence.from_root(root, config=config)
     blocks = [
@@ -83,8 +90,29 @@ def _constraints_between_types(config, sql, left_type, right_type):
         if prev_block.segments[-1].is_type(left_type) and next_block.segments[
             0
         ].is_type(right_type):
-            return determine_constraints(prev_block, next_block)
+            return prev_block, next_block
     raise AssertionError(f"No adjacent {left_type!r} and {right_type!r} blocks found")
+
+
+def test_reflow_boundary_allows_word_join():
+    """Only explicit word-join exceptions allow adjacent word-like blocks."""
+    config = FluffConfig(overrides={"dialect": "oracle"})
+    assert _boundary_allows_word_join(
+        *_blocks_between_types(
+            config,
+            "CREATE TABLE t (id NUMBER) STORAGE (INITIAL 140 K);",
+            "numeric_literal",
+            "size_prefix",
+        )
+    )
+    assert not _boundary_allows_word_join(
+        *_blocks_between_types(
+            config,
+            "SELECT 1 foo FROM t",
+            "numeric_literal",
+            "naked_identifier",
+        )
+    )
 
 
 def test_reflow_size_suffix_touch_overrides_word_join_guard():
