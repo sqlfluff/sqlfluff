@@ -1,0 +1,9 @@
+rule: ST13
+
+test_pass_disabled_by_default:
+  # Same anti-pattern as ST13's failure case, with no force_enable config.
+  pass_str: |
+    SELECT u.id
+    FROM users AS u
+    LEFT JOIN orders AS o ON u.id = o.user_id
+    WHERE o.status = 'paid'

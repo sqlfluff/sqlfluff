@@ -1,0 +1,116 @@
+rule: ST13
+
+# This rule is opt-in because some projects intentionally use this pattern.
+configs:
+  rules:
+    structure.outer_join_where:
+      force_enable: true
+
+test_fail_simple_comparison:
+  fail_str: |
+    SELECT u.id
+    FROM users AS u
+    LEFT JOIN orders AS o ON u.id = o.user_id
+    WHERE o.status = 'paid'
+  line_numbers: [4]
+
+test_fail_is_not_null:
+  fail_str: |
+    SELECT u.id
+    FROM users AS u
+    LEFT JOIN orders AS o ON u.id = o.user_id
+    WHERE o.id IS NOT NULL
+  line_numbers: [4]
+
+test_fail_parenthesized_and_predicate:
+  fail_str: |
+    SELECT u.id
+    FROM users AS u
+    LEFT JOIN orders AS o ON u.id = o.user_id
+    WHERE (o.status IN ('paid', 'shipped')) AND u.active = 1
+  line_numbers: [4]
+
+test_fail_spaced_predicates:
+  fail_str: |
+    SELECT u.id FROM users AS u LEFT JOIN orders AS o ON u.id = o.user_id
+    WHERE o.status LIKE 'paid%';
+
+    SELECT u.id FROM users AS u LEFT JOIN orders AS o ON u.id = o.user_id
+    WHERE o.status IN ('paid', 'shipped');
+
+    SELECT u.id FROM users AS u LEFT JOIN orders AS o ON u.id = o.user_id
+    WHERE o.created_at BETWEEN 1 AND 2 AND o.status = 'paid';
+  line_numbers: [2, 5, 8]
+
+test_fail_parenthesized_comparison:
+  fail_str: |
+    SELECT u.id
+    FROM users AS u
+    LEFT JOIN orders AS o ON u.id = o.user_id
+    WHERE (o.status = 'paid')
+  line_numbers: [4]
+
+test_pass_anti_join:
+  pass_str: |
+    SELECT u.id
+    FROM users AS u
+    LEFT JOIN orders AS o ON u.id = o.user_id
+    WHERE o.id IS NULL
+
+test_pass_is_distinct_from:
+  pass_str: |
+    SELECT u.id
+    FROM users AS u
+    LEFT JOIN orders AS o ON u.id = o.user_id
+    WHERE o.status IS DISTINCT FROM 'paid'
+
+test_pass_null_preserving_or:
+  pass_str: |
+    SELECT u.id
+    FROM users AS u
+    LEFT JOIN orders AS o ON u.id = o.user_id
+    WHERE o.id IS NULL OR o.status = 'paid'
+
+test_pass_excluded_join_and_reference_types:
+  pass_str: |
+    SELECT u.id
+    FROM users AS u
+    INNER JOIN orders AS o ON u.id = o.user_id
+    WHERE o.status = 'paid';
+
+    SELECT u.id
+    FROM users AS u
+    RIGHT JOIN orders AS o ON u.id = o.user_id
+    WHERE o.status = 'paid';
+
+    SELECT u.id
+    FROM users AS u
+    LEFT JOIN orders AS o ON u.id = o.user_id
+    WHERE status = 'paid';
+
+    SELECT u.id
+    FROM users AS u
+    LEFT JOIN orders AS o ON u.id = o.user_id
+    WHERE LOWER(o.status) = 'paid'
+
+test_fail_unaliased_left_join:
+  fail_str: |
+    SELECT u.id
+    FROM users AS u
+    LEFT JOIN orders ON u.id = orders.user_id
+    WHERE orders.status = 'paid'
+  line_numbers: [4]
+
+test_pass_no_from_or_nested_select_reference:
+  pass_str: |
+    SELECT 1 WHERE 1 = 1;
+
+    SELECT u.id
+    FROM users AS u
+    LEFT JOIN orders AS o ON u.id = o.user_id
+    WHERE EXISTS (SELECT 1 FROM audit_log AS a WHERE a.order_id = o.id);
+
+    SELECT u.id
+    FROM users AS u
+    LEFT JOIN UNNEST(u.id) ON TRUE
+    WHERE u.id = 1
