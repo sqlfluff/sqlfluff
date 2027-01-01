@@ -1,0 +1,88 @@
+# YML test files are auto-generated from SQL files and should not be edited by
+# hand. To help enforce this, the "hash" field in the file must match a hash
+# computed by SQLFluff when running the tests. Please run
+# `python test/generate_parse_fixture_yml.py`  to generate them after adding or
+# altering SQL files.
+_hash: cf46a6bc712d587a3135cf23218490b6970d2193949832eac3eafd28850b28fd
+file:
+- statement:
+    create_recipient_statement:
+    - keyword: CREATE
+    - keyword: RECIPIENT
+    - object_reference:
+        naked_identifier: other_org
+- statement_terminator: ;
+- statement:
+    create_recipient_statement:
+    - keyword: CREATE
+    - keyword: RECIPIENT
+    - keyword: IF
+    - keyword: NOT
+    - keyword: EXISTS
+    - object_reference:
+        naked_identifier: other_org
+    - keyword: COMMENT
+    - quoted_literal: "'This is Other Corp'"
+- statement_terminator: ;
+- statement:
+    create_recipient_statement:
+    - keyword: CREATE
+    - keyword: RECIPIENT
+    - object_reference:
+        naked_identifier: other_databricks_org
+    - keyword: USING
+    - keyword: ID
+    - quoted_literal: "'azure:westus:f12dcb34-5678-9d4c-1234-c5ac67f8b90a'"
+- statement_terminator: ;
+- statement:
+    create_recipient_statement:
+    - keyword: CREATE
+    - keyword: RECIPIENT
+    - object_reference:
+        quoted_identifier: '`Center for Disease Control`'
+    - keyword: PROPERTIES
+    - bracketed:
+        start_bracket: (
+        property_name_identifier:
+          quoted_identifier: "'country'"
+        comparison_operator:
+          raw_comparison_operator: '='
+        quoted_literal: "'US'"
+        end_bracket: )
+- statement_terminator: ;
+- statement:
+    create_recipient_statement:
+    - keyword: CREATE
+    - keyword: RECIPIENT
+    - keyword: IF
+    - keyword: NOT
+    - keyword: EXISTS
+    - object_reference:
+        naked_identifier: other_databricks_org
+    - keyword: USING
+    - keyword: ID
+    - quoted_literal: "'azure:westus:f12dcb34-5678-9d4c-1234-c5ac67f8b90a'"
+    - keyword: COMMENT
+    - quoted_literal: "'This is Other Corp'"
+    - keyword: PROPERTIES
+    - bracketed:
+      - start_bracket: (
+      - property_name_identifier:
+          quoted_identifier: "'country'"
+      - comparison_operator:
+          raw_comparison_operator: '='
+      - quoted_literal: "'US'"
+      - comma: ','
+      - property_name_identifier:
+        - properties_naked_identifier: org
+        - dot: .
+        - properties_naked_identifier: region
+      - quoted_literal: "'west'"
+      - comma: ','
+      - property_name_identifier:
+          properties_naked_identifier: team
+      - comparison_operator:
+          raw_comparison_operator: '='
+      - quoted_literal: "'sales'"
+      - end_bracket: )
+- statement_terminator: ;
