@@ -110,6 +110,13 @@ class Rule_LT08(BaseRule):
                     comma_seg_idx = seg_idx
                 seg_idx += 1
 
+            # A bracket followed by AS can't close the CTE, e.g. the key list in
+            # DuckDB's ``name USING KEY (a) AS (...)``.
+            if forward_slice[seg_idx].is_type("keyword") and (
+                forward_slice[seg_idx].raw_upper == "AS"
+            ):
+                continue
+
             # Check if the next code segment is CYCLE or SEARCH
             # These are part of the CTE definition itself (PostgreSQL),
             # so we should not require a blank line before them.
