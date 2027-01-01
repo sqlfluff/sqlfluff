@@ -5936,7 +5936,7 @@ class CreateSequenceStatementSegment(BaseSegment):
 
     match_grammar = Sequence(
         "CREATE",
-        Ref("TemporaryGrammar", optional=True),
+        OneOf(Ref("TemporaryGrammar"), "UNLOGGED", optional=True),
         "SEQUENCE",
         Ref("IfNotExistsGrammar", optional=True),
         Ref("SequenceReferenceSegment"),
@@ -5985,9 +5985,12 @@ class AlterSequenceOptionsSegment(ansi.AlterSequenceOptionsSegment):
         ),
         Sequence(
             "RESTART",
-            Ref.keyword("WITH", optional=True),
-            Ref("SignedSegmentGrammar", optional=True),
-            Ref("NumericLiteralSegment"),
+            Sequence(
+                Ref.keyword("WITH", optional=True),
+                Ref("SignedSegmentGrammar", optional=True),
+                Ref("NumericLiteralSegment"),
+                optional=True,
+            ),
         ),
         Sequence("CACHE", Ref("NumericLiteralSegment")),
         Sequence(Ref.keyword("NO", optional=True), "CYCLE"),
@@ -6015,6 +6018,7 @@ class AlterSequenceStatementSegment(ansi.AlterSequenceStatementSegment):
             ),
             Sequence("RENAME", "TO", Ref("SequenceReferenceSegment")),
             Sequence("SET", "SCHEMA", Ref("SchemaReferenceSegment")),
+            Sequence("SET", OneOf("LOGGED", "UNLOGGED")),
         ),
     )
 
