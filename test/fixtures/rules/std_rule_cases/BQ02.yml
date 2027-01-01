@@ -1,0 +1,108 @@
+rule: BQ02
+
+test_fail_true_expression_final:
+  fail_str: |
+    SELECT WITH(a AS 1, a + 1) AS x;
+  configs:
+    core:
+      dialect: bigquery
+    rules:
+      bigquery.use_final_variable:
+        use_final_variable: true
+
+test_pass_true_variable_final:
+  pass_str: |
+    SELECT WITH(a AS 1, a) AS x;
+  configs:
+    core:
+      dialect: bigquery
+    rules:
+      bigquery.use_final_variable:
+        use_final_variable: true
+
+test_pass_true_nested_with_expressions:
+  pass_str: |
+    SELECT CONCAT(WITH(a AS 'x', a), 'y') AS joined;
+  configs:
+    core:
+      dialect: bigquery
+    rules:
+      bigquery.use_final_variable:
+        use_final_variable: true
+
+test_fail_false_variable_final:
+  fail_str: |
+    SELECT WITH(foo AS 1 + 2, bar AS foo * 2, bar) AS baz;
+  configs:
+    core:
+      dialect: bigquery
+    rules:
+      bigquery.use_final_variable:
+        use_final_variable: false
+
+test_pass_false_expression_final:
+  pass_str: |
+    SELECT WITH(foo AS 1 + 2, foo * 2) AS baz;
+  configs:
+    core:
+      dialect: bigquery
+    rules:
+      bigquery.use_final_variable:
+        use_final_variable: false
+
+test_pass_default_consistent_single:
+  pass_str: |
+    SELECT WITH(foo AS 1 + 2, foo * 2) AS baz;
+  configs:
+    core:
+      dialect: bigquery
+
+test_fail_consistent_mismatch:
+  fail_str: |
+    SELECT WITH(a AS 1, a) AS x;
+    SELECT WITH(b AS 1, b + 1) AS y;
+  configs:
+    core:
+      dialect: bigquery
+    rules:
+      bigquery.use_final_variable:
+        use_final_variable: consistent
+
+test_pass_consistent_same_style:
+  pass_str: |
+    SELECT WITH(a AS 1, b AS a + 1, b) AS x;
+    SELECT WITH(c AS 1, d AS c + 1, d) AS y;
+  configs:
+    core:
+      dialect: bigquery
+    rules:
+      bigquery.use_final_variable:
+        use_final_variable: consistent
+
+test_pass_other_dialect:
+  pass_str: |
+    SELECT WITH(a AS 1, a) AS x;
+  configs:
+    core:
+      dialect: postgres
+    rules:
+      bigquery.use_final_variable:
+        use_final_variable: false
+
+test_fail_default_consistent_mismatch:
+  fail_str: |
+    SELECT WITH(a AS 1, a) AS x;
+    SELECT WITH(b AS 1, b + 1) AS y;
+  configs:
+    core:
+      dialect: bigquery
+
+test_fail_true_unassigned_final_reference:
+  fail_str: |
+    SELECT WITH(a AS 1, missing_name) AS x;
+  configs:
+    core:
+      dialect: bigquery
+    rules:
+      bigquery.use_final_variable:
+        use_final_variable: true

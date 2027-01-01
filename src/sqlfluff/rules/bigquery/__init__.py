@@ -22,6 +22,14 @@ def get_configs_info() -> dict[str, ConfigInfo]:
                 "Defaults to ``False``."
             ),
         },
+        "use_final_variable": {
+            "validation": ["consistent", True, False],
+            "definition": (
+                "Whether BigQuery ``WITH`` expressions must end with a final "
+                "variable (``True``), must not (``False``), or follow the "
+                "first ``WITH`` expression in the file (``consistent``)."
+            ),
+        },
     }
 
 
@@ -33,5 +41,6 @@ def get_rules() -> list[type[BaseRule]]:
     when rules aren't used.
     """
     from sqlfluff.rules.bigquery.BQ01 import Rule_BQ01
+    from sqlfluff.rules.bigquery.BQ02 import Rule_BQ02
 
-    return [Rule_BQ01]
+    return [Rule_BQ01, Rule_BQ02]
