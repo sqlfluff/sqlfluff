@@ -255,7 +255,8 @@ postgres_dialect.insert_lexer_matchers(
             # parenthesized query that can span multiple lines.
             # https://www.postgresql.org/docs/current/app-psql.html#APP-PSQL-META-COMMAND-COPY
             "psql_copy_command",
-            r"\\copy\b(\s*\((?:[^()]*|\((?:[^()]*|\([^()]*\))*\))*\)[^\r\n]*|[^\r\n]+)",
+            r"\\copy\b(\s*\([^()]*(?:\([^()]*(?:\([^()]*\)[^()]*)*\)[^()]*)*\)"
+            r"[^\r\n]*|[^\r\n]+)",
             CodeSegment,
         ),
         RegexLexer(

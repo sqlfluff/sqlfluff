@@ -92,10 +92,10 @@ oracle_dialect.patch_lexer_matchers(
         RegexLexer("word", r"[\p{L}][\p{L}\p{N}_$#]*", WordSegment),
         RegexLexer(
             "single_quote",
-            r"'([^'\\]|\\|\\.|'')*'",
+            r"'[^']*(?:''[^']*)*'",
             CodeSegment,
             segment_kwargs={
-                "quoted_value": (r"'((?:[^'\\]|\\|\\.|'')*)'", 1),
+                "quoted_value": (r"'([^']*(?:''[^']*)*)'", 1),
                 "escape_replacements": [(r"''", "'")],
             },
         ),
@@ -138,7 +138,8 @@ oracle_dialect.insert_lexer_matchers(
             "accept_command",
             (
                 r"[aA][cC][cC](?:[eE][pP][tT])?"
-                r"[^\S\r\n]+(?:'(?:[^']|'')*'|[^;(\r\n)])*((?=\n)|(?=\r\n)|$)"
+                r"[^\S\r\n]+(?>[^';(\r\n)]*(?:'(?>[^']*(?:''[^']*)*)'[^';(\r\n)]*)*)"
+                r"(?:'[^;(\r\n)]*)?((?=\n)|(?=\r\n)|$)"
             ),
             CommentSegment,
         ),
@@ -147,7 +148,8 @@ oracle_dialect.insert_lexer_matchers(
             (
                 r"[rR][eE][mM](?:[aA][rR][kK])?"
                 r"(?:[^\S\r\n]+"
-                r"(?:'(?:[^']|'')*'|[^;(\r\n)])*)?((?=\n)|(?=\r\n)|$)"
+                r"(?>[^';(\r\n)]*(?:'(?>[^']*(?:''[^']*)*)'[^';(\r\n)]*)*)"
+                r"(?:'[^;(\r\n)]*)?)?((?=\n)|(?=\r\n)|$)"
             ),
             CommentSegment,
         ),
