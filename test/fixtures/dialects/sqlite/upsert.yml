@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: 580ef4869d8dc22a6e0ecb8f1c3ff23b94611e8b34ebf4e8a654ca6912d4132e
+_hash: 34390e7271175e130b1c378a27d1c0e3fb68c30d19dd38fcfad8f6dab746bbba
 file:
 - statement:
     insert_statement:
@@ -63,16 +63,14 @@ file:
       - keyword: 'ON'
       - keyword: CONFLICT
       - conflict_target:
-          index_column_definition:
-            expression:
-              bracketed:
-              - start_bracket: (
-              - column_reference:
-                  naked_identifier: a
-              - comma: ','
-              - column_reference:
-                  naked_identifier: b
-              - end_bracket: )
+          bracketed:
+          - start_bracket: (
+          - index_column_definition:
+              naked_identifier: a
+          - comma: ','
+          - index_column_definition:
+              naked_identifier: b
+          - end_bracket: )
       - keyword: DO
       - keyword: NOTHING
 - statement_terminator: ;
@@ -104,16 +102,14 @@ file:
       - keyword: 'ON'
       - keyword: CONFLICT
       - conflict_target:
-          index_column_definition:
-            expression:
-              bracketed:
-              - start_bracket: (
-              - column_reference:
-                  naked_identifier: a
-              - comma: ','
-              - column_reference:
-                  naked_identifier: b
-              - end_bracket: )
+          bracketed:
+          - start_bracket: (
+          - index_column_definition:
+              naked_identifier: a
+          - comma: ','
+          - index_column_definition:
+              naked_identifier: b
+          - end_bracket: )
       - keyword: DO
       - keyword: UPDATE
       - keyword: SET
@@ -154,16 +150,14 @@ file:
       - keyword: 'ON'
       - keyword: CONFLICT
       - conflict_target:
-          index_column_definition:
-            expression:
-              bracketed:
-              - start_bracket: (
-              - column_reference:
-                  naked_identifier: a
-              - comma: ','
-              - column_reference:
-                  naked_identifier: b
-              - end_bracket: )
+          bracketed:
+          - start_bracket: (
+          - index_column_definition:
+              naked_identifier: a
+          - comma: ','
+          - index_column_definition:
+              naked_identifier: b
+          - end_bracket: )
       - keyword: DO
       - keyword: UPDATE
       - keyword: SET
@@ -211,16 +205,14 @@ file:
       - keyword: 'ON'
       - keyword: CONFLICT
       - conflict_target:
-          index_column_definition:
-            expression:
-              bracketed:
-              - start_bracket: (
-              - column_reference:
-                  naked_identifier: a
-              - comma: ','
-              - column_reference:
-                  naked_identifier: b
-              - end_bracket: )
+          bracketed:
+          - start_bracket: (
+          - index_column_definition:
+              naked_identifier: a
+          - comma: ','
+          - index_column_definition:
+              naked_identifier: b
+          - end_bracket: )
       - keyword: DO
       - keyword: UPDATE
       - keyword: SET
@@ -273,14 +265,11 @@ file:
       - keyword: 'ON'
       - keyword: CONFLICT
       - conflict_target:
-          index_column_definition:
-            expression:
-              bracketed:
-                start_bracket: (
-                expression:
-                  column_reference:
-                    naked_identifier: a
-                end_bracket: )
+          bracketed:
+            start_bracket: (
+            index_column_definition:
+              naked_identifier: a
+            end_bracket: )
       - keyword: DO
       - keyword: UPDATE
       - keyword: SET
@@ -305,14 +294,11 @@ file:
       - keyword: 'ON'
       - keyword: CONFLICT
       - conflict_target:
-          index_column_definition:
-            expression:
-              bracketed:
-                start_bracket: (
-                expression:
-                  column_reference:
-                    naked_identifier: b
-                end_bracket: )
+          bracketed:
+            start_bracket: (
+            index_column_definition:
+              naked_identifier: b
+            end_bracket: )
       - keyword: DO
       - keyword: NOTHING
     - returning_clause:
@@ -351,14 +337,11 @@ file:
       - keyword: 'ON'
       - keyword: CONFLICT
       - conflict_target:
-          index_column_definition:
-            expression:
-              bracketed:
-                start_bracket: (
-                expression:
-                  column_reference:
-                    naked_identifier: a
-                end_bracket: )
+          bracketed:
+            start_bracket: (
+            index_column_definition:
+              naked_identifier: a
+            end_bracket: )
       - keyword: DO
       - keyword: NOTHING
     - upsert_clause:
@@ -419,28 +402,22 @@ file:
       - keyword: 'ON'
       - keyword: CONFLICT
       - conflict_target:
-          index_column_definition:
-            expression:
-              bracketed:
-                start_bracket: (
-                expression:
-                  column_reference:
-                    naked_identifier: a
-                end_bracket: )
+          bracketed:
+            start_bracket: (
+            index_column_definition:
+              naked_identifier: a
+            end_bracket: )
       - keyword: DO
       - keyword: NOTHING
     - upsert_clause:
       - keyword: 'ON'
       - keyword: CONFLICT
       - conflict_target:
-          index_column_definition:
-            expression:
-              bracketed:
-                start_bracket: (
-                expression:
-                  column_reference:
-                    naked_identifier: b
-                end_bracket: )
+          bracketed:
+            start_bracket: (
+            index_column_definition:
+              naked_identifier: b
+            end_bracket: )
       - keyword: DO
       - keyword: UPDATE
       - keyword: SET
@@ -455,6 +432,165 @@ file:
     - upsert_clause:
       - keyword: 'ON'
       - keyword: CONFLICT
+      - keyword: DO
+      - keyword: NOTHING
+- statement_terminator: ;
+- statement:
+    insert_statement:
+    - keyword: INSERT
+    - keyword: INTO
+    - table_reference:
+        naked_identifier: t1
+    - bracketed:
+      - start_bracket: (
+      - column_reference:
+          naked_identifier: a
+      - comma: ','
+      - column_reference:
+          naked_identifier: b
+      - end_bracket: )
+    - values_clause:
+        keyword: VALUES
+        bracketed:
+        - start_bracket: (
+        - expression:
+            numeric_literal: '1'
+        - comma: ','
+        - expression:
+            numeric_literal: '2'
+        - end_bracket: )
+    - upsert_clause:
+      - keyword: 'ON'
+      - keyword: CONFLICT
+      - conflict_target:
+          bracketed:
+          - start_bracket: (
+          - index_column_definition:
+              naked_identifier: a
+              keyword: ASC
+          - comma: ','
+          - index_column_definition:
+              naked_identifier: b
+              keyword: DESC
+          - end_bracket: )
+      - keyword: DO
+      - keyword: NOTHING
+- statement_terminator: ;
+- statement:
+    insert_statement:
+    - keyword: INSERT
+    - keyword: INTO
+    - table_reference:
+        naked_identifier: t1
+    - bracketed:
+      - start_bracket: (
+      - column_reference:
+          naked_identifier: a
+      - comma: ','
+      - column_reference:
+          naked_identifier: b
+      - end_bracket: )
+    - values_clause:
+        keyword: VALUES
+        bracketed:
+        - start_bracket: (
+        - expression:
+            quoted_literal: "'x'"
+        - comma: ','
+        - expression:
+            numeric_literal: '1'
+        - end_bracket: )
+    - upsert_clause:
+      - keyword: 'ON'
+      - keyword: CONFLICT
+      - conflict_target:
+          bracketed:
+          - start_bracket: (
+          - index_column_definition:
+              expression:
+                column_reference:
+                  quoted_identifier: '"a"'
+                keyword: COLLATE
+                collation_reference:
+                  naked_identifier: NOCASE
+              keyword: DESC
+          - comma: ','
+          - index_column_definition:
+              naked_identifier: b
+              keyword: ASC
+          - end_bracket: )
+          keyword: WHERE
+          expression:
+          - column_reference:
+              naked_identifier: a
+          - keyword: IS
+          - keyword: NOT
+          - null_literal: 'NULL'
+      - keyword: DO
+      - keyword: UPDATE
+      - keyword: SET
+      - naked_identifier: b
+      - comparison_operator:
+          raw_comparison_operator: '='
+      - expression:
+          column_reference:
+          - naked_identifier: excluded
+          - dot: .
+          - naked_identifier: b
+      - keyword: WHERE
+      - expression:
+          column_reference:
+          - naked_identifier: excluded
+          - dot: .
+          - naked_identifier: b
+          comparison_operator:
+            raw_comparison_operator: '>'
+          numeric_literal: '0'
+- statement_terminator: ;
+- statement:
+    insert_statement:
+    - keyword: INSERT
+    - keyword: INTO
+    - table_reference:
+        naked_identifier: t1
+    - bracketed:
+      - start_bracket: (
+      - column_reference:
+          naked_identifier: a
+      - comma: ','
+      - column_reference:
+          naked_identifier: b
+      - end_bracket: )
+    - values_clause:
+        keyword: VALUES
+        bracketed:
+        - start_bracket: (
+        - expression:
+            quoted_literal: "'x'"
+        - comma: ','
+        - expression:
+            numeric_literal: '1'
+        - end_bracket: )
+    - upsert_clause:
+      - keyword: 'ON'
+      - keyword: CONFLICT
+      - conflict_target:
+          bracketed:
+            start_bracket: (
+            index_column_definition:
+              expression:
+                function:
+                  function_name:
+                    function_name_identifier: lower
+                  function_contents:
+                    bracketed:
+                      start_bracket: (
+                      expression:
+                        column_reference:
+                          naked_identifier: a
+                      end_bracket: )
+              keyword: DESC
+            end_bracket: )
       - keyword: DO
       - keyword: NOTHING
 - statement_terminator: ;

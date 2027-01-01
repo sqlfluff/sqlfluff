@@ -1,0 +1,95 @@
+# YML test files are auto-generated from SQL files and should not be edited by
+# hand. To help enforce this, the "hash" field in the file must match a hash
+# computed by SQLFluff when running the tests. Please run
+# `python test/generate_parse_fixture_yml.py`  to generate them after adding or
+# altering SQL files.
+_hash: 933ecf3d3690354f8f8e94b3ef5c1742e5df75831acb4b8c7051fc9c0fdad37b
+file:
+- statement:
+    access_statement:
+      grant_statement:
+      - keyword: GRANT
+      - access_permissions:
+        - access_permission:
+            keyword: SELECT
+        - comma: ','
+        - access_permission:
+            keyword: RELOAD
+        - comma: ','
+        - access_permission:
+            keyword: PROCESS
+        - comma: ','
+        - access_permission:
+          - keyword: LOCK
+          - keyword: TABLES
+        - comma: ','
+        - access_permission:
+          - keyword: REPLICATION
+          - keyword: CLIENT
+      - keyword: 'ON'
+      - access_object:
+          wildcard_identifier:
+          - star: '*'
+          - dot: .
+          - star: '*'
+      - keyword: TO
+      - role_reference:
+        - quoted_identifier: "'backup'"
+        - at_sign_literal: '@'
+        - quoted_identifier: "'localhost'"
+- statement_terminator: ;
+- statement:
+    access_statement:
+      grant_statement:
+      - keyword: GRANT
+      - access_permissions:
+        - access_permission:
+          - keyword: CREATE
+          - keyword: TEMPORARY
+          - keyword: TABLES
+        - comma: ','
+        - access_permission:
+          - keyword: ALTER
+          - keyword: ROUTINE
+        - comma: ','
+        - access_permission:
+            keyword: DROP
+        - comma: ','
+        - access_permission:
+            keyword: INDEX
+        - comma: ','
+        - access_permission:
+            keyword: ALTER
+      - keyword: 'ON'
+      - access_object:
+          wildcard_identifier:
+            naked_identifier: db1
+            dot: .
+            star: '*'
+      - keyword: TO
+      - role_reference:
+        - quoted_identifier: "'app'"
+        - at_sign_literal: '@'
+        - quoted_identifier: "'%'"
+- statement_terminator: ;
+- statement:
+    access_statement:
+      revoke_statement:
+      - keyword: REVOKE
+      - access_permissions:
+          access_permission:
+          - keyword: GRANT
+          - keyword: OPTION
+      - keyword: 'ON'
+      - access_object:
+          wildcard_identifier:
+            naked_identifier: db1
+            dot: .
+            star: '*'
+      - keyword: FROM
+      - access_target:
+          role_reference:
+          - quoted_identifier: "'app'"
+          - at_sign_literal: '@'
+          - quoted_identifier: "'%'"
+- statement_terminator: ;

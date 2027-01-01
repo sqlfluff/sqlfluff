@@ -34,6 +34,8 @@ create view foo with (check_option=cascaded) as select * from OTHER_VIEW;
 create view foo with (opt1, opt2=5, opt3='str', ns.opt4, ns.opt5=6, ns.opt6='str', opt7=ASC)
     as select 1;
 
+create view foo as select * from OTHER_VIEW with check option;
+create view foo as select * from OTHER_VIEW where a > 1 with check option;
 create view foo as select * from OTHER_VIEW with local check option;
 create view foo as select * from OTHER_VIEW with cascaded check option;
 

@@ -4,6 +4,7 @@ import contextvars
 import logging
 import os
 import pickle
+import sys
 import threading
 from unittest.mock import patch
 
@@ -692,6 +693,26 @@ def test__parallel_runner__worker_base_exception_skips_file(monkeypatch):
     assert [linted_file.path for linted_file in results] == [other]
 
 
+def test__parallel_runner__workers_use_recursion_limit(tmp_path):
+    """Worker processes use the main process's recursion limit."""
+    nested = "ABS(" * 60 + "1" + ")" * 60
+    for fname in ("a.sql", "b.sql"):
+        (tmp_path / fname).write_text(f"SELECT {nested} AS x\n")
+    lntr = Linter(
+        config=FluffConfig(
+            overrides={"dialect": "ansi", "max_parse_depth": 0, "rules": "LT12"}
+        )
+    )
+    original_limit = sys.getrecursionlimit()
+    sys.setrecursionlimit(5000)
+    try:
+        result = lntr.lint_paths((str(tmp_path),), processes=2)
+    finally:
+        sys.setrecursionlimit(original_limit)
+    assert result.stats(1, 0)["files"] == 2
+    assert result.get_violations() == []
+
+
 def test__parallel_runner__apply_unpickles_root_config_once():
     """A worker unpickles root_config and builds its Linter once, then reuses both."""
     fname = "test/fixtures/linter/passing.sql"
@@ -729,8 +750,9 @@ def test__parallel_runner__apply_bad_root_config():
     [
         # The main process won't read the tree of a clean file it doesn't keep.
         ("test/fixtures/linter/passing.sql", False, True, False),
-        # In fix mode, it reads the tree to write fixes.
-        ("test/fixtures/linter/comma_errors.sql", False, True, True),
+        # In fix mode, source_patches are already computed in the worker, so
+        # the tree is dropped too.
+        ("test/fixtures/linter/comma_errors.sql", False, True, False),
         # In lint mode, it never writes fixes, so even fixable files drop the tree.
         ("test/fixtures/linter/comma_errors.sql", False, False, False),
         # And it may read any tree of a file it keeps.
@@ -757,8 +779,9 @@ def test__parallel_runner__apply_leaves_out_unused_tree(
 @pytest.mark.parametrize(
     "fix,expected_trees",
     [
-        # In fix mode, the clean file drops its tree; the fixable one keeps it.
-        (True, {"passing.sql": False, "comma_errors.sql": True}),
+        # In fix mode, source_patches are computed in the worker so both files
+        # drop their trees while still producing identical fixed output/records.
+        (True, {"passing.sql": False, "comma_errors.sql": False}),
         # In lint mode, no fixes are written so both files drop their trees.
         (False, {"passing.sql": False, "comma_errors.sql": False}),
     ],
@@ -789,6 +812,83 @@ def test__linter__parallel_records_without_trees(monkeypatch, fix, expected_tree
     parallel = records(2)
     assert trees_received == expected_trees
     assert parallel == records(1)
+
+
+def test__linter__parallel_apply_fixes_without_trees(monkeypatch, tmp_path):
+    """Parallel fix with retain_files=False writes identical SQL without trees."""
+    monkeypatch.setattr(Linter, "allow_process_parallelism", False)
+    src = os.path.abspath("test/fixtures/linter/comma_errors.sql")
+    with open(src, encoding="utf-8") as f:
+        original_sql = f.read()
+
+    seq_file = tmp_path / "seq.sql"
+    par_file = tmp_path / "par.sql"
+    clean_file = tmp_path / "clean.sql"
+    seq_file.write_text(original_sql, encoding="utf-8")
+    par_file.write_text(original_sql, encoding="utf-8")
+    clean_file.write_text("SELECT 1\n", encoding="utf-8")
+
+    trees_received: dict[str, bool] = {}
+    real_add = LintedDir.add
+
+    def add(self, file):
+        trees_received[os.path.basename(file.path)] = file.tree is not None
+        real_add(self, file)
+
+    monkeypatch.setattr(LintedDir, "add", add)
+
+    Linter(dialect="ansi").lint_paths(
+        (str(seq_file),),
+        fix=True,
+        apply_fixes=True,
+        processes=1,
+        retain_files=False,
+    )
+    # Pass two files so get_runner() uses ParallelRunner rather than SequentialRunner.
+    Linter(dialect="ansi").lint_paths(
+        (str(clean_file), str(par_file)),
+        fix=True,
+        apply_fixes=True,
+        processes=2,
+        retain_files=False,
+    )
+
+    assert trees_received["clean.sql"] is False
+    assert trees_received["par.sql"] is False
+    fixed_par = par_file.read_text(encoding="utf-8")
+    assert fixed_par == seq_file.read_text(encoding="utf-8")
+    assert fixed_par != original_sql
+
+
+def test__parallel_runner__without_unused_tree_edge_cases():
+    """Cover _without_unused_tree when tree is None or retained for fix."""
+    from sqlfluff.core.linter.linted_file import LintedFile
+    from sqlfluff.core.linter.runner import ParallelRunner
+    from sqlfluff.core.templaters import TemplatedFile
+
+    tf = TemplatedFile.from_string("SELECT 1\n")
+
+    linted = Linter(dialect="ansi").lint_string("SELECT a from b\n", fix=True)
+
+    # No tree and no violations: returned unchanged.
+    empty_file = LintedFile(
+        path="empty.sql",
+        violations=[],
+        timings=linted.timings,
+        tree=None,
+        ignore_mask=None,
+        templated_file=tf,
+        encoding="utf8",
+    )
+    assert ParallelRunner._without_unused_tree(empty_file, fix=False) is empty_file
+
+    # Fix mode with fixable violations and no precomputed source_patches: keeps
+    # tree so persist_tree() can still generate patches, while stripping violations.
+    no_patches = linted._replace(source_patches=None)
+    result = ParallelRunner._without_unused_tree(no_patches, fix=True)
+    assert result.tree is no_patches.tree
+    assert result.violations
+    assert result.violations[0].to_dict() == no_patches.violations[0].to_dict()
 
 
 def test__parallel_runner__skip_file_handled_in_run():
@@ -1644,11 +1744,21 @@ def test_delayed_exception():
 
 
 def test__linter__inline_templater() -> None:
-    """An inline templater applies only to the current SQL file (#7114)."""
-    linter = Linter()
+    """SQL files cannot change the templater chosen by the project."""
+    linter = Linter(dialect="ansi")
+    with fluff_log_catcher(logging.WARNING, "sqlfluff.config") as caplog:
+        parsed = linter.parse_string("-- sqlfluff:templater:raw\nSELECT {{ 42 }}")
+
+    assert "core:templater" in caplog.text
+    assert not parsed.violations
+    assert parsed.tree.raw.endswith("SELECT 42")
+
+
+def test__linter__inline_placeholder_values() -> None:
+    """A configured placeholder templater still accepts per-file values."""
+    config = FluffConfig(overrides={"dialect": "tsql", "templater": "placeholder"})
+    linter = Linter(config=config)
     parsed = linter.parse_string(
-        "-- sqlfluff:dialect:tsql\n"
-        "-- sqlfluff:templater:placeholder\n"
         "-- sqlfluff:templater:placeholder:param_style:question_mark\n"
         "-- sqlfluff:templater:placeholder:1:'2000-01-01'\n"
         "-- sqlfluff:templater:placeholder:2:'2000-01-31'\n"
@@ -1657,8 +1767,11 @@ def test__linter__inline_templater() -> None:
     assert not parsed.violations
     assert parsed.tree.raw.endswith("BETWEEN '2000-01-01' AND '2000-01-31';")
 
-    other = linter.parse_string("-- sqlfluff:dialect:ansi\nSELECT {{ 42 }}")
-    assert other.tree.raw.endswith("SELECT 42")
+    other = linter.parse_string(
+        "-- sqlfluff:templater:placeholder:param_style:question_mark\nSELECT ?"
+    )
+    assert not other.violations
+    assert other.tree.raw.endswith("SELECT 1")
 
 
 def test__attempt_to_change_templater_warning():
@@ -2050,3 +2163,190 @@ def test__linter__dir_config_align_not_shared(tmp_path, order):
     assert fixed["plain.sql"].endswith("SELECT e AS f\nFROM t;\n")
     # Aligned within the file.
     assert fixed["inline.sql"].endswith("SELECT e     AS f\nFROM t;\n")
+
+
+def test__linter__dir_config_reuses_parent_for_empty_subdirs(tmp_path, monkeypatch):
+    """Empty nested subdirectories reuse their nearest config-bearing ancestor."""
+    (tmp_path / ".sqlfluff").write_text("[sqlfluff]\ndialect = ansi\nrules = LT01\n")
+    sub1 = tmp_path / "models" / "m1"
+    sub2 = tmp_path / "models" / "m2" / "deep"
+    override_dir = tmp_path / "models" / "custom"
+    sub1.mkdir(parents=True)
+    sub2.mkdir(parents=True)
+    override_dir.mkdir(parents=True)
+    (override_dir / ".sqlfluff").write_text("[sqlfluff]\ndialect = postgres\n")
+    for d in (sub1, sub2, override_dir):
+        (d / "q.sql").write_text("SELECT 1\n")
+
+    root = FluffConfig(require_dialect=False)
+    calls: list[str] = []
+    orig_make_child = root.make_child_from_path
+
+    def spy_make_child(path, require_dialect=True):
+        calls.append(path)
+        return orig_make_child(path, require_dialect=require_dialect)
+
+    monkeypatch.setattr(root, "make_child_from_path", spy_make_child)
+    lntr = Linter(config=root)
+
+    cfg1 = lntr.render_file(str(sub1 / "q.sql"), root).config
+    cfg2 = lntr.render_file(str(sub2 / "q.sql"), root).config
+    cfg_custom = lntr.render_file(str(override_dir / "q.sql"), root).config
+
+    assert cfg1 is cfg2
+    assert cfg1.get("dialect") == "ansi"
+    assert cfg_custom is not cfg1
+    assert cfg_custom.get("dialect") == "postgres"
+    # Only two make_child_from_path calls: tmp_path (shared) and override_dir.
+    assert len(calls) == 2
+
+    # Matches uncached resolution for every file, and inline overrides in a
+    # reused empty subdirectory do not mutate the shared ancestor config.
+    (sub1 / "inline.sql").write_text("-- sqlfluff:dialect:bigquery\nSELECT 1\n")
+    cfg_inline = lntr.render_file(str(sub1 / "inline.sql"), root).config
+    assert cfg_inline.get("dialect") == "bigquery"
+    assert cfg_inline is not cfg1
+    assert lntr.render_file(str(sub2 / "q.sql"), root).config is cfg1
+    assert cfg1.get("dialect") == "ansi"
+
+    for d in (sub1, sub2, override_dir):
+        fname = str(d / "q.sql")
+        cached = lntr.render_file(fname, root).config
+        _, uncached, _ = Linter.load_raw_file_and_config(fname, root)
+        assert cached.diff_to(uncached) == {}
+        assert uncached.diff_to(cached) == {}
+
+
+def test__linter__dir_config_ignore_local_symlink_and_env_changes(
+    tmp_path, monkeypatch
+):
+    """ignore_local_config shares one config; symlinks, cwd/HOME, and drives stay safe."""
+    root_a = tmp_path / "a"
+    root_b = tmp_path / "b"
+    sub_a = root_a / "sub"
+    nested_b = root_b / "nested"
+    sub_a.mkdir(parents=True)
+    nested_b.mkdir(parents=True)
+    (root_a / ".sqlfluff").write_text("[sqlfluff]\ndialect = ansi\n")
+    (root_b / ".sqlfluff").write_text("[sqlfluff]\ndialect = postgres\n")
+    (sub_a / "q.sql").write_text("SELECT 1\n")
+    (root_b / "q.sql").write_text("SELECT 1\n")
+    (nested_b / "q.sql").write_text("SELECT 1\n")
+
+    # ignore_local_config=True calls make_child_from_path once across directories.
+    ign_root = FluffConfig(
+        overrides={"dialect": "mysql"},
+        ignore_local_config=True,
+    )
+    ign_calls: list[str] = []
+    orig_ign = ign_root.make_child_from_path
+    monkeypatch.setattr(
+        ign_root,
+        "make_child_from_path",
+        lambda path, require_dialect=True: (
+            ign_calls.append(path) or orig_ign(path, require_dialect=require_dialect)
+        ),
+    )
+    lntr_ign = Linter(config=ign_root)
+    c1 = lntr_ign.render_file(str(sub_a / "q.sql"), ign_root).config
+    c2 = lntr_ign.render_file(str(root_b / "q.sql"), ign_root).config
+    assert c1 is c2
+    assert c1.get("dialect") == "mysql"
+    assert len(ign_calls) == 1
+
+    # Symlink under root_a pointing to root_b (and a nested child under it)
+    # must resolve root_b's dialect, not root_a's.
+    link_dir = root_a / "link_to_b"
+    try:
+        link_dir.symlink_to(root_b, target_is_directory=True)
+    except OSError:  # pragma: no cover
+        pass
+    else:
+        lntr = Linter(config=FluffConfig(require_dialect=False))
+        root = FluffConfig(require_dialect=False)
+        cfg_a = lntr.render_file(str(sub_a / "q.sql"), root).config
+        cfg_link = lntr.render_file(str(link_dir / "q.sql"), root).config
+        cfg_link_nested = lntr.render_file(
+            str(link_dir / "nested" / "q.sql"), root
+        ).config
+        assert cfg_a.get("dialect") == "ansi"
+        assert cfg_link.get("dialect") == "postgres"
+        assert cfg_link_nested.get("dialect") == "postgres"
+
+    # Changing cwd invalidates cached configs that depend on cwd (e.g., relative
+    # extra_config_path), producing the new config instead of the stale one.
+    (root_a / "extra.cfg").write_text("[sqlfluff]\ndialect = sqlite\n")
+    (root_b / "extra.cfg").write_text("[sqlfluff]\ndialect = duckdb\n")
+    monkeypatch.chdir(root_a)
+    rel_root = FluffConfig(extra_config_path="extra.cfg", require_dialect=False)
+    lntr_cwd = Linter(config=rel_root)
+    cfg_before = lntr_cwd.render_file(str(sub_a / "q.sql"), rel_root).config
+    assert cfg_before.get("dialect") == "sqlite"
+    monkeypatch.chdir(root_b)
+    cfg_after = lntr_cwd.render_file(str(sub_a / "q.sql"), rel_root).config
+    assert cfg_after.get("dialect") == "duckdb"
+    assert cfg_after is not cfg_before
+
+    # Changing HOME / USERPROFILE invalidates cached configs (including
+    # ignore_local_config=True with a ~-prefixed extra_config_path).
+    def set_home(path):
+        monkeypatch.setenv("HOME", str(path))
+        monkeypatch.setenv("USERPROFILE", str(path))
+
+    home1 = tmp_path / "home1"
+    home2 = tmp_path / "home2"
+    plain_dir = tmp_path / "plain" / "sub"
+    home1.mkdir()
+    home2.mkdir()
+    plain_dir.mkdir(parents=True)
+    (home1 / ".sqlfluff").write_text("[sqlfluff]\ndialect = ansi\n")
+    (home2 / ".sqlfluff").write_text("[sqlfluff]\ndialect = postgres\n")
+    (plain_dir / "q.sql").write_text("SELECT 1\n")
+    monkeypatch.chdir(plain_dir.parent)
+    home_root = FluffConfig(require_dialect=False)
+    lntr_home = Linter(config=home_root)
+    set_home(home1)
+    cfg_h1 = lntr_home.render_file(str(plain_dir / "q.sql"), home_root).config
+    assert cfg_h1.get("dialect") == "ansi"
+    set_home(home2)
+    cfg_h2 = lntr_home.render_file(str(plain_dir / "q.sql"), home_root).config
+    assert cfg_h2.get("dialect") == "postgres"
+    assert cfg_h2 is not cfg_h1
+
+    ign_home_root = FluffConfig(
+        extra_config_path="~/.sqlfluff",
+        ignore_local_config=True,
+        require_dialect=False,
+    )
+    lntr_ign_home = Linter(config=ign_home_root)
+    set_home(home1)
+    cfg_ih1 = lntr_ign_home.render_file(str(plain_dir / "q.sql"), ign_home_root).config
+    assert cfg_ih1.get("dialect") == "ansi"
+    set_home(home2)
+    cfg_ih2 = lntr_ign_home.render_file(str(plain_dir / "q.sql"), ign_home_root).config
+    assert cfg_ih2.get("dialect") == "postgres"
+    assert cfg_ih2 is not cfg_ih1
+
+    # Simulated cross-drive paths (Windows) must not climb into parent dirs.
+    monkeypatch.chdir(root_a)
+    drive_root = FluffConfig(require_dialect=False)
+    drive_calls: list[str] = []
+    stub_cfg = FluffConfig(overrides={"dialect": "ansi"})
+
+    def fake_make_child(path, require_dialect=True):
+        drive_calls.append(path)
+        return stub_cfg
+
+    monkeypatch.setattr(drive_root, "make_child_from_path", fake_make_child)
+    orig_splitdrive = os.path.splitdrive
+    monkeypatch.setattr(
+        os.path,
+        "splitdrive",
+        lambda p: (
+            ("Z:", orig_splitdrive(p)[1]) if "nested" in p else orig_splitdrive(p)
+        ),
+    )
+    lntr_drive = Linter(config=drive_root)
+    target_file = str(nested_b / "q.sql")
+    assert lntr_drive._dir_config(target_file, drive_root) is stub_cfg
+    assert drive_calls == [target_file]

@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: 9c3e497417c895b6c6bc59115a299de4e206768b3475a12aaa27a46a51bb529b
+_hash: b4cb9f4e7b0363220f42de08ff73bf0515e22930a6700f52036e0721e5c0f270
 file:
   batch:
   - statement:
@@ -19,7 +19,8 @@ file:
           column_definition:
             quoted_identifier: '[id]'
             data_type:
-              keyword: INT
+              primitive_type:
+                data_type_identifier: INT
             column_constraint_segment:
             - keyword: NOT
             - keyword: 'NULL'
@@ -67,7 +68,8 @@ file:
           column_definition:
             quoted_identifier: '[id]'
             data_type:
-              keyword: INT
+              primitive_type:
+                data_type_identifier: INT
             column_constraint_segment:
             - keyword: NOT
             - keyword: 'NULL'
@@ -121,7 +123,8 @@ file:
           column_definition:
             quoted_identifier: '[id]'
             data_type:
-              keyword: INT
+              primitive_type:
+                data_type_identifier: INT
             column_constraint_segment:
             - keyword: NOT
             - keyword: 'NULL'
@@ -170,7 +173,8 @@ file:
           column_definition:
             quoted_identifier: '[id]'
             data_type:
-              keyword: INT
+              primitive_type:
+                data_type_identifier: INT
             column_constraint_segment:
             - keyword: NOT
             - keyword: 'NULL'
@@ -219,7 +223,8 @@ file:
           column_definition:
             quoted_identifier: '[id]'
             data_type:
-              keyword: INT
+              primitive_type:
+                data_type_identifier: INT
             column_constraint_segment:
             - keyword: NOT
             - keyword: 'NULL'
@@ -268,7 +273,8 @@ file:
           column_definition:
             quoted_identifier: '[id]'
             data_type:
-              keyword: INT
+              primitive_type:
+                data_type_identifier: INT
             column_constraint_segment:
             - keyword: NOT
             - keyword: 'NULL'

@@ -38,10 +38,10 @@ def clean_docstring(text: str) -> str:
 
     # Replace single-quoted code snippets with backticks
     # Matches patterns like 'path/to/file.sql', '--option', 'stdin', '-', etc.
-    # Pattern: single quote, followed by content (non-quote chars), followed by
-    # single quote
+    # Pattern: char anything other than letter/digit/underscore, single quote, content (non-quote chars),
+    # single quote, char anything other than letter/digit/underscore
     # This will match code-like strings but not contractions like "it's"
-    cleaned = re.sub(r"'([^']+)'", r"`\1`", cleaned)
+    cleaned = re.sub(r"(?<!\w)'([^'\n]+)'(?!\w)", r"`\1`", cleaned)
 
     return cleaned
 
@@ -95,13 +95,7 @@ def format_option_type(param: click.Parameter) -> str:
     Returns:
         Human-readable type string
     """
-    if isinstance(param.type, click.Choice):
-        choices = param.type.choices
-        # Limit displayed choices if there are many
-        if len(choices) > 5:
-            return f"Choice ({len(choices)} options)"
-        return f"Choice: {', '.join(choices)}"
-    elif isinstance(param.type, click.Path):
+    if isinstance(param.type, click.Path):
         return "Path"
     elif isinstance(param.type, click.types.IntParamType):
         return "Integer"
@@ -127,10 +121,26 @@ def format_option_default(param: click.Parameter) -> str:
     if param.default is None:
         return ""
     if hasattr(param, "is_flag") and param.is_flag:
-        return "false" if not param.default else "true"
+        return "true" if param.default is True else "false"
     if callable(param.default):
         return "(dynamic)"
     return str(param.default)
+
+
+def format_parameter_help(param: click.Parameter) -> str:
+    """Format the description of parameters for display.
+
+    Args:
+        param: Click parameter object
+
+    Returns:
+        Formatted description
+    """
+    help_text = clean_docstring(getattr(param, "help", "") or "")
+    if isinstance(param.type, click.Choice):
+        choices = ", ".join(f"`{choice}`" for choice in param.type.choices)
+        help_text = f"{help_text} Possible values: {choices}.".strip()
+    return help_text
 
 
 def get_option_names(param: click.Parameter) -> str:
@@ -173,7 +183,7 @@ def extract_command_info(cmd_name: str, cmd: click.Command) -> dict[str, Any]:
             "names": get_option_names(param),
             "type": format_option_type(param),
             "default": format_option_default(param),
-            "help": clean_docstring(getattr(param, "help", "") or ""),
+            "help": format_parameter_help(param),
             "required": param.required,
             "is_flag": getattr(param, "is_flag", False),
             "is_argument": isinstance(param, click.Argument),

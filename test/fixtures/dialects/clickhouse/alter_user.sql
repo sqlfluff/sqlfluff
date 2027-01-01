@@ -1,0 +1,27 @@
+ALTER USER user DEFAULT ROLE role1, role2;
+
+ALTER USER user DEFAULT ROLE ALL EXCEPT role1, role2;
+
+ALTER USER john GRANTEES jack;
+
+ALTER USER user1 ADD IDENTIFIED WITH plaintext_password BY '1', bcrypt_password BY '2';
+
+ALTER USER user1 ADD IDENTIFIED WITH no_password;
+
+ALTER USER user1 IDENTIFIED WITH plaintext_password BY '1', bcrypt_password BY '2';
+
+ALTER USER user1 RESET AUTHENTICATION METHODS TO NEW;
+
+ALTER USER user1 DEFAULT DATABASE database1;
+
+ALTER USER IF EXISTS john ON CLUSTER my_cluster RENAME TO jack;
+
+ALTER USER john NOT IDENTIFIED VALID UNTIL '2027-01-01';
+
+ALTER USER john ADD HOST IP '127.0.0.1' DROP HOST LIKE '%';
+
+ALTER USER john DROP SETTINGS max_memory_usage, MODIFY SETTINGS max_threads = 8;
+
+ALTER USER john DROP PROFILES old_profile, ADD PROFILES 'readonly';
+
+ALTER USER john DROP ALL PROFILES;

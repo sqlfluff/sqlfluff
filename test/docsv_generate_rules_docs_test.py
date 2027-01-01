@@ -68,3 +68,10 @@ def test_configurable_rules_keep_option_tables(
     assert NO_OPTIONS_NOTICE not in section
     for option in options:
         assert f"| `{option}` |" in section
+
+
+def test_rule_pages_incorrect_notes(generated_rules_docs: Path) -> None:
+    """Ensure rule pages do not contain incorrectly formatted note blocks."""
+    for page in generated_rules_docs.glob("*.md"):
+        markdown = page.read_text(encoding="utf-8")
+        assert ".. note:" not in markdown

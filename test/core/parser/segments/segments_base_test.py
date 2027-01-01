@@ -1,5 +1,6 @@
 """Test the BaseSegment class."""
 
+import copy
 import pickle
 from itertools import product
 
@@ -281,8 +282,8 @@ def test__parser__base_segments_base_compare(DummySegment, DummyAuxSegment):
     assert ds1 != dsa2
 
 
-def test__parser__base_segments_raw_segment_index(DummySegment):
-    """Test raw_segment_index() gives the same answers as list.index()."""
+def _make_raw_index_segments(DummySegment):
+    """Build a segment tree with equal zero-length and copied-uuid leaves."""
     template = TemplatedFile.from_string("foobar")
     foo = RawSegment("foo", PositionMarker(slice(0, 3), slice(0, 3), template))
     bar = RawSegment("bar", PositionMarker(slice(3, 6), slice(3, 6), template))
@@ -290,7 +291,16 @@ def test__parser__base_segments_raw_segment_index(DummySegment):
     empty1 = RawSegment("", PositionMarker(slice(3, 3), slice(3, 3), template))
     empty2 = RawSegment("", PositionMarker(slice(3, 3), slice(3, 3), template))
     # A copy shares the uuid of the original, so they are equal too.
-    seg = DummySegment([foo, empty1, empty2, bar, foo.copy()])
+    foo_copy = foo.copy()
+    seg = DummySegment([foo, empty1, empty2, bar, foo_copy])
+    return template, foo, bar, empty1, empty2, foo_copy, seg
+
+
+def test__parser__base_segments_raw_segment_index(DummySegment):
+    """Test raw_segment_index() gives the same answers as list.index()."""
+    template, foo, bar, _empty1, empty2, _foo_copy, seg = _make_raw_index_segments(
+        DummySegment
+    )
     for probe in (
         foo,
         bar,
@@ -311,6 +321,82 @@ def test__parser__base_segments_raw_segment_index(DummySegment):
     ):
         with pytest.raises(ValueError):
             seg.raw_segment_index(probe)
+
+
+def test__parser__base_segments_raw_segment_index_by_id(DummySegment):
+    """Test raw_segment_index_by_id() locates segments by identity."""
+    template, foo, bar, empty1, empty2, foo_copy, seg = _make_raw_index_segments(
+        DummySegment
+    )
+
+    # Identity hits return each segment's own index (even when an earlier equal
+    # segment exists) and do not build _raw_segment_indices.
+    assert seg.raw_segment_index_by_id(foo) == 0
+    assert seg.raw_segment_index_by_id(empty1) == 1
+    assert seg.raw_segment_index_by_id(empty2) == 2
+    assert seg.raw_segment_index_by_id(bar) == 3
+    assert seg.raw_segment_index_by_id(foo_copy) == 4
+    assert "_raw_segment_indices" not in seg.__dict__
+
+    # Same object instance appearing twice returns its first index.
+    dup_seg = DummySegment([foo, bar, foo])
+    assert dup_seg.raw_segment_index_by_id(foo) == 0
+
+    # pos_marker reassignment preserves _raw_segment_id_indices; copy(),
+    # copy(segments=...), _position_segments(), invalidate_caches(), and
+    # segments reassignment (direct or on a descendant) all clear it.
+    seg.pos_marker = PositionMarker(slice(0, 6), slice(0, 6), template)
+    assert "_raw_segment_id_indices" in seg.__dict__
+    copied = seg.copy()
+    assert "_raw_segment_id_indices" not in copied.__dict__
+    assert copied.raw_segment_index_by_id(copied.raw_segments[4]) == 4
+    assert "_raw_segment_indices" not in copied.__dict__
+
+    replaced = seg.copy(segments=(bar, foo))
+    assert "_raw_segment_id_indices" not in replaced.__dict__
+    assert replaced.raw_segment_index_by_id(foo) == 1
+
+    shifted_parent = PositionMarker(slice(0, 6), slice(0, 6), template, 5, 1)
+    repositioned = BaseSegment._position_segments((seg,), parent_pos=shifted_parent)[0]
+    assert "_raw_segment_id_indices" not in repositioned.__dict__
+    assert repositioned.raw_segment_index_by_id(repositioned.raw_segments[4]) == 4
+
+    seg.invalidate_caches()
+    assert "_raw_segment_id_indices" not in seg.__dict__
+    assert seg.raw_segment_index_by_id(foo_copy) == 4
+
+    nested = DummySegment((DummySegment((foo,)), bar))
+    assert nested.raw_segment_index_by_id(bar) == 1
+    nested.segments[0].segments = (foo, empty1)
+    assert "_raw_segment_id_indices" not in nested.__dict__
+    assert nested.raw_segment_index_by_id(bar) == 2
+    nested.segments = (bar, foo)
+    assert "_raw_segment_id_indices" not in nested.__dict__
+    assert nested.raw_segment_index_by_id(foo) == 1
+
+    # RawSegment leaf lookups avoid populating _raw_segment_id_indices at all.
+    assert foo.raw_segment_index_by_id(foo) == 0
+    assert "_raw_segment_id_indices" not in foo.__dict__
+    assert foo.raw_segment_index_by_id(foo.copy()) == 0
+    with pytest.raises(ValueError):
+        foo.raw_segment_index_by_id(bar)
+
+    # pickle and copy.deepcopy strip stale memory-address caches.
+    picklable = BaseSegment((foo, empty1, empty2, bar, foo_copy))
+    assert picklable.raw_segment_index_by_id(foo_copy) == 4
+    for round_tripped in (
+        pickle.loads(pickle.dumps(picklable)),
+        copy.deepcopy(picklable),
+    ):
+        assert "_raw_segment_id_indices" not in round_tripped.__dict__
+        assert round_tripped.raw_segment_index_by_id(round_tripped.raw_segments[4]) == 4
+        assert "_raw_segment_indices" not in round_tripped.__dict__
+
+    # Detached equal segments fall back to raw_segments.index(); missing ones raise.
+    assert seg.raw_segment_index_by_id(bar.copy()) == 3
+    with pytest.raises(ValueError):
+        seg.raw_segment_index_by_id(RawSegment("missing"))
+    assert "_raw_segment_indices" not in seg.__dict__
 
 
 def test__parser__base_segments_select_children(DummySegment):
@@ -643,6 +729,7 @@ def test__parser__base_segments_cached_property_names_autodetected():
         "raw_upper",
         "raw_segments",
         "_raw_segment_indices",
+        "_raw_segment_id_indices",
         "raw_segments_with_ancestors",
         "source_fixes",
         "first_non_whitespace_segment_raw_upper",

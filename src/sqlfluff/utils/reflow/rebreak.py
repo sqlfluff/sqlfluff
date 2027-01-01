@@ -620,12 +620,13 @@ def rebreak_sequence(
                 and elem_buff[loc.prev.newline_pt_idx].num_newlines() == 1
             ):
                 reflow_logger.debug("  Leading Easy Case")
-                # Simple case. No comments.
-                # Strip newlines from the previous point. Apply the indent
-                # to the next point.
-                new_results, next_point = next_point.indent_to(
-                    prev_point.get_indent() or "", after=loc.target
-                )
+                # Transfer the indent only when inserting a line break.
+                # After a standalone target the next line has its own indent.
+                new_results = []
+                if not next_point.num_newlines():
+                    new_results, next_point = next_point.indent_to(
+                        prev_point.get_indent() or "", after=loc.target
+                    )
                 new_results, prev_point = prev_point.respace_point(
                     cast(ReflowBlock, elem_buff[loc.prev.adj_pt_idx - 1]),
                     cast(ReflowBlock, elem_buff[loc.prev.adj_pt_idx + 1]),

@@ -72,7 +72,7 @@ class Rule_ST11(BaseRule):
     ignoring this rule for that specific line by using ``-- noqa: ST11`` at
     the end of the line.
 
-    .. note:
+    .. note::
 
        To avoid sticky situations with casing and quoting in different dialects
        this rule uses case-insensitive comparison. That means if you have two

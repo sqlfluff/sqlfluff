@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: a6913e5299fe3adba53218733dbb030f8c8063bd93c457ef6e510b33690008b4
+_hash: 178350e692485c58ce5a5cad3753c717a17baff4b8a21d5e9c57ad5b074c28f9
 file:
   batch:
     statement:
@@ -17,13 +17,14 @@ file:
       - procedure_parameter_list:
         - parameter: '@param1'
         - data_type:
-            keyword: nvarchar
-            bracketed_arguments:
-              bracketed:
-                start_bracket: (
-                expression:
-                  integer_literal: '10'
-                end_bracket: )
+            primitive_type:
+              data_type_identifier: nvarchar
+              bracketed_arguments:
+                bracketed:
+                  start_bracket: (
+                  expression:
+                    integer_literal: '10'
+                  end_bracket: )
         - comparison_operator:
             raw_comparison_operator: '='
         - expression:
@@ -31,7 +32,8 @@ file:
         - comma: ','
         - parameter: '@param2'
         - data_type:
-            keyword: int
+            primitive_type:
+              data_type_identifier: int
         - comparison_operator:
             raw_comparison_operator: '='
         - expression:

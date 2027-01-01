@@ -37,6 +37,9 @@ class Rule_CV11(BaseRule):
         This rule is disabled by default for Teradata because it supports different
         type casting apart from CONVERT and ::
         e.g DATE '2007-01-01', '9999-12-31' (DATE).
+        It is also disabled for Oracle, Athena, and Trino because they do not
+        support ``::`` or a type-casting ``CONVERT`` (Oracle's ``CONVERT``
+        converts character sets, not types).
 
     .. note::
         MySQL and the dialects that inherit it (MariaDB, Doris, StarRocks) take
@@ -45,6 +48,11 @@ class Rule_CV11(BaseRule):
         order appropriately when converting between styles.
         ``CONVERT(expr USING transcoding_name)`` is character set transcoding,
         not a type cast, and is left untouched.
+
+    .. note::
+        ClickHouse also accepts ``CAST(expr, 'type')``, where the type is an
+        expression instead of a type name. ``::`` doesn't accept that, so this
+        form is left untouched.
 
     **Anti-pattern**
 
@@ -329,11 +337,11 @@ class Rule_CV11(BaseRule):
         # Config type hints
         self.preferred_type_casting_style: str
 
-        # Rule disabled for teradata, athena, or trino.
+        # Rule disabled for teradata, athena, trino, or oracle.
         # They only support one of the options
         # TODO: add additional dialects that only support a single option here.
         # TODO: add a tier list for dialects support multiples, but not all.
-        if context.dialect.name in ("teradata", "athena", "trino"):
+        if context.dialect.name in ("teradata", "athena", "trino", "oracle"):
             return None
 
         # If we're in a templated section, don't consider the current location.
@@ -354,6 +362,13 @@ class Rule_CV11(BaseRule):
             if not function_name:  # pragma: no cover
                 return None
             elif function_name.raw_upper == "CAST":
+                # ClickHouse's CAST(expr, 'type') takes the type as an expression,
+                # which `::` doesn't accept. Leave it alone.
+                bracketed = functional_context.segment.children(
+                    sp.is_type("function_contents")
+                ).children(sp.is_type("bracketed"))
+                if bracketed.children(sp.is_type("comma")):
+                    return None
                 current_type_casting_style = "cast"
             elif function_name.raw_upper == "CONVERT":
                 # CONVERT(... USING transcoding_name) is character set transcoding,

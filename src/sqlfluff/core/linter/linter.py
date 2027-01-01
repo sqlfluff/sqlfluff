@@ -12,15 +12,22 @@ from typing import TYPE_CHECKING, Any, Optional, Union, cast
 import regex
 from tqdm import tqdm
 
-from sqlfluff.core.config import FluffConfig, progress_bar_configuration
+from sqlfluff.core.config import (
+    FluffConfig,
+    load_config_at_path,
+    progress_bar_configuration,
+)
 from sqlfluff.core.errors import (
     SQLBaseError,
     SQLFluffSkipFile,
     SQLFluffUserError,
     SQLLexError,
     SQLLintError,
+    SQLParseBudgetError,
     SQLParseError,
     SQLTemplaterError,
+    _ArenaAnchor,
+    _ArenaLintFix,
     _SQLRuleError,
 )
 from sqlfluff.core.formatter import FormatterInterface
@@ -41,14 +48,19 @@ from sqlfluff.core.linter.linted_file import (
     LintedFile,
 )
 from sqlfluff.core.linter.linting_result import LintingResult
-from sqlfluff.core.linter.patch import generate_source_patches, merge_source_patches
+from sqlfluff.core.linter.patch import (
+    FixPatch,
+    generate_source_patches,
+    generate_source_patches_from_rs_tree,
+    merge_source_patches,
+)
 from sqlfluff.core.parser import Lexer, Parser
 from sqlfluff.core.parser.markers import PositionMarker
 from sqlfluff.core.parser.segments.base import BaseSegment, SourceFix
 from sqlfluff.core.plugin.host import is_main_process
 from sqlfluff.core.rules import BaseRule, RulePack, get_ruleset
 from sqlfluff.core.rules.crawlers import forget_walk_index
-from sqlfluff.core.rules.fix import LintFix
+from sqlfluff.core.rules.fix import LintFix, arena_fixes_unsafe_for_template
 from sqlfluff.core.rules.noqa import IgnoreMask
 
 if TYPE_CHECKING:  # pragma: no cover
@@ -411,8 +423,9 @@ class Linter:
         self.formatter = formatter
         # Store references to user rule classes
         self.user_rules = user_rules or []
-        # directory -> (root config, file config shared by its files)
-        self._dir_configs: dict[str, tuple[FluffConfig, FluffConfig]] = {}
+        # directory (or "" for ignore_local_config) ->
+        # (root config, cwd, home, shared file config)
+        self._dir_configs: dict[str, tuple[FluffConfig, str, str, FluffConfig]] = {}
         # The last rule pack built, and the config it was built from.
         self._rulepack_cache: Optional[tuple[tuple[str, str, str], RulePack]] = None
 
@@ -466,13 +479,97 @@ class Linter:
 
         It is shared, so it must not be changed.
         """
+        cwd = os.getcwd()
+        home = os.path.abspath(os.path.expanduser("~"))
+        if root_config._ignore_local_config:
+            shared = self._dir_configs.get("")
+            if (
+                shared is not None
+                and shared[0] is root_config
+                and shared[1] == cwd
+                and shared[2] == home
+            ):
+                return shared[3]
+            file_config = root_config.make_child_from_path(fname, require_dialect=False)
+            self._dir_configs[""] = (root_config, cwd, home, file_config)
+            return file_config
+
         directory = os.path.dirname(os.path.abspath(fname))
         cached = self._dir_configs.get(directory)
-        if cached is None or cached[0] is not root_config:
-            file_config = root_config.make_child_from_path(fname, require_dialect=False)
-            self._dir_configs[directory] = (root_config, file_config)
-            return file_config
-        return cached[1]
+        if (
+            cached is not None
+            and cached[0] is root_config
+            and cached[1] == cwd
+            and cached[2] == home
+        ):
+            return cached[3]
+
+        return self._resolve_dir_config(
+            directory, fname, root_config, cwd=cwd, home=home
+        )
+
+    def _resolve_dir_config(
+        self,
+        directory: str,
+        fname: str,
+        root_config: FluffConfig,
+        *,
+        cwd: str,
+        home: str,
+    ) -> FluffConfig:
+        """Resolve and cache a directory's config, reusing parent configs when empty."""
+        norm_cwd = os.path.normcase(cwd)
+        norm_home = os.path.normcase(home)
+        same_drive = (
+            os.path.splitdrive(os.path.normcase(directory))[0]
+            == os.path.splitdrive(norm_cwd)[0]
+        )
+        chain: list[str] = []
+        current = directory
+        file_config: Optional[FluffConfig] = None
+
+        while True:
+            if chain:
+                cached = self._dir_configs.get(current)
+                if (
+                    cached is not None
+                    and cached[0] is root_config
+                    and cached[1] == cwd
+                    and cached[2] == home
+                ):
+                    file_config = cached[3]
+                    break
+
+            parent = os.path.dirname(current)
+            norm_cur = os.path.normcase(current)
+            # Stop climbing across Windows drives/UNC shares (where
+            # iter_intermediate_paths skips intermediate parents), at filesystem
+            # root, missing paths, symlinks, ancestors of cwd/home, or
+            # directories that define local config files.
+            can_inherit = (
+                same_drive
+                and parent != current
+                and os.path.isdir(current)
+                and not os.path.islink(current)
+                and norm_cur != norm_cwd
+                and norm_cur != norm_home
+                and not norm_cwd.startswith(norm_cur + os.sep)
+                and not norm_home.startswith(norm_cur + os.sep)
+                and not load_config_at_path(os.path.realpath(current))
+            )
+            chain.append(current)
+            if not can_inherit:
+                target = fname if current == directory else current
+                file_config = root_config.make_child_from_path(
+                    target, require_dialect=False
+                )
+                break
+            current = parent
+
+        assert file_config is not None
+        for d in chain:
+            self._dir_configs[d] = (root_config, cwd, home, file_config)
+        return file_config
 
     def rule_tuples(self) -> list[RuleTuple]:
         """A simple pass through to access the rule tuples of the rule set."""
@@ -614,7 +711,7 @@ class Linter:
         assert isinstance(max_parse_nodes, int)
         if max_parse_nodes > 0 and len(tokens) > max_parse_nodes:
             anchor = next((seg for seg in tokens if seg.is_code), None)
-            err = SQLParseError(
+            err = SQLParseBudgetError(
                 description=(
                     f"Maximum parse node count exceeded (limit {max_parse_nodes}). "
                     "This may indicate unusually large SQL or a malicious input."
@@ -633,7 +730,7 @@ class Linter:
         if err.segment is None:
             anchor = next((seg for seg in tokens if seg.is_code), None)
             if anchor is not None:
-                return SQLParseError(
+                return type(err)(
                     description=err.description,
                     segment=anchor,
                     ignore=err.ignore,
@@ -1023,23 +1120,9 @@ class Linter:
                     # In order to compute initial_linting_errors correctly, need
                     # to run all rules on the first loop of the main phase.
                     rules_this_phase = rule_pack.rules
-                # Skip tqdm when disabled or inside a worker: tqdm.__new__
-                # creates a multiprocessing.RLock semaphore even when
-                # disable=True, which leaks if a worker is terminated.
-                progress_bar_crawler: Optional[tqdm[BaseRule]] = None
-                if (
-                    progress_bar_configuration.disable_progress_bar is not True
-                    and is_main_process.get()
-                ):
-                    progress_bar_crawler = tqdm(
-                        rules_this_phase,
-                        desc="lint by rules",
-                        leave=False,
-                        disable=progress_bar_configuration.disable_progress_bar,
-                    )
-                    crawlers: Iterable[BaseRule] = progress_bar_crawler
-                else:
-                    crawlers = rules_this_phase
+                progress_bar_crawler, crawlers = cls._make_rule_progress_bar(
+                    rules_this_phase
+                )
 
                 for crawler in crawlers:
                     # Performance: After first loop pass, skip rules that don't
@@ -1179,6 +1262,7 @@ class Linter:
                                     max_parse_depth=config.get("max_parse_depth"),
                                     max_parse_nodes=config.get("max_parse_nodes"),
                                     use_rust_parser=config.rust_parser_enabled(),
+                                    lexer=Lexer(config=config),
                                 )
 
                                 # Check for infinite loops. We use a combination of the
@@ -1276,60 +1360,788 @@ class Linter:
 
         return tree, initial_linting_errors, ignore_mask, rule_timings
 
+    @staticmethod
+    def _is_plain_literal_file(templated_file: Optional["TemplatedFile"]) -> bool:
+        """Return True if ``templated_file`` is an untemplated single-literal file."""
+        return (
+            templated_file is not None
+            and len(templated_file.sliced_file) <= 1
+            and (
+                not templated_file.sliced_file
+                or templated_file.sliced_file[0].slice_type == "literal"
+            )
+            and len(templated_file.raw_sliced) <= 1
+            and (
+                not templated_file.raw_sliced
+                or templated_file.raw_sliced[0].slice_type == "literal"
+            )
+        )
+
+    @staticmethod
+    def _make_rule_progress_bar(
+        rules: list[BaseRule],
+    ) -> tuple["Optional[tqdm[BaseRule]]", Iterable[BaseRule]]:
+        """Wrap ``rules`` in a ``tqdm`` bar when enabled in the main process.
+
+        Skip ``tqdm`` when disabled or inside a worker: ``tqdm.__new__``
+        creates a ``multiprocessing.RLock`` semaphore even when
+        ``disable=True``, which leaks if a worker is terminated.
+        """
+        if (
+            progress_bar_configuration.disable_progress_bar is not True
+            and is_main_process.get()
+        ):
+            bar = tqdm(
+                rules,
+                desc="lint by rules",
+                leave=False,
+                disable=progress_bar_configuration.disable_progress_bar,
+            )
+            return bar, bar
+        return None, rules
+
+    @staticmethod
+    def _build_arena_anchors(
+        rs_tree: Any,
+        templated_file: "TemplatedFile",
+        anchor_indices: list[int],
+    ) -> Optional[dict[int, _ArenaAnchor]]:
+        """Fetch lightweight ``_ArenaAnchor`` instances for leaf indices."""
+        if not anchor_indices:
+            return {}
+        raw_anchors = rs_tree.leaf_anchors_at(anchor_indices)
+        if raw_anchors is None:
+            return None
+        return {
+            idx: _ArenaAnchor(
+                PositionMarker(
+                    slice(s_start, s_end),
+                    slice(t_start, t_end),
+                    templated_file,
+                    ln,
+                    lp,
+                ),
+                raw=leaf_raw,
+            )
+            for idx, (s_start, s_end, t_start, t_end, ln, lp, leaf_raw) in zip(
+                anchor_indices, raw_anchors
+            )
+        }
+
     @classmethod
-    def _try_lint_unmaterialized(
+    def _filter_arena_leaf_edits(
         cls,
-        variant: ParsedVariant,
+        rs_tree: Any,
+        templated_file: "TemplatedFile",
+        is_plain_literal: bool,
+        crawler: BaseRule,
+        leaf_edits_full: list[tuple[int, str, str]],
+        ignore_mask: Optional[IgnoreMask],
+        need_errors: bool,
+    ) -> Optional[tuple[list[SQLBaseError], list[tuple[int, str]]]]:
+        """Filter leaf-edit results through template safety and ``ignore_mask``.
+
+        Mirrors ``BaseRule._process_lint_result``: template-unsafe fixes are
+        discarded (retaining the violation as unfixable), and noqa-ignored
+        violations drop both the error and its fix while marking the directive
+        used.
+        """
+        if not leaf_edits_full:
+            return [], []
+        check_template = not is_plain_literal and not crawler.template_safe_fixes
+        check_noqa = ignore_mask is not None and ignore_mask.has_ignores
+        if not need_errors and not check_template and not check_noqa:
+            return [], [(idx, raw) for idx, raw, _ in leaf_edits_full]
+
+        anchor_indices = list({idx for idx, _, _ in leaf_edits_full})
+        anchors_by_idx = cls._build_arena_anchors(
+            rs_tree, templated_file, anchor_indices
+        )
+        if anchors_by_idx is None:
+            return None
+
+        kept_errors: list[SQLBaseError] = []
+        kept_edits: list[tuple[int, str]] = []
+        for leaf_idx, fixed_raw, desc in leaf_edits_full:
+            anchor = anchors_by_idx[leaf_idx]
+            fix = _ArenaLintFix("replace", anchor, (fixed_raw,))
+            fixes: list[Union[LintFix, _ArenaLintFix]] = [fix]
+            keep_fix = True
+            if check_template and arena_fixes_unsafe_for_template(
+                [fix], templated_file
+            ):
+                fixes = []
+                keep_fix = False
+            if need_errors or check_noqa:
+                err = SQLLintError(
+                    rule=crawler,
+                    segment=anchor,
+                    fixes=fixes,
+                    description=desc,
+                )
+                if check_noqa:
+                    assert ignore_mask is not None
+                    if not ignore_mask.ignore_masked_violations([err]):
+                        continue
+                if need_errors:
+                    kept_errors.append(err)
+            if keep_fix:
+                kept_edits.append((leaf_idx, fixed_raw))
+        return kept_errors, kept_edits
+
+    @classmethod
+    def _filter_arena_results(
+        cls,
+        rs_tree: Any,
+        templated_file: "TemplatedFile",
+        is_plain_literal: bool,
+        crawler: BaseRule,
+        arena_results: list[Any],
+        ignore_mask: Optional[IgnoreMask],
+        need_errors: bool,
+    ) -> Optional[
+        tuple[list[SQLBaseError], list[tuple[str, int, list[tuple[str, Any]]]]]
+    ]:
+        """Filter ``_eval_rust_arena`` results through template safety and ``ignore_mask``."""
+        if not arena_results:
+            return [], []
+        check_template = not is_plain_literal and not crawler.template_safe_fixes
+        check_noqa = ignore_mask is not None and ignore_mask.has_ignores
+        if not need_errors and not check_template and not check_noqa:
+            return [], [f for _, _, raw_fixes, _ in arena_results for f in raw_fixes]
+
+        anchor_indices_set: set[int] = set()
+        for anchor_idx, _, raw_fixes, _ in arena_results:
+            if need_errors or check_noqa:
+                anchor_indices_set.add(anchor_idx)
+            if need_errors or check_template:
+                for _, fix_idx, edits in raw_fixes:
+                    anchor_indices_set.add(fix_idx)
+                    if need_errors:
+                        for edit_kind, val in edits:
+                            if edit_kind == "existing":
+                                anchor_indices_set.add(val)
+
+        anchors_by_idx = cls._build_arena_anchors(
+            rs_tree, templated_file, list(anchor_indices_set)
+        )
+        if anchors_by_idx is None:
+            return None
+
+        kept_errors: list[SQLBaseError] = []
+        kept_raw_fixes: list[tuple[str, int, list[tuple[str, Any]]]] = []
+        for anchor_idx, desc, raw_fixes, defer_to_fix in arena_results:
+            arena_fixes: list[_ArenaLintFix] = []
+            if need_errors or check_template:
+                for edit_type, fix_idx, edits in raw_fixes:
+                    fix_anchor = anchors_by_idx[fix_idx]
+                    if not need_errors or edit_type == "delete":
+                        edit_raws: Optional[tuple[str, ...]] = None
+                    else:
+                        raw_parts: list[str] = []
+                        for edit_kind, val in edits:
+                            if edit_kind == "existing":
+                                raw_parts.append(anchors_by_idx[val].raw)
+                            elif edit_kind in ("edit_target", "whitespace"):
+                                raw_parts.append(val)
+                            elif edit_kind == "newline":
+                                raw_parts.append("\n")
+                            elif edit_kind == "new_leaf":
+                                raw_parts.append(val.raw)
+                            else:  # pragma: no cover
+                                return None
+                        edit_raws = tuple(raw_parts)
+                    arena_fixes.append(_ArenaLintFix(edit_type, fix_anchor, edit_raws))
+
+            kept_raw = raw_fixes
+            if (
+                check_template
+                and arena_fixes
+                and arena_fixes_unsafe_for_template(arena_fixes, templated_file)
+            ):
+                arena_fixes = []
+                kept_raw = []
+
+            if need_errors or check_noqa:
+                anchor = anchors_by_idx[anchor_idx]
+                err = SQLLintError(
+                    rule=crawler,
+                    segment=anchor,
+                    fixes=arena_fixes,
+                    description=desc,
+                    defer_to_fix=defer_to_fix,
+                )
+                if check_noqa:
+                    assert ignore_mask is not None
+                    if not ignore_mask.ignore_masked_violations([err]):
+                        continue
+                if need_errors:
+                    kept_errors.append(err)
+            if kept_raw:
+                kept_raw_fixes.extend(kept_raw)
+        return kept_errors, kept_raw_fixes
+
+    @classmethod
+    def _materialize_arena_errors(
+        cls,
+        rs_tree: Any,
+        templated_file: "TemplatedFile",
+        pending: list[tuple[BaseRule, bool, list[Any]]],
+    ) -> Optional[list[SQLBaseError]]:
+        """Build lightweight ``PositionMarker``-backed ``SQLLintError``s from arena indices."""
+        if not pending:
+            return []
+        anchor_indices_set: set[int] = set()
+        for _, is_leaf_edit, items in pending:
+            if is_leaf_edit:
+                for leaf_idx, _, _ in items:
+                    anchor_indices_set.add(leaf_idx)
+            else:
+                for anchor_idx, _, raw_fixes, _ in items:
+                    anchor_indices_set.add(anchor_idx)
+                    for _, fix_idx, edits in raw_fixes:
+                        anchor_indices_set.add(fix_idx)
+                        for edit_kind, val in edits:
+                            if edit_kind == "existing":
+                                anchor_indices_set.add(val)
+
+        anchors_by_idx = cls._build_arena_anchors(
+            rs_tree, templated_file, list(anchor_indices_set)
+        )
+        if anchors_by_idx is None:
+            return None
+
+        errors: list[SQLBaseError] = []
+        for crawler, is_leaf_edit, items in pending:
+            if is_leaf_edit:
+                for leaf_idx, fixed_raw, desc in items:
+                    anchor = anchors_by_idx[leaf_idx]
+                    errors.append(
+                        SQLLintError(
+                            rule=crawler,
+                            segment=anchor,
+                            fixes=[_ArenaLintFix("replace", anchor, (fixed_raw,))],
+                            description=desc,
+                        )
+                    )
+            else:
+                for anchor_idx, desc, raw_fixes, defer_to_fix in items:
+                    anchor = anchors_by_idx[anchor_idx]
+                    fixes: list[Union[LintFix, _ArenaLintFix]] = []
+                    for edit_type, fix_idx, edits in raw_fixes:
+                        fix_anchor = anchors_by_idx[fix_idx]
+                        if edit_type == "delete":
+                            edit_raws: Optional[tuple[str, ...]] = None
+                        else:
+                            raw_parts: list[str] = []
+                            for edit_kind, val in edits:
+                                if edit_kind == "existing":
+                                    raw_parts.append(anchors_by_idx[val].raw)
+                                elif edit_kind in ("edit_target", "whitespace"):
+                                    raw_parts.append(val)
+                                elif edit_kind == "newline":
+                                    raw_parts.append("\n")
+                                elif edit_kind == "new_leaf":
+                                    raw_parts.append(val.raw)
+                                else:  # pragma: no cover
+                                    return None
+                            edit_raws = tuple(raw_parts)
+                        fixes.append(_ArenaLintFix(edit_type, fix_anchor, edit_raws))
+                    errors.append(
+                        SQLLintError(
+                            rule=crawler,
+                            segment=anchor,
+                            fixes=fixes,
+                            description=desc,
+                            defer_to_fix=defer_to_fix,
+                        )
+                    )
+        return errors
+
+    @staticmethod
+    def _raw_fixes_signature(
+        cur_raw: str,
+        rule_code: str,
+        raw_fixes: list[tuple[str, int, list[tuple[str, Any]]]],
+    ) -> tuple[Any, ...]:
+        """Return a hashable signature for detecting repeated arena fixes.
+
+        Includes ``cur_raw`` so identical numeric leaf indices across two
+        different file states (after a rule changes leaf count) never trigger
+        a false early stop.
+        """
+        return (
+            cur_raw,
+            rule_code,
+            tuple(
+                (
+                    edit_type,
+                    fix_idx,
+                    tuple((edit_kind, val) for edit_kind, val in edits),
+                )
+                for edit_type, fix_idx, edits in raw_fixes
+            ),
+        )
+
+    @classmethod
+    def _lint_unmaterialized(
+        cls,
+        rs_tree: Any,
+        templated_file: "TemplatedFile",
+        is_plain_literal: bool,
         config: FluffConfig,
         rule_pack: RulePack,
+        ignore_mask: Optional[IgnoreMask],
+        noqa_violations: list[SQLBaseError],
         fname: Optional[str],
         formatter: Optional[FormatterInterface],
-    ) -> Optional[tuple[list[SQLBaseError], Optional[IgnoreMask], RuleTimingsType]]:
-        """Run all rules directly on an unmaterialized ``RsTree`` if possible.
-
-        Returns ``([], ignore_mask, rule_timings)`` when every rule runs
-        natively on the arena with zero violations (avoiding Python
-        ``BaseSegment`` construction altogether). Returns ``None`` to trigger
-        lazy materialization and fall back to ``lint_fix_parsed``.
-        """
-        rs_tree = variant._rs_tree
-        if (
-            variant._tree is not None
-            or rs_tree is None
-            or not config.rust_rules_enabled()
-            or linter_logger.isEnabledFor(logging.INFO)
-        ):
-            return None
-
-        disable_noqa_except: Optional[str] = config.get("disable_noqa_except")
-        noqa_enabled = not config.get("disable_noqa") or bool(disable_noqa_except)
-        if noqa_enabled and rs_tree.has_comments:
-            return None
-
-        ignore_mask: Optional[IgnoreMask] = IgnoreMask([]) if noqa_enabled else None
+    ) -> Optional[
+        tuple[
+            list[SQLBaseError],
+            Optional[IgnoreMask],
+            RuleTimingsType,
+            Any,
+            Optional[list[FixPatch]],
+        ]
+    ]:
+        """Run single-pass lint (``fix=False``) directly on an unmaterialized ``RsTree``."""
         dialect_obj = config.get("dialect_obj")
         rule_timings: RuleTimingsType = []
+        pending: list[tuple[BaseRule, bool, list[Any]]] = []
+        initial_linting_errors: list[SQLBaseError] = list(noqa_violations)
+        fast_batch_anchors = is_plain_literal and not (
+            ignore_mask is not None and ignore_mask.has_ignores
+        )
+
         for crawler in rule_pack.rules:
             t0 = time.monotonic()
+            is_leaf_edit = (
+                type(crawler)._eval_rust_leaf_edits
+                is not BaseRule._eval_rust_leaf_edits
+            )
             try:
-                outcome = crawler._eval_rust_unmaterialized(
-                    rs_tree, dialect_obj, config
-                )
+                if is_leaf_edit:
+                    outcome: Optional[list[Any]] = crawler._eval_rust_leaf_edits(
+                        rs_tree, dialect_obj, config
+                    )
+                else:
+                    outcome = crawler._eval_rust_arena(rs_tree, dialect_obj, config)
             except (bdb.BdbQuit, KeyboardInterrupt):  # pragma: no cover
                 raise
             except Exception:
                 # Fall back to materialized lint_fix_parsed so BaseRule.crawl()
                 # records any unexpected exception as a recoverable violation.
                 return None
-            if outcome is not True:
+            if outcome is None:
                 return None
+            if outcome:
+                if fast_batch_anchors:
+                    pending.append((crawler, is_leaf_edit, outcome))
+                elif is_leaf_edit:
+                    filtered_leaf = cls._filter_arena_leaf_edits(
+                        rs_tree,
+                        templated_file,
+                        is_plain_literal,
+                        crawler,
+                        outcome,
+                        ignore_mask,
+                        need_errors=True,
+                    )
+                    if filtered_leaf is None:
+                        return None
+                    initial_linting_errors.extend(filtered_leaf[0])
+                else:
+                    filtered_arena = cls._filter_arena_results(
+                        rs_tree,
+                        templated_file,
+                        is_plain_literal,
+                        crawler,
+                        outcome,
+                        ignore_mask,
+                        need_errors=True,
+                    )
+                    if filtered_arena is None:
+                        return None
+                    initial_linting_errors.extend(filtered_arena[0])
             rule_timings.append((crawler.code, crawler.name, time.monotonic() - t0))
+
+        if pending:
+            batched_errors = cls._materialize_arena_errors(
+                rs_tree, templated_file, pending
+            )
+            if batched_errors is None:
+                return None
+            initial_linting_errors.extend(batched_errors)
+
+        if not is_plain_literal and config.get("ignore_templated_areas", default=True):
+            initial_linting_errors = cls.remove_templated_errors(initial_linting_errors)
 
         if formatter:
             formatter.dispatch_lint_header(
                 fname or "<filename>", sorted(rule_pack.codes())
             )
-        return [], ignore_mask, rule_timings
+        return initial_linting_errors, ignore_mask, rule_timings, rs_tree, None
+
+    @classmethod
+    def _fix_unmaterialized(
+        cls,
+        rs_tree: Any,
+        templated_file: "TemplatedFile",
+        is_plain_literal: bool,
+        config: FluffConfig,
+        rule_pack: RulePack,
+        ignore_mask: Optional[IgnoreMask],
+        noqa_violations: list[SQLBaseError],
+        fname: Optional[str],
+        formatter: Optional[FormatterInterface],
+    ) -> Optional[
+        tuple[
+            list[SQLBaseError],
+            Optional[IgnoreMask],
+            RuleTimingsType,
+            Any,
+            Optional[list[FixPatch]],
+        ]
+    ]:
+        """Run the two-phase fix loop directly on an unmaterialized ``RsTree``."""
+        from sqlfluff.core.parser.rust_parser import apply_arena_fixes_rust
+
+        dialect_obj = config.get("dialect_obj")
+        save_rs_tree = rs_tree
+        cur_rs_tree = rs_tree
+        cur_raw = templated_file.templated_str if is_plain_literal else cur_rs_tree.raw
+        previous_versions: set[str] = {cur_raw}
+        initial_linting_errors: list[SQLBaseError] = list(noqa_violations)
+        rule_timings: RuleTimingsType = []
+        last_fixes_sig: Optional[tuple[Any, ...]] = None
+        loop_limit = config.get("runaway_limit")
+        phases = ["main", "post"]
+        post_rules = [rule for rule in rule_pack.rules if rule.lint_phase == "post"]
+        skip_post_phase = False
+
+        for phase in phases:
+            if phase == "post" and skip_post_phase:
+                continue
+            rules_this_phase = [
+                rule for rule in rule_pack.rules if rule.lint_phase == phase
+            ]
+            leaf_batch: Optional["RsLeafEditBatch"] = None
+
+            for loop in range(loop_limit if phase == "main" else 2):
+                is_first_pass = phase == phases[0] and loop == 0
+                changed = False
+                fixes_returned = False
+
+                if is_first_pass:
+                    rules_this_phase = rule_pack.rules
+
+                progress_bar_crawler, crawlers = cls._make_rule_progress_bar(
+                    rules_this_phase
+                )
+
+                for crawler in crawlers:
+                    if not is_first_pass and not crawler.is_fix_compatible:
+                        continue
+
+                    if progress_bar_crawler is not None:
+                        progress_bar_crawler.set_description(f"rule {crawler.code}")
+                    t0 = time.monotonic()
+                    is_leaf_edit = (
+                        type(crawler)._eval_rust_leaf_edits
+                        is not BaseRule._eval_rust_leaf_edits
+                    )
+
+                    if is_leaf_edit:
+                        active_rs_tree = (
+                            leaf_batch.tree if leaf_batch is not None else cur_rs_tree
+                        )
+                        try:
+                            leaf_edits_full = crawler._eval_rust_leaf_edits(
+                                active_rs_tree, dialect_obj, config
+                            )
+                        except (bdb.BdbQuit, KeyboardInterrupt):  # pragma: no cover
+                            raise
+                        except Exception:
+                            return None
+                        if leaf_edits_full is None:
+                            return None
+                        if not leaf_edits_full:
+                            del active_rs_tree
+                            rule_timings.append(
+                                (crawler.code, crawler.name, time.monotonic() - t0)
+                            )
+                            continue
+                        filtered_leaf = cls._filter_arena_leaf_edits(
+                            active_rs_tree,
+                            templated_file,
+                            is_plain_literal,
+                            crawler,
+                            leaf_edits_full,
+                            ignore_mask,
+                            need_errors=is_first_pass,
+                        )
+                        if filtered_leaf is None:
+                            return None
+                        first_pass_errors, leaf_edits = filtered_leaf
+                        if not leaf_edits:
+                            del active_rs_tree
+                            rule_timings.append(
+                                (crawler.code, crawler.name, time.monotonic() - t0)
+                            )
+                            continue
+
+                        if is_plain_literal:
+                            new_batch: Optional["RsLeafEditBatch"] = None
+                            if leaf_batch is None:
+                                started = active_rs_tree.start_leaf_edit_batch(
+                                    leaf_edits
+                                )
+                                new_batch, new_raw = (
+                                    started if started is not None else (None, None)
+                                )
+                            else:
+                                # Drop snapshot so Arc::make_mut mutates in place.
+                                del active_rs_tree
+                                new_raw = leaf_batch.apply(leaf_edits)
+
+                            if new_raw is not None:
+                                if is_first_pass and first_pass_errors:
+                                    initial_linting_errors += first_pass_errors
+                                fixes_returned = True
+                                if (
+                                    new_raw != cur_raw
+                                    and new_raw not in previous_versions
+                                ):
+                                    if new_batch is not None:
+                                        leaf_batch = new_batch
+                                    cur_raw = new_raw
+                                    previous_versions.add(new_raw)
+                                    changed = True
+                                    last_fixes_sig = None
+                                    continue
+                                if leaf_batch is not None:
+                                    leaf_batch.rollback()
+                                if new_raw != cur_raw:
+                                    cls._warn_unfixable(crawler.code)
+                                rule_timings.append(
+                                    (crawler.code, crawler.name, time.monotonic() - t0)
+                                )
+                                continue
+
+                        # Same-length batch declined (e.g. snake_case changed length)
+                        # or templated file (use full arena_fix::position_new parity):
+                        # flush batch and apply via general arena_fix below.
+                        if leaf_batch is not None:
+                            cur_rs_tree = leaf_batch.finish()
+                            leaf_batch = None
+                        all_raw_fixes: list[tuple[str, int, list[tuple[str, Any]]]] = [
+                            ("replace", idx, [("edit_target", fixed_raw)])
+                            for idx, fixed_raw in leaf_edits
+                        ]
+                    else:
+                        if leaf_batch is not None:
+                            cur_rs_tree = leaf_batch.finish()
+                            leaf_batch = None
+                        try:
+                            arena_opt = crawler._eval_rust_arena(
+                                cur_rs_tree, dialect_obj, config
+                            )
+                        except (bdb.BdbQuit, KeyboardInterrupt):  # pragma: no cover
+                            raise
+                        except Exception:
+                            return None
+                        if arena_opt is None:
+                            return None
+                        if not arena_opt:
+                            rule_timings.append(
+                                (crawler.code, crawler.name, time.monotonic() - t0)
+                            )
+                            continue
+                        filtered_arena = cls._filter_arena_results(
+                            cur_rs_tree,
+                            templated_file,
+                            is_plain_literal,
+                            crawler,
+                            arena_opt,
+                            ignore_mask,
+                            need_errors=is_first_pass,
+                        )
+                        if filtered_arena is None:
+                            return None
+                        first_pass_errors, all_raw_fixes = filtered_arena
+
+                    if is_first_pass and first_pass_errors:
+                        initial_linting_errors += first_pass_errors
+
+                    if all_raw_fixes:
+                        fixes_returned = True
+                        fixes_sig = cls._raw_fixes_signature(
+                            cur_raw, crawler.code, all_raw_fixes
+                        )
+                        if fixes_sig == last_fixes_sig:
+                            linter_logger.debug(
+                                f"Fixes generated for {crawler.code} are the same as "
+                                "the previous pass. Assuming that we cannot apply them "
+                                "safely. Passing gracefully."
+                            )
+                        else:
+                            last_fixes_sig = fixes_sig
+                            applied = apply_arena_fixes_rust(
+                                cur_rs_tree,
+                                all_raw_fixes,
+                                bool(crawler._adjust_anchors),
+                                templated_file,
+                                config,
+                            )
+                            if applied is None:
+                                return None
+                            new_rs_tree, new_raw = applied
+                            if new_raw == cur_raw:
+                                linter_logger.debug(
+                                    f"Fixes for {crawler.code} could not be safely be "
+                                    "applied. Likely due to initially unparsable file."
+                                )
+                            elif new_raw not in previous_versions:
+                                cur_rs_tree = new_rs_tree
+                                cur_raw = new_raw
+                                previous_versions.add(new_raw)
+                                changed = True
+                                continue
+                            else:
+                                cls._warn_unfixable(crawler.code)
+
+                    rule_timings.append(
+                        (crawler.code, crawler.name, time.monotonic() - t0)
+                    )
+
+                if not changed:
+                    skip_post_phase = not fixes_returned and all(
+                        rule in rules_this_phase for rule in post_rules
+                    )
+                    break
+            else:
+                linter_logger.warning(f"Loop limit on fixes reached [{loop_limit}].")
+                for violation in initial_linting_errors:
+                    if isinstance(violation, SQLLintError):
+                        violation.fixes = []
+                if formatter:
+                    formatter.dispatch_lint_header(
+                        fname or "<filename>", sorted(rule_pack.codes())
+                    )
+                return (
+                    initial_linting_errors,
+                    ignore_mask,
+                    rule_timings,
+                    save_rs_tree,
+                    [],
+                )
+
+            if leaf_batch is not None:
+                cur_rs_tree = leaf_batch.finish()
+                leaf_batch = None
+
+        if not is_plain_literal and config.get("ignore_templated_areas", default=True):
+            initial_linting_errors = cls.remove_templated_errors(initial_linting_errors)
+
+        source_patches = generate_source_patches_from_rs_tree(
+            cur_rs_tree, templated_file
+        )
+        if formatter:
+            formatter.dispatch_lint_header(
+                fname or "<filename>", sorted(rule_pack.codes())
+            )
+        return (
+            initial_linting_errors,
+            ignore_mask,
+            rule_timings,
+            cur_rs_tree,
+            source_patches,
+        )
+
+    @classmethod
+    def _try_lint_fix_unmaterialized(
+        cls,
+        variant: ParsedVariant,
+        config: FluffConfig,
+        rule_pack: RulePack,
+        fix: bool,
+        fname: Optional[str],
+        formatter: Optional[FormatterInterface],
+    ) -> Optional[
+        tuple[
+            list[SQLBaseError],
+            Optional[IgnoreMask],
+            RuleTimingsType,
+            Any,
+            Optional[list[FixPatch]],
+        ]
+    ]:
+        """Run pure-Rust lint and fix directly on an unmaterialized ``RsTree``.
+
+        Handles clean and dirty SQL — including files with ``noqa`` directives
+        and Jinja/placeholder templates — without constructing Python
+        ``BaseSegment`` trees. Returns ``None`` to trigger lazy materialization
+        and fall back to ``lint_fix_parsed`` whenever a Python/plugin rule is
+        in the rule pack, a Rust rule declines, an arena fix declines, or an
+        unexpected exception occurs.
+        """
+        rs_tree = variant._rs_tree
+        if (
+            variant._tree is not None
+            or rs_tree is None
+            or not rs_tree.has_full_metadata
+            or not config.rust_rules_enabled()
+            or linter_logger.isEnabledFor(logging.INFO)
+        ):
+            return None
+
+        if not all(crawler._supports_rust_arena() for crawler in rule_pack.rules):
+            return None
+
+        templated_file = variant.templated_file
+        is_plain_literal = cls._is_plain_literal_file(templated_file)
+
+        disable_noqa_except: Optional[str] = config.get("disable_noqa_except")
+        noqa_enabled = not config.get("disable_noqa") or bool(disable_noqa_except)
+        noqa_violations: list[SQLBaseError] = []
+        if noqa_enabled:
+            allowed_rules_ref_map = cls.allowed_rule_ref_map(
+                rule_pack.reference_map, disable_noqa_except
+            )
+            ignore_mask: Optional[IgnoreMask]
+            ignore_mask, noqa_violations = IgnoreMask.from_rs_tree(
+                rs_tree,
+                templated_file,
+                allowed_rules_ref_map,
+                dialect=config.get("dialect_obj"),
+                include_placeholders=not is_plain_literal,
+            )
+        else:
+            ignore_mask = None
+
+        if not fix:
+            return cls._lint_unmaterialized(
+                rs_tree,
+                templated_file,
+                is_plain_literal,
+                config,
+                rule_pack,
+                ignore_mask,
+                noqa_violations,
+                fname,
+                formatter,
+            )
+        return cls._fix_unmaterialized(
+            rs_tree,
+            templated_file,
+            is_plain_literal,
+            config,
+            rule_pack,
+            ignore_mask,
+            noqa_violations,
+            fname,
+            formatter,
+        )
 
     @classmethod
     def lint_parsed(
@@ -1373,21 +2185,29 @@ class Linter:
         if root_variant:
             linter_logger.info("lint_parsed - linting root variant (%s)", parsed.fname)
             variant_source_patches: list[list[Any]] = []
-            unmat = cls._try_lint_unmaterialized(
+            unmat = cls._try_lint_fix_unmaterialized(
                 root_variant,
                 config=parsed.config,
                 rule_pack=rule_pack,
+                fix=fix,
                 fname=parsed.fname,
                 formatter=formatter,
             )
             if unmat is not None:
-                initial_linting_errors, ignore_mask, rule_timings = unmat
+                (
+                    initial_linting_errors,
+                    ignore_mask,
+                    rule_timings,
+                    final_rs_tree,
+                    unmat_source_patches,
+                ) = unmat
                 templated_file = root_variant.templated_file
                 tree = None
-                lazy_rs_tree = root_variant._rs_tree
+                lazy_rs_tree = final_rs_tree
                 lazy_materialize = root_variant._materialize_tree
                 if fix:
-                    variant_source_patches.append([])
+                    assert unmat_source_patches is not None
+                    variant_source_patches.append(unmat_source_patches)
             else:
                 assert root_variant.tree  # We just checked this.
                 (
@@ -1426,18 +2246,20 @@ class Linter:
                 ):
                     continue
                 linter_logger.info("lint_parsed - linting alt variant (%s)", idx)
-                alt_unmat = cls._try_lint_unmaterialized(
+                alt_unmat = cls._try_lint_fix_unmaterialized(
                     alternate_variant,
                     config=parsed.config,
                     rule_pack=rule_pack,
+                    fix=fix,
                     fname=parsed.fname,
                     formatter=formatter,
                 )
                 if alt_unmat is not None:
-                    alt_linting_errors, _, _ = alt_unmat
+                    alt_linting_errors, _, _, _, alt_source_patches = alt_unmat
                     violations += alt_linting_errors
                     if fix:
-                        variant_source_patches.append([])
+                        assert alt_source_patches is not None
+                        variant_source_patches.append(alt_source_patches)
                     continue
                 assert alternate_variant.tree
                 (
@@ -1600,11 +2422,7 @@ class Linter:
         # not going to pick up a .sqlfluff or other config file to provide a
         # missing dialect at this point.)
         config.verify_dialect_specified()
-        # Only an explicit inline directive can override the project templater.
-        templater = self.templater
-        if config.templater_set_inline:
-            templater = config.get("templater_obj")
-        elif config.get("templater_obj") != self.templater:
+        if config.get("templater_obj") != self.templater:
             linter_logger.warning(
                 f"Attempt to set templater to {config.get('templater_obj').name} "
                 f"failed. Using {self.templater.name} templater. Templater cannot "
@@ -1614,13 +2432,13 @@ class Linter:
                 "details."
             )
 
-        linter_logger.info("Rendering String [%s] (%s)", templater.name, fname)
+        linter_logger.info("Rendering String [%s] (%s)", self.templater.name, fname)
         variant_limit = config.get("render_variant_limit")
         templated_variants: list[TemplatedFile] = []
         templater_violations: list[SQLTemplaterError] = []
 
         try:
-            for variant, templater_errs in templater.process_with_variants(
+            for variant, templater_errs in self.templater.process_with_variants(
                 in_str=in_str, fname=fname, config=config, formatter=self.formatter
             ):
                 if variant:
@@ -1804,8 +2622,14 @@ class Linter:
             # This opens up additional files like `Untitled` in vscode where linting
             # may be desired.
             sql_exts = ("",)
+            ignore_case = self.config.get(
+                "ignore_paths_case_insensitive", default=False
+            )
             for _ in paths_from_path(
-                stdin_filename, target_file_exts=sql_exts, check_non_existent_file=True
+                stdin_filename,
+                target_file_exts=sql_exts,
+                check_non_existent_file=True,
+                ignore_paths_case_insensitive=ignore_case,
             ):
                 linted_path.add(self.lint_string(string, fname=fname, fix=fix))
                 # Only return the first item, as stdin should only be one
@@ -1851,6 +2675,7 @@ class Linter:
         expanded_paths: list[str] = []
         expanded_path_to_linted_dir = {}
         sql_exts = self.config.get("sql_file_exts", default=".sql").lower().split(",")
+        ignore_case = self.config.get("ignore_paths_case_insensitive", default=False)
 
         for path in paths:
             linted_dir = LintedDir(path, retain_files=retain_files)
@@ -1860,6 +2685,7 @@ class Linter:
                 ignore_non_existent_files=ignore_non_existent_files,
                 ignore_files=ignore_files,
                 target_file_exts=sql_exts,
+                ignore_paths_case_insensitive=ignore_case,
             ):
                 expanded_paths.append(fname)
                 expanded_path_to_linted_dir[fname] = linted_dir
@@ -1948,9 +2774,11 @@ class Linter:
         within the path iteratively.
         """
         sql_exts = self.config.get("sql_file_exts", default=".sql").lower().split(",")
+        ignore_case = self.config.get("ignore_paths_case_insensitive", default=False)
         for fname in paths_from_path(
             path,
             target_file_exts=sql_exts,
+            ignore_paths_case_insensitive=ignore_case,
         ):
             if self.formatter:
                 self.formatter.dispatch_path(path)
