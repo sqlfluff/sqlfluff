@@ -49,3 +49,22 @@ SELECT * FROM {sqlfluff["foo.bar"]}
 [sqlfluff:templater:python:context]
 sqlfluff = {"foo.bar": "abc"}
 ```
+
+## Default value for missing fields
+
+To render missing fields with a shared placeholder, set `default_value`
+outside the context section. For example:
+
+```ini
+[sqlfluff:templater:python]
+default_value = 0
+
+[sqlfluff:templater:python:context]
+min_age = 18
+```
+
+`SELECT {min_age}, {max_age}` renders as `SELECT 18, 0`. Explicit values
+take precedence. The default also applies to missing dotted names and
+takes precedence over the field name used by `ignore = templating`.
+Choose a value compatible with the field's format specification. Leave
+the setting unset to keep the usual missing-variable checks.

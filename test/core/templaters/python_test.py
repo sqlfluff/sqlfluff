@@ -796,3 +796,63 @@ def test__templater_python_dot_notation_linear_time(in_str):
     with pytest.raises(SQLTemplaterError):
         t.process(in_str=in_str, fname="test")
     assert time.perf_counter() - start < 2
+
+
+@pytest.mark.parametrize(
+    "default,query,expected",
+    [
+        ("stub", "SELECT {missing}, {a.b}, {known}", "SELECT stub, stub, 7"),
+        ("0", "SELECT {count:03d}", "SELECT 000"),
+        ("False", "SELECT {flag}", "SELECT False"),
+    ],
+)
+def test_python_default_value(default, query, expected):
+    """A configured default fills only missing fields, including dotted names."""
+    config = FluffConfig.from_string(
+        f"[sqlfluff]\ndialect = ansi\n[sqlfluff:templater:python]\ndefault_value = {default}\n"
+    )
+    result, errors = PythonTemplater(override_context={"known": 7}).process(
+        in_str=query, fname="test", config=config
+    )
+    assert str(result) == expected
+    assert not errors
+
+
+def test_python_default_invalid_format():
+    """An incompatible format spec is a templating error."""
+    config = FluffConfig.from_string(
+        "[sqlfluff]\ndialect = ansi\n[sqlfluff:templater:python]\ndefault_value = text\n"
+    )
+    with pytest.raises(SQLTemplaterError, match="invalid template"):
+        PythonTemplater().process(
+            in_str="SELECT {count:03d}", fname="test", config=config
+        )
+
+
+def test_python_default_preserves_explicit_values():
+    """Missing lookups use the default even with a partially populated mapping."""
+    config = FluffConfig.from_string(
+        "[sqlfluff]\ndialect = ansi\nignore = templating\n"
+        "[sqlfluff:templater:python]\ndefault_value = 12\n"
+    )
+    context = {"sqlfluff": {"a.b": 0}, "m": {"x": 5}}
+    result, errors = PythonTemplater(override_context=context).process(
+        in_str="SELECT {a.b}, {a.c}, {m[x]}, {m[y]}, {missing[0]}",
+        fname="test",
+        config=config,
+    )
+    assert str(result) == "SELECT 0, 12, 5, 12, 12"
+    assert not errors
+
+
+def test_python_default_with_linter():
+    """The linter renders missing variables through the configured templater."""
+    from sqlfluff.core import Linter
+
+    config = FluffConfig.from_string(
+        "[sqlfluff]\ndialect = ansi\ntemplater = python\n"
+        "[sqlfluff:templater:python]\ndefault_value = orders\n"
+    )
+    parsed = Linter(config=config).parse_string("SELECT * FROM {table}")
+    assert not parsed.violations
+    assert parsed.tree.raw == "SELECT * FROM orders"
