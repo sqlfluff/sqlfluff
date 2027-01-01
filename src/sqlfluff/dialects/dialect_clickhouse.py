@@ -953,6 +953,8 @@ class SelectStatementSegment(ansi.SelectStatementSegment):
         )
         .copy(
             insert=[
+                # ``LIMIT n BY a LIMIT m``
+                Ref("LimitClauseSegment", optional=True),
                 Ref("FormatClauseSegment", optional=True),
                 Ref("IntoOutfileClauseSegment", optional=True),
                 Ref("SettingsClauseSegment", optional=True),
@@ -997,6 +999,8 @@ class UnorderedSetExpressionSegment(ansi.UnorderedSetExpressionSegment):
             Sequence(
                 Ref("OrderByClauseSegment", optional=True),
                 Ref("LimitClauseSegment", optional=True),
+                # ``LIMIT n BY a LIMIT m``
+                Ref("LimitClauseSegment", optional=True),
                 Ref("SettingsClauseSegment", optional=True),
                 Ref("SetOperatorSegment"),
                 Ref("NonSetSelectableGrammar"),
@@ -1017,6 +1021,8 @@ class SetExpressionSegment(ansi.SetExpressionSegment):
     match_grammar = UnorderedSetExpressionSegment.match_grammar.copy(
         insert=[
             Ref("OrderByClauseSegment", optional=True),
+            Ref("LimitClauseSegment", optional=True),
+            # ``LIMIT n BY a LIMIT m``
             Ref("LimitClauseSegment", optional=True),
             Ref("NamedWindowSegment", optional=True),
             Ref("FormatClauseSegment", optional=True),
@@ -4803,12 +4809,16 @@ class LimitClauseSegment(ansi.LimitClauseSegment):
                 ),
                 optional=True,
             ),
-            Sequence(
-                "BY",
-                OneOf(
-                    Ref("BracketedColumnReferenceListGrammar"),
-                    # Unbracketed ``LIMIT n BY a, b`` accepts a list of columns.
-                    Delimited(Ref("ColumnReferenceSegment")),
+            OneOf(
+                # ClickHouse rejects ``WITH TIES`` together with ``BY``.
+                Sequence("WITH", "TIES"),
+                Sequence(
+                    "BY",
+                    OneOf(
+                        Ref("BracketedColumnReferenceListGrammar"),
+                        # Unbracketed ``LIMIT n BY a, b`` accepts a list of columns.
+                        Delimited(Ref("ColumnReferenceSegment")),
+                    ),
                 ),
                 optional=True,
             ),
