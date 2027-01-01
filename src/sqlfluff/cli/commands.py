@@ -5,6 +5,7 @@ import hashlib
 import json
 import logging
 import os
+import re
 import sys
 import time
 from itertools import chain
@@ -411,6 +412,7 @@ def core_options(f: Callable) -> Callable:
     )(f)
     f = click.option(
         "--logger",
+        default=None,
         type=click.Choice(
             ["templater", "lexer", "parser", "linter", "rules", "config"],
             case_sensitive=False,
@@ -734,6 +736,7 @@ def _use_rust_engine(
 )
 @click.option(
     "--write-output",
+    default=None,
     help=(
         "Optionally provide a filename to write the results to, mostly used in "
         "tandem with --format. NB: Setting an output file re-enables normal "
@@ -993,8 +996,13 @@ def lint(
                         "defaultConfiguration": {
                             "level": "note" if violation["warning"] else "error"
                         },
-                        "helpUri": f"https://docs.sqlfluff.com/en/stable/rules.html#{str(rule_id).lower()}",
                     }
+                    # Only rules have docs pages, not errors such as PRS or TMP.
+                    if re.fullmatch(r"[A-Z]{2}\d\d", str(rule_id)):
+                        rule_info["helpUri"] = (
+                            "https://docs.sqlfluff.com/en/stable/perma/rule/"
+                            f"{rule_id}.html"
+                        )
                     sarif_rules.append(rule_info)
                     rules_seen.add(rule_id)
 
@@ -1768,6 +1776,7 @@ def quoted_presenter(dumper, data):
 )
 @click.option(
     "--write-output",
+    default=None,
     help=(
         "Optionally provide a filename to write the results to, mostly used in "
         "tandem with --format. NB: Setting an output file re-enables normal "

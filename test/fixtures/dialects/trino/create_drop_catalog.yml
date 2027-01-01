@@ -1,0 +1,77 @@
+# YML test files are auto-generated from SQL files and should not be edited by
+# hand. To help enforce this, the "hash" field in the file must match a hash
+# computed by SQLFluff when running the tests. Please run
+# `python test/generate_parse_fixture_yml.py`  to generate them after adding or
+# altering SQL files.
+_hash: 67419f5be03c504974070ae4186b0beae842f8b44bd600fb08aa643b74083493
+file:
+- statement:
+    create_catalog_statement:
+    - keyword: CREATE
+    - keyword: CATALOG
+    - catalog_reference:
+        naked_identifier: tpch
+    - keyword: USING
+    - naked_identifier: tpch
+- statement_terminator: ;
+- statement:
+    create_catalog_statement:
+    - keyword: CREATE
+    - keyword: CATALOG
+    - catalog_reference:
+        naked_identifier: brain
+    - keyword: USING
+    - naked_identifier: memory
+    - keyword: WITH
+    - bracketed:
+        start_bracket: (
+        parameter: '"memory.max-data-per-node"'
+        comparison_operator:
+          raw_comparison_operator: '='
+        expression:
+          quoted_literal: "'128MB'"
+        end_bracket: )
+- statement_terminator: ;
+- statement:
+    create_catalog_statement:
+    - keyword: CREATE
+    - keyword: CATALOG
+    - catalog_reference:
+        naked_identifier: example
+    - keyword: USING
+    - naked_identifier: postgresql
+    - keyword: WITH
+    - bracketed:
+      - start_bracket: (
+      - parameter: '"connection-url"'
+      - comparison_operator:
+          raw_comparison_operator: '='
+      - expression:
+          quoted_literal: "'jdbc:pg:localhost:5432'"
+      - comma: ','
+      - parameter: '"connection-user"'
+      - comparison_operator:
+          raw_comparison_operator: '='
+      - expression:
+          quoted_literal: "'${ENV:POSTGRES_USER}'"
+      - comma: ','
+      - parameter: '"connection-password"'
+      - comparison_operator:
+          raw_comparison_operator: '='
+      - expression:
+          quoted_literal: "'${ENV:POSTGRES_PASSWORD}'"
+      - comma: ','
+      - parameter: '"case-insensitive-name-matching"'
+      - comparison_operator:
+          raw_comparison_operator: '='
+      - expression:
+          quoted_literal: "'true'"
+      - end_bracket: )
+- statement_terminator: ;
+- statement:
+    drop_catalog_statement:
+    - keyword: DROP
+    - keyword: CATALOG
+    - catalog_reference:
+        naked_identifier: example
+- statement_terminator: ;

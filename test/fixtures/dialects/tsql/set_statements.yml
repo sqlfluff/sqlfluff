@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: 25e94b3440ed15dd03e2261c5f7ced18e30dc0dfa9ed1df7d7baaca3bd3ffb1f
+_hash: 4025da4ed1dccb62503e71ccb96c6318372474374459b49daca97c0a63abbe7b
 file:
   batch:
   - statement:
@@ -20,13 +20,14 @@ file:
         keyword: DECLARE
         parameter: '@BinaryVariable2'
         data_type:
-          keyword: BINARY
-          bracketed_arguments:
-            bracketed:
-              start_bracket: (
-              expression:
-                integer_literal: '2'
-              end_bracket: )
+          primitive_type:
+            data_type_identifier: BINARY
+            bracketed_arguments:
+              bracketed:
+                start_bracket: (
+                expression:
+                  integer_literal: '2'
+                end_bracket: )
         comparison_operator:
           raw_comparison_operator: '='
         expression:

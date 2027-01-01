@@ -20,15 +20,15 @@ fn single_fix(
     fix_anchor: NodeId,
     edits: Vec<EditPiece>,
 ) -> ReflowLintResult {
-    ReflowLintResult {
+    ReflowLintResult::new(
         anchor,
         description,
-        fixes: vec![ReflowFix {
+        vec![ReflowFix {
             kind,
             fix_anchor,
             edits,
         }],
-    }
+    )
 }
 
 fn is_word_char(c: char) -> bool {

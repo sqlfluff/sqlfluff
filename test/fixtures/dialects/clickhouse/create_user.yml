@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: 21eefdf7f0a0123c09698e6628bb651718b9de77e8d513411ac9f676b404fa32
+_hash: 3136060f0a77e56c8fc4fb2a5ef0f12ccc227475a27bb4cd57661a94b26fe347
 file:
 - statement:
     create_user_statement:
@@ -30,4 +30,236 @@ file:
     - keyword: CREATE
     - keyword: USER
     - naked_identifier: yet_another_user
+- statement_terminator: ;
+- statement:
+    create_user_statement:
+    - keyword: CREATE
+    - keyword: USER
+    - quoted_identifier: "'john'"
+- statement_terminator: ;
+- statement:
+    create_user_statement:
+    - keyword: CREATE
+    - keyword: USER
+    - quoted_identifier: "'john'"
+    - keyword: IDENTIFIED
+    - keyword: BY
+    - quoted_literal: "'secret'"
+- statement_terminator: ;
+- statement:
+    create_user_statement:
+    - keyword: CREATE
+    - keyword: USER
+    - keyword: IF
+    - keyword: NOT
+    - keyword: EXISTS
+    - naked_identifier: mira
+    - comma: ','
+    - naked_identifier: robin
+    - on_cluster_clause:
+      - keyword: 'ON'
+      - keyword: CLUSTER
+      - naked_identifier: my_cluster
+    - keyword: NOT
+    - keyword: IDENTIFIED
+- statement_terminator: ;
+- statement:
+    create_user_statement:
+    - keyword: CREATE
+    - keyword: USER
+    - keyword: OR
+    - keyword: REPLACE
+    - naked_identifier: john
+    - keyword: IDENTIFIED
+    - keyword: WITH
+    - naked_identifier: ldap
+    - keyword: SERVER
+    - quoted_literal: "'my_ldap_server'"
+- statement_terminator: ;
+- statement:
+    create_user_statement:
+    - keyword: CREATE
+    - keyword: USER
+    - naked_identifier: user1
+    - keyword: IDENTIFIED
+    - keyword: WITH
+    - naked_identifier: plaintext_password
+    - keyword: BY
+    - quoted_literal: "'1'"
+    - comma: ','
+    - naked_identifier: bcrypt_password
+    - keyword: BY
+    - quoted_literal: "'2'"
+- statement_terminator: ;
+- statement:
+    create_user_statement:
+    - keyword: CREATE
+    - keyword: USER
+    - naked_identifier: user2
+    - keyword: IDENTIFIED
+    - keyword: WITH
+    - naked_identifier: sha256_hash
+    - keyword: BY
+    - quoted_literal: "'hash'"
+    - keyword: SALT
+    - quoted_literal: "'salt'"
+    - keyword: VALID
+    - keyword: UNTIL
+    - quoted_literal: "'2027-01-01'"
+- statement_terminator: ;
+- statement:
+    create_user_statement:
+    - keyword: CREATE
+    - keyword: USER
+    - naked_identifier: user3
+    - keyword: IDENTIFIED
+    - keyword: WITH
+    - naked_identifier: kerberos
+    - keyword: REALM
+    - quoted_literal: "'EXAMPLE.COM'"
+- statement_terminator: ;
+- statement:
+    create_user_statement:
+    - keyword: CREATE
+    - keyword: USER
+    - naked_identifier: user4
+    - keyword: IDENTIFIED
+    - keyword: WITH
+    - naked_identifier: ssl_certificate
+    - keyword: CN
+    - quoted_literal: "'mysite.com:user'"
+    - comma: ','
+    - quoted_literal: "'other.com:user'"
+- statement_terminator: ;
+- statement:
+    create_user_statement:
+    - keyword: CREATE
+    - keyword: USER
+    - naked_identifier: user5
+    - keyword: IDENTIFIED
+    - keyword: WITH
+    - naked_identifier: ssh_key
+    - keyword: BY
+    - keyword: KEY
+    - quoted_literal: "'AAAAC3Nza'"
+    - keyword: TYPE
+    - quoted_literal: "'ssh-ed25519'"
+- statement_terminator: ;
+- statement:
+    create_user_statement:
+    - keyword: CREATE
+    - keyword: USER
+    - naked_identifier: user6
+    - keyword: IDENTIFIED
+    - keyword: WITH
+    - naked_identifier: http
+    - keyword: SERVER
+    - quoted_literal: "'basic_server'"
+    - keyword: SCHEME
+    - quoted_literal: "'Basic'"
+- statement_terminator: ;
+- statement:
+    create_user_statement:
+    - keyword: CREATE
+    - keyword: USER
+    - naked_identifier: user7
+    - keyword: IDENTIFIED
+    - keyword: WITH
+    - naked_identifier: no_password
+- statement_terminator: ;
+- statement:
+    create_user_statement:
+    - keyword: CREATE
+    - keyword: USER
+    - naked_identifier: mira
+    - keyword: HOST
+    - keyword: IP
+    - quoted_literal: "'127.0.0.1'"
+    - keyword: IDENTIFIED
+    - keyword: WITH
+    - naked_identifier: sha256_password
+    - keyword: BY
+    - quoted_literal: "'qwerty'"
+- statement_terminator: ;
+- statement:
+    create_user_statement:
+    - keyword: CREATE
+    - keyword: USER
+    - naked_identifier: bob
+    - keyword: HOST
+    - keyword: LOCAL
+    - comma: ','
+    - keyword: IP
+    - quoted_literal: "'10.0.0.0/8'"
+    - comma: ','
+    - quoted_literal: "'192.168.0.0/16'"
+    - comma: ','
+    - keyword: LIKE
+    - quoted_literal: "'%.example.com'"
+- statement_terminator: ;
+- statement:
+    create_user_statement:
+    - keyword: CREATE
+    - keyword: USER
+    - naked_identifier: alice
+    - keyword: HOST
+    - keyword: ANY
+    - keyword: VALID
+    - keyword: FOR
+    - interval_expression:
+        keyword: INTERVAL
+        numeric_literal: '30'
+        date_part: DAY
+    - keyword: IN
+    - naked_identifier: local_directory
+- statement_terminator: ;
+- statement:
+    create_user_statement:
+    - keyword: CREATE
+    - keyword: USER
+    - naked_identifier: john
+    - keyword: ROLE
+    - role_reference:
+        naked_identifier: role1
+    - comma: ','
+    - role_reference:
+        naked_identifier: role2
+    - keyword: DEFAULT
+    - keyword: ROLE
+    - keyword: ALL
+    - keyword: EXCEPT
+    - role_reference:
+        naked_identifier: role2
+- statement_terminator: ;
+- statement:
+    create_user_statement:
+    - keyword: CREATE
+    - keyword: USER
+    - naked_identifier: john
+    - keyword: GRANTEES
+    - keyword: ANY
+    - keyword: EXCEPT
+    - role_reference:
+        naked_identifier: jack
+    - keyword: DEFAULT
+    - keyword: DATABASE
+    - database_reference:
+        naked_identifier: database1
+- statement_terminator: ;
+- statement:
+    create_user_statement:
+    - keyword: CREATE
+    - keyword: USER
+    - naked_identifier: john
+    - keyword: SETTINGS
+    - settings_profile_element:
+        naked_identifier: max_memory_usage
+        comparison_operator:
+          raw_comparison_operator: '='
+        numeric_literal: '100000'
+        keyword: READONLY
+    - comma: ','
+    - settings_profile_element:
+        keyword: PROFILE
+        quoted_literal: "'default'"
 - statement_terminator: ;

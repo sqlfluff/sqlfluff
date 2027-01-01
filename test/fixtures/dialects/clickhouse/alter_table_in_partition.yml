@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: 79894400b7a529034404fa66e9b132309ef0201a8eeffd5a9e8e5ff7f7165c45
+_hash: d573dbb068c8d7783f5ffaa71541dc238925412ff8d809ecc5a8dd918f7f813d
 file:
 - statement:
     alter_table_statement:
@@ -50,7 +50,7 @@ file:
     - keyword: IN
     - keyword: PARTITION
     - keyword: ID
-    - quoted_identifier: "'2'"
+    - quoted_literal: "'2'"
     - where_clause:
         keyword: WHERE
         expression:
@@ -126,7 +126,7 @@ file:
     - keyword: IN
     - keyword: PARTITION
     - keyword: ID
-    - quoted_identifier: "'2'"
+    - quoted_literal: "'2'"
     - where_clause:
         keyword: WHERE
         expression:
@@ -181,7 +181,7 @@ file:
     - naked_identifier: browser
     - keyword: IN
     - keyword: PARTITION
-    - quoted_identifier: "'2019-02-01'"
+    - quoted_literal: "'2019-02-01'"
 - statement_terminator: ;
 - statement:
     alter_table_statement:
@@ -240,7 +240,7 @@ file:
     - keyword: PATCHES
     - keyword: IN
     - keyword: PARTITION
-    - quoted_identifier: "'2024-01'"
+    - quoted_literal: "'2024-01'"
 - statement_terminator: ;
 - statement:
     alter_table_statement:

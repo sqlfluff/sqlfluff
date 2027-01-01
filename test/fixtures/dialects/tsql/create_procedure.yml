@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: 43ee0bcbbaed4efc2e59573437dd5529121536dd53ca2186ead55eb070783051
+_hash: 82c32d3065e9114a12bce92e1267f62e25874f7fbd2cfdb3690119cc1f93b1f7
 file:
 - batch:
     statement:
@@ -163,7 +163,8 @@ file:
             start_bracket: (
             parameter: '@id'
             data_type:
-              keyword: UNIQUEIDENTIFIER
+              primitive_type:
+                data_type_identifier: UNIQUEIDENTIFIER
             end_bracket: )
       - keyword: AS
       - procedure_statement:
@@ -190,7 +191,8 @@ file:
           - start_bracket: (
           - parameter: '@id'
           - data_type:
-              keyword: UNIQUEIDENTIFIER
+              primitive_type:
+                data_type_identifier: UNIQUEIDENTIFIER
           - keyword: 'NULL'
           - comparison_operator:
               raw_comparison_operator: '='
@@ -199,13 +201,14 @@ file:
           - comma: ','
           - parameter: '@fooReadonly'
           - data_type:
-              keyword: NVARCHAR
-              bracketed_arguments:
-                bracketed:
-                  start_bracket: (
-                  expression:
-                    integer_literal: '42'
-                  end_bracket: )
+              primitive_type:
+                data_type_identifier: NVARCHAR
+                bracketed_arguments:
+                  bracketed:
+                    start_bracket: (
+                    expression:
+                      integer_literal: '42'
+                    end_bracket: )
           - comparison_operator:
               raw_comparison_operator: '='
           - expression:
@@ -214,8 +217,9 @@ file:
           - comma: ','
           - parameter: '@bar'
           - data_type:
-              keyword: BIT
-          - keyword: VARYING
+              primitive_type:
+                data_type_identifier: BIT
+                keyword: VARYING
           - keyword: 'NULL'
           - comparison_operator:
               raw_comparison_operator: '='
@@ -225,7 +229,8 @@ file:
           - comma: ','
           - parameter: '@output'
           - data_type:
-              keyword: TINYINT
+              primitive_type:
+                data_type_identifier: TINYINT
           - keyword: OUT
           - end_bracket: )
       - keyword: AS
@@ -301,7 +306,8 @@ file:
           - start_bracket: (
           - parameter: '@id'
           - data_type:
-              keyword: UNIQUEIDENTIFIER
+              primitive_type:
+                data_type_identifier: UNIQUEIDENTIFIER
           - keyword: 'NULL'
           - comparison_operator:
               raw_comparison_operator: '='
@@ -310,13 +316,14 @@ file:
           - comma: ','
           - parameter: '@bar'
           - data_type:
-              keyword: NVARCHAR
-              bracketed_arguments:
-                bracketed:
-                  start_bracket: (
-                  expression:
-                    integer_literal: '32'
-                  end_bracket: )
+              primitive_type:
+                data_type_identifier: NVARCHAR
+                bracketed_arguments:
+                  bracketed:
+                    start_bracket: (
+                    expression:
+                      integer_literal: '32'
+                    end_bracket: )
           - keyword: 'NULL'
           - comparison_operator:
               raw_comparison_operator: '='
@@ -362,7 +369,8 @@ file:
           - start_bracket: (
           - parameter: '@id'
           - data_type:
-              keyword: UNIQUEIDENTIFIER
+              primitive_type:
+                data_type_identifier: UNIQUEIDENTIFIER
           - keyword: 'NULL'
           - comparison_operator:
               raw_comparison_operator: '='
@@ -371,13 +379,14 @@ file:
           - comma: ','
           - parameter: '@bar'
           - data_type:
-              keyword: NVARCHAR
-              bracketed_arguments:
-                bracketed:
-                  start_bracket: (
-                  expression:
-                    integer_literal: '32'
-                  end_bracket: )
+              primitive_type:
+                data_type_identifier: NVARCHAR
+                bracketed_arguments:
+                  bracketed:
+                    start_bracket: (
+                    expression:
+                      integer_literal: '32'
+                    end_bracket: )
           - keyword: 'NULL'
           - comparison_operator:
               raw_comparison_operator: '='
@@ -430,7 +439,8 @@ file:
           - start_bracket: (
           - parameter: '@id'
           - data_type:
-              keyword: INT
+              primitive_type:
+                data_type_identifier: INT
           - keyword: NOT
           - keyword: 'NULL'
           - end_bracket: )
@@ -506,7 +516,8 @@ file:
           - start_bracket: (
           - parameter: '@id'
           - data_type:
-              keyword: INT
+              primitive_type:
+                data_type_identifier: INT
           - keyword: NOT
           - keyword: 'NULL'
           - end_bracket: )
@@ -567,7 +578,8 @@ file:
           - start_bracket: (
           - parameter: '@id'
           - data_type:
-              keyword: INT
+              primitive_type:
+                data_type_identifier: INT
           - keyword: NOT
           - keyword: 'NULL'
           - end_bracket: )
@@ -685,7 +697,8 @@ file:
           - start_bracket: (
           - parameter: '@id'
           - data_type:
-              keyword: UNIQUEIDENTIFIER
+              primitive_type:
+                data_type_identifier: UNIQUEIDENTIFIER
           - comparison_operator:
               raw_comparison_operator: '='
           - expression:
@@ -699,18 +712,20 @@ file:
           - comma: ','
           - parameter: '@output'
           - data_type:
-              keyword: NVARCHAR
-              bracketed_arguments:
-                bracketed:
-                  start_bracket: (
-                  expression:
-                    integer_literal: '32'
-                  end_bracket: )
+              primitive_type:
+                data_type_identifier: NVARCHAR
+                bracketed_arguments:
+                  bracketed:
+                    start_bracket: (
+                    expression:
+                      integer_literal: '32'
+                    end_bracket: )
           - keyword: OUTPUT
           - comma: ','
           - parameter: '@activated'
           - data_type:
-              keyword: BIT
+              primitive_type:
+                data_type_identifier: BIT
           - keyword: OUT
           - keyword: READONLY
           - end_bracket: )

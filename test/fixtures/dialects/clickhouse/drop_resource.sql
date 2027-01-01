@@ -1,0 +1,3 @@
+DROP RESOURCE local_io;
+
+DROP RESOURCE IF EXISTS cpu ON CLUSTER my_cluster;

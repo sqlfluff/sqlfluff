@@ -182,6 +182,24 @@ sparksql_dialect.insert_lexer_matchers(
     before="single_quote",
 )
 
+# Spark SQL variable substitution, including ${system:var} and ${env:var}.
+# https://spark.apache.org/docs/latest/configuration.html#runtime-sql-configuration
+_spark_variable = r"\$\{[^\s}]+\}"
+sparksql_dialect.insert_lexer_matchers(
+    [
+        # Keep an interpolated name together so t_${sfx} doesn't acquire
+        # an implicit alias. Standalone variables can also be literals.
+        RegexLexer(
+            "interpolated_identifier",
+            rf"(?:\w+{_spark_variable}|{_spark_variable}(?:\w|{_spark_variable}))"
+            rf"(?:\w|{_spark_variable})*",
+            CodeSegment,
+        ),
+        RegexLexer("spark_variable", _spark_variable, CodeSegment),
+    ],
+    before="dollar_quote",
+)
+
 sparksql_dialect.insert_lexer_matchers(
     [
         RegexLexer(
@@ -352,7 +370,25 @@ sparksql_dialect.replace(
             Ref("RawQuotedLiteralSegment"),
             Ref("BytesQuotedLiteralSegment"),
             Ref("ParameterizedSegment"),
+            Ref("SparkVariableSegment"),
         ]
+    ),
+    InOperatorGrammar=Sequence(
+        Ref.keyword("NOT", optional=True),
+        "IN",
+        OneOf(
+            Bracketed(
+                OneOf(
+                    Delimited(
+                        Ref("Expression_A_Grammar"),
+                    ),
+                    Ref("SelectableGrammar"),
+                ),
+                parse_mode=ParseMode.GREEDY,
+            ),
+            Ref("FunctionSegment"),  # E.g. UNNEST()
+            Ref("SparkVariableSegment"),
+        ),
     ),
     NaturalJoinKeywordsGrammar=Sequence(
         "NATURAL",
@@ -393,11 +429,24 @@ sparksql_dialect.replace(
         StringParser("NOT", KeywordSegment, type="keyword"),
         StringParser("!", CodeSegment, type="not_operator"),
     ),
+    # A function name can contain variables, or be one: f_${n}(a), ${f}(a).
+    FunctionNameIdentifierSegment=OneOf(
+        TypedParser(
+            "word",
+            WordSegment,
+            type="function_name_identifier",
+            casefold=str.upper,
+        ),
+        Ref("InterpolatedIdentifierSegment"),
+        Ref("SparkVariableSegment"),
+    ),
     SingleIdentifierGrammar=OneOf(
+        Ref("InterpolatedIdentifierSegment"),
         Ref("NakedIdentifierSegment"),
         Ref("QuotedIdentifierSegment"),
         Ref("SingleQuotedIdentifierSegment"),
         Ref("BackQuotedIdentifierSegment"),
+        Ref("SparkVariableSegment"),
     ),
     WhereClauseTerminatorGrammar=OneOf(
         "LIMIT",
@@ -518,12 +567,26 @@ sparksql_dialect.replace(
             OneOf(
                 Ref("FunctionSegment"),
                 Ref("BareFunctionSegment"),
+                Ref("ExpressionSegment"),
             ),
         ),
     ),
 )
 
 sparksql_dialect.add(
+    # N.B. Not a `naked_identifier` or `function_name_identifier`, because the
+    # capitalisation rules would change the case of the variable name.
+    InterpolatedIdentifierSegment=TypedParser(
+        "interpolated_identifier",
+        IdentifierSegment,
+        type="identifier",
+    ),
+    # An identifier, so that rules can resolve `FROM t AS ${x}` and `${x}.col`.
+    SparkVariableSegment=TypedParser(
+        "spark_variable",
+        IdentifierSegment,
+        type="spark_variable",
+    ),
     # `LATERAL` lets a subquery or table-valued function refer to the tables before
     # it. It isn't reserved, so it's only a keyword when a table expression follows
     # it. Otherwise a table named `lateral` would be unparsable.
@@ -2384,6 +2447,7 @@ class LimitClauseSegment(ansi.LimitClauseSegment):
             "ALL",
             Ref("FunctionSegment"),
             Ref("ParameterizedSegment"),
+            Ref("SparkVariableSegment"),
         ),
         Dedent,
     )
@@ -3355,7 +3419,8 @@ class AliasExpressionSegment(ansi.AliasExpressionSegment):
                     ),
                 ),
             ),
-            # An implicit alias must not consume a following clause keyword.
+            # An implicit alias must not consume a following clause keyword, or
+            # a variable, which may hold any SQL (`FROM t ${where_clause}`).
             OneOf(
                 # maybe table alias and column aliases
                 Sequence(
@@ -3370,6 +3435,7 @@ class AliasExpressionSegment(ansi.AliasExpressionSegment):
                     "WINDOW",
                     "PIVOT",
                     "FROM",
+                    Ref("SparkVariableSegment"),
                 ),
             ),
         ),
@@ -3692,6 +3758,7 @@ class IntervalLiteralSegment(BaseSegment):
         OneOf(
             Ref("NumericLiteralSegment"),
             Ref("SignedQuotedLiteralSegment"),
+            Ref("SparkVariableSegment"),
         ),
         Ref("DatetimeUnitSegment"),
         Ref.keyword("TO", optional=True),

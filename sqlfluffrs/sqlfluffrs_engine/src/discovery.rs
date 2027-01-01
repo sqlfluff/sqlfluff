@@ -3,12 +3,13 @@
 //! - files are kept when their name ends with a configured `sql_file_exts`
 //!   extension (case-insensitive);
 //! - explicit file paths are always kept;
-//! - `.sqlfluffignore` (gitignore-style) and `core.ignore_paths` are honored.
+//! - `.sqlfluffignore` (gitignore-style) and `core.ignore_paths` are honored,
+//!   ignoring case if `core.ignore_paths_case_insensitive` is set.
 
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
-use regex::Regex;
+use regex::{Regex, RegexBuilder};
 use walkdir::WalkDir;
 
 /// A compiled gitignore-style pattern, anchored at `base`.
@@ -24,7 +25,7 @@ pub struct IgnoreSpec {
 }
 
 impl IgnoreSpec {
-    pub fn from_lines(base: &Path, text: &str) -> Self {
+    pub fn from_lines(base: &Path, text: &str, case_insensitive: bool) -> Self {
         let mut patterns = Vec::new();
         for raw in text.lines() {
             let line = raw.trim();
@@ -35,7 +36,7 @@ impl IgnoreSpec {
                 Some(rest) => (true, rest),
                 None => (false, line),
             };
-            if let Some(regex) = glob_to_regex(body) {
+            if let Some(regex) = glob_to_regex(body, case_insensitive) {
                 patterns.push(IgnorePattern { regex, negated });
             }
         }
@@ -61,7 +62,7 @@ impl IgnoreSpec {
 
 /// Translate a gitignore-style glob into an anchored regex over the relative
 /// path. Approximate but covers the common cases (`*`, `**`, `?`, `/` anchor).
-fn glob_to_regex(pattern: &str) -> Option<Regex> {
+fn glob_to_regex(pattern: &str, case_insensitive: bool) -> Option<Regex> {
     let anchored = pattern.starts_with('/');
     let body = pattern.trim_start_matches('/').trim_end_matches('/');
     if body.is_empty() {
@@ -96,7 +97,10 @@ fn glob_to_regex(pattern: &str) -> Option<Regex> {
     }
     // Match either the exact path or anything beneath it (directory match).
     re.push_str("(/.*)?$");
-    Regex::new(&re).ok()
+    RegexBuilder::new(&re)
+        .case_insensitive(case_insensitive)
+        .build()
+        .ok()
 }
 
 /// Collect SQL files from the given input paths.
@@ -105,15 +109,18 @@ fn glob_to_regex(pattern: &str) -> Option<Regex> {
 /// the standalone binary (reading a `ResolvedConfig`) and the Python-driven
 /// engine entrypoint (reading the Python `FluffConfig`). `exts` are lowercased
 /// `sql_file_exts`; `root_ignore_paths` are the top-level `core.ignore_paths`
-/// patterns, anchored at `working_dir`. Inner `.sqlfluffignore` / config-file
+/// patterns, anchored at `working_dir`. `ignore_case` is
+/// `core.ignore_paths_case_insensitive`, and applies to every ignore pattern
+/// but not to `working_dir` or `paths`. Inner `.sqlfluffignore` / config-file
 /// `ignore_paths` encountered during the walk are honored automatically.
 pub fn discover_files(
     paths: &[String],
     exts: &[String],
     root_ignore_paths: &[String],
+    ignore_case: bool,
     working_dir: &Path,
 ) -> Result<Vec<PathBuf>> {
-    let ignore_paths = root_ignore_specs(root_ignore_paths, working_dir);
+    let ignore_paths = root_ignore_specs(root_ignore_paths, ignore_case, working_dir);
 
     let mut out = Vec::new();
     for path in paths {
@@ -129,7 +136,7 @@ pub fn discover_files(
             // Explicit files are always included.
             out.push(p.to_path_buf());
         } else if abs.is_dir() {
-            collect_dir(&abs, p, exts, &ignore_paths, &mut out)?;
+            collect_dir(&abs, p, exts, &ignore_paths, ignore_case, &mut out)?;
         } else {
             anyhow::bail!("path does not exist: {}", path);
         }
@@ -145,12 +152,16 @@ fn absolutize(path: &Path, working_dir: &Path) -> PathBuf {
     }
 }
 
-fn root_ignore_specs(root_ignore_paths: &[String], working_dir: &Path) -> Vec<IgnoreSpec> {
+fn root_ignore_specs(
+    root_ignore_paths: &[String],
+    ignore_case: bool,
+    working_dir: &Path,
+) -> Vec<IgnoreSpec> {
     let patterns = root_ignore_paths.join("\n");
     if patterns.is_empty() {
         Vec::new()
     } else {
-        vec![IgnoreSpec::from_lines(working_dir, &patterns)]
+        vec![IgnoreSpec::from_lines(working_dir, &patterns, ignore_case)]
     }
 }
 
@@ -162,6 +173,7 @@ fn collect_dir(
     orig_dir: &Path,
     exts: &[String],
     ignore_paths: &[IgnoreSpec],
+    ignore_case: bool,
     out: &mut Vec<PathBuf>,
 ) -> Result<()> {
     // Load `.sqlfluffignore` files we encounter, applying them to their subtree.
@@ -176,7 +188,7 @@ fn collect_dir(
         {
             if let Some(parent) = path.parent() {
                 let text = std::fs::read_to_string(path).unwrap_or_default();
-                specs.push(IgnoreSpec::from_lines(parent, &text));
+                specs.push(IgnoreSpec::from_lines(parent, &text, ignore_case));
             }
             continue;
         }
@@ -186,7 +198,11 @@ fn collect_dir(
             if let Some(parent) = path.parent() {
                 let patterns = crate::config::ignore_paths_from_file(path);
                 if !patterns.is_empty() {
-                    specs.push(IgnoreSpec::from_lines(parent, &patterns.join("\n")));
+                    specs.push(IgnoreSpec::from_lines(
+                        parent,
+                        &patterns.join("\n"),
+                        ignore_case,
+                    ));
                 }
             }
             continue;
@@ -236,21 +252,21 @@ mod tests {
 
     #[test]
     fn glob_matches_nested() {
-        let re = glob_to_regex("*.sql").unwrap();
+        let re = glob_to_regex("*.sql", false).unwrap();
         assert!(re.is_match("a/b/c.sql"));
         assert!(!re.is_match("a/b/c.txt"));
     }
 
     #[test]
     fn question_mark_does_not_cross_separators() {
-        let re = glob_to_regex("a?b.sql").unwrap();
+        let re = glob_to_regex("a?b.sql", false).unwrap();
         assert!(re.is_match("axb.sql"));
         assert!(!re.is_match("a/b.sql"));
     }
 
     #[test]
     fn anchored_glob() {
-        let re = glob_to_regex("/build").unwrap();
+        let re = glob_to_regex("/build", false).unwrap();
         assert!(re.is_match("build/x.sql"));
         assert!(!re.is_match("src/build/x.sql"));
     }
@@ -269,10 +285,46 @@ mod tests {
 
         let exts = vec![".sql".to_string()];
         let ignore = vec!["ignored/".to_string()];
-        let found = discover_files(&["proj".to_string()], &exts, &ignore, &base).unwrap();
+        let found = discover_files(&["proj".to_string()], &exts, &ignore, false, &base).unwrap();
         assert_eq!(found, vec![PathBuf::from("proj").join("keep.sql")]);
 
         std::fs::remove_dir_all(&base).unwrap();
+    }
+
+    #[test]
+    fn ignore_case_applies_to_every_pattern_source() {
+        let base = std::env::temp_dir().join(format!(
+            "sqlfluffrs_discovery_case_test_{}",
+            std::process::id()
+        ));
+        for dir in ["Root", "Inner", "Config"] {
+            std::fs::create_dir_all(base.join("proj").join(dir)).unwrap();
+            std::fs::write(base.join("proj").join(dir).join("Skip.sql"), "select 1").unwrap();
+        }
+        std::fs::write(base.join("proj/keep.sql"), "select 1").unwrap();
+        std::fs::write(base.join("proj/Inner/.sqlfluffignore"), "skip.sql\n").unwrap();
+        std::fs::write(
+            base.join("proj/Config/.sqlfluff"),
+            "[sqlfluff]\nignore_paths = SKIP.sql\n",
+        )
+        .unwrap();
+
+        let find = |ignore_case| {
+            discover_files(
+                &["proj".to_string()],
+                &[".sql".to_string()],
+                &["proj/root/".to_string()],
+                ignore_case,
+                &base,
+            )
+            .unwrap()
+        };
+        let sensitive = find(false);
+        let insensitive = find(true);
+        std::fs::remove_dir_all(&base).unwrap();
+
+        assert_eq!(sensitive.len(), 4);
+        assert_eq!(insensitive, vec![PathBuf::from("proj").join("keep.sql")]);
     }
 
     #[test]

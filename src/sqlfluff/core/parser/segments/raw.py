@@ -6,6 +6,7 @@ any children, and the output of the lexer.
 
 import functools
 import weakref
+from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any, Callable, Optional, Union, cast
 
 import regex as re
@@ -270,6 +271,12 @@ class RawSegment(BaseSegment):
         """Iterate raw segments, mostly for searching."""
         return [self]
 
+    def raw_segment_index_by_id(self, raw_segment: BaseSegment) -> int:
+        """Return 0 when `raw_segment` matches this leaf, avoiding index caching."""
+        if raw_segment is self:
+            return 0
+        return self.raw_segments.index(cast("RawSegment", raw_segment))
+
     def raw_trimmed(self) -> str:
         """Return a trimmed version of the raw content.
 
@@ -400,7 +407,7 @@ class RawSegment(BaseSegment):
     def from_result_segments(
         cls,
         result_segments: tuple[BaseSegment, ...],
-        segment_kwargs: dict[str, Any],
+        segment_kwargs: Mapping[str, Any],
     ) -> "RawSegment":
         """Create a RawSegment from result segments."""
         assert len(result_segments) == 1

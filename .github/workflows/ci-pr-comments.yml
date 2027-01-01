@@ -13,9 +13,25 @@ env:
   COVERAGE_REPORT_MAX_BYTES: '16384'
 
 jobs:
-  read-coverage:
-    runs-on: ubuntu-slim
+  resolve-pr:
     if: github.event.workflow_run.event == 'pull_request'
+    runs-on: ubuntu-slim
+    timeout-minutes: 2
+    permissions:
+      actions: read
+      pull-requests: read
+    outputs:
+      number: ${{ steps.pr.outputs.number }}
+    steps:
+      - id: pr
+        uses: $/.github/actions/resolve-comment-pr
+        with:
+          workflow-file: ci-tests.yml
+
+  read-coverage:
+    needs: resolve-pr
+    runs-on: ubuntu-slim
+    if: needs.resolve-pr.outputs.number != ''
     timeout-minutes: 2
     permissions:
       actions: read
@@ -72,9 +88,10 @@ jobs:
             }
 
   comment-on-pr:
-    needs: read-coverage
+    needs: [resolve-pr, read-coverage]
     runs-on: ubuntu-slim
-    if: ${{ !cancelled() && github.event.workflow_run.event == 'pull_request' }}
+    # A verified PR can still receive the coverage job status without a report.
+    if: ${{ !cancelled() && needs.resolve-pr.outputs.number != '' }}
     permissions:
       actions: read
       pull-requests: write
@@ -82,50 +99,13 @@ jobs:
       - name: Update PR coverage comment
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3  # v9.0.0
         env:
+          PR_NUMBER: ${{ needs.resolve-pr.outputs.number }}
           COVERAGE_REPORT: ${{ needs.read-coverage.outputs.report }}
         with:
           script: |
             const repository = context.repo;
-            const repositoryId = context.payload.repository.id;
             const run = context.payload.workflow_run;
-            const head = run.head_repository;
-            if (run.repository?.id !== repositoryId || !head || !run.head_branch || !run.head_sha) {
-              return core.notice('Skipping coverage comment: incomplete CI run metadata.');
-            }
-
-            const { data: workflow } = await github.rest.actions.getWorkflow({
-              ...repository,
-              workflow_id: 'ci-tests.yml',
-            });
-            if (run.workflow_id !== workflow.id) {
-              return core.notice('Skipping coverage comment: unexpected CI workflow.');
-            }
-
-            const runCreatedAt = Date.parse(run.created_at);
-            const matchesBranch = pull =>
-              pull.base.repo.id === repositoryId &&
-              pull.head.repo?.id === head.id &&
-              pull.head.ref === run.head_branch;
-            const wasOpenAtRunCreation = pull =>
-              Date.parse(pull.created_at) <= runCreatedAt &&
-              (pull.closed_at === null || Date.parse(pull.closed_at) >= runCreatedAt);
-
-            let candidates = run.pull_requests ?? [];
-            if (candidates.length === 0) {
-              // GitHub can omit the PR association, including for fork runs.
-              // Consider PRs that were open at run creation before checking the
-              // current SHA. A second PR on the same branch may have since moved.
-              const pulls = await github.paginate(github.rest.pulls.list, {
-                ...repository,
-                state: 'all',
-                head: `${head.owner.login}:${run.head_branch}`,
-                per_page: 100,
-              });
-              candidates = pulls.filter(pull => matchesBranch(pull) && wasOpenAtRunCreation(pull));
-            }
-            if (candidates.length !== 1) {
-              return core.notice('Skipping coverage comment: CI run does not identify a unique PR.');
-            }
+            const pullNumber = Number(process.env.PR_NUMBER);
 
             const jobs = await github.paginate(github.rest.actions.listJobsForWorkflowRunAttempt, {
               ...repository,
@@ -144,16 +124,6 @@ jobs:
             if (coverageJobs.length !== 1 ||
                 !Object.hasOwn(statusByConclusion, coverageJob.conclusion)) {
               return core.notice('Skipping coverage comment: no unique coverage job with a reportable conclusion.');
-            }
-
-            // Re-read the PR so an outdated run cannot report on a newer head.
-            const { data: pull } = await github.rest.pulls.get({
-              ...repository,
-              pull_number: candidates[0].number,
-            });
-            if (pull.state !== 'open' || !matchesBranch(pull) ||
-                !wasOpenAtRunCreation(pull) || pull.head.sha !== run.head_sha) {
-              return core.notice('Skipping coverage comment: PR is closed or no longer matches the run.');
             }
 
             const marker = '<!-- sqlfluff-coverage-comment -->';
@@ -223,13 +193,23 @@ jobs:
             const body = `${marker}\n${status} ${link}.${table}`;
             const comments = await github.paginate(github.rest.issues.listComments, {
               ...repository,
-              issue_number: pull.number,
+              issue_number: pullNumber,
               per_page: 100,
             });
             const existing = comments.find(comment =>
               comment.user?.id === 41898282 && // github-actions[bot]
               comment.body?.startsWith(`${marker}\n`)
             );
+            // Refresh immediately before posting so an old run cannot write on a newer head.
+            const { data: current } = await github.rest.pulls.get({
+              ...repository, pull_number: pullNumber,
+            });
+            if (current.state !== 'open' || current.head.sha !== run.head_sha ||
+                current.base.repo.id !== context.payload.repository.id ||
+                current.head.repo?.id !== run.head_repository.id ||
+                current.head.ref !== run.head_branch) {
+              return core.notice('Skipping coverage comment: PR is closed or no longer matches the run.');
+            }
             if (existing) {
               await github.rest.issues.updateComment({
                 ...repository,
@@ -239,7 +219,7 @@ jobs:
             } else {
               await github.rest.issues.createComment({
                 ...repository,
-                issue_number: pull.number,
+                issue_number: pullNumber,
                 body,
               });
             }
