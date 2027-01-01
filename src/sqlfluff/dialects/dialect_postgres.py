@@ -3336,6 +3336,23 @@ class CreateSchemaStatementSegment(ansi.CreateSchemaStatementSegment):
     )
 
 
+class DropSchemaStatementSegment(ansi.DropSchemaStatementSegment):
+    """A `DROP SCHEMA` statement.
+
+    Unlike ANSI, PostgreSQL can drop several schemas in one statement.
+
+    https://www.postgresql.org/docs/current/sql-dropschema.html
+    """
+
+    match_grammar: Matchable = Sequence(
+        "DROP",
+        "SCHEMA",
+        Ref("IfExistsGrammar", optional=True),
+        Delimited(Ref("SchemaReferenceSegment")),
+        Ref("DropBehaviorGrammar", optional=True),
+    )
+
+
 class CreateTableStatementSegment(ansi.CreateTableStatementSegment):
     """A `CREATE TABLE` statement.
 
