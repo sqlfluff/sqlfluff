@@ -368,7 +368,7 @@ class ParallelRunner(BaseRunner):
             ):
                 yield fname, DeferredRenderTask(fname, fix)
         else:
-            if self.processes > 1:
+            if self.processes > 1 and fnames:
                 linter_logger.info(
                     "The '%s' templater renders in the main process. "
                     "Only parsing and linting run in parallel.",

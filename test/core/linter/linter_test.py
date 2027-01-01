@@ -508,18 +508,19 @@ def test__parallel_runner__iter_partials_deferred():
 
 
 @pytest.mark.parametrize(
-    "processes, templates_in_worker, expected_logs",
-    [(2, False, 1), (1, False, 0), (2, True, 0)],
+    "processes, templates_in_worker, file_count, expected_logs",
+    [(2, False, 2, 1), (2, False, 0, 0), (1, False, 2, 0), (2, True, 2, 0)],
 )
 def test__parallel_runner__templating_log(
-    processes, templates_in_worker, expected_logs, monkeypatch, caplog
+    processes, templates_in_worker, file_count, expected_logs, monkeypatch, caplog
 ):
     """Report main-process templating once per parallel run, not per file."""
     lntr = Linter(dialect="ansi")
     monkeypatch.setattr(lntr.templater, "templates_in_worker", templates_in_worker)
     thd_runner = runner.MultiThreadRunner(lntr, lntr.config, processes=processes)
+    fnames = ["test/fixtures/linter/passing.sql"] * file_count
     with caplog.at_level(logging.INFO, logger="sqlfluff.linter"):
-        list(thd_runner.iter_partials(["test/fixtures/linter/passing.sql"] * 2))
+        list(thd_runner.iter_partials(fnames))
 
     message = f"The '{lntr.templater.name}' templater renders in the main process"
     assert sum(message in msg for msg in caplog.messages) == expected_logs
