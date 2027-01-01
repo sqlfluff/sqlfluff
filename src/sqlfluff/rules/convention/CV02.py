@@ -1,10 +1,17 @@
 """Implementation of Rule CV02."""
 
-from typing import Optional
+from typing import TYPE_CHECKING, Optional
 
 from sqlfluff.core.parser import WordSegment
+from sqlfluff.core.parser.rust_parser import ArenaNewLeafMeta
 from sqlfluff.core.rules import BaseRule, LintFix, LintResult, RuleContext
+from sqlfluff.core.rules.base import ArenaRuleResult
 from sqlfluff.core.rules.crawlers import SegmentSeekerCrawler
+
+if TYPE_CHECKING:  # pragma: no cover
+    from sqlfluff.core.config import FluffConfig
+    from sqlfluff.core.dialects import Dialect
+    from sqlfluffrs import RsTree
 
 try:
     import sqlfluffrs
@@ -12,6 +19,10 @@ try:
     _HAS_RUST_CV02 = hasattr(sqlfluffrs, "cv02_violations")
 except ImportError:  # pragma: no cover
     _HAS_RUST_CV02 = False
+
+_CV02_COALESCE_LEAF_META = ArenaNewLeafMeta.from_raw_segment(
+    WordSegment(raw="COALESCE", type="function_name_identifier")
+)
 
 
 class Rule_CV02(BaseRule):
@@ -53,6 +64,33 @@ class Rule_CV02(BaseRule):
     # defined function, and replacing it would name another function.
     crawl_behaviour = SegmentSeekerCrawler({"function"})
     is_fix_compatible = True
+
+    def _eval_rust_arena(
+        self,
+        rs_tree: "RsTree",
+        dialect: "Dialect",
+        config: "FluffConfig",
+    ) -> Optional[list[ArenaRuleResult]]:
+        """Rust-native CV02 detection directly on an unmaterialized ``RsTree``."""
+        if not _HAS_RUST_CV02:
+            return None  # pragma: no cover
+        found = sqlfluffrs.cv02_violations(rs_tree)
+        if found is None:
+            return None
+        if not found:
+            return []
+        raws = rs_tree.leaf_raws_at(found)
+        if raws is None:
+            return None  # pragma: no cover
+        return [
+            (
+                leaf_idx,
+                f"Use 'COALESCE' instead of '{raw.upper()}'.",
+                [("replace", leaf_idx, [("new_leaf", _CV02_COALESCE_LEAF_META)])],
+                False,
+            )
+            for leaf_idx, raw in zip(found, raws)
+        ]
 
     def _eval_rust(self, context: RuleContext) -> Optional[list[LintResult]]:
         """Rust-native CV02 detection over the arena.

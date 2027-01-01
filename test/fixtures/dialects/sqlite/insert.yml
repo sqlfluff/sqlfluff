@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: 1002cfc10b64bf9ccf1f4ef9661170418473543398ca0e3bd46d31991e84f28c
+_hash: 378a5759643d1269ab5e39d7c35f146aa77bfd480c7bbd5faebaa8c182782905
 file:
 - statement:
     insert_statement:
@@ -604,14 +604,11 @@ file:
       - keyword: 'ON'
       - keyword: CONFLICT
       - conflict_target:
-          index_column_definition:
-            expression:
-              bracketed:
-                start_bracket: (
-                expression:
-                  column_reference:
-                    naked_identifier: id
-                end_bracket: )
+          bracketed:
+            start_bracket: (
+            index_column_definition:
+              naked_identifier: id
+            end_bracket: )
       - keyword: DO
       - keyword: UPDATE
       - keyword: SET

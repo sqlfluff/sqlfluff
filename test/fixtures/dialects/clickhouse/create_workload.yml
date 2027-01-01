@@ -1,0 +1,98 @@
+# YML test files are auto-generated from SQL files and should not be edited by
+# hand. To help enforce this, the "hash" field in the file must match a hash
+# computed by SQLFluff when running the tests. Please run
+# `python test/generate_parse_fixture_yml.py`  to generate them after adding or
+# altering SQL files.
+_hash: 4d1528cb40d0967ef7046956568d10d77c1c172a32fc55cd58d52fefafc42ec9
+file:
+- statement:
+    create_workload_statement:
+    - keyword: CREATE
+    - keyword: WORKLOAD
+    - object_reference:
+        naked_identifier: all
+    - keyword: SETTINGS
+    - naked_identifier: max_concurrent_threads
+    - comparison_operator:
+        raw_comparison_operator: '='
+    - numeric_literal: '16'
+- statement_terminator: ;
+- statement:
+    create_workload_statement:
+    - keyword: CREATE
+    - keyword: WORKLOAD
+    - object_reference:
+        naked_identifier: production
+    - keyword: IN
+    - object_reference:
+        naked_identifier: all
+    - keyword: SETTINGS
+    - naked_identifier: weight
+    - comparison_operator:
+        raw_comparison_operator: '='
+    - numeric_literal: '3'
+- statement_terminator: ;
+- statement:
+    create_workload_statement:
+    - keyword: CREATE
+    - keyword: WORKLOAD
+    - object_reference:
+        naked_identifier: development
+    - keyword: IN
+    - object_reference:
+        naked_identifier: all
+- statement_terminator: ;
+- statement:
+    create_workload_statement:
+    - keyword: CREATE
+    - keyword: OR
+    - keyword: REPLACE
+    - keyword: WORKLOAD
+    - object_reference:
+        naked_identifier: production
+    - keyword: IN
+    - object_reference:
+        naked_identifier: all
+    - keyword: SETTINGS
+    - naked_identifier: weight
+    - comparison_operator:
+        raw_comparison_operator: '='
+    - numeric_literal: '9'
+    - comma: ','
+    - naked_identifier: priority
+    - comparison_operator:
+        raw_comparison_operator: '='
+    - numeric_literal: '1'
+- statement_terminator: ;
+- statement:
+    create_workload_statement:
+    - keyword: CREATE
+    - keyword: WORKLOAD
+    - keyword: IF
+    - keyword: NOT
+    - keyword: EXISTS
+    - object_reference:
+        naked_identifier: admin
+    - on_cluster_clause:
+      - keyword: 'ON'
+      - keyword: CLUSTER
+      - naked_identifier: my_cluster
+    - keyword: IN
+    - object_reference:
+        naked_identifier: all
+    - keyword: SETTINGS
+    - naked_identifier: max_bytes_per_second
+    - comparison_operator:
+        raw_comparison_operator: '='
+    - numeric_literal: '1000000'
+    - keyword: FOR
+    - object_reference:
+        naked_identifier: network_read
+    - comma: ','
+    - naked_identifier: priority
+    - comparison_operator:
+        raw_comparison_operator: '='
+    - numeric_literal:
+        sign_indicator: '-'
+        numeric_literal: '1'
+- statement_terminator: ;

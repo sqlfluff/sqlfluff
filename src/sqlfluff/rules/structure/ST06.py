@@ -598,8 +598,8 @@ class Rule_ST06(BaseRule):
 
         if parent_stack and any(self._implicit_column_references(parent_stack[-1])):
             # If there are implicit column references (i.e. column
-            # numbers), warn but don't fix, because it's much more
-            # complicated to autofix.
+            # numbers or ORDER BY ALL), warn but don't fix, because
+            # it's much more complicated to autofix.
             return LintResult(anchor=select_clause_segment, memory=context.memory)
         # Create a list of all the edit fixes
         # We have to do this at the end of iterating through all the
@@ -659,10 +659,12 @@ class Rule_ST06(BaseRule):
                 for seg in segment.segments:
                     if "numeric_literal" in seg.class_types:
                         yield segment
+                    # ORDER BY ALL sorts by the select targets from left to right.
+                    # Some dialects parse ALL as a column reference.
+                    elif "orderby_clause" in ctypes and seg.raw_upper == "ALL":
+                        yield segment
             elif segment.segments:
                 desc_types = segment.descendant_type_set
-                if "numeric_literal" in desc_types and not desc_types.isdisjoint(
-                    _IMPLICIT_REF_CLAUSE_TYPES
-                ):
+                if not desc_types.isdisjoint(_IMPLICIT_REF_CLAUSE_TYPES):
                     for seg in segment.segments:
                         yield from cls._implicit_column_references(seg)

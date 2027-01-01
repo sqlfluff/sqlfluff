@@ -44,8 +44,9 @@ class BlockTracker:
     the same uuid on the second pass.
     """
 
-    _stack: list[UUID] = []
-    _map: dict[tuple[int, int], UUID] = {}
+    def __init__(self) -> None:
+        self._stack: list[UUID] = []
+        self._map: dict[tuple[int, int], UUID] = {}
 
     def enter(self, src_slice: slice) -> None:
         """Add a block to the stack."""

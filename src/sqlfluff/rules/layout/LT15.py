@@ -159,14 +159,7 @@ class Rule_LT15(BaseRule):
         the file for every segment crawled, so we index into the file instead.
         """
         root = context.parent_stack[0]
-        raw_segments = root.raw_segments
-        idx = root.raw_segment_index(context.segment)
-        # That finds the first *equal* segment, which can be an earlier copy
-        # sharing its uuid (a fix can insert one segment more than once), so
-        # step forward to this exact segment.
-        while raw_segments[idx] is not context.segment:
-            idx += 1
-        return raw_segments, idx
+        return root.raw_segments, root.raw_segment_index_by_id(context.segment)
 
     def _resolve_scope(self, context: RuleContext) -> _Scope:
         """Which of the three scopes this position sits in.

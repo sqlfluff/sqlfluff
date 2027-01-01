@@ -303,6 +303,31 @@ When controlling line breaks, we are trying to achieve a few different things:
    less common cases, it may also be desirable for some elements to have both
    a line break *before and after* (e.g. a set operator such as `UNION`).
 
+### URL-only comments
+
+To ignore long inline comments that contain only one URL, set:
+
+```ini
+[sqlfluff:rules:layout.long_lines]
+ignore_url_comment_lines = True
+```
+
+This option defaults to `False`. It ignores standalone comments such as
+`-- https://example.com/a/long/path`, including indented comments and dialect
+comment prefixes such as MySQL's `#`. The URL must contain a scheme followed
+by `://` and one or more non-whitespace characters. The scheme starts with
+a letter and can contain letters, digits, `+`, `.`, and `-`. For example,
+`ftp://example.com/a/long/path` qualifies, while `mailto:user@example.com`
+does not.
+
+Lines with SQL before the comment,
+comment text before or after the URL, or multiple URLs still receive line
+length warnings. Block comments are not exempt.
+
+`ignore_comment_lines = True` continues to ignore all comment lines.
+Use `ignore_url_comment_lines` when ordinary comments should still be checked.
+A URL comment on the same source line as a template tag is not exempt.
+
 ### Long Lists
 
 When a comma separated list (for example the terms of a `GROUP BY`,

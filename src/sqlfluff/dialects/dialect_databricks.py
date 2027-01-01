@@ -92,7 +92,7 @@ databricks_dialect.insert_lexer_matchers(
 databricks_dialect.insert_lexer_matchers(
     # Databricks Pipeline Parameters:
     # https://docs.databricks.com/en/delta-live-tables/parameters.html
-    # Must come before dollar_quote since both start with $
+    # Must come before spark_variable since both start with $
     [
         RegexLexer(
             "pipeline_parameter",
@@ -100,7 +100,7 @@ databricks_dialect.insert_lexer_matchers(
             CodeSegment,
         ),
     ],
-    before="dollar_quote",
+    before="spark_variable",
 )
 
 
@@ -745,6 +745,9 @@ databricks_dialect.replace(
             anti_template=r"^IDENTIFIER$",
         ),
         Ref("BackQuotedIdentifierSegment"),
+        Ref("InterpolatedIdentifierSegment"),
+        Ref("PipelineParameterSegment"),
+        Ref("SparkVariableSegment"),
     ),
     PreTableFunctionKeywordsGrammar=OneOf("STREAM"),
     ColumnGeneratedGrammar=OneOf(
@@ -1260,6 +1263,52 @@ class CreateVolumeStatementSegment(BaseSegment):
             Ref("LocationGrammar"),
             Ref("CommentGrammar", optional=True),
         ),
+    )
+
+
+class DropShareStatementSegment(BaseSegment):
+    """Drop Share Statement.
+
+    https://docs.databricks.com/aws/en/sql/language-manual/sql-ref-syntax-ddl-drop-share
+    """
+
+    type = "drop_share_statement"
+
+    match_grammar = Sequence(
+        "DROP",
+        "SHARE",
+        Ref("IfExistsGrammar", optional=True),
+        Ref("ObjectReferenceSegment"),
+    )
+
+
+class DropConnectionStatementSegment(BaseSegment):
+    """Drop Connection Statement.
+
+    https://docs.databricks.com/aws/en/sql/language-manual/sql-ref-syntax-ddl-drop-connection
+    """
+
+    type = "drop_connection_statement"
+    match_grammar = Sequence(
+        "DROP",
+        "CONNECTION",
+        Ref("IfExistsGrammar", optional=True),
+        Ref("ObjectReferenceSegment"),
+    )
+
+
+class DropRecipientStatementSegment(BaseSegment):
+    """Drop Recipient Statement.
+
+    https://docs.databricks.com/aws/en/sql/language-manual/sql-ref-syntax-ddl-drop-recipient
+    """
+
+    type = "drop_recipient_statement"
+    match_grammar = Sequence(
+        "DROP",
+        "RECIPIENT",
+        Ref("IfExistsGrammar", optional=True),
+        Ref("ObjectReferenceSegment"),
     )
 
 
@@ -3709,6 +3758,9 @@ class StatementSegment(sparksql.StatementSegment):
                 Ref("DropCatalogStatementSegment"),
                 Ref("AlterVolumeStatementSegment"),
                 Ref("CreateVolumeStatementSegment"),
+                Ref("DropConnectionStatementSegment"),
+                Ref("DropRecipientStatementSegment"),
+                Ref("DropShareStatementSegment"),
                 Ref("DropVolumeStatementSegment"),
                 Ref("CreateDatabaseStatementSegment"),
                 Ref("SetTimeZoneStatementSegment"),
