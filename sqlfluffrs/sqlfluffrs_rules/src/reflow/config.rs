@@ -8,8 +8,8 @@ fn split_exclusions(s: &str) -> Vec<String> {
 }
 
 /// `[sqlfluff:layout:type:<type>]` for one segment type.
-#[derive(Default, Clone)]
-pub(crate) struct ReflowTypeConfig {
+#[derive(Default, Clone, Debug, PartialEq, Eq)]
+pub struct ReflowTypeConfig {
     pub spacing_before: Option<String>,
     pub spacing_after: Option<String>,
     pub spacing_within: Option<String>,
@@ -19,17 +19,18 @@ pub(crate) struct ReflowTypeConfig {
 }
 
 /// Rust representation of Python's `ReflowConfig`.
-pub(crate) struct ReflowConfig {
-    pub(crate) types: HashMap<String, ReflowTypeConfig>,
-    pub(crate) tab_space_size: usize,
-    pub(crate) indent_unit: String,
-    pub(crate) max_line_length: isize,
-    pub(crate) implicit_indents: String,
-    pub(crate) trailing_comments: String,
-    pub(crate) list_wrapping: String,
-    pub(crate) ignore_comment_lines: bool,
-    pub(crate) skip_indentation_in: HashSet<String>,
-    pub(crate) skip_implicit_indents_in: HashSet<String>,
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ReflowConfig {
+    pub types: HashMap<String, ReflowTypeConfig>,
+    pub tab_space_size: usize,
+    pub indent_unit: String,
+    pub max_line_length: isize,
+    pub implicit_indents: String,
+    pub trailing_comments: String,
+    pub list_wrapping: String,
+    pub ignore_comment_lines: bool,
+    pub skip_indentation_in: HashSet<String>,
+    pub skip_implicit_indents_in: HashSet<String>,
 }
 
 impl Default for ReflowConfig {

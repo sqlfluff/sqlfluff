@@ -6,6 +6,7 @@ import logging
 import os
 import time
 from collections.abc import Callable, Iterable, Iterator, Sequence
+from dataclasses import dataclass
 from types import TracebackType
 from typing import TYPE_CHECKING, Any, Literal, Optional, Union, cast
 
@@ -68,6 +69,88 @@ if TYPE_CHECKING:  # pragma: no cover
     from sqlfluff.core.parser.segments.meta import MetaSegment
     from sqlfluff.core.templaters import RawTemplater, TemplatedFile
     from sqlfluffrs import RsLeafEditBatch
+
+try:
+    import sqlfluffrs as _sqlfluffrs_mod
+
+    _HAS_RUST_RULE_BATCH = hasattr(_sqlfluffrs_mod, "eval_rust_rule_batch")
+except ImportError:  # pragma: no cover
+    _sqlfluffrs_mod = None  # type: ignore[assignment]
+    _HAS_RUST_RULE_BATCH = False
+
+_RUST_BATCH_DECLINED = 0
+_RUST_BATCH_LEAF_EDITS = 1
+_RUST_BATCH_VIOLATIONS = 2
+
+
+@dataclass(frozen=True, slots=True)
+class _RustLintBatchPlan:
+    """Compiled single-FFI Rust batch plan for ``fix=False`` evaluation."""
+
+    batch: Optional[Any]
+    slot_to_rule_idx: tuple[int, ...]
+    batched_crawlers: tuple[BaseRule, ...]
+
+
+_EMPTY_LINT_BATCH_PLAN = _RustLintBatchPlan(None, (), ())
+_MAX_BATCH_CACHE_ENTRIES_PER_RULEPACK = 16
+
+
+def _rulepack_batch_cache(rule_pack: RulePack) -> dict[int, _RustLintBatchPlan]:
+    """Return the per-RulePack compiled Rust batch cache (stripped on pickle)."""
+    cache: Optional[dict[int, _RustLintBatchPlan]] = rule_pack.__dict__.get(
+        "_rust_batch_cache"
+    )
+    if cache is None:
+        cache = {}
+        rule_pack.__dict__["_rust_batch_cache"] = cache
+    return cache
+
+
+def _get_rust_lint_batch_plan(
+    rule_pack: RulePack,
+    config: FluffConfig,
+) -> _RustLintBatchPlan:
+    """Return a cached compiled ``RsRuleBatch`` covering all Rust rules in ``rule_pack``."""
+    if not _HAS_RUST_RULE_BATCH:
+        return _EMPTY_LINT_BATCH_PLAN  # pragma: no cover
+
+    cache_key = config._cache_token
+    pack_cache = _rulepack_batch_cache(rule_pack)
+    cached: Optional[_RustLintBatchPlan] = pack_cache.get(cache_key)
+    if cached is not None and all(
+        crawler._is_rust_batch_unpatched() for crawler in cached.batched_crawlers
+    ):
+        return cached
+
+    dialect_obj = config.get("dialect_obj")
+    specs: list[Any] = []
+    slot_to_rule_idx: list[int] = []
+    batched_crawlers: list[BaseRule] = []
+    all_unpatched = True
+    for idx, crawler in enumerate(rule_pack.rules):
+        if not crawler._is_rust_batch_unpatched():
+            all_unpatched = False
+        spec = crawler._rust_rule_spec(dialect_obj, config)
+        if spec is not None:
+            specs.append(spec)
+            slot_to_rule_idx.append(idx)
+            batched_crawlers.append(crawler)
+
+    plan = (
+        _RustLintBatchPlan(
+            batch=_sqlfluffrs_mod.RsRuleBatch(specs),
+            slot_to_rule_idx=tuple(slot_to_rule_idx),
+            batched_crawlers=tuple(batched_crawlers),
+        )
+        if specs
+        else _EMPTY_LINT_BATCH_PLAN
+    )
+    if all_unpatched:
+        if len(pack_cache) >= _MAX_BATCH_CACHE_ENTRIES_PER_RULEPACK:
+            pack_cache.clear()
+        pack_cache[cache_key] = plan
+    return plan
 
 
 RuleTimingsType = list[tuple[str, str, float]]
@@ -1297,6 +1380,41 @@ class Linter:
         # including the post rules.
         skip_post_phase = False
         arena_session = _RustArenaSession(config, templated_file, ignore_mask)
+        # In fix=False mode, the tree is never mutated: pre-evaluate ALL
+        # Rust-batch rules in 1 single FFI call (sharing 1 ReflowSequence
+        # across LT01, LT02, LT05 even when Python rules sit between them).
+        precomputed_lint: dict[int, tuple[int, Any, float]] = {}
+        precomputed_rs_tree: Optional[Any] = None
+        is_plain_literal = cls._is_plain_literal_file(templated_file)
+        if (
+            not fix
+            and config.rust_rules_enabled()
+            and templated_file is not None
+            and not tree.source_fixes
+        ):
+            lint_plan = _get_rust_lint_batch_plan(rule_pack, config)
+            if lint_plan.batch is not None:
+                cand_rs_tree = lint_plan.batched_crawlers[0]._get_or_rebuild_rust_tree(
+                    tree, templated_file, config
+                )
+                if cand_rs_tree is not None and not cand_rs_tree.has_unparsable:
+                    try:
+                        batch_results = _sqlfluffrs_mod.eval_rust_rule_batch(
+                            cand_rs_tree, lint_plan.batch, 0, False
+                        )
+                    except (bdb.BdbQuit, KeyboardInterrupt):  # pragma: no cover
+                        raise
+                    except Exception:
+                        batch_results = []
+                    if batch_results:
+                        precomputed_rs_tree = cand_rs_tree
+                        for b_slot, kind_tag, payload, elapsed in batch_results:
+                            precomputed_lint[lint_plan.slot_to_rule_idx[b_slot]] = (
+                                kind_tag,
+                                payload,
+                                elapsed,
+                            )
+
         for phase in phases:
             if phase == "post" and skip_post_phase:
                 linter_logger.info(
@@ -1331,7 +1449,7 @@ class Linter:
                     rules_this_phase
                 )
 
-                for crawler in crawlers:
+                for rule_idx, crawler in enumerate(crawlers):
                     # Performance: After first loop pass, skip rules that don't
                     # do fixes. Any results returned won't be seen by the user
                     # anyway (linting errors ADDED by rules changing SQL, are
@@ -1346,6 +1464,49 @@ class Linter:
 
                     if progress_bar_crawler is not None:
                         progress_bar_crawler.set_description(f"rule {crawler.code}")
+
+                    if not fix and rule_idx in precomputed_lint:
+                        kind_tag, payload, batch_elapsed = precomputed_lint[rule_idx]
+                        if kind_tag != _RUST_BATCH_DECLINED:
+                            if not payload:
+                                rule_timings.append(
+                                    (crawler.code, crawler.name, batch_elapsed)
+                                )
+                                continue
+                            assert templated_file is not None
+                            if kind_tag == _RUST_BATCH_LEAF_EDITS:
+                                filtered_leaf = cls._filter_arena_leaf_edits(
+                                    precomputed_rs_tree,
+                                    templated_file,
+                                    is_plain_literal,
+                                    crawler,
+                                    payload,
+                                    ignore_mask,
+                                    need_errors=True,
+                                )
+                                if filtered_leaf is not None:
+                                    initial_linting_errors.extend(filtered_leaf[0])
+                                    rule_timings.append(
+                                        (crawler.code, crawler.name, batch_elapsed)
+                                    )
+                                    continue
+                            else:
+                                filtered_arena = cls._filter_arena_results(
+                                    precomputed_rs_tree,
+                                    templated_file,
+                                    is_plain_literal,
+                                    crawler,
+                                    payload,
+                                    ignore_mask,
+                                    need_errors=True,
+                                )
+                                if filtered_arena is not None:
+                                    initial_linting_errors.extend(filtered_arena[0])
+                                    rule_timings.append(
+                                        (crawler.code, crawler.name, batch_elapsed)
+                                    )
+                                    continue
+
                     t0 = time.monotonic()
 
                     arena_outcome = arena_session.try_run_rule(
@@ -1696,6 +1857,28 @@ class Linter:
                 kept_edits.append((leaf_idx, fixed_raw))
         return kept_errors, kept_edits
 
+    @staticmethod
+    def _extract_arena_edit_raws(
+        edits: list[tuple[str, Any]],
+        anchors_by_idx: dict[int, _ArenaAnchor],
+    ) -> Optional[tuple[str, ...]]:
+        """Decode Rust arena edit pieces into raw strings for ``_ArenaLintFix``."""
+        raw_parts: list[str] = []
+        for edit_kind, val in edits:
+            if edit_kind == "existing":
+                raw_parts.append(anchors_by_idx[val].raw)
+            elif edit_kind in ("edit_target", "whitespace"):
+                raw_parts.append(val)
+            elif edit_kind == "newline":
+                raw_parts.append("\n")
+            elif edit_kind == "new_leaf":
+                raw_parts.append(val.raw)
+            elif edit_kind == "new_leaf_spec":
+                raw_parts.append(val[0])
+            else:  # pragma: no cover
+                return None
+        return tuple(raw_parts)
+
     @classmethod
     def _filter_arena_results(
         cls,
@@ -1745,19 +1928,9 @@ class Linter:
                     if not need_errors or edit_type == "delete":
                         edit_raws: Optional[tuple[str, ...]] = None
                     else:
-                        raw_parts: list[str] = []
-                        for edit_kind, val in edits:
-                            if edit_kind == "existing":
-                                raw_parts.append(anchors_by_idx[val].raw)
-                            elif edit_kind in ("edit_target", "whitespace"):
-                                raw_parts.append(val)
-                            elif edit_kind == "newline":
-                                raw_parts.append("\n")
-                            elif edit_kind == "new_leaf":
-                                raw_parts.append(val.raw)
-                            else:  # pragma: no cover
-                                return None
-                        edit_raws = tuple(raw_parts)
+                        edit_raws = cls._extract_arena_edit_raws(edits, anchors_by_idx)
+                        if edit_raws is None:  # pragma: no cover
+                            return None
                     arena_fixes.append(_ArenaLintFix(edit_type, fix_anchor, edit_raws))
 
             kept_raw = raw_fixes
@@ -1840,19 +2013,11 @@ class Linter:
                         if edit_type == "delete":
                             edit_raws: Optional[tuple[str, ...]] = None
                         else:
-                            raw_parts: list[str] = []
-                            for edit_kind, val in edits:
-                                if edit_kind == "existing":
-                                    raw_parts.append(anchors_by_idx[val].raw)
-                                elif edit_kind in ("edit_target", "whitespace"):
-                                    raw_parts.append(val)
-                                elif edit_kind == "newline":
-                                    raw_parts.append("\n")
-                                elif edit_kind == "new_leaf":
-                                    raw_parts.append(val.raw)
-                                else:  # pragma: no cover
-                                    return None
-                            edit_raws = tuple(raw_parts)
+                            edit_raws = cls._extract_arena_edit_raws(
+                                edits, anchors_by_idx
+                            )
+                            if edit_raws is None:  # pragma: no cover
+                                return None
                         fixes.append(_ArenaLintFix(edit_type, fix_anchor, edit_raws))
                     errors.append(
                         SQLLintError(
@@ -1920,27 +2085,56 @@ class Linter:
             ignore_mask is not None and ignore_mask.has_ignores
         )
 
-        for crawler in rule_pack.rules:
-            t0 = time.monotonic()
-            is_leaf_edit = (
-                type(crawler)._eval_rust_leaf_edits
-                is not BaseRule._eval_rust_leaf_edits
-            )
+        # Evaluate all Rust-batch rules in 1 single FFI call (sharing 1
+        # ReflowSequence across LT01, LT02, LT05).
+        lint_plan = _get_rust_lint_batch_plan(rule_pack, config)
+        precomputed: dict[int, tuple[int, Any, float]] = {}
+        if lint_plan.batch is not None:
             try:
-                if is_leaf_edit:
-                    outcome: Optional[list[Any]] = crawler._eval_rust_leaf_edits(
-                        rs_tree, dialect_obj, config
-                    )
-                else:
-                    outcome = crawler._eval_rust_arena(rs_tree, dialect_obj, config)
+                batch_results = _sqlfluffrs_mod.eval_rust_rule_batch(
+                    rs_tree, lint_plan.batch, 0, False
+                )
             except (bdb.BdbQuit, KeyboardInterrupt):  # pragma: no cover
                 raise
             except Exception:
-                # Fall back to materialized lint_fix_parsed so BaseRule.crawl()
-                # records any unexpected exception as a recoverable violation.
                 return None
-            if outcome is None:
-                return None
+            for b_slot, kind_tag, payload, elapsed in batch_results:
+                precomputed[lint_plan.slot_to_rule_idx[b_slot]] = (
+                    kind_tag,
+                    payload,
+                    elapsed,
+                )
+
+        for rule_idx, crawler in enumerate(rule_pack.rules):
+            if rule_idx in precomputed:
+                kind_tag, payload, elapsed_time = precomputed[rule_idx]
+                if kind_tag == _RUST_BATCH_DECLINED:
+                    return None
+                is_leaf_edit = kind_tag == _RUST_BATCH_LEAF_EDITS
+                outcome: Optional[list[Any]] = payload
+            else:
+                t0 = time.monotonic()
+                is_leaf_edit = (
+                    type(crawler)._eval_rust_leaf_edits
+                    is not BaseRule._eval_rust_leaf_edits
+                )
+                try:
+                    if is_leaf_edit:
+                        outcome = crawler._eval_rust_leaf_edits(
+                            rs_tree, dialect_obj, config
+                        )
+                    else:
+                        outcome = crawler._eval_rust_arena(rs_tree, dialect_obj, config)
+                except (bdb.BdbQuit, KeyboardInterrupt):  # pragma: no cover
+                    raise
+                except Exception:
+                    # Fall back to materialized lint_fix_parsed so BaseRule.crawl()
+                    # records any unexpected exception as a recoverable violation.
+                    return None
+                if outcome is None:
+                    return None
+                elapsed_time = time.monotonic() - t0
+
             if outcome:
                 if fast_batch_anchors:
                     pending.append((crawler, is_leaf_edit, outcome))
@@ -1970,7 +2164,7 @@ class Linter:
                     if filtered_arena is None:
                         return None
                     initial_linting_errors.extend(filtered_arena[0])
-            rule_timings.append((crawler.code, crawler.name, time.monotonic() - t0))
+            rule_timings.append((crawler.code, crawler.name, elapsed_time))
 
         if pending:
             batched_errors = cls._materialize_arena_errors(

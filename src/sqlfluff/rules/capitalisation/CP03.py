@@ -3,7 +3,7 @@
 from typing import TYPE_CHECKING, Optional
 
 from sqlfluff.core.parser.segments.base import BaseSegment
-from sqlfluff.core.rules import LintFix, LintResult, RuleContext
+from sqlfluff.core.rules import BaseRule, LintFix, LintResult, RuleContext
 from sqlfluff.core.rules.crawlers import SegmentSeekerCrawler
 from sqlfluff.rules.capitalisation.CP01 import Rule_CP01
 
@@ -11,8 +11,12 @@ try:
     import sqlfluffrs
 
     _HAS_SQLFLUFFRS = True
+    _HAS_RUST_RULE_SPEC = hasattr(sqlfluffrs, "RsRuleSpec")
+    _ORIG_CP03_VIOLATIONS = getattr(sqlfluffrs, "cp03_violations", None)
 except ImportError:  # pragma: no cover
     _HAS_SQLFLUFFRS = False
+    _HAS_RUST_RULE_SPEC = False
+    _ORIG_CP03_VIOLATIONS = None
 
 if TYPE_CHECKING:  # pragma: no cover
     from sqlfluff.core.config import FluffConfig
@@ -74,6 +78,33 @@ class Rule_CP03(Rule_CP01):
             return None
         return super()._eval(context)
 
+    def _is_rust_batch_unpatched(self) -> bool:
+        return (
+            _HAS_RUST_RULE_SPEC
+            and sqlfluffrs.cp03_violations is _ORIG_CP03_VIOLATIONS
+            and type(self)._eval_rust_leaf_edits is _ORIG_CP03_EVAL_LEAF_EDITS
+            and type(self)._get_or_rebuild_rust_tree
+            is BaseRule._get_or_rebuild_rust_tree
+        )
+
+    def _rust_rule_spec(
+        self,
+        dialect: "Dialect",
+        config: "FluffConfig",
+    ) -> Optional[object]:
+        if not self._is_rust_batch_unpatched():
+            return None
+        if self.name != "capitalisation.functions":
+            return None  # pragma: no cover
+        if dialect.name != "clickhouse" and getattr(self, "ignore_words_regex", None):
+            return None
+        return sqlfluffrs.RsRuleSpec.cp03(
+            str(getattr(self, "extended_capitalisation_policy")),
+            dialect.name,
+            self.ignore_words_list,
+            bool(config.get("ignore_templated_areas")),
+        )
+
     def _eval_rust_leaf_edits(
         self,
         rs_tree: "RsTree",
@@ -95,3 +126,6 @@ class Rule_CP03(Rule_CP01):
 
     def _get_fix(self, segment: BaseSegment, fixed_raw: str) -> LintFix:
         return super()._get_fix(segment, fixed_raw)
+
+
+_ORIG_CP03_EVAL_LEAF_EDITS = Rule_CP03._eval_rust_leaf_edits

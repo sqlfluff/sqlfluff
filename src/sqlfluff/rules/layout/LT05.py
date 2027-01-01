@@ -8,6 +8,7 @@ from sqlfluff.core.parser.segments import TemplateSegment
 from sqlfluff.core.rules import LintResult, RuleContext
 from sqlfluff.core.rules.base import ArenaRuleResult, BaseRule
 from sqlfluff.core.rules.crawlers import RootOnlyCrawler
+from sqlfluff.utils.reflow.config import ReflowConfig
 from sqlfluff.utils.reflow.helpers import eval_rust_reflow, eval_rust_reflow_raw
 from sqlfluff.utils.reflow.sequence import ReflowSequence
 
@@ -17,8 +18,12 @@ try:
     import sqlfluffrs
 
     _HAS_RUST_BREAK_LONG_LINES = hasattr(sqlfluffrs, "reflow_break_long_lines")
+    _HAS_RUST_RULE_SPEC = hasattr(sqlfluffrs, "RsRuleSpec")
+    _ORIG_REFLOW_BREAK_LONG_LINES = getattr(sqlfluffrs, "reflow_break_long_lines", None)
 except ImportError:  # pragma: no cover
     _HAS_RUST_BREAK_LONG_LINES = False
+    _HAS_RUST_RULE_SPEC = False
+    _ORIG_REFLOW_BREAK_LONG_LINES = None
 
 
 class Rule_LT05(BaseRule):
@@ -39,6 +44,32 @@ class Rule_LT05(BaseRule):
         "ignore_url_comment_lines",
         "ignore_comment_clauses",
     ]
+
+    def _is_rust_batch_unpatched(self) -> bool:
+        return (
+            _HAS_RUST_RULE_SPEC
+            and sqlfluffrs.reflow_break_long_lines is _ORIG_REFLOW_BREAK_LONG_LINES
+            and type(self)._eval_rust_arena is _ORIG_LT05_EVAL_ARENA
+            and type(self)._get_or_rebuild_rust_tree
+            is BaseRule._get_or_rebuild_rust_tree
+        )
+
+    def _rust_rule_spec(
+        self,
+        dialect: Any,
+        config: FluffConfig,
+    ) -> Optional[object]:
+        if not self._is_rust_batch_unpatched():
+            return None
+        if self.name != "layout.long_lines":
+            return None  # pragma: no cover
+        rs_reflow_cfg = ReflowConfig.from_fluff_config(config).get_rust_config()
+        return sqlfluffrs.RsRuleSpec.lt05(
+            bool(self.ignore_comment_lines),
+            bool(self.ignore_comment_clauses),
+            bool(self.ignore_url_comment_lines),
+            rs_reflow_cfg,
+        )
 
     def _eval_rust_arena(
         self,
@@ -227,3 +258,6 @@ class Rule_LT05(BaseRule):
                     break
 
         return results
+
+
+_ORIG_LT05_EVAL_ARENA = Rule_LT05._eval_rust_arena
