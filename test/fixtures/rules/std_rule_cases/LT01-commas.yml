@@ -51,3 +51,59 @@ test_fail_no_whitespace_after_comma_2:
 
 test_pass_bigquery_trailing_comma:
   pass_str: SELECT 1, 2,
+
+# https://github.com/sqlfluff/sqlfluff/issues/6576
+test_fail_touch_leading_comma_only:
+  fail_str: |
+    SELECT
+        x
+        , y
+        , z
+    FROM h
+    WHERE z IN (1,2, 3)
+  fix_str: |
+    SELECT
+        x
+        ,y
+        ,z
+    FROM h
+    WHERE z IN (1, 2, 3)
+  configs:
+    layout:
+      type:
+        comma:
+          line_position: leading
+          spacing_after: "touch:leading"
+
+test_pass_touch_leading_keeps_inline_commas_spaced:
+  pass_str: |
+    SELECT
+        x
+        ,y
+    FROM h
+    WHERE z IN (1, 2, 3)
+  configs:
+    layout:
+      type:
+        comma:
+          line_position: leading
+          spacing_after: "touch:leading"
+
+test_fail_touch_leading_align_following:
+  fail_str: |
+    SELECT
+          x
+        , y
+    FROM h
+  # LT01 leaves indentation alone, so only the comma spacing changes.
+  fix_str: |
+    SELECT
+          x
+        ,y
+    FROM h
+  configs:
+    layout:
+      type:
+        comma:
+          line_position: "leading:align-following"
+          spacing_after: "touch:leading"

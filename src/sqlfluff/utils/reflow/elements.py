@@ -974,10 +974,11 @@ class ReflowPoint(ReflowElement):
         indent_unit: str = "space",
         tab_space_size: int = 4,
         mutate_results: bool = False,
+        prev_starts_line: bool = False,
     ) -> tuple[list[LintResult], "ReflowPoint"]:
         """Internal respace implementation with optional in-place result updates."""
         pre_constraint, post_constraint, strip_newlines = determine_constraints(
-            prev_block, next_block, strip_newlines
+            prev_block, next_block, strip_newlines, prev_starts_line
         )
 
         debug_enabled = reflow_logger.isEnabledFor(logging.DEBUG)

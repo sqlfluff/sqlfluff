@@ -235,12 +235,16 @@ def determine_constraints(
     prev_block: Optional["ReflowBlock"],
     next_block: Optional["ReflowBlock"],
     strip_newlines: bool = False,
+    prev_starts_line: bool = False,
 ) -> tuple[str, str, bool]:
     """Given the surrounding blocks, determine appropriate constraints."""
     # Start with the defaults.
-    pre_constraint, strip_newlines = _unpack_constraint(
-        prev_block.spacing_after if prev_block else "single", strip_newlines
-    )
+    spacing_after = prev_block.spacing_after if prev_block else "single"
+    # "touch:leading" only applies to an element which starts its line, e.g.
+    # a leading comma. Anywhere else it takes the usual single space.
+    if spacing_after == "touch:leading":
+        spacing_after = "touch" if prev_starts_line else "single"
+    pre_constraint, strip_newlines = _unpack_constraint(spacing_after, strip_newlines)
     post_constraint, strip_newlines = _unpack_constraint(
         next_block.spacing_before if next_block else "single", strip_newlines
     )

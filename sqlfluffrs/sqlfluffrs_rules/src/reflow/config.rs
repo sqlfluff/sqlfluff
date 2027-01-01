@@ -96,7 +96,7 @@ impl ReflowConfig {
             if block_cfg.line_position.as_deref() == Some("leading:align-following") {
                 let spaces_after = match block_cfg.spacing_after.as_str() {
                     "single" => 1,
-                    "touch" => 0,
+                    "touch" | "touch:leading" => 0,
                     _ => return None,
                 };
                 align.insert(seg_type.to_string(), spaces_after);
