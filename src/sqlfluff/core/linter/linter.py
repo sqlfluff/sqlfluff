@@ -7,7 +7,7 @@ import os
 import time
 from collections.abc import Callable, Iterable, Iterator, Sequence
 from types import TracebackType
-from typing import TYPE_CHECKING, Any, Optional, Union, cast
+from typing import TYPE_CHECKING, Any, Literal, Optional, Union, cast
 
 import regex
 from tqdm import tqdm
@@ -66,7 +66,6 @@ from sqlfluff.core.rules.noqa import IgnoreMask
 if TYPE_CHECKING:  # pragma: no cover
     from sqlfluff.core.dialects import Dialect
     from sqlfluff.core.parser.segments.meta import MetaSegment
-    from sqlfluff.core.parser.segments.raw import RawSegment
     from sqlfluff.core.templaters import RawTemplater, TemplatedFile
     from sqlfluffrs import RsLeafEditBatch
 
@@ -202,181 +201,389 @@ def _apply_leaf_text_edits(
     return new_tree
 
 
-class _RustLeafEditBatcher:
-    """Deferred Arena -> Arena batcher for consecutive leaf-text Rust rules.
+class _RustArenaSession:
+    """Deferred Arena -> Arena session for consecutive Rust rules in hybrid mode.
 
-    Chains consecutive rules implementing ``_eval_rust_leaf_edits`` (e.g.
-    CP01 -> CP02 -> CP03 -> CP04 -> CP05) on plain untemplated SQL with no
-    noqa directives, deferring Python ``BaseSegment`` materialization until a
-    non-batch rule runs or the lint phase finishes.
+    Chains consecutive rules supporting ``_eval_rust_leaf_edits`` (e.g.
+    ``CP01``–``CP05``) and ``_eval_rust_arena`` (e.g. ``CV02``, ``LT01``,
+    ``LT02``, ``LT05``) directly on the Rust arena inside
+    :meth:`Linter._lint_fix_parsed`, supporting both plain and templated SQL
+    as well as ``IgnoreMask`` (``noqa``) filtering:
+
+    - In lint mode (``fix=False``), Rust rules evaluate directly on ``rs_tree``
+      without constructing Python ``LintResult`` / ``LintFix`` objects or
+      running ``BaseSegment.path_to()``.
+    - In fix mode (``fix=True``), consecutive same-length leaf edits stay in
+      ``"leaf_edits"`` mode (flushing via fast subtree-reusing
+      :func:`_apply_leaf_text_edits`), while structural arena edits advance
+      ``rs_tree`` via :func:`apply_arena_fixes_rust` in ``"arena"`` mode and
+      materialize Python ``BaseSegment``s once via
+      :meth:`RustParser.materialize_rs_tree` only when a Python/plugin rule
+      runs or the phase finishes.
     """
 
     def __init__(
         self,
+        config: FluffConfig,
         templated_file: Optional["TemplatedFile"],
         ignore_mask: Optional[IgnoreMask],
     ) -> None:
-        self._pending_edits: dict[int, str] = {}
-        self._batch: Optional["RsLeafEditBatch"] = None
-        self._pending_raw: Optional[str] = None
-        self._cached_raw_segments: Optional[list["RawSegment"]] = None
-        self._enabled = (
-            templated_file is not None
-            and len(templated_file.sliced_file) <= 1
-            and (
-                not templated_file.sliced_file
-                or templated_file.sliced_file[0].slice_type == "literal"
+        self._config = config
+        self._dialect_obj = config.get("dialect_obj")
+        self._templated_file = templated_file
+        self._enabled = config.rust_rules_enabled() and templated_file is not None
+        self._is_plain_literal = Linter._is_plain_literal_file(templated_file)
+        self._ignore_mask = ignore_mask
+        self._dirty_mode: Literal["clean", "leaf_edits", "arena"] = "clean"
+        self._rs_tree: Optional[Any] = None
+        self._leaf_batch: Optional["RsLeafEditBatch"] = None
+        self._pending_leaf_edits: dict[int, str] = {}
+        self._cur_raw: Optional[str] = None
+        self._last_arena_fixes_sig: Optional[tuple[Any, ...]] = None
+        self._parser_cache: Optional[Any] = None
+
+    def on_python_tree_changed(self) -> None:
+        """Reset cached arena state after a Python rule replaces ``tree``."""
+        self._rs_tree = None
+        self._cur_raw = None
+        self._last_arena_fixes_sig = None
+
+    @staticmethod
+    def _record_rule_exception(
+        crawler: BaseRule,
+        err: Exception,
+        tree: BaseSegment,
+        fname: Optional[str],
+        is_first_pass: bool,
+        initial_linting_errors: list[SQLBaseError],
+    ) -> None:  # pragma: no cover
+        crawler.logger.critical(
+            (
+                f"Applying rule {crawler.code} (rust) to {fname!r} "
+                f"threw an Exception: {err}"
+                if fname
+                else f"Applying rule {crawler.code} (rust) threw an Exception: {err}"
+            ),
+            exc_info=True,
+        )
+        assert tree.pos_marker
+        exception_line, _ = tree.pos_marker.source_position()
+        crawler._log_critical_errors(err)
+        if is_first_pass:
+            initial_linting_errors.append(
+                _SQLRuleError(
+                    rule=crawler,
+                    segment=tree,
+                    fixes=[],
+                    description=(
+                        f"Unexpected exception: {str(err)};\n"
+                        "Could you open an issue at "
+                        "https://github.com/sqlfluff/sqlfluff/issues ?\n"
+                        "You can ignore this exception for now, by adding "
+                        f"'-- noqa: {crawler.code}' at the end\n"
+                        f"of line {exception_line}\n"
+                    ),
+                )
             )
-            and not (ignore_mask is not None and ignore_mask.has_ignores)
+
+    def _apply_arena_raw_fixes(
+        self,
+        active_rs_tree: Any,
+        crawler: BaseRule,
+        tree: BaseSegment,
+        all_raw_fixes: list[tuple[str, int, list[tuple[str, Any]]]],
+        is_first_pass: bool,
+        first_pass_errors: list[SQLBaseError],
+        previous_versions: set[tuple[str, tuple["SourceFix", ...]]],
+        initial_linting_errors: list[SQLBaseError],
+        warn_unfixable: Callable[[str], None],
+    ) -> Optional[tuple[bool, bool]]:
+        """Apply structural arena fixes, transitioning session into ``"arena"`` mode."""
+        assert self._templated_file is not None
+        if not active_rs_tree.has_full_metadata:
+            return None
+
+        cur_raw = self._cur_raw if self._cur_raw is not None else tree.raw
+        fixes_sig = Linter._raw_fixes_signature(cur_raw, crawler.code, all_raw_fixes)
+        if fixes_sig == self._last_arena_fixes_sig:
+            linter_logger.debug(
+                f"Fixes generated for {crawler.code} are the same as "
+                "the previous pass. Assuming that we cannot apply them "
+                "safely. Passing gracefully."
+            )
+            return (True, False)
+
+        from sqlfluff.core.parser.rust_parser import apply_arena_fixes_rust
+
+        applied = apply_arena_fixes_rust(
+            active_rs_tree,
+            all_raw_fixes,
+            bool(crawler._adjust_anchors),
+            self._templated_file,
+            self._config,
+        )
+        if applied is None:
+            return None
+
+        new_rs_tree, new_raw = applied
+        self._last_arena_fixes_sig = fixes_sig
+        if is_first_pass and first_pass_errors:
+            initial_linting_errors.extend(first_pass_errors)
+
+        rs_loop_check = (new_raw, ())
+        if new_raw == cur_raw:
+            linter_logger.debug(
+                f"Fixes for {crawler.code} could not be safely be "
+                "applied. Likely due to initially unparsable file."
+            )
+            return (True, False)
+        if rs_loop_check not in previous_versions:
+            self._dirty_mode = "arena"
+            self._rs_tree = new_rs_tree
+            self._leaf_batch = None
+            self._pending_leaf_edits = {}
+            self._cur_raw = new_raw
+            previous_versions.add(rs_loop_check)
+            return (True, True)
+        warn_unfixable(crawler.code)
+        return (True, False)
+
+    def _try_apply_leaf_edits(
+        self,
+        active_rs_tree: Any,
+        crawler: BaseRule,
+        tree: BaseSegment,
+        kept_edits: list[tuple[int, str]],
+        is_first_pass: bool,
+        first_pass_errors: list[SQLBaseError],
+        previous_versions: set[tuple[str, tuple["SourceFix", ...]]],
+        initial_linting_errors: list[SQLBaseError],
+        warn_unfixable: Callable[[str], None],
+    ) -> Optional[tuple[bool, bool]]:
+        """Apply leaf text edits via same-length batching or ``arena_fix`` fallback."""
+        if self._is_plain_literal:
+            new_batch: Optional["RsLeafEditBatch"] = None
+            if self._leaf_batch is None:
+                started = active_rs_tree.start_leaf_edit_batch(kept_edits)
+                new_batch, new_raw = started if started is not None else (None, None)
+            else:
+                # Drop the temporary RsTree snapshot so Arc::make_mut inside
+                # RsLeafEditBatch.apply() mutates the arena in place without cloning.
+                del active_rs_tree
+                new_raw = self._leaf_batch.apply(kept_edits)
+
+            if new_raw is not None:
+                if is_first_pass and first_pass_errors:
+                    initial_linting_errors.extend(first_pass_errors)
+                cur_raw = self._cur_raw if self._cur_raw is not None else tree.raw
+                rs_loop_check = (new_raw, ())
+                if (
+                    rs_loop_check != (cur_raw, ())
+                    and rs_loop_check not in previous_versions
+                ):
+                    if self._dirty_mode != "arena":
+                        self._dirty_mode = "leaf_edits"
+                        for leaf_idx, fixed_raw in kept_edits:
+                            self._pending_leaf_edits[leaf_idx] = fixed_raw
+                    if new_batch is not None:
+                        self._leaf_batch = new_batch
+                    self._cur_raw = new_raw
+                    self._last_arena_fixes_sig = None
+                    previous_versions.add(rs_loop_check)
+                    return (True, True)
+                if self._leaf_batch is not None:
+                    self._leaf_batch.rollback()
+                if rs_loop_check == (cur_raw, ()):
+                    linter_logger.debug(
+                        f"Fixes for {crawler.code} could not be safely "
+                        "be applied. Likely due to initially "
+                        "unparsable file."
+                    )
+                else:
+                    warn_unfixable(crawler.code)
+                return (True, False)
+
+            # Same-length batch declined (e.g. snake_case length change);
+            # re-acquire snapshot and try general arena_fix below.
+            active_rs_tree = (
+                self._leaf_batch.tree if self._leaf_batch is not None else self._rs_tree
+            )
+            assert active_rs_tree is not None
+
+        all_raw_fixes: list[tuple[str, int, list[tuple[str, Any]]]] = [
+            ("replace", idx, [("edit_target", fixed_raw)])
+            for idx, fixed_raw in kept_edits
+        ]
+        return self._apply_arena_raw_fixes(
+            active_rs_tree,
+            crawler,
+            tree,
+            all_raw_fixes,
+            is_first_pass,
+            first_pass_errors,
+            previous_versions,
+            initial_linting_errors,
+            warn_unfixable,
         )
 
     def try_run_rule(
         self,
         crawler: BaseRule,
         tree: BaseSegment,
-        config: FluffConfig,
-        templated_file: Optional["TemplatedFile"],
+        fix: bool,
         fname: Optional[str],
         is_first_pass: bool,
         previous_versions: set[tuple[str, tuple["SourceFix", ...]]],
         initial_linting_errors: list[SQLBaseError],
         warn_unfixable: Callable[[str], None],
     ) -> Optional[tuple[bool, bool]]:
-        """Try running ``crawler`` directly on the Rust arena batch.
+        """Try running ``crawler`` directly on the Rust arena session.
 
-        Returns ``None`` if the rule should fall back to ``crawler.crawl()``,
-        otherwise ``(fixes_returned, changed)``.
+        Returns ``None`` if the caller should flush and fall back to
+        ``crawler.crawl()``, otherwise ``(fixes_returned, changed)``.
         """
+        if not self._enabled or tree.source_fixes or not crawler._supports_rust_arena():
+            return None
+        assert self._templated_file is not None
+
+        if self._leaf_batch is not None:
+            active_rs_tree: Any = self._leaf_batch.tree
+        elif self._rs_tree is not None:
+            active_rs_tree = self._rs_tree
+        else:
+            active_rs_tree = crawler._get_or_rebuild_rust_tree(
+                tree, self._templated_file, self._config
+            )
+            if active_rs_tree is None:
+                return None
+            self._rs_tree = active_rs_tree
+
+        if active_rs_tree.has_unparsable:
+            return None
+
+        is_leaf_edit = (
+            type(crawler)._eval_rust_leaf_edits is not BaseRule._eval_rust_leaf_edits
+        )
         if (
-            not self._enabled
-            or not config.rust_rules_enabled()
-            or tree.source_fixes
-            or type(crawler)._eval_rust_leaf_edits is BaseRule._eval_rust_leaf_edits
+            fix
+            and not active_rs_tree.has_full_metadata
+            and (not is_leaf_edit or not self._is_plain_literal)
         ):
             return None
 
-        active_rs_tree = (
-            self._batch.tree
-            if self._batch is not None
-            else crawler._get_or_rebuild_rust_tree(tree, templated_file, config)
-        )
-        if active_rs_tree is None:
-            return None
-
         try:
-            rust_leaf_edits = crawler._eval_rust_leaf_edits(
-                active_rs_tree,
-                config.get("dialect_obj"),
-                config,
-            )
+            if is_leaf_edit:
+                raw_outcome: Optional[list[Any]] = crawler._eval_rust_leaf_edits(
+                    active_rs_tree, self._dialect_obj, self._config
+                )
+            else:
+                raw_outcome = crawler._eval_rust_arena(
+                    active_rs_tree, self._dialect_obj, self._config
+                )
         except (bdb.BdbQuit, KeyboardInterrupt):  # pragma: no cover
             raise
-        except Exception as e:  # pragma: no cover
-            crawler.logger.critical(
-                (
-                    f"Applying rule {crawler.code} (rust) to {fname!r} "
-                    f"threw an Exception: {e}"
-                    if fname
-                    else f"Applying rule {crawler.code} (rust) threw an Exception: {e}"
-                ),
-                exc_info=True,
+        except Exception as err:  # pragma: no cover
+            self._record_rule_exception(
+                crawler, err, tree, fname, is_first_pass, initial_linting_errors
             )
-            assert tree.pos_marker
-            exception_line, _ = tree.pos_marker.source_position()
-            crawler._log_critical_errors(e)
-            if is_first_pass:
-                initial_linting_errors.append(
-                    _SQLRuleError(
-                        rule=crawler,
-                        segment=tree,
-                        fixes=[],
-                        description=(
-                            f"Unexpected exception: {str(e)};\n"
-                            "Could you open an issue at "
-                            "https://github.com/sqlfluff/sqlfluff/issues ?\n"
-                            "You can ignore this exception for now, by adding "
-                            f"'-- noqa: {crawler.code}' at the end\n"
-                            f"of line {exception_line}\n"
-                        ),
-                    )
-                )
             return (False, False)
 
-        if rust_leaf_edits is None:
+        if raw_outcome is None:
             return None
-        if not rust_leaf_edits:
-            return (False, False)
-
-        leaf_edits = [(idx, raw) for idx, raw, _ in rust_leaf_edits]
-        new_batch: Optional["RsLeafEditBatch"] = None
-        if self._batch is None:
-            started = active_rs_tree.start_leaf_edit_batch(leaf_edits)
-            new_batch, new_raw = started if started is not None else (None, None)
-        else:
-            # Drop the temporary RsTree snapshot so Arc::make_mut inside
-            # RsLeafEditBatch.apply() mutates the arena in place without cloning.
+        if not raw_outcome:
             del active_rs_tree
-            new_raw = self._batch.apply(leaf_edits)
-        if new_raw is None:
-            return None
+            return (False, False)
 
-        if is_first_pass:
-            if self._cached_raw_segments is None:
-                self._cached_raw_segments = tree.raw_segments
-            raw_segs = self._cached_raw_segments
-            for leaf_idx, fixed_raw, desc in rust_leaf_edits:
-                seg = raw_segs[leaf_idx]
-                initial_linting_errors.append(
-                    SQLLintError(
-                        rule=crawler,
-                        segment=seg,
-                        fixes=[LintFix.replace(seg, [seg.edit(fixed_raw)])],
-                        description=desc,
-                    )
+        need_errors = not fix or is_first_pass
+        if is_leaf_edit:
+            filtered: Optional[tuple[list[SQLBaseError], list[Any]]] = (
+                Linter._filter_arena_leaf_edits(
+                    active_rs_tree,
+                    self._templated_file,
+                    self._is_plain_literal,
+                    crawler,
+                    raw_outcome,
+                    self._ignore_mask,
+                    need_errors=need_errors,
                 )
-
-        cur_raw = self._pending_raw if self._pending_raw is not None else tree.raw
-        rs_loop_check = (new_raw, ())
-        if rs_loop_check != (cur_raw, ()) and rs_loop_check not in previous_versions:
-            for leaf_idx, fixed_raw, _ in rust_leaf_edits:
-                self._pending_edits[leaf_idx] = fixed_raw
-            if new_batch is not None:
-                self._batch = new_batch
-            self._pending_raw = new_raw
-            previous_versions.add(rs_loop_check)
-            return (True, True)
-
-        if self._batch is not None:
-            self._batch.rollback()
-        if rs_loop_check == (cur_raw, ()):
-            linter_logger.debug(
-                f"Fixes for {crawler.code} could not be safely "
-                "be applied. Likely due to initially "
-                "unparsable file."
             )
         else:
-            warn_unfixable(crawler.code)
-        return (True, False)
+            filtered = Linter._filter_arena_results(
+                active_rs_tree,
+                self._templated_file,
+                self._is_plain_literal,
+                crawler,
+                raw_outcome,
+                self._ignore_mask,
+                need_errors=need_errors,
+            )
+        if filtered is None:
+            return None
+        first_pass_errors, kept_fixes = filtered
 
-    def flush(self, tree: BaseSegment) -> BaseSegment:
-        """Materialize pending leaf edits onto ``tree`` and reset batch state."""
-        if not self._pending_edits:
-            return tree
-        assert self._batch is not None
-        raw_segs = (
-            self._cached_raw_segments
-            if self._cached_raw_segments is not None
-            else tree.raw_segments
+        if not fix or not kept_fixes:
+            if need_errors and first_pass_errors:
+                initial_linting_errors.extend(first_pass_errors)
+            del active_rs_tree
+            return (False, False)
+
+        if is_leaf_edit:
+            return self._try_apply_leaf_edits(
+                active_rs_tree,
+                crawler,
+                tree,
+                kept_fixes,
+                is_first_pass,
+                first_pass_errors,
+                previous_versions,
+                initial_linting_errors,
+                warn_unfixable,
+            )
+
+        return self._apply_arena_raw_fixes(
+            active_rs_tree,
+            crawler,
+            tree,
+            kept_fixes,
+            is_first_pass,
+            first_pass_errors,
+            previous_versions,
+            initial_linting_errors,
+            warn_unfixable,
         )
-        edits_by_uuid = {
-            raw_segs[idx].uuid: new_raw for idx, new_raw in self._pending_edits.items()
-        }
-        tree = _apply_leaf_text_edits(tree, edits_by_uuid)
-        tree._rs_tree = self._batch.finish()
-        self._pending_edits = {}
-        self._batch = None
-        self._pending_raw = None
-        self._cached_raw_segments = None
+
+    def flush(self, tree: BaseSegment, fname: Optional[str] = None) -> BaseSegment:
+        """Materialize any pending arena edits onto ``tree`` and reset state."""
+        if self._dirty_mode == "clean":
+            self._rs_tree = None
+            self._cur_raw = None
+            return tree
+        if self._dirty_mode == "leaf_edits":
+            assert self._leaf_batch is not None
+            raw_segs = tree.raw_segments
+            edits_by_uuid = {
+                raw_segs[idx].uuid: new_raw
+                for idx, new_raw in self._pending_leaf_edits.items()
+            }
+            tree = _apply_leaf_text_edits(tree, edits_by_uuid)
+            tree._rs_tree = self._leaf_batch.finish()
+        else:
+            if self._leaf_batch is not None:
+                self._rs_tree = self._leaf_batch.finish()
+            assert self._rs_tree is not None
+            if self._parser_cache is None:
+                from sqlfluff.core.parser.rust_parser import RustParser
+
+                assert RustParser is not None
+                self._parser_cache = RustParser(config=self._config)
+            tree = self._parser_cache.materialize_rs_tree(
+                self._rs_tree, self._templated_file, fname=fname
+            )
+        self._dirty_mode = "clean"
+        self._leaf_batch = None
+        self._pending_leaf_edits = {}
+        self._rs_tree = None
+        self._cur_raw = None
         return tree
 
 
@@ -1089,6 +1296,7 @@ class Linter:
         # today. It keeps the post phase running if the main loops ever stop
         # including the post rules.
         skip_post_phase = False
+        arena_session = _RustArenaSession(config, templated_file, ignore_mask)
         for phase in phases:
             if phase == "post" and skip_post_phase:
                 linter_logger.info(
@@ -1101,7 +1309,6 @@ class Linter:
                 ]
             else:
                 rules_this_phase = rule_pack.rules
-            rust_batch = _RustLeafEditBatcher(templated_file, ignore_mask)
 
             for loop in range(loop_limit if phase == "main" else 2):
 
@@ -1141,31 +1348,29 @@ class Linter:
                         progress_bar_crawler.set_description(f"rule {crawler.code}")
                     t0 = time.monotonic()
 
-                    if fix:
-                        batch_outcome = rust_batch.try_run_rule(
-                            crawler=crawler,
-                            tree=tree,
-                            config=config,
-                            templated_file=templated_file,
-                            fname=fname,
-                            is_first_pass=is_first_linter_pass(),
-                            previous_versions=previous_versions,
-                            initial_linting_errors=initial_linting_errors,
-                            warn_unfixable=cls._warn_unfixable,
-                        )
-                        if batch_outcome is not None:
-                            batch_fixes, batch_changed = batch_outcome
-                            fixes_returned |= batch_fixes
-                            if batch_changed:
-                                changed = True
-                                last_fixes = None
-                                continue
-                            rule_timings.append(
-                                (crawler.code, crawler.name, time.monotonic() - t0)
-                            )
+                    arena_outcome = arena_session.try_run_rule(
+                        crawler=crawler,
+                        tree=tree,
+                        fix=fix,
+                        fname=fname,
+                        is_first_pass=is_first_linter_pass(),
+                        previous_versions=previous_versions,
+                        initial_linting_errors=initial_linting_errors,
+                        warn_unfixable=cls._warn_unfixable,
+                    )
+                    if arena_outcome is not None:
+                        arena_fixes, arena_changed = arena_outcome
+                        fixes_returned |= arena_fixes
+                        if arena_changed:
+                            changed = True
+                            last_fixes = None
                             continue
+                        rule_timings.append(
+                            (crawler.code, crawler.name, time.monotonic() - t0)
+                        )
+                        continue
 
-                    tree = rust_batch.flush(tree)
+                    tree = arena_session.flush(tree, fname=fname)
 
                     # fixes should be a dict {} with keys edit, delete, create
                     # delete is just a list of segments to delete
@@ -1245,6 +1450,7 @@ class Linter:
                                     )
                                 elif rs_loop_check not in previous_versions:
                                     tree = materialize()
+                                    arena_session.on_python_tree_changed()
                                     previous_versions.add(rs_loop_check)
                                     changed = True
                                     continue
@@ -1295,6 +1501,7 @@ class Linter:
                                     # We've not seen this version of the file so
                                     # far. Continue.
                                     tree = new_tree
+                                    arena_session.on_python_tree_changed()
                                     previous_versions.add(loop_check_tuple)
                                     changed = True
                                     continue
@@ -1349,7 +1556,7 @@ class Linter:
                     # other weird things. We don't want the user to see this junk!
                     return save_tree, initial_linting_errors, ignore_mask, rule_timings
 
-            tree = rust_batch.flush(tree)
+            tree = arena_session.flush(tree, fname=fname)
 
         if config.get("ignore_templated_areas", default=True):
             initial_linting_errors = cls.remove_templated_errors(initial_linting_errors)
@@ -1871,6 +2078,7 @@ class Linter:
                                 (crawler.code, crawler.name, time.monotonic() - t0)
                             )
                             continue
+
                         filtered_leaf = cls._filter_arena_leaf_edits(
                             active_rs_tree,
                             templated_file,
