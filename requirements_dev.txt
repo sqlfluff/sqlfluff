@@ -13,6 +13,7 @@ hypothesis
 pytest
 pytest-cov
 pytest-xdist
+pytz
 tox
 
 # MyPy
