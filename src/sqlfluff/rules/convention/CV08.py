@@ -89,13 +89,17 @@ class Rule_CV08(BaseRule):
             return []
         # An unqualified wildcard returns columns in the order of the tables.
         select_clause = select.get_child("select_clause")
-        if not select_clause or any(
-            wildcard.raw.startswith("*")
-            for wildcard in select_clause.recursive_crawl("wildcard_expression")
-        ) or any(
-            # DuckDB's COLUMNS() expands in the same way as a wildcard.
-            name.raw_upper == "COLUMNS"
-            for name in select_clause.recursive_crawl("function_name")
+        if (
+            not select_clause
+            or any(
+                wildcard.raw.startswith("*")
+                for wildcard in select_clause.recursive_crawl("wildcard_expression")
+            )
+            or any(
+                # DuckDB's COLUMNS() expands in the same way as a wildcard.
+                name.raw_upper == "COLUMNS"
+                for name in select_clause.recursive_crawl("function_name")
+            )
         ):
             return []
         # Leave alone anything which isn't a plain join, e.g. partitioned joins.
