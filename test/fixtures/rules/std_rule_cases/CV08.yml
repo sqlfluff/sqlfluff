@@ -8,6 +8,13 @@ test_fail_right_join:
     FROM foo
     RIGHT JOIN bar
         ON foo.bar_id = bar.id;
+  fix_str: |
+    SELECT
+        foo.col1,
+        bar.col2
+    FROM bar
+    LEFT JOIN foo
+        ON foo.bar_id = bar.id;
 
 test_pass_left_join:
   pass_str: |
@@ -38,6 +45,28 @@ test_fail_right_and_right_join:
         ON foo.bar_id = bar.id
     RIGHT JOIN baz
         ON foo.baz_id = baz.id;
+  fix_str: |
+    SELECT
+        foo.col1,
+        bar.col2,
+        baz.col3
+    FROM bar
+    LEFT JOIN foo
+        ON foo.bar_id = bar.id
+    RIGHT JOIN baz
+        ON foo.baz_id = baz.id;
+  violations_after_fix:
+  - start_line_no: 8
+    start_line_pos: 1
+    code: CV08
+    description: Use 'LEFT JOIN' instead of 'RIGHT JOIN'.
+    name: convention.left_join
+    warning: false
+    fixes: []
+    start_file_pos: 98
+    end_line_no: 8
+    end_line_pos: 6
+    end_file_pos: 103
 
 test_fail_right_and_left_join:
   fail_str: |
@@ -50,6 +79,16 @@ test_fail_right_and_left_join:
         ON foo.bar_id = bar.id
     LEFT JOIN baz
         ON foo.baz_id = baz.id;
+  fix_str: |
+    SELECT
+        foo.col1,
+        bar.col2,
+        baz.col3
+    FROM bar
+    LEFT JOIN foo
+        ON foo.bar_id = bar.id
+    LEFT JOIN baz
+        ON foo.baz_id = baz.id;
 
 test_fail_right_and_inner_join:
   fail_str: |
@@ -59,6 +98,16 @@ test_fail_right_and_inner_join:
         baz.col3
     FROM foo
     RIGHT JOIN bar
+        ON foo.bar_id = bar.id
+    INNER JOIN baz
+        ON foo.baz_id = baz.id;
+  fix_str: |
+    SELECT
+        foo.col1,
+        bar.col2,
+        baz.col3
+    FROM bar
+    LEFT JOIN foo
         ON foo.bar_id = bar.id
     INNER JOIN baz
         ON foo.baz_id = baz.id;
@@ -86,6 +135,18 @@ test_fail_subquery_right_join:
             bar.col2
         FROM foo
         RIGHT JOIN bar
+            ON foo.bar_id = bar.id
+    );
+  fix_str: |
+    SELECT
+        col1,
+        col2
+    FROM (
+        SELECT
+            foo.col1,
+            bar.col2
+        FROM bar
+        LEFT JOIN foo
             ON foo.bar_id = bar.id
     );
 
@@ -132,6 +193,20 @@ test_fail_with_right_join:
         col1,
         col2
     FROM cte;
+  fix_str: |
+    WITH cte AS (
+        SELECT
+            foo.col1,
+            bar.col2
+        FROM bar
+        LEFT JOIN foo
+            ON foo.bar_id = bar.id
+    )
+
+    SELECT
+        col1,
+        col2
+    FROM cte;
 
 test_pass_with_left_join:
   pass_str: |
@@ -164,3 +239,48 @@ test_pass_with_inner_join:
         col1,
         col2
     FROM cte;
+
+test_fix_right_outer_join_aliases_lower:
+  fail_str: select f.a, b.c from foo as f right outer join bar as b using (id)
+  fix_str: select f.a, b.c from bar as b left outer join foo as f using (id)
+
+test_fix_subquery_side:
+  fail_str: SELECT f.a, b.c FROM (SELECT a FROM x) AS f RIGHT JOIN bar AS b ON f.a = b.c
+  fix_str: SELECT f.a, b.c FROM bar AS b LEFT JOIN (SELECT a FROM x) AS f ON f.a = b.c
+
+test_fix_first_of_chain:
+  fail_str: SELECT f.a FROM f RIGHT JOIN b ON f.i = b.i INNER JOIN c ON b.i = c.i
+  fix_str: SELECT f.a FROM b LEFT JOIN f ON f.i = b.i INNER JOIN c ON b.i = c.i
+
+test_no_fix_wildcard:
+  fail_str: SELECT * FROM f RIGHT JOIN b ON f.i = b.i
+
+test_no_fix_later_join:
+  fail_str: SELECT f.a FROM f INNER JOIN b ON f.i = b.i RIGHT JOIN c ON b.i = c.i
+
+test_no_fix_right_side_refers_to_left:
+  fail_str: SELECT t.x FROM t RIGHT JOIN t.arr ON TRUE
+  configs:
+    core:
+      dialect: bigquery
+
+test_no_fix_comma_join:
+  fail_str: SELECT a.x FROM z, a RIGHT JOIN b ON a.i = b.i
+
+test_no_fix_duckdb_columns:
+  fail_str: SELECT COLUMNS('.*') FROM a RIGHT JOIN b ON a.i = b.i
+  configs:
+    core:
+      dialect: duckdb
+
+test_no_fix_outer_correlated_path:
+  fail_str: SELECT (SELECT COUNT(1) FROM o.arr AS e RIGHT JOIN d ON e = d.i) FROM t AS o
+  configs:
+    core:
+      dialect: bigquery
+
+test_no_fix_subquery_refers_to_left:
+  fail_str: SELECT d.x FROM t AS o RIGHT JOIN (SELECT * FROM UNNEST(o.arr)) AS d ON TRUE
+  configs:
+    core:
+      dialect: bigquery
