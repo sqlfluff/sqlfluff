@@ -1257,6 +1257,46 @@ class CreateVolumeStatementSegment(BaseSegment):
     )
 
 
+class CreateShareStatementSegment(BaseSegment):
+    """A `CREATE SHARE` statement.
+
+    https://docs.databricks.com/aws/en/sql/language-manual/sql-ref-syntax-ddl-create-share
+    """
+
+    type = "create_share_statement"
+
+    match_grammar = Sequence(
+        "CREATE",
+        "SHARE",
+        Ref("IfNotExistsGrammar", optional=True),
+        Ref("ObjectReferenceSegment"),
+        Ref("CommentGrammar", optional=True),
+    )
+
+
+class CreateRecipientStatementSegment(BaseSegment):
+    """A `CREATE RECIPIENT` statement.
+
+    https://docs.databricks.com/aws/en/sql/language-manual/sql-ref-syntax-ddl-create-recipient
+    """
+
+    type = "create_recipient_statement"
+
+    match_grammar = Sequence(
+        "CREATE",
+        "RECIPIENT",
+        Ref("IfNotExistsGrammar", optional=True),
+        Ref("ObjectReferenceSegment"),
+        Sequence("USING", "ID", Ref("QuotedLiteralSegment"), optional=True),
+        Ref("CommentGrammar", optional=True),
+        Sequence(
+            "PROPERTIES",
+            Ref("BracketedPropertyListGrammar"),
+            optional=True,
+        ),
+    )
+
+
 class DropShareStatementSegment(BaseSegment):
     """Drop Share Statement.
 
@@ -3738,6 +3778,8 @@ class StatementSegment(sparksql.StatementSegment):
                 Ref("DropCatalogStatementSegment"),
                 Ref("AlterVolumeStatementSegment"),
                 Ref("CreateVolumeStatementSegment"),
+                Ref("CreateRecipientStatementSegment"),
+                Ref("CreateShareStatementSegment"),
                 Ref("DropConnectionStatementSegment"),
                 Ref("DropRecipientStatementSegment"),
                 Ref("DropShareStatementSegment"),
