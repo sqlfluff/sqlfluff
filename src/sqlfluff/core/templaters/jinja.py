@@ -178,6 +178,16 @@ def _get_tracking_code_generator_class(
     return _TrackingCodeGenerator
 
 
+def _uses_default_methods(obj: Any, base_cls: type[Any], *names: str) -> bool:
+    """Return True if ``obj`` inherits every method in ``names`` unmodified."""
+    obj_type = type(obj)
+    obj_dict = obj.__dict__
+    return all(
+        getattr(obj_type, name) is getattr(base_cls, name) and name not in obj_dict
+        for name in names
+    )
+
+
 def _generate_and_find_undeclared(
     env: Environment,
     in_str: str,
@@ -191,14 +201,8 @@ def _generate_and_find_undeclared(
     Falls back to ``meta.find_undeclared_variables`` if ``env`` overrides
     ``_generate``, ``compile``, or ``from_string``.
     """
-    env_type = type(env)
-    if (
-        env_type._generate is not Environment._generate
-        or env_type.compile is not Environment.compile
-        or env_type.from_string is not Environment.from_string
-        or "_generate" in env.__dict__
-        or "compile" in env.__dict__
-        or "from_string" in env.__dict__
+    if not _uses_default_methods(
+        env, Environment, "_generate", "compile", "from_string"
     ):
         return None, meta.find_undeclared_variables(syntax_tree)
 
@@ -1022,10 +1026,8 @@ class JinjaTemplater(PythonTemplater):
         # renders the unmodified template, preserving trace-first render order
         # and deferring bytecode compilation until that render actually runs.
         slice_render_func = render_func
-        if (
-            generated_source is not None
-            and type(self).construct_render_func is JinjaTemplater.construct_render_func
-            and "construct_render_func" not in self.__dict__
+        if generated_source is not None and _uses_default_methods(
+            self, JinjaTemplater, "construct_render_func"
         ):
             compiled_code: Optional[CodeType] = None
 
