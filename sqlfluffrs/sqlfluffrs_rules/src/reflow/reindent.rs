@@ -1303,6 +1303,10 @@ fn convert_newlines_to_spaces(
         if point.num_newlines(arena) == 0 || point.segments.is_empty() {
             continue;
         }
+        // Keep the newline that terminates an inline comment.
+        if i > 0 && seq.elements[i - 1].is_type(arena, "inline_comment") {
+            continue;
+        }
         let mut replacement_edits: Vec<EditPiece> = point
             .segments
             .iter()

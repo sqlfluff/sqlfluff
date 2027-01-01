@@ -2202,6 +2202,35 @@ test_require_implicit_indents_where:
     indentation:
       implicit_indents: require
 
+test_require_implicit_indents_after_inline_comment:
+  # Issue 9889: Removing this newline comments out the second table.
+  pass_str: |
+    SELECT n
+    FROM (
+        SELECT count(*) AS n
+        FROM orders, -- every order
+            days
+    ) AS totals
+  configs:
+    core:
+      dialect: duckdb
+    indentation:
+      implicit_indents: require
+
+test_require_implicit_indents_after_block_comment:
+  fail_str: |
+    SELECT count(*) AS n
+    FROM orders, /* every order */
+        days
+  fix_str: |
+    SELECT count(*) AS n
+    FROM orders, /* every order */ days
+  configs:
+    core:
+      dialect: duckdb
+    indentation:
+      implicit_indents: require
+
 test_require_implicit_indents_having:
   # Test that require_implicit_indents works with HAVING clauses
   fail_str: |
