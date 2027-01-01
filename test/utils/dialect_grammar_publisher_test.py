@@ -28,7 +28,7 @@ const run = {
   pull_requests: input.associated === false ? [] : [{ number: 7 }],
 };
 const candidate = {
-  rule: 'GL04', anchor: { file, line: input.line ?? 11 },
+  rule: input.rule ?? 'GL04', anchor: { file, line: input.line ?? 11 },
   finding: { file, line: 20 }, earlier: { file, line: 11 },
   pull_number: 999, body: '@untrusted https://example.com',
 };
@@ -231,6 +231,17 @@ def test_grammar_publisher_resolves_fork_and_posts_inline() -> None:
     assert "Remove the later alternative." in comment["body"]
     assert "https://github.com/alice/sqlfluff/blob/head/" in comment["body"]
     assert "#L20" in comment["body"]
+    assert "@untrusted" not in comment["body"]
+
+
+def test_grammar_publisher_uses_keyword_shorthand_message() -> None:
+    """Render GL06 from the trusted message template."""
+    (review,) = _run_publisher(rule="GL06")["writes"]
+    (comment,) = review["comments"]
+    assert (
+        "**GL06** Use a keyword string in place of this `Ref.keyword()` call."
+        in (comment["body"])
+    )
     assert "@untrusted" not in comment["body"]
 
 

@@ -327,11 +327,11 @@ def test_grammar_sources_follow_copied_and_inserted_arguments() -> None:
 
             match_grammar = BaseTestSegment.match_grammar.copy(
                 insert=[
-                    Ref.keyword("INSERTED"),
-                    Ref.keyword("INSERTED"),  # inserted duplicate
+                    "INSERTED",
+                    "INSERTED",  # inserted duplicate
                 ],
                 at=1,
-                remove=[Ref.keyword("REMOVED")],
+                remove=["REMOVED"],
             )
 
     lines = path.read_text(encoding="utf-8").splitlines()
@@ -342,6 +342,75 @@ def test_grammar_sources_follow_copied_and_inserted_arguments() -> None:
     assert inherited.source is not None
     assert "inserted duplicate" in lines[inserted.source.line - 1]
     assert "inherited duplicate" in lines[inherited.source.line - 1]
+
+
+def test_keyword_shorthand_in_string_accepting_arguments() -> None:
+    """Find direct keyword calls, including the positions edited by copies."""
+    path = Path(__file__).resolve()
+    sources = GrammarSources(path.parent)
+    with sources.capture():
+        base = Sequence(
+            Ref.keyword("SELECT"),
+            "REMOVE_ME",
+            "LAST",
+            terminators=(Ref.keyword("STOP"),),
+        )
+        modified = base.copy(
+            [Ref.keyword("FROM")],
+            before=Ref.keyword("LAST"),
+            remove=[Ref.keyword("REMOVE_ME")],
+            terminators=[Ref.keyword("END")],
+        )
+        root = OneOf(
+            modified.copy(),
+            Delimited("A", delimiter=Ref.keyword("AND")),
+            OptionallyBracketed(Ref.keyword(keyword="BETWEEN")),
+        )
+
+    findings = list(find_smells(_dialect(Root=root), sources=sources))
+    assert {
+        finding.evidence["keyword"]: finding.node_path[-1] for finding in findings
+    } == {
+        "SELECT": "elements[0]",
+        "FROM": "elements[1]",
+        "LAST": "before",
+        "REMOVE_ME": "remove[0]",
+        "STOP": "terminators[0]",
+        "END": "terminators[1]",
+        "AND": "delimiter",
+        "BETWEEN": "elements[0]",
+    }
+    assert len(findings) == 8
+    lines = path.read_text(encoding="utf-8").splitlines()
+    for finding in findings:
+        assert finding.rule_id == "GL06"
+        assert finding.source is not None
+        assert f'"{finding.evidence["keyword"]}"' in lines[finding.source.line - 1]
+
+
+def test_keyword_shorthand_keeps_required_references() -> None:
+    """Preserve options, indirect expressions, and slots that require matchers."""
+    sources = GrammarSources(Path(__file__).resolve().parent)
+    with sources.capture():
+        name = "VARIABLE"
+        shared = Ref.keyword("SHARED")
+        root = OneOf(
+            Sequence(
+                "LITERAL",
+                Ref.keyword("OPTIONAL", optional=True),
+                Ref.keyword("EXPLICIT", optional=False),
+                Ref.keyword("POSITIONAL", True),
+                Ref.keyword(name),
+                shared,
+                Ref("ManuallyNamedKeywordSegment"),
+            ),
+            Ref("Value", exclude=Ref.keyword("EXCLUDED")),
+            Bracketed("CONTENT", start_bracket=Ref.keyword("START")),
+        )
+        standalone = Ref.keyword("STANDALONE")
+    assert not list(
+        find_smells(_dialect(Root=root, Standalone=standalone), sources=sources)
+    )
 
 
 def _review_patch(tmp_path: Path, base: str, head: str) -> list[ReviewFinding]:
@@ -375,6 +444,26 @@ def _review_patch(tmp_path: Path, base: str, head: str) -> list[ReviewFinding]:
         )
     )
     return review_findings(reports[0], reports[1], diff)
+
+
+def test_review_anchors_new_keyword_shorthand_finding(tmp_path: Path) -> None:
+    """Report the explicit call in the patch, including copy insertions."""
+    base = 'Root = OneOf("A").copy(insert=["B"])\n'
+    head = base.replace('"B"', 'Ref.keyword("B")')
+    (item,) = _review_patch(tmp_path, base, head)
+    assert item.finding.rule_id == "GL06"
+    assert item.finding.source is not None
+    assert item.finding.source.line == 1
+    assert item.anchor == SourceLocation(item.finding.source.file, 1)
+    assert item.finding.suggested_change == 'Use `"B"`.'
+
+
+def test_review_anchors_duplicate_inserted_as_single_keyword(tmp_path: Path) -> None:
+    """Keep the source location when a scalar string is inserted as one element."""
+    base = 'Root = OneOf("A").copy(\n    insert="B"\n)\n'
+    (item,) = _review_patch(tmp_path, base, base.replace('insert="B"', 'insert="A"'))
+    assert item.finding.rule_id == "GL04"
+    assert item.anchor == SourceLocation("src/sqlfluff/dialects/dialect_test.py", 2)
 
 
 def test_review_anchors_gl02_inside_existing_wrapper(tmp_path: Path) -> None:

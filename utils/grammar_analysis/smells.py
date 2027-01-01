@@ -38,6 +38,7 @@ RULES = {
     "GL03": "Unnecessary nested choice",
     "GL04": "Duplicate alternatives",
     "GL05": "Ineffective optionality",
+    "GL06": "Unnecessary keyword reference",
 }
 
 CHOICES = (OneOf, AnyNumberOf, AnySetOf, *LISTS)
@@ -159,6 +160,21 @@ def _walk(
     named_wrapper_ids: frozenset[int],
     sources: GrammarSources,
 ) -> Iterator[GrammarFinding]:
+    for shorthand in sources.keyword_shorthands(matcher):
+        keyword = json.dumps(shorthand.keyword, ensure_ascii=False)
+        yield GrammarFinding(
+            "GL06",
+            dialect,
+            name,
+            (*path, shorthand.field) if shorthand.field else path,
+            "This `Ref.keyword()` call can be written as a keyword string.",
+            {"keyword": shorthand.keyword},
+            "high",
+            f"Use `{keyword}`.",
+            source=shorthand.source,
+            fingerprint=shorthand.keyword.capitalize(),
+        )
+
     elements = positional_children(matcher)
     if (
         type(matcher) is OneOf
