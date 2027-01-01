@@ -289,8 +289,16 @@ sqlite_dialect.replace(
             "ADD", Sequence("COLUMN", optional=True), Ref("ColumnDefinitionSegment")
         ),
         Sequence(
+            "ADD",
+            Sequence("CONSTRAINT", Ref("ObjectReferenceSegment"), optional=True),
+            "CHECK",
+            Bracketed(Ref("ExpressionSegment")),
+            Ref("ConflictClauseSegment", optional=True),
+        ),
+        Sequence(
             "DROP", Sequence("COLUMN", optional=True), Ref("ColumnReferenceSegment")
         ),
+        Sequence("DROP", "CONSTRAINT", Ref("ObjectReferenceSegment")),
     ),
     AutoIncrementGrammar=Nothing(),
     CommentClauseSegment=Nothing(),
