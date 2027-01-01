@@ -3,7 +3,13 @@
 from typing import Optional
 
 from sqlfluff.core.parser import BaseSegment, SymbolSegment
-from sqlfluff.core.rules import BaseRule, LintFix, LintResult, RuleContext
+from sqlfluff.core.rules import (
+    BaseRule,
+    EvalResultType,
+    LintFix,
+    LintResult,
+    RuleContext,
+)
 from sqlfluff.core.rules.crawlers import SegmentSeekerCrawler
 from sqlfluff.utils.functional import FunctionalContext, sp
 
@@ -23,6 +29,11 @@ class Rule_CV03(BaseRule):
        only for multiline SELECT clauses. This uses the rendered SQL from
        the SELECT keyword through the last target, ignoring trailing comments,
        whitespace and commas when determining whether a clause is multiline.
+
+       Set ``create_table_trailing_comma`` to ``forbid`` to also flag a
+       trailing comma after the last item of a ``CREATE TABLE`` definition.
+       Some dialects (e.g. BigQuery) accept one, so the default is to
+       ``ignore`` it.
 
     **Anti-pattern**
 
@@ -46,14 +57,21 @@ class Rule_CV03(BaseRule):
     name = "convention.select_trailing_comma"
     aliases = ("L038",)
     groups = ("all", "core", "convention")
-    config_keywords = ["select_clause_trailing_comma"]
-    crawl_behaviour = SegmentSeekerCrawler({"select_clause"})
+    config_keywords = [
+        "select_clause_trailing_comma",
+        "create_table_trailing_comma",
+    ]
+    crawl_behaviour = SegmentSeekerCrawler({"select_clause", "create_table_statement"})
     is_fix_compatible = True
 
-    def _eval(self, context: RuleContext) -> Optional[LintResult]:
+    def _eval(self, context: RuleContext) -> EvalResultType:
         """Trailing commas within select clause."""
         # Config type hints
         self.select_clause_trailing_comma: str
+        self.create_table_trailing_comma: str
+
+        if context.segment.is_type("create_table_statement"):
+            return self._eval_create_table(context)
 
         segment = FunctionalContext(context).segment
         children = segment.children()
@@ -124,3 +142,36 @@ class Rule_CV03(BaseRule):
                     description="Trailing comma in select statement required",
                 )
         return None
+
+    def _eval_create_table(self, context: RuleContext) -> Optional[list[LintResult]]:
+        """Trailing commas within the column list of a CREATE TABLE."""
+        if self.create_table_trailing_comma != "forbid":
+            return None
+        results = []
+        for bracketed in context.segment.get_children("bracketed"):
+            code = [seg for seg in bracketed.segments if seg.is_code]
+            # The last code segment is the closing bracket.
+            if len(code) < 2 or not code[-2].is_type("comma"):
+                continue
+            # In a templated loop every comma comes from the same place in the
+            # source, so removing the last one would remove them all.
+            comma = code[-2]
+            fixes = [LintFix.delete(comma)]
+            if comma.pos_marker:
+                source_position = comma.pos_marker.source_position()
+                if any(
+                    other is not comma
+                    and other.is_type("comma")
+                    and other.pos_marker
+                    and other.pos_marker.source_position() == source_position
+                    for other in code
+                ):
+                    fixes = []
+            results.append(
+                LintResult(
+                    anchor=comma,
+                    fixes=fixes,
+                    description="Trailing comma in CREATE TABLE forbidden",
+                )
+            )
+        return results or None
