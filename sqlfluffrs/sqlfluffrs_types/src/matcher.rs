@@ -144,6 +144,13 @@ pub struct LexMatcher {
     pub escape_replacements: Option<Arc<Vec<(String, String)>>>,
     pub casefold: CaseFold,
     pub kwarg_type: Option<String>,
+    /// A line-anchored matcher only runs when the lexer is at the start of a
+    /// line: nothing but inline whitespace has been emitted since the last
+    /// newline, or we are at the start of the buffer. This mirrors the
+    /// Python-side `StringLexer.line_anchor` flag and lets SQL*Plus-style
+    /// line commands (`PROMPT`, `ACCEPT`, `REMARK`) match only where their
+    /// client would act on them.
+    pub line_anchor: bool,
 }
 
 /// Grouped optional parameters shared by [`LexMatcher::string_lexer`],
@@ -158,6 +165,7 @@ pub struct LexMatcherConfig {
     pub escape_replacements: Option<Arc<Vec<(String, String)>>>,
     pub casefold: CaseFold,
     pub kwarg_type: Option<String>,
+    pub line_anchor: bool,
 }
 
 impl Display for LexMatcher {
@@ -187,6 +195,7 @@ impl LexMatcher {
             escape_replacements: config.escape_replacements,
             casefold: config.casefold,
             kwarg_type: config.kwarg_type,
+            line_anchor: config.line_anchor,
         }
     }
 
@@ -229,6 +238,7 @@ impl LexMatcher {
             escape_replacements: config.escape_replacements,
             casefold: config.casefold,
             kwarg_type: config.kwarg_type,
+            line_anchor: config.line_anchor,
         }
     }
 
@@ -289,6 +299,7 @@ impl LexMatcher {
             escape_replacements: config.escape_replacements,
             casefold: config.casefold,
             kwarg_type: config.kwarg_type,
+            line_anchor: config.line_anchor,
         }
     }
 

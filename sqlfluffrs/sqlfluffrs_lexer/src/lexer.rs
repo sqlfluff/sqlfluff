@@ -28,6 +28,42 @@ use client_script::ClientScriptLexer;
 #[cfg(feature = "python")]
 mod python_materialize;
 
+/// Return the line-start state after an element with the given raw text.
+///
+/// Mirrors `PyLexer._advance_line_start`: a newline resets the state based on
+/// whatever follows it (if anything beyond inline whitespace follows, the
+/// state is True; if only inline whitespace follows the final newline, True;
+/// if non-whitespace content remains, False). With no newline, inline-only
+/// whitespace leaves the state unchanged and anything else flips it off.
+///
+/// ``char::is_whitespace`` recognises Unicode whitespace (NBSP, ideographic
+/// space, ...) to match the dialect's `[^\S\r\n]+` whitespace matcher.
+pub(crate) fn advance_line_start(current: bool, raw: &str) -> bool {
+    if raw.is_empty() {
+        return current;
+    }
+    let last_nl = raw.rfind(['\n', '\r']);
+    let (tail, had_newline) = match last_nl {
+        Some(idx) => (&raw[idx + 1..], true),
+        None => (raw, false),
+    };
+    if tail.is_empty() {
+        return true;
+    }
+    let all_inline_ws = tail
+        .chars()
+        .all(|c| c.is_whitespace() && c != '\n' && c != '\r');
+    if all_inline_ws {
+        if had_newline {
+            true
+        } else {
+            current
+        }
+    } else {
+        false
+    }
+}
+
 pub struct BlockTracker {
     stack: Vec<Uuid>,
     map: HashMap<Slice, Uuid>,
@@ -342,12 +378,23 @@ impl Lexer {
         }
 
         let mut element_buffer = Vec::with_capacity(input.len());
+        // `at_line_start` mirrors `PyLexer.lex_elements`: True at the start of
+        // the buffer, True again after an element whose raw ends in a newline
+        // (optionally followed by inline whitespace), left unchanged by an
+        // element whose raw is only inline whitespace, and False otherwise.
+        // Matchers with `line_anchor=true` only fire when it is True, and the
+        // state survives the last-resort fallback below (an unlexable char in
+        // the middle of a line must not re-enable them for the rest of it).
+        let mut at_line_start = true;
 
         while !input.is_empty() {
             if let Some((elements, match_length)) = self
-                .lex_match(input)
+                .lex_match(input, at_line_start)
                 .or_else(|| self.last_resort_lexer.scan_match(input))
             {
+                if let Some(last) = elements.last() {
+                    at_line_start = advance_line_start(at_line_start, last.raw);
+                }
                 element_buffer.extend(elements);
                 input = &input[match_length..];
             } else {
@@ -361,10 +408,18 @@ impl Lexer {
         element_buffer
     }
 
-    pub fn lex_match<'a>(&'a self, input: &'a str) -> Option<(Vec<LexedElement<'a>>, usize)> {
-        self.matchers
-            .iter()
-            .find_map(|matcher| matcher.scan_match(input))
+    pub fn lex_match<'a>(
+        &'a self,
+        input: &'a str,
+        at_line_start: bool,
+    ) -> Option<(Vec<LexedElement<'a>>, usize)> {
+        self.matchers.iter().find_map(|matcher| {
+            if matcher.line_anchor && !at_line_start {
+                None
+            } else {
+                matcher.scan_match(input)
+            }
+        })
     }
 
     fn map_template_slices(

@@ -204,7 +204,21 @@ def _as_rust_lexer_matcher(lexer_matcher: LexerType, dialect: str, is_subdivide=
         "escaped_single_quote": "|input| input.starts_with(['E', 'e'])",
         "meta_command": r"|input| input.starts_with(['\\'])",
         "meta_command_query_buffer": r"|input| input.starts_with(['\\'])",
-        "prompt_command": """|input| input.starts_with("PROMPT")""",
+        # `PROMPT` is the long form; `PRO` is its documented short form (see
+        # `[pP][rR][oO](?:[mM][pP][tT])?` in the Oracle lexer). Match either in
+        # any case so a lowercase line still runs the regex.
+        "prompt_command": r"""|input| matches!(
+        input.as_bytes(),
+        [b'P' | b'p', b'R' | b'r', b'O' | b'o', ..]
+    )""",
+        "accept_command": r"""|input| matches!(
+        input.as_bytes(),
+        [b'A' | b'a', b'C' | b'c', b'C' | b'c', ..]
+    )""",
+        "remark_command": r"""|input| matches!(
+        input.as_bytes(),
+        [b'R' | b'r', b'E' | b'e', b'M' | b'm', ..]
+    )""",
     }
 
     trim_start: Optional[str] = lexer_matcher.segment_kwargs.get("trim_start")
@@ -305,6 +319,10 @@ def _as_rust_lexer_matcher(lexer_matcher: LexerType, dialect: str, is_subdivide=
     # every `Token::{kind}_token` constructor already matches directly.
     token_fn = f"Token::{segment_name}"
 
+    line_anchor_rust = (
+        "true" if getattr(lexer_matcher, "line_anchor", False) else "false"
+    )
+
     config = f"""LexMatcherConfig {{
         subdivider: {subdivider},
         trim_post_subdivide: {trim_post_subdivide},
@@ -314,6 +332,7 @@ def _as_rust_lexer_matcher(lexer_matcher: LexerType, dialect: str, is_subdivide=
         escape_replacements: {escape_replacements_rust},
         casefold: {casefold_rust},
         kwarg_type: {kwarg_type},
+        line_anchor: {line_anchor_rust},
     }}"""
 
     return f"""
