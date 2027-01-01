@@ -7,7 +7,7 @@ WITH organizations AS (
 
 ),
 
-accounts AS (
+acct_map AS (
 
 SELECT
         app_key,
@@ -32,7 +32,7 @@ owners_packages AS (
 owner_packages_organization_app AS (
 
     SELECT
-        accounts.app_key AS store_id,
+        acct_map.app_key AS store_id,
         package_id,
         owners_packages.created_at,
         owners_packages.updated_at,
@@ -40,8 +40,8 @@ owner_packages_organization_app AS (
     FROM owners_packages
     INNER JOIN organizations
         ON organizations.organization_key = owner_id
-    INNER JOIN accounts
-        ON accounts.organization_id = organizations.id
+    INNER JOIN acct_map
+        ON acct_map.organization_id = organizations.id
     WHERE LOWER(owner_type) = 'organization' AND app_key IS NOT NULL
 ),
 
