@@ -990,6 +990,16 @@ available:
 
     If you omit `spacing_after = any`, `LT01` uses one space after each comma.
 
+  * `touch:leading` is for `spacing_after` only. It applies `touch` when the
+    element starts its line, and a single space otherwise. For leading commas
+    written as `,a` while keeping `IN (1, 2)` spaced:
+
+    ```ini
+    [sqlfluff:layout:type:comma]
+    line_position = leading
+    spacing_after = touch:leading
+    ```
+
 * **Line Position**: set using the `line_position` option. By default
   this is unset, which implies no particular line position requirements. The
   available options are:

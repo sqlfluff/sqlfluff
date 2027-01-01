@@ -738,3 +738,15 @@ def test_reflow_sequence_edge_cases_for_cache_validation_and_respace(
     )
     assert results_multi == []
     assert new_pt_multi is pt
+
+
+def test_reflow__sequence_respace_touch_leading_strip_newlines():
+    """A comma joined onto the previous line no longer starts a line."""
+    config = FluffConfig.from_string(
+        "[sqlfluff]\ndialect = ansi\n"
+        "[sqlfluff:layout:type:comma]\n"
+        "line_position = leading\nspacing_after = touch:leading\n"
+    )
+    tree = Linter(config=config).parse_string("SELECT a\n, b, c\n").tree
+    seq = ReflowSequence.from_root(tree, config).respace(strip_newlines=True)
+    assert seq.get_raw() == "SELECT a, b, c"

@@ -675,6 +675,9 @@ class ReflowSequence:
                 indent_unit=indent_unit,
                 tab_space_size=tab_space_size,
                 mutate_results=mutate_in_place,
+                prev_starts_line=(
+                    idx >= 2 and "newline" in new_elements[idx - 2].class_types
+                ),
             )
             # If filter has been set, optionally unset the returned values.
             if filter != "all" and (
@@ -778,7 +781,8 @@ class ReflowSequence:
                 # For future proofing, in case `spacing_after` can be set to `touch`
                 if block_config.spacing_after == "single":
                     spaces_after = 1
-                elif block_config.spacing_after == "touch":
+                # The element is leading here, so "touch:leading" applies.
+                elif block_config.spacing_after in ("touch", "touch:leading"):
                     spaces_after = 0
                 else:
                     raise NotImplementedError(

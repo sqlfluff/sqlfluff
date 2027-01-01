@@ -105,12 +105,15 @@ fn determine_constraints<'a>(
     prev: Option<&'a ReflowBlock>,
     next: Option<&'a ReflowBlock>,
     strip_newlines: bool,
+    prev_starts_line: bool,
 ) -> Option<(&'a str, &'a str, bool)> {
     let mut strip = strip_newlines;
-    let mut pre = unpack_constraint(
-        prev.map_or("single", |b| b.config.spacing_after.as_str()),
-        &mut strip,
-    )?;
+    let mut spacing_after = prev.map_or("single", |b| b.config.spacing_after.as_str());
+    // "touch:leading" only applies to an element which starts its line.
+    if spacing_after == "touch:leading" {
+        spacing_after = if prev_starts_line { "touch" } else { "single" };
+    }
+    let mut pre = unpack_constraint(spacing_after, &mut strip)?;
     let mut post = unpack_constraint(
         next.map_or("single", |b| b.config.spacing_before.as_str()),
         &mut strip,
@@ -511,16 +514,18 @@ fn delete(seg: NodeId, description: &str) -> ReflowLintResult {
 }
 
 /// `ReflowReflowPoint.respace_point` for one point. `None` = leave it to Python.
+#[allow(clippy::too_many_arguments)]
 fn respace_point(
     arena: &Arena,
     point: &ReflowPoint,
     prev: Option<&ReflowBlock>,
     next: Option<&ReflowBlock>,
     tab: Option<usize>,
+    prev_starts_line: bool,
     alignment_cache: &mut AlignmentCache,
     results: &mut Vec<ReflowLintResult>,
 ) -> Option<()> {
-    let (pre, post, strip) = determine_constraints(arena, prev, next, false)?;
+    let (pre, post, strip) = determine_constraints(arena, prev, next, false, prev_starts_line)?;
 
     // `process_spacing`.
     let mut has_newline = false;
@@ -708,12 +713,22 @@ pub(crate) fn respace(
     for (idx, elem) in seq.elements.iter().enumerate() {
         if let ReflowElement::Point(point) = elem {
             let prev = if idx > 0 { seq.block(idx - 1) } else { None };
+            // Does the point before the previous block hold a line break?
+            let prev_starts_line = idx >= 2
+                && matches!(
+                    &seq.elements[idx - 2],
+                    ReflowElement::Point(p) if p
+                        .segments
+                        .iter()
+                        .any(|&seg| arena.is_type(seg, "newline"))
+                );
             respace_point(
                 arena,
                 point,
                 prev,
                 seq.block(idx + 1),
                 tab,
+                prev_starts_line,
                 &mut alignment_cache,
                 &mut results,
             )?;
