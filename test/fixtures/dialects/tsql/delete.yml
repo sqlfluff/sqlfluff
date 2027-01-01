@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: df7dc2a23bdd6d075f7e6b5e7898bf151ee7c9babbc8c3b6d37acadb03b68a60
+_hash: 470d885e061c16890aba1e239314cd273659fea38facb6c84fcd60e632a371f1
 file:
 - batch:
     statement:
@@ -76,13 +76,14 @@ file:
                   system_variable: '@@ROWCOUNT'
                 keyword: as
                 data_type:
-                  keyword: char
-                  bracketed_arguments:
-                    bracketed:
-                      start_bracket: (
-                      expression:
-                        integer_literal: '3'
-                      end_bracket: )
+                  primitive_type:
+                    data_type_identifier: char
+                    bracketed_arguments:
+                      bracketed:
+                        start_bracket: (
+                        expression:
+                          integer_literal: '3'
+                        end_bracket: )
                 end_bracket: )
   - statement_terminator: ;
   - go_statement:
@@ -464,15 +465,18 @@ file:
 - batch:
     statement:
       delete_statement:
-      - keyword: DELETE
-      - keyword: OPENQUERY
-      - bracketed:
-          start_bracket: (
-          naked_identifier: MyLinkServer
-          comma: ','
-          quoted_literal: "'SELECT Name, GroupName\nFROM AdventureWorks2012.HumanResources.Department\n\
-            WHERE DepartmentID = 18'"
-          end_bracket: )
+        keyword: DELETE
+        openquery_segment:
+          keyword: OPENQUERY
+          function_contents:
+            bracketed:
+              start_bracket: (
+              object_reference:
+                naked_identifier: MyLinkServer
+              comma: ','
+              quoted_literal: "'SELECT Name, GroupName\nFROM AdventureWorks2012.HumanResources.Department\n\
+                WHERE DepartmentID = 18'"
+              end_bracket: )
     statement_terminator: ;
     go_statement:
       keyword: GO
@@ -482,15 +486,16 @@ file:
         keyword: DELETE
         openrowset_segment:
           keyword: OPENROWSET
-          bracketed:
-          - start_bracket: (
-          - quoted_literal: "'SQLNCLI'"
-          - comma: ','
-          - quoted_literal: "'Server=Seattle1;Trusted_Connection=yes;'"
-          - comma: ','
-          - table_reference:
-              naked_identifier: Department
-          - end_bracket: )
+          function_contents:
+            bracketed:
+            - start_bracket: (
+            - quoted_literal: "'SQLNCLI'"
+            - comma: ','
+            - quoted_literal: "'Server=Seattle1;Trusted_Connection=yes;'"
+            - comma: ','
+            - table_reference:
+                naked_identifier: Department
+            - end_bracket: )
     go_statement:
       keyword: GO
 - batch:
@@ -553,7 +558,8 @@ file:
         - column_definition:
             naked_identifier: ProductID
             data_type:
-              keyword: int
+              primitive_type:
+                data_type_identifier: int
             column_constraint_segment:
             - keyword: NOT
             - keyword: 'NULL'
@@ -561,13 +567,14 @@ file:
         - column_definition:
             naked_identifier: ProductName
             data_type:
-              keyword: nvarchar
-              bracketed_arguments:
-                bracketed:
-                  start_bracket: (
-                  expression:
-                    integer_literal: '50'
-                  end_bracket: )
+              primitive_type:
+                data_type_identifier: nvarchar
+                bracketed_arguments:
+                  bracketed:
+                    start_bracket: (
+                    expression:
+                      integer_literal: '50'
+                    end_bracket: )
             column_constraint_segment:
             - keyword: NOT
             - keyword: 'NULL'
@@ -575,7 +582,8 @@ file:
         - column_definition:
             naked_identifier: ProductModelID
             data_type:
-              keyword: int
+              primitive_type:
+                data_type_identifier: int
             column_constraint_segment:
             - keyword: NOT
             - keyword: 'NULL'
@@ -583,7 +591,8 @@ file:
         - column_definition:
             naked_identifier: PhotoID
             data_type:
-              keyword: int
+              primitive_type:
+                data_type_identifier: int
             column_constraint_segment:
             - keyword: NOT
             - keyword: 'NULL'

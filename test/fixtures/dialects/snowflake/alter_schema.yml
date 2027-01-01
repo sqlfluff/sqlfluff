@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: 070b6c55c6972e78612acdc351696b5930071f3582db0f92ddbfa083282596a9
+_hash: a9a6d609b6422a7b5875622acede3bd5f866eca84302f63c9724175fcf6df61e
 file:
 - statement:
     alter_schema_statement:
@@ -128,4 +128,85 @@ file:
         naked_identifier: schema1
     - keyword: unset
     - keyword: row_timestamp_default
+- statement_terminator: ;
+- statement:
+    alter_schema_statement:
+    - keyword: alter
+    - keyword: schema
+    - schema_reference:
+        naked_identifier: schema1
+    - keyword: set
+    - schema_object_properties:
+        log_level_equals:
+          keyword: log_level
+          comparison_operator:
+            raw_comparison_operator: '='
+          quoted_literal: "'INFO'"
+- statement_terminator: ;
+- statement:
+    alter_schema_statement:
+    - keyword: alter
+    - keyword: schema
+    - schema_reference:
+        naked_identifier: schema1
+    - keyword: set
+    - schema_object_properties:
+        trace_level_equals:
+          keyword: trace_level
+          comparison_operator:
+            raw_comparison_operator: '='
+          quoted_literal: "'ALWAYS'"
+- statement_terminator: ;
+- statement:
+    alter_schema_statement:
+    - keyword: alter
+    - keyword: schema
+    - schema_reference:
+        naked_identifier: schema1
+    - keyword: set
+    - schema_object_properties:
+        log_level_equals:
+        - keyword: log_level
+        - comparison_operator:
+            raw_comparison_operator: '='
+        - keyword: WARN
+        trace_level_equals:
+        - keyword: trace_level
+        - comparison_operator:
+            raw_comparison_operator: '='
+        - keyword: ON_EVENT
+- statement_terminator: ;
+- statement:
+    alter_schema_statement:
+    - keyword: alter
+    - keyword: schema
+    - schema_reference:
+        naked_identifier: schema1
+    - keyword: set
+    - schema_object_properties:
+        keyword: data_retention_time_in_days
+        comparison_operator:
+          raw_comparison_operator: '='
+        numeric_literal: '1'
+        log_level_equals:
+          keyword: log_level
+          comparison_operator:
+            raw_comparison_operator: '='
+          quoted_literal: "'ERROR'"
+        comment_equals_clause:
+          keyword: comment
+          comparison_operator:
+            raw_comparison_operator: '='
+          quoted_literal: "'x'"
+- statement_terminator: ;
+- statement:
+    alter_schema_statement:
+    - keyword: alter
+    - keyword: schema
+    - schema_reference:
+        naked_identifier: schema1
+    - keyword: unset
+    - keyword: log_level
+    - comma: ','
+    - keyword: trace_level
 - statement_terminator: ;

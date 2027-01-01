@@ -1,0 +1,287 @@
+# YML test files are auto-generated from SQL files and should not be edited by
+# hand. To help enforce this, the "hash" field in the file must match a hash
+# computed by SQLFluff when running the tests. Please run
+# `python test/generate_parse_fixture_yml.py`  to generate them after adding or
+# altering SQL files.
+_hash: 102adf776bd9bfee8a8973b7f76414d787c1730ae1df296ccf198792e9f057f4
+file:
+- statement:
+    create_table_statement:
+    - keyword: CREATE
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: interval_fields
+    - bracketed:
+      - start_bracket: (
+      - column_definition:
+          naked_identifier: a
+          data_type:
+            datetime_type_identifier:
+              keyword: INTERVAL
+      - comma: ','
+      - column_definition:
+          naked_identifier: b
+          data_type:
+            datetime_type_identifier:
+              keyword: INTERVAL
+              bracketed:
+                start_bracket: (
+                numeric_literal: '2'
+                end_bracket: )
+      - comma: ','
+      - column_definition:
+          naked_identifier: c
+          data_type:
+            datetime_type_identifier:
+            - keyword: INTERVAL
+            - keyword: YEAR
+      - comma: ','
+      - column_definition:
+          naked_identifier: d
+          data_type:
+            datetime_type_identifier:
+            - keyword: INTERVAL
+            - keyword: YEAR
+            - keyword: TO
+            - keyword: MONTH
+      - comma: ','
+      - column_definition:
+          naked_identifier: e
+          data_type:
+            datetime_type_identifier:
+            - keyword: INTERVAL
+            - keyword: DAY
+            - keyword: TO
+            - keyword: HOUR
+      - comma: ','
+      - column_definition:
+          naked_identifier: f
+          data_type:
+            datetime_type_identifier:
+            - keyword: INTERVAL
+            - keyword: DAY
+            - keyword: TO
+            - keyword: MINUTE
+      - comma: ','
+      - column_definition:
+          naked_identifier: g
+          data_type:
+            datetime_type_identifier:
+            - keyword: INTERVAL
+            - keyword: DAY
+            - keyword: TO
+            - keyword: SECOND
+            - bracketed:
+                start_bracket: (
+                numeric_literal: '3'
+                end_bracket: )
+      - comma: ','
+      - column_definition:
+          naked_identifier: h
+          data_type:
+            datetime_type_identifier:
+            - keyword: INTERVAL
+            - keyword: HOUR
+            - keyword: TO
+            - keyword: MINUTE
+      - comma: ','
+      - column_definition:
+          naked_identifier: i
+          data_type:
+            datetime_type_identifier:
+            - keyword: INTERVAL
+            - keyword: HOUR
+            - keyword: TO
+            - keyword: SECOND
+      - comma: ','
+      - column_definition:
+        - naked_identifier: j
+        - data_type:
+            datetime_type_identifier:
+            - keyword: INTERVAL
+            - keyword: MINUTE
+            - keyword: TO
+            - keyword: SECOND
+            - bracketed:
+                start_bracket: (
+                numeric_literal: '0'
+                end_bracket: )
+        - column_constraint_segment:
+          - keyword: NOT
+          - keyword: 'NULL'
+        - column_constraint_segment:
+            keyword: DEFAULT
+            quoted_literal: "'1 minute'"
+      - comma: ','
+      - column_definition:
+          naked_identifier: k
+          data_type:
+            datetime_type_identifier:
+            - keyword: INTERVAL
+            - keyword: SECOND
+            - bracketed:
+                start_bracket: (
+                numeric_literal: '6'
+                end_bracket: )
+      - comma: ','
+      - column_definition:
+          naked_identifier: l
+          data_type:
+            datetime_type_identifier:
+            - keyword: INTERVAL
+            - keyword: DAY
+            - keyword: TO
+            - keyword: SECOND
+            array_type_suffix:
+              start_square_bracket: '['
+              end_square_bracket: ']'
+      - end_bracket: )
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: interval_fields
+    - alter_table_action_segment:
+      - keyword: ALTER
+      - keyword: COLUMN
+      - column_reference:
+          naked_identifier: a
+      - keyword: TYPE
+      - data_type:
+          datetime_type_identifier:
+          - keyword: INTERVAL
+          - keyword: DAY
+          - keyword: TO
+          - keyword: SECOND
+          - bracketed:
+              start_bracket: (
+              numeric_literal: '2'
+              end_bracket: )
+- statement_terminator: ;
+- statement:
+    select_statement:
+      select_clause:
+      - keyword: SELECT
+      - select_clause_element:
+          expression:
+            cast_expression:
+              quoted_literal: "'1 day'"
+              casting_operator: '::'
+              data_type:
+                datetime_type_identifier:
+                - keyword: INTERVAL
+                - keyword: HOUR
+                - keyword: TO
+                - keyword: SECOND
+      - comma: ','
+      - select_clause_element:
+          expression:
+            cast_expression:
+              quoted_literal: "'90'"
+              casting_operator: '::'
+              data_type:
+                datetime_type_identifier:
+                - keyword: INTERVAL
+                - keyword: MINUTE
+          alias_expression:
+            alias_operator:
+              keyword: AS
+            naked_identifier: m
+      - comma: ','
+      - select_clause_element:
+          function:
+            function_name:
+              function_name_identifier: CAST
+            function_contents:
+              bracketed:
+                start_bracket: (
+                expression:
+                  quoted_literal: "'90 minutes'"
+                keyword: AS
+                data_type:
+                  datetime_type_identifier:
+                  - keyword: INTERVAL
+                  - keyword: HOUR
+                  - keyword: TO
+                  - keyword: MINUTE
+                end_bracket: )
+      - comma: ','
+      - select_clause_element:
+          function:
+            function_name:
+              function_name_identifier: CAST
+            function_contents:
+              bracketed:
+                start_bracket: (
+                expression:
+                  quoted_literal: "'1.234'"
+                keyword: AS
+                data_type:
+                  datetime_type_identifier:
+                    keyword: INTERVAL
+                    bracketed:
+                      start_bracket: (
+                      numeric_literal: '2'
+                      end_bracket: )
+                end_bracket: )
+- statement_terminator: ;
+- statement:
+    select_statement:
+      select_clause:
+      - keyword: SELECT
+      - select_clause_element:
+          interval_expression:
+          - keyword: INTERVAL
+          - quoted_literal: "'1-2'"
+          - keyword: YEAR
+          - keyword: TO
+          - keyword: MONTH
+      - comma: ','
+      - select_clause_element:
+          interval_expression:
+          - keyword: INTERVAL
+          - quoted_literal: "'1 02:03'"
+          - keyword: DAY
+          - keyword: TO
+          - keyword: MINUTE
+      - comma: ','
+      - select_clause_element:
+          interval_expression:
+          - keyword: INTERVAL
+          - quoted_literal: "'1 02:03:04.567'"
+          - keyword: DAY
+          - keyword: TO
+          - keyword: SECOND
+          - bracketed:
+              start_bracket: (
+              numeric_literal: '1'
+              end_bracket: )
+      - comma: ','
+      - select_clause_element:
+          interval_expression:
+          - keyword: INTERVAL
+          - quoted_literal: "'1.234'"
+          - keyword: SECOND
+          - bracketed:
+              start_bracket: (
+              numeric_literal: '2'
+              end_bracket: )
+      - comma: ','
+      - select_clause_element:
+          interval_expression:
+          - keyword: INTERVAL
+          - quoted_literal: "'3'"
+          - keyword: MONTH
+      - comma: ','
+      - select_clause_element:
+          datetime_literal:
+            datetime_type_identifier:
+              keyword: INTERVAL
+              bracketed:
+                start_bracket: (
+                numeric_literal: '2'
+                end_bracket: )
+            quoted_literal: "'1.234 seconds'"
+- statement_terminator: ;

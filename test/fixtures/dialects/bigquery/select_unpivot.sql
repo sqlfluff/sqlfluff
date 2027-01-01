@@ -16,6 +16,12 @@ SELECT * FROM Produce
 UNPIVOT EXCLUDE NULLS (sales FOR quarter IN (Q1, Q2, Q3, Q4));
 
 SELECT * FROM Produce
+UNPIVOT((sales) FOR quarter IN ((Q1) AS 'first_quarter'));
+
+SELECT * FROM Produce
+UNPIVOT((sales) FOR quarter IN ((Q1), (Q2)));
+
+SELECT * FROM Produce
 UNPIVOT(
   (first_half_sales, second_half_sales)
   FOR semesters
@@ -39,3 +45,11 @@ UNPIVOT(
     IN ((foo1, foo2, foo3) AS 1,
        (foo4, foo5, foo6) AS 2,
        (foo7, foo8, foo9) AS 3));
+
+-- Value set parenthesised, column set bare (issue #9384)
+SELECT * FROM Produce
+UNPIVOT((a) FOR y IN (b));
+
+-- Value set bare, column set parenthesised (issue #9384)
+SELECT * FROM Produce
+UNPIVOT(a FOR y IN ((b)));

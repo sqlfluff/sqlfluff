@@ -435,3 +435,85 @@ test_pass_prefix_chars_are_correctly_detected_as_unlintable:
     rules:
       convention.quoted_literals:
         preferred_quoted_literal_style: double_quotes
+
+test_pass_two_char_prefix_chars_are_correctly_detected_as_unlintable:
+  pass_str: |
+    SELECT
+      rb{{ "''" }},
+      br{{ "''" }}
+  configs:
+    core:
+      dialect: bigquery
+    rules:
+      convention.quoted_literals:
+        preferred_quoted_literal_style: double_quotes
+
+test_fail_two_char_prefixed_templated_string_literals:
+  fail_str: |
+    SELECT
+      rb'{{ val }}',
+      br'{{ val }}'
+  configs:
+    core:
+      dialect: bigquery
+    templater:
+      jinja:
+        context:
+          val: hello
+    rules:
+      convention.quoted_literals:
+        preferred_quoted_literal_style: double_quotes
+
+test_fail_two_char_prefixed_templated_string_literals_to_single_quotes:
+  fail_str: |
+    SELECT
+      rb"{{ val }}",
+      br"{{ val }}"
+  configs:
+    core:
+      dialect: bigquery
+    templater:
+      jinja:
+        context:
+          val: hello
+    rules:
+      convention.quoted_literals:
+        preferred_quoted_literal_style: single_quotes
+
+test_fail_two_char_prefixed_string_literals_fixed_to_single_quotes:
+  fail_str: |
+    SELECT
+      rb"hello",
+      br"world"
+  fix_str: |
+    SELECT
+      rb'hello',
+      br'world'
+  configs:
+    core:
+      dialect: bigquery
+    rules:
+      convention.quoted_literals:
+        preferred_quoted_literal_style: single_quotes
+
+test_pass_doubled_quotes_are_not_triple_quotes_in_mysql:
+  # Only BigQuery has strings in three quotes. In MySQL, """aaa""" is "aaa"
+  # in doubled quotes, so '''aaa''' would change it to 'aaa'.
+  pass_str: |
+    SELECT """aaa""", """", 'x'
+  configs:
+    core:
+      dialect: mysql
+    rules:
+      convention.quoted_literals:
+        preferred_quoted_literal_style: single_quotes
+
+test_pass_doubled_single_quotes_are_not_triple_quotes_in_sparksql:
+  pass_str: |
+    SELECT '''aaa''', "x"
+  configs:
+    core:
+      dialect: sparksql
+    rules:
+      convention.quoted_literals:
+        preferred_quoted_literal_style: double_quotes

@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: 75c89d4f99d4e2455148bd3891465dd1f2468cacb1a26f09c86f6e3d06625349
+_hash: 3a9c835de48a835b59e40efcd504278296eb43097ecb1feedb69ec8ea6a9f4a6
 file:
 - batch:
     statement:
@@ -84,23 +84,25 @@ file:
       - procedure_parameter_list:
         - parameter: '@city_name'
         - data_type:
-            keyword: NVARCHAR
-            bracketed_arguments:
-              bracketed:
-                start_bracket: (
-                expression:
-                  integer_literal: '30'
-                end_bracket: )
+            primitive_type:
+              data_type_identifier: NVARCHAR
+              bracketed_arguments:
+                bracketed:
+                  start_bracket: (
+                  expression:
+                    integer_literal: '30'
+                  end_bracket: )
         - comma: ','
         - parameter: '@postal_code'
         - data_type:
-            keyword: NVARCHAR
-            bracketed_arguments:
-              bracketed:
-                start_bracket: (
-                expression:
-                  integer_literal: '15'
-                end_bracket: )
+            primitive_type:
+              data_type_identifier: NVARCHAR
+              bracketed_arguments:
+                bracketed:
+                  start_bracket: (
+                  expression:
+                    integer_literal: '15'
+                  end_bracket: )
       - keyword: AS
       - procedure_statement:
           statement:
@@ -1025,5 +1027,34 @@ file:
                     query_hint_segment:
                       keyword: NOLOCK
                     end_bracket: )
+    go_statement:
+      keyword: GO
+- batch:
+    statement:
+      select_statement:
+        select_clause:
+          keyword: SELECT
+          select_clause_element:
+            wildcard_expression:
+              wildcard_identifier:
+                star: '*'
+        from_clause:
+          keyword: FROM
+          from_expression:
+            from_expression_element:
+              table_expression:
+                table_reference:
+                - naked_identifier: dbo
+                - dot: .
+                - naked_identifier: v_orders
+        option_clause:
+          keyword: OPTION
+          bracketed:
+            start_bracket: (
+            query_hint_segment:
+            - keyword: EXPAND
+            - keyword: VIEWS
+            end_bracket: )
+    statement_terminator: ;
     go_statement:
       keyword: GO

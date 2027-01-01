@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: cccb287f5fad9bc03ce57bc5a605409a4e33b5c1d91acb9bf965402444679c17
+_hash: 2b4546a0e510250c1db5cbb02c5bda38f19877ced98ff38e25fec5d940171e62
 file:
 - statement:
     create_clone_statement:
@@ -177,4 +177,46 @@ file:
         comparison_operator:
           raw_comparison_operator: '='
         boolean_literal: 'TRUE'
+- statement_terminator: ;
+- statement:
+    create_schema_statement:
+    - keyword: CREATE
+    - keyword: OR
+    - keyword: ALTER
+    - keyword: SCHEMA
+    - schema_reference:
+      - naked_identifier: MYDB
+      - dot: .
+      - naked_identifier: MYSCHEMA
+    - schema_object_properties:
+        log_level_equals:
+          keyword: LOG_LEVEL
+          comparison_operator:
+            raw_comparison_operator: '='
+          quoted_literal: "'INFO'"
+        trace_level_equals:
+          keyword: TRACE_LEVEL
+          comparison_operator:
+            raw_comparison_operator: '='
+          quoted_literal: "'ON_EVENT'"
+- statement_terminator: ;
+- statement:
+    create_schema_statement:
+    - keyword: CREATE
+    - keyword: SCHEMA
+    - schema_reference:
+      - naked_identifier: MYDB
+      - dot: .
+      - naked_identifier: MYSCHEMA
+    - schema_object_properties:
+        log_level_equals:
+          keyword: LOG_LEVEL
+          comparison_operator:
+            raw_comparison_operator: '='
+          quoted_literal: "'INFO'"
+        trace_level_equals:
+          keyword: TRACE_LEVEL
+          comparison_operator:
+            raw_comparison_operator: '='
+          quoted_literal: "'ON_EVENT'"
 - statement_terminator: ;

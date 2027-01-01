@@ -111,6 +111,23 @@ def test__linter__raises_malformed_noqa():
                 "noqa:capitalisation",
             ),
         ),
+        # Test case-insensitivity (#9005)
+        (
+            "noqa: disable=ALL",
+            NoQaDirective(0, 0, None, "disable", "noqa: disable=ALL"),
+        ),
+        (
+            "noqa: enable=ALL",
+            NoQaDirective(0, 0, None, "enable", "noqa: enable=ALL"),
+        ),
+        (
+            "noqa:lt01",
+            NoQaDirective(0, 0, ("LT01",), None, "noqa:lt01"),
+        ),
+        (
+            "noqa: disable=prs",
+            NoQaDirective(0, 0, ("PRS",), "disable", "noqa: disable=prs"),
+        ),
     ],
 )
 def test_parse_noqa(input, expected):
@@ -129,6 +146,89 @@ def test_parse_noqa_no_dups():
         comment="noqa:L0*5,L01*", line_no=0, line_pos=0, reference_map=dummy_rule_map
     )
     assert len(result.rules) == len(set(result.rules))
+
+
+def test_parse_noqa_os_independent(monkeypatch):
+    """Test that noqa directive parsing behaves identically on POSIX and Windows (#9005)."""
+    test_inputs = [
+        "noqa: disable=PRS,ALL",
+        "noqa: disable=prs,all",
+        "noqa: disable=LAYOUT",
+        "noqa: disable=layout",
+        "noqa: lt01",
+        "noqa: LT01",
+        "noqa: disable=PRS",
+        "noqa: disable=prs",
+    ]
+    for inp in test_inputs:
+        # Simulate POSIX where os.path.normcase is a no-op
+        monkeypatch.setattr("os.path.normcase", lambda x: x)
+        posix_res = IgnoreMask._parse_noqa(
+            comment=inp, line_no=0, line_pos=0, reference_map=dummy_rule_map
+        )
+
+        # Simulate Windows where os.path.normcase lowercases
+        monkeypatch.setattr("os.path.normcase", lambda x: x.lower())
+        windows_res = IgnoreMask._parse_noqa(
+            comment=inp, line_no=0, line_pos=0, reference_map=dummy_rule_map
+        )
+
+        assert posix_res == windows_res
+
+    # Check specific semantics for PRS,ALL
+    res = IgnoreMask._parse_noqa(
+        comment="noqa: disable=PRS,ALL",
+        line_no=0,
+        line_pos=0,
+        reference_map=dummy_rule_map,
+    )
+    assert res.action == "disable"
+    assert "PRS" in res.rules
+    assert set(dummy_rule_map["all"]).issubset(set(res.rules))
+
+    # Check specific semantics for LAYOUT and layout (#9005)
+    for c in ("noqa: disable=LAYOUT", "noqa: disable=layout"):
+        res_layout = IgnoreMask._parse_noqa(
+            comment=c,
+            line_no=0,
+            line_pos=0,
+            reference_map=dummy_rule_map,
+        )
+        assert res_layout.action == "disable"
+        assert set(dummy_rule_map["layout"]).issubset(set(res_layout.rules))
+
+    # Check specific semantics for lt01 and LT01
+    for c in ("noqa: lt01", "noqa: LT01"):
+        res_lt = IgnoreMask._parse_noqa(
+            comment=c,
+            line_no=0,
+            line_pos=0,
+            reference_map=dummy_rule_map,
+        )
+        assert res_lt.rules == ("LT01",)
+
+    # Check specific semantics for prs
+    res_prs = IgnoreMask._parse_noqa(
+        comment="noqa: disable=prs",
+        line_no=0,
+        line_pos=0,
+        reference_map=dummy_rule_map,
+    )
+    assert res_prs.action == "disable"
+    assert res_prs.rules == ("PRS",)
+
+
+def test_noqa_disable_prs_all_os_independent(monkeypatch):
+    """End-to-end test that -- noqa: disable=PRS,ALL works across OSes (#9005)."""
+    sql = """-- noqa: disable=PRS,ALL
+SELECT a   AS b FROM t
+-- noqa: enable=PRS,ALL
+"""
+    for normcase_fn in (lambda x: x, lambda x: x.lower()):
+        monkeypatch.setattr("os.path.normcase", normcase_fn)
+        lntr = Linter(dialect="ansi", rules=["LT01"])
+        result = lntr.lint_string_wrapped(sql)
+        assert result.get_violations() == []
 
 
 def test_from_source_with_dialect_no_inline_comment_matcher():
@@ -657,3 +757,112 @@ SELECT a+b FROM t
     result_lt01 = lntr_disable_noqa_except_lt01.lint_string(sql)
     violations_lt01 = result_lt01.get_violations()
     assert [v.rule_code() for v in violations_lt01] == ["CP01", "CP01"]
+
+
+def test_linter_noqa_macro_endmacro_placeholder():
+    """LT02 on placeholder lines should report the target line and honor noqa."""
+    lntr = Linter(
+        config=FluffConfig(
+            overrides={
+                "dialect": "bigquery",
+                "templater": "jinja",
+                "rules": "LT02",
+            }
+        )
+    )
+    sql_without_noqa = "{% macro foo() %}\n    {% set x = 1 %}\n    {% endmacro %}\n"
+    violations = lntr.lint_string(sql_without_noqa).get_violations()
+    assert [(v.rule_code(), v.line_no) for v in violations] == [("LT02", 3)]
+
+    sql_with_noqa = (
+        "{% macro foo() %}\n    {% set x = 1 %}\n    {% endmacro %} -- noqa\n"
+    )
+    assert lntr.lint_string(sql_with_noqa).get_violations() == []
+
+
+@pytest.mark.parametrize(
+    "dialect,marker", [("bigquery", "--"), ("bigquery", "#"), ("snowflake", "//")]
+)
+def test_linter_noqa_skipped_source_if_block(dialect, marker):
+    """Inline noqa after skipped block_start works without leaking from skipped body."""
+    lntr = Linter(
+        config=FluffConfig(
+            overrides={
+                "dialect": dialect,
+                "templater": "jinja",
+                "rules": "LT02",
+            }
+        )
+    )
+    sql_suppressed = (
+        "SELECT 1;\n"
+        f"        {{% if False %}} {marker} noqa\n"
+        "    SELECT 2\n"
+        f"        {{% endif %}} {marker} noqa\n"
+        "SELECT 3\n"
+    )
+    assert lntr.lint_string(sql_suppressed).get_violations() == []
+
+    sql_no_leak = (
+        "SELECT 1;\n"
+        "{% if False %}\n"
+        f"    SELECT 2 {marker} noqa: disable=all\n"
+        "{% endif %}\n"
+        "        SELECT 3\n"
+    )
+    violations = lntr.lint_string(sql_no_leak).get_violations()
+    assert [(v.rule_code(), v.line_no) for v in violations] == [("LT02", 5)]
+
+
+def test_linter_noqa_macro_if_execute_placeholder():
+    """LT02 on {% if execute %} inside macro reports line 4 and honors inline noqa."""
+    lntr = Linter(
+        config=FluffConfig(
+            overrides={
+                "dialect": "bigquery",
+                "templater": "jinja",
+                "rules": "LT02",
+            }
+        )
+    )
+    sql_without_noqa = (
+        "{% macro foo() %}\n"
+        "    {% set x = 1 %}\n"
+        "\n"
+        "        {% if execute %}\n"
+        "    SELECT 1\n"
+        "    {% endif %}\n"
+        "{% endmacro %}\n"
+    )
+    violations = lntr.lint_string(sql_without_noqa).get_violations()
+    assert [(v.rule_code(), v.line_no) for v in violations] == [("LT02", 4)]
+
+    sql_with_noqa = (
+        "{% macro foo() %}\n"
+        "    {% set x = 1 %}\n"
+        "\n"
+        "        {% if execute %} -- noqa\n"
+        "    SELECT 1\n"
+        "    {% endif %}\n"
+        "{% endmacro %}\n"
+    )
+    assert lntr.lint_string(sql_with_noqa).get_violations() == []
+
+    sql_malformed_noqa = (
+        "{% macro foo() %}\n    {% set x = 1 %} -- noqa?\n{% endmacro %}\n"
+    )
+    malformed_violations = lntr.lint_string(sql_malformed_noqa).get_violations()
+    assert any(
+        isinstance(v, SQLParseError) and v.line_no == 2 for v in malformed_violations
+    )
+
+
+def test_ignore_mask_from_tree_without_dialect():
+    """IgnoreMask.from_tree remains backwards-compatible when dialect is omitted."""
+    lntr = Linter(dialect="ansi")
+    parsed = lntr.parse_string("SELECT 1 -- noqa: LT01\n")
+    assert parsed.tree is not None
+    ignore_mask, ignore_violations = IgnoreMask.from_tree(parsed.tree, dummy_rule_map)
+    assert ignore_violations == []
+    assert len(ignore_mask._ignore_list) == 1
+    assert ignore_mask._ignore_list[0].line_no == 1

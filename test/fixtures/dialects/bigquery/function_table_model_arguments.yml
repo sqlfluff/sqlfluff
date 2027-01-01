@@ -1,0 +1,522 @@
+# YML test files are auto-generated from SQL files and should not be edited by
+# hand. To help enforce this, the "hash" field in the file must match a hash
+# computed by SQLFluff when running the tests. Please run
+# `python test/generate_parse_fixture_yml.py`  to generate them after adding or
+# altering SQL files.
+_hash: defced8e877a6b53676fee8060937f201f49dbe2e79ddc4767cce889281ebe08
+file:
+- statement:
+    select_statement:
+      select_clause:
+        keyword: SELECT
+        select_clause_element:
+          wildcard_expression:
+            wildcard_identifier:
+              star: '*'
+      from_clause:
+        keyword: FROM
+        from_expression:
+          from_expression_element:
+            table_expression:
+              function:
+                function_name:
+                  function_name_identifier: CHANGES
+                function_contents:
+                  bracketed:
+                  - start_bracket: (
+                  - keyword: TABLE
+                  - table_reference:
+                    - naked_identifier: mydataset
+                    - dot: .
+                    - naked_identifier: mytable
+                  - comma: ','
+                  - expression:
+                      null_literal: 'NULL'
+                  - comma: ','
+                  - expression:
+                      function:
+                        function_name:
+                          function_name_identifier: CURRENT_TIMESTAMP
+                        function_contents:
+                          bracketed:
+                            start_bracket: (
+                            end_bracket: )
+                  - end_bracket: )
+- statement_terminator: ;
+- statement:
+    select_statement:
+      select_clause:
+        keyword: SELECT
+        select_clause_element:
+          column_reference:
+          - naked_identifier: a
+          - dot: .
+          - naked_identifier: id
+      from_clause:
+        keyword: FROM
+        from_expression:
+          from_expression_element:
+            table_expression:
+              function:
+                function_name:
+                  function_name_identifier: APPENDS
+                function_contents:
+                  bracketed:
+                  - start_bracket: (
+                  - keyword: TABLE
+                  - table_reference:
+                    - quoted_identifier: '`my-project`'
+                    - dot: .
+                    - naked_identifier: mydataset
+                    - dot: .
+                    - naked_identifier: mytable
+                  - comma: ','
+                  - expression:
+                      null_literal: 'NULL'
+                  - comma: ','
+                  - expression:
+                      null_literal: 'NULL'
+                  - end_bracket: )
+            alias_expression:
+              alias_operator:
+                keyword: AS
+              naked_identifier: a
+- statement_terminator: ;
+- statement:
+    with_compound_statement:
+      keyword: WITH
+      common_table_expression:
+        naked_identifier: device_data
+        keyword: AS
+        bracketed:
+          start_bracket: (
+          select_statement:
+            select_clause:
+            - keyword: SELECT
+            - select_clause_element:
+                numeric_literal: '1'
+                alias_expression:
+                  alias_operator:
+                    keyword: AS
+                  naked_identifier: device_id
+            - comma: ','
+            - select_clause_element:
+                keyword: TIMESTAMP
+                date_constructor_literal: "'2025-01-01 00:00:00'"
+                alias_expression:
+                  alias_operator:
+                    keyword: AS
+                  naked_identifier: time
+          end_bracket: )
+      select_statement:
+        select_clause:
+          keyword: SELECT
+          select_clause_element:
+            wildcard_expression:
+              wildcard_identifier:
+                star: '*'
+        from_clause:
+          keyword: FROM
+          from_expression:
+            from_expression_element:
+              table_expression:
+                function:
+                  function_name:
+                    function_name_identifier: GAP_FILL
+                  function_contents:
+                    bracketed:
+                    - start_bracket: (
+                    - keyword: TABLE
+                    - table_reference:
+                        naked_identifier: device_data
+                    - comma: ','
+                    - named_argument:
+                        naked_identifier: ts_column
+                        right_arrow: =>
+                        expression:
+                          quoted_literal: "'time'"
+                    - comma: ','
+                    - named_argument:
+                        naked_identifier: bucket_width
+                        right_arrow: =>
+                        expression:
+                          interval_expression:
+                            keyword: INTERVAL
+                            expression:
+                              numeric_literal: '1'
+                            date_part: MINUTE
+                    - end_bracket: )
+- statement_terminator: ;
+- statement:
+    select_statement:
+      select_clause:
+        keyword: SELECT
+        select_clause_element:
+          wildcard_expression:
+            wildcard_identifier:
+              star: '*'
+      from_clause:
+        keyword: FROM
+        from_expression:
+          from_expression_element:
+            table_expression:
+              function:
+                function_name:
+                  function_name_identifier: VECTOR_SEARCH
+                function_contents:
+                  bracketed:
+                  - start_bracket: (
+                  - keyword: TABLE
+                  - table_reference:
+                    - naked_identifier: mydataset
+                    - dot: .
+                    - naked_identifier: base_table
+                  - comma: ','
+                  - expression:
+                      quoted_literal: "'my_embedding'"
+                  - comma: ','
+                  - keyword: TABLE
+                  - table_reference:
+                    - naked_identifier: mydataset
+                    - dot: .
+                    - naked_identifier: query_table
+                  - comma: ','
+                  - named_argument:
+                      naked_identifier: top_k
+                      right_arrow: =>
+                      expression:
+                        numeric_literal: '2'
+                  - end_bracket: )
+- statement_terminator: ;
+- statement:
+    select_statement:
+      select_clause:
+        keyword: SELECT
+        select_clause_element:
+          wildcard_expression:
+            wildcard_identifier:
+              star: '*'
+      from_clause:
+        keyword: FROM
+        from_expression:
+          from_expression_element:
+            table_expression:
+              function:
+                function_name:
+                  naked_identifier: ML
+                  dot: .
+                  function_name_identifier: PREDICT
+                function_contents:
+                  bracketed:
+                  - start_bracket: (
+                  - keyword: MODEL
+                  - model_reference:
+                    - naked_identifier: mydataset
+                    - dot: .
+                    - naked_identifier: mymodel
+                  - comma: ','
+                  - keyword: TABLE
+                  - table_reference:
+                    - naked_identifier: mydataset
+                    - dot: .
+                    - naked_identifier: mytable
+                  - end_bracket: )
+- statement_terminator: ;
+- statement:
+    select_statement:
+      select_clause:
+        keyword: SELECT
+        select_clause_element:
+          wildcard_expression:
+            wildcard_identifier:
+              star: '*'
+      from_clause:
+        keyword: FROM
+        from_expression:
+          from_expression_element:
+            table_expression:
+              function:
+                function_name:
+                  naked_identifier: ML
+                  dot: .
+                  function_name_identifier: PREDICT
+                function_contents:
+                  bracketed:
+                  - start_bracket: (
+                  - keyword: MODEL
+                  - model_reference:
+                      quoted_identifier: '`my-project.mydataset.mymodel`'
+                  - comma: ','
+                  - expression:
+                      bracketed:
+                        start_bracket: (
+                        expression:
+                          select_statement:
+                            select_clause:
+                              keyword: SELECT
+                              select_clause_element:
+                                column_reference:
+                                  naked_identifier: x
+                            from_clause:
+                              keyword: FROM
+                              from_expression:
+                                from_expression_element:
+                                  table_expression:
+                                    table_reference:
+                                    - naked_identifier: mydataset
+                                    - dot: .
+                                    - naked_identifier: mytable
+                        end_bracket: )
+                  - comma: ','
+                  - expression:
+                      typed_struct_literal:
+                        data_type:
+                          keyword: STRUCT
+                        struct_literal:
+                          bracketed:
+                            start_bracket: (
+                            numeric_literal: '0.5'
+                            alias_expression:
+                              alias_operator:
+                                keyword: AS
+                              naked_identifier: threshold
+                            end_bracket: )
+                  - end_bracket: )
+- statement_terminator: ;
+- statement:
+    select_statement:
+      select_clause:
+        keyword: SELECT
+        select_clause_element:
+          wildcard_expression:
+            wildcard_identifier:
+              star: '*'
+      from_clause:
+        keyword: FROM
+        from_expression:
+          from_expression_element:
+            table_expression:
+              function:
+                function_name:
+                  function_name_identifier: GAP_FILL
+                function_contents:
+                  bracketed:
+                  - start_bracket: (
+                  - keyword: TABLE
+                  - function:
+                      function_name:
+                        function_name_identifier: GAP_FILL
+                      function_contents:
+                        bracketed:
+                        - start_bracket: (
+                        - keyword: TABLE
+                        - table_reference:
+                          - naked_identifier: mydataset
+                          - dot: .
+                          - naked_identifier: mytable
+                        - comma: ','
+                        - named_argument:
+                            naked_identifier: ts_column
+                            right_arrow: =>
+                            expression:
+                              quoted_literal: "'time'"
+                        - comma: ','
+                        - named_argument:
+                            naked_identifier: bucket_width
+                            right_arrow: =>
+                            expression:
+                              interval_expression:
+                                keyword: INTERVAL
+                                expression:
+                                  numeric_literal: '1'
+                                date_part: MINUTE
+                        - end_bracket: )
+                  - comma: ','
+                  - named_argument:
+                      naked_identifier: ts_column
+                      right_arrow: =>
+                      expression:
+                        quoted_literal: "'time'"
+                  - comma: ','
+                  - named_argument:
+                      naked_identifier: bucket_width
+                      right_arrow: =>
+                      expression:
+                        interval_expression:
+                          keyword: INTERVAL
+                          expression:
+                            numeric_literal: '1'
+                          date_part: HOUR
+                  - end_bracket: )
+- statement_terminator: ;
+- statement:
+    select_statement:
+      select_clause:
+        keyword: SELECT
+        select_clause_element:
+          wildcard_expression:
+            wildcard_identifier:
+              star: '*'
+      from_clause:
+        keyword: FROM
+        from_expression:
+          from_expression_element:
+            table_expression:
+              function:
+                function_name:
+                  naked_identifier: mydataset
+                  dot: .
+                  function_name_identifier: mytvf
+                function_contents:
+                  bracketed:
+                    start_bracket: (
+                    keyword: TABLE
+                    function:
+                      function_name:
+                        naked_identifier: mydataset
+                        dot: .
+                        function_name_identifier: myothertvf
+                      function_contents:
+                        bracketed:
+                          start_bracket: (
+                          expression:
+                            numeric_literal: '1'
+                          end_bracket: )
+                    end_bracket: )
+- statement_terminator: ;
+- statement:
+    select_statement:
+      select_clause:
+        keyword: SELECT
+        select_clause_element:
+          wildcard_expression:
+            wildcard_identifier:
+              star: '*'
+      from_clause:
+        keyword: FROM
+        from_expression:
+          from_expression_element:
+            table_expression:
+              function:
+                function_name:
+                  naked_identifier: mydataset
+                  dot: .
+                  function_name_identifier: mytvf
+                function_contents:
+                  bracketed:
+                  - start_bracket: (
+                  - named_argument:
+                      naked_identifier: input_table
+                      right_arrow: =>
+                      keyword: TABLE
+                      table_reference:
+                      - naked_identifier: mydataset
+                      - dot: .
+                      - naked_identifier: mytable
+                  - comma: ','
+                  - named_argument:
+                      naked_identifier: input_model
+                      right_arrow: =>
+                      keyword: MODEL
+                      model_reference:
+                      - naked_identifier: mydataset
+                      - dot: .
+                      - naked_identifier: mymodel
+                  - end_bracket: )
+- statement_terminator: ;
+- statement:
+    select_statement:
+      select_clause:
+      - keyword: SELECT
+      - select_clause_element:
+          function:
+            function_name:
+              function_name_identifier: COUNT
+            function_contents:
+              bracketed:
+                start_bracket: (
+                expression:
+                  column_reference:
+                    naked_identifier: table
+                end_bracket: )
+      - comma: ','
+      - select_clause_element:
+          function:
+            function_name:
+              function_name_identifier: COUNT
+            function_contents:
+              bracketed:
+                start_bracket: (
+                keyword: DISTINCT
+                expression:
+                  column_reference:
+                    naked_identifier: model
+                end_bracket: )
+      - comma: ','
+      - select_clause_element:
+          function:
+            function_name:
+              function_name_identifier: MAX
+            function_contents:
+              bracketed:
+                start_bracket: (
+                expression:
+                  column_reference:
+                  - naked_identifier: model
+                  - dot: .
+                  - naked_identifier: x
+                end_bracket: )
+      - comma: ','
+      - select_clause_element:
+          function:
+            function_name:
+              function_name_identifier: ARRAY_AGG
+            function_contents:
+              bracketed:
+              - start_bracket: (
+              - expression:
+                  column_reference:
+                    naked_identifier: model
+              - keyword: IGNORE
+              - keyword: NULLS
+              - end_bracket: )
+      - comma: ','
+      - select_clause_element:
+          function:
+            function_name:
+              function_name_identifier: CONCAT
+            function_contents:
+              bracketed:
+              - start_bracket: (
+              - expression:
+                  column_reference:
+                    naked_identifier: model
+              - comma: ','
+              - expression:
+                  column_reference:
+                    naked_identifier: table
+              - end_bracket: )
+      - comma: ','
+      - select_clause_element:
+          function:
+            function_name:
+              function_name_identifier: myfunction
+            function_contents:
+              bracketed:
+                start_bracket: (
+                named_argument:
+                  naked_identifier: model
+                  right_arrow: =>
+                  expression:
+                    numeric_literal: '1'
+                end_bracket: )
+      from_clause:
+        keyword: FROM
+        from_expression:
+          from_expression_element:
+            table_expression:
+              table_reference:
+              - naked_identifier: mydataset
+              - dot: .
+              - naked_identifier: mytable
+- statement_terminator: ;

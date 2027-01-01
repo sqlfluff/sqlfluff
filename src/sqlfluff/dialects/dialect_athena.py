@@ -510,6 +510,9 @@ class StatementSegment(ansi.StatementSegment):
             Ref("UnloadStatementSegment"),
             Ref("PrepareStatementSegment"),
             Ref("ExecuteStatementSegment"),
+            Ref("DeallocateStatementSegment"),
+            Ref("OptimizeTableStatementSegment"),
+            Ref("VacuumStatementSegment"),
             Ref("ShowStatementSegment"),
             Ref("UsingExternalFunctionSegment"),
         ],
@@ -666,7 +669,9 @@ class ValuesClauseSegment(ansi.ValuesClauseSegment):
 
     match_grammar = Sequence(
         "VALUES",
+        Indent,
         Delimited(Ref("ExpressionSegment")),
+        Dedent,
     )
 
 
@@ -680,12 +685,16 @@ class InsertStatementSegment(BaseSegment):
     match_grammar = Sequence(
         "INSERT",
         "INTO",
+        Indent,
         Ref("TableReferenceSegment"),
+        Dedent,
         OneOf(
             OptionallyBracketed(Ref("SelectableGrammar")),
             Sequence("DEFAULT", "VALUES"),
             Sequence(
+                Indent,
                 Ref("BracketedColumnReferenceListGrammar", optional=True),
+                Dedent,
                 OneOf(
                     Ref("ValuesClauseSegment"),
                     OptionallyBracketed(Ref("SelectableGrammar")),
@@ -752,6 +761,51 @@ class ExecuteStatementSegment(BaseSegment):
             ),
             optional=True,
         ),
+    )
+
+
+class DeallocateStatementSegment(BaseSegment):
+    """A `DEALLOCATE PREPARE` statement.
+
+    https://docs.aws.amazon.com/athena/latest/ug/sql-deallocate-prepare.html
+    """
+
+    type = "deallocate_statement"
+    match_grammar = Sequence(
+        "DEALLOCATE",
+        "PREPARE",
+        Ref("ObjectReferenceSegment"),
+    )
+
+
+class OptimizeTableStatementSegment(BaseSegment):
+    """An `OPTIMIZE` statement, which compacts an Iceberg table.
+
+    https://docs.aws.amazon.com/athena/latest/ug/optimize-statement.html
+    """
+
+    type = "optimize_table_statement"
+    match_grammar = Sequence(
+        "OPTIMIZE",
+        Ref("TableReferenceSegment"),
+        "REWRITE",
+        "DATA",
+        "USING",
+        "BIN_PACK",
+        Ref("WhereClauseSegment", optional=True),
+    )
+
+
+class VacuumStatementSegment(BaseSegment):
+    """A `VACUUM` statement, which cleans up an Iceberg table.
+
+    https://docs.aws.amazon.com/athena/latest/ug/vacuum-statement.html
+    """
+
+    type = "vacuum_statement"
+    match_grammar = Sequence(
+        "VACUUM",
+        Ref("TableReferenceSegment"),
     )
 
 

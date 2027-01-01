@@ -2,7 +2,7 @@
 
 from typing import Optional
 
-from sqlfluff.core.dialects.common import iter_raw_references
+from sqlfluff.core.dialects.common import AliasInfo, iter_raw_references
 from sqlfluff.core.parser import (
     BaseSegment,
     IdentifierSegment,
@@ -97,6 +97,15 @@ class Rule_ST07(BaseRule):
             sp.is_type("join_clause", "from_expression_element")
         )
 
+        # PostgreSQL allows ``USING (...) AS alias``, which has no equivalent
+        # once the clause becomes ON. In DuckDB, the last USING column of an
+        # ASOF join is an inequality rather than an equality. Flag both but
+        # leave them unfixable.
+        if segment.children(sp.is_type("alias_expression")) or (
+            context.dialect.name == "duckdb" and segment.children(sp.is_keyword("asof"))
+        ):
+            return unfixable_result
+
         # We can only safely fix the first join clause
         if segment.get(0) != tables_in_join.get(1):
             return unfixable_result
@@ -115,7 +124,6 @@ class Rule_ST07(BaseRule):
             return unfixable_result
 
         using_col_segments = _extract_cols_from_using(segment, using_anchor)
-        using_cols = [seg.raw for seg in using_col_segments]
 
         # A USING join de-duplicates the join columns, so any reference whose
         # leading identifier is a USING column -- a bare ``field_1`` in the
@@ -138,6 +146,37 @@ class Rule_ST07(BaseRule):
                 if parts[0].segments[0].raw_normalized() in using_cols_normalized:
                     return unfixable_result
 
+        # A later USING join re-merges its own keys across its whole left flank.
+        # Once this join becomes ON, that flank keeps a distinct copy of every
+        # key rather than the single merged column, so a later USING on the same
+        # key becomes ambiguous and the query stops being valid. Flag the clause
+        # but leave it unfixable.
+        # https://github.com/sqlfluff/sqlfluff/issues/8950
+        join_index = next(
+            (
+                i
+                for i, sibling in enumerate(tables_in_join)
+                if sibling is context.segment
+            ),
+            len(tables_in_join),
+        )
+        for sibling in list(tables_in_join)[join_index + 1 :]:
+            sibling_segments = Segments(sibling)
+            sibling_using = sibling_segments.children(sp.is_keyword("using")).first()
+            if len(sibling_using) == 0:
+                continue
+            sibling_cols = _extract_cols_from_using(sibling_segments, sibling_using)
+            if {col.raw_normalized() for col in sibling_cols} & using_cols_normalized:
+                return unfixable_result
+
+        # An unqualified ``*`` expands to the single merged copy of each USING
+        # column, but to one copy per joined table once the clause becomes ON.
+        # That changes the result set without raising a parse error, so mapping
+        # the clause onto a fix would silently change what the query returns.
+        # https://github.com/sqlfluff/sqlfluff/issues/8950
+        if _has_unqualified_wildcard(parent_select, using_cols_normalized):
+            return unfixable_result
+
         to_delete, insert_after_anchor = _extract_deletion_sequence_and_anchor(segment)
 
         # This join connects the base table of its from_expression with the
@@ -154,17 +193,18 @@ class Rule_ST07(BaseRule):
         table_b = alias_by_element.get(right_element.uuid) if right_element else None
         if table_a is None or table_b is None:  # pragma: no cover
             return unfixable_result
-        edit_segments = [
+        edit_segments: list[BaseSegment] = [
             KeywordSegment(raw="ON"),
             WhitespaceSegment(raw=" "),
-        ] + _generate_join_conditions(
-            table_a.ref_str,
-            table_b.ref_str,
-            using_cols,
-        )
-
+        ]
         assert table_a.segment
         assert table_b.segment
+        edit_segments += _generate_join_conditions(
+            table_a,
+            table_b,
+            using_col_segments,
+        )
+
         fixes = [
             LintFix.create_before(
                 anchor_segment=insert_after_anchor,
@@ -180,6 +220,46 @@ class Rule_ST07(BaseRule):
         )
 
 
+def _has_unqualified_wildcard(
+    select_statement: BaseSegment, using_cols: set[str]
+) -> bool:
+    """Return whether the select clause exposes a USING column via a bare ``*``."""
+    select_clause = select_statement.get_child("select_clause")
+    if not select_clause:  # pragma: no cover
+        return False
+    for element in select_clause.get_children("select_clause_element"):
+        # A wildcard inside a subquery belongs to that query, not to the
+        # select clause being widened, so stop at a nested select statement.
+        for wildcard in element.recursive_crawl(
+            "wildcard_expression", no_recursive_seg_type="select_statement"
+        ):
+            identifier = wildcard.get_child("wildcard_identifier")
+            if identifier is None:  # pragma: no cover
+                continue
+            # A qualified wildcard (``table.*``) still expands to the columns
+            # of a single table, which USING does not change, so only the
+            # unqualified ``*`` is a problem.
+            if any(
+                seg.is_type("symbol") and seg.raw == "." for seg in identifier.segments
+            ):
+                continue
+            # ``* EXCEPT (id)`` never exposes ``id``, so a wildcard whose
+            # exclusions cover every USING key expands to the same columns
+            # either way and the rewrite stays safe.
+            except_clause = wildcard.get_child("select_except_clause")
+            if except_clause:
+                excluded = {
+                    seg.raw_normalized()
+                    for seg in except_clause.recursive_crawl(
+                        "naked_identifier", "quoted_identifier"
+                    )
+                }
+                if using_cols and using_cols <= excluded:
+                    continue
+            return True
+    return False
+
+
 def _extract_cols_from_using(join_clause: Segments, using_segs: Segments) -> Segments:
     # First bracket after the USING keyword, then find ids
     return (
@@ -191,22 +271,16 @@ def _extract_cols_from_using(join_clause: Segments, using_segs: Segments) -> Seg
 
 
 def _generate_join_conditions(
-    table_a_ref: str, table_b_ref: str, columns: list[str]
+    table_a: AliasInfo, table_b: AliasInfo, columns: Segments
 ) -> list[BaseSegment]:
     edit_segments: list[BaseSegment] = []
     for col in columns:
         edit_segments = edit_segments + [
-            _create_col_reference(
-                table_a_ref,
-                col,
-            ),
+            _create_col_reference(table_a, col),
             WhitespaceSegment(raw=" "),
             SymbolSegment(raw="="),
             WhitespaceSegment(raw=" "),
-            _create_col_reference(
-                table_b_ref,
-                col,
-            ),
+            _create_col_reference(table_b, col),
             WhitespaceSegment(raw=" "),
             KeywordSegment(raw="AND"),
             WhitespaceSegment(raw=" "),
@@ -245,10 +319,30 @@ def _extract_deletion_sequence_and_anchor(
     return to_delete, insert_anchor
 
 
-def _create_col_reference(table_ref: str, column_name: str) -> ColumnReferenceSegment:
+def _create_col_reference(
+    table: AliasInfo, column: BaseSegment
+) -> ColumnReferenceSegment:
+    assert table.segment
     segments = (
-        IdentifierSegment(raw=table_ref, type="naked_identifier"),
+        _create_identifier(table.ref_str, table.segment),
         SymbolSegment(raw=".", type="symbol"),
-        IdentifierSegment(raw=column_name, type="naked_identifier"),
+        _create_identifier(column.raw, column),
     )
     return ColumnReferenceSegment(segments=segments, pos_marker=None)
+
+
+def _create_identifier(name: str, source: BaseSegment) -> IdentifierSegment:
+    # A quoted name has to keep its quotes and its lexed type, or it stops
+    # parsing (or starts referring to something else). The name of a table is
+    # not always the text it came from (e.g. BigQuery
+    # ``FROM `project.dataset.table```), so only reuse the text if it matches.
+    if source.raw[0] in '"`[' and name in (
+        source.raw,
+        source.raw[1:-1],
+        # The name with any escaped quotes resolved.
+        source.raw_normalized(casefold=False),
+    ):
+        return IdentifierSegment(
+            raw=source.raw, instance_types=source.raw_segments[0].instance_types
+        )
+    return IdentifierSegment(raw=name, type="naked_identifier")

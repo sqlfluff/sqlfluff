@@ -280,6 +280,12 @@ class Query(Generic[T]):
             # 1. If it's a table reference, work out whether it's to a CTE
             #    or to an external table.
             if seg.is_type("table_reference"):
+                # A table passed to a function, e.g. `f(TABLE t)`, is not the
+                # source of the columns which the function returns.
+                if any(
+                    step.segment.is_type("function") for step in segment.path_to(seg)
+                ):
+                    continue
                 _seg = cast(ObjectReferenceSegment, seg)
                 if not is_qualified(_seg, self.dialect.name) and lookup_cte:
                     cte = self.lookup_cte(_seg.raw, pop=pop)
@@ -302,7 +308,10 @@ class Query(Generic[T]):
             # If we reach here, the SELECT may be querying from a value table
             # function, e.g. UNNEST(). For our purposes, this is basically the
             # same as an external table. Return the "table" part as a string.
-            table_expr = segment.get_child("table_expression")
+            # NOTE: It may be within brackets, e.g. `FROM (f(a)) AS b`.
+            table_expr = next(
+                segment.recursive_crawl("table_expression", recurse_into=False), None
+            )
             if table_expr:
                 yield table_expr.raw
 

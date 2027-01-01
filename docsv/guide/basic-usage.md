@@ -88,34 +88,25 @@ and there may be some situations where a fix may not be able to be
 applied because of the context of the query, but in many simple cases
 it's a good place to start.
 
+`sqlfluff fix` applies fixes directly to the file by default. To review the
+reported violations and confirm before applying fixes, add
+[`--check`](/reference/cli/fix) to the command.
+
 For now, we only want to fix the following rules: *LT02*, *LT12*, *CP01*
 
 ```bash
 $ sqlfluff fix test.sql --rules LT02,LT12,CP01 --dialect ansi
-==== finding violations ====
+==== finding fixable violations ====
 == [test.sql] FAIL
 L:   1 | P:   7 | LT02 | Expected line break and indent of 4 spaces before 'a'.
-                        | [layout.indent]
-L:   2 | P:   1 | LT02 | Expected indent of 4 spaces.
-                        | [layout.indent]
+                       | [layout.indent]
+L:   2 | P:   1 | LT02 | Expected indent of 4 spaces. [layout.indent]
 L:   2 | P:   9 | LT02 | Expected line break and no indent before 'FROM'.
-                        | [layout.indent]
+                       | [layout.indent]
 L:   2 | P:  10 | CP01 | Keywords must be consistently upper case.
-                        | [capitalisation.keywords]
-==== fixing violations ====
+                       | [capitalisation.keywords]
+== [test.sql] FIXED
 4 fixable linting violations found
-Are you sure you wish to attempt to fix these? [Y/n]
-```
-
-...at this point you'll have to confirm that you want to make the
-changes by pressing `y` on your keyboard...
-
-```bash
-Are you sure you wish to attempt to fix these? [Y/n] ...
-Attempting fixes...
-Persisting Changes...
-== [test.sql] PASS
-Done. Please check your files to confirm.
 ```
 
 If we now open up `test.sql`, we'll see the content is
@@ -140,19 +131,14 @@ specifying `--rules`.
 
 ```bash
 $ sqlfluff fix test.sql --dialect ansi
-==== finding violations ====
+==== finding fixable violations ====
 == [test.sql] FAIL
 L:   1 | P:   1 | ST06 | Select wildcards then simple targets before calculations
-                    | and aggregates. [structure.column_order]
+                       | and aggregates. [structure.column_order]
 L:   2 | P:  10 | LT01 | Expected only single space before 'AS' keyword. Found '
-                    | '. [layout.spacing]
-==== fixing violations ====
+                       | '. [layout.spacing]
+== [test.sql] FIXED
 2 fixable linting violations found
-Are you sure you wish to attempt to fix these? [Y/n] ...
-Attempting fixes...
-Persisting Changes...
-== [test.sql] PASS
-Done. Please check your files to confirm.
 ```
 
 If we now open up `test.sql`, we'll see the content has

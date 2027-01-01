@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: 1879c4ed396cb8893d523c19d4502a7ccbcfe71eb87e9b19abd1087b9f0a4387
+_hash: c78887fb4bb0ae43cd7289a003b201eacc848bd0ff492701c7ef638930b15390
 file:
 - statement:
     create_table_statement:
@@ -831,4 +831,94 @@ file:
       - word: PARTITION
       - word: outlying_years
       - end_bracket: )
+- statement_terminator: ;
+- statement:
+    create_table_statement:
+    - keyword: CREATE
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: ao_column_orientation
+    - bracketed:
+      - start_bracket: (
+      - column_reference:
+          naked_identifier: a
+      - data_type:
+          keyword: int
+      - comma: ','
+      - column_reference:
+          naked_identifier: b
+      - data_type:
+          keyword: text
+      - end_bracket: )
+    - keyword: WITH
+    - bracketed:
+      - start_bracket: (
+      - parameter: appendoptimized
+      - comparison_operator:
+          raw_comparison_operator: '='
+      - boolean_literal: 'true'
+      - comma: ','
+      - parameter: orientation
+      - comparison_operator:
+          raw_comparison_operator: '='
+      - keyword: column
+      - end_bracket: )
+    - distributed_by:
+      - keyword: DISTRIBUTED
+      - keyword: BY
+      - bracketed:
+          start_bracket: (
+          column_reference:
+            naked_identifier: a
+          end_bracket: )
+- statement_terminator: ;
+- statement:
+    create_table_statement:
+    - keyword: CREATE
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: ao_column_compress
+    - bracketed:
+      - start_bracket: (
+      - column_reference:
+          naked_identifier: a
+      - data_type:
+          keyword: int
+      - comma: ','
+      - column_reference:
+          naked_identifier: b
+      - data_type:
+          keyword: text
+      - end_bracket: )
+    - keyword: WITH
+    - bracketed:
+      - start_bracket: (
+      - parameter: appendonly
+      - comparison_operator:
+          raw_comparison_operator: '='
+      - boolean_literal: 'true'
+      - comma: ','
+      - parameter: orientation
+      - comparison_operator:
+          raw_comparison_operator: '='
+      - keyword: column
+      - comma: ','
+      - parameter: compresstype
+      - comparison_operator:
+          raw_comparison_operator: '='
+      - naked_identifier: zstd
+      - comma: ','
+      - parameter: compresslevel
+      - comparison_operator:
+          raw_comparison_operator: '='
+      - numeric_literal: '1'
+      - end_bracket: )
+    - distributed_by:
+      - keyword: DISTRIBUTED
+      - keyword: BY
+      - bracketed:
+          start_bracket: (
+          column_reference:
+            naked_identifier: a
+          end_bracket: )
 - statement_terminator: ;

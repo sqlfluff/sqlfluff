@@ -9,6 +9,11 @@ CREATE FUNCTION add(integer, integer) RETURNS integer
     AS 'select $1 + $2;'
     LANGUAGE 'sql';
 
+-- A double-quoted language name is an ordinary quoted identifier
+CREATE FUNCTION add(integer, integer) RETURNS integer
+    AS 'select $1 + $2;'
+    LANGUAGE "sql";
+
 CREATE OR REPLACE FUNCTION increment(i integer) RETURNS integer AS '
     BEGIN
         RETURN i + 1;
@@ -246,3 +251,7 @@ BEGIN ATOMIC
 SELECT time_bucket(_from, _from, _to, _buckets, g.ofs - 1)
 FROM generate_series(0, greatest((_buckets - 1), 1)) AS g (ofs);
 END;
+
+CREATE FUNCTION größen(größe int, "Pre""fix" text, U&"d\0061t" int)
+RETURNS TABLE (größe int, "Pre""fix" text, U&"d\0061t" int)
+LANGUAGE sql AS $$ SELECT 1, 'a', 2 $$;

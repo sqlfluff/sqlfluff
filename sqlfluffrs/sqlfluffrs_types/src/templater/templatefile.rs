@@ -158,6 +158,18 @@ impl TemplatedFile {
         }
     }
 
+    /// Codepoint indices of newlines in the source string.
+    #[must_use]
+    pub fn source_newlines(&self) -> &[usize] {
+        &self.source_newlines
+    }
+
+    /// Codepoint indices of newlines in the templated string.
+    #[must_use]
+    pub fn templated_newlines(&self) -> &[usize] {
+        &self.templated_newlines
+    }
+
     pub fn raw_slices_spanning_source_slice(&self, source_slice: Slice) -> Vec<RawFileSlice> {
         // Special case: The source_slice is at the end of the file.
         let last_raw_slice = self.raw_sliced.last().unwrap();
@@ -316,6 +328,27 @@ impl From<String> for TemplatedFile {
 }
 
 impl TemplatedFile {
+    /// Find the source position of the character at a templated position.
+    ///
+    /// If there are template tags at this position, the character is after
+    /// them. If a loop rendered the character, this is its position in the
+    /// loop body. The end of the templated file is the end of the source.
+    pub fn templated_pos_to_source_pos(&self, templated_pos: usize) -> usize {
+        for slc in &self.sliced_file {
+            let templated = slc.templated_codepoint_slice;
+            if templated.start <= templated_pos && templated_pos < templated.stop {
+                let source_start = slc.source_codepoint_slice.start;
+                return if slc.slice_type == "literal" {
+                    source_start + templated_pos - templated.start
+                } else {
+                    source_start
+                };
+            }
+        }
+        // It's the end of the file.
+        self.source_str.chars().count()
+    }
+
     pub fn get_line_pos_of_char_pos(&self, char_pos: usize, source: bool) -> (usize, usize) {
         let ref_str = if source {
             &self.source_newlines
@@ -461,7 +494,8 @@ impl std::fmt::Display for TemplatedFile {
 
 fn iter_codepoint_indices_of_newlines(raw_str: &str) -> impl Iterator<Item = usize> + '_ {
     raw_str
-        .char_indices()
+        .chars()
+        .enumerate()
         .filter(|(_i, c)| *c == '\n')
         .map(|(idx, _)| idx)
 }
@@ -709,6 +743,8 @@ mod tests {
             ("foo", vec![]),
             ("foo\nbar", vec![3]),
             ("\nfoo\n\nbar\nfoo\n\nbar\n", vec![0, 4, 5, 9, 13, 14, 18]),
+            // Codepoints, not bytes: 'é' and 'Ω' are two bytes each.
+            ("é\nΩx\n", vec![1, 4]),
         ];
 
         for (raw_str, positions) in test_cases {

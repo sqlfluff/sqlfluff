@@ -1,6 +1,7 @@
 """Implementation of Rule CV06."""
 
 from collections.abc import Sequence
+from itertools import pairwise
 from typing import NamedTuple, Optional, cast
 
 from sqlfluff.core.parser import BaseSegment, NewlineSegment, RawSegment, SymbolSegment
@@ -49,6 +50,17 @@ class Rule_CV06(BaseRule):
         SELECT
             a
         FROM foo;
+
+    **Configuration example**
+
+    To keep the semi-colon on the last line of a multi-line statement and
+    require a semi-colon after the final statement, use:
+
+    .. code-block:: ini
+
+        [sqlfluff:rules:convention.terminator]
+        multiline_newline = False
+        require_final_semicolon = True
     """
 
     name = "convention.terminator"
@@ -65,14 +77,22 @@ class Rule_CV06(BaseRule):
 
     @staticmethod
     def _get_last_statement(file_segment: BaseSegment) -> Optional[BaseSegment]:
-        """Get the last statement from a file segment."""
+        """Get the last statement from a file segment.
+
+        A segment that isn't a statement but holds them, like a BigQuery
+        script block, stands in for one.
+        """
         for seg in reversed(file_segment.segments):
-            if seg.is_type("statement"):
-                return seg
             if seg.is_type("batch"):
                 for subseg in reversed(seg.segments):
                     if subseg.is_type("statement"):
                         return subseg
+            elif seg.is_type("statement") or (
+                seg.is_code
+                and not seg.is_type("unparsable")
+                and next(seg.recursive_crawl("statement"), None)
+            ):
+                return seg
         # If no direct statement found, look recursively (e.g., T-SQL batch structure)
         statements = list(file_segment.recursive_crawl("statement"))
         return statements[-1] if statements else None
@@ -152,14 +172,18 @@ class Rule_CV06(BaseRule):
     ) -> bool:
         """Check if the statement containing the provided segment is one line."""
         # Find statement segment containing the current segment.
+        path = [
+            ps.segment
+            for ps in parent_segment.path_to(segment) or []
+            if ps.segment is not parent_segment
+        ]
         statement_segment = next(
-            (
-                ps.segment
-                for ps in (parent_segment.path_to(segment) or [])
-                if ps.segment.is_type("statement")
-            ),
-            None,
+            (seg for seg in path if seg.is_type("statement")), None
         )
+        if statement_segment is None and path:
+            # A client command, like SOURCE in MySQL or SHOW in SQL*Plus, or a
+            # BigQuery script block isn't a statement, so it stands in for one.
+            statement_segment = path[0]
         if statement_segment is None:  # pragma: no cover
             # If we can't find a parent statement segment then don't try anything
             # special.
@@ -173,27 +197,34 @@ class Rule_CV06(BaseRule):
         return False
 
     def _get_segment_move_context(
-        self, target_segment: RawSegment, parent_segment: BaseSegment
+        self, target_segment: RawSegment, parent_segment: BaseSegment, target_idx: int
     ) -> SegmentMoveContext:
         # Locate the segment to be moved (i.e. context.segment) and search back
-        # over the raw stack to find the end of the preceding statement.
-        reversed_raw_stack = Segments(*parent_segment.raw_segments).reversed()
-        before_code = reversed_raw_stack.select(
-            loop_while=sp.not_(sp.is_code()), start_seg=target_segment
-        )
+        # over the raw segments before it to find the end of the preceding
+        # statement. The target is a direct child of the parent, so we walk
+        # back through its earlier siblings rather than searching every raw
+        # segment of the parent for each terminator.
+        before_code_buff: list[BaseSegment] = []
+        first_code: Optional[BaseSegment] = None
+        for sibling_idx in range(target_idx - 1, -1, -1):
+            for raw_seg in reversed(parent_segment.segments[sibling_idx].raw_segments):
+                if raw_seg.is_code:
+                    first_code = raw_seg
+                    break
+                before_code_buff.append(raw_seg)
+            if first_code is not None:
+                break
+        before_code = Segments(*before_code_buff)
         before_segment = before_code.select(sp.not_(sp.is_meta()))
-        # We're selecting from the raw stack, so we know that before_code is
+        # We're selecting from the raw segments, so we know that before_code is
         # made of RawSegment elements.
         anchor_segment = (
             cast(RawSegment, before_code[-1]) if before_code else target_segment
         )
-        first_code = reversed_raw_stack.select(
-            sp.is_code(), start_seg=target_segment
-        ).first()
         self.logger.debug("Semicolon: first_code: %s", first_code)
         is_one_line = (
-            self._is_one_line_statement(parent_segment, first_code[0])
-            if first_code
+            self._is_one_line_statement(parent_segment, first_code)
+            if first_code is not None
             else False
         )
 
@@ -206,9 +237,11 @@ class Rule_CV06(BaseRule):
         )
 
     def _handle_semicolon(
-        self, target_segment: RawSegment, parent_segment: BaseSegment
+        self, target_segment: RawSegment, parent_segment: BaseSegment, target_idx: int
     ) -> Optional[LintResult]:
-        info = self._get_segment_move_context(target_segment, parent_segment)
+        info = self._get_segment_move_context(
+            target_segment, parent_segment, target_idx
+        )
         semicolon_newline = self.multiline_newline if not info.is_one_line else False
         self.logger.debug("Semicolon Newline: %s", semicolon_newline)
 
@@ -233,12 +266,24 @@ class Rule_CV06(BaseRule):
         whitespace_deletions = info.whitespace_deletions
         if info.before_segment[len(whitespace_deletions) :].first().any(
             sp.is_type("inline_comment")
-        ) and Segments(*parent_segment.raw_segments).select(
-            sp.is_code(),
-            loop_while=sp.not_(sp.is_type("newline")),
-            start_seg=target_segment,
+        ) and (
+            Segments(*parent_segment.raw_segments).select(
+                sp.not_(sp.or_(sp.is_whitespace(), sp.is_meta())),
+                loop_while=sp.not_(sp.is_type("newline")),
+                start_seg=target_segment,
+            )
+            # Another semicolon after this one moves too, maybe to where this
+            # one was, so it would follow the comment.
+            or Segments(*parent_segment.raw_segments)
+            .select(
+                sp.not_(sp.or_(sp.is_whitespace(), sp.is_meta())),
+                start_seg=target_segment,
+            )
+            .first()
+            .any(sp.is_type("statement_terminator"))
         ):
-            # Keep the newline ending the comment so following code stays executable.
+            # Keep the newline ending the comment, so that what follows the old
+            # semicolon on its line, code or a comment, stays out of it.
             comment_newline = whitespace_deletions.last(sp.is_type("newline"))
             whitespace_deletions = whitespace_deletions.select(
                 lambda seg: seg not in comment_newline
@@ -256,9 +301,11 @@ class Rule_CV06(BaseRule):
                 SymbolSegment(raw=";", type="statement_terminator"),
             ],
         )
+        # With no safe place for the semicolon, report it without a fix.
         return LintResult(
             anchor=info.anchor_segment,
             fixes=fixes,
+            description="Semi-colon should be immediately after the statement.",
         )
 
     def _handle_semicolon_newline(
@@ -340,6 +387,9 @@ class Rule_CV06(BaseRule):
         return LintResult(
             anchor=anchor_segment,
             fixes=fixes,
+            description=(
+                "Semi-colon should be on a new line after a multi-line statement."
+            ),
         )
 
     def _create_semicolon_and_delete_whitespace(
@@ -353,6 +403,14 @@ class Rule_CV06(BaseRule):
         anchor_segment = self._choose_anchor_segment(
             parent_segment, "create_after", anchor_segment, filter_meta=True
         )
+        if (
+            anchor_segment.is_comment
+            and not anchor_segment.is_type("block_comment")
+            and not create_segments[0].is_type("newline")
+        ):
+            # A semicolon right after a line comment would be part of the comment,
+            # and would take any code after it on that line into the comment.
+            return []
         lintfix_fn = LintFix.create_after
         whitespace_deletion_set = set(whitespace_deletions)
         if anchor_segment in whitespace_deletion_set:
@@ -386,7 +444,7 @@ class Rule_CV06(BaseRule):
         # (This could be the file itself or a batch segment in T-SQL)
         statement_container = None
         for seg in parent_segment.segments:
-            if seg.is_type("statement") and seg is last_statement:
+            if seg is last_statement:
                 statement_container = parent_segment
                 break
             elif seg.is_code:
@@ -419,14 +477,21 @@ class Rule_CV06(BaseRule):
             if seg is last_statement:
                 found_last_statement = True
             elif found_last_statement:
-                if seg.is_type("statement_terminator") and self._is_segment_semicolon(
-                    seg
+                # Any terminator ends the statement. In MySQL it can be the
+                # client's delimiter, set with DELIMITER, or `\g`, and a
+                # semicolon after either would start another statement.
+                # A slash ends it too: in Oracle's SQL*Plus it runs the
+                # statement, which a semicolon would run again, and in Exasol
+                # it ends a script, whose body a semicolon would change.
+                if seg.is_type(
+                    "statement_terminator",
+                    "slash_buffer_executor",
+                    "function_script_terminator",
                 ):
                     semi_colon_exist_flag = True
                     break
-                elif seg.is_code:  # pragma: no cover
-                    # Hit another code segment, no terminator found
-                    # Edge case: multiple statements without delimiters between them
+                elif seg.is_code:
+                    # Other code, like GO in T-SQL, isn't a terminator.
                     break
 
         if semi_colon_exist_flag:
@@ -437,14 +502,23 @@ class Rule_CV06(BaseRule):
         anchor_segment = statement_container.segments[-1]
         trigger_segment = statement_container.segments[-1]
         is_one_line = False
-        before_segment = []
+        before_segment: list[BaseSegment] = []
+        statement_is_child = any(
+            seg is last_statement for seg in statement_container.segments
+        )
         for segment in statement_container.segments[::-1]:
             anchor_segment = segment
-            if segment.is_code:
+            if segment.is_code and (
+                segment is last_statement or not statement_is_child
+            ):
                 is_one_line = self._is_one_line_statement(
                     parent_segment, last_statement
                 )
                 break
+            elif segment.is_code:
+                # The semicolon goes before code after the statement, like GO
+                # in T-SQL, which ends the batch.
+                before_segment.clear()
             elif not segment.is_meta:
                 before_segment.append(segment)
             trigger_segment = segment
@@ -513,6 +587,50 @@ class Rule_CV06(BaseRule):
         assert context.segment.is_type("file")
         results = []
 
+        check_final = self.require_final_semicolon
+        if context.dialect.name == "oracle":
+            segments = context.segment.segments
+            code_indices = [
+                idx for idx, segment in enumerate(segments) if segment.is_code
+            ]
+            # A previous fix can place the final semicolon beside its Oracle batch.
+            if code_indices and self._is_segment_semicolon(segments[code_indices[-1]]):
+                check_final = False
+            for before, after in pairwise(code_indices):
+                batch, following = segments[before], segments[after]
+                # A missing delimiter between statements ends an Oracle parser batch.
+                # Check the trailing DML only, never statements nested in PL/SQL.
+                if not (
+                    batch.is_type("batch")
+                    and following.is_type("batch")
+                    and following.segments[0].is_type("statement")
+                    and batch.segments[-1].get_child(
+                        "select_statement",
+                        "set_expression",
+                        "with_compound_statement",
+                        "insert_statement",
+                        "update_statement",
+                        "delete_statement",
+                        "merge_statement",
+                    )
+                ):
+                    continue
+
+                statement = batch.segments[-1]
+                anchor = next(
+                    seg for seg in reversed(statement.raw_segments) if seg.is_code
+                )
+                fix_anchor = batch
+                edit: list[RawSegment] = []
+                if self.multiline_newline and any(statement.recursive_crawl("newline")):
+                    _, fix_anchor = self._handle_preceding_inline_comments(
+                        segments[before + 1 : after], batch
+                    )
+                    edit.append(NewlineSegment())
+                edit.append(SymbolSegment(raw=";", type="statement_terminator"))
+                fix = LintFix.create_after(fix_anchor, edit)
+                results.append(LintResult(anchor=anchor, fixes=[fix]))
+
         # Process file segments and any batch segments (for T-SQL)
         # Collect all containers that should be processed
         containers_to_process = []
@@ -535,11 +653,11 @@ class Rule_CV06(BaseRule):
                     self.logger.debug("Handling semi-colon: %s", seg)
 
                     if self._is_segment_semicolon(seg):
-                        res = self._handle_semicolon(seg, container)
+                        res = self._handle_semicolon(seg, container, idx)
                 # Otherwise handle the end of the container separately.
                 # Only check for final semicolon at the file level, not batch level
                 elif (
-                    self.require_final_semicolon
+                    check_final
                     and container is context.segment  # Only for file, not batch
                     and idx == len(container.segments) - 1
                 ):

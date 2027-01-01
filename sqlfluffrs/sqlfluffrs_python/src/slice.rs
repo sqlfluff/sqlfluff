@@ -34,12 +34,7 @@ impl<'py> IntoPyObject<'py> for PySlice {
     type Error = PyErr;
 
     fn into_pyobject(self, py: Python<'py>) -> Result<Self::Output, Self::Error> {
-        Ok(PySliceType::new(
-            py,
-            self.0.start.try_into()?,
-            self.0.stop.try_into()?,
-            1,
-        ))
+        crate::pyo3_helpers::make_py_slice(py, self.0.start, self.0.stop)
     }
 }
 

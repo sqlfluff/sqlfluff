@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: e253811b3c4090c78004856bbcc4ffce77899ea084e7fcd9a659c50f2657d856
+_hash: 2ed54913b7dd0a5a63aa575a2d523cfd4e7d05c6f10fbf86be5fab1d2d01f3b0
 file:
 - statement:
     select_statement:
@@ -78,7 +78,7 @@ file:
       system_replica_segment:
       - keyword: DROP
       - keyword: REPLICA
-      - quoted_identifier: "'replica_name'"
+      - quoted_literal: "'replica_name'"
       - keyword: FROM
       - keyword: TABLE
       - table_reference:
@@ -90,7 +90,7 @@ file:
       system_replica_segment:
       - keyword: DROP
       - keyword: REPLICA
-      - quoted_identifier: "'replica_name'"
+      - quoted_literal: "'replica_name'"
       - keyword: FROM
       - keyword: TABLE
       - table_reference:
@@ -104,7 +104,7 @@ file:
       system_replica_segment:
       - keyword: DROP
       - keyword: REPLICA
-      - quoted_identifier: "'replica_name'"
+      - quoted_literal: "'replica_name'"
       - keyword: FROM
       - keyword: DATABASE
       - object_reference:
@@ -116,7 +116,7 @@ file:
       system_replica_segment:
       - keyword: DROP
       - keyword: REPLICA
-      - quoted_identifier: "'replica_name'"
+      - quoted_literal: "'replica_name'"
 - statement_terminator: ;
 - statement:
     system_statement:
@@ -124,7 +124,7 @@ file:
       system_replica_segment:
       - keyword: DROP
       - keyword: REPLICA
-      - quoted_identifier: "'replica_name'"
+      - quoted_literal: "'replica_name'"
       - keyword: FROM
       - keyword: ZKPATH
       - path_segment:
@@ -725,4 +725,128 @@ file:
       - keyword: SYNC
       - keyword: FILE
       - keyword: CACHE
+- statement_terminator: ;
+- statement:
+    system_statement:
+      keyword: SYSTEM
+      system_flush_logs_segment:
+      - keyword: FLUSH
+      - keyword: LOGS
+- statement_terminator: ;
+- statement:
+    system_statement:
+      keyword: SYSTEM
+      system_flush_logs_segment:
+      - keyword: FLUSH
+      - keyword: LOGS
+      - table_reference:
+          naked_identifier: query_log
+      - comma: ','
+      - table_reference:
+        - naked_identifier: system
+        - dot: .
+        - naked_identifier: query_views_log
+- statement_terminator: ;
+- statement:
+    system_statement:
+      keyword: SYSTEM
+      system_flush_logs_segment:
+      - keyword: FLUSH
+      - keyword: LOGS
+      - on_cluster_clause:
+        - keyword: 'ON'
+        - keyword: CLUSTER
+        - naked_identifier: cluster_name
+- statement_terminator: ;
+- statement:
+    system_statement:
+      keyword: SYSTEM
+      system_flush_logs_segment:
+      - keyword: FLUSH
+      - keyword: LOGS
+      - on_cluster_clause:
+        - keyword: 'ON'
+        - keyword: CLUSTER
+        - quoted_literal: "'my_cluster'"
+      - table_reference:
+        - naked_identifier: system
+        - dot: .
+        - naked_identifier: query_log
+- statement_terminator: ;
+- statement:
+    system_statement:
+      keyword: SYSTEM
+      system_dictionary_segment:
+      - keyword: RELOAD
+      - keyword: DICTIONARY
+      - table_reference:
+          naked_identifier: my_dict
+- statement_terminator: ;
+- statement:
+    system_statement:
+      keyword: SYSTEM
+      system_dictionary_segment:
+      - keyword: RELOAD
+      - keyword: DICTIONARY
+      - table_reference:
+        - naked_identifier: db
+        - dot: .
+        - naked_identifier: my_dict
+- statement_terminator: ;
+- statement:
+    system_statement:
+      keyword: SYSTEM
+      system_dictionary_segment:
+      - keyword: RELOAD
+      - keyword: DICTIONARY
+      - table_reference:
+          quoted_identifier: "'db.my_dict'"
+- statement_terminator: ;
+- statement:
+    system_statement:
+      keyword: SYSTEM
+      system_dictionary_segment:
+      - keyword: RELOAD
+      - keyword: DICTIONARY
+      - table_reference:
+        - naked_identifier: db
+        - dot: .
+        - naked_identifier: my_dict
+      - on_cluster_clause:
+        - keyword: 'ON'
+        - keyword: CLUSTER
+        - naked_identifier: my_cluster
+- statement_terminator: ;
+- statement:
+    system_statement:
+      keyword: SYSTEM
+      system_dictionary_segment:
+      - keyword: RELOAD
+      - keyword: DICTIONARY
+      - on_cluster_clause:
+        - keyword: 'ON'
+        - keyword: CLUSTER
+        - quoted_literal: "'my_cluster'"
+      - table_reference:
+        - naked_identifier: db
+        - dot: .
+        - naked_identifier: my_dict
+- statement_terminator: ;
+- statement:
+    system_statement:
+      keyword: SYSTEM
+      system_dictionary_segment:
+      - keyword: RELOAD
+      - keyword: DICTIONARIES
+- statement_terminator: ;
+- statement:
+    system_statement:
+      keyword: SYSTEM
+      system_dictionary_segment:
+      - keyword: RELOAD
+      - keyword: DICTIONARIES
+      - on_cluster_clause:
+        - keyword: 'ON'
+        - keyword: CLUSTER
+        - naked_identifier: my_cluster
 - statement_terminator: ;

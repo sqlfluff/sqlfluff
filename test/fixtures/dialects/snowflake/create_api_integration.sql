@@ -65,3 +65,9 @@ API_PROVIDER = git_https_api
 GOOGLE_AUDIENCE = '<google_audience_claim>'
 ALLOWED_AUTHENTICATION_SECRETS = ('pedo','mellon a','minno')
 ;
+
+CREATE API INTEGRATION git_repos
+  API_PROVIDER = git_https_api
+  API_ALLOWED_PREFIXES = ('https://example.com/a/', 'https://example.com/b/')
+  API_BLOCKED_PREFIXES = ('https://example.com/a/private/', 'https://example.com/b/private/')
+  ENABLED = TRUE;

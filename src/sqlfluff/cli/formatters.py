@@ -2,8 +2,9 @@
 
 import os
 import sys
+from collections.abc import Iterable
 from io import StringIO
-from typing import Callable, Optional, Union
+from typing import Any, Callable, Optional, Union
 
 import click
 from colorama import Style
@@ -36,6 +37,13 @@ def split_string_on_spaces(s: str, line_length: int = 100) -> list[str]:
     After splitting, multi-space sections should be intact.
     >>> split_string_on_spaces("a '   ' b c d e f", line_length=11)
     ["a '   ' b c", 'd e f']
+
+    A token that fits exactly at the limit stays on the line, while one
+    character over moves it to the next line (the joining space counts).
+    >>> split_string_on_spaces("abc de", line_length=6)
+    ['abc de']
+    >>> split_string_on_spaces("abc de", line_length=5)
+    ['abc', 'de']
     """
     line_buff = []
     str_buff = ""
@@ -44,7 +52,7 @@ def split_string_on_spaces(s: str, line_length: int = 100) -> list[str]:
     for token in s.split(" "):
         # Can we put this token on this line without going over?
         if str_buff:
-            if len(str_buff) + len(token) > line_length:
+            if len(str_buff) + 1 + len(token) > line_length:
                 line_buff.append(str_buff)
                 str_buff = token
             else:
@@ -64,6 +72,126 @@ def format_linting_result_header() -> str:
     text_buffer = StringIO()
     text_buffer.write("==== readout ====\n")
     return text_buffer.getvalue()
+
+
+class CliTable:
+    """Lays out (label, value) pairs as a crude ascii table for the CLI.
+
+    Args:
+        colorize: Function which applies a colour to a string (e.g.
+            :meth:`OutputStreamFormatter.colorize`).
+    """
+
+    def __init__(self, colorize: Callable[[str, Optional[Color]], str]) -> None:
+        self._colorize = colorize
+
+    def format_row(
+        self,
+        fields: list[tuple[str, str]],
+        col_width: int,
+        max_label_width: int = 10,
+        sep_char: str = ": ",
+        divider_char: str = " ",
+        label_color: Optional[Color] = Color.light,
+        val_align: str = "right",
+    ) -> str:
+        """Make a row of a CLI table, using wrapped values."""
+        # Do some intel first
+        cols = len(fields)
+        last_col_idx = cols - 1
+        wrapped_fields = [
+            wrap_field(
+                field[0],
+                field[1],
+                width=col_width,
+                max_label_width=max_label_width,
+                sep_char=sep_char,
+            )
+            for field in fields
+        ]
+        max_lines = max(fld["lines"] for fld in wrapped_fields)
+        last_line_idx = max_lines - 1
+        # Make some text
+        buff = StringIO()
+        for line_idx in range(max_lines):
+            for col_idx in range(cols):
+                # Assume we pad labels left and values right
+                fld = wrapped_fields[col_idx]
+                ll = fld["label_list"]
+                vl = fld["val_list"]
+                buff.write(
+                    self._colorize(
+                        pad_line(
+                            ll[line_idx] if line_idx < len(ll) else "",
+                            width=fld["label_width"],
+                        ),
+                        label_color,
+                    )
+                )
+                if line_idx == 0:
+                    buff.write(sep_char)
+                else:
+                    buff.write(" " * len(sep_char))
+                buff.write(
+                    pad_line(
+                        vl[line_idx] if line_idx < len(vl) else "",
+                        width=fld["val_width"],
+                        align=val_align,
+                    )
+                )
+                if col_idx != last_col_idx:
+                    buff.write(divider_char)
+                elif line_idx != last_line_idx:
+                    buff.write("\n")
+        return buff.getvalue()
+
+    @staticmethod
+    def split_rows(
+        fields: Iterable[tuple[Any, Any]],
+        cols: int = 2,
+        float_format: str = "{0:.2f}",
+    ) -> list[list[tuple[str, str]]]:
+        """Format (label, value) pairs as strings and group them into rows."""
+        formatted_fields = [
+            (
+                str(label),
+                float_format.format(value) if isinstance(value, float) else str(value),
+            )
+            for label, value in fields
+        ]
+        return [
+            formatted_fields[idx : idx + cols]
+            for idx in range(0, len(formatted_fields), cols)
+        ]
+
+    def format(
+        self,
+        fields: Iterable[tuple[Any, Any]],
+        col_width: int = 20,
+        cols: int = 2,
+        divider_char: str = " ",
+        sep_char: str = ": ",
+        label_color: Optional[Color] = Color.light,
+        float_format: str = "{0:.2f}",
+        max_label_width: int = 10,
+        val_align: str = "right",
+    ) -> str:
+        """Make a crude ascii table.
+
+        Assume that `fields` is an iterable of (label, value) pairs.
+        """
+        return "\n".join(
+            self.format_row(
+                row,
+                col_width=col_width,
+                max_label_width=max_label_width,
+                sep_char=sep_char,
+                divider_char=divider_char,
+                label_color=label_color,
+                val_align=val_align,
+            )
+            for row in self.split_rows(fields, cols=cols, float_format=float_format)
+        )
 
 
 class OutputStreamFormatter(FormatterInterface):
@@ -100,6 +228,7 @@ class OutputStreamFormatter(FormatterInterface):
         self._filter_empty = filter_empty
         self.output_line_length = output_line_length
         self.show_lint_violations = show_lint_violations
+        self._table = CliTable(self.colorize)
 
     @staticmethod
     def should_produce_plain_output(nocolor: Optional[bool]) -> bool:
@@ -347,55 +476,16 @@ class OutputStreamFormatter(FormatterInterface):
         label_color=Color.light,
         val_align="right",
     ) -> str:
-        """Make a row of a CLI table, using wrapped values."""
-        # Do some intel first
-        cols = len(fields)
-        last_col_idx = cols - 1
-        wrapped_fields = [
-            wrap_field(
-                field[0],
-                field[1],
-                width=col_width,
-                max_label_width=max_label_width,
-                sep_char=sep_char,
-            )
-            for field in fields
-        ]
-        max_lines = max(fld["lines"] for fld in wrapped_fields)
-        last_line_idx = max_lines - 1
-        # Make some text
-        buff = StringIO()
-        for line_idx in range(max_lines):
-            for col_idx in range(cols):
-                # Assume we pad labels left and values right
-                fld = wrapped_fields[col_idx]
-                ll = fld["label_list"]
-                vl = fld["val_list"]
-                buff.write(
-                    self.colorize(
-                        pad_line(
-                            ll[line_idx] if line_idx < len(ll) else "",
-                            width=fld["label_width"],
-                        ),
-                        color=label_color,
-                    )
-                )
-                if line_idx == 0:
-                    buff.write(sep_char)
-                else:
-                    buff.write(" " * len(sep_char))
-                buff.write(
-                    pad_line(
-                        vl[line_idx] if line_idx < len(vl) else "",
-                        width=fld["val_width"],
-                        align=val_align,
-                    )
-                )
-                if col_idx != last_col_idx:
-                    buff.write(divider_char)
-                elif line_idx != last_line_idx:
-                    buff.write("\n")
-        return buff.getvalue()
+        """Make a row of a CLI table, see :meth:`CliTable.format_row`."""
+        return self._table.format_row(
+            fields,
+            col_width,
+            max_label_width=max_label_width,
+            sep_char=sep_char,
+            divider_char=divider_char,
+            label_color=label_color,
+            val_align=val_align,
+        )
 
     def cli_table(
         self,
@@ -411,38 +501,23 @@ class OutputStreamFormatter(FormatterInterface):
     ) -> str:
         """Make a crude ascii table.
 
-        Assume that `fields` is an iterable of (label, value) pairs.
+        Assume that `fields` is an iterable of (label, value) pairs. Rows are
+        made with :meth:`cli_table_row`, so subclasses can override it.
         """
-        # First format all the values into strings
-        formatted_fields = []
-        for label, value in fields:
-            label = str(label)
-            if isinstance(value, float):
-                value = float_format.format(value)
-            else:
-                value = str(value)
-            formatted_fields.append((label, value))
-
-        # Set up a buffer to hold the whole table
-        buff = StringIO()
-        while len(formatted_fields) > 0:
-            row_buff: list[tuple[str, str]] = []
-            while len(row_buff) < cols and len(formatted_fields) > 0:
-                row_buff.append(formatted_fields.pop(0))
-            buff.write(
-                self.cli_table_row(
-                    row_buff,
-                    col_width=col_width,
-                    max_label_width=max_label_width,
-                    sep_char=sep_char,
-                    divider_char=divider_char,
-                    label_color=label_color,
-                    val_align=val_align,
-                )
+        return "\n".join(
+            self.cli_table_row(
+                row,
+                col_width=col_width,
+                max_label_width=max_label_width,
+                sep_char=sep_char,
+                divider_char=divider_char,
+                label_color=label_color,
+                val_align=val_align,
             )
-            if len(formatted_fields) > 0:
-                buff.write("\n")
-        return buff.getvalue()
+            for row in self._table.split_rows(
+                fields, cols=cols, float_format=float_format
+            )
+        )
 
     def format_filename(
         self,

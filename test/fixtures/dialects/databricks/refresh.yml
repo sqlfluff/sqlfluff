@@ -1,0 +1,117 @@
+# YML test files are auto-generated from SQL files and should not be edited by
+# hand. To help enforce this, the "hash" field in the file must match a hash
+# computed by SQLFluff when running the tests. Please run
+# `python test/generate_parse_fixture_yml.py`  to generate them after adding or
+# altering SQL files.
+_hash: bf886eb2a498d71cb5555975f55bbd29720e77ee1f6ead6047ff059231b18c0a
+file:
+- statement:
+    refresh_statement:
+    - keyword: REFRESH
+    - keyword: MATERIALIZED
+    - keyword: VIEW
+    - table_reference:
+        naked_identifier: v
+- statement_terminator: ;
+- statement:
+    refresh_statement:
+    - keyword: REFRESH
+    - keyword: STREAMING
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - keyword: WHERE
+    - expression:
+        column_reference:
+          naked_identifier: x
+        comparison_operator:
+          raw_comparison_operator: '>'
+        numeric_literal: '1'
+- statement_terminator: ;
+- statement:
+    refresh_statement:
+    - keyword: REFRESH
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - keyword: FULL
+- statement_terminator: ;
+- statement:
+    refresh_statement:
+      keyword: REFRESH
+      table_reference:
+        naked_identifier: t
+- statement_terminator: ;
+- statement:
+    refresh_statement:
+    - keyword: REFRESH
+    - keyword: FUNCTION
+    - function_name:
+        naked_identifier: s
+        dot: .
+        function_name_identifier: f
+- statement_terminator: ;
+- statement:
+    refresh_statement:
+      keyword: REFRESH
+      table_reference:
+        identifier_clause_segment:
+          keyword: IDENTIFIER
+          bracketed:
+            start_bracket: (
+            expression:
+              quoted_literal: "'t'"
+            end_bracket: )
+- statement_terminator: ;
+- statement:
+    refresh_statement:
+    - keyword: REFRESH
+    - keyword: STREAMING
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - keyword: WHERE
+    - expression:
+        column_reference:
+          naked_identifier: id
+        comparison_operator:
+          raw_comparison_operator: '='
+        numeric_literal: '3'
+    - keyword: ASYNC
+- statement_terminator: ;
+- statement:
+    refresh_statement:
+    - keyword: REFRESH
+    - keyword: STREAMING
+    - keyword: TABLE
+    - table_reference:
+      - naked_identifier: c
+      - dot: .
+      - naked_identifier: s
+      - dot: .
+      - naked_identifier: t
+    - keyword: FULL
+    - keyword: WHERE
+    - expression:
+        column_reference:
+          naked_identifier: id
+        comparison_operator:
+          raw_comparison_operator: '='
+        numeric_literal: '3'
+    - keyword: SYNC
+- statement_terminator: ;
+- statement:
+    refresh_statement:
+    - keyword: REFRESH
+    - keyword: MATERIALIZED
+    - keyword: VIEW
+    - table_reference:
+        naked_identifier: v
+    - keyword: ASYNC
+- statement_terminator: ;
+- statement:
+    refresh_statement:
+      keyword: REFRESH
+      table_reference:
+        quoted_identifier: "'/path/to/data'"
+- statement_terminator: ;

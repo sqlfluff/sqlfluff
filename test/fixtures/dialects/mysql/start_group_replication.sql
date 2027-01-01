@@ -1,0 +1,7 @@
+START GROUP_REPLICATION;
+
+START GROUP_REPLICATION USER = 'rpl_user';
+
+START GROUP_REPLICATION USER='rpl_user', PASSWORD='secret';
+
+START GROUP_REPLICATION USER = 'rpl_user', PASSWORD = 'secret', DEFAULT_AUTH = 'caching_sha2_password';

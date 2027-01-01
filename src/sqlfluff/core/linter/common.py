@@ -1,5 +1,7 @@
 """Defines small container classes to hold intermediate results during linting."""
 
+from collections.abc import Callable
+from dataclasses import dataclass
 from typing import Any, NamedTuple, Optional, Union
 
 from sqlfluff.core.config import FluffConfig
@@ -52,25 +54,53 @@ class DeferredRenderTask(NamedTuple):
     fix: bool
 
 
-class ParsedVariant(NamedTuple):
+@dataclass
+class ParsedVariant:
     """An object to store the result of parsing a single TemplatedFile.
 
-    Args:
-        templated_file (:obj:`TemplatedFile`): Containing the details
-            of the templated file. If templating fails, this will be `None`.
-        tree (:obj:`BaseSegment`): The segment structure representing the
-            parsed file. If parsing fails due to an unrecoverable
-            violation then we will be None.
-        lexing_violations (:obj:`list` of :obj:`SQLLexError`): Any violations
-            raised during the lexing phase.
-        parsing_violations (:obj:`list` of :obj:`SQLParseError`): Any violations
-            raised during the parsing phase.
+    Supports lazy materialization of ``tree`` from a Rust ``RsTree`` arena so
+    pure-Rust lint passes can avoid constructing Python ``BaseSegment`` trees
+    until needed (Model A on-demand interop).
     """
 
     templated_file: TemplatedFile
-    tree: Optional[BaseSegment]
+    _tree: Optional[BaseSegment]
     lexing_violations: list[SQLLexError]
     parsing_violations: list[SQLParseError]
+    _rs_tree: Optional[Any] = None
+    _materialize_tree: Optional[Callable[[Any], BaseSegment]] = None
+
+    def __init__(
+        self,
+        templated_file: TemplatedFile,
+        tree: Optional[BaseSegment],
+        lexing_violations: list[SQLLexError],
+        parsing_violations: list[SQLParseError],
+        *,
+        rs_tree: Optional[Any] = None,
+        materialize_tree: Optional[Callable[[Any], BaseSegment]] = None,
+    ) -> None:
+        self.templated_file = templated_file
+        self._tree = tree
+        self.lexing_violations = lexing_violations
+        self.parsing_violations = parsing_violations
+        self._rs_tree = rs_tree
+        self._materialize_tree = materialize_tree
+
+    def has_tree(self) -> bool:
+        """Return True if a parsed tree (materialized or lazy arena) exists."""
+        return self._tree is not None or self._rs_tree is not None
+
+    @property
+    def tree(self) -> Optional[BaseSegment]:
+        """Return the Python ``BaseSegment`` tree, materializing lazily if needed."""
+        if (
+            self._tree is None
+            and self._rs_tree is not None
+            and self._materialize_tree is not None
+        ):
+            self._tree = self._materialize_tree(self._rs_tree)
+        return self._tree
 
     def violations(self) -> list[Union[SQLLexError, SQLParseError]]:
         """Returns the combined lexing and parsing violations for this variant."""
@@ -124,7 +154,7 @@ class ParsedString(NamedTuple):
             # variants. Return None.
             return None
         root_variant = self.parsed_variants[0]
-        if not root_variant.tree:
+        if not root_variant.has_tree():
             # In the case of a parsing fail, there will be a variant, but it will
             # have failed to parse and so will have a null tree. Count this as
             # an inappropriate variant to return, so return None.

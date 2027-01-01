@@ -10,8 +10,9 @@ from typing import (
     TypeVar,
     Union,
 )
-from uuid import UUID, uuid4
+from uuid import UUID
 
+from sqlfluff.core.helpers.identity import get_cache_key
 from sqlfluff.core.helpers.string import curtail_string
 from sqlfluff.core.parser.context import ParseContext
 from sqlfluff.core.parser.match_algorithms import greedy_match
@@ -163,7 +164,7 @@ class BaseGrammar(Matchable):
         )
         self.parse_mode = parse_mode
         # Generate a cache key
-        self._cache_key = uuid4().hex
+        self._cache_key = get_cache_key()
 
     def cache_key(self) -> str:
         """Get the cache key for this grammar.
@@ -491,6 +492,20 @@ class Nothing(BaseGrammar):
     Useful for placeholders which might be overwritten by other
     dialects.
     """
+
+    # Decorated like every other simple() override, though the answer never
+    # changes: mypyc can't compile an undecorated override of the decorated
+    # BaseGrammar.simple (KeyError in specialize_parent_vtable).
+    @cached_method_for_parse_context
+    def simple(
+        self, parse_context: ParseContext, crumbs: Optional[tuple[str]] = None
+    ) -> SimpleHintType:
+        """Nothing starts with no word and no type.
+
+        An empty hint, rather than none, lets option pruning drop it and
+        lets it sit among terminators, where every matcher needs a hint.
+        """
+        return (frozenset(), frozenset())
 
     def match(
         self,

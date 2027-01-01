@@ -1,6 +1,6 @@
 """The BracketedSegment."""
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from typing import TYPE_CHECKING, Any, Optional
 
 from sqlfluff.core.parser.context import ParseContext
@@ -43,7 +43,7 @@ class BracketedSegment(BaseSegment):
     def from_result_segments(
         cls,
         result_segments: tuple[BaseSegment, ...],
-        segment_kwargs: dict[str, Any],
+        segment_kwargs: Mapping[str, Any],
     ) -> BaseSegment:
         """Create BracketedSegment from result segments.
 

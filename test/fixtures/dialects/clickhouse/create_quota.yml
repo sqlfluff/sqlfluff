@@ -1,0 +1,212 @@
+# YML test files are auto-generated from SQL files and should not be edited by
+# hand. To help enforce this, the "hash" field in the file must match a hash
+# computed by SQLFluff when running the tests. Please run
+# `python test/generate_parse_fixture_yml.py`  to generate them after adding or
+# altering SQL files.
+_hash: d9ee91879ecb9a6f225c78707ba8708089fe17c0aa13164f4b4d5f7ae76bf6d3
+file:
+- statement:
+    create_quota_statement:
+    - keyword: CREATE
+    - keyword: QUOTA
+    - object_reference:
+        naked_identifier: qA
+    - quota_interval:
+      - keyword: FOR
+      - keyword: INTERVAL
+      - numeric_literal: '15'
+      - date_part: month
+      - keyword: MAX
+      - naked_identifier: queries
+      - comparison_operator:
+          raw_comparison_operator: '='
+      - numeric_literal: '123'
+    - keyword: TO
+    - role_reference:
+        naked_identifier: CURRENT_USER
+- statement_terminator: ;
+- statement:
+    create_quota_statement:
+    - keyword: CREATE
+    - keyword: QUOTA
+    - object_reference:
+        naked_identifier: qB
+    - quota_interval:
+      - keyword: FOR
+      - keyword: INTERVAL
+      - numeric_literal: '30'
+      - date_part: minute
+      - keyword: MAX
+      - naked_identifier: execution_time
+      - comparison_operator:
+          raw_comparison_operator: '='
+      - numeric_literal: '0.5'
+    - comma: ','
+    - quota_interval:
+      - keyword: FOR
+      - keyword: INTERVAL
+      - numeric_literal: '5'
+      - date_part: quarter
+      - keyword: MAX
+      - naked_identifier: queries
+      - comparison_operator:
+          raw_comparison_operator: '='
+      - numeric_literal: '321'
+      - comma: ','
+      - naked_identifier: errors
+      - comparison_operator:
+          raw_comparison_operator: '='
+      - numeric_literal: '10'
+    - keyword: TO
+    - role_reference:
+        naked_identifier: default
+- statement_terminator: ;
+- statement:
+    create_quota_statement:
+    - keyword: CREATE
+    - keyword: QUOTA
+    - object_reference:
+        naked_identifier: qC
+    - keyword: KEYED
+    - keyword: BY
+    - naked_identifier: normalized_query_hash
+    - quota_interval:
+      - keyword: FOR
+      - keyword: INTERVAL
+      - numeric_literal: '1'
+      - date_part: hour
+      - keyword: MAX
+      - naked_identifier: queries
+      - comparison_operator:
+          raw_comparison_operator: '='
+      - numeric_literal: '100'
+    - keyword: TO
+    - role_reference:
+        naked_identifier: default
+- statement_terminator: ;
+- statement:
+    create_quota_statement:
+    - keyword: CREATE
+    - keyword: QUOTA
+    - object_reference:
+        naked_identifier: qE
+    - quota_interval:
+      - keyword: FOR
+      - keyword: INTERVAL
+      - numeric_literal: '1'
+      - date_part: day
+      - keyword: MAX
+      - naked_identifier: S3GetObject
+      - comparison_operator:
+          raw_comparison_operator: '='
+      - numeric_literal: '100000'
+      - comma: ','
+      - naked_identifier: FailedQuery
+      - comparison_operator:
+          raw_comparison_operator: '='
+      - numeric_literal: '50'
+    - keyword: TO
+    - role_reference:
+        naked_identifier: default
+- statement_terminator: ;
+- statement:
+    create_quota_statement:
+    - keyword: CREATE
+    - keyword: QUOTA
+    - keyword: IF
+    - keyword: NOT
+    - keyword: EXISTS
+    - object_reference:
+        naked_identifier: q1
+    - comma: ','
+    - object_reference:
+        naked_identifier: q2
+    - on_cluster_clause:
+      - keyword: 'ON'
+      - keyword: CLUSTER
+      - naked_identifier: my_cluster
+    - keyword: IN
+    - naked_identifier: local_directory
+    - keyword: KEYED
+    - keyword: BY
+    - naked_identifier: client_key
+    - comma: ','
+    - naked_identifier: user_name
+    - quota_interval:
+      - keyword: FOR
+      - keyword: RANDOMIZED
+      - keyword: INTERVAL
+      - numeric_literal: '1'
+      - date_part: week
+      - keyword: 'NO'
+      - keyword: LIMITS
+    - keyword: TO
+    - keyword: ALL
+    - keyword: EXCEPT
+    - role_reference:
+        naked_identifier: role1
+    - comma: ','
+    - role_reference:
+        naked_identifier: role2
+- statement_terminator: ;
+- statement:
+    create_quota_statement:
+    - keyword: CREATE
+    - keyword: QUOTA
+    - keyword: OR
+    - keyword: REPLACE
+    - object_reference:
+        naked_identifier: q
+    - keyword: KEYED
+    - keyword: BY
+    - naked_identifier: ip_address
+    - keyword: IPV4_PREFIX_BITS
+    - numeric_literal: '24'
+    - keyword: IPV6_PREFIX_BITS
+    - numeric_literal: '64'
+    - quota_interval:
+      - keyword: FOR
+      - keyword: INTERVAL
+      - numeric_literal: '1'
+      - date_part: year
+      - keyword: TRACKING
+      - keyword: ONLY
+    - keyword: TO
+    - role_reference:
+        naked_identifier: role1
+    - comma: ','
+    - role_reference:
+        naked_identifier: role2
+- statement_terminator: ;
+- statement:
+    create_quota_statement:
+    - keyword: CREATE
+    - keyword: QUOTA
+    - object_reference:
+        naked_identifier: q
+    - keyword: NOT
+    - keyword: KEYED
+    - quota_interval:
+      - keyword: FOR
+      - keyword: INTERVAL
+      - numeric_literal: '1'
+      - date_part: hour
+      - keyword: MAX
+      - naked_identifier: read_bytes
+      - comparison_operator:
+          raw_comparison_operator: '='
+      - quoted_literal: "'10G'"
+      - comma: ','
+      - keyword: MAX
+      - naked_identifier: errors
+      - comparison_operator:
+          raw_comparison_operator: '='
+      - numeric_literal: '1'
+- statement_terminator: ;
+- statement:
+    create_quota_statement:
+    - keyword: CREATE
+    - keyword: QUOTA
+    - object_reference:
+        naked_identifier: q
+- statement_terminator: ;

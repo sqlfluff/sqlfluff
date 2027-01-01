@@ -483,6 +483,18 @@ test_pass_bigquery_unquoted_cte_quoted_ref:
     core:
       dialect: bigquery
 
+test_pass_bigquery_cte_as_table_argument:
+  pass_str: |
+    with cte as (
+      select 1 as x
+    )
+
+    select x
+    from mydataset.mytvf(table cte);
+  configs:
+    core:
+      dialect: bigquery
+
 test_fail_postgres_dml_ctes_not_flagged:
   desc: Data-modifying CTEs should not be flagged in Postgres; only SELECT CTE is unused.
   fail_str: |
@@ -506,3 +518,16 @@ test_fail_postgres_dml_ctes_not_flagged:
       dialect: postgres
   line_numbers:
     - 2
+
+test_pass_sqlite_in_cte_reference:
+  pass_str: |
+    WITH s AS (
+        SELECT 1 AS a
+    )
+
+    SELECT t.a
+    FROM t
+    WHERE t.a IN s
+  configs:
+    core:
+      dialect: sqlite

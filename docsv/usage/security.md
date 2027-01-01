@@ -29,7 +29,7 @@ their default values.
 
 In many environments, users who can edit SQL files may also be able to edit
 the [configuration files](/configuration/). It's important to note that because
-of [in-file configuration](/configuration/#in-file-configuration), users who
+of [in-file configuration](/configuration/#in-file-configuration-directives), users who
 can edit the SQL files being linted will already have access to the vast
 majority of configuration options anyway. This means that restricting access
 to `.sqlfluff` config files provides minimal additional protection for users

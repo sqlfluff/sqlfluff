@@ -5,11 +5,12 @@ import hashlib
 import json
 import logging
 import os
+import re
 import sys
 import time
 from itertools import chain
 from logging import LogRecord
-from typing import Any, Callable, Dict, List, Optional, Union, cast
+from typing import TYPE_CHECKING, Any, Callable, Dict, List, Optional, Union, cast
 
 # Third-party imports
 import click
@@ -42,6 +43,7 @@ from sqlfluff.core import (
     dialect_selector,
 )
 from sqlfluff.core.config import progress_bar_configuration
+from sqlfluff.core.errors import SQLFluffSkipFile
 from sqlfluff.core.linter import LintingResult, ParsedString
 from sqlfluff.core.linter.linted_file import TMP_PRS_ERROR_TYPES
 from sqlfluff.core.plugin.host import get_plugin_manager
@@ -92,6 +94,20 @@ def apply_recursion_limit(
             )
 
 
+if TYPE_CHECKING:  # pragma: no cover
+    from mypy_extensions import mypyc_attr
+else:
+    # mypy_extensions isn't a runtime dependency, and the decorator only
+    # matters to mypyc, which reads it from the TYPE_CHECKING import above.
+    def mypyc_attr(*attrs: str, **kwattrs: object) -> Callable[[type], type]:
+        """Leave the class unchanged when running uncompiled."""
+        return lambda cls: cls
+
+
+# mypyc can't compile a native class that inherits from a class known only
+# from a stub (here logging.StreamHandler): it doesn't know the instance
+# layout. mypy 2.5 made that an error, and suggests this decorator.
+@mypyc_attr(native_class=False)
 class StreamHandlerTqdm(logging.StreamHandler):
     """Modified StreamHandler which takes care of writing within `tqdm` context.
 
@@ -143,7 +159,9 @@ def _get_filtered_parse_violations(
     if root_variant:
         assert root_variant.tree
         ignore_mask, ignore_violations = IgnoreMask.from_tree(
-            root_variant.tree, allowed_rules_ref_map
+            root_variant.tree,
+            allowed_rules_ref_map,
+            dialect=parsed_string.config.get("dialect_obj"),
         )
     else:
         ignore_mask, ignore_violations = IgnoreMask.from_source_with_dialect(
@@ -394,6 +412,7 @@ def core_options(f: Callable) -> Callable:
     )(f)
     f = click.option(
         "--logger",
+        default=None,
         type=click.Choice(
             ["templater", "lexer", "parser", "linter", "rules", "config"],
             case_sensitive=False,
@@ -669,6 +688,40 @@ def dump_file_payload(filename: Optional[str], payload: str) -> None:
         click.echo(payload)
 
 
+def _use_rust_engine(
+    config: "FluffConfig", fmt: Optional[str]
+) -> bool:  # pragma: no cover
+    """Whether Rust should drive orchestration (discover/render/lex/parse).
+
+    Gated by ``core.use_rust_engine`` (``False``/``auto``/``True``, default
+    ``False``), and only for machine-readable output — the ``human`` format
+    still uses the Python formatter path. ``auto`` degrades to Python when
+    ``sqlfluffrs`` is missing; ``True`` warns if it's unavailable. Distinct
+    from ``use_rust_parser`` (which gates only the parse *algorithm*).
+    """
+    val = config.get("use_rust_engine")
+    if val in (False, "False", "false", 0, "0"):
+        return False
+    if fmt == FormatType.human.value:
+        return False
+    try:
+        import sqlfluffrs
+
+        has_rust = hasattr(sqlfluffrs, "engine_parse_paths")
+    except ImportError:  # pragma: no cover
+        has_rust = False
+    if val in (True, "True", "true", 1, "1"):
+        if not has_rust:  # pragma: no cover
+            click.echo(
+                "WARNING: use_rust_engine is set but the sqlfluffrs engine is "
+                "unavailable; falling back to the Python path.",
+                err=True,
+            )
+        return has_rust
+    # "auto": use it when available.
+    return has_rust
+
+
 @cli.command()
 @common_options
 @core_options
@@ -683,6 +736,7 @@ def dump_file_payload(filename: Optional[str], payload: str) -> None:
 )
 @click.option(
     "--write-output",
+    default=None,
     help=(
         "Optionally provide a filename to write the results to, mostly used in "
         "tandem with --format. NB: Setting an output file re-enables normal "
@@ -797,7 +851,7 @@ def lint(
             minimum_verbosity=1,
         )
 
-    with PathAndUserErrorHandler(formatter):
+    with lnt, PathAndUserErrorHandler(formatter):
         # add stdin if specified via lone '-'
         if ("-",) == paths:
             if stdin_filename:
@@ -942,8 +996,13 @@ def lint(
                         "defaultConfiguration": {
                             "level": "note" if violation["warning"] else "error"
                         },
-                        "helpUri": f"https://docs.sqlfluff.com/en/stable/rules.html#{str(rule_id).lower()}",
                     }
+                    # Only rules have docs pages, not errors such as PRS or TMP.
+                    if re.fullmatch(r"[A-Z]{2}\d\d", str(rule_id)):
+                        rule_info["helpUri"] = (
+                            "https://docs.sqlfluff.com/en/stable/perma/rule/"
+                            f"{rule_id}.html"
+                        )
                     sarif_rules.append(rule_info)
                     rules_seen.add(rule_id)
 
@@ -1026,7 +1085,12 @@ def lint(
             "error": "critical",
         }[annotation_level]
         for record in result.as_records():
-            filepath = record["filepath"].replace("\\", "/")
+            try:
+                filepath = os.path.relpath(record["filepath"])
+            except ValueError:
+                # Windows paths on different drives have no relative representation.
+                filepath = record["filepath"]
+            filepath = filepath.replace("\\", "/")
             for violation in record["violations"]:
                 gitlab_result.append(
                     {
@@ -1077,7 +1141,7 @@ def lint(
         result.persist_timing_records(persist_timing)
 
     output_stream.close()
-    if bench:
+    if bench and not non_human_output:
         click.echo("==== overall timings ====")
         click.echo(formatter.cli_table([("Clock time", result.total_time)]))
         timing_summary = result.timing_summary()
@@ -1506,7 +1570,7 @@ def fix(
             err=True,
         )
 
-    with PathAndUserErrorHandler(formatter):
+    with lnt, PathAndUserErrorHandler(formatter):
         # handle stdin case. should output formatted sql to stdout and nothing else.
         if fixing_stdin:
             if stdin_filename:
@@ -1635,7 +1699,7 @@ def cli_format(
         stderr_output=fixing_stdin,
     )
 
-    with PathAndUserErrorHandler(formatter):
+    with lnt, PathAndUserErrorHandler(formatter):
         # handle stdin case. should output formatted sql to stdout and nothing else.
         if fixing_stdin:
             if stdin_filename:
@@ -1712,6 +1776,7 @@ def quoted_presenter(dumper, data):
 )
 @click.option(
     "--write-output",
+    default=None,
     help=(
         "Optionally provide a filename to write the results to, mostly used in "
         "tandem with --format. NB: Setting an output file re-enables normal "
@@ -1784,6 +1849,88 @@ def parse(
         logger=logger,
         stderr_output=non_human_output,
     )
+
+    # EXPERIMENTAL: let Rust drive discover→render→lex→parse for machine-readable
+    # output. On success this exits directly; on failure under `auto` (for a path)
+    # it falls through to the Python path below. `--include-meta` needs position
+    # info the Rust record path doesn't emit yet, and `--parse-statistics`
+    # timing isn't collected by the Rust path, so both stay on the Python path.
+    if (
+        _use_rust_engine(c, format) and not include_meta and not parse_statistics
+    ):  # pragma: no cover
+        import sqlfluffrs
+
+        force = str(c.get("use_rust_engine")) in ("True", "true", "1")
+        try:
+            if path == "-":
+                stdin_config = lnt.config
+                if stdin_filename:
+                    stdin_config = stdin_config.make_child_from_path(
+                        stdin_filename, require_dialect=False
+                    )
+                results: Optional[list] = sqlfluffrs.engine_parse_paths(
+                    ["-"],
+                    stdin_config,
+                    formatter,
+                    stdin_content=sys.stdin.read(),
+                    stdin_filename=stdin_filename or "stdin",
+                    code_only=code_only,
+                    include_meta=include_meta,
+                )
+            else:
+                results = sqlfluffrs.engine_parse_paths(
+                    [path],
+                    lnt.config,
+                    formatter,
+                    code_only=code_only,
+                    include_meta=include_meta,
+                )
+        except SQLFluffUserError as err:
+            # Mirror PathAndUserErrorHandler: a user error (e.g. no dialect
+            # specified) is reported cleanly with no traceback.
+            click.echo(
+                "\nUser Error: " + formatter.colorize(str(err), Color.red),
+                err=True,
+            )
+            sys.exit(EXIT_ERROR)
+        except Exception as err:  # noqa: BLE001
+            # Can't re-read stdin after consuming it, so a stdin failure always
+            # propagates; a path failure under `auto` degrades to Python.
+            if force or path == "-":
+                raise
+            logging.getLogger("sqlfluff").warning(
+                "Rust engine failed (%s); falling back to the Python path.", err
+            )
+            results = None
+
+        if results is not None:
+            parsed_strings_dict = [
+                {"filepath": d["fname"], "segments": d["segments"]} for d in results
+            ]
+            # The violations in `results` have already been filtered against
+            # the `ignore`/`warnings` config settings Rust-side (mirroring
+            # `_get_filtered_parse_violations`), so raw counts drive the exit
+            # code. Inline `noqa` comments are not yet honored on this path.
+            violations_count = sum(
+                len(d["templater_violations"])
+                + len(d["lex_errors"])
+                + len(d["parse_errors"])
+                for d in results
+            )
+            if format == FormatType.yaml.value:
+                yaml.add_representer(str, quoted_presenter)
+                file_output = yaml.dump(
+                    parsed_strings_dict, sort_keys=False, allow_unicode=True
+                )
+            elif format == FormatType.json.value:
+                file_output = json.dumps(parsed_strings_dict)
+            else:
+                file_output = ""
+            dump_file_payload(write_output, file_output)
+            if violations_count > 0 and not nofail:
+                sys.exit(EXIT_FAIL)
+            else:
+                sys.exit(EXIT_SUCCESS)
 
     t0 = time.monotonic()
 
@@ -1929,17 +2076,78 @@ def render(
                     stdin_filename, require_dialect=False
                 )
         else:
-            raw_sql, file_config, _ = lnt.load_raw_file_and_config(path, lnt.config)
+            try:
+                raw_sql, file_config, _ = lnt.load_raw_file_and_config(path, lnt.config)
+            except SQLFluffSkipFile as skip_file_err:
+                skip_file_err.log(logging.getLogger("sqlfluff"))
+                # The byte limit is checked against the file's own config (see
+                # `Linter.load_raw_file_and_config`), so resolve the same
+                # file-level config to decide whether the skip should fail.
+                # Inline config can't apply here: the file is never read.
+                skip_config = lnt.config.make_child_from_path(
+                    path, require_dialect=False
+                )
+                sys.exit(
+                    EXIT_FAIL
+                    if skip_config.get("large_file_skip_fail")
+                    else EXIT_SUCCESS
+                )
             fname = path
 
-        # Get file specific config
-        file_config.process_raw_file_for_config(raw_sql, fname)
-        rendered = lnt.render_string(raw_sql, fname, file_config, "utf8")
+        # EXPERIMENTAL: let Rust drive the render (file reading + templater
+        # dispatch). It returns the same Python `TemplatedFile` objects, so the
+        # downstream print path is unchanged; on failure under `auto` we fall
+        # back to the Python render.
+        rendered: Any = None
+        if _use_rust_engine(c, None):  # pragma: no cover
+            from types import SimpleNamespace
+
+            import sqlfluffrs
+
+            force = str(c.get("use_rust_engine")) in ("True", "true", "1")
+            try:
+                _r = sqlfluffrs.engine_render_string(
+                    raw_sql, fname, file_config, formatter
+                )
+                rendered = SimpleNamespace(
+                    templated_variants=_r["templated_variants"],
+                    templater_violations=_r["templater_violations"],
+                )
+            except SQLFluffUserError as err:
+                # Mirror PathAndUserErrorHandler: report cleanly, no traceback.
+                click.echo(
+                    "\nUser Error: " + formatter.colorize(str(err), Color.red),
+                    err=True,
+                )
+                sys.exit(EXIT_ERROR)
+            except Exception as err:  # noqa: BLE001
+                if force:
+                    raise
+                logging.getLogger("sqlfluff").warning(
+                    "Rust engine failed (%s); falling back to the Python path.",
+                    err,
+                )
+                rendered = None
+
+        if rendered is None:
+            # Get file specific config
+            file_config.process_raw_file_for_config(raw_sql, fname)
+            rendered = lnt.render_string(raw_sql, fname, file_config, "utf8")
 
         if rendered.templater_violations:
             for v in rendered.templater_violations:
                 click.echo(formatter.format_violation(v))
             sys.exit(EXIT_FAIL)
+        elif not rendered.templated_variants:
+            # The input can be skipped without raising (e.g. when it is over
+            # `large_file_skip_char_limit`). The linter logs the reason
+            # and returns no variants, so follow the same exit code
+            # policy as `lint` rather than indexing an empty list. The skip is
+            # decided using the file's own config (including inline
+            # directives), so read `large_file_skip_fail` from there too.
+            sys.exit(
+                EXIT_FAIL if file_config.get("large_file_skip_fail") else EXIT_SUCCESS
+            )
         else:
             _num_variants = len(rendered.templated_variants)
             if _num_variants > 1:

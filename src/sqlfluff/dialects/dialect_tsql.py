@@ -42,6 +42,7 @@ from sqlfluff.core.parser import (
 )
 from sqlfluff.dialects import dialect_ansi as ansi
 from sqlfluff.dialects.dialect_tsql_keywords import (
+    BUILTIN_DATA_TYPES,
     DATATYPE_METHODS,
     FUTURE_RESERVED_KEYWORDS,
     RESERVED_KEYWORDS,
@@ -69,6 +70,7 @@ tsql_dialect.sets("reserved_keywords").update(RESERVED_KEYWORDS)
 tsql_dialect.sets("unreserved_keywords").update(UNRESERVED_KEYWORDS)
 tsql_dialect.sets("future_reserved_keywords").update(FUTURE_RESERVED_KEYWORDS)
 tsql_dialect.sets("datatype_methods").update(DATATYPE_METHODS)
+tsql_dialect.sets("builtin_data_types").update(BUILTIN_DATA_TYPES)
 
 # Set the datetime units
 tsql_dialect.sets("datetime_units").clear()
@@ -224,12 +226,16 @@ tsql_dialect.insert_lexer_matchers(
         ),
         # Note: $ can only appear in subsequent positions of identifiers, not as prefix
         # $ACTION is handled separately by ActionParameterSegment parser
+        # A bracketed identifier can hold any character, and a right bracket in it
+        # is written twice: QUOTENAME('abc[]def') returns [abc[]]def].
+        # https://learn.microsoft.com/en-us/sql/t-sql/functions/quotename-transact-sql
         RegexLexer(
             "square_quote",
-            r"\[([^\[\]]*)*\]",
+            r"\[[^\]]*(?:\]\][^\]]*)*\]",
             CodeSegment,
             segment_kwargs={
-                "quoted_value": (r"\[([^\[\]]*)\]", 1),
+                "quoted_value": (r"\[([^\]]*(?:\]\][^\]]*)*)\]", 1),
+                "escape_replacements": [(r"\]\]", "]")],
             },
         ),
         # T-SQL unicode strings
@@ -297,6 +303,20 @@ tsql_dialect.patch_lexer_matchers(
                 "escape_replacements": [(r"''", "'")],
             },
         ),
+        # Patching double_quote the same way. A double-quoted identifier can
+        # hold any character, and a double quote in it is written twice:
+        # "t""1" names t"1. That's its only escape, so a backslash is an
+        # ordinary character and "a\" is a complete identifier.
+        # https://learn.microsoft.com/en-us/sql/relational-databases/databases/database-identifiers#double-quote-delimited-identifiers
+        RegexLexer(
+            "double_quote",
+            r'"([^"]|"")*"',
+            CodeSegment,
+            segment_kwargs={
+                "quoted_value": (r'"((?:[^"]|"")*)"', 1),
+                "escape_replacements": [(r'""', '"')],
+            },
+        ),
         # Patching comments to remove hash comments
         RegexLexer(
             "inline_comment",
@@ -351,7 +371,95 @@ tsql_dialect.patch_lexer_matchers(
     ]
 )
 
+
+class SquareQuotedIdentifierSegment(IdentifierSegment):
+    """A name in square brackets that grammar matched by its text.
+
+    A quoted name matched by its token type keeps the token's type, so it is
+    a square_quote as well as an identifier. Matched by its text, it would
+    lose that; this class puts it back, so `[int]` carries the same types as
+    any other bracketed name.
+    """
+
+    type = "square_quote"
+
+
+class DoubleQuotedIdentifierSegment(IdentifierSegment):
+    """A name in double quotes that grammar matched by its text.
+
+    The double_quote counterpart of SquareQuotedIdentifierSegment.
+    """
+
+    type = "double_quote"
+
+
+def _optionally_quoted_name_in_set(
+    *names: str,
+    bare_type: str,
+    bare_class: type[CodeSegment] = CodeSegment,
+) -> OneOf:
+    """Match one of these names, bare, in brackets or in double quotes.
+
+    T-SQL treats `int`, `[int]` and `"INT"` as the same name. `[int]` and
+    `"INT"` become quoted_identifier segments that keep their quote type,
+    like any other quoted name. `int` becomes whatever type the caller
+    asks for in bare_type.
+
+    Args:
+        names: The names to match.
+        bare_type: The type for a bare match, e.g. "data_type_identifier".
+        bare_class: The segment class for a bare match.
+    """
+    if not names:
+        # An empty set, e.g. from a typo in a dialect.sets() label, would
+        # otherwise match nothing, silently.
+        raise ValueError("_optionally_quoted_name_in_set needs at least one name.")
+    sorted_names = sorted(names)
+    return OneOf(
+        MultiStringParser(
+            sorted_names,
+            bare_class,
+            type=bare_type,
+            casefold=str.upper,
+        ),
+        MultiStringParser(
+            [f"[{name}]" for name in sorted_names],
+            SquareQuotedIdentifierSegment,
+            type="quoted_identifier",
+            casefold=str.upper,
+        ),
+        MultiStringParser(
+            [f'"{name}"' for name in sorted_names],
+            DoubleQuotedIdentifierSegment,
+            type="quoted_identifier",
+            casefold=str.upper,
+        ),
+    )
+
+
 tsql_dialect.add(
+    # A built-in data type name: `int`, `[int]` or `"int"`. Names, not
+    # keywords; see BUILTIN_DATA_TYPES. A quoted spelling is a
+    # quoted_identifier, like any other quoted name, and the primitive_type
+    # around it says it's a built-in type.
+    BuiltinDataTypeNameGrammar=SegmentGenerator(
+        lambda dialect: _optionally_quoted_name_in_set(
+            *dialect.sets("builtin_data_types"), bare_type="data_type_identifier"
+        )
+    ),
+    BuiltinXmlTypeNameGrammar=_optionally_quoted_name_in_set(
+        "XML", bare_type="data_type_identifier"
+    ),
+    # Built-in types live in the sys schema, so `sys.int` is the built-in
+    # type and `dbo.int` is a user-defined type named int. Microsoft's
+    # parser checks the schema the same way (IsSys in scalarDataType).
+    BuiltinTypeSchemaGrammar=Sequence(
+        _optionally_quoted_name_in_set(
+            "SYS", bare_type="naked_identifier", bare_class=IdentifierSegment
+        ),
+        Ref("DotSegment"),
+        allow_gaps=False,
+    ),
     PercentSegment=TypedParser(
         "percent",
         CodeSegment,
@@ -424,6 +532,29 @@ tsql_dialect.add(
             Ref("EqualsSegment"),
             Ref("QuotedLiteralSegmentOptWithN"),
             optional=True,
+        ),
+    ),
+    # Options of CREATE EXTERNAL MODEL and ALTER EXTERNAL MODEL
+    # https://learn.microsoft.com/en-us/sql/t-sql/statements/create-external-model-transact-sql
+    ExternalModelOptionsGrammar=Bracketed(
+        Delimited(
+            Sequence(
+                OneOf(
+                    "LOCATION",
+                    "API_FORMAT",
+                    "MODEL",
+                    "PARAMETERS",
+                    "LOCAL_RUNTIME_PATH",
+                ),
+                Ref("EqualsSegment"),
+                Ref("QuotedLiteralSegmentOptWithN"),
+            ),
+            Sequence("MODEL_TYPE", Ref("EqualsSegment"), "EMBEDDINGS"),
+            Sequence(
+                "CREDENTIAL",
+                Ref("EqualsSegment"),
+                Ref("ObjectReferenceSegment"),
+            ),
         ),
     ),
     AzureBlobStoragePath=RegexParser(
@@ -521,6 +652,15 @@ tsql_dialect.add(
     ActionParameterSegment=RegexParser(
         r"\$ACTION", CodeSegment, type="action_parameter"
     ),
+    # XML namespace prefixes are case-sensitive, even in a case-insensitive
+    # database, so they aren't identifiers which CP02 could recase.
+    XmlNamespacePrefixSegment=RegexParser(
+        r"[A-Z_\p{L}][A-Z0-9_\p{L}]*", CodeSegment, type="xml_namespace_prefix"
+    ),
+    # $PARTITION.<partition_function>(), parsed as a function name prefix.
+    PartitionFunctionPrefixSegment=RegexParser(
+        r"\$PARTITION", CodeSegment, type="partition_function_prefix"
+    ),
     DatatypeMethodNameIdentifierSegment=SegmentGenerator(
         lambda dialect: RegexParser(
             r"^(" + r"|".join(sorted(dialect.sets("datatype_methods"))) + r")$",
@@ -528,6 +668,16 @@ tsql_dialect.add(
             type="datatype_method_name_identifier",
             ignore_case=False,
         )
+    ),
+    # SELECT allows FOR before OPTION. Keep accepting the reverse order
+    # for compatibility, and keep FOR BROWSE out of cursor declarations.
+    SelectTrailingClausesGrammar=AnySetOf(
+        Ref("ForClauseSegment"),
+        Ref("OptionClauseSegment"),
+    ),
+    CursorSelectTrailingClausesGrammar=AnySetOf(
+        Ref("CursorForClauseSegment"),
+        Ref("OptionClauseSegment"),
     ),
     CursorSelectableGrammar=OneOf(
         OptionallyBracketed(Ref("CursorWithCompoundStatementSegment")),
@@ -568,6 +718,18 @@ tsql_dialect.add(
     ),
 )
 
+# A bare T-SQL name: the characters of Microsoft's Identifier token,
+# FirstLetter (Letter | Digit)* in ScriptDOM's TSql170.g. Every kind of name
+# is built from that one rule (identifier, multiPartIdentifier,
+# dataTypeSchemaObjectName), so table, column, function and type names all
+# use this pattern. Keep them on this one constant: each used to have its own
+# copy, and the function and type name copies froze at ANSI's 2022 pattern
+# while ANSI later allowed a leading underscore (#4377, #4959). Non-ASCII
+# letters are \p{L}: ScriptDOM's lexer takes any non-whitespace character
+# there, and its own comment says the engine uses Unicode letter classes.
+_BARE_NAME_PATTERN = r"[A-Z_\p{L}][A-Z0-9_@$#\p{L}]*"
+
+
 tsql_dialect.replace(
     # Overriding to cover TSQL allowed identifier name characters
     # https://docs.microsoft.com/en-us/sql/relational-databases/databases/database-identifiers
@@ -575,7 +737,7 @@ tsql_dialect.replace(
     NakedIdentifierSegment=SegmentGenerator(
         # Generate the anti template from the set of reserved keywords only
         lambda dialect: RegexParser(
-            r"[A-Z_\p{L}][A-Z0-9_@$#\p{L}]*",
+            _BARE_NAME_PATTERN,
             IdentifierSegment,
             type="naked_identifier",
             anti_template=r"^("
@@ -646,8 +808,12 @@ tsql_dialect.replace(
         # Generate the anti template from the set of reserved keywords
         # minus the function names that are reserved words.
         # T-SQL allows unreserved keywords as function names
+        # A function name is an ordinary name (see _BARE_NAME_PATTERN), so
+        # dbo._f(1) and dbo.f$x(1) are calls. UPDATE is the reserved word
+        # allowed: UPDATE(column) is a function in triggers (updateCall in
+        # ScriptDOM's TSql170.g).
         lambda dialect: RegexParser(
-            r"[A-Z][A-Z0-9_]*|\[[A-Z][A-Z0-9_]*\]",
+            _BARE_NAME_PATTERN,
             CodeSegment,
             type="function_name_identifier",
             anti_template=r"^("
@@ -661,17 +827,20 @@ tsql_dialect.replace(
     DatatypeIdentifierSegment=SegmentGenerator(
         # Generate the anti template reserved keywords
         # T-SQL allows unreserved keywords as data type identifiers
+        # A user-defined type name is an ordinary name (see
+        # _BARE_NAME_PATTERN), so _mytype and dbo.t$x are type names.
         lambda dialect: OneOf(
             RegexParser(
-                r"[A-Z][A-Z0-9_]*|\[[A-Z][A-Z0-9_]*\]",
+                _BARE_NAME_PATTERN,
                 CodeSegment,
                 type="data_type_identifier",
-                # anti_template=r"^(NOT)$",
                 anti_template=r"^("
                 + r"|".join(sorted(dialect.sets("reserved_keywords")))
                 + r")$",
-                # TODO - this is a stopgap until we implement explicit data types
             ),
+            # Every quoted user-defined type name is a quoted_identifier,
+            # bracketed or double-quoted, whatever characters it holds, as in
+            # other dialects.
             Ref("SingleIdentifierGrammar", exclude=Ref("NakedIdentifierSegment")),
         ),
     ),
@@ -695,6 +864,7 @@ tsql_dialect.replace(
         Sequence("GROUP", "BY"),
         Sequence("ORDER", "BY"),
         "HAVING",
+        "QUALIFY",
         Ref("SetOperatorSegment"),
         Ref("WithNoSchemaBindingClauseSegment"),
         Ref("DelimiterGrammar"),
@@ -703,6 +873,7 @@ tsql_dialect.replace(
     GroupByClauseTerminatorGrammar=OneOf(
         Sequence("ORDER", "BY"),
         "HAVING",
+        "QUALIFY",
         "WINDOW",
         "OPTION",
         "FOR",
@@ -788,6 +959,7 @@ tsql_dialect.replace(
         OneOf(
             Ref("BareFunctionSegment"),
             Ref("FunctionSegment"),
+            Ref("FullTextPredicateSegment"),
             Bracketed(
                 OneOf(
                     # We're using the expression segment here rather than the grammar so
@@ -902,7 +1074,12 @@ class StatementSegment(ansi.StatementSegment):
             # https://learn.microsoft.com/en-us/sql/t-sql/statements/statements
             # Ref("CreateDatabaseStatementSegment") -> Override
             Ref("AlterDatabaseStatementSegment"),
+            Ref("AlterSchemaStatementSegment"),
             Ref("RestoreDatabaseStatementSegment"),
+            Ref("BackupStatementSegment"),
+            Ref("CheckpointStatementSegment"),
+            Ref("ExecuteAsStatementSegment"),
+            Ref("RevertStatementSegment"),
             # Ref("DropDatabaseStatementSegment"),
             # Ref("CreateTableStatementSegment"),
             Ref("CreateTableGraphStatementSegment"),
@@ -919,6 +1096,7 @@ class StatementSegment(ansi.StatementSegment):
             Ref("DropProcedureStatementSegment"),
             Ref("DropStatisticsStatementSegment"),
             Ref("DisableTriggerStatementSegment"),
+            Ref("EnableTriggerStatementSegment"),
             Ref("CreatePartitionFunctionSegment"),
             Ref("AlterPartitionSchemeSegment"),
             Ref("CreateMasterKeySegment"),
@@ -927,6 +1105,11 @@ class StatementSegment(ansi.StatementSegment):
             Ref("CreateSecurityPolicySegment"),
             Ref("AlterSecurityPolicySegment"),
             Ref("DropSecurityPolicySegment"),
+            Ref("AddSensitivityClassificationStatementSegment"),
+            Ref("DropSensitivityClassificationStatementSegment"),
+            Ref("CreateEventSessionStatementSegment"),
+            Ref("AlterEventSessionStatementSegment"),
+            Ref("DropEventSessionStatementSegment"),
             Ref("CreateSynonymStatementSegment"),
             Ref("DropSynonymStatementSegment"),
             Ref("CreateServerRoleStatementSegment"),
@@ -964,8 +1147,10 @@ class StatementSegment(ansi.StatementSegment):
             Ref("DeclareStatementSegment"),
             Ref("ExecuteScriptSegment"),
             # Ref("PermissionStatementSegment"),
-            Ref("SetStatementSegment"),
+            # Before SetStatementSegment, which also accepts LANGUAGE, so the
+            # specific statement wins when both match.
             Ref("SetLanguageStatementSegment"),
+            Ref("SetStatementSegment"),
             # Ref("UseStatementSegment"),
             # Unsorted
             Ref("SetLocalVariableStatementSegment"),
@@ -973,6 +1158,7 @@ class StatementSegment(ansi.StatementSegment):
             Ref("CreateTableAsSelectStatementSegment"),
             # Azure Synapse Analytics specific
             Ref("RenameStatementSegment"),
+            Ref("CreateStatisticsStatementSegment"),
             Ref("UpdateStatisticsStatementSegment"),
             Ref("LabelStatementSegment"),
             Ref("CreateTypeStatementSegment"),
@@ -986,6 +1172,9 @@ class StatementSegment(ansi.StatementSegment):
             Ref("CreateExternalTableStatementSegment"),
             Ref("CreateExternalTableAsSelectStatementSegment"),
             Ref("DropExternalTableStatementSegment"),
+            Ref("CreateExternalModelStatementSegment"),
+            Ref("AlterExternalModelStatementSegment"),
+            Ref("DropExternalModelStatementSegment"),
             Ref("CopyIntoTableStatementSegment"),
             Ref("CreateFullTextIndexStatementSegment"),
             Ref("AlterFullTextIndexStatementSegment"),
@@ -998,6 +1187,8 @@ class StatementSegment(ansi.StatementSegment):
             Ref("OpenSymmetricKeySegment"),
             Ref("DbccStatementSegment"),
             Ref("CreateLoginStatementSegment"),
+            Ref("AlterLoginStatementSegment"),
+            Ref("DropLoginStatementSegment"),
             Ref("SetContextInfoSegment"),
             Ref("CreateFullTextCatalogStatementSegment"),
             Ref("CreateFullTextStoplistStatementSegment"),
@@ -1236,13 +1427,13 @@ class RestoreDatabaseStatementSegment(BaseSegment):
     https://learn.microsoft.com/en-us/sql/t-sql/statements/restore-statements-transact-sql
     """
 
-    # Backup device grammar (specific to RESTORE statements)
+    # Backup device grammar (shared with BACKUP statements)
     _backup_device = OneOf(
         Sequence(
             OneOf("DISK", "TAPE", "URL"),
             Ref("EqualsSegment"),
             OneOf(
-                Ref("QuotedLiteralSegment"),
+                Ref("QuotedLiteralSegmentOptWithN"),
                 Ref("ParameterNameSegment"),
             ),
         ),
@@ -1252,7 +1443,7 @@ class RestoreDatabaseStatementSegment(BaseSegment):
         ),
     )
 
-    # Files or filegroups grammar (specific to RESTORE statements)
+    # Files or filegroups grammar (shared with BACKUP statements)
     _files_or_filegroups = OneOf(
         Sequence(
             "FILE",
@@ -1275,7 +1466,7 @@ class RestoreDatabaseStatementSegment(BaseSegment):
         "READ_WRITE_FILEGROUPS",
     )
 
-    # General WITH options grammar (specific to RESTORE statements)
+    # General WITH options grammar (shared with BACKUP statements)
     _general_WITH_options = OneOf(
         # Recovery options
         "RECOVERY",
@@ -1298,7 +1489,17 @@ class RestoreDatabaseStatementSegment(BaseSegment):
         "REPLACE",
         "RESTART",
         "RESTRICTED_USER",
-        "CREDENTIAL",
+        Sequence(
+            "CREDENTIAL",
+            Sequence(
+                Ref("EqualsSegment"),
+                OneOf(
+                    Ref("QuotedLiteralSegmentOptWithN"),
+                    Ref("ParameterNameSegment"),
+                ),
+                optional=True,
+            ),
+        ),
         # Backup set options
         Sequence(
             "FILE",
@@ -1413,6 +1614,166 @@ class RestoreDatabaseStatementSegment(BaseSegment):
     )
 
 
+class BackupStatementSegment(BaseSegment):
+    """A `BACKUP DATABASE` or `BACKUP LOG` statement.
+
+    https://learn.microsoft.com/en-us/sql/t-sql/statements/backup-transact-sql
+    """
+
+    _string_or_parameter = OneOf(
+        Ref("QuotedLiteralSegmentOptWithN"),
+        Ref("ParameterNameSegment"),
+    )
+
+    # Options only BACKUP takes. The ones it shares with RESTORE (CHECKSUM,
+    # STATS, NORECOVERY, MEDIANAME and so on) come from that statement.
+    _backup_WITH_options = OneOf(
+        "DIFFERENTIAL",
+        "COPY_ONLY",
+        Sequence(
+            "COMPRESSION",
+            Bracketed(
+                Sequence(
+                    "ALGORITHM",
+                    Ref("EqualsSegment"),
+                    Ref("NakedIdentifierSegment"),
+                ),
+                optional=True,
+            ),
+        ),
+        "NO_COMPRESSION",
+        "INIT",
+        "NOINIT",
+        "SKIP",
+        "NOSKIP",
+        "FORMAT",
+        "NOFORMAT",
+        "FILE_SNAPSHOT",
+        Sequence(
+            OneOf("NAME", "DESCRIPTION", "MEDIADESCRIPTION", "EXPIREDATE"),
+            Ref("EqualsSegment"),
+            _string_or_parameter,
+        ),
+        Sequence(
+            "RETAINDAYS",
+            Ref("EqualsSegment"),
+            OneOf(Ref("NumericLiteralSegment"), Ref("ParameterNameSegment")),
+        ),
+        Sequence(
+            "ENCRYPTION",
+            Bracketed(
+                Delimited(
+                    Sequence(
+                        "ALGORITHM",
+                        Ref("EqualsSegment"),
+                        Ref("NakedIdentifierSegment"),
+                    ),
+                    Sequence(
+                        "SERVER",
+                        OneOf("CERTIFICATE", Sequence("ASYMMETRIC", "KEY")),
+                        Ref("EqualsSegment"),
+                        Ref("ObjectReferenceSegment"),
+                    ),
+                )
+            ),
+        ),
+    )
+
+    type = "backup_statement"
+    match_grammar: Matchable = Sequence(
+        "BACKUP",
+        OneOf("DATABASE", "LOG"),
+        OneOf(
+            Ref("DatabaseReferenceSegment"),
+            Ref("ParameterNameSegment"),
+        ),
+        Sequence(
+            Delimited(RestoreDatabaseStatementSegment._files_or_filegroups),
+            optional=True,
+        ),
+        "TO",
+        Delimited(RestoreDatabaseStatementSegment._backup_device),
+        AnyNumberOf(
+            Sequence(
+                "MIRROR",
+                "TO",
+                Delimited(RestoreDatabaseStatementSegment._backup_device),
+            ),
+        ),
+        Sequence(
+            "WITH",
+            Delimited(
+                OneOf(
+                    _backup_WITH_options,
+                    RestoreDatabaseStatementSegment._general_WITH_options,
+                )
+            ),
+            optional=True,
+        ),
+    )
+
+
+class CheckpointStatementSegment(BaseSegment):
+    """A `CHECKPOINT` statement.
+
+    https://learn.microsoft.com/en-us/sql/t-sql/language-elements/checkpoint-transact-sql
+    """
+
+    type = "checkpoint_statement"
+    match_grammar: Matchable = Sequence(
+        "CHECKPOINT",
+        Ref("NumericLiteralSegment", optional=True),
+    )
+
+
+class ExecuteAsStatementSegment(BaseSegment):
+    """An `EXECUTE AS` statement, which switches the session's context.
+
+    https://learn.microsoft.com/en-us/sql/t-sql/statements/execute-as-transact-sql
+    """
+
+    type = "execute_as_statement"
+    match_grammar: Matchable = Sequence(
+        OneOf("EXEC", "EXECUTE"),
+        "AS",
+        OneOf(
+            Sequence(
+                OneOf("LOGIN", "USER"),
+                Ref("EqualsSegment"),
+                Ref("QuotedLiteralSegmentOptWithN"),
+                Sequence(
+                    "WITH",
+                    OneOf(
+                        Sequence("NO", "REVERT"),
+                        Sequence("COOKIE", "INTO", Ref("ParameterNameSegment")),
+                    ),
+                    optional=True,
+                ),
+            ),
+            "CALLER",
+        ),
+    )
+
+
+class RevertStatementSegment(BaseSegment):
+    """A `REVERT` statement.
+
+    https://learn.microsoft.com/en-us/sql/t-sql/statements/revert-transact-sql
+    """
+
+    type = "revert_statement"
+    match_grammar: Matchable = Sequence(
+        "REVERT",
+        Sequence(
+            "WITH",
+            "COOKIE",
+            Ref("EqualsSegment"),
+            Ref("ParameterNameSegment"),
+            optional=True,
+        ),
+    )
+
+
 class AlterDatabaseStatementSegment(BaseSegment):
     """An `ALTER DATABASE` statement."""
 
@@ -1429,7 +1790,7 @@ class AlterDatabaseStatementSegment(BaseSegment):
         Sequence(
             "ADD",
             "FILE",
-            Ref("FileSpecSegmentInAlterDatabase"),
+            Delimited(Ref("FileSpecSegmentInAlterDatabase")),
             Sequence(
                 "TO",
                 "FILEGROUP",
@@ -1441,12 +1802,12 @@ class AlterDatabaseStatementSegment(BaseSegment):
             "ADD",
             "LOG",
             "FILE",
-            Delimited(Ref("FileSpecSegmentInAlterDatabase"), min_delimiters=1),
+            Delimited(Ref("FileSpecSegmentInAlterDatabase")),
         ),
         Sequence(
             "REMOVE",
             "FILE",
-            Ref("LiteralSegment"),
+            Ref("NakedOrQuotedIdentifierGrammar"),
         ),
         Sequence(
             "MODIFY",
@@ -1455,12 +1816,41 @@ class AlterDatabaseStatementSegment(BaseSegment):
         ),
     )
 
-    _add_or_modify_filegroups = Sequence(
-        OneOf(
+    _add_or_modify_filegroups = OneOf(
+        Sequence(
             "ADD",
-            "REMOVE",
+            "FILEGROUP",
+            Ref("NakedOrQuotedIdentifierGrammar"),
+            Sequence(
+                "CONTAINS",
+                OneOf("FILESTREAM", "MEMORY_OPTIMIZED_DATA"),
+                optional=True,
+            ),
         ),
-        "FILEGROUP",
+        Sequence(
+            "REMOVE",
+            "FILEGROUP",
+            Ref("NakedOrQuotedIdentifierGrammar"),
+        ),
+        Sequence(
+            "MODIFY",
+            "FILEGROUP",
+            Ref("NakedOrQuotedIdentifierGrammar"),
+            OneOf(
+                "READONLY",
+                "READWRITE",
+                "READ_ONLY",
+                "READ_WRITE",
+                "DEFAULT",
+                Sequence(
+                    "NAME",
+                    Ref("EqualsSegment"),
+                    Ref("NakedOrQuotedIdentifierGrammar"),
+                ),
+                "AUTOGROW_SINGLE_FILE",
+                "AUTOGROW_ALL_FILES",
+            ),
+        ),
     )
 
     _accelerated_database_recovery = Sequence(
@@ -1711,14 +2101,19 @@ class FunctionNameSegment(BaseSegment):
         # Project name, schema identifier, etc.
         AnyNumberOf(
             Sequence(
-                Ref("SingleIdentifierGrammar"),
+                OneOf(
+                    Ref("PartitionFunctionPrefixSegment"),
+                    Ref("SingleIdentifierGrammar"),
+                ),
                 Ref("DotSegment"),
             ),
             terminators=[Ref("BracketedSegment")],
         ),
-        # Base function name
+        # Base function name. A quoted name, bracketed or double-quoted, is a
+        # quoted_identifier whatever characters it holds, as in other dialects.
         OneOf(
             Ref("FunctionNameIdentifierSegment"),
+            Ref("BracketedIdentifierSegment"),
             Ref("QuotedIdentifierSegment"),
             exclude=Ref("DatatypeMethodNameIdentifierSegment"),
             terminators=[Ref("BracketedSegment")],
@@ -1750,7 +2145,7 @@ class LogicalFileNameSegment(BaseSegment):
         "NAME",
         Ref("EqualsSegment"),
         OneOf(
-            Ref("NakedIdentifierSegment"),
+            Ref("NakedOrQuotedIdentifierGrammar"),
             Ref("QuotedLiteralSegmentOptWithN"),
         ),
     )
@@ -1776,7 +2171,10 @@ class FileSpecNewNameSegment(BaseSegment):
         Ref("CommaSegment"),
         "NEWNAME",
         Ref("EqualsSegment"),
-        Ref("QuotedLiteralSegmentOptWithN"),
+        OneOf(
+            Ref("NakedOrQuotedIdentifierGrammar"),
+            Ref("QuotedLiteralSegmentOptWithN"),
+        ),
     )
 
 
@@ -1864,7 +2262,7 @@ class FileSpecSegment(BaseSegment):
 class FileSpecSegmentInAlterDatabase(BaseSegment):
     """A file specification for ALTER DATABASE statements."""
 
-    # make FILENAME optional and add NEWNAME segment
+    # make FILENAME optional and add NEWNAME segment and OFFLINE
     _inner = UnbracketedFileSpecSegment.match_grammar.copy(
         remove=[Ref("FileSpecFileNameSegment")],
         insert=[
@@ -1872,6 +2270,8 @@ class FileSpecSegmentInAlterDatabase(BaseSegment):
             Ref("FileSpecFileNameSegment", optional=True),
         ],
         before=Ref("FileSpecSizeSegment", optional=True),
+    ).copy(
+        insert=[Sequence(Ref("CommaSegment"), "OFFLINE", optional=True)],
     )
 
     type = "file_spec"
@@ -2084,23 +2484,38 @@ class SelectClauseElementSegment(ansi.SelectClauseElementSegment):
         ),
         Sequence(
             "IDENTITY",
-            Bracketed(
-                Ref("DatatypeSegment"),
-                Sequence(
-                    Ref("CommaSegment"),
-                    Ref("SignedSegmentGrammar", optional=True),
-                    Ref("NumericLiteralSegment"),
-                    Ref("CommaSegment"),
-                    Ref("SignedSegmentGrammar", optional=True),
-                    Ref("NumericLiteralSegment"),
-                    optional=True,
-                ),
-            ),
+            Ref("IdentityFunctionContentsSegment"),
             Ref("AliasExpressionSegment"),
         ),
         Sequence(
             Ref("BaseExpressionElementGrammar"),
             Ref("LabelSafeAliasExpressionGrammar", optional=True),
+        ),
+    )
+
+
+class IdentityFunctionContentsSegment(BaseSegment):
+    """`IDENTITY()` function contents, used with `SELECT ... INTO`.
+
+    Typed as function contents so that layout rules treat these brackets like
+    the brackets of any other function, i.e. `IDENTITY(` rather than
+    `IDENTITY (`.
+
+    https://learn.microsoft.com/en-us/sql/t-sql/functions/identity-function-transact-sql
+    """
+
+    type = "function_contents"
+
+    match_grammar = Bracketed(
+        Ref("DatatypeSegment"),
+        Sequence(
+            Ref("CommaSegment"),
+            Ref("SignedSegmentGrammar", optional=True),
+            Ref("NumericLiteralSegment"),
+            Ref("CommaSegment"),
+            Ref("SignedSegmentGrammar", optional=True),
+            Ref("NumericLiteralSegment"),
+            optional=True,
         ),
     )
 
@@ -2213,6 +2628,7 @@ class UnorderedSelectStatementSegment(BaseSegment):
         Ref("WhereClauseSegment", optional=True),
         Ref("GroupByClauseSegment", optional=True),
         Ref("HavingClauseSegment", optional=True),
+        Ref("QualifyClauseSegment", optional=True),
         Ref("NamedWindowSegment", optional=True),
         Ref("OrderByClauseSegment", optional=True),
     )
@@ -2230,15 +2646,20 @@ class InsertStatementSegment(BaseSegment):
     match_grammar = Sequence(
         "INSERT",
         Ref("TopPercentGrammar", optional=True),
+        Ref.keyword("INTO", optional=True),
+        Indent,
         OneOf(
-            Sequence(
-                Ref.keyword("INTO", optional=True),
-                Ref("TableReferenceSegment"),
-            ),
+            Ref("TableReferenceSegment"),
             Ref("OpenQuerySegment"),
         ),
         Ref("PostTableExpressionGrammar", optional=True),
-        Ref("BracketedColumnReferenceListGrammar", optional=True),
+        Dedent,
+        Sequence(
+            Indent,
+            Ref("BracketedColumnReferenceListGrammar"),
+            Dedent,
+            optional=True,
+        ),
         Ref("OutputClauseSegment", optional=True),
         OneOf(
             Ref("SelectableGrammar"),
@@ -2258,7 +2679,9 @@ class BulkInsertStatementSegment(BaseSegment):
     match_grammar = Sequence(
         "BULK",
         "INSERT",
+        Indent,
         Ref("TableReferenceSegment"),
+        Dedent,
         "FROM",
         Ref("QuotedLiteralSegment"),
         Ref("BulkInsertStatementWithSegment", optional=True),
@@ -2328,12 +2751,44 @@ class BulkInsertStatementWithSegment(BaseSegment):
     )
 
 
+class XmlNamespacesClauseSegment(BaseSegment):
+    """An `XMLNAMESPACES` clause, which comes first in a `WITH` clause.
+
+    https://learn.microsoft.com/en-us/sql/t-sql/xml/with-xmlnamespaces
+    """
+
+    type = "xml_namespaces_clause"
+    match_grammar = Sequence(
+        "XMLNAMESPACES",
+        Bracketed(
+            Delimited(
+                OneOf(
+                    Sequence(
+                        Ref("QuotedLiteralSegmentOptWithN"),
+                        "AS",
+                        OneOf(
+                            Ref("XmlNamespacePrefixSegment"),
+                            Ref("QuotedIdentifierSegment"),
+                            Ref("BracketedIdentifierSegment"),
+                        ),
+                    ),
+                    Sequence(
+                        "DEFAULT",
+                        Ref("QuotedLiteralSegmentOptWithN"),
+                    ),
+                ),
+            ),
+        ),
+    )
+
+
 class WithCompoundStatementSegment(BaseSegment):
     """A `SELECT` statement preceded by a selection of `WITH` clauses.
 
     `WITH tab (col1,col2) AS (SELECT a,b FROM x)`
 
-    Overriding ANSI to remove the greedy use of terminators.
+    Overriding ANSI to remove the greedy use of terminators and to allow
+    `XMLNAMESPACES`.
     """
 
     type = "with_compound_statement"
@@ -2343,7 +2798,10 @@ class WithCompoundStatementSegment(BaseSegment):
         Ref.keyword("RECURSIVE", optional=True),
         Conditional(Indent, indented_ctes=True),
         Delimited(
-            Ref("CTEDefinitionSegment"),
+            OneOf(
+                Ref("XmlNamespacesClauseSegment"),
+                Ref("CTEDefinitionSegment"),
+            ),
             terminators=["SELECT"],
         ),
         Conditional(Dedent, indented_ctes=True),
@@ -2368,7 +2826,10 @@ class CursorWithCompoundStatementSegment(BaseSegment):
         Ref.keyword("RECURSIVE", optional=True),
         Conditional(Indent, indented_ctes=True),
         Delimited(
-            Ref("CTEDefinitionSegment"),
+            OneOf(
+                Ref("XmlNamespacesClauseSegment"),
+                Ref("CTEDefinitionSegment"),
+            ),
             terminators=["SELECT"],
         ),
         Conditional(Dedent, indented_ctes=True),
@@ -2403,10 +2864,7 @@ class CursorSelectStatementSegment(BaseSegment):
 
     type = "select_statement"
     match_grammar = CursorUnorderedSelectStatementSegment.match_grammar.copy(
-        insert=[
-            Ref("OptionClauseSegment", optional=True),
-            Ref("CursorForClauseSegment", optional=True),
-        ]
+        insert=[Ref("CursorSelectTrailingClausesGrammar", optional=True)]
     )
 
 
@@ -2428,10 +2886,7 @@ class SelectStatementSegment(BaseSegment):
     type = "select_statement"
     # Remove the Limit and Window statements from ANSI
     match_grammar = UnorderedSelectStatementSegment.match_grammar.copy(
-        insert=[
-            Ref("OptionClauseSegment", optional=True),
-            Ref("ForClauseSegment", optional=True),
-        ]
+        insert=[Ref("SelectTrailingClausesGrammar", optional=True)]
     )
 
 
@@ -2463,10 +2918,9 @@ class WhereClauseSegment(BaseSegment):
 
 
 class CreateIndexStatementSegment(BaseSegment):
-    """A `CREATE INDEX` or `CREATE STATISTICS` statement.
+    """A `CREATE INDEX` statement.
 
     https://docs.microsoft.com/en-us/sql/t-sql/statements/create-index-transact-sql
-    https://docs.microsoft.com/en-us/sql/t-sql/statements/create-statistics-transact-sql
     """
 
     type = "create_index_statement"
@@ -2475,7 +2929,7 @@ class CreateIndexStatementSegment(BaseSegment):
         Ref("OrReplaceGrammar", optional=True),
         Sequence("UNIQUE", optional=True),
         OneOf("CLUSTERED", "NONCLUSTERED", optional=True),
-        OneOf("INDEX", "STATISTICS"),
+        "INDEX",
         Ref("IfNotExistsGrammar", optional=True),
         Ref("IndexReferenceSegment"),
         Indent,
@@ -3574,6 +4028,27 @@ class DropStatisticsStatementSegment(BaseSegment):
     )
 
 
+class CreateStatisticsStatementSegment(BaseSegment):
+    """A `CREATE STATISTICS` statement.
+
+    https://learn.microsoft.com/en-us/sql/t-sql/statements/create-statistics-transact-sql
+    """
+
+    type = "create_statistics_statement"
+    match_grammar = Sequence(
+        "CREATE",
+        "STATISTICS",
+        Ref("IndexReferenceSegment"),
+        Indent,
+        "ON",
+        Ref("TableReferenceSegment"),
+        Ref("BracketedIndexColumnListGrammar"),
+        Ref("WhereClauseSegment", optional=True),
+        Ref("StatisticsOptionsSegment", optional=True),
+        Dedent,
+    )
+
+
 class UpdateStatisticsStatementSegment(BaseSegment):
     """An `UPDATE STATISTICS` statement.
 
@@ -3594,7 +4069,42 @@ class UpdateStatisticsStatementSegment(BaseSegment):
             ),
             optional=True,
         ),
-        Sequence("WITH", OneOf("FULLSCAN", "RESAMPLE"), optional=True),
+        Ref("StatisticsOptionsSegment", optional=True),
+    )
+
+
+class StatisticsOptionsSegment(BaseSegment):
+    """The `WITH` options of `CREATE STATISTICS` and `UPDATE STATISTICS`.
+
+    https://learn.microsoft.com/en-us/sql/t-sql/statements/create-statistics-transact-sql
+    https://learn.microsoft.com/en-us/sql/t-sql/statements/update-statistics-transact-sql
+    """
+
+    type = "statistics_options"
+    _option = OneOf(
+        "FULLSCAN",
+        Sequence("SAMPLE", Ref("NumericLiteralSegment"), OneOf("PERCENT", "ROWS")),
+        Sequence("RESAMPLE", Ref("OnPartitionsSegment", optional=True)),
+        "ALL",
+        "COLUMNS",
+        "INDEX",
+        "NORECOMPUTE",
+        Sequence(
+            OneOf("PERSIST_SAMPLE_PERCENT", "INCREMENTAL", "AUTO_DROP"),
+            Ref("EqualsSegment"),
+            OneOf("ON", "OFF"),
+        ),
+        Sequence(
+            OneOf("STATS_STREAM", "ROWCOUNT", "PAGECOUNT", "MAXDOP"),
+            Ref("EqualsSegment"),
+            Ref("LiteralGrammar"),
+        ),
+    )
+    # The docs write the separator as `[ , ]`: the comma is optional.
+    match_grammar = Sequence(
+        "WITH",
+        _option,
+        AnyNumberOf(Sequence(Ref("CommaSegment", optional=True), _option)),
     )
 
 
@@ -3871,14 +4381,68 @@ class BracketedArguments(ansi.BracketedArguments):
 
     match_grammar = Bracketed(
         Delimited(
-            OneOf(
-                # TSQL allows optional MAX in some data types
-                "MAX",
-                Ref("ExpressionSegment"),
+            # TSQL allows optional MAX in some data types
+            "MAX",
+            # The base type in vector(3, float16) is a name, not a column
+            MultiStringParser(
+                ["FLOAT16", "FLOAT32"],
+                CodeSegment,
+                type="data_type_identifier",
             ),
+            Ref("ExpressionSegment"),
             # The brackets might be empty for some cases...
             optional=True,
         ),
+    )
+
+
+class PrimitiveTypeSegment(BaseSegment):
+    """A built-in T-SQL data type.
+
+    T-SQL reads a data type as a name and looks it up afterwards, so a
+    built-in type is matched as a name, quoted or not, and wrapped here to
+    tell it apart from a user-defined one. The words
+    that do decide structure (DOUBLE PRECISION, NATIONAL, VARYING) stay
+    keywords, as they are in Microsoft's grammar.
+
+    Microsoft calls these system data types. The node is primitive_type
+    because that's sqlfluff's name for a dialect's own types in other
+    dialects too, and rules such as CP01 and CP05 look for it. Here it
+    means built in, not simple: TABLE and CURSOR are built in as well.
+    https://learn.microsoft.com/en-us/sql/t-sql/data-types/data-types-transact-sql
+    """
+
+    type = "primitive_type"
+    match_grammar = OneOf(
+        Sequence("DOUBLE", "PRECISION"),
+        # xml(DOCUMENT schema_collection) and xml(CONTENT schema_collection)
+        Sequence(
+            Ref("BuiltinTypeSchemaGrammar", optional=True),
+            Ref("BuiltinXmlTypeNameGrammar"),
+            Bracketed(
+                OneOf("DOCUMENT", "CONTENT", optional=True),
+                Ref("ObjectReferenceSegment"),
+            ),
+        ),
+        # NATIONAL and VARYING are accepted around any built-in name, so this
+        # is looser than the server: `national int` parses here. Microsoft's
+        # grammar has the same shape (sqlDataTypeWithNational and
+        # sqlDataTypeWithoutNational in TSql170.g). Which pairs are valid
+        # (national char, char varying, binary varying...) is a check on the
+        # name afterwards, ProcessNationalAndVarying in
+        # TSql80ParserBaseInternal.cs, not grammar structure. Listing those
+        # pairs here would mean a second list of type names to keep in step
+        # with BUILTIN_DATA_TYPES.
+        Sequence(
+            Ref.keyword("NATIONAL", optional=True),
+            Ref("BuiltinTypeSchemaGrammar", optional=True),
+            Ref("BuiltinDataTypeNameGrammar"),
+            Ref.keyword("VARYING", optional=True),
+            Ref("BracketedArguments", optional=True),
+        ),
+        # Reserved words, so never names.
+        "CURSOR",
+        "TABLE",
     )
 
 
@@ -3888,104 +4452,28 @@ class DatatypeSegment(BaseSegment):
     Updated for Transact-SQL to comprehensively support all T-SQL data types.
     Based on:
     https://learn.microsoft.com/en-us/sql/t-sql/data-types/data-types-transact-sql
+
+    Every data type is either built in, wrapped in a primitive_type, or
+    user-defined. A user-defined type has no marker of its own: it's a
+    data_type with no primitive_type in it. That's because no other dialect
+    marks user-defined types, so T-SQL doesn't either, and they get the
+    same tree here as everywhere else. If a marker is ever wanted, it
+    belongs in every dialect, not only this one.
     """
 
     type = "data_type"
     match_grammar = Sequence(
-        # Some dialects allow optional qualification of data types with schemas
-        Sequence(
-            Ref("SingleIdentifierGrammar"),
-            Ref("DotSegment"),
-            allow_gaps=False,
-            optional=True,
-        ),
         OneOf(
-            # Exact numeric types - no parameters
-            "TINYINT",
-            "SMALLINT",
-            "INT",
-            "BIGINT",
-            "BIT",
-            "MONEY",
-            "SMALLMONEY",
-            # Exact numeric types - with optional precision and scale
-            Sequence(
-                OneOf("DECIMAL", "NUMERIC", "DEC"),
-                Ref("BracketedArguments", optional=True),
-            ),
-            # Approximate numeric types
-            Sequence(
-                "FLOAT",
-                Ref("BracketedArguments", optional=True),
-            ),
-            Sequence(
-                "DOUBLE",
-                "PRECISION",
-            ),
-            "REAL",
-            # Date and time types
-            "DATE",
-            "SMALLDATETIME",
-            "DATETIME",
-            Sequence(
-                OneOf("TIME", "DATETIME2", "DATETIMEOFFSET"),
-                Ref("BracketedArguments", optional=True),
-            ),
-            # Character string types
-            Sequence(
-                OneOf("CHAR", "CHARACTER"),
-                Ref.keyword("VARYING", optional=True),
-                Ref("BracketedArguments", optional=True),
-            ),
-            Sequence(
-                "VARCHAR",
-                Ref("BracketedArguments", optional=True),
-            ),
-            "TEXT",
-            # Unicode character string types
-            Sequence(
-                OneOf("NCHAR", Sequence("NATIONAL", OneOf("CHAR", "CHARACTER"))),
-                Ref.keyword("VARYING", optional=True),
-                Ref("BracketedArguments", optional=True),
-            ),
-            Sequence(
-                OneOf("NVARCHAR", Sequence("NATIONAL", "CHARACTER", "VARYING")),
-                Ref("BracketedArguments", optional=True),
-            ),
-            "NTEXT",
-            # Binary string types
-            Sequence(
-                OneOf("BINARY", "VARBINARY"),
-                Ref("BracketedArguments", optional=True),
-            ),
-            "IMAGE",
-            # Other data types
-            "CURSOR",
-            "SQL_VARIANT",
-            "TABLE",
-            "TIMESTAMP",
-            "ROWVERSION",
-            "UNIQUEIDENTIFIER",
-            Sequence(
-                "XML",
-                Bracketed(
-                    OneOf("DOCUMENT", "CONTENT", optional=True),
-                    Ref("ObjectReferenceSegment"),
-                    optional=True,
-                ),
-            ),
-            "JSON",
-            # Spatial types
-            "GEOGRAPHY",
-            "GEOMETRY",
-            "HIERARCHYID",
-            # Vector type (Azure SQL Database)
-            Sequence(
-                "VECTOR",
-                Ref("BracketedArguments", optional=True),
-            ),
+            # Takes its own optional sys qualifier.
+            Ref("PrimitiveTypeSegment"),
             Sequence(
                 # User-defined data types & type identifiers (e.g., [sys].[sysname])
+                Sequence(
+                    Ref("SingleIdentifierGrammar"),
+                    Ref("DotSegment"),
+                    allow_gaps=False,
+                    optional=True,
+                ),
                 Ref("DatatypeIdentifierSegment"),
                 Ref("BracketedArguments", optional=True),
             ),
@@ -4008,11 +4496,29 @@ class CreateSequenceOptionsSegment(BaseSegment):
             "AS",
             Ref("DatatypeSegment"),
         ),
-        Sequence("START", "WITH", Ref("NumericLiteralSegment")),
-        Sequence("INCREMENT", "BY", Ref("NumericLiteralSegment")),
-        Sequence("MINVALUE", Ref("NumericLiteralSegment")),
+        Sequence(
+            "START",
+            "WITH",
+            Ref("SignedSegmentGrammar", optional=True),
+            Ref("NumericLiteralSegment"),
+        ),
+        Sequence(
+            "INCREMENT",
+            "BY",
+            Ref("SignedSegmentGrammar", optional=True),
+            Ref("NumericLiteralSegment"),
+        ),
+        Sequence(
+            "MINVALUE",
+            Ref("SignedSegmentGrammar", optional=True),
+            Ref("NumericLiteralSegment"),
+        ),
         Sequence("NO", "MINVALUE"),
-        Sequence("MAXVALUE", Ref("NumericLiteralSegment")),
+        Sequence(
+            "MAXVALUE",
+            Ref("SignedSegmentGrammar", optional=True),
+            Ref("NumericLiteralSegment"),
+        ),
         Sequence("NO", "MAXVALUE"),
         Sequence(
             Sequence("NO", optional=True),
@@ -4020,7 +4526,56 @@ class CreateSequenceOptionsSegment(BaseSegment):
         ),
         Sequence(
             "CACHE",
+            Ref("NumericLiteralSegment", optional=True),
+        ),
+        Sequence(
+            "NO",
+            "CACHE",
+        ),
+    )
+
+
+class AlterSequenceOptionsSegment(ansi.AlterSequenceOptionsSegment):
+    """Options for Alter Sequence statement.
+
+    https://learn.microsoft.com/en-us/sql/t-sql/statements/alter-sequence-transact-sql
+    """
+
+    match_grammar = OneOf(
+        Sequence(
+            "RESTART",
+            Sequence(
+                "WITH",
+                Ref("SignedSegmentGrammar", optional=True),
+                Ref("NumericLiteralSegment"),
+                optional=True,
+            ),
+        ),
+        Sequence(
+            "INCREMENT",
+            "BY",
+            Ref("SignedSegmentGrammar", optional=True),
             Ref("NumericLiteralSegment"),
+        ),
+        Sequence(
+            "MINVALUE",
+            Ref("SignedSegmentGrammar", optional=True),
+            Ref("NumericLiteralSegment"),
+        ),
+        Sequence("NO", "MINVALUE"),
+        Sequence(
+            "MAXVALUE",
+            Ref("SignedSegmentGrammar", optional=True),
+            Ref("NumericLiteralSegment"),
+        ),
+        Sequence("NO", "MAXVALUE"),
+        Sequence(
+            Sequence("NO", optional=True),
+            "CYCLE",
+        ),
+        Sequence(
+            "CACHE",
+            Ref("NumericLiteralSegment", optional=True),
         ),
         Sequence(
             "NO",
@@ -4501,6 +5056,7 @@ class SetStatementSegment(BaseSegment):
                         Ref("ParameterNameSegment"),
                     ),
                 ),
+                Sequence("FIPS_FLAGGER", Ref("QuotedLiteralSegment")),
                 Sequence(
                     Delimited(
                         "DATEFIRST",
@@ -4536,7 +5092,7 @@ class SetStatementSegment(BaseSegment):
                         "SHOWPLAN_XML",
                         Sequence(
                             "STATISTICS",
-                            OneOf(
+                            Delimited(
                                 "IO",
                                 "PROFILE",
                                 "TIME",
@@ -4733,29 +5289,7 @@ class MLTableExpressionSegment(BaseSegment):
     type = "ml_table_expression"
     match_grammar: Matchable = Sequence(
         "PREDICT",
-        Bracketed(
-            # MODEL = @model or MODEL = model_literal
-            Sequence(
-                "MODEL",
-                Ref("EqualsSegment"),
-                OneOf(
-                    Ref("ParameterNameSegment"),
-                    Ref("ObjectReferenceSegment"),
-                ),
-            ),
-            Ref("CommaSegment"),
-            # DATA = object AS table_alias
-            Sequence(
-                "DATA",
-                Ref("EqualsSegment"),
-                OneOf(
-                    Ref("TableReferenceSegment"),
-                    Ref("ObjectReferenceSegment"),
-                ),
-                "AS",
-                Ref("SingleIdentifierGrammar"),
-            ),
-        ),
+        Ref("PredictFunctionContentsSegment"),
         # WITH ( result_set_definition )
         "WITH",
         Bracketed(
@@ -4772,6 +5306,41 @@ class MLTableExpressionSegment(BaseSegment):
                     ),
                 ),
             ),
+        ),
+    )
+
+
+class PredictFunctionContentsSegment(BaseSegment):
+    """`PREDICT()` function contents.
+
+    Typed as function contents so that layout rules treat these brackets like
+    the brackets of any other function, i.e. `PREDICT(` rather than
+    `PREDICT (`.
+    """
+
+    type = "function_contents"
+
+    match_grammar = Bracketed(
+        # MODEL = @model or MODEL = model_literal
+        Sequence(
+            "MODEL",
+            Ref("EqualsSegment"),
+            OneOf(
+                Ref("ParameterNameSegment"),
+                Ref("ObjectReferenceSegment"),
+            ),
+        ),
+        Ref("CommaSegment"),
+        # DATA = object AS table_alias
+        Sequence(
+            "DATA",
+            Ref("EqualsSegment"),
+            OneOf(
+                Ref("TableReferenceSegment"),
+                Ref("ObjectReferenceSegment"),
+            ),
+            "AS",
+            Ref("SingleIdentifierGrammar"),
         ),
     )
 
@@ -4860,6 +5429,19 @@ class JsonAggFunctionNameSegment(BaseSegment):
     match_grammar = OneOf("JSON_ARRAYAGG", "JSON_OBJECTAGG")
 
 
+class AiGenerateEmbeddingsFunctionNameSegment(BaseSegment):
+    """AI_GENERATE_EMBEDDINGS function name segment.
+
+    https://learn.microsoft.com/en-us/sql/t-sql/functions/ai-generate-embeddings-transact-sql
+
+    Need to be able to specify this as type function_name
+    so that linting rules identify it properly
+    """
+
+    type = "function_name"
+    match_grammar = Sequence("AI_GENERATE_EMBEDDINGS")
+
+
 class RankFunctionNameSegment(BaseSegment):
     """Rank function name segment.
 
@@ -4910,6 +5492,8 @@ class WithinGroupFunctionNameSegment(BaseSegment):
     https://docs.microsoft.com/en-us/sql/t-sql/functions/string-agg-transact-sql
     https://docs.microsoft.com/en-us/sql/t-sql/functions/percentile-cont-transact-sql
     https://docs.microsoft.com/en-us/sql/t-sql/functions/percentile-disc-transact-sql
+    https://learn.microsoft.com/en-us/sql/t-sql/functions/approx-percentile-cont-transact-sql
+    https://learn.microsoft.com/en-us/sql/t-sql/functions/approx-percentile-disc-transact-sql
 
     Need to be able to specify this as type function_name
     so that linting rules identify it properly
@@ -4920,6 +5504,8 @@ class WithinGroupFunctionNameSegment(BaseSegment):
         "STRING_AGG",
         "PERCENTILE_CONT",
         "PERCENTILE_DISC",
+        "APPROX_PERCENTILE_CONT",
+        "APPROX_PERCENTILE_DISC",
     )
 
 
@@ -5035,6 +5621,29 @@ class ReplicateFunctionContentsSegment(BaseSegment):
             ),
             Ref("CommaSegment"),
             Ref("ExpressionSegment"),
+        ),
+    )
+
+
+class AiGenerateEmbeddingsFunctionContentsSegment(BaseSegment):
+    """AI_GENERATE_EMBEDDINGS function contents.
+
+    https://learn.microsoft.com/en-us/sql/t-sql/functions/ai-generate-embeddings-transact-sql
+    """
+
+    type = "function_contents"
+
+    match_grammar = Bracketed(
+        Ref("ExpressionSegment"),  # source
+        "USE",
+        "MODEL",
+        # The model name is a single identifier, kept out of object_reference
+        # so that references rules don't treat it as a column.
+        Ref("SingleIdentifierGrammar"),
+        Sequence(
+            "PARAMETERS",
+            Ref("ExpressionSegment"),
+            optional=True,
         ),
     )
 
@@ -5294,6 +5903,10 @@ class FunctionSegment(BaseSegment):
             Ref("ReplicateFunctionContentsSegment"),
         ),
         Sequence(
+            Ref("AiGenerateEmbeddingsFunctionNameSegment"),
+            Ref("AiGenerateEmbeddingsFunctionContentsSegment"),
+        ),
+        Sequence(
             Ref("WithinGroupFunctionNameSegment"),
             Ref("FunctionContentsSegment"),
             Ref("WithinGroupClause", optional=True),
@@ -5474,6 +6087,38 @@ class AlterTableStatementSegment(BaseSegment):
                 Ref("ParameterNameSegment"),
                 Ref("EqualsSegment", optional=True),
                 OneOf(Ref("LiteralGrammar"), Ref("NakedIdentifierSegment")),
+            ),
+            # https://learn.microsoft.com/en-us/sql/t-sql/statements/alter-table-transact-sql
+            # ALTER COLUMN column { ADD | DROP } { ROWGUIDCOL | PERSISTED | ... }
+            Sequence(
+                "ALTER",
+                "COLUMN",
+                Ref("SingleIdentifierGrammar"),
+                OneOf(
+                    Sequence(
+                        OneOf("ADD", "DROP"),
+                        OneOf(
+                            "ROWGUIDCOL",
+                            "PERSISTED",
+                            Sequence("NOT", "FOR", "REPLICATION"),
+                            "SPARSE",
+                            "HIDDEN",
+                        ),
+                    ),
+                    Sequence(
+                        OneOf("ADD", "DROP"),
+                        "MASKED",
+                        Sequence(
+                            "WITH",
+                            Bracketed(
+                                "FUNCTION",
+                                Ref("EqualsSegment"),
+                                Ref("QuotedLiteralSegmentOptWithN"),
+                            ),
+                            optional=True,
+                        ),
+                    ),
+                ),
             ),
             Sequence(
                 "ALTER",
@@ -5866,16 +6511,28 @@ class OpenXmlSegment(BaseSegment):
 
     match_grammar = Sequence(
         "OPENXML",
-        Bracketed(
-            Sequence(
-                Delimited(
-                    Ref("ParameterNameSegment"),
-                    Ref("QuotedLiteralSegmentOptWithN"),
-                    Ref("NumericLiteralSegment", optional=True),
-                )
-            )
-        ),
+        Ref("OpenXmlFunctionContentsSegment"),
         _with_clause,
+    )
+
+
+class OpenXmlFunctionContentsSegment(BaseSegment):
+    """`OPENXML` function contents.
+
+    Typed as function contents so that layout rules treat these brackets like
+    the brackets of any other function, i.e. `OPENXML(` rather than `OPENXML (`.
+    """
+
+    type = "function_contents"
+
+    match_grammar = Bracketed(
+        Sequence(
+            Delimited(
+                Ref("ParameterNameSegment"),
+                Ref("QuotedLiteralSegmentOptWithN"),
+                Ref("NumericLiteralSegment", optional=True),
+            )
+        )
     )
 
 
@@ -6122,7 +6779,12 @@ class TransactionStatementSegment(BaseSegment):
             Sequence("DISTRIBUTED", optional=True),
             Ref("TransactionGrammar"),
             Ref("SingleIdentifierGrammar", optional=True),
-            Sequence("WITH", "MARK", Ref("QuotedIdentifierSegment"), optional=True),
+            Sequence(
+                "WITH",
+                "MARK",
+                Ref("QuotedLiteralSegmentOptWithN", optional=True),
+                optional=True,
+            ),
         ),
         Sequence(
             OneOf("COMMIT", "ROLLBACK"),
@@ -6256,92 +6918,105 @@ class OpenRowSetSegment(BaseSegment):
     type = "openrowset_segment"
     match_grammar = Sequence(
         "OPENROWSET",
-        Bracketed(
-            OneOf(
-                Sequence(
+        Ref("OpenRowSetFunctionContentsSegment"),
+        Ref("OpenRowSetWithClauseSegment", optional=True),
+    )
+
+
+class OpenRowSetFunctionContentsSegment(BaseSegment):
+    """`OPENROWSET` function contents.
+
+    Typed as function contents so that layout rules treat these brackets like
+    the brackets of any other function, i.e. `OPENROWSET(` rather than
+    `OPENROWSET (`.
+    """
+
+    type = "function_contents"
+
+    match_grammar = Bracketed(
+        OneOf(
+            Sequence(
+                Ref("QuotedLiteralSegment"),
+                Ref("CommaSegment"),
+                OneOf(
+                    Sequence(
+                        Ref("QuotedLiteralSegment"),
+                        Ref("DelimiterGrammar"),
+                        Ref("QuotedLiteralSegment"),
+                        Ref("DelimiterGrammar"),
+                        Ref("QuotedLiteralSegment"),
+                    ),
                     Ref("QuotedLiteralSegment"),
-                    Ref("CommaSegment"),
-                    OneOf(
-                        Sequence(
-                            Ref("QuotedLiteralSegment"),
-                            Ref("DelimiterGrammar"),
-                            Ref("QuotedLiteralSegment"),
-                            Ref("DelimiterGrammar"),
-                            Ref("QuotedLiteralSegment"),
-                        ),
-                        Ref("QuotedLiteralSegment"),
-                    ),
-                    Ref("CommaSegment"),
-                    OneOf(
-                        Ref("TableReferenceSegment"),
-                        Ref("QuotedLiteralSegment"),
-                    ),
                 ),
-                Sequence(
-                    "BULK",
-                    # Data filepath(s)
-                    OptionallyBracketed(
-                        Delimited(Ref("QuotedLiteralSegmentOptWithN")),
+                Ref("CommaSegment"),
+                OneOf(
+                    Ref("TableReferenceSegment"),
+                    Ref("QuotedLiteralSegment"),
+                ),
+            ),
+            Sequence(
+                "BULK",
+                # Data filepath(s)
+                OptionallyBracketed(
+                    Delimited(Ref("QuotedLiteralSegmentOptWithN")),
+                ),
+                Ref("CommaSegment"),
+                Delimited(
+                    # Bulk options taking normal or unicode strings
+                    Sequence(
+                        OneOf(
+                            "DATA_SOURCE",
+                            "CODEPAGE",
+                            "DATAFILETYPE",
+                            "FORMAT",
+                            "FORMATFILE",
+                            "FORMATFILE_DATA_SOURCE",
+                            "FIELDTERMINATOR",
+                            "ROWTERMINATOR",
+                            "FIELDQUOTE",
+                            "ESCAPE_CHAR",
+                            "DATA_COMPRESSION",
+                            "PARSER_VERSION",
+                            "ERRORFILE",
+                            "ERRORFILE_LOCATION",
+                            "ERRORFILE_DATA_SOURCE",
+                            "ROWSET_OPTIONS",
+                        ),
+                        Ref("EqualsSegment"),
+                        Ref("QuotedLiteralSegmentOptWithN"),
                     ),
-                    Ref("CommaSegment"),
-                    Delimited(
-                        # Bulk options taking normal or unicode strings
-                        Sequence(
-                            OneOf(
-                                "DATA_SOURCE",
-                                "CODEPAGE",
-                                "DATAFILETYPE",
-                                "FORMAT",
-                                "FORMATFILE",
-                                "FORMATFILE_DATA_SOURCE",
-                                "FIELDTERMINATOR",
-                                "ROWTERMINATOR",
-                                "FIELDQUOTE",
-                                "ESCAPE_CHAR",
-                                "DATA_COMPRESSION",
-                                "PARSER_VERSION",
-                                "ERRORFILE",
-                                "ERRORFILE_LOCATION",
-                                "ERRORFILE_DATA_SOURCE",
-                                "ROWSET_OPTIONS",
-                            ),
-                            Ref("EqualsSegment"),
-                            Ref("QuotedLiteralSegmentOptWithN"),
+                    # Bulk options that take numeric or boolean types
+                    Sequence(
+                        OneOf(
+                            "FIRSTROW",
+                            "LASTROW",
+                            "MAXERRORS",
+                            "ROWS_PER_BATCH",
+                            "HEADER_ROW",
                         ),
-                        # Bulk options that take numeric or boolean types
-                        Sequence(
-                            OneOf(
-                                "FIRSTROW",
-                                "LASTROW",
-                                "MAXERRORS",
-                                "ROWS_PER_BATCH",
-                                "HEADER_ROW",
-                            ),
-                            Ref("EqualsSegment"),
-                            Ref("LiteralGrammar"),
-                        ),
-                        Sequence(
-                            "ORDER",
-                            OptionallyBracketed(
-                                Delimited(
-                                    Sequence(
-                                        Ref("ColumnReferenceSegment"),
-                                        OneOf("ASC", "DESC", optional=True),
-                                    ),
+                        Ref("EqualsSegment"),
+                        Ref("LiteralGrammar"),
+                    ),
+                    Sequence(
+                        "ORDER",
+                        OptionallyBracketed(
+                            Delimited(
+                                Sequence(
+                                    Ref("ColumnReferenceSegment"),
+                                    OneOf("ASC", "DESC", optional=True),
                                 ),
                             ),
-                            Ref("UniqueKeyGrammar", optional=True),
                         ),
-                        OneOf(
-                            "SINGLE_BLOB",
-                            "SINGLE_CLOB",
-                            "SINGLE_NCLOB",
-                        ),
+                        Ref("UniqueKeyGrammar", optional=True),
+                    ),
+                    OneOf(
+                        "SINGLE_BLOB",
+                        "SINGLE_CLOB",
+                        "SINGLE_NCLOB",
                     ),
                 ),
             ),
         ),
-        Ref("OpenRowSetWithClauseSegment", optional=True),
     )
 
 
@@ -6402,6 +7077,7 @@ class DeleteStatementSegment(BaseSegment):
             Sequence(
                 Ref("TopPercentGrammar", optional=True),
                 Ref.keyword("FROM", optional=True),
+                Indent,
                 OneOf(
                     Sequence(
                         Sequence(
@@ -6417,16 +7093,10 @@ class DeleteStatementSegment(BaseSegment):
                         Ref("TableReferenceSegment"),
                         Ref("PostTableExpressionGrammar", optional=True),
                     ),
-                    Sequence(
-                        "OPENQUERY",
-                        Bracketed(
-                            Ref("NakedIdentifierSegment"),
-                            Ref("CommaSegment"),
-                            Ref("QuotedLiteralSegment"),
-                        ),
-                    ),
+                    Ref("OpenQuerySegment"),
                     Ref("OpenRowSetSegment"),
                 ),
+                Dedent,
                 Ref("OutputClauseSegment", optional=True),
                 Ref("FromClauseSegment", optional=True),
                 OneOf(
@@ -6438,9 +7108,13 @@ class DeleteStatementSegment(BaseSegment):
             # Azure Synapse Analytics-specific
             Sequence(
                 "FROM",
+                Indent,
                 Ref("TableReferenceSegment"),
+                Dedent,
                 "JOIN",
+                Indent,
                 Ref("TableReferenceSegment"),
+                Dedent,
                 Ref("JoinOnConditionSegment"),
                 Ref("WhereClauseSegment", optional=True),
             ),
@@ -6492,10 +7166,18 @@ class TableExpressionSegment(BaseSegment):
         Ref("BareFunctionSegment"),
         Ref("FunctionSegment"),
         Ref("ContainstableSegment"),
+        Ref("FreetexttableSegment"),
         Ref("OpenRowSetSegment"),
         Ref("OpenJsonSegment"),
         Ref("OpenXmlSegment"),
         Ref("OpenQuerySegment"),
+        # OPENDATASOURCE() takes the place of the linked server name in a
+        # four-part object name.
+        Sequence(
+            Ref("OpenDataSourceSegment"),
+            Ref("DotSegment"),
+            Ref("TableReferenceSegment"),
+        ),
         Ref("TableReferenceSegment"),
         Ref("StorageLocationSegment"),
         # Nested Selects
@@ -6546,6 +7228,7 @@ class GroupByClauseSegment(BaseSegment):
             terminators=[
                 # Clauses that can follow GROUP BY
                 "HAVING",
+                "QUALIFY",
                 "WINDOW",
                 Sequence("ORDER", "BY"),
                 "OPTION",
@@ -6594,6 +7277,24 @@ class HavingClauseSegment(BaseSegment):
     type = "having_clause"
     match_grammar = Sequence(
         "HAVING",
+        Indent,
+        OptionallyBracketed(Ref("ExpressionSegment")),
+        Dedent,
+    )
+
+
+class QualifyClauseSegment(BaseSegment):
+    """A `QUALIFY` clause like in `SELECT`.
+
+    Microsoft Fabric Data Warehouse supports this clause between `HAVING`
+    and `ORDER BY`.
+
+    https://learn.microsoft.com/en-us/sql/t-sql/queries/select-qualify-clause-transact-sql
+    """
+
+    type = "qualify_clause"
+    match_grammar = Sequence(
+        "QUALIFY",
         Indent,
         OptionallyBracketed(Ref("ExpressionSegment")),
         Dedent,
@@ -6760,9 +7461,14 @@ class SetLanguageStatementSegment(BaseSegment):
     match_grammar = Sequence(
         "SET",
         "LANGUAGE",
+        # A language is given as a string, N'...' included, a variable, or a
+        # name in any spelling, as in Microsoft's parser (a general SET
+        # command whose value is a literal or an identifier).
         OneOf(
-            Ref("QuotedLiteralSegment"),
+            Ref("QuotedLiteralSegmentOptWithN"),
+            Ref("ParameterNameSegment"),
             Ref("BracketedIdentifierSegment"),
+            Ref("QuotedIdentifierSegment"),
             Ref("NakedIdentifierSegment"),
         ),
     )
@@ -7002,7 +7708,7 @@ class SetOperatorSegment(BaseSegment):
 class SetExpressionSegment(BaseSegment):
     """A set expression with either Union, Minus, Except or Intersect.
 
-    Overriding ANSI to include OPTION clause.
+    Overriding ANSI to include FOR and OPTION clauses.
     """
 
     type = "set_expression"
@@ -7017,7 +7723,7 @@ class SetExpressionSegment(BaseSegment):
             min_times=1,
         ),
         Ref("OrderByClauseSegment", optional=True),
-        Ref("OptionClauseSegment", optional=True),
+        Ref("SelectTrailingClausesGrammar", optional=True),
     )
 
 
@@ -7035,7 +7741,7 @@ class CursorSetExpressionSegment(BaseSegment):
             min_times=1,
         ),
         Ref("OrderByClauseSegment", optional=True),
-        Ref("OptionClauseSegment", optional=True),
+        Ref("CursorSelectTrailingClausesGrammar", optional=True),
     )
 
 
@@ -7071,6 +7777,7 @@ class ForClauseSegment(BaseSegment):
             "BROWSE",
             Sequence(
                 "JSON",
+                Indent,
                 Delimited(
                     OneOf(
                         "AUTO",
@@ -7087,9 +7794,11 @@ class ForClauseSegment(BaseSegment):
                     Ref.keyword("INCLUDE_NULL_VALUES", optional=True),
                     Ref.keyword("WITHOUT_ARRAY_WRAPPER", optional=True),
                 ),
+                Dedent,
             ),
             Sequence(
                 "XML",
+                Indent,
                 OneOf(
                     Delimited(
                         Sequence(
@@ -7135,6 +7844,7 @@ class ForClauseSegment(BaseSegment):
                         ),
                     ),
                 ),
+                Dedent,
             ),
         ),
     )
@@ -7152,6 +7862,7 @@ class CursorForClauseSegment(BaseSegment):
         OneOf(
             Sequence(
                 "JSON",
+                Indent,
                 Delimited(
                     OneOf(
                         "AUTO",
@@ -7168,9 +7879,11 @@ class CursorForClauseSegment(BaseSegment):
                     Ref.keyword("INCLUDE_NULL_VALUES", optional=True),
                     Ref.keyword("WITHOUT_ARRAY_WRAPPER", optional=True),
                 ),
+                Dedent,
             ),
             Sequence(
                 "XML",
+                Indent,
                 OneOf(
                     Delimited(
                         Sequence(
@@ -7216,6 +7929,7 @@ class CursorForClauseSegment(BaseSegment):
                         ),
                     ),
                 ),
+                Dedent,
             ),
         ),
     )
@@ -7443,6 +8157,31 @@ class CreateSchemaStatementSegment(BaseSegment):
             Ref("RoleReferenceSegment"),
             optional=True,
         ),
+    )
+
+
+class AlterSchemaStatementSegment(BaseSegment):
+    """An `ALTER SCHEMA` statement.
+
+    https://learn.microsoft.com/en-us/sql/t-sql/statements/alter-schema-transact-sql
+    """
+
+    type = "alter_schema_statement"
+    match_grammar = Sequence(
+        "ALTER",
+        "SCHEMA",
+        Ref("SchemaReferenceSegment"),
+        "TRANSFER",
+        Sequence(
+            OneOf(
+                "OBJECT",
+                "TYPE",
+                Sequence("XML", "SCHEMA", "COLLECTION"),
+            ),
+            Ref("CastOperatorSegment"),
+            optional=True,
+        ),
+        Ref("ObjectReferenceSegment"),
     )
 
 
@@ -7834,6 +8573,29 @@ class DisableTriggerStatementSegment(BaseSegment):
     )
 
 
+class EnableTriggerStatementSegment(BaseSegment):
+    """Enable Trigger Statement.
+
+    https://learn.microsoft.com/en-us/sql/t-sql/statements/enable-trigger-transact-sql
+    """
+
+    type = "enable_trigger"
+
+    match_grammar: Matchable = Sequence(
+        "ENABLE",
+        "TRIGGER",
+        OneOf(
+            Delimited(Ref("TriggerReferenceSegment")),
+            "ALL",
+        ),
+        Sequence(
+            "ON",
+            OneOf(Ref("ObjectReferenceSegment"), "DATABASE", Sequence("ALL", "SERVER")),
+            optional=True,
+        ),
+    )
+
+
 class LabelStatementSegment(BaseSegment):
     """Label Statement, for a GOTO statement.
 
@@ -7954,7 +8716,6 @@ class PermissionsSegment(BaseSegment):
                 Sequence("ALTER", "SERVER", "STATE"),
                 Sequence("ALTER", "SETTINGS"),
                 Sequence("ALTER", "TRACE"),
-                Sequence("APPLY", "MASKING", "POLICY"),
                 "AUTHENTICATE",
                 Sequence("AUTHENTICATE", "SERVER"),
                 Sequence("BACKUP", "DATABASE"),
@@ -8239,8 +9000,16 @@ class FetchCursorStatementSegment(BaseSegment):
             optional=True,
         ),
         Ref.keyword("FROM", optional=True),
+        Indent,
         Ref("CursorNameGrammar"),
-        Sequence("INTO", Delimited(Ref("ParameterNameSegment")), optional=True),
+        Dedent,
+        Sequence(
+            "INTO",
+            Indent,
+            Delimited(Ref("ParameterNameSegment")),
+            Dedent,
+            optional=True,
+        ),
     )
 
 
@@ -8770,15 +9539,28 @@ class OpenJsonSegment(BaseSegment):
 
     match_grammar = Sequence(
         "OPENJSON",
-        Bracketed(
-            Ref("ExpressionSegment"),
-            Sequence(
-                Ref("CommaSegment"),
-                Ref("ExpressionSegment"),
-                optional=True,
-            ),
-        ),
+        Ref("OpenJsonFunctionContentsSegment"),
         Ref("OpenJsonWithClauseSegment", optional=True),
+    )
+
+
+class OpenJsonFunctionContentsSegment(BaseSegment):
+    """`OPENJSON()` function contents.
+
+    Typed as function contents so that layout rules treat these brackets like
+    the brackets of any other function, i.e. `OPENJSON(` rather than
+    `OPENJSON (`.
+    """
+
+    type = "function_contents"
+
+    match_grammar = Bracketed(
+        Ref("ExpressionSegment"),
+        Sequence(
+            Ref("CommaSegment"),
+            Ref("ExpressionSegment"),
+            optional=True,
+        ),
     )
 
 
@@ -8814,24 +9596,137 @@ class ContainstableSegment(BaseSegment):
 
     match_grammar = Sequence(
         "CONTAINSTABLE",
-        Bracketed(
-            Ref("TableReferenceSegment"),
+        Ref("FullTextTableFunctionContentsSegment"),
+    )
+
+
+class FullTextTableFunctionContentsSegment(BaseSegment):
+    """`CONTAINSTABLE()` and `FREETEXTTABLE()` function contents.
+
+    Both functions take the same arguments. Typed as function contents so that
+    layout rules treat these brackets like the brackets of any other function,
+    i.e. `CONTAINSTABLE(` rather than `CONTAINSTABLE (`.
+    """
+
+    type = "function_contents"
+
+    match_grammar = Bracketed(
+        Ref("TableReferenceSegment"),
+        Ref("CommaSegment"),
+        ContainstableSegment._column_specification,
+        Ref("CommaSegment"),
+        ContainstableSegment._search_condition,
+        Sequence(
             Ref("CommaSegment"),
-            _column_specification,
+            "LANGUAGE",
+            ContainstableSegment._language_term,
+            optional=True,
+        ),
+        Sequence(
             Ref("CommaSegment"),
-            _search_condition,
+            ContainstableSegment._top_n_by_rank_term,
+            optional=True,
+        ),
+    )
+
+
+class FreetexttableSegment(BaseSegment):
+    """A `FREETEXTTABLE()` table-valued function.
+
+    https://learn.microsoft.com/en-us/sql/relational-databases/system-functions/freetexttable-transact-sql
+    """
+
+    type = "freetexttable_segment"
+
+    match_grammar = Sequence(
+        "FREETEXTTABLE",
+        Ref("FullTextTableFunctionContentsSegment"),
+    )
+
+
+class FullTextPredicateSegment(BaseSegment):
+    """A `CONTAINS()` or `FREETEXT()` full-text predicate.
+
+    https://learn.microsoft.com/en-us/sql/t-sql/queries/contains-transact-sql
+    https://learn.microsoft.com/en-us/sql/t-sql/queries/freetext-transact-sql
+    """
+
+    type = "fulltext_predicate"
+
+    _language = Sequence(
+        Ref("CommaSegment"),
+        "LANGUAGE",
+        ContainstableSegment._language_term,
+        optional=True,
+    )
+
+    match_grammar = OneOf(
+        Sequence(
+            "CONTAINS",
+            Ref("ContainsFunctionContentsSegment"),
+        ),
+        Sequence(
+            "FREETEXT",
+            Ref("FreetextFunctionContentsSegment"),
+        ),
+    )
+
+
+class ContainsFunctionContentsSegment(BaseSegment):
+    """`CONTAINS()` predicate contents.
+
+    Typed as function contents so that layout rules treat these brackets like
+    the brackets of any other function, i.e. `CONTAINS(` rather than
+    `CONTAINS (`.
+    """
+
+    type = "function_contents"
+
+    match_grammar = Bracketed(
+        OneOf(
+            ContainstableSegment._column_specification,
             Sequence(
-                Ref("CommaSegment"),
-                "LANGUAGE",
-                _language_term,
-                optional=True,
-            ),
-            Sequence(
-                Ref("CommaSegment"),
-                _top_n_by_rank_term,
-                optional=True,
+                "PROPERTY",
+                Ref("ContainsPropertyFunctionContentsSegment"),
             ),
         ),
+        Ref("CommaSegment"),
+        ContainstableSegment._search_condition,
+        FullTextPredicateSegment._language,
+    )
+
+
+class ContainsPropertyFunctionContentsSegment(BaseSegment):
+    """`PROPERTY()` contents inside a `CONTAINS()` predicate.
+
+    Typed as function contents for the same reason as `CONTAINS()` itself,
+    i.e. `PROPERTY(` rather than `PROPERTY (`.
+    """
+
+    type = "function_contents"
+
+    match_grammar = Bracketed(
+        Ref("ColumnReferenceSegment"),
+        Ref("CommaSegment"),
+        Ref("QuotedLiteralSegmentOptWithN"),
+    )
+
+
+class FreetextFunctionContentsSegment(BaseSegment):
+    """`FREETEXT()` predicate contents.
+
+    Typed as function contents so that layout rules treat these brackets like
+    the brackets of any other function, i.e. `FREETEXT(` rather than
+    `FREETEXT (`.
+    """
+
+    type = "function_contents"
+
+    match_grammar = Bracketed(
+        ContainstableSegment._column_specification,
+        Ref("CommaSegment"),
+        ContainstableSegment._search_condition,
+        FullTextPredicateSegment._language,
     )
 
 
@@ -8845,12 +9740,59 @@ class OpenQuerySegment(BaseSegment):
 
     match_grammar = Sequence(
         "OPENQUERY",
-        Bracketed(
-            Delimited(
-                Ref("ObjectReferenceSegment"),
-                Ref("QuotedLiteralSegment"),
-            )
-        ),
+        Ref("OpenQueryFunctionContentsSegment"),
+    )
+
+
+class OpenQueryFunctionContentsSegment(BaseSegment):
+    """`OPENQUERY()` function contents.
+
+    Typed as function contents so that layout rules treat these brackets like
+    the brackets of any other function, i.e. `OPENQUERY(` rather than
+    `OPENQUERY (`.
+    """
+
+    type = "function_contents"
+
+    match_grammar = Bracketed(
+        Delimited(
+            Ref("ObjectReferenceSegment"),
+            Ref("QuotedLiteralSegment"),
+        )
+    )
+
+
+class OpenDataSourceSegment(BaseSegment):
+    """An `OPENDATASOURCE()` function.
+
+    It takes the place of a linked server name, as the first part of a
+    four-part object name.
+
+    https://learn.microsoft.com/en-us/sql/t-sql/functions/opendatasource-transact-sql
+    """
+
+    type = "opendatasource_segment"
+
+    match_grammar = Sequence(
+        "OPENDATASOURCE",
+        Ref("OpenDataSourceFunctionContentsSegment"),
+    )
+
+
+class OpenDataSourceFunctionContentsSegment(BaseSegment):
+    """`OPENDATASOURCE()` function contents.
+
+    Typed as function contents so that layout rules treat these brackets like
+    the brackets of any other function, i.e. `OPENDATASOURCE(` rather than
+    `OPENDATASOURCE (`.
+    """
+
+    type = "function_contents"
+
+    match_grammar = Bracketed(
+        Ref("QuotedLiteralSegment"),
+        Ref("CommaSegment"),
+        Ref("QuotedLiteralSegment"),
     )
 
 
@@ -9175,6 +10117,73 @@ class CreateLoginStatementSegment(BaseSegment):
     )
 
 
+class AlterLoginStatementSegment(BaseSegment):
+    """An `ALTER LOGIN` statement.
+
+    https://learn.microsoft.com/en-us/sql/t-sql/statements/alter-login-transact-sql
+    """
+
+    type = "alter_login_statement"
+
+    _set_option = OneOf(
+        Sequence(
+            "PASSWORD",
+            Ref("EqualsSegment"),
+            OneOf(
+                Ref("QuotedLiteralSegmentOptWithN"),
+                Sequence(Ref("HexadecimalLiteralSegment"), "HASHED"),
+            ),
+            OneOf(
+                Sequence(
+                    "OLD_PASSWORD",
+                    Ref("EqualsSegment"),
+                    Ref("QuotedLiteralSegmentOptWithN"),
+                ),
+                AnySetOf("MUST_CHANGE", "UNLOCK", min_times=1),
+                optional=True,
+            ),
+        ),
+        CreateLoginStatementSegment._default_database,
+        CreateLoginStatementSegment._default_language,
+        Sequence("NAME", Ref("EqualsSegment"), Ref("ObjectReferenceSegment")),
+        Sequence("CHECK_POLICY", Ref("EqualsSegment"), OneOf("ON", "OFF")),
+        Sequence("CHECK_EXPIRATION", Ref("EqualsSegment"), OneOf("ON", "OFF")),
+        Sequence("CREDENTIAL", Ref("EqualsSegment"), Ref("ObjectReferenceSegment")),
+        Sequence("NO", "CREDENTIAL"),
+    )
+
+    match_grammar: Matchable = Sequence(
+        "ALTER",
+        "LOGIN",
+        Ref("ObjectReferenceSegment"),
+        OneOf(
+            "ENABLE",
+            "DISABLE",
+            Sequence("WITH", Delimited(_set_option)),
+            Sequence(
+                OneOf("ADD", "DROP"),
+                "CREDENTIAL",
+                Ref("ObjectReferenceSegment"),
+            ),
+        ),
+    )
+
+
+class DropLoginStatementSegment(BaseSegment):
+    """A `DROP LOGIN` statement.
+
+    https://learn.microsoft.com/en-us/sql/t-sql/statements/drop-login-transact-sql
+    """
+
+    type = "drop_login_statement"
+
+    match_grammar: Matchable = Sequence(
+        "DROP",
+        "LOGIN",
+        Ref("ObjectReferenceSegment"),
+    )
+
+
 class DropExternalTableStatementSegment(BaseSegment):
     """A `DROP EXTERNAL TABLE ...` statement.
 
@@ -9187,6 +10196,60 @@ class DropExternalTableStatementSegment(BaseSegment):
         "EXTERNAL",
         "TABLE",
         Ref("TableReferenceSegment"),
+    )
+
+
+class CreateExternalModelStatementSegment(BaseSegment):
+    """A `CREATE EXTERNAL MODEL` statement.
+
+    https://learn.microsoft.com/en-us/sql/t-sql/statements/create-external-model-transact-sql
+    """
+
+    type = "create_external_model_statement"
+    match_grammar = Sequence(
+        "CREATE",
+        "EXTERNAL",
+        "MODEL",
+        Ref("ObjectReferenceSegment"),
+        Sequence(
+            "AUTHORIZATION",
+            Ref("RoleReferenceSegment"),
+            optional=True,
+        ),
+        "WITH",
+        Ref("ExternalModelOptionsGrammar"),
+    )
+
+
+class AlterExternalModelStatementSegment(BaseSegment):
+    """An `ALTER EXTERNAL MODEL` statement.
+
+    https://learn.microsoft.com/en-us/sql/t-sql/statements/alter-external-model-transact-sql
+    """
+
+    type = "alter_external_model_statement"
+    match_grammar = Sequence(
+        "ALTER",
+        "EXTERNAL",
+        "MODEL",
+        Ref("ObjectReferenceSegment"),
+        "SET",
+        Ref("ExternalModelOptionsGrammar"),
+    )
+
+
+class DropExternalModelStatementSegment(BaseSegment):
+    """A `DROP EXTERNAL MODEL` statement.
+
+    https://learn.microsoft.com/en-us/sql/t-sql/statements/drop-external-model-transact-sql
+    """
+
+    type = "drop_external_model_statement"
+    match_grammar = Sequence(
+        "DROP",
+        "EXTERNAL",
+        "MODEL",
+        Ref("ObjectReferenceSegment"),
     )
 
 
@@ -9796,6 +10859,259 @@ class DropSecurityPolicySegment(BaseSegment):
         "POLICY",
         Sequence("IF", "EXISTS", optional=True),
         Ref("ObjectReferenceSegment"),
+    )
+
+
+class AddSensitivityClassificationStatementSegment(BaseSegment):
+    """An `ADD SENSITIVITY CLASSIFICATION` statement."""
+
+    # https://learn.microsoft.com/en-us/sql/t-sql/statements/add-sensitivity-classification-transact-sql
+
+    type = "add_sensitivity_classification_statement"
+
+    match_grammar: Matchable = Sequence(
+        "ADD",
+        "SENSITIVITY",
+        "CLASSIFICATION",
+        "TO",
+        Delimited(Ref("ColumnReferenceSegment")),
+        "WITH",
+        Bracketed(
+            Delimited(
+                Sequence(
+                    OneOf(
+                        "LABEL",
+                        "LABEL_ID",
+                        "INFORMATION_TYPE",
+                        "INFORMATION_TYPE_ID",
+                    ),
+                    Ref("EqualsSegment"),
+                    Ref("QuotedLiteralSegmentOptWithN"),
+                ),
+                Sequence(
+                    "RANK",
+                    Ref("EqualsSegment"),
+                    OneOf("NONE", "LOW", "MEDIUM", "HIGH", "CRITICAL"),
+                ),
+            ),
+        ),
+    )
+
+
+class DropSensitivityClassificationStatementSegment(BaseSegment):
+    """A `DROP SENSITIVITY CLASSIFICATION` statement."""
+
+    # https://learn.microsoft.com/en-us/sql/t-sql/statements/drop-sensitivity-classification-transact-sql
+
+    type = "drop_sensitivity_classification_statement"
+
+    match_grammar: Matchable = Sequence(
+        "DROP",
+        "SENSITIVITY",
+        "CLASSIFICATION",
+        "FROM",
+        Delimited(Ref("ColumnReferenceSegment")),
+    )
+
+
+class CreateEventSessionStatementSegment(BaseSegment):
+    """A `CREATE EVENT SESSION` statement."""
+
+    # https://learn.microsoft.com/en-us/sql/t-sql/statements/create-event-session-transact-sql
+
+    type = "create_event_session_statement"
+
+    match_grammar: Matchable = Sequence(
+        "CREATE",
+        "EVENT",
+        "SESSION",
+        Ref("ObjectReferenceSegment"),
+        "ON",
+        OneOf("SERVER", "DATABASE"),
+        Delimited(Ref("EventSessionEventSegment")),
+        Delimited(Ref("EventSessionTargetSegment"), optional=True),
+        Ref("EventSessionOptionsSegment", optional=True),
+    )
+
+
+class AlterEventSessionStatementSegment(BaseSegment):
+    """An `ALTER EVENT SESSION` statement."""
+
+    # https://learn.microsoft.com/en-us/sql/t-sql/statements/alter-event-session-transact-sql
+
+    type = "alter_event_session_statement"
+
+    match_grammar: Matchable = Sequence(
+        "ALTER",
+        "EVENT",
+        "SESSION",
+        Ref("ObjectReferenceSegment"),
+        "ON",
+        OneOf("SERVER", "DATABASE"),
+        OneOf(
+            Sequence(
+                Delimited(
+                    OneOf(
+                        Ref("EventSessionEventSegment"),
+                        Sequence("DROP", "EVENT", Ref("ObjectReferenceSegment")),
+                    ),
+                    optional=True,
+                ),
+                Delimited(
+                    OneOf(
+                        Ref("EventSessionTargetSegment"),
+                        Sequence("DROP", "TARGET", Ref("ObjectReferenceSegment")),
+                    ),
+                    optional=True,
+                ),
+                Ref("EventSessionOptionsSegment", optional=True),
+            ),
+            Sequence("STATE", Ref("EqualsSegment"), OneOf("START", "STOP")),
+        ),
+    )
+
+
+class DropEventSessionStatementSegment(BaseSegment):
+    """A `DROP EVENT SESSION` statement."""
+
+    # https://learn.microsoft.com/en-us/sql/t-sql/statements/drop-event-session-transact-sql
+
+    type = "drop_event_session_statement"
+
+    match_grammar: Matchable = Sequence(
+        "DROP",
+        "EVENT",
+        "SESSION",
+        Ref("ObjectReferenceSegment"),
+        "ON",
+        OneOf("SERVER", "DATABASE"),
+    )
+
+
+class EventSessionEventSegment(BaseSegment):
+    """An `ADD EVENT` clause of a `CREATE` or `ALTER EVENT SESSION` statement.
+
+    Event and action names take the form `[module_guid.]package.name`.
+    """
+
+    type = "event_session_event"
+
+    match_grammar: Matchable = Sequence(
+        "ADD",
+        "EVENT",
+        Ref("ObjectReferenceSegment"),
+        Bracketed(
+            Ref("EventSessionSetClauseSegment", optional=True),
+            Sequence(
+                "ACTION",
+                Bracketed(Delimited(Ref("ObjectReferenceSegment"))),
+                optional=True,
+            ),
+            # The predicate compares event fields or package-qualified sources,
+            # or calls comparators such as package0.greater_than_uint64(...).
+            Ref("WhereClauseSegment", optional=True),
+            optional=True,
+        ),
+    )
+
+
+class EventSessionTargetSegment(BaseSegment):
+    """An `ADD TARGET` clause of a `CREATE` or `ALTER EVENT SESSION` statement."""
+
+    type = "event_session_target"
+
+    match_grammar: Matchable = Sequence(
+        "ADD",
+        "TARGET",
+        Ref("ObjectReferenceSegment"),
+        Bracketed(Ref("EventSessionSetClauseSegment"), optional=True),
+    )
+
+
+class EventSessionSetClauseSegment(BaseSegment):
+    """The `SET name = value, ...` list of an event session event or target."""
+
+    type = "event_session_set_clause"
+
+    match_grammar: Matchable = Sequence(
+        "SET",
+        Indent,
+        Delimited(
+            Sequence(
+                Ref("SingleIdentifierGrammar"),
+                Ref("EqualsSegment"),
+                Ref("ExpressionSegment"),
+            ),
+        ),
+        Dedent,
+    )
+
+
+class EventSessionOptionsSegment(BaseSegment):
+    """The `WITH` options of a `CREATE` or `ALTER EVENT SESSION` statement."""
+
+    type = "event_session_options"
+
+    match_grammar: Matchable = Sequence(
+        "WITH",
+        Bracketed(
+            Delimited(
+                Sequence(
+                    OneOf("MAX_MEMORY", "MAX_EVENT_SIZE"),
+                    Ref("EqualsSegment"),
+                    OneOf(
+                        # e.g. 4096KB, which is lexed as a single word
+                        Ref("SizeLiteralSegment"),
+                        Sequence(
+                            Ref("NumericLiteralSegment"),
+                            OneOf("KB", "MB", optional=True),
+                        ),
+                    ),
+                ),
+                Sequence(
+                    "EVENT_RETENTION_MODE",
+                    Ref("EqualsSegment"),
+                    OneOf(
+                        "ALLOW_SINGLE_EVENT_LOSS",
+                        "ALLOW_MULTIPLE_EVENT_LOSS",
+                        "NO_EVENT_LOSS",
+                    ),
+                ),
+                Sequence(
+                    "MAX_DISPATCH_LATENCY",
+                    Ref("EqualsSegment"),
+                    OneOf(
+                        Sequence(Ref("NumericLiteralSegment"), "SECONDS"),
+                        # e.g. 5SECONDS, which is lexed as a single word
+                        RegexParser(
+                            r"\d+SECONDS", LiteralSegment, type="numeric_literal"
+                        ),
+                        "INFINITE",
+                    ),
+                ),
+                Sequence(
+                    "MEMORY_PARTITION_MODE",
+                    Ref("EqualsSegment"),
+                    OneOf("NONE", "PER_NODE", "PER_CPU"),
+                ),
+                Sequence(
+                    OneOf("TRACK_CAUSALITY", "STARTUP_STATE"),
+                    Ref("EqualsSegment"),
+                    OneOf("ON", "OFF"),
+                ),
+                Sequence(
+                    "MAX_DURATION",
+                    Ref("EqualsSegment"),
+                    OneOf(
+                        Sequence(
+                            Ref("NumericLiteralSegment"),
+                            OneOf("SECONDS", "MINUTES", "HOURS", "DAYS"),
+                        ),
+                        "UNLIMITED",
+                    ),
+                ),
+            ),
+        ),
     )
 
 

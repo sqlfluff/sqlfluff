@@ -1,0 +1,4 @@
+REVOKE PROCESS ON *.* FROM 'app'@'%';
+REVOKE LOCK TABLES, SHOW VIEW ON db1.* FROM 'app'@'%';
+REVOKE GRANT OPTION ON db1.* FROM 'app'@'%';
+REVOKE ALTER, DROP, INDEX ON db1.t1 FROM 'app'@'%', 'app2'@'%';

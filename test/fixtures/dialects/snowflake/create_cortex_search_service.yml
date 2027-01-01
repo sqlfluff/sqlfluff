@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: b9f966e886ace225e5a654835ec52a1d1f44e67308a7072373e40274f6a152e8
+_hash: 6553cd8ec389c0fdfac8b9542eabe9e478aee3b7bdf69abdea6fef5e3ceb44fc
 file:
 - statement:
     create_cortex_search_service_statement:
@@ -174,6 +174,130 @@ file:
             column_reference:
               naked_identifier: title
         - comma: ','
+        from_clause:
+          keyword: from
+          from_expression:
+            from_expression_element:
+              table_expression:
+                table_reference:
+                - naked_identifier: my_db
+                - dot: .
+                - naked_identifier: my_schema
+                - dot: .
+                - naked_identifier: my_table
+- statement_terminator: ;
+- statement:
+    create_cortex_search_service_statement:
+    - keyword: CREATE
+    - keyword: CORTEX
+    - keyword: SEARCH
+    - keyword: SERVICE
+    - object_reference:
+        naked_identifier: mysvc
+    - keyword: 'ON'
+    - column_reference:
+        naked_identifier: body
+    - keyword: PRIMARY
+    - keyword: KEY
+    - bracketed:
+      - start_bracket: (
+      - column_reference:
+          naked_identifier: doc_id
+      - comma: ','
+      - column_reference:
+          naked_identifier: chunk_id
+      - end_bracket: )
+    - keyword: ATTRIBUTES
+    - column_reference:
+        naked_identifier: region
+    - keyword: WAREHOUSE
+    - comparison_operator:
+        raw_comparison_operator: '='
+    - object_reference:
+        naked_identifier: mywh
+    - keyword: TARGET_LAG
+    - comparison_operator:
+        raw_comparison_operator: '='
+    - dynamic_table_lag_interval_segment: "'1 hour'"
+    - keyword: AS
+    - select_statement:
+        select_clause:
+        - keyword: SELECT
+        - select_clause_element:
+            column_reference:
+              naked_identifier: body
+        - comma: ','
+        - select_clause_element:
+            column_reference:
+              naked_identifier: doc_id
+        - comma: ','
+        - select_clause_element:
+            column_reference:
+              naked_identifier: chunk_id
+        - comma: ','
+        - select_clause_element:
+            column_reference:
+              naked_identifier: region
+        from_clause:
+          keyword: FROM
+          from_expression:
+            from_expression_element:
+              table_expression:
+                table_reference:
+                  naked_identifier: docs
+- statement_terminator: ;
+- statement:
+    create_cortex_search_service_statement:
+    - keyword: create
+    - keyword: cortex
+    - keyword: search
+    - keyword: service
+    - object_reference:
+        naked_identifier: my_service
+    - keyword: 'on'
+    - column_reference:
+        naked_identifier: text
+    - keyword: primary
+    - keyword: key
+    - bracketed:
+        start_bracket: (
+        column_reference:
+          naked_identifier: id
+        end_bracket: )
+    - keyword: attributes
+    - column_reference:
+        naked_identifier: type
+    - comma: ','
+    - column_reference:
+        naked_identifier: title
+    - keyword: warehouse
+    - comparison_operator:
+        raw_comparison_operator: '='
+    - object_reference:
+        naked_identifier: my_warehouse
+    - keyword: target_lag
+    - comparison_operator:
+        raw_comparison_operator: '='
+    - dynamic_table_lag_interval_segment: "'1 days'"
+    - keyword: as
+    - select_statement:
+        select_clause:
+        - keyword: select
+        - select_clause_element:
+            column_reference:
+              naked_identifier: text
+        - comma: ','
+        - select_clause_element:
+            column_reference:
+              naked_identifier: id
+        - comma: ','
+        - select_clause_element:
+            column_reference:
+              naked_identifier: type
+        - comma: ','
+        - select_clause_element:
+            column_reference:
+              naked_identifier: title
         from_clause:
           keyword: from
           from_expression:

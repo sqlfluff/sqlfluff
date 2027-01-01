@@ -1,5 +1,6 @@
 """Implementation of Rule ST05."""
 
+from collections import Counter
 from collections.abc import Iterator
 from functools import partial
 from typing import NamedTuple, Optional, TypeVar, cast
@@ -89,6 +90,12 @@ class Rule_ST05(BaseRule):
             a.x, a.y, c.z
         from a
         join c using(x)
+
+    A subquery whose alias has a column list, like ``s(x, w)``, is reported
+    but not fixed: the CTE wouldn't keep the column names.
+
+    A subquery whose alias is also the name of a table used elsewhere in the
+    statement is reported but not fixed: the CTE would hide that table.
 
     """
 
@@ -180,6 +187,7 @@ class Rule_ST05(BaseRule):
             ctes=ctes,
             case_preference=case_preference,
             clone_map=clone_map,
+            statement=segment[0],
         )
 
         results_list: list[tuple[LintResult, BaseSegment, str, BaseSegment, bool]] = []
@@ -291,9 +299,11 @@ class Rule_ST05(BaseRule):
         ctes: "_CTEBuilder",
         case_preference: str,
         clone_map,
+        statement: BaseSegment,
     ) -> Iterator[tuple[LintResult, BaseSegment, str, BaseSegment, bool]]:
         """Given the root query, compute lint warnings."""
         nsq: _NestedSubQuerySummary
+        table_names: Optional[Counter[str]] = None
         for nsq in self._nested_subqueries(query, dialect):
             alias_name, _ = ctes.create_cte_alias(nsq.table_alias)
             # 'anchor' is the TableExpressionSegment we fix/replace w/CTE name.
@@ -301,6 +311,23 @@ class Rule_ST05(BaseRule):
             # If we have duplicate CTE names just don't fix anything
             # Return the lint warnings anyway
             is_fixable = alias_name not in ctes.list_used_names()
+            # A column list like `s(x, w)` names the columns, which the CTE would lose.
+            alias_expression = nsq.table_alias.alias_expression
+            if alias_expression and next(
+                alias_expression.recursive_crawl("bracketed"), None
+            ):
+                is_fixable = False
+            # A CTE hides a table of the same name from the rest of the statement.
+            # References inside the subquery itself don't count: a CTE which isn't
+            # recursive can still read the table.
+            if table_names is None:
+                table_names = _count_table_names(statement)
+            own_table_names = _count_table_names(
+                nsq.table_alias.from_expression_element
+            )
+            cte_name = alias_name.upper()
+            if table_names[cte_name] > own_table_names[cte_name]:
+                is_fixable = False
 
             # if the subquery is table_expression, get the bracketed child instead.
             if anchor.is_type("table_expression"):
@@ -345,6 +372,14 @@ class Rule_ST05(BaseRule):
                 nsq.selectable.selectable,
                 is_fixable,
             )
+
+
+def _count_table_names(segment: BaseSegment) -> Counter[str]:
+    """Count the table references in a segment by upper case, unquoted name."""
+    return Counter(
+        ref.raw_normalized(casefold=False).upper()
+        for ref in segment.recursive_crawl("table_reference")
+    )
 
 
 def _get_first_select_statement_descendant(

@@ -20,15 +20,20 @@ production template setup. This means it is necessary to either provide that
 environment or provide dummy values to effectively render the template and
 generate valid SQL. Refer to the templater sections below for details.
 
+With `ignore_templated_areas = True` (the default), SQLFluff suppresses ordinary
+lint findings in templated SQL. Internal rule failures remain visible even when
+they occur there, because the rule could not finish checking the file.
+
 SQLFluff natively supports the following templating engines
 
 - [Jinja templater](jinja)
 - [Placeholder templater](placeholder)
 - [Python templater](python)
 
-Also, SQLFluff has an integration to use `dbt` as a templater.
+SQLFluff also supports the following templaters through separate plugins:
 
-- [dbt templater](dbt) (via plugin which is covered in a different section).
+- [dbt templater](dbt)
+- [SQLMesh templater](sqlmesh)
 
 ::: tip NOTE
 Templaters may not be able to generate a rendered SQL that cover
@@ -54,3 +59,4 @@ configuration.
 - [Placeholder templater](placeholder)
 - [Python templater](python)
 - [dbt templater](dbt)
+- [SQLMesh templater](sqlmesh)

@@ -91,12 +91,19 @@ trino_dialect.bracket_sets("bracket_pairs").update(
 
 trino_dialect.add(
     RightArrowOperator=StringParser("->", SymbolSegment, type="binary_operator"),
+    RightArrowSegment=StringParser("=>", SymbolSegment, type="right_arrow"),
     LambdaArrowSegment=StringParser("->", SymbolSegment, type="lambda_arrow"),
     ExecuteArrowSegment=StringParser("=>", SymbolSegment, type="execute_arrow"),
     StartAngleBracketSegment=StringParser(
         "<", SymbolSegment, type="start_angle_bracket"
     ),
     EndAngleBracketSegment=StringParser(">", SymbolSegment, type="end_angle_bracket"),
+    # user | USER user | ROLE role
+    PrincipalGrammar=OneOf(
+        Ref("RoleReferenceSegment"),
+        Sequence("USER", Ref("RoleReferenceSegment")),
+        Sequence("ROLE", Ref("RoleReferenceSegment")),
+    ),
     FormatJsonEncodingGrammar=Sequence(
         "FORMAT",
         "JSON",
@@ -201,6 +208,9 @@ trino_dialect.patch_lexer_matchers(
 )
 
 trino_dialect.replace(
+    LiteralGrammar=ansi_dialect.get_grammar("LiteralGrammar").copy(
+        insert=[Ref("ParameterizedSegment")]
+    ),
     DateTimeLiteralGrammar=OneOf(
         Sequence(
             OneOf("DATE", "TIME", "TIMESTAMP"),
@@ -412,6 +422,7 @@ trino_dialect.replace(
     ),
     FunctionContentsExpressionGrammar=OneOf(
         Ref("LambdaExpressionSegment"),
+        Ref("NamedArgumentSegment"),
         Ref("ExpressionSegment"),
     ),
     TemporaryTransientGrammar=Nothing(),
@@ -591,12 +602,32 @@ class SelectStatementSegment(ansi.SelectStatementSegment):
     )
 
 
+class TemporalQuerySegment(ansi.TemporalQuerySegment):
+    """A time travel clause on a table reference, e.g. `FOR VERSION AS OF 123`.
+
+    It goes between the table name and its alias, and the snapshot can be any
+    expression (a version id, a branch or tag name, or a timestamp).
+
+    https://trino.io/docs/current/connector/iceberg.html#time-travel-queries
+    """
+
+    match_grammar: Matchable = Sequence(
+        "FOR",
+        OneOf("TIMESTAMP", "VERSION"),
+        "AS",
+        "OF",
+        Ref("ExpressionSegment"),
+    )
+
+
 class ValuesClauseSegment(ansi.ValuesClauseSegment):
     """A `VALUES` clause within in `WITH`, `SELECT`, `INSERT`."""
 
     match_grammar = Sequence(
         "VALUES",
+        Indent,
         Delimited(Ref("ExpressionSegment")),
+        Dedent,
     )
 
 
@@ -673,11 +704,13 @@ class StatementSegment(ansi.StatementSegment):
         Ref("CreateFunctionStatementSegment"),
         Ref("CreateRoleStatementSegment"),
         Ref("CreateSchemaStatementSegment"),
+        Ref("CreateMaterializedViewStatementSegment"),
         Ref("CreateTableStatementSegment"),
         Ref("CreateViewStatementSegment"),
         Ref("DeleteStatementSegment"),
         Ref("DescribeStatementSegment"),
         Ref("DropFunctionStatementSegment"),
+        Ref("DropMaterializedViewStatementSegment"),
         Ref("DropRoleStatementSegment"),
         Ref("DropSchemaStatementSegment"),
         Ref("DropTableStatementSegment"),
@@ -689,9 +722,24 @@ class StatementSegment(ansi.StatementSegment):
         Ref("SetSchemaStatementSegment"),
         Ref("ShowStatementSegment"),
         Ref("TransactionStatementSegment"),
+        Ref("TruncateStatementSegment"),
         Ref("UpdateStatementSegment"),
         Ref("UseStatementSegment"),
         Ref("SetSessionStatementSegment"),
+        Ref("SetSessionAuthorizationStatementSegment"),
+        Ref("ResetSessionStatementSegment"),
+        Ref("SetRoleStatementSegment"),
+        Ref("SetTimeZoneStatementSegment"),
+        Ref("SetPathStatementSegment"),
+        Ref("CallStatementSegment"),
+        Ref("CreateCatalogStatementSegment"),
+        Ref("DropCatalogStatementSegment"),
+        Ref("DenyStatementSegment"),
+        Ref("RefreshMaterializedViewStatementSegment"),
+        Ref("AlterSchemaStatementSegment"),
+        Ref("PrepareStatementSegment"),
+        Ref("ExecuteStatementSegment"),
+        Ref("DeallocatePrepareStatementSegment"),
         terminators=[Ref("DelimiterGrammar")],
     )
 
@@ -1036,6 +1084,18 @@ class CommentOnStatementSegment(BaseSegment):
     )
 
 
+class FunctionDefinitionGrammar(ansi.FunctionDefinitionGrammar):
+    """This is the body of a `CREATE FUNCTION` statement in Trino."""
+
+    match_grammar: Matchable = OneOf(
+        ansi.FunctionDefinitionGrammar.match_grammar,
+        Sequence(
+            "RETURN",
+            Ref("ExpressionSegment"),
+        ),
+    )
+
+
 class LambdaExpressionSegment(BaseSegment):
     """Lambda function used in a function."""
 
@@ -1097,6 +1157,76 @@ class CreateTableStatementSegment(ansi.CreateTableStatementSegment):
         ),
         # Create like syntax
         Sequence("WITH", Ref.keyword("NO", optional=True), "DATA", optional=True),
+    )
+
+
+class CreateViewStatementSegment(ansi.CreateViewStatementSegment):
+    """A `CREATE VIEW` statement.
+
+    Extends ANSI with the optional `COMMENT` and `SECURITY` clauses.
+
+    https://trino.io/docs/current/sql/create-view.html
+    """
+
+    match_grammar: Matchable = Sequence(
+        "CREATE",
+        Ref("OrReplaceGrammar", optional=True),
+        "VIEW",
+        Ref("IfNotExistsGrammar", optional=True),
+        Ref("TableReferenceSegment"),
+        Ref("BracketedColumnReferenceListGrammar", optional=True),
+        Ref("CommentClauseSegment", optional=True),
+        Sequence("SECURITY", OneOf("DEFINER", "INVOKER"), optional=True),
+        "AS",
+        OptionallyBracketed(Ref("SelectableGrammar")),
+    )
+
+
+class CreateMaterializedViewStatementSegment(BaseSegment):
+    """A `CREATE MATERIALIZED VIEW` statement.
+
+    https://trino.io/docs/current/sql/create-materialized-view.html
+    """
+
+    type = "create_materialized_view_statement"
+    match_grammar: Matchable = Sequence(
+        "CREATE",
+        Ref("OrReplaceGrammar", optional=True),
+        "MATERIALIZED",
+        "VIEW",
+        Ref("IfNotExistsGrammar", optional=True),
+        Ref("TableReferenceSegment"),
+        Sequence("GRACE", "PERIOD", Ref("IntervalExpressionSegment"), optional=True),
+        Ref("CommentClauseSegment", optional=True),
+        Sequence(
+            "WITH",
+            Bracketed(
+                Delimited(
+                    Ref("ParameterNameSegment"),
+                    Ref("EqualsSegment"),
+                    Ref("ExpressionSegment"),
+                ),
+            ),
+            optional=True,
+        ),
+        "AS",
+        OptionallyBracketed(Ref("SelectableGrammar")),
+    )
+
+
+class DropMaterializedViewStatementSegment(BaseSegment):
+    """A `DROP MATERIALIZED VIEW` statement.
+
+    https://trino.io/docs/current/sql/drop-materialized-view.html
+    """
+
+    type = "drop_materialized_view_statement"
+    match_grammar: Matchable = Sequence(
+        "DROP",
+        "MATERIALIZED",
+        "VIEW",
+        Ref("IfExistsGrammar", optional=True),
+        Ref("TableReferenceSegment"),
     )
 
 
@@ -1179,11 +1309,15 @@ class InsertStatementSegment(ansi.InsertStatementSegment):
     match_grammar: Matchable = Sequence(
         "INSERT",
         "INTO",
+        Indent,
         Ref("TableReferenceSegment"),
+        Dedent,
         OneOf(
             Ref("SelectableGrammar"),
             Sequence(
+                Indent,
                 Ref("BracketedColumnReferenceListGrammar"),
+                Dedent,
                 Ref("SelectableGrammar"),
             ),
             Ref("DefaultValuesGrammar"),
@@ -1209,6 +1343,181 @@ class SetSessionStatementSegment(BaseSegment):
         Ref("ParameterNameSegment"),
         Ref("EqualsSegment"),
         Ref("ExpressionSegment"),
+    )
+
+
+class SetSessionAuthorizationStatementSegment(BaseSegment):
+    """A `SET SESSION AUTHORIZATION` statement.
+
+    https://trino.io/docs/current/sql/set-session-authorization.html
+    """
+
+    type = "set_session_authorization_statement"
+    match_grammar: Matchable = Sequence(
+        "SET",
+        "SESSION",
+        "AUTHORIZATION",
+        OneOf(
+            Ref("UserReferenceSegment"),
+            Ref("QuotedLiteralSegment"),
+        ),
+    )
+
+
+class ResetSessionStatementSegment(BaseSegment):
+    """A `RESET SESSION` or `RESET SESSION AUTHORIZATION` statement.
+
+    https://trino.io/docs/current/sql/reset-session.html
+    https://trino.io/docs/current/sql/reset-session-authorization.html
+    """
+
+    type = "reset_session_statement"
+    match_grammar: Matchable = Sequence(
+        "RESET",
+        "SESSION",
+        OneOf(
+            "AUTHORIZATION",
+            Sequence(
+                Sequence(
+                    Ref("ParameterNameSegment"),
+                    Ref("DotSegment"),
+                    optional=True,
+                ),
+                Ref("ParameterNameSegment"),
+            ),
+        ),
+    )
+
+
+class NamedArgumentSegment(BaseSegment):
+    """Named argument to a function or procedure.
+
+    https://trino.io/docs/current/sql/call.html
+    """
+
+    type = "named_argument"
+    match_grammar: Matchable = Sequence(
+        Ref("SingleIdentifierGrammar"),
+        Ref("RightArrowSegment"),
+        Ref("ExpressionSegment"),
+    )
+
+
+class SetRoleStatementSegment(BaseSegment):
+    """A `SET ROLE` statement.
+
+    https://trino.io/docs/current/sql/set-role.html
+    """
+
+    type = "set_role_statement"
+    match_grammar: Matchable = Sequence(
+        "SET",
+        "ROLE",
+        OneOf("ALL", "NONE", Ref("RoleReferenceSegment")),
+        Sequence("IN", Ref("SingleIdentifierGrammar"), optional=True),
+    )
+
+
+class SetTimeZoneStatementSegment(BaseSegment):
+    """A `SET TIME ZONE` statement.
+
+    https://trino.io/docs/current/sql/set-time-zone.html
+    """
+
+    type = "set_time_zone_statement"
+    match_grammar: Matchable = Sequence(
+        "SET",
+        "TIME",
+        "ZONE",
+        OneOf("LOCAL", Ref("ExpressionSegment")),
+    )
+
+
+class SetPathStatementSegment(BaseSegment):
+    """A `SET PATH` statement.
+
+    https://trino.io/docs/current/sql/set-path.html
+    """
+
+    type = "set_path_statement"
+    match_grammar: Matchable = Sequence(
+        "SET",
+        "PATH",
+        Delimited(Ref("SchemaReferenceSegment")),
+    )
+
+
+class CallStatementSegment(BaseSegment):
+    """A `CALL` statement.
+
+    https://trino.io/docs/current/sql/call.html
+    """
+
+    type = "call_statement"
+    match_grammar: Matchable = Sequence(
+        "CALL",
+        Ref("FunctionSegment"),
+    )
+
+
+class ParameterizedSegment(BaseSegment):
+    """A `?` parameter marker in a prepared statement.
+
+    https://trino.io/docs/current/sql/prepare.html
+    """
+
+    type = "parameterized_expression"
+    match_grammar: Matchable = Ref("QuestionMarkSegment")
+
+
+class PrepareStatementSegment(BaseSegment):
+    """A `PREPARE` statement.
+
+    https://trino.io/docs/current/sql/prepare.html
+    """
+
+    type = "prepare_statement"
+    match_grammar: Matchable = Sequence(
+        "PREPARE",
+        Ref("SingleIdentifierGrammar"),
+        "FROM",
+        Ref("StatementSegment"),
+    )
+
+
+class ExecuteStatementSegment(BaseSegment):
+    """An `EXECUTE` or `EXECUTE IMMEDIATE` statement.
+
+    https://trino.io/docs/current/sql/execute.html
+    https://trino.io/docs/current/sql/execute-immediate.html
+    """
+
+    type = "execute_statement"
+    match_grammar: Matchable = Sequence(
+        "EXECUTE",
+        OneOf(
+            Sequence("IMMEDIATE", Ref("QuotedLiteralSegment")),
+            Ref("SingleIdentifierGrammar"),
+        ),
+        Sequence(
+            "USING",
+            Delimited(Ref("ExpressionSegment")),
+            optional=True,
+        ),
+    )
+
+
+class DeallocatePrepareStatementSegment(BaseSegment):
+    """A `DEALLOCATE PREPARE` statement.
+
+    https://trino.io/docs/current/sql/deallocate-prepare.html
+    """
+
+    type = "deallocate_prepare_statement"
+    match_grammar: Matchable = Sequence(
+        "DEALLOCATE",
+        "PREPARE",
+        Ref("SingleIdentifierGrammar"),
     )
 
 
@@ -1279,17 +1588,7 @@ class AlterTableStatementSegment(ansi.AlterTableStatementSegment):
             Sequence(
                 "SET",
                 "AUTHORIZATION",
-                OneOf(
-                    Ref("RoleReferenceSegment"),
-                    Sequence(
-                        "USER",
-                        Ref("RoleReferenceSegment"),
-                    ),
-                    Sequence(
-                        "ROLE",
-                        Ref("RoleReferenceSegment"),
-                    ),
-                ),
+                Ref("PrincipalGrammar"),
             ),
             Sequence(
                 "SET",
@@ -1463,4 +1762,129 @@ class MatchRecognizeClauseSegment(BaseSegment):
         ),
         # `MATCH_RECOGNIZE (...) AS m` or `MATCH_RECOGNIZE (...) m (x, y)`.
         Ref("AliasExpressionSegment", optional=True),
+    )
+
+
+class CatalogReferenceSegment(ansi.ObjectReferenceSegment):
+    """A reference to a catalog."""
+
+    type = "catalog_reference"
+    match_grammar: Matchable = Ref("SingleIdentifierGrammar")
+
+
+class CreateCatalogStatementSegment(BaseSegment):
+    """A `CREATE CATALOG` statement.
+
+    https://trino.io/docs/current/sql/create-catalog.html
+    """
+
+    type = "create_catalog_statement"
+    match_grammar: Matchable = Sequence(
+        "CREATE",
+        "CATALOG",
+        Ref("CatalogReferenceSegment"),
+        "USING",
+        Ref("SingleIdentifierGrammar"),
+        Sequence(
+            "WITH",
+            Bracketed(
+                Delimited(
+                    Sequence(
+                        OneOf(
+                            Ref("ParameterNameSegment"),
+                            # Quoted property names can contain dashes and
+                            # dots, e.g. "connection-url".
+                            TypedParser("double_quote", CodeSegment, type="parameter"),
+                        ),
+                        Ref("EqualsSegment"),
+                        Ref("ExpressionSegment"),
+                    ),
+                ),
+            ),
+            optional=True,
+        ),
+    )
+
+
+class DropCatalogStatementSegment(BaseSegment):
+    """A `DROP CATALOG` statement.
+
+    https://trino.io/docs/current/sql/drop-catalog.html
+    """
+
+    type = "drop_catalog_statement"
+    match_grammar: Matchable = Sequence(
+        "DROP",
+        "CATALOG",
+        Ref("CatalogReferenceSegment"),
+    )
+
+
+class DenyStatementSegment(BaseSegment):
+    """A `DENY` statement.
+
+    https://trino.io/docs/current/sql/deny.html
+    """
+
+    type = "deny_statement"
+    match_grammar: Matchable = Sequence(
+        "DENY",
+        OneOf(
+            Sequence("ALL", "PRIVILEGES"),
+            Delimited(
+                OneOf(
+                    Sequence("CREATE", Ref.keyword("BRANCH", optional=True)),
+                    "DELETE",
+                    "INSERT",
+                    "SELECT",
+                    "UPDATE",
+                    # Trino also accepts any identifier, e.g. OWNERSHIP.
+                    Ref("SingleIdentifierGrammar"),
+                ),
+            ),
+        ),
+        "ON",
+        Sequence("BRANCH", Ref("SingleIdentifierGrammar"), "IN", optional=True),
+        OneOf(
+            Sequence("SCHEMA", Ref("SchemaReferenceSegment")),
+            Sequence(
+                Ref.keyword("TABLE", optional=True),
+                Ref("TableReferenceSegment"),
+            ),
+        ),
+        "TO",
+        Ref("PrincipalGrammar"),
+    )
+
+
+class RefreshMaterializedViewStatementSegment(BaseSegment):
+    """A `REFRESH MATERIALIZED VIEW` statement.
+
+    https://trino.io/docs/current/sql/refresh-materialized-view.html
+    """
+
+    type = "refresh_materialized_view_statement"
+    match_grammar: Matchable = Sequence(
+        "REFRESH",
+        "MATERIALIZED",
+        "VIEW",
+        Ref("TableReferenceSegment"),
+    )
+
+
+class AlterSchemaStatementSegment(BaseSegment):
+    """An `ALTER SCHEMA` statement.
+
+    https://trino.io/docs/current/sql/alter-schema.html
+    """
+
+    type = "alter_schema_statement"
+    match_grammar: Matchable = Sequence(
+        "ALTER",
+        "SCHEMA",
+        Ref("SchemaReferenceSegment"),
+        OneOf(
+            Sequence("RENAME", "TO", Ref("SchemaReferenceSegment")),
+            Sequence("SET", "AUTHORIZATION", Ref("PrincipalGrammar")),
+        ),
     )

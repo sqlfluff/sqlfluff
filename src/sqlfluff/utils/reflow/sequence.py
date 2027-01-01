@@ -1,21 +1,23 @@
 """Dataclasses for reflow work."""
 
-import copy
 import logging
 import weakref
-from collections.abc import Iterator, Sequence
-from itertools import chain
-from typing import Literal, Optional, cast
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass
+from itertools import chain, islice
+from typing import Literal, Optional, Union, cast
 
 from sqlfluff.core.config import FluffConfig
 from sqlfluff.core.parser import BaseSegment, RawSegment
 from sqlfluff.core.rules import LintFix, LintResult
-from sqlfluff.utils.reflow.config import ConfigDictType, ReflowConfig
+from sqlfluff.utils.reflow.config import ReflowConfig
 from sqlfluff.utils.reflow.depthmap import DepthMap
 from sqlfluff.utils.reflow.elements import (
+    ParentStackConfigs,
     ReflowBlock,
     ReflowPoint,
     ReflowSequenceType,
+    TypeConfigCache,
     get_consumed_whitespace,
 )
 from sqlfluff.utils.reflow.helpers import fixes_from_results
@@ -31,34 +33,47 @@ from sqlfluff.utils.reflow.reindent import (
 # of the rules logger.
 reflow_logger = logging.getLogger("sqlfluff.rules.reflow")
 
-# What the latest `ReflowSequence.from_root()` call built, and what it was built
-# from. Several rules (e.g. LT01, LT02, LT05) reflow the whole file one after
-# another, and until a fix changes the tree they all see the same tree, so they
-# can share one set of elements and depth map. A fixed tree is always a new root
-# object. Setting the root's segments, or calling invalidate_caches() on it as
-# apply_fixes() does, gives it a new list of raw segments. Both are matched by
-# identity. An edit below the root changes neither, so it needs a call to
-# invalidate_caches() on the root, as the root's other cached values do. We hold
-# only a weak reference to the root, and forget all of this once the root is
-# freed.
-_from_root_cache: Optional[
-    tuple[
-        "weakref.ref[BaseSegment]",
-        list[RawSegment],
-        type["ReflowSequence"],
-        ReflowConfig,
-        ConfigDictType,
-        ReflowSequenceType,
-        DepthMap,
-    ]
-] = None
+_POINT_TYPES = frozenset(("whitespace", "newline", "indent"))
 
 
-def _drop_from_root_cache(root_ref: "weakref.ref[BaseSegment]") -> None:
-    """Forget what `ReflowSequence.from_root()` kept for a root that is freed."""
-    global _from_root_cache
-    if _from_root_cache is not None and _from_root_cache[0] is root_ref:
-        _from_root_cache = None
+# Tree-scoped cache of what `ReflowSequence.from_root()` built for each live
+# root segment. Several rules (e.g. LT01, LT02, LT05, LT14) reflow the whole
+# file one after another, and until a fix changes the tree they all see the
+# same tree, so they can share one immutable tuple of elements and a depth map.
+# `from_around_target()` also reuses the cached depth map for its slice rather
+# than calling `root_segment.path_to()` per segment.
+#
+# Keyed by `id(root_segment)` rather than `WeakKeyDictionary[BaseSegment, ...]`
+# because `BaseSegment.__eq__` compares by value (so `root.copy() == root`),
+# whereas cached elements hold references to a specific root's raw segments and
+# must match by root identity. Each entry holds only a weak reference to the
+# root and removes itself when the root is freed.
+@dataclass(frozen=True, slots=True)
+class _FromRootCacheEntry:
+    root_ref: "weakref.ref[BaseSegment]"
+    raw_segments: list[RawSegment]
+    sequence_cls: type["ReflowSequence"]
+    reflow_config: ReflowConfig
+    elements: tuple[Union[ReflowBlock, ReflowPoint], ...]
+    depth_map: DepthMap
+
+
+_from_root_cache: Optional[dict[int, _FromRootCacheEntry]] = None
+
+
+def _make_drop_from_root_cache(
+    root_id: int,
+) -> Callable[["weakref.ref[BaseSegment]"], None]:
+    """Build a weakref finalizer that drops a freed root's cache entry."""
+
+    def _drop(root_ref: "weakref.ref[BaseSegment]") -> None:
+        cache = _from_root_cache
+        if cache is not None:
+            entry = cache.get(root_id)
+            if entry is not None and entry.root_ref is root_ref:
+                del cache[root_id]
+
+    return _drop
 
 
 class ReflowSequence:
@@ -98,9 +113,12 @@ class ReflowSequence:
         reflow_config: ReflowConfig,
         depth_map: DepthMap,
         lint_results: Optional[list[LintResult]] = None,
+        _validated: bool = False,
     ):
-        # First validate integrity
-        self._validate_reflow_sequence(elements)
+        # First validate integrity unless constructed from an already-validated
+        # internal path.
+        if not _validated:
+            self._validate_reflow_sequence(elements)
         # Then save
         self.elements = elements
         self.root_segment = root_segment
@@ -144,13 +162,13 @@ class ReflowSequence:
         EvenType = ReflowPoint if OddType is ReflowBlock else ReflowBlock
         try:
             # Check odds are all points
-            assert all(isinstance(elem, OddType) for elem in elements[::2]), (
-                f"Not all odd elements are {OddType.__name__}"
-            )
+            assert all(
+                isinstance(elem, OddType) for elem in islice(elements, 0, None, 2)
+            ), f"Not all odd elements are {OddType.__name__}"
             # Check evens are all blocks
-            assert all(isinstance(elem, EvenType) for elem in elements[1::2]), (
-                f"Not all even elements are {EvenType.__name__}"
-            )
+            assert all(
+                isinstance(elem, EvenType) for elem in islice(elements, 1, None, 2)
+            ), f"Not all even elements are {EvenType.__name__}"
             return None
         except AssertionError as err:  # pragma: no cover
             for elem in elements:
@@ -169,37 +187,54 @@ class ReflowSequence:
         """
         elem_buff: ReflowSequenceType = []
         seg_buff: list[RawSegment] = []
+        parent_config_cache: dict[tuple[int, ...], ParentStackConfigs] = {
+            (): ({}, {}, {}, {})
+        }
+        type_config_cache: TypeConfigCache = {}
+        depth_info_map = depth_map.depth_info
+        point_types = _POINT_TYPES
+        point_cls = ReflowPoint
+        from_config_cached = ReflowBlock._from_config_cached
+        append_elem = elem_buff.append
+        append_seg = seg_buff.append
+        clear_seg = seg_buff.clear
         for seg in segments:
             # NOTE: end_of_file is block-like rather than point-like.
             # This is to facilitate better evaluation of the ends of files.
             # NOTE: This also allows us to include literal placeholders for
             # whitespace only strings.
-            if (
-                seg.is_type("whitespace", "newline", "indent")
-                or (get_consumed_whitespace(seg) or "").isspace()
+            seg_types = seg.class_types
+            if not point_types.isdisjoint(seg_types) or (
+                "placeholder" in seg_types
+                and (get_consumed_whitespace(seg) or "").isspace()
             ):
                 # Add to the buffer and move on.
-                seg_buff.append(seg)
+                append_seg(seg)
                 continue
             elif elem_buff or seg_buff:
                 # There are elements. The last will have been a block.
                 # Add a point before we add the block. NOTE: It may be empty.
-                elem_buff.append(ReflowPoint(segments=tuple(seg_buff)))
+                append_elem(point_cls(tuple(seg_buff)))
             # Add the block, with config info.
-            elem_buff.append(
-                ReflowBlock.from_config(
+            append_elem(
+                from_config_cached(
                     segments=(seg,),
                     config=reflow_config,
-                    depth_info=depth_map.get_depth_info(seg),
+                    depth_info=(
+                        depth_info_map.get(seg.uuid) or depth_map.get_depth_info(seg)
+                    ),
+                    parent_config_cache=parent_config_cache,
+                    block_class_types=seg_types,
+                    type_config_cache=type_config_cache,
                 )
             )
             # Empty the buffer
-            seg_buff = []
+            clear_seg()
 
         # If we ended with a buffer, apply it.
         # TODO: Consider removing this clause?
         if seg_buff:  # pragma: no cover
-            elem_buff.append(ReflowPoint(segments=tuple(seg_buff)))
+            append_elem(point_cls(tuple(seg_buff)))
         return elem_buff
 
     @classmethod
@@ -223,14 +258,23 @@ class ReflowSequence:
         reflow_config = ReflowConfig.from_fluff_config(config)
         if depth_map is None:
             depth_map = DepthMap.from_raws_and_root(segments, root_segment)
-        return cls(
-            elements=cls._elements_from_raw_segments(
-                segments,
+        elements = cls._elements_from_raw_segments(
+            segments,
+            reflow_config=reflow_config,
+            # NOTE: This pathway is inefficient. Ideally the depth
+            # map should be constructed elsewhere and then passed in.
+            depth_map=depth_map,
+        )
+        if cls is ReflowSequence:
+            return cls(
+                elements=elements,
+                root_segment=root_segment,
                 reflow_config=reflow_config,
-                # NOTE: This pathway is inefficient. Ideally the depth
-                # map should be constructed elsewhere and then passed in.
                 depth_map=depth_map,
-            ),
+                _validated=True,
+            )
+        return cls(
+            elements=elements,
             root_segment=root_segment,
             reflow_config=reflow_config,
             depth_map=depth_map,
@@ -251,26 +295,33 @@ class ReflowSequence:
         global _from_root_cache
         raw_segments = root_segment.raw_segments
         reflow_config = ReflowConfig.from_fluff_config(config)
-        # The reflow config holds the config's own layout settings, not a copy,
-        # so edits to those are found by comparing them with a copy.
-        layout = config.get_section(["layout", "type"])
-        cached = _from_root_cache
-        if (
-            cached
-            and cached[0]() is root_segment
-            and cached[1] is raw_segments
-            and cached[2] is cls
-            and cached[3] == reflow_config
-            and cached[4] == layout
-        ):
-            return cls(
-                # Each caller gets its own list and depth map, so that editing
-                # one sequence can't change another.
-                elements=list(cached[5]),
-                root_segment=root_segment,
-                reflow_config=reflow_config,
-                depth_map=cached[6].copy(),
-            )
+        cache = _from_root_cache
+        root_id = id(root_segment)
+        if cache is not None:
+            cached = cache.get(root_id)
+            if (
+                cached is not None
+                and cached.root_ref() is root_segment
+                and cached.raw_segments is raw_segments
+                and cached.sequence_cls is cls
+                and cached.reflow_config == reflow_config
+            ):
+                if cls is ReflowSequence:
+                    return cls(
+                        # Each caller gets its own list and depth map, so that
+                        # editing one sequence can't change another.
+                        elements=list(cached.elements),
+                        root_segment=root_segment,
+                        reflow_config=reflow_config,
+                        depth_map=cached.depth_map.copy(),
+                        _validated=True,
+                    )
+                return cls(
+                    elements=list(cached.elements),
+                    root_segment=root_segment,
+                    reflow_config=reflow_config,
+                    depth_map=cached.depth_map.copy(),
+                )
         sequence = cls.from_raw_segments(
             raw_segments,
             root_segment,
@@ -278,14 +329,16 @@ class ReflowSequence:
             # This is the efficient route. We use it here because we can.
             depth_map=DepthMap.from_parent(root_segment),
         )
-        _from_root_cache = (
-            weakref.ref(root_segment, _drop_from_root_cache),
-            raw_segments,
-            cls,
-            sequence.reflow_config,
-            copy.deepcopy(layout),
-            list(sequence.elements),
-            sequence.depth_map.copy(),
+        if cache is None:
+            cache = {}
+            _from_root_cache = cache
+        cache[root_id] = _FromRootCacheEntry(
+            root_ref=weakref.ref(root_segment, _make_drop_from_root_cache(root_id)),
+            raw_segments=raw_segments,
+            sequence_cls=cls,
+            reflow_config=sequence.reflow_config,
+            elements=tuple(sequence.elements),
+            depth_map=sequence.depth_map.copy(),
         )
         return sequence
 
@@ -328,8 +381,8 @@ class ReflowSequence:
 
         target_raws = target_segment.raw_segments
         assert target_raws
-        pre_idx = root_segment.raw_segment_index(target_raws[0])
-        post_idx = root_segment.raw_segment_index(target_raws[-1]) + 1
+        pre_idx = root_segment.raw_segment_index_by_id(target_raws[0])
+        post_idx = root_segment.raw_segment_index_by_id(target_raws[-1]) + 1
         initial_idx = (pre_idx, post_idx)
         if sides in ("both", "before"):
             # Catch at least the previous segment
@@ -352,7 +405,31 @@ class ReflowSequence:
             post_idx,
             "".join(seg.raw for seg in segments),
         )
-        return cls.from_raw_segments(segments, root_segment, config=config)
+        # Reuse cached DepthMap entries for this slice when `from_root()` has
+        # already mapped the unchanged root tree, avoiding per-segment
+        # `root_segment.path_to()` walks.
+        depth_map: Optional[DepthMap] = None
+        cache = _from_root_cache
+        if cache is not None:
+            cached = cache.get(id(root_segment))
+            if (
+                cached is not None
+                and cached.root_ref() is root_segment
+                and cached.raw_segments is all_raws
+            ):
+                cached_di = cached.depth_map.depth_info
+                sliced_di = {}
+                for seg in segments:
+                    di = cached_di.get(seg.uuid)
+                    if di is None:
+                        break
+                    sliced_di[seg.uuid] = di
+                else:
+                    depth_map = DepthMap(raws_with_stack=())
+                    depth_map.depth_info = sliced_di
+        return cls.from_raw_segments(
+            segments, root_segment, config=config, depth_map=depth_map
+        )
 
     def _find_element_idx_with(self, target: RawSegment) -> int:  # pragma: no cover
         """Helper method to find an element within a segment.
@@ -528,20 +605,6 @@ class ReflowSequence:
             lint_results=[LintResult(target, [LintFix.replace(target, edit)])],
         )
 
-    def _iter_points_with_constraints(
-        self,
-    ) -> Iterator[tuple[ReflowPoint, Optional[ReflowBlock], Optional[ReflowBlock]]]:
-        for idx, elem in enumerate(self.elements):
-            # Only evaluate points.
-            if isinstance(elem, ReflowPoint):
-                pre = None
-                post = None
-                if idx > 0:
-                    pre = cast(ReflowBlock, self.elements[idx - 1])
-                if idx < len(self.elements) - 1:
-                    post = cast(ReflowBlock, self.elements[idx + 1])
-                yield elem, pre, post
-
     def respace(
         self, strip_newlines: bool = False, filter: str = "all"
     ) -> "ReflowSequence":
@@ -570,52 +633,79 @@ class ReflowSequence:
             "newline",
             "inline",
         ), f"Unexpected value for filter: {filter}"
-        # Use the embodied fixes as a starting point.
-        lint_results = self.get_results()
-        new_elements: ReflowSequenceType = []
-        for point, pre, post in self._iter_points_with_constraints():
+        # Use the embodied fixes as a starting point. When filter != "all",
+        # respace_point must not mutate lint_results in place because a
+        # filtered-out point discards its changes.
+        lint_results = list(self.get_results())
+        elements = self.elements
+        num_elements = len(elements)
+        if not num_elements or (
+            num_elements == 1 and isinstance(elements[0], ReflowBlock)
+        ):
+            return ReflowSequence(
+                elements=[],
+                root_segment=self.root_segment,
+                reflow_config=self.reflow_config,
+                depth_map=self.depth_map,
+                lint_results=lint_results,
+                _validated=True,
+            )
+
+        mutate_in_place = filter == "all"
+        new_elements: ReflowSequenceType = list(elements)
+        start_idx = 0 if isinstance(elements[0], ReflowPoint) else 1
+        last_elem_idx = num_elements - 1
+        root_segment = self.root_segment
+        indent_unit = self.reflow_config.indent_unit
+        tab_space_size = self.reflow_config.tab_space_size
+        debug_enabled = reflow_logger.isEnabledFor(logging.DEBUG)
+
+        for idx in range(start_idx, num_elements, 2):
+            point = cast(ReflowPoint, elements[idx])
+            pre = cast(ReflowBlock, elements[idx - 1]) if idx > 0 else None
+            post = cast(ReflowBlock, elements[idx + 1]) if idx < last_elem_idx else None
             # We filter on the elements POST RESPACE. This is to allow
             # strict respacing to reclaim newlines.
-            new_lint_results, new_point = point.respace_point(
+            new_lint_results, new_point = point._respace_point(
                 prev_block=pre,
                 next_block=post,
-                root_segment=self.root_segment,
+                root_segment=root_segment,
                 lint_results=lint_results,
                 strip_newlines=strip_newlines,
-                indent_unit=self.reflow_config.indent_unit,
-                tab_space_size=self.reflow_config.tab_space_size,
+                indent_unit=indent_unit,
+                tab_space_size=tab_space_size,
+                mutate_results=mutate_in_place,
             )
             # If filter has been set, optionally unset the returned values.
-            if (
+            if filter != "all" and (
                 filter == "inline"
                 # NOTE: We test on the NEW point.
                 if (
-                    any(seg.is_type("newline") for seg in new_point.segments)
+                    "newline" in new_point.class_types
                     # Or if it's followed by the end of file
-                    or (post and "end_of_file" in post.class_types)
+                    or (post is not None and "end_of_file" in post.class_types)
                 )
                 else filter == "newline"
             ):
                 # Reset the values
-                reflow_logger.debug(
-                    "    Filter %r applied. Resetting %s", filter, point
-                )
+                if debug_enabled:
+                    reflow_logger.debug(
+                        "    Filter %r applied. Resetting %s", filter, point
+                    )
                 new_point = point
             # Otherwise apply the new fixes
             else:
                 lint_results = new_lint_results
 
-            if pre and (not new_elements or new_elements[-1] != pre):
-                new_elements.append(pre)
-            new_elements.append(new_point)
-            if post:
-                new_elements.append(post)
+            if new_point is not point:
+                new_elements[idx] = new_point
         return ReflowSequence(
             elements=new_elements,
-            root_segment=self.root_segment,
+            root_segment=root_segment,
             reflow_config=self.reflow_config,
             depth_map=self.depth_map,
             lint_results=lint_results,
+            _validated=True,
         )
 
     def rebreak(

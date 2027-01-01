@@ -6,6 +6,8 @@ so that alignment reflects what the user sees in the editor.
 
 from __future__ import annotations
 
+import pytest
+
 import sqlfluff
 from sqlfluff.core.config import FluffConfig
 
@@ -165,6 +167,31 @@ def test_lt01_alias_alignment_source_coordinate_space_explicit() -> None:
     fixed = sqlfluff.fix(sql, config=cfg, rules=["LT01"])
     post_results = sqlfluff.lint(fixed, config=cfg, rules=["LT01"])
     assert _count_lt01(post_results) == 0
+
+
+@pytest.mark.parametrize("coordinate_space", ["source", "auto"])
+@pytest.mark.parametrize("tab_size", [2, 4, 8])
+def test_lt01_source_alignment_with_tabs(coordinate_space: str, tab_size: int) -> None:
+    """Align in source visual columns even when rendered lengths differ."""
+    sql = "select\n\t{{ 'x' }} as first,\n  \tlong_name as second\nfrom t\n"
+    cfg = FluffConfig.from_kwargs(dialect="ansi", rules=["LT01"])
+    cfg.set_value(["core", "templater"], "jinja")
+    cfg.set_value(["indentation", "indent_unit"], "tab")
+    cfg.set_value(["indentation", "tab_space_size"], tab_size)
+    for key, value in {
+        "spacing_before": "align",
+        "align_within": "select_clause",
+        "align_scope": "bracketed",
+        "alignment_coordinate_space": coordinate_space,
+    }.items():
+        cfg.set_value(["layout", "type", "alias_expression", key], value)
+
+    fixed = sqlfluff.fix(sql, config=cfg, rules=["LT01"])
+    lines = [line.expandtabs(tab_size) for line in fixed.splitlines() if "as " in line]
+    assert len(lines) == 2
+    assert lines[0].index("as ") == lines[1].index("as ")
+    assert sqlfluff.fix(fixed, config=cfg, rules=["LT01"]) == fixed
+    assert _count_lt01(sqlfluff.lint(fixed, config=cfg, rules=["LT01"])) == 0
 
 
 def test_lt01_alias_alignment_edge_case_no_segments_on_line() -> None:

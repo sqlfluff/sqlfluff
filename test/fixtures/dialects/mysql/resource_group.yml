@@ -1,0 +1,185 @@
+# YML test files are auto-generated from SQL files and should not be edited by
+# hand. To help enforce this, the "hash" field in the file must match a hash
+# computed by SQLFluff when running the tests. Please run
+# `python test/generate_parse_fixture_yml.py`  to generate them after adding or
+# altering SQL files.
+_hash: be48ea8f55c02daeab105586f62e3c1dd2416809bcd3122913796135e4151977
+file:
+- statement:
+    create_resource_group_statement:
+    - keyword: CREATE
+    - keyword: RESOURCE
+    - keyword: GROUP
+    - resource_group_reference:
+        naked_identifier: rg1
+    - keyword: TYPE
+    - comparison_operator:
+        raw_comparison_operator: '='
+    - keyword: USER
+    - resource_group_options:
+      - keyword: VCPU
+      - comparison_operator:
+          raw_comparison_operator: '='
+      - numeric_literal: '0'
+      - keyword: THREAD_PRIORITY
+      - comparison_operator:
+          raw_comparison_operator: '='
+      - numeric_literal: '19'
+- statement_terminator: ;
+- statement:
+    create_resource_group_statement:
+    - keyword: CREATE
+    - keyword: RESOURCE
+    - keyword: GROUP
+    - resource_group_reference:
+        naked_identifier: rg2
+    - keyword: TYPE
+    - comparison_operator:
+        raw_comparison_operator: '='
+    - keyword: SYSTEM
+    - resource_group_options:
+        keyword: THREAD_PRIORITY
+        comparison_operator:
+          raw_comparison_operator: '='
+        sign_indicator: '-'
+        numeric_literal: '20'
+    - keyword: DISABLE
+- statement_terminator: ;
+- statement:
+    create_resource_group_statement:
+    - keyword: CREATE
+    - keyword: RESOURCE
+    - keyword: GROUP
+    - resource_group_reference:
+        naked_identifier: rg3
+    - keyword: TYPE
+    - comparison_operator:
+        raw_comparison_operator: '='
+    - keyword: USER
+    - resource_group_options:
+      - keyword: VCPU
+      - comparison_operator:
+          raw_comparison_operator: '='
+      - numeric_literal: '0'
+      - binary_operator: '-'
+      - numeric_literal: '3'
+      - comma: ','
+      - numeric_literal: '9'
+      - binary_operator: '-'
+      - numeric_literal: '10'
+    - keyword: ENABLE
+- statement_terminator: ;
+- statement:
+    create_resource_group_statement:
+    - keyword: CREATE
+    - keyword: RESOURCE
+    - keyword: GROUP
+    - resource_group_reference:
+        naked_identifier: rg4
+    - keyword: TYPE
+    - comparison_operator:
+        raw_comparison_operator: '='
+    - keyword: USER
+    - resource_group_options:
+      - keyword: VCPU
+      - numeric_literal: '0'
+      - comma: ','
+      - numeric_literal: '1'
+      - comma: ','
+      - numeric_literal: '2'
+- statement_terminator: ;
+- statement:
+    alter_resource_group_statement:
+    - keyword: ALTER
+    - keyword: RESOURCE
+    - keyword: GROUP
+    - resource_group_reference:
+        naked_identifier: rg1
+    - resource_group_options:
+      - keyword: VCPU
+      - comparison_operator:
+          raw_comparison_operator: '='
+      - numeric_literal: '0'
+      - binary_operator: '-'
+      - numeric_literal: '63'
+- statement_terminator: ;
+- statement:
+    alter_resource_group_statement:
+    - keyword: ALTER
+    - keyword: RESOURCE
+    - keyword: GROUP
+    - resource_group_reference:
+        naked_identifier: rg2
+    - resource_group_options:
+        keyword: THREAD_PRIORITY
+        comparison_operator:
+          raw_comparison_operator: '='
+        numeric_literal: '5'
+- statement_terminator: ;
+- statement:
+    alter_resource_group_statement:
+    - keyword: ALTER
+    - keyword: RESOURCE
+    - keyword: GROUP
+    - resource_group_reference:
+        naked_identifier: rg3
+    - keyword: DISABLE
+    - keyword: FORCE
+- statement_terminator: ;
+- statement:
+    alter_resource_group_statement:
+    - keyword: ALTER
+    - keyword: RESOURCE
+    - keyword: GROUP
+    - resource_group_reference:
+        naked_identifier: rg3
+    - resource_group_options:
+      - keyword: VCPU
+      - comparison_operator:
+          raw_comparison_operator: '='
+      - numeric_literal: '0'
+      - keyword: THREAD_PRIORITY
+      - comparison_operator:
+          raw_comparison_operator: '='
+      - numeric_literal: '5'
+    - keyword: ENABLE
+- statement_terminator: ;
+- statement:
+    drop_resource_group_statement:
+    - keyword: DROP
+    - keyword: RESOURCE
+    - keyword: GROUP
+    - resource_group_reference:
+        naked_identifier: rg1
+- statement_terminator: ;
+- statement:
+    drop_resource_group_statement:
+    - keyword: DROP
+    - keyword: RESOURCE
+    - keyword: GROUP
+    - resource_group_reference:
+        naked_identifier: rg2
+    - keyword: FORCE
+- statement_terminator: ;
+- statement:
+    set_resource_group_statement:
+    - keyword: SET
+    - keyword: RESOURCE
+    - keyword: GROUP
+    - resource_group_reference:
+        naked_identifier: rg1
+- statement_terminator: ;
+- statement:
+    set_resource_group_statement:
+    - keyword: SET
+    - keyword: RESOURCE
+    - keyword: GROUP
+    - resource_group_reference:
+        naked_identifier: rg2
+    - keyword: FOR
+    - numeric_literal: '14'
+    - comma: ','
+    - numeric_literal: '78'
+    - comma: ','
+    - numeric_literal: '4'
+- statement_terminator: ;

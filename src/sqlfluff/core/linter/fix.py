@@ -3,13 +3,14 @@
 import logging
 from collections import defaultdict
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Optional
+from typing import TYPE_CHECKING, Optional, Union
 
-from sqlfluff.core.parser import BaseSegment, SourceFix
+from sqlfluff.core.parser import BaseSegment, Lexer, SourceFix
 from sqlfluff.core.rules.fix import LintFix
 
 if TYPE_CHECKING:  # pragma: no cover
     from sqlfluff.core.dialects import Dialect
+    from sqlfluff.core.parser.lexer import PyLexer, PyRsLexer
 
 
 linter_logger = logging.getLogger("sqlfluff.linter")
@@ -112,6 +113,8 @@ def apply_fixes(
     max_parse_depth: int,
     max_parse_nodes: int = 0,
     fix_even_unparsable: bool = False,
+    use_rust_parser: bool = False,
+    lexer: Optional[Union["PyLexer", "PyRsLexer"]] = None,
 ) -> tuple["BaseSegment", list["BaseSegment"], list["BaseSegment"], bool]:
     """Apply a dictionary of fixes to this segment.
 
@@ -147,6 +150,9 @@ def apply_fixes(
     """
     if not fixes or segment.is_raw():
         return segment, [], [], True
+
+    if lexer is None:
+        lexer = Lexer(dialect=dialect.name)
 
     seg_buffer = []
     before = []
@@ -232,9 +238,6 @@ def apply_fixes(
                 # segment on the end
                 seg_buffer.append(seg)
 
-    # Invalidate any caches
-    segment.invalidate_caches()
-
     # If any fixes applied, do an intermediate reposition. When applying
     # fixes to children and then trying to reposition them, that recursion
     # may rely on the parent having already populated positions for any
@@ -249,6 +252,7 @@ def apply_fixes(
     # Then recurse (i.e. deal with the children) (Requeueing)
     seg_queue = seg_buffer
     seg_buffer = []
+    child_changed = False
     for seg in seg_queue:
         s, pre, post, validated = apply_fixes(
             seg,
@@ -257,17 +261,30 @@ def apply_fixes(
             fixes,
             max_parse_depth=max_parse_depth,
             max_parse_nodes=max_parse_nodes,
+            use_rust_parser=use_rust_parser,
+            lexer=lexer,
         )
+        if s is not seg or pre or post:
+            child_changed = True
         # 'before' and 'after' will usually be empty. Only used when
         # lower-level fixes left 'seg' with non-code (usually
         # whitespace) segments as the first or last children. This is
         # generally not allowed (see the can_start_end_non_code field),
         # and these segments need to be "bubbled up" the tree.
-        seg_buffer += pre + [s] + post
+        if pre:
+            seg_buffer.extend(pre)
+        seg_buffer.append(s)
+        if post:
+            seg_buffer.extend(post)
         # If we fail to validate a child segment, make sure to validate this
         # segment.
         if not validated:
             requires_validate = True
+
+    # If neither this segment nor any descendant changed, return the original
+    # segment directly instead of repositioning and reconstructing it.
+    if not fixes_applied and not child_changed and not requires_validate:
+        return segment, [], [], True
 
     # Most correct whitespace positioning will have already been handled
     # _however_, the exception is `replace` edits which match start or
@@ -331,10 +348,16 @@ def apply_fixes(
         # Otherwise only validate if there's a match_grammar. Otherwise we may get
         # strange results (for example with the BracketedSegment).
         elif hasattr(new_seg, "match_grammar"):
-            validated = new_seg.validate_segment_with_reparse(
+            # A rule can build a valid identifier whose segment type differs
+            # from the word the dialect lexer would produce at this position.
+            # Only use fresh positions for validation, never for source patches.
+            tokens, violations = lexer.lex(new_seg.raw)
+            validated = not violations and new_seg.validate_segment_with_reparse(
                 dialect,
                 max_parse_depth=max_parse_depth,
                 max_parse_nodes=max_parse_nodes,
+                use_rust_parser=use_rust_parser,
+                lexed_segments=tokens,
             )
     else:
         validated = not requires_validate

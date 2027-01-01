@@ -17,6 +17,7 @@ missing.
 import bdb
 import copy
 import fnmatch
+import functools
 import logging
 import pathlib
 import re
@@ -35,7 +36,7 @@ from typing import (
 
 import regex
 
-from sqlfluff.core.errors import SQLFluffUserError, SQLLintError
+from sqlfluff.core.errors import SQLFluffUserError, SQLLintError, _SQLRuleError
 from sqlfluff.core.helpers.string import split_comma_separated_string
 from sqlfluff.core.parser import BaseSegment, RawSegment
 from sqlfluff.core.plugin.host import is_main_process, plugins_loaded
@@ -52,10 +53,17 @@ if TYPE_CHECKING:  # pragma: no cover
     from sqlfluff.core.dialects import Dialect
     from sqlfluff.core.plugin.hookspecs import PluginSpec
     from sqlfluff.core.rules.noqa import IgnoreMask
+    from sqlfluffrs import RsTree
 
     _LoggerAdapter = logging.LoggerAdapter[logging.Logger]
 else:
     _LoggerAdapter = logging.LoggerAdapter
+
+# Shared leaf-indexed arena wire types for `_eval_rust_arena`:
+# `(anchor_leaf_idx, description, [(edit_type, fix_leaf_idx, [(edit_kind, val)])], defer_to_fix)`
+ArenaEditPiece = tuple[str, Any]
+ArenaRawFix = tuple[str, int, list[ArenaEditPiece]]
+ArenaRuleResult = tuple[int, str, list[ArenaRawFix], bool]
 
 # The ghost of a rule (mostly used for testing)
 RuleGhost = namedtuple("RuleGhost", ["code", "name", "description"])
@@ -64,6 +72,12 @@ RuleGhost = namedtuple("RuleGhost", ["code", "name", "description"])
 rules_logger = logging.getLogger("sqlfluff.rules")
 
 linter_logger: logging.Logger = logging.getLogger("sqlfluff.linter")
+
+
+@functools.lru_cache(maxsize=4)
+def _path(fname: str) -> pathlib.Path:
+    """The path for a file name: every rule asks for the same one per file."""
+    return pathlib.Path(fname)
 
 
 class RuleLoggingAdapter(_LoggerAdapter):
@@ -95,6 +109,11 @@ class LintResult:
         source (:obj:`str`, optional): A string identifier for what
             generated the result. Within larger libraries like reflow this
             can be useful for tracking where a result came from.
+        defer_to_fix (:obj:`bool`, optional): Set on a result with no fixes
+            when another rendering of the same source (another variant, or
+            another pass of a loop) may report the same issue with a fix.
+            If a violation of the same rule on the same line does not have
+            this flag, this result is dropped when deduplicating.
 
     """
 
@@ -105,6 +124,7 @@ class LintResult:
         memory: Optional[Any] = None,
         description: Optional[str] = None,
         source: Optional[str] = None,
+        defer_to_fix: bool = False,
     ):
         # An anchor of none, means no issue
         self.anchor = anchor
@@ -116,6 +136,7 @@ class LintResult:
         self.description = description
         # Optional code for where the result came from
         self.source: str = source or ""
+        self.defer_to_fix = defer_to_fix
 
     def __repr__(self) -> str:
         if not self.anchor:
@@ -141,6 +162,7 @@ class LintResult:
                 segment=self.anchor,
                 fixes=self.fixes,
                 description=description,
+                defer_to_fix=self.defer_to_fix,
             )
 
         return None
@@ -374,6 +396,12 @@ class RuleMetaclass(type):
 class BaseRule(metaclass=RuleMetaclass):
     """The base class for a rule.
 
+    One instance lints every file with the same ``rules``, ``rule_allowlist``
+    and ``rule_denylist`` config, possibly on several threads at once. Only
+    values from ``config_keywords`` are safe to cache on ``self``: read other
+    config and the dialect from the ``RuleContext`` on each ``_eval`` or
+    ``_eval_rust`` call, and keep per-call state in locals.
+
     Args:
         code (:obj:`str`): The identifier for this rule, used in inclusion
             or exclusion.
@@ -400,9 +428,9 @@ class BaseRule(metaclass=RuleMetaclass):
     crawl_behaviour: BaseCrawler
     # Rules can override this to specify "post". "Post" rules are those that are
     # not expected to trigger any downstream rules, e.g. capitalization fixes.
-    # They run on two occasions:
-    # - On the first pass of the main phase
-    # - In a second linter pass after the main phase
+    # They run in the main phase like other rules, and in fix mode again in a
+    # post phase after it. The post phase is skipped when the final main loop
+    # returned no fixes.
     lint_phase = "main"
     # Groups attribute to be overwritten.
     groups: tuple[str, ...] = ()
@@ -427,6 +455,19 @@ class BaseRule(metaclass=RuleMetaclass):
     # Add comma separated string to Base Rule to ensure that it uses the same
     # Configuration that is defined in the Config.py file
     split_comma_separated_string = staticmethod(split_comma_separated_string)
+
+    @functools.cached_property
+    def ignore_words_list(self) -> list[str]:
+        """Words that the rule should ignore, from its ``ignore_words`` option.
+
+        Cached so that it's only evaluated on the first pass. Rules without
+        that option get an empty list.
+        """
+        # Use str() in case bools are passed which might otherwise be read as bool
+        ignore_words_config = str(getattr(self, "ignore_words", None))
+        if ignore_words_config and ignore_words_config != "None":
+            return self.split_comma_separated_string(ignore_words_config.lower())
+        return []
 
     def __init__(self, code: str, description: str, **kwargs: Any) -> None:
         self.description = description
@@ -490,15 +531,7 @@ class BaseRule(metaclass=RuleMetaclass):
     @staticmethod
     def _rust_rules_enabled(config: "FluffConfig") -> bool:
         """Whether Rust-native rule detection is enabled (core.use_rust_rules)."""
-        return config.get_section(["core", "use_rust_rules"]) in (
-            "auto",
-            "Auto",
-            "AUTO",
-            True,
-            "True",
-            "true",
-            1,
-        )
+        return config.rust_rules_enabled()
 
     def _eval_rust(self, context: RuleContext) -> Optional[list[LintResult]]:
         """Optionally evaluate the whole rule natively in Rust.
@@ -513,7 +546,77 @@ class BaseRule(metaclass=RuleMetaclass):
         results, so a rule should also return ``None`` for any configuration it
         does not implement natively (so it falls back to Python).
         """
-        return None
+        return None  # pragma: no cover
+
+    def _get_or_rebuild_rust_tree(
+        self,
+        tree: BaseSegment,
+        templated_file: Optional["TemplatedFile"],
+        config: "FluffConfig",
+    ) -> Any:
+        """Return the Rust arena for ``tree``, lazily rebuilding after a fix.
+
+        Only runs for rules that override ``_eval_rust`` when both
+        ``core.use_rust_rules`` and ``core.use_rust_parser`` are enabled.
+        When a fix replaces the tree with a fresh Python ``BaseSegment``
+        (which has no ``_rs_tree`` attribute), rebuilds the arena once and
+        caches the result on ``tree._rs_tree``.
+        """
+        if (
+            not self._rust_rules_enabled(config)
+            or type(self)._eval_rust is BaseRule._eval_rust
+        ):
+            return None
+        rust_tree = tree._rs_tree
+        if (
+            rust_tree is None
+            and "_rs_tree" not in tree.__dict__
+            and templated_file is not None
+            and config.rust_parser_enabled()
+        ):
+            from sqlfluff.core.parser.rust_parser import rebuild_rs_tree
+
+            rust_tree = rebuild_rs_tree(tree, templated_file)
+            tree._rs_tree = rust_tree
+        return rust_tree
+
+    def _eval_rust_leaf_edits(
+        self,
+        rs_tree: "RsTree",
+        dialect: "Dialect",
+        config: "FluffConfig",
+    ) -> Optional[list[tuple[int, str, str]]]:
+        """Optionally return pure leaf text edits directly on ``rs_tree``.
+
+        Returns ``(leaf_idx, fixed_raw, description)`` tuples for pure
+        same-length leaf text edits, enabling ``Arena -> Arena`` chaining
+        across consecutive Rust rules without intermediate Python tree
+        materialization. Return ``None`` (the default) to use ``crawl()``.
+        """
+        return None  # pragma: no cover
+
+    def _eval_rust_arena(
+        self,
+        rs_tree: "RsTree",
+        dialect: "Dialect",
+        config: "FluffConfig",
+    ) -> Optional[list[ArenaRuleResult]]:
+        """Optionally return leaf-indexed arena results directly on ``rs_tree``.
+
+        Returns ``(anchor_leaf_idx, description, raw_fixes, defer_to_fix)``
+        tuples (matching the Rust reflow wire format) so the linter can report
+        violations and apply fixes directly on ``RsTree`` without materializing
+        Python ``BaseSegment`` trees. Return ``None`` (the default) to fall
+        back to materialized ``crawl()``.
+        """
+        return None  # pragma: no cover
+
+    def _supports_rust_arena(self) -> bool:
+        """Return True if this rule can evaluate directly on an unmaterialized arena."""
+        return (
+            type(self)._eval_rust_leaf_edits is not BaseRule._eval_rust_leaf_edits
+            or type(self)._eval_rust_arena is not BaseRule._eval_rust_arena
+        )
 
     def crawl(
         self,
@@ -540,7 +643,7 @@ class BaseRule(metaclass=RuleMetaclass):
             dialect=dialect,
             fix=fix,
             templated_file=templated_file,
-            path=pathlib.Path(fname) if fname else None,
+            path=_path(fname) if fname else None,
             segment=tree,
             config=config,
         )
@@ -548,13 +651,10 @@ class BaseRule(metaclass=RuleMetaclass):
         fixes: list[LintFix] = []
 
         # Experimental: whole-rule Rust-native dispatch (opt-in via
-        # core.use_rust_rules). When enabled and the parse produced an arena, a
-        # rule may compute all of its results in one pass over root._rs_tree
-        # (see _eval_rust) instead of the per-segment Python crawl. The results
-        # are post-processed identically to _eval results. Rules without a Rust
-        # path — or parses with no arena (Python parser) — fall through to the
-        # Python crawl below.
-        if self._rust_rules_enabled(config) and getattr(tree, "_rs_tree", None):
+        # core.use_rust_rules). When enabled and an arena is available (or
+        # lazily rebuilt after a fix), a rule may compute all of its results in
+        # one pass over root._rs_tree (see _eval_rust).
+        if self._get_or_rebuild_rust_tree(tree, templated_file, config):
             try:
                 rust_results = self._eval_rust(root_context)
             except (bdb.BdbQuit, KeyboardInterrupt):  # pragma: no cover
@@ -576,7 +676,7 @@ class BaseRule(metaclass=RuleMetaclass):
                 exception_line, _ = root_context.segment.pos_marker.source_position()
                 self._log_critical_errors(e)
                 vs.append(
-                    SQLLintError(
+                    _SQLRuleError(
                         rule=self,
                         segment=root_context.segment,
                         fixes=[],
@@ -636,7 +736,7 @@ class BaseRule(metaclass=RuleMetaclass):
                 exception_line, _ = context.segment.pos_marker.source_position()
                 self._log_critical_errors(e)
                 vs.append(
-                    SQLLintError(
+                    _SQLRuleError(
                         rule=self,
                         segment=context.segment,
                         fixes=[],
@@ -732,7 +832,8 @@ class BaseRule(metaclass=RuleMetaclass):
         # NOTE: We use `.passes_filter` here to do the test for unparsable
         # to avoid duplicating code because that test is already implemented
         # there.
-        anchors = [lerr.segment] + [fix.anchor for fix in lerr.fixes]
+        assert res.anchor is not None
+        anchors = [res.anchor] + [fix.anchor for fix in res.fixes]
         for anchor in anchors:
             if not self.crawl_behaviour.passes_filter(anchor):  # pragma: no cover
                 # NOTE: This clause is untested, because it's a hard to produce
@@ -1035,8 +1136,8 @@ class RuleSet:
             valid_options = info_dict.get("validation")
             if (
                 valid_options
-                and config_option not in valid_options
                 and config_option is not None
+                and config_option not in valid_options
             ):
                 raise SQLFluffUserError(
                     (
@@ -1115,7 +1216,12 @@ class RuleSet:
             # AND codes) so that we preserve the most backward compatibility
             # with existing references to legacy codes in config files.
             else:
-                matched_refs = fnmatch.filter(reference_map.keys(), r)
+                r_lower = r.lower()
+                matched_refs = [
+                    k
+                    for k in reference_map.keys()
+                    if fnmatch.fnmatchcase(k.lower(), r_lower)
+                ]
                 for matched in matched_refs:
                     expanded_rule_set.update(reference_map[matched])
         return expanded_rule_set
@@ -1261,7 +1367,9 @@ class RuleSet:
             r
             for r in allowlist
             # Add valid groups to the register when searching for invalid rules _only_
-            if not fnmatch.filter(reference_map.keys(), r)
+            if not any(
+                fnmatch.fnmatchcase(k.lower(), r.lower()) for k in reference_map.keys()
+            )
         ]
         if any(allowlisted_unknown_rule_codes):
             rules_logger.warning(
@@ -1271,7 +1379,11 @@ class RuleSet:
             )
 
         denylisted_unknown_rule_codes = [
-            r for r in denylist if not fnmatch.filter(reference_map.keys(), r)
+            r
+            for r in denylist
+            if not any(
+                fnmatch.fnmatchcase(k.lower(), r.lower()) for k in reference_map.keys()
+            )
         ]
         if any(denylisted_unknown_rule_codes):  # pragma: no cover
             rules_logger.warning(

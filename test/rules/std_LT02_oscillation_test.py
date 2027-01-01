@@ -71,10 +71,11 @@ def test_rules_std_LT02_loop_comma_no_oscillation() -> None:
     )
     linter = Linter(config=cfg)
 
-    # The under-indented variant should report a single LT02 violation and
+    # The under-indented variant should report a single LT02 violation on the
+    # under-indented trailing-comma line (line 21, column 5) and
     # fix to the stable form.
     linted = linter.lint_string(_UNDER_INDENTED, fix=True)
-    assert linted.check_tuples() == [("LT02", 20, 89)]
+    assert linted.check_tuples() == [("LT02", 21, 5)]
     fixed, _ = linted.fix_string()
     assert fixed == _STABLE
 

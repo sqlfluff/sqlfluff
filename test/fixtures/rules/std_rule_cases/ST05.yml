@@ -1309,3 +1309,215 @@ issue_6176_subquery_with_table_function_in_inner_from:
     rules:
       structure.subquery:
         forbid_subquery_in: both
+
+test_fail_no_fix_join_subquery_alias_with_column_list:
+  # The column list names the subquery's columns, so a CTE without it
+  # would leave s.w pointing at nothing.
+  fail_str: |
+    select
+        a.x, s.w
+    from a
+    join (
+        select x, z from src
+    ) as s(x, w) on (a.x = s.x)
+  configs:
+    core:
+      dialect: postgres
+
+test_fail_no_fix_from_subquery_alias_with_column_list:
+  fail_str: |
+    select s.w
+    from (
+        select x, z from src
+    ) s(x, w)
+  configs:
+    rules:
+      structure.subquery:
+        forbid_subquery_in: from
+
+test_fail_fix_subquery_alias_without_column_list_next_to_one:
+  # Only the subquery whose alias has no column list is moved to a CTE.
+  fail_str: |
+    select a.x, s.w, p.z
+    from a
+    join (
+        select x, z from src
+    ) as s(x, w) on (a.x = s.x)
+    join (
+        select x, z from src2
+    ) as p on (a.x = p.x)
+  fix_str: |
+    with p as (
+        select x, z from src2
+    )
+    select a.x, s.w, p.z
+    from a
+    join (
+        select x, z from src
+    ) as s(x, w) on (a.x = s.x)
+    join p on (a.x = p.x)
+  violations_after_fix:
+  - code: ST05
+    description: select_statement clauses should not contain subqueries. Use
+                 CTEs instead
+    name: "structure.subquery"
+    warning: false
+    fixes: []
+    start_line_no: 6
+    start_line_pos: 6
+    start_file_pos: 73
+    end_line_no: 6
+    end_line_pos: 7
+    end_file_pos: 74
+  configs:
+    core:
+      dialect: postgres
+
+test_fail_no_fix_alias_is_table_in_same_from:
+  # A CTE called b would replace the table b that x reads.
+  fail_str: |
+    select x.id
+    from b as x
+    join (
+        select id from a
+    ) as b on x.id = b.id
+
+test_fail_no_fix_alias_is_table_in_scalar_subquery:
+  fail_str: |
+    select
+        b.id,
+        (select count(*) from b) as n
+    from a
+    join (
+        select id from a where id > 1
+    ) as b on a.id = b.id
+
+test_fail_no_fix_alias_is_table_in_later_union_branch:
+  fail_str: |
+    select b.id
+    from a
+    join (
+        select id from a where id > 1
+    ) as b on a.id = b.id
+    union all
+    select id from b
+
+test_fail_no_fix_alias_is_table_in_other_subquery:
+  # The first subquery still reads the table c, so only it can be moved.
+  fail_str: |
+    select b.id
+    from a
+    join (
+        select id from c
+    ) as b on a.id = b.id
+    join (
+        select id from a
+    ) as c on a.id = c.id
+  fix_str: |
+    with b as (
+        select id from c
+    )
+    select b.id
+    from a
+    join b on a.id = b.id
+    join (
+        select id from a
+    ) as c on a.id = c.id
+  violations_after_fix:
+  - code: ST05
+    description: select_statement clauses should not contain subqueries. Use
+                 CTEs instead
+    name: "structure.subquery"
+    warning: false
+    fixes: []
+    start_line_no: 7
+    start_line_pos: 6
+    start_file_pos: 81
+    end_line_no: 7
+    end_line_pos: 7
+    end_file_pos: 82
+
+test_fail_no_fix_alias_is_quoted_table_in_other_case:
+  fail_str: |
+    select x.id
+    from "B" as x
+    join (
+        select id from a
+    ) as b on x.id = b.id
+  configs:
+    core:
+      dialect: postgres
+
+test_fail_no_fix_generated_name_is_table:
+  fail_str: |
+    select x.id
+    from prep_1 as x
+    join (
+        select id from a
+    ) on x.id = 1
+
+test_fail_fix_alias_is_table_in_own_subquery:
+  # The CTE isn't recursive, so it still reads the table b.
+  fail_str: |
+    select b.id
+    from a
+    join (
+        select id from b
+    ) as b on a.id = b.id
+  fix_str: |
+    with b as (
+        select id from b
+    )
+    select b.id
+    from a
+    join b on a.id = b.id
+
+test_fail_fix_alias_is_table_with_schema:
+  # A CTE can't hide a table which is referenced with its schema.
+  fail_str: |
+    select x.id
+    from s.b as x
+    join (
+        select id from a
+    ) as b on x.id = b.id
+  fix_str: |
+    with b as (
+        select id from a
+    )
+    select x.id
+    from s.b as x
+    join b on x.id = b.id
+
+test_fail_no_fix_tsql_alias_is_insert_target:
+  # The CTE goes before the INSERT, so `INSERT INTO b` would mean the CTE.
+  fail_str: |
+    INSERT INTO b (id)
+    SELECT b.id
+    FROM a
+    JOIN (
+        SELECT id FROM c
+    ) AS b ON a.id = b.id
+  configs:
+    core:
+      dialect: tsql
+
+test_fail_fix_postgres_alias_is_insert_target:
+  # The CTE goes after the INSERT, so it can't hide the table b.
+  fail_str: |
+    INSERT INTO b (id)
+    SELECT b.id
+    FROM a
+    JOIN (
+        SELECT id FROM c
+    ) AS b ON a.id = b.id
+  fix_str: |
+    INSERT INTO b (id)
+    WITH b AS (
+        SELECT id FROM c
+    )
+    SELECT b.id
+    FROM a
+    JOIN b ON a.id = b.id
+  configs:
+    core:
+      dialect: postgres

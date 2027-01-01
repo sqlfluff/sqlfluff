@@ -3,7 +3,7 @@
 import pytest
 
 from sqlfluff.core import Linter
-from sqlfluff.utils.reflow.depthmap import DepthMap, StackPosition
+from sqlfluff.utils.reflow.depthmap import DepthInfo, DepthMap, StackPosition
 
 
 def parse_ansi_string(sql, config):
@@ -49,6 +49,19 @@ def test_reflow_depthmap_from_parent(default_config):
     select_keyword_di = dm.depth_info[root.raw_segments[0].uuid]
     numeric_one_di = dm.depth_info[root.raw_segments[3].uuid]
     assert len(select_keyword_di.common_with(numeric_one_di)) == 4
+
+
+def test_reflow_depthinfo_common_with_empty_stacks_asserts():
+    """Empty stack_hashes must not bypass the no-common-ancestor assertion."""
+    empty = DepthInfo(
+        stack_depth=0,
+        stack_hashes=(),
+        stack_hash_set=frozenset(),
+        stack_class_types=(),
+        stack_positions={},
+    )
+    with pytest.raises(AssertionError, match="no common ancestor"):
+        empty.common_with(empty)
 
 
 @pytest.mark.parametrize(
@@ -123,3 +136,59 @@ def test_reflow_depthmap_order_by(default_config):
     # NOTE: Even though idx 7 is not the end, the _type_ of this location
     # is still an "end" because the following elements are non-code.
     assert desc_stack_pos == StackPosition(idx=7, len=9, type="end")
+
+
+def test_reflow_depthmap_from_parent_distinct_position_dicts(default_config):
+    """Each raw segment gets its own stack_positions dict despite last-child reuse."""
+    sql = "SELECT (a + b) AS c, COALESCE(d, e) FROM t WHERE x = 1\n"
+    root = parse_ansi_string(sql, default_config)
+    dm_parent = DepthMap.from_parent(root)
+    dm_raws = DepthMap.from_raws_and_root(root.raw_segments, root)
+    assert dm_parent.depth_info == dm_raws.depth_info
+    pos_dict_ids = [id(di.stack_positions) for di in dm_parent.depth_info.values()]
+    assert len(pos_dict_ids) == len(set(pos_dict_ids))
+
+
+def test_reflow_depthmap_from_parent_complex_parity(default_config):
+    """Verify 1:1 DepthInfo parity across CTEs, brackets, comments, metas, and Jinja."""
+    sql = (
+        "-- leading comment\n"
+        "WITH cte_a AS (\n"
+        "    SELECT\n"
+        "        /* inline comment */\n"
+        "        a.id,\n"
+        "        COALESCE(a.x, (1 + 2)) AS x,\n"
+        "        {{ 'lit' }} AS t\n"
+        "    FROM tbl_a AS a\n"
+        "    {% if true %}\n"
+        "    WHERE a.flag = TRUE\n"
+        "    {% endif %}\n"
+        ")\n"
+        "SELECT * FROM cte_a ORDER BY 1 DESC;\n"
+    )
+    root = parse_ansi_string(sql, default_config)
+    # Run DepthMap.from_parent BEFORE touching _code_indices on any node
+    # (cold tree) and AFTER from_raws_and_root populates _code_indices (warm).
+    dm_cold = DepthMap.from_parent(root)
+    dm_ref = DepthMap.from_raws_and_root(root.raw_segments, root)
+    dm_warm = DepthMap.from_parent(root)
+
+    assert dm_cold.depth_info == dm_ref.depth_info
+    assert dm_warm.depth_info == dm_ref.depth_info
+    for uuid, expected in dm_ref.depth_info.items():
+        assert list(dm_cold.depth_info[uuid].stack_positions.items()) == list(
+            expected.stack_positions.items()
+        )
+        assert list(dm_warm.depth_info[uuid].stack_positions.items()) == list(
+            expected.stack_positions.items()
+        )
+
+
+def test_reflow_depthmap_from_parent_non_code_containers(default_config):
+    """DepthMap.from_parent handles warm non-code multi-child containers."""
+    # Comment-only file: multi-child container with zero code children.
+    comment_root = parse_ansi_string("-- just a comment\n", default_config)
+    dm_ref = DepthMap.from_raws_and_root(comment_root.raw_segments, comment_root)
+    # _code_indices is now warm (empty tuple) on comment_root.
+    dm_warm = DepthMap.from_parent(comment_root)
+    assert dm_warm.depth_info == dm_ref.depth_info

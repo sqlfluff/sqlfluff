@@ -1,0 +1,177 @@
+# YML test files are auto-generated from SQL files and should not be edited by
+# hand. To help enforce this, the "hash" field in the file must match a hash
+# computed by SQLFluff when running the tests. Please run
+# `python test/generate_parse_fixture_yml.py`  to generate them after adding or
+# altering SQL files.
+_hash: bf2870754e3ce098fc0a67157bb95e9f29aae512bf8630264646d4bf73291666
+file:
+  batch:
+  - statement:
+      select_statement:
+        select_clause:
+        - keyword: SELECT
+        - select_clause_element:
+            column_reference:
+              naked_identifier: GroupName
+        - comma: ','
+        - select_clause_element:
+            column_reference:
+              naked_identifier: Name
+        - comma: ','
+        - select_clause_element:
+            column_reference:
+              naked_identifier: DepartmentID
+        from_clause:
+          keyword: FROM
+          from_expression:
+            from_expression_element:
+              table_expression:
+                opendatasource_segment:
+                  keyword: OPENDATASOURCE
+                  function_contents:
+                    bracketed:
+                    - start_bracket: (
+                    - quoted_literal: "'MSOLEDBSQL'"
+                    - comma: ','
+                    - quoted_literal: "'Server=Seattle1;Database=AdventureWorks2022;TrustServerCertificate=Yes;Trusted_Connection=Yes;'"
+                    - end_bracket: )
+                dot: .
+                table_reference:
+                - naked_identifier: HumanResources
+                - dot: .
+                - naked_identifier: Department
+        orderby_clause:
+        - keyword: ORDER
+        - keyword: BY
+        - column_reference:
+            naked_identifier: GroupName
+        - comma: ','
+        - column_reference:
+            naked_identifier: Name
+  - statement_terminator: ;
+  - statement:
+      select_statement:
+        select_clause:
+          keyword: SELECT
+          select_clause_element:
+            wildcard_expression:
+              wildcard_identifier:
+                star: '*'
+        from_clause:
+          keyword: FROM
+          from_expression:
+            from_expression_element:
+              table_expression:
+                opendatasource_segment:
+                  keyword: OPENDATASOURCE
+                  function_contents:
+                    bracketed:
+                    - start_bracket: (
+                    - quoted_literal: "'SQLNCLI'"
+                    - comma: ','
+                    - quoted_literal: "'Data Source=London\\Payroll;Integrated Security=SSPI'"
+                    - end_bracket: )
+                dot: .
+                table_reference:
+                - naked_identifier: AdventureWorks2022
+                - dot: .
+                - naked_identifier: HumanResources
+                - dot: .
+                - naked_identifier: Employee
+  - statement_terminator: ;
+  - statement:
+      select_statement:
+        select_clause:
+          keyword: SELECT
+          select_clause_element:
+            wildcard_expression:
+              wildcard_identifier:
+                star: '*'
+        from_clause:
+          keyword: FROM
+          from_expression:
+            from_expression_element:
+              table_expression:
+                opendatasource_segment:
+                  keyword: OPENDATASOURCE
+                  function_contents:
+                    bracketed:
+                    - start_bracket: (
+                    - quoted_literal: "'Microsoft.Jet.OLEDB.4.0'"
+                    - comma: ','
+                    - quoted_literal: "'Data Source=C:\\DataFolder\\Documents\\TestExcel.xls;Extended\
+                        \ Properties=EXCEL 5.0'"
+                    - end_bracket: )
+                dot: .
+                table_reference:
+                  leading_dot: .
+                  dot: .
+                  quoted_identifier: '[Sheet1$]'
+  - statement_terminator: ;
+  - statement:
+      select_statement:
+        select_clause:
+        - keyword: SELECT
+        - select_clause_element:
+            column_reference:
+            - naked_identifier: d
+            - dot: .
+            - naked_identifier: Name
+        - comma: ','
+        - select_clause_element:
+            column_reference:
+            - naked_identifier: h
+            - dot: .
+            - naked_identifier: BusinessEntityID
+        from_clause:
+          keyword: FROM
+          from_expression:
+            from_expression_element:
+              table_expression:
+                opendatasource_segment:
+                  keyword: OPENDATASOURCE
+                  function_contents:
+                    bracketed:
+                    - start_bracket: (
+                    - quoted_literal: "'MSOLEDBSQL'"
+                    - comma: ','
+                    - quoted_literal: "'Server=Seattle1;Trusted_Connection=Yes;'"
+                    - end_bracket: )
+                dot: .
+                table_reference:
+                - naked_identifier: AdventureWorks2022
+                - dot: .
+                - naked_identifier: HumanResources
+                - dot: .
+                - naked_identifier: Department
+              alias_expression:
+                alias_operator:
+                  keyword: AS
+                naked_identifier: d
+            join_clause:
+            - keyword: INNER
+            - keyword: JOIN
+            - from_expression_element:
+                table_expression:
+                  table_reference:
+                  - naked_identifier: HumanResources
+                  - dot: .
+                  - naked_identifier: EmployeeDepartmentHistory
+                alias_expression:
+                  alias_operator:
+                    keyword: AS
+                  naked_identifier: h
+            - join_on_condition:
+                keyword: 'ON'
+                expression:
+                - column_reference:
+                  - naked_identifier: d
+                  - dot: .
+                  - naked_identifier: DepartmentID
+                - comparison_operator:
+                    raw_comparison_operator: '='
+                - column_reference:
+                  - naked_identifier: h
+                  - dot: .
+                  - naked_identifier: DepartmentID
+  - statement_terminator: ;

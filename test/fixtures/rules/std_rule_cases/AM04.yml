@@ -773,3 +773,21 @@ test_pass_templated_wildcard:
       jinja:
         context:
           cols: "*"
+
+test_fail_bigquery_cte_as_table_argument:
+  desc: The columns of a CTE passed to a function are not the columns it returns.
+  fail_str: |
+    with cte as (
+      select 1 as a
+    )
+
+    select * from mydataset.mytvf(table cte)
+  configs:
+    core:
+      dialect: bigquery
+
+test_fail_bracketed_table_function:
+  desc: A table function within brackets is an external source like any other.
+  fail_str: |
+    select a.*
+    from (f(1)) as a

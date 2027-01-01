@@ -638,6 +638,12 @@ def generate_rules_documentation(output_dir: Path) -> dict[str, Any]:
                     md_content += converted_doc
                     md_content += "\n\n"
 
+            if not rule.config_keywords:
+                md_content += (
+                    "**Configuration**: None (no rule-specific options). "
+                    "Shared and global settings may still apply.\n\n"
+                )
+
             md_content += "---\n\n"
 
         # Write to file
@@ -672,6 +678,9 @@ def generate_rules_documentation(output_dir: Path) -> dict[str, Any]:
             "references": "Column and table reference validation",
             "jinja": "Jinja templating best practices",
             "tsql": "T-SQL specific conventions",
+            "bigquery": "BigQuery specific conventions",
+            "oracle": "Oracle specific conventions",
+            "postgres": "PostgreSQL specific conventions",
         }
         index_content += descriptions.get(bundle_key, "SQL linting rules")
         index_content += "\n\n"

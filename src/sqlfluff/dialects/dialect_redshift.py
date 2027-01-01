@@ -11,6 +11,7 @@ from sqlfluff.core.parser import (
     Anything,
     BaseSegment,
     Bracketed,
+    CodeSegment,
     Dedent,
     Delimited,
     IdentifierSegment,
@@ -189,6 +190,9 @@ redshift_dialect.sets("datetime_units").update(
 )
 
 redshift_dialect.replace(
+    # Redshift uses COLLATE() in expressions. In a column definition, COLLATE
+    # starts a column attribute, even when it follows a DEFAULT expression.
+    StringBinaryOperatorGrammar=ansi_dialect.get_grammar("StringBinaryOperatorGrammar"),
     LateralColumnAliasExpressionGrammar=Sequence(
         Ref("ExpressionSegment"),
         Ref("AliasExpressionSegment"),
@@ -232,6 +236,18 @@ redshift_dialect.patch_lexer_matchers(
             r"#?[0-9a-zA-Z_]+[0-9a-zA-Z_$]*",
             WordSegment,
         ),
+        # So `#` is an operator only when no name follows it. `##` always is.
+        RegexLexer("hash", r"##|#(?![0-9a-zA-Z_])", CodeSegment),
+    ]
+)
+
+# Redshift has no hexadecimal, octal or binary integer literals (those are
+# Postgres 16), so keep lexing text like `0x1F` as a word, as before.
+redshift_dialect.set_lexer_matchers(
+    [
+        matcher
+        for matcher in redshift_dialect.get_lexer_matchers()
+        if matcher.name != "non_decimal_integer_literal"
     ]
 )
 
@@ -818,6 +834,9 @@ class AlterTableActionSegment(BaseSegment):
 
     type = "alter_table_action_segment"
 
+    # Constraints can precede the first column attribute or follow any of them.
+    _column_constraints = AnyNumberOf(Ref("ColumnConstraintSegment"))
+
     match_grammar = OneOf(
         Sequence(
             "ADD",
@@ -913,10 +932,14 @@ class AlterTableActionSegment(BaseSegment):
             Ref.keyword("COLUMN", optional=True),
             Ref("ColumnReferenceSegment"),
             Ref("DatatypeSegment"),
-            Sequence("DEFAULT", Ref("ExpressionSegment"), optional=True),
-            Sequence("ENCODE", Ref("ColumnEncodingGrammar"), optional=True),
-            Sequence("COLLATE", Ref("CollationReferenceSegment"), optional=True),
-            AnyNumberOf(Ref("ColumnConstraintSegment")),
+            _column_constraints,
+            AnySetOf(
+                Sequence("DEFAULT", Ref("ExpressionSegment"), _column_constraints),
+                Sequence("ENCODE", Ref("ColumnEncodingGrammar"), _column_constraints),
+                Sequence(
+                    "COLLATE", Ref("CollationReferenceSegment"), _column_constraints
+                ),
+            ),
         ),
         Sequence(
             "DROP",
@@ -935,6 +958,16 @@ class AlterTableActionSegment(BaseSegment):
             "SET",
             "LOCATION",
             Ref("QuotedLiteralSegment"),
+        ),
+        Sequence(
+            "ROW",
+            "LEVEL",
+            "SECURITY",
+            # The docs show FOR DATASHARES both before and after ON | OFF.
+            Sequence("FOR", "DATASHARES", optional=True),
+            OneOf("ON", "OFF"),
+            Sequence("CONJUNCTION", "TYPE", OneOf("AND", "OR"), optional=True),
+            Sequence("FOR", "DATASHARES", optional=True),
         ),
     )
 
@@ -1742,12 +1775,16 @@ class InsertStatementSegment(BaseSegment):
     match_grammar = Sequence(
         "INSERT",
         "INTO",
+        Indent,
         Ref("TableReferenceSegment"),
+        Dedent,
         OneOf(
             OptionallyBracketed(Ref("SelectableGrammar")),
             Sequence("DEFAULT", "VALUES"),
             Sequence(
+                Indent,
                 Ref("BracketedColumnReferenceListGrammar", optional=True),
+                Dedent,
                 OneOf(
                     Ref("ValuesClauseSegment"),
                     OptionallyBracketed(Ref("SelectableGrammar")),
@@ -1883,6 +1920,33 @@ class DropProcedureStatementSegment(BaseSegment):
     )
 
 
+class AlterDefaultPrivilegesObjectPrivilegesSegment(
+    postgres.AlterDefaultPrivilegesObjectPrivilegesSegment
+):
+    """`ALTER DEFAULT PRIVILEGES` object privileges.
+
+    As in PostgreSQL, but without `MAINTAIN`, which Redshift doesn't have.
+    https://docs.aws.amazon.com/redshift/latest/dg/r_ALTER_DEFAULT_PRIVILEGES.html
+    """
+
+    match_grammar = OneOf(
+        Sequence("ALL", Ref.keyword("PRIVILEGES", optional=True)),
+        Delimited(
+            "CREATE",
+            "DELETE",
+            "EXECUTE",
+            "INSERT",
+            "REFERENCES",
+            "SELECT",
+            "TRIGGER",
+            "TRUNCATE",
+            "UPDATE",
+            "USAGE",
+            terminators=["ON"],
+        ),
+    )
+
+
 class AlterDefaultPrivilegesSchemaObjectsSegment(
     postgres.AlterDefaultPrivilegesSchemaObjectsSegment
 ):
@@ -1893,7 +1957,9 @@ class AlterDefaultPrivilegesSchemaObjectsSegment(
 
     match_grammar = (
         postgres.AlterDefaultPrivilegesSchemaObjectsSegment.match_grammar.copy(
-            insert=[Sequence("PROCEDURES")]
+            insert=[Sequence("PROCEDURES")],
+            # `LARGE OBJECTS` is PostgreSQL only.
+            remove=[Sequence("LARGE", "OBJECTS")],
         )
     )
 
@@ -2096,6 +2162,144 @@ class ShowDatasharesStatementSegment(BaseSegment):
             Ref("QuotedLiteralSegment"),
             optional=True,
         ),
+    )
+
+
+class ShowProcedureStatementSegment(BaseSegment):
+    """A `SHOW PROCEDURE` statement.
+
+    https://docs.aws.amazon.com/redshift/latest/dg/r_SHOW_PROCEDURE.html
+    """
+
+    type = "show_procedure_statement"
+    match_grammar = Sequence(
+        "SHOW",
+        "PROCEDURE",
+        Ref("FunctionNameSegment"),
+        Ref("ProcedureParameterListSegment", optional=True),
+    )
+
+
+class ShowGrantsStatementSegment(BaseSegment):
+    """A `SHOW GRANTS` statement.
+
+    https://docs.aws.amazon.com/redshift/latest/dg/r_SHOW_GRANTS.html
+    """
+
+    type = "show_grants_statement"
+    _grantee = OneOf(
+        "PUBLIC",
+        Sequence("ROLE", Ref("RoleReferenceSegment")),
+        Ref("UserReferenceSegment"),
+    )
+    _limit = Sequence("LIMIT", Ref("NumericLiteralSegment"), optional=True)
+    match_grammar = Sequence(
+        "SHOW",
+        "GRANTS",
+        OneOf(
+            Sequence(
+                "ON",
+                OneOf(
+                    Sequence("DATABASE", Ref("DatabaseReferenceSegment")),
+                    Sequence("SCHEMA", Ref("SchemaReferenceSegment")),
+                    Sequence(
+                        "FUNCTION",
+                        Ref("FunctionNameSegment"),
+                        Ref("ProcedureParameterListSegment", optional=True),
+                    ),
+                    Sequence("TEMPLATE", Ref("ObjectReferenceSegment")),
+                    Sequence(
+                        Ref.keyword("TABLE", optional=True),
+                        Ref("TableReferenceSegment"),
+                    ),
+                ),
+                Sequence("FOR", _grantee, optional=True),
+                _limit,
+            ),
+            Sequence(
+                "FOR",
+                _grantee,
+                Sequence(
+                    "FROM",
+                    "DATABASE",
+                    Ref("DatabaseReferenceSegment"),
+                    optional=True,
+                ),
+                _limit,
+            ),
+        ),
+    )
+
+
+class CancelStatementSegment(BaseSegment):
+    """A `CANCEL` statement.
+
+    https://docs.aws.amazon.com/redshift/latest/dg/r_CANCEL.html
+    """
+
+    type = "cancel_statement"
+    match_grammar = Sequence(
+        "CANCEL",
+        Ref("NumericLiteralSegment"),
+        Ref("QuotedLiteralSegment", optional=True),
+    )
+
+
+class ShowStatementSegment(BaseSegment):
+    """A `SHOW` statement.
+
+    https://docs.aws.amazon.com/redshift/latest/dg/r_SHOW.html
+    https://docs.aws.amazon.com/redshift/latest/dg/r_SHOW_COLUMNS.html
+    https://docs.aws.amazon.com/redshift/latest/dg/r_SHOW_DATABASES.html
+    https://docs.aws.amazon.com/redshift/latest/dg/r_SHOW_SCHEMAS.html
+    https://docs.aws.amazon.com/redshift/latest/dg/r_SHOW_TABLES.html
+    """
+
+    type = "show_statement"
+    match_grammar = Sequence(
+        "SHOW",
+        OneOf(
+            "ALL",
+            Sequence(
+                "DATABASES",
+            ),
+            Sequence(
+                "SCHEMAS",
+                Sequence(
+                    "FROM",
+                    "DATABASE",
+                    Ref("DatabaseReferenceSegment"),
+                    optional=True,
+                ),
+            ),
+            Sequence(
+                "TABLES",
+                Sequence(
+                    "FROM",
+                    "SCHEMA",
+                    Ref("SchemaReferenceSegment"),
+                    optional=True,
+                ),
+            ),
+            Sequence(
+                "TABLE",
+                Ref("TableReferenceSegment"),
+            ),
+            Sequence(
+                "COLUMNS",
+                "FROM",
+                Sequence(
+                    "TABLE",
+                    optional=True,
+                ),
+                Ref("TableReferenceSegment"),
+            ),
+            "PRIVILEGES",
+            Ref("ParameterNameSegment"),
+        ),
+        # `DATABASES`, `SCHEMAS`, `TABLES` and `COLUMNS` all take these two options.
+        Sequence("LIKE", Ref("QuotedLiteralSegment"), optional=True),
+        Ref("LimitClauseSegment", optional=True),
     )
 
 
@@ -2389,6 +2593,92 @@ class VacuumStatementSegment(postgres.VacuumStatementSegment):
     )
 
 
+class AlterDatabaseStatementSegment(BaseSegment):
+    """An `ALTER DATABASE` statement.
+
+    As specified in
+    https://docs.aws.amazon.com/redshift/latest/dg/r_ALTER_DATABASE.html
+    """
+
+    type = "alter_database_statement"
+
+    match_grammar = Sequence(
+        "ALTER",
+        "DATABASE",
+        Ref("DatabaseReferenceSegment"),
+        OneOf(
+            Sequence("RENAME", "TO", Ref("DatabaseReferenceSegment")),
+            Sequence(
+                "OWNER",
+                "TO",
+                OneOf(
+                    Ref("ObjectReferenceSegment"),
+                    "CURRENT_USER",
+                    "SESSION_USER",
+                ),
+            ),
+            Sequence(
+                "CONNECTION",
+                "LIMIT",
+                OneOf(Ref("NumericLiteralSegment"), "UNLIMITED"),
+            ),
+            Sequence(
+                "COLLATE",
+                OneOf("CASE_SENSITIVE", "CS", "CASE_INSENSITIVE", "CI"),
+            ),
+            Sequence(
+                "ISOLATION",
+                "LEVEL",
+                OneOf("SNAPSHOT", "SERIALIZABLE"),
+            ),
+        ),
+    )
+
+
+class ExplainStatementSegment(ansi.ExplainStatementSegment):
+    """An `EXPLAIN` statement.
+
+    EXPLAIN [ VERBOSE ] statement
+
+    As specified in
+    https://docs.aws.amazon.com/redshift/latest/dg/r_EXPLAIN.html
+    """
+
+    match_grammar = Sequence(
+        "EXPLAIN",
+        Ref.keyword("VERBOSE", optional=True),
+        ansi.ExplainStatementSegment.explainable_stmt,
+    )
+
+
+class AnalyzeStatementSegment(BaseSegment):
+    """An `ANALYZE` statement.
+
+    ANALYZE [ VERBOSE ] [ table_name [ ( column_name [, ...] ) ] ]
+    [ PREDICATE COLUMNS | ALL COLUMNS ]
+
+    As specified in
+    https://docs.aws.amazon.com/redshift/latest/dg/r_ANALYZE.html
+    """
+
+    type = "analyze_statement"
+
+    match_grammar = Sequence(
+        OneOf("ANALYZE", "ANALYSE"),
+        Ref.keyword("VERBOSE", optional=True),
+        Sequence(
+            Ref(
+                "TableReferenceSegment",
+                # Don't read `PREDICATE COLUMNS` as a table called `PREDICATE`.
+                exclude=Sequence("PREDICATE", "COLUMNS"),
+            ),
+            Bracketed(Delimited(Ref("ColumnReferenceSegment")), optional=True),
+            optional=True,
+        ),
+        Sequence(OneOf("PREDICATE", "ALL"), "COLUMNS", optional=True),
+    )
+
+
 # Adding Redshift specific statements
 class StatementSegment(postgres.StatementSegment):
     """A generic segment, to any of its child subsegments."""
@@ -2412,10 +2702,13 @@ class StatementSegment(postgres.StatementSegment):
             Ref("DescDatashareStatementSegment"),
             Ref("DropDatashareStatementSegment"),
             Ref("ShowDatasharesStatementSegment"),
+            Ref("ShowProcedureStatementSegment"),
+            Ref("ShowGrantsStatementSegment"),
+            Ref("CancelStatementSegment"),
+            # The generic SHOW segment is listed after the dedicated ShowModel
+            # and ShowDatashares segments so those still match first.
+            Ref("ShowStatementSegment"),
             Ref("AltereDatashareStatementSegment"),
-            Ref("DeclareStatementSegment"),
-            Ref("FetchStatementSegment"),
-            Ref("CloseStatementSegment"),
             Ref("AnalyzeCompressionStatementSegment"),
             Ref("AlterProcedureStatementSegment"),
             Ref("CallStatementSegment"),
@@ -2432,6 +2725,13 @@ class StatementSegment(postgres.StatementSegment):
         ],
         remove=[
             Ref("ShowStatementSegment"),
+            Ref("MoveStatementSegment"),
+            Ref("AlterSubscriptionStatementSegment"),
+            Ref("CreateCollationStatementSegment"),
+            Ref("CreateForeignTableStatementSegment"),
+            Ref("CreateOperatorStatementSegment"),
+            Ref("CreatePolicyStatementSegment"),
+            Ref("CreateStatisticsStatementSegment"),
         ],
     )
 
@@ -2964,6 +3264,22 @@ class CreateMaterializedViewStatementSegment(
     )
 
 
+class RefreshMaterializedViewStatementSegment(
+    postgres.RefreshMaterializedViewStatementSegment
+):
+    """A `REFRESH MATERIALIZED VIEW` statement.
+
+    `RESTRICT` and `CASCADE` set whether dependent materialized views are
+    refreshed too.
+
+    https://docs.aws.amazon.com/redshift/latest/dg/materialized-view-refresh-sql-command.html
+    """
+
+    match_grammar = postgres.RefreshMaterializedViewStatementSegment.match_grammar.copy(
+        insert=[Ref("DropBehaviorGrammar", optional=True)],
+    )
+
+
 class CreateExternalFunctionStatementSegment(BaseSegment):
     """A `CREATE EXTERNAL FUNCTION` segment.
 
@@ -3257,6 +3573,48 @@ class DeallocateStatementSegment(postgres.DeallocateStatementSegment):
     )
 
 
+class RedshiftSystemPrivilegeSegment(BaseSegment):
+    """A system privilege grantable to or revocable from a Redshift role.
+
+    These privileges do not target a database object, so they appear in
+    ``GRANT <privilege> TO ROLE`` / ``REVOKE <privilege> FROM ROLE`` statements
+    without an ``ON`` clause.
+    https://docs.aws.amazon.com/redshift/latest/dg/r_GRANT.html
+    """
+
+    type = "system_privilege"
+
+    match_grammar = OneOf(
+        Sequence("ACCESS", "CATALOG"),
+        Sequence("ACCESS", "SYSTEM", "TABLE"),
+        Sequence("ALTER", "DEFAULT", "PRIVILEGES"),
+        Sequence("CREATE", "OR", "REPLACE", "EXTERNAL", "FUNCTION"),
+        Sequence("CREATE", "OR", "REPLACE", OneOf("FUNCTION", "PROCEDURE", "VIEW")),
+        Sequence(
+            OneOf("CREATE", "DROP", "ALTER"),
+            OneOf(
+                "USER",
+                "SCHEMA",
+                "TABLE",
+                "FUNCTION",
+                "PROCEDURE",
+                "VIEW",
+                "MODEL",
+                "DATASHARE",
+                "LIBRARY",
+                "ROLE",
+            ),
+        ),
+        Sequence("EXPLAIN", OneOf("RLS", "MASKING")),
+        Sequence("IGNORE", "RLS"),
+        Sequence("TRUNCATE", "TABLE"),
+        "VACUUM",
+        "ANALYZE",
+        "CANCEL",
+        Sequence("ALL", Ref.keyword("PRIVILEGES", optional=True)),
+    )
+
+
 class RedshiftGrantTargetSegment(BaseSegment):
     """A non-group grant target for Redshift.
 
@@ -3269,7 +3627,7 @@ class RedshiftGrantTargetSegment(BaseSegment):
 
     match_grammar = OneOf(
         Sequence("USER", Ref("UserReferenceSegment")),
-        Sequence("ROLE", Ref("RoleReferenceSegment")),
+        Sequence("ROLE", Delimited(Ref("RoleReferenceSegment"))),
         Ref("RoleReferenceSegment"),
         "PUBLIC",
     )
@@ -3340,6 +3698,7 @@ class GrantStatementSegment(ansi.GrantStatementSegment):
                 "ON",
                 Ref("AccessObjectSegment"),
             ),
+            Delimited(Ref("RedshiftSystemPrivilegeSegment")),
             Sequence("ROLE", Ref("RoleReferenceSegment")),
             Sequence("OWNERSHIP", "ON", "USER", Ref("UserReferenceSegment")),
             Ref("ObjectReferenceSegment"),
@@ -3376,4 +3735,32 @@ class GrantStatementSegment(ansi.GrantStatementSegment):
             ),
             optional=True,
         ),
+    )
+
+
+class RevokeStatementSegment(ansi.RevokeStatementSegment):
+    """A `REVOKE` statement, including Redshift system privileges.
+
+    Redshift allows revoking system privileges from a role without an ``ON``
+    clause, e.g. ``REVOKE CREATE USER FROM ROLE maintainer``.
+    https://docs.aws.amazon.com/redshift/latest/dg/r_REVOKE.html
+    """
+
+    match_grammar = Sequence(
+        "REVOKE",
+        Sequence("GRANT", "OPTION", "FOR", optional=True),
+        OneOf(
+            Sequence(
+                Ref("AccessPermissionsSegment"),
+                "ON",
+                Ref("AccessObjectSegment"),
+            ),
+            Delimited(Ref("RedshiftSystemPrivilegeSegment")),
+            Sequence("ROLE", Ref("RoleReferenceSegment")),
+            Sequence("OWNERSHIP", "ON", "USER", Ref("UserReferenceSegment")),
+            Ref("UserReferenceSegment"),
+        ),
+        "FROM",
+        Ref("AccessTargetSegment"),
+        Ref("DropBehaviorGrammar", optional=True),
     )

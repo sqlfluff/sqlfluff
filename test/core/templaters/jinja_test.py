@@ -27,7 +27,12 @@ from sqlfluff.core.parser import BaseSegment
 from sqlfluff.core.templaters import JinjaTemplater
 from sqlfluff.core.templaters.base import RawFileSlice, TemplatedFile
 from sqlfluff.core.templaters.jinja import DummyUndefined, UndefinedRecorder
-from sqlfluff.core.templaters.slicers.tracer import JinjaAnalyzer, JinjaTagConfiguration
+from sqlfluff.core.templaters.slicers.tracer import (
+    JinjaAnalyzer,
+    JinjaTagConfiguration,
+    JinjaTracer,
+    RawSliceInfo,
+)
 
 JINJA_STRING = (
     "SELECT * FROM {% for c in blah %}{{c}}{% if not loop.last %}, "
@@ -652,6 +657,130 @@ def test__templater_jinja_dynamic_variable_no_violations():
     assert len(vs) == 0
 
 
+@pytest.mark.parametrize(
+    "instr,expected",
+    [
+        (
+            '{% set columns = fromjson(\'["a", "b"]\') %}'
+            "SELECT {{ columns | join(', ') }} FROM my_table",
+            "SELECT a, b FROM my_table",
+        ),
+        (
+            "SELECT {{ fromjson('invalid', default=[1]) | join(', ') }}",
+            "SELECT 1",
+        ),
+        (
+            "SELECT '{{ tojson({'b': 2, 'a': 1}, sort_keys=True) }}'",
+            'SELECT \'{"a": 1, "b": 2}\'',
+        ),
+        (
+            "SELECT {{ fromjson(tojson([1, 2])) | join(', ') }}",
+            "SELECT 1, 2",
+        ),
+    ],
+)
+def test__templater_jinja_dbt_json(instr, expected):
+    """JSON helpers render SQL through the Jinja templater."""
+    config = FluffConfig(overrides={"dialect": "ansi"})
+    outstr, violations = JinjaTemplater().process(
+        in_str=instr, fname="test.sql", config=config
+    )
+    assert str(outstr) == expected
+    assert not violations
+
+
+@pytest.mark.parametrize(
+    "instr,expected",
+    [
+        (
+            "{% set columns = fromyaml('- a\\n- b') %}"
+            "SELECT {{ columns | join(', ') }} FROM my_table",
+            "SELECT a, b FROM my_table",
+        ),
+        (
+            "SELECT {{ fromyaml('[invalid', default=[1]) | join(', ') }}",
+            "SELECT 1",
+        ),
+        (
+            "SELECT '{{ toyaml({'b': 2, 'a': 1}, sort_keys=True) | trim }}'",
+            "SELECT 'a: 1\nb: 2'",
+        ),
+        (
+            "SELECT {{ fromyaml(toyaml([1, 2])) | join(', ') }}",
+            "SELECT 1, 2",
+        ),
+    ],
+)
+def test__templater_jinja_dbt_yaml(instr, expected):
+    """YAML helpers render SQL through the Jinja templater."""
+    config = FluffConfig(overrides={"dialect": "ansi"})
+    outstr, violations = JinjaTemplater().process(
+        in_str=instr, fname="test.sql", config=config
+    )
+    assert str(outstr) == expected
+    assert not violations
+
+
+@pytest.mark.parametrize("apply_dbt_builtins", [True, False])
+def test__templater_jinja_dbt_conversion_enabled(apply_dbt_builtins):
+    """Conversion helpers respect the existing builtin configuration switch."""
+    config = FluffConfig(
+        configs={
+            "core": {"dialect": "ansi"},
+            "templater": {"jinja": {"apply_dbt_builtins": apply_dbt_builtins}},
+        }
+    )
+    _, context, _ = JinjaTemplater().construct_render_func(config=config)
+    assert ("fromjson" in context) is apply_dbt_builtins
+    assert ("tojson" in context) is apply_dbt_builtins
+    assert ("fromyaml" in context) is apply_dbt_builtins
+    assert ("toyaml" in context) is apply_dbt_builtins
+
+
+@pytest.mark.parametrize("name", ["fromjson", "tojson", "fromyaml", "toyaml"])
+def test__templater_jinja_dbt_conversion_override(name):
+    """Configured macros take precedence over conversion builtins."""
+    config = FluffConfig(
+        configs={
+            "core": {"dialect": "ansi"},
+            "templater": {
+                "jinja": {
+                    "apply_dbt_builtins": True,
+                    "macros": {
+                        "custom_json": f"{{% macro {name}(value) %}}42{{% endmacro %}}"
+                    },
+                }
+            },
+        }
+    )
+    outstr, violations = JinjaTemplater().process(
+        in_str=f"SELECT {{{{ {name}('input') }}}}", fname="test.sql", config=config
+    )
+    assert str(outstr) == "SELECT 42"
+    assert not violations
+
+
+@pytest.mark.parametrize("name", ["fromjson", "tojson", "fromyaml", "toyaml"])
+@pytest.mark.parametrize(
+    "override,call",
+    [(42, ""), (lambda value: 42, "('input')")],
+    ids=["value", "callable"],
+)
+def test__templater_jinja_dbt_conversion_context_override(name, override, call):
+    """Context values and callables take precedence over conversion builtins."""
+    config = FluffConfig(
+        configs={
+            "core": {"dialect": "ansi"},
+            "templater": {"jinja": {"apply_dbt_builtins": True}},
+        }
+    )
+    outstr, violations = JinjaTemplater(override_context={name: override}).process(
+        in_str=f"SELECT {{{{ {name}{call} }}}}", fname="test.sql", config=config
+    )
+    assert str(outstr) == "SELECT 42"
+    assert not violations
+
+
 def test__templater_jinja_dbt_builtin_function():
     """Test that dbt's `function()` builtin mock is available in Jinja templater."""
     config = FluffConfig.from_string(
@@ -729,6 +858,38 @@ def test__templater_jinja_dbt_materialization(tag, macro_name, languages):
         (
             "{% materialization my_mat, adapter=foo %}{% endmaterialization %}",
             "The adapter of a materialization must be a literal.",
+        ),
+        (
+            "{% materialization my_mat, adapter=123 %}{% endmaterialization %}",
+            "Invalid adapter name 123 for materialization 'my_mat'.",
+        ),
+        (
+            "{% materialization my_mat, adapter=True %}{% endmaterialization %}",
+            "Invalid adapter name True for materialization 'my_mat'.",
+        ),
+        (
+            "{% materialization my_mat, adapter='' %}{% endmaterialization %}",
+            "Invalid adapter name '' for materialization 'my_mat'.",
+        ),
+        (
+            "{% materialization my_mat, adapter='123' %}{% endmaterialization %}",
+            "Invalid adapter name '123' for materialization 'my_mat'.",
+        ),
+        (
+            "{% materialization my_mat, adapter='my-adapter' %}{% endmaterialization %}",
+            "Invalid adapter name 'my-adapter' for materialization 'my_mat'.",
+        ),
+        (
+            "{% materialization my_mat, adapter='foo\\nbar' %}{% endmaterialization %}",
+            "Invalid adapter name 'foo\\nbar' for materialization 'my_mat'.",
+        ),
+        (
+            "{% materialization my_mat, adapter='foo=1' %}{% endmaterialization %}",
+            "Invalid adapter name 'foo=1' for materialization 'my_mat'.",
+        ),
+        (
+            "{% materialization my_mat, adapter='snowflake\\n' %}{% endmaterialization %}",
+            "Invalid adapter name 'snowflake\\n' for materialization 'my_mat'.",
         ),
         (
             "{% materialization my_mat, default %}SELECT 1",
@@ -1197,6 +1358,7 @@ def assert_structure(yaml_loader, path, code_only=True, include_meta=False):
         ("jinja_c_dbt/dbt_builtins_is_incremental", True, False),
         ("jinja_c_dbt/dbt_builtins_ref", True, False),
         ("jinja_c_dbt/dbt_builtins_source", True, False),
+        ("jinja_c_dbt/dbt_builtins_source_hyphen", True, False),
         ("jinja_c_dbt/dbt_builtins_this", True, False),
         ("jinja_c_dbt/dbt_builtins_this_callable", True, False),
         ("jinja_c_dbt/dbt_builtins_var_default", True, False),
@@ -1261,6 +1423,36 @@ def test__templater_full(subpath, code_only, include_meta, yaml_loader, caplog):
         code_only=code_only,
         include_meta=include_meta,
     )
+
+
+def test__templater_jinja_library_path_none_overrides_project_config():
+    """A global ``library_path`` override of ``None`` disables project libraries.
+
+    Regression test for GHSA-g4w3-ff5h-3c7q. The documented ``--library-path
+    none`` safety flag is converted into an explicit ``None`` override on the
+    ``core`` section (mirrored here by ``overrides={"library_path": None}``).
+    Previously the templater resolved the effective path with truthiness
+    (``config.get("library_path") or config.get_section(...)``), so the falsy
+    ``None`` silently fell back to the project-controlled
+    ``[sqlfluff:templater:jinja] library_path`` — importing and executing
+    attacker-supplied Python despite the flag. The override must win and
+    disable library loading entirely.
+    """
+    templater = JinjaTemplater()
+    fixture = "test/fixtures/templater/jinja_j_libraries"
+
+    # Positive control: without any override, the project library loads.
+    config = FluffConfig.from_path(fixture, overrides={"dialect": "ansi"})
+    libraries = templater._extract_libraries_from_config(config)
+    assert "foo" in libraries
+    assert "bar" in libraries
+
+    # An explicit ``None`` override (as produced by ``--library-path none``)
+    # must take precedence over the project value and load nothing.
+    disabled_config = FluffConfig.from_path(
+        fixture, overrides={"dialect": "ansi", "library_path": None}
+    )
+    assert templater._extract_libraries_from_config(disabled_config) == {}
 
 
 def test__templater_jinja_block_matching(caplog):
@@ -2537,3 +2729,306 @@ def test__templater_jinja_custom_block_delimiters_variants():
     variant_outputs = {str(v[0]) for v in variants}
     assert "SELECT 1" in variant_outputs
     assert "SELECT 2" in variant_outputs
+
+
+@pytest.mark.parametrize("macro_source", ["config", "path"])
+def test__templater_jinja_library_available_in_macro(tmp_path, macro_source):
+    """Libraries must be available when macros are compiled, not only rendered."""
+    library_path = tmp_path / "libs"
+    library_path.mkdir()
+    (library_path / "helper.py").write_text(
+        "def answer():\n    return 42\n", encoding="utf-8"
+    )
+    macro = "{% macro answer_macro() %}{{ helper.answer() }}{% endmacro %}"
+    jinja_config = {"library_path": str(library_path)}
+    if macro_source == "path":
+        macro_path = tmp_path / "macros.sql"
+        macro_path.write_text(macro, encoding="utf-8")
+        jinja_config["load_macros_from_path"] = str(macro_path)
+    else:
+        jinja_config["macros"] = {"answer_macro": macro}
+    config = FluffConfig(
+        configs={"templater": {"jinja": jinja_config}},
+        overrides={"dialect": "ansi"},
+    )
+
+    templated, violations = JinjaTemplater().process(
+        in_str="SELECT {{ answer_macro() }} AS result;\n",
+        fname="test.sql",
+        config=config,
+    )
+    assert not violations
+    assert str(templated) == "SELECT 42 AS result;\n"
+
+
+def test__jinja_analyzer_avoids_recompiling_set_and_block_tags(monkeypatch):
+    """JinjaAnalyzer classifies set/block/macro/call tags without env.from_string."""
+    env = SandboxedEnvironment(keep_trailing_newline=True)
+
+    def fail_from_string(*args, **kwargs):
+        raise AssertionError("JinjaAnalyzer should not call env.from_string")
+
+    def fail_parse(*args, **kwargs):
+        raise AssertionError(
+            "JinjaAnalyzer should not call env.parse for standard tags"
+        )
+
+    monkeypatch.setattr(env, "from_string", fail_from_string)
+    monkeypatch.setattr(env, "parse", fail_parse)
+
+    sql = (
+        "{% set x = 1 %}\n"
+        "{%- set tight=2 -%}\n"
+        "{% set a, b = 1, 2 %}\n"
+        "{% set (c, d) = (3, 4) %}\n"
+        "{% set ns = namespace(v=0) %}\n"
+        "{% set ns.v = 5 %}\n"
+        "{% set filtered | default(default_value='ok') %}hello{% endset %}\n"
+        "{% set plain_block %}world{% endset %}\n"
+        "{% macro m() %}{{ caller() }}{% endmacro %}\n"
+        "{% call m() %}SELECT {{ x }}{% endcall %}\n"
+        "{% block b %}SELECT 1{% endblock %}\n"
+    )
+    tracer = JinjaAnalyzer(sql, env).analyze(lambda s: s)
+    tag_types = {
+        rs.raw.strip(): rs.slice_type
+        for rs in tracer.raw_sliced
+        if rs.slice_type != "literal"
+    }
+    assert tag_types["{% set x = 1 %}"] == "templated"
+    assert tag_types["{%- set tight=2 -%}"] == "templated"
+    assert tag_types["{% set a, b = 1, 2 %}"] == "templated"
+    assert tag_types["{% set (c, d) = (3, 4) %}"] == "templated"
+    assert tag_types["{% set ns = namespace(v=0) %}"] == "templated"
+    assert tag_types["{% set ns.v = 5 %}"] == "templated"
+    assert (
+        tag_types["{% set filtered | default(default_value='ok') %}"] == "block_start"
+    )
+    assert tag_types["{% set plain_block %}"] == "block_start"
+    assert tag_types["{% macro m() %}"] == "block_start"
+    assert tag_types["{% call m() %}"] == "block_start"
+    assert tag_types["{% block b %}"] == "block_start"
+
+    # Verify stateful side effects: block body marks inside_block=True, call
+    # tag tracks alternate code while suppressing tracking inside its body.
+    by_raw = {rs.raw: rs for rs in tracer.raw_sliced}
+    assert tracer.raw_slice_info[by_raw["SELECT 1"]].inside_block is True
+    assert tracer.raw_slice_info[by_raw["{% call m() %}"]].unique_alternate_id
+    assert tracer.raw_slice_info[by_raw["SELECT "]].unique_alternate_id is None
+
+
+def test__jinja_analyzer_set_fallback_and_tracer_index():
+    """Fallback handles edge-case set tokens and JinjaTracer indexes slices in O(1)."""
+    env = SandboxedEnvironment(keep_trailing_newline=True)
+    analyzer = JinjaAnalyzer("", env)
+    assert JinjaAnalyzer._is_inline_set_statement(["set", ")"]) is None
+    assert JinjaAnalyzer._is_inline_set_statement(["set", "x=1"]) is None
+    assert JinjaAnalyzer._is_inline_set_statement(["set", "x", "!"]) is None
+
+    # Valid empty-tuple set hits the env.parse fallback through analyze().
+    empty_tuple_tracer = JinjaAnalyzer("{% set () = () %}", env).analyze(lambda s: s)
+    assert empty_tuple_tracer.raw_sliced[0].slice_type == "templated"
+
+    # Fallback parses an unsplit inline set as templated.
+    _, block_type = analyzer.update_inside_set_call_macro_or_block(
+        "block_start", ["set", "x=1"], None, None, ["set", "x=1"]
+    )
+    assert block_type == "templated"
+
+    # Fallback parses an unsplit filtered block set as block_start.
+    _, block_type = analyzer.update_inside_set_call_macro_or_block(
+        "block_start", ["set", "x|upper"], None, None, ["set", "x|upper"]
+    )
+    assert block_type == "block_start"
+    assert analyzer.inside_set_macro_or_call is True
+
+    # JinjaTracer.find_slice_index returns unique indices and rejects duplicates/missing.
+    rs0 = RawFileSlice("a", "literal", 0, 0)
+    rs1 = RawFileSlice("b", "literal", 1, 0)
+    rs2 = RawFileSlice("c", "literal", 2, 0)
+    rs3 = RawFileSlice("d", "literal", 3, 0)
+    rs4 = RawFileSlice("e", "literal", 4, 0)
+    tracer = JinjaTracer(
+        "abcde",
+        [rs0, rs1, rs2, rs3, rs4],
+        {
+            rs0: RawSliceInfo("id0", None),
+            rs1: RawSliceInfo("dup", None),
+            rs2: RawSliceInfo("dup", None),
+            rs3: RawSliceInfo("dup", None),
+            rs4: RawSliceInfo(None, None),
+        },
+        [],
+        lambda s: s,
+    )
+    assert tracer.find_slice_index("id0") == 0
+    with pytest.raises(ValueError, match="Unable to locate slice"):
+        tracer.find_slice_index("missing")
+    with pytest.raises(ValueError, match="Unable to locate slice"):
+        tracer.find_slice_index("dup")
+
+
+def test__templater_jinja_single_pass_compile_reuses_generated_source(monkeypatch):
+    """process() compiles in_str once and preserves trace-first render order."""
+    cfg = FluffConfig(overrides={"dialect": "ansi"})
+    raw_sql = "SELECT {{ 1 + 1 }}, {{ missing_var }} FROM t;\n"
+    from_string_calls: list[str] = []
+    orig_from_string = Environment.from_string
+
+    def spy_from_string(self, source, *args, **kwargs):
+        from_string_calls.append(source)
+        return orig_from_string(self, source, *args, **kwargs)
+
+    monkeypatch.setattr(Environment, "from_string", spy_from_string)
+
+    templated, violations = JinjaTemplater().process(
+        in_str=raw_sql,
+        fname="test.sql",
+        config=cfg,
+    )
+    assert str(templated) == "SELECT 2,  FROM t;\n"
+    assert len(violations) == 1
+    assert "missing_var" in violations[0].desc()
+    # Only the instrumented trace template is compiled via from_string; raw_sql
+    # reuses the single-pass generated source.
+    assert len(from_string_calls) == 1
+    assert from_string_calls[0] != raw_sql
+
+    # Trace-first render order is preserved for stateful callables.
+    calls = iter(["100", "200"])
+    stateful_templater = JinjaTemplater(
+        override_context={"next_id": lambda: next(calls)}
+    )
+    out_stateful, viols_stateful = stateful_templater.process(
+        in_str="SELECT {{ next_id() }};\n",
+        fname="test.sql",
+        config=cfg,
+    )
+    assert not viols_stateful
+    assert str(out_stateful) == "SELECT 200;\n"
+
+    # Templates with no literals/outputs (trace_template_str == in_str) reuse
+    # the cached CodeType across both renders without error.
+    out_set, viols_set = JinjaTemplater().process(
+        in_str="{% set x = 1 %}",
+        fname="test.sql",
+        config=cfg,
+    )
+    assert not viols_set
+    assert str(out_set) == ""
+
+
+def test__templater_jinja_single_pass_compile_errors_and_overrides():
+    """Compile errors keep line numbers; custom env and render hooks still run."""
+    from jinja2.compiler import CodeGenerator
+
+    cfg = FluffConfig(overrides={"dialect": "ansi"})
+
+    # Unknown filter raises TemplateAssertionError with line number preserved.
+    with pytest.raises(SQLTemplaterError, match="no_such_filter") as exc_info:
+        JinjaTemplater().process(
+            in_str="SELECT 1,\n{{ x | no_such_filter }};\n",
+            fname="test.sql",
+            config=cfg,
+        )
+    assert exc_info.value.line_no == 2
+
+    # Custom Environment._generate, compile, and from_string hooks must still
+    # run for both the trace template and raw in_str (2 calls each).
+    class CustomGenEnv(SandboxedEnvironment):
+        generate_calls = 0
+
+        def _generate(self, source, name, filename, defer_init=False):
+            self.generate_calls += 1
+            return super()._generate(source, name, filename, defer_init=defer_init)
+
+    custom_gen_env = CustomGenEnv(keep_trailing_newline=True)
+
+    class CustomGenTemplater(JinjaTemplater):
+        def _get_jinja_env(self, config=None):
+            return custom_gen_env
+
+    out_env, viols_env = CustomGenTemplater().process(
+        in_str="SELECT {{ 1 + 2 }};\n",
+        fname="test.sql",
+        config=cfg,
+    )
+    assert custom_gen_env.generate_calls == 2
+    assert not viols_env
+    assert str(out_env) == "SELECT 3;\n"
+
+    class CustomCompileEnv(SandboxedEnvironment):
+        saw_raw = False
+
+        def compile(self, source, *args, **kwargs):
+            if source == "SELECT {{ 1 + 2 }};\n":
+                self.saw_raw = True
+            return super().compile(source, *args, **kwargs)
+
+    custom_compile_env = CustomCompileEnv(keep_trailing_newline=True)
+
+    class CustomCompileTemplater(JinjaTemplater):
+        def _get_jinja_env(self, config=None):
+            return custom_compile_env
+
+    out_cc, viols_cc = CustomCompileTemplater().process(
+        in_str="SELECT {{ 1 + 2 }};\n",
+        fname="test.sql",
+        config=cfg,
+    )
+    assert custom_compile_env.saw_raw
+    assert not viols_cc
+    assert str(out_cc) == "SELECT 3;\n"
+
+    # Custom code_generator_class runs through the single-pass tracking subclass.
+    custom_codegen_visits = 0
+
+    class CustomCodeGenerator(CodeGenerator):
+        def visit_Template(self, node, frame=None):
+            nonlocal custom_codegen_visits
+            custom_codegen_visits += 1
+            super().visit_Template(node, frame)
+
+    class CustomCodegenEnv(SandboxedEnvironment):
+        code_generator_class = CustomCodeGenerator
+
+    class CustomCodegenTemplater(JinjaTemplater):
+        def _get_jinja_env(self, config=None):
+            return CustomCodegenEnv(keep_trailing_newline=True)
+
+    out_cg, viols_cg = CustomCodegenTemplater().process(
+        in_str="SELECT {{ missing_custom }};\n",
+        fname="test.sql",
+        config=cfg,
+    )
+    # Visited once for in_str (single pass) and once for trace_template_str.
+    assert custom_codegen_visits == 2
+    assert len(viols_cg) == 1
+    assert "missing_custom" in viols_cg[0].desc()
+    assert str(out_cg) == "SELECT ;\n"
+
+    # Subclass overriding construct_render_func keeps its wrapped render_func.
+    class CustomRenderTemplater(JinjaTemplater):
+        raw_calls = 0
+
+        def construct_render_func(self, fname=None, config=None):
+            env, live_context, render_func = super().construct_render_func(
+                fname=fname, config=config
+            )
+
+            def wrapped(s):
+                if s == "SELECT {{ 2 + 3 }};\n":
+                    self.raw_calls += 1
+                return render_func(s)
+
+            return env, live_context, wrapped
+
+    custom_render = CustomRenderTemplater()
+    out_r, viols_r = custom_render.process(
+        in_str="SELECT {{ 2 + 3 }};\n",
+        fname="test.sql",
+        config=cfg,
+    )
+    assert custom_render.raw_calls == 1
+    assert not viols_r
+    assert str(out_r) == "SELECT 5;\n"

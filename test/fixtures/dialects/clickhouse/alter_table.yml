@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: 5cf24e08160edf79f76747395c309f3e1b3429ab77b31a36bdea76d476bc0c24
+_hash: ad2f83ec3ad30c8bd9d25ac67c462d9e023754ff4649e7bfb29ee0fdded138af
 file:
 - statement:
     alter_table_statement:
@@ -36,7 +36,7 @@ file:
     - on_cluster_clause:
       - keyword: 'ON'
       - keyword: CLUSTER
-      - quoted_identifier: "'{cluster}'"
+      - quoted_literal: "'{cluster}'"
     - keyword: DROP
     - keyword: COLUMN
     - naked_identifier: y
@@ -50,7 +50,7 @@ file:
     - on_cluster_clause:
       - keyword: 'ON'
       - keyword: CLUSTER
-      - quoted_identifier: "'{cluster}'"
+      - quoted_literal: "'{cluster}'"
     - keyword: DROP
     - keyword: COLUMN
     - keyword: IF
@@ -177,7 +177,7 @@ file:
     - on_cluster_clause:
       - keyword: 'ON'
       - keyword: CLUSTER
-      - quoted_identifier: "'{cluster}'"
+      - quoted_literal: "'{cluster}'"
     - keyword: ADD
     - keyword: COLUMN
     - naked_identifier: y
@@ -193,7 +193,7 @@ file:
     - on_cluster_clause:
       - keyword: 'ON'
       - keyword: CLUSTER
-      - quoted_identifier: "'{cluster}'"
+      - quoted_literal: "'{cluster}'"
     - keyword: ADD
     - keyword: COLUMN
     - naked_identifier: y
@@ -212,7 +212,7 @@ file:
     - on_cluster_clause:
       - keyword: 'ON'
       - keyword: CLUSTER
-      - quoted_identifier: "'{cluster}'"
+      - quoted_literal: "'{cluster}'"
     - keyword: ADD
     - keyword: COLUMN
     - keyword: IF
@@ -231,7 +231,7 @@ file:
     - on_cluster_clause:
       - keyword: 'ON'
       - keyword: CLUSTER
-      - quoted_identifier: "'{cluster}'"
+      - quoted_literal: "'{cluster}'"
     - keyword: ADD
     - keyword: COLUMN
     - keyword: IF
@@ -345,7 +345,7 @@ file:
     - on_cluster_clause:
       - keyword: 'ON'
       - keyword: CLUSTER
-      - quoted_identifier: "'{cluster}'"
+      - quoted_literal: "'{cluster}'"
     - keyword: RENAME
     - keyword: COLUMN
     - naked_identifier: old_name
@@ -361,7 +361,7 @@ file:
     - on_cluster_clause:
       - keyword: 'ON'
       - keyword: CLUSTER
-      - quoted_identifier: "'{cluster}'"
+      - quoted_literal: "'{cluster}'"
     - keyword: RENAME
     - keyword: COLUMN
     - keyword: IF
@@ -415,7 +415,7 @@ file:
     - on_cluster_clause:
       - keyword: 'ON'
       - keyword: CLUSTER
-      - quoted_identifier: "'{cluster}'"
+      - quoted_literal: "'{cluster}'"
     - keyword: COMMENT
     - keyword: COLUMN
     - naked_identifier: col_name
@@ -430,7 +430,7 @@ file:
     - on_cluster_clause:
       - keyword: 'ON'
       - keyword: CLUSTER
-      - quoted_identifier: "'{cluster}'"
+      - quoted_literal: "'{cluster}'"
     - keyword: COMMENT
     - keyword: COLUMN
     - keyword: IF
@@ -467,7 +467,7 @@ file:
     - on_cluster_clause:
       - keyword: 'ON'
       - keyword: CLUSTER
-      - quoted_identifier: "'{cluster}'"
+      - quoted_literal: "'{cluster}'"
     - keyword: COMMENT
     - quoted_literal: "'This is a table comment'"
 - statement_terminator: ;
@@ -575,7 +575,7 @@ file:
     - on_cluster_clause:
       - keyword: 'ON'
       - keyword: CLUSTER
-      - quoted_identifier: "'{cluster}'"
+      - quoted_literal: "'{cluster}'"
     - keyword: MODIFY
     - keyword: COLUMN
     - naked_identifier: col_name
@@ -684,7 +684,7 @@ file:
     - on_cluster_clause:
       - keyword: 'ON'
       - keyword: CLUSTER
-      - quoted_identifier: "'{cluster}'"
+      - quoted_literal: "'{cluster}'"
     - keyword: MATERIALIZE
     - keyword: COLUMN
     - naked_identifier: col_name
@@ -698,7 +698,7 @@ file:
     - on_cluster_clause:
       - keyword: 'ON'
       - keyword: CLUSTER
-      - quoted_identifier: "'{cluster}'"
+      - quoted_literal: "'{cluster}'"
     - keyword: MATERIALIZE
     - keyword: COLUMN
     - naked_identifier: col_name
@@ -810,7 +810,7 @@ file:
     - on_cluster_clause:
       - keyword: 'ON'
       - keyword: CLUSTER
-      - quoted_identifier: "'{cluster}'"
+      - quoted_literal: "'{cluster}'"
     - keyword: MODIFY
     - keyword: COLUMN
     - naked_identifier: y
@@ -830,7 +830,7 @@ file:
     - on_cluster_clause:
       - keyword: 'ON'
       - keyword: CLUSTER
-      - quoted_identifier: "'{cluster}'"
+      - quoted_literal: "'{cluster}'"
     - keyword: ADD
     - keyword: ALIAS
     - naked_identifier: alias_name
@@ -846,7 +846,7 @@ file:
     - on_cluster_clause:
       - keyword: 'ON'
       - keyword: CLUSTER
-      - quoted_identifier: "'{cluster}'"
+      - quoted_literal: "'{cluster}'"
     - keyword: MODIFY
     - keyword: COLUMN
     - naked_identifier: y
@@ -862,7 +862,7 @@ file:
     - on_cluster_clause:
       - keyword: 'ON'
       - keyword: CLUSTER
-      - quoted_identifier: "'{cluster}'"
+      - quoted_literal: "'{cluster}'"
     - keyword: ADD
     - keyword: COLUMN
     - keyword: IF
@@ -908,7 +908,7 @@ file:
     - on_cluster_clause:
       - keyword: 'ON'
       - keyword: CLUSTER
-      - quoted_identifier: "'{cluster}'"
+      - quoted_literal: "'{cluster}'"
     - keyword: REMOVE
     - keyword: TTL
 - statement_terminator: ;
@@ -921,7 +921,7 @@ file:
     - on_cluster_clause:
       - keyword: 'ON'
       - keyword: CLUSTER
-      - quoted_identifier: "'{cluster}'"
+      - quoted_literal: "'{cluster}'"
     - keyword: MODIFY
     - keyword: TTL
     - expression:
@@ -960,7 +960,7 @@ file:
     - on_cluster_clause:
       - keyword: 'ON'
       - keyword: CLUSTER
-      - quoted_identifier: "'{cluster}'"
+      - quoted_literal: "'{cluster}'"
     - keyword: ADD
     - keyword: COLUMN
     - keyword: IF
@@ -1001,7 +1001,7 @@ file:
     - on_cluster_clause:
       - keyword: 'ON'
       - keyword: CLUSTER
-      - quoted_identifier: "'{cluster}'"
+      - quoted_literal: "'{cluster}'"
     - keyword: MODIFY
     - keyword: COLUMN
     - naked_identifier: y
@@ -1105,7 +1105,7 @@ file:
     - on_cluster_clause:
       - keyword: 'ON'
       - keyword: CLUSTER
-      - quoted_identifier: "'{cluster}'"
+      - quoted_literal: "'{cluster}'"
     - keyword: MODIFY
     - keyword: QUERY
     - select_statement:
@@ -1298,10 +1298,10 @@ file:
     - on_cluster_clause:
       - keyword: 'ON'
       - keyword: CLUSTER
-      - quoted_identifier: "'{cluster}'"
+      - quoted_literal: "'{cluster}'"
     - keyword: DROP
     - keyword: PARTITION
-    - quoted_identifier: "'y'"
+    - quoted_literal: "'y'"
 - statement_terminator: ;
 - statement:
     alter_table_statement:
@@ -1311,7 +1311,7 @@ file:
         naked_identifier: x
     - keyword: DROP
     - keyword: PART
-    - quoted_identifier: "'y'"
+    - quoted_literal: "'y'"
 - statement_terminator: ;
 - statement:
     alter_table_statement:
@@ -1322,10 +1322,10 @@ file:
     - on_cluster_clause:
       - keyword: 'ON'
       - keyword: CLUSTER
-      - quoted_identifier: "'{cluster}'"
+      - quoted_literal: "'{cluster}'"
     - keyword: DROP
     - keyword: PART
-    - quoted_identifier: "'y'"
+    - quoted_literal: "'y'"
 - statement_terminator: ;
 - statement:
     alter_table_statement:
@@ -1335,7 +1335,7 @@ file:
         naked_identifier: x
     - keyword: REPLACE
     - keyword: PARTITION
-    - quoted_identifier: "'y'"
+    - quoted_literal: "'y'"
     - keyword: FROM
     - table_reference:
         naked_identifier: z
@@ -1349,10 +1349,10 @@ file:
     - on_cluster_clause:
       - keyword: 'ON'
       - keyword: CLUSTER
-      - quoted_identifier: "'{cluster}'"
+      - quoted_literal: "'{cluster}'"
     - keyword: REPLACE
     - keyword: PARTITION
-    - quoted_identifier: "'y'"
+    - quoted_literal: "'y'"
     - keyword: FROM
     - table_reference:
         naked_identifier: z
@@ -1502,7 +1502,7 @@ file:
     - on_cluster_clause:
       - keyword: 'ON'
       - keyword: CLUSTER
-      - quoted_identifier: "'{cluster}'"
+      - quoted_literal: "'{cluster}'"
     - keyword: UPDATE
     - naked_identifier: price
     - comparison_operator:
@@ -1664,7 +1664,7 @@ file:
     - on_cluster_clause:
       - keyword: 'ON'
       - keyword: CLUSTER
-      - quoted_identifier: "'{cluster}'"
+      - quoted_literal: "'{cluster}'"
     - keyword: DELETE
     - where_clause:
         keyword: WHERE
@@ -2159,6 +2159,113 @@ file:
       - naked_identifier: default
       - dot: .
       - naked_identifier: example
+    - keyword: ADD
+    - projection_definition:
+        keyword: PROJECTION
+        naked_identifier: total_proj
+        projection_body:
+          bracketed:
+            start_bracket: (
+            select_clause:
+              keyword: select
+              select_clause_element:
+                function:
+                  function_name:
+                    function_name_identifier: sum
+                  function_contents:
+                    bracketed:
+                      start_bracket: (
+                      expression:
+                        column_reference:
+                          naked_identifier: user_id
+                      end_bracket: )
+            end_bracket: )
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+      - naked_identifier: default
+      - dot: .
+      - naked_identifier: example
+    - keyword: ADD
+    - projection_definition:
+      - keyword: PROJECTION
+      - keyword: IF
+      - keyword: NOT
+      - keyword: EXISTS
+      - naked_identifier: region_proj_5
+      - projection_body:
+          bracketed:
+            start_bracket: (
+            select_clause:
+            - keyword: select
+            - select_clause_element:
+                column_reference:
+                  naked_identifier: region
+            - comma: ','
+            - select_clause_element:
+                column_reference:
+                  naked_identifier: user_id
+            where_clause:
+              keyword: where
+              expression:
+                column_reference:
+                  naked_identifier: region
+                comparison_operator:
+                  raw_comparison_operator: '='
+                quoted_literal: "'JP'"
+            end_bracket: )
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+      - naked_identifier: default
+      - dot: .
+      - naked_identifier: example
+    - keyword: ADD
+    - projection_definition:
+        keyword: PROJECTION
+        naked_identifier: region_proj_6
+        projection_body:
+          bracketed:
+          - start_bracket: (
+          - keyword: with
+          - expression:
+              quoted_literal: "'JP'"
+          - keyword: as
+          - naked_identifier: country
+          - select_clause:
+            - keyword: select
+            - select_clause_element:
+                column_reference:
+                  naked_identifier: region
+            - comma: ','
+            - select_clause_element:
+                column_reference:
+                  naked_identifier: user_id
+          - where_clause:
+              keyword: where
+              expression:
+              - column_reference:
+                  naked_identifier: region
+              - comparison_operator:
+                  raw_comparison_operator: '='
+              - column_reference:
+                  naked_identifier: country
+          - end_bracket: )
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+      - naked_identifier: default
+      - dot: .
+      - naked_identifier: example
     - keyword: MODIFY
     - projection_definition:
       - keyword: PROJECTION
@@ -2318,7 +2425,7 @@ file:
     - keyword: IN
     - keyword: PARTITION
     - keyword: ID
-    - quoted_identifier: "'201901'"
+    - quoted_literal: "'201901'"
 - statement_terminator: ;
 - statement:
     alter_table_statement:
@@ -2333,7 +2440,7 @@ file:
     - naked_identifier: user_proj
     - keyword: IN
     - keyword: PARTITION
-    - quoted_identifier: "'201901'"
+    - quoted_literal: "'201901'"
 - statement_terminator: ;
 - statement:
     alter_table_statement:
@@ -2487,7 +2594,7 @@ file:
     - keyword: IN
     - keyword: PARTITION
     - keyword: ID
-    - quoted_identifier: "'201901'"
+    - quoted_literal: "'201901'"
 - statement_terminator: ;
 - statement:
     alter_table_statement:
@@ -2502,7 +2609,7 @@ file:
     - naked_identifier: user_proj
     - keyword: IN
     - keyword: PARTITION
-    - quoted_identifier: "'201901'"
+    - quoted_literal: "'201901'"
 - statement_terminator: ;
 - statement:
     alter_table_statement:
@@ -2580,4 +2687,68 @@ file:
           comma: ','
           numeric_literal: '1'
           end_bracket: )
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: example
+    - keyword: ADD
+    - keyword: COLUMN
+    - naked_identifier: a
+    - data_type:
+        data_type_identifier: UInt8
+    - comma: ','
+    - keyword: ADD
+    - keyword: COLUMN
+    - naked_identifier: b
+    - data_type:
+        data_type_identifier: UInt8
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: example
+    - keyword: DROP
+    - keyword: COLUMN
+    - naked_identifier: a
+    - comma: ','
+    - keyword: ADD
+    - keyword: COLUMN
+    - naked_identifier: b
+    - data_type:
+        data_type_identifier: UInt8
+    - comma: ','
+    - keyword: MODIFY
+    - keyword: COLUMN
+    - naked_identifier: c
+    - data_type:
+        data_type_identifier: String
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: example
+    - keyword: ADD
+    - keyword: COLUMN
+    - naked_identifier: a
+    - data_type:
+        data_type_identifier: UInt8
+    - comma: ','
+    - keyword: ADD
+    - keyword: COLUMN
+    - naked_identifier: b
+    - data_type:
+        data_type_identifier: UInt8
+    - settings_clause:
+        keyword: SETTINGS
+        naked_identifier: max_execution_time
+        comparison_operator:
+          raw_comparison_operator: '='
+        numeric_literal: '10'
 - statement_terminator: ;

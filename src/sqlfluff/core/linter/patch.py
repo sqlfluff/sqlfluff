@@ -1,9 +1,10 @@
 """Helpers for generating patches to fix files."""
 
 import logging
+from collections import Counter
 from collections.abc import Iterator
 from dataclasses import dataclass
-from typing import Optional
+from typing import Any, Optional
 
 from sqlfluff.core.helpers.slice import is_zero_slice
 from sqlfluff.core.parser import BaseSegment
@@ -293,13 +294,61 @@ def generate_source_patches(
     """
     # Iterate patches, filtering and translating as we go:
     linter_logger.debug("### Beginning Patch Iteration.")
+    patches = list(_iter_templated_patches(tree, templated_file=templated_file))
+    return _filter_and_sort_source_patches(patches, templated_file)
+
+
+def generate_source_patches_from_rs_tree(
+    rs_tree: Any, templated_file: TemplatedFile
+) -> list[FixPatch]:
+    """Generate source patches directly from an unmaterialized ``RsTree``."""
+    linter_logger.debug("### Beginning Arena Patch Iteration.")
+    raw_patches = rs_tree.iter_templated_patches(templated_file)
+    if not raw_patches:
+        return []
+    templated_str = templated_file.templated_str
+    source_str = templated_file.source_str
+    patches: list[FixPatch] = []
+    for src_opt, t_start, t_end, fixed_raw, cat in raw_patches:
+        templated_slice = slice(t_start, t_end)
+        if src_opt is None:
+            source_slice = templated_file.templated_slice_to_source_slice(
+                templated_slice
+            )
+        else:
+            source_slice = slice(src_opt[0], src_opt[1])
+        patches.append(
+            FixPatch(
+                templated_slice=templated_slice,
+                fixed_raw=fixed_raw,
+                patch_category=cat,
+                source_slice=source_slice,
+                templated_str=""
+                if cat == "mid_point"
+                else templated_str[t_start:t_end],
+                source_str=""
+                if cat == "mid_point"
+                else source_str[source_slice.start : source_slice.stop],
+            )
+        )
+    return _filter_and_sort_source_patches(patches, templated_file)
+
+
+def _filter_and_sort_source_patches(
+    patches: list[FixPatch], templated_file: TemplatedFile
+) -> list[FixPatch]:
+    """Deduplicate, validate against template/loop safety, and sort patches."""
     filtered_source_patches = []
     dedupe_buffer: set[tuple[tuple[int, int], str]] = set()
+    # A loop renders the same source more than once. A patch to that source
+    # changes every rendering, so if it changes code, and not just whitespace,
+    # it's only safe if each rendering asked for it.
+    patch_counts = Counter(patch.dedupe_tuple() for patch in patches)
+    literal_renderings = _literal_renderings(templated_file)
+    has_loops = any(count > 1 for count in literal_renderings.values())
     # We use enumerate so that we get an index for each patch. This is entirely
     # so when debugging logs we can find a given patch again!
-    for idx, patch in enumerate(
-        _iter_templated_patches(tree, templated_file=templated_file)
-    ):
+    for idx, patch in enumerate(patches):
         linter_logger.debug("  %s Yielded patch: %s", idx, patch)
         _log_hints(patch, templated_file)
 
@@ -308,6 +357,23 @@ def generate_source_patches(
         if dedupe_tuple in dedupe_buffer:
             linter_logger.info(
                 "      - Skipping. Source space Duplicate: %s",
+                dedupe_tuple,
+            )
+            continue
+
+        renderings = (
+            _count_renderings(patch.source_slice, literal_renderings)
+            if has_loops
+            else 1
+        )
+        if patch_counts[dedupe_tuple] < renderings and not _is_whitespace_patch(
+            patch, templated_file
+        ):
+            linter_logger.info(
+                "      - Skipping. Patch changes code in source rendered %s "
+                "times, but only %s renderings were fixed: %s",
+                renderings,
+                patch_counts[dedupe_tuple],
                 dedupe_tuple,
             )
             continue
@@ -361,6 +427,49 @@ def generate_source_patches(
 
     # Sort the patches before building up the file.
     return sorted(filtered_source_patches, key=lambda x: x.source_slice.start)
+
+
+def _literal_renderings(templated_file: TemplatedFile) -> Counter[tuple[int, int]]:
+    """Count how many times each literal of the source is rendered.
+
+    Each iteration of a loop adds the literals of its body to the sliced file
+    again, with the same source slice, so these are rendered more than once.
+    """
+    return Counter(
+        (slc.source_slice.start, slc.source_slice.stop)
+        for slc in templated_file.sliced_file
+        if slc.slice_type == "literal"
+    )
+
+
+def _count_renderings(
+    source_slice: slice, literal_renderings: Counter[tuple[int, int]]
+) -> int:
+    """How many times the literal source a patch touches is rendered.
+
+    A patch can touch more than one literal, so take the most renderings of
+    any of them: if any of that source is in a loop body, every iteration has
+    to ask for the patch. A zero-length patch touches the literals that it's
+    inside or at the edge of.
+    """
+    return max(
+        (
+            count
+            for (start, stop), count in literal_renderings.items()
+            if (
+                start <= source_slice.start <= stop
+                if source_slice.start == source_slice.stop
+                else start < source_slice.stop and source_slice.start < stop
+            )
+        ),
+        default=1,
+    )
+
+
+def _is_whitespace_patch(patch: FixPatch, templated_file: TemplatedFile) -> bool:
+    """Whether a patch only replaces whitespace with whitespace."""
+    source = templated_file.source_str[patch.source_slice]
+    return not source.strip() and not patch.fixed_raw.strip()
 
 
 def _patches_conflict(first: FixPatch, second: FixPatch) -> bool:

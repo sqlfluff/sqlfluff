@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: 7cf1fb9fb2e93752e7fabaca6b940a39700f31ce3cba9663839b400b5d24d462
+_hash: 5c3a3812a61573ef23557ff5e73222c85d34c9efc3a28d022d76e931263c748b
 file:
 - batch:
     statement:
@@ -23,7 +23,7 @@ file:
     go_statement:
       keyword: GO
 - batch:
-    statement:
+  - statement:
       create_sequence_statement:
       - keyword: CREATE
       - keyword: SEQUENCE
@@ -34,16 +34,17 @@ file:
       - create_sequence_options_segment:
           keyword: AS
           data_type:
-            keyword: decimal
-            bracketed_arguments:
-              bracketed:
-              - start_bracket: (
-              - expression:
-                  integer_literal: '3'
-              - comma: ','
-              - expression:
-                  integer_literal: '0'
-              - end_bracket: )
+            primitive_type:
+              data_type_identifier: decimal
+              bracketed_arguments:
+                bracketed:
+                - start_bracket: (
+                - expression:
+                    integer_literal: '3'
+                - comma: ','
+                - expression:
+                    integer_literal: '0'
+                - end_bracket: )
       - create_sequence_options_segment:
         - keyword: START
         - keyword: WITH
@@ -63,4 +64,41 @@ file:
       - create_sequence_options_segment:
           keyword: CACHE
           numeric_literal: '3'
-    statement_terminator: ;
+  - statement_terminator: ;
+  - statement:
+      create_sequence_statement:
+      - keyword: CREATE
+      - keyword: SEQUENCE
+      - sequence_reference:
+        - naked_identifier: dbo
+        - dot: .
+        - naked_identifier: Countdown
+      - create_sequence_options_segment:
+          keyword: AS
+          data_type:
+            primitive_type:
+              data_type_identifier: int
+      - create_sequence_options_segment:
+        - keyword: START
+        - keyword: WITH
+        - sign_indicator: '-'
+        - numeric_literal: '1'
+      - create_sequence_options_segment:
+        - keyword: INCREMENT
+        - keyword: BY
+        - sign_indicator: '-'
+        - numeric_literal: '1'
+      - create_sequence_options_segment:
+          keyword: MINVALUE
+          sign_indicator: '-'
+          numeric_literal: '1000'
+      - create_sequence_options_segment:
+          keyword: MAXVALUE
+          sign_indicator: '-'
+          numeric_literal: '1'
+      - create_sequence_options_segment:
+        - keyword: 'NO'
+        - keyword: CYCLE
+      - create_sequence_options_segment:
+          keyword: CACHE
+  - statement_terminator: ;

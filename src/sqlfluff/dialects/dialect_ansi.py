@@ -347,7 +347,10 @@ ansi_dialect.add(
         r"\"?[A-Z][A-Z0-9_]*\"?", CodeSegment, type="parameter"
     ),
     FunctionNameIdentifierSegment=TypedParser(
-        "word", WordSegment, type="function_name_identifier"
+        "word",
+        WordSegment,
+        type="function_name_identifier",
+        casefold=str.upper,
     ),
     # Maybe data types should be more restrictive?
     DatatypeIdentifierSegment=SegmentGenerator(
@@ -513,10 +516,8 @@ ansi_dialect.add(
     IfNotExistsGrammar=Sequence("IF", "NOT", "EXISTS"),
     LikeGrammar=OneOf("LIKE", "RLIKE", "ILIKE"),
     LikeExpressionGrammar=Sequence(
-        Sequence(
-            Ref.keyword("NOT", optional=True),
-            Ref("LikeGrammar"),
-        ),
+        Ref.keyword("NOT", optional=True),
+        Ref("LikeGrammar"),
         Ref("Expression_A_Grammar"),
         Sequence(
             "ESCAPE",
@@ -625,7 +626,8 @@ ansi_dialect.add(
             Ref("ParameterNameSegment", optional=True),
             OneOf(Sequence("ANY", "TYPE"), Ref("DatatypeSegment")),
         ),
-        OneOf(Sequence("ANY", "TYPE"), Ref("DatatypeSegment")),
+        Sequence("ANY", "TYPE"),
+        Ref("DatatypeSegment"),
     ),
     AutoIncrementGrammar=Sequence("AUTO_INCREMENT"),
     # Base Expression element is the right thing to reference for everything
@@ -655,7 +657,7 @@ ansi_dialect.add(
         ],
     ),
     FilterClauseGrammar=Sequence(
-        "FILTER", Bracketed(Sequence("WHERE", Ref("ExpressionSegment")))
+        "FILTER", Bracketed("WHERE", Ref("ExpressionSegment"))
     ),
     IgnoreRespectNullsGrammar=Sequence(OneOf("IGNORE", "RESPECT"), "NULLS"),
     FrameClauseUnitGrammar=OneOf("ROWS", "RANGE"),
@@ -693,8 +695,11 @@ ansi_dialect.add(
             Delimited(Ref("SingleIdentifierGrammar")),
             parse_mode=ParseMode.GREEDY,
         ),
+        Ref("JoinUsingAliasGrammar", optional=True),
         Dedent,
     ),
+    # An alias for the join columns, e.g. `USING (id) AS j` in Postgres.
+    JoinUsingAliasGrammar=Nothing(),
     # It's as a sequence to allow to parametrize that in Postgres dialect with LATERAL
     JoinKeywordsGrammar=Sequence("JOIN"),
     # NATURAL joins are not supported in all dialects (e.g. not in Bigquery
@@ -723,6 +728,9 @@ ansi_dialect.add(
         Sequence("SET", "DEFAULT"),
     ),
     DropBehaviorGrammar=OneOf("RESTRICT", "CASCADE", optional=True),
+    # The options after `GRANT <role> TO <grantee>`. Dialects with more role
+    # options (e.g. PostgreSQL 16) override this.
+    GrantRoleOptionsGrammar=Sequence("WITH", "ADMIN", "OPTION"),
     ColumnConstraintDefaultGrammar=OneOf(
         Ref("ShorthandCastSegment"),
         Ref("LiteralGrammar"),
@@ -1338,7 +1346,8 @@ class ArrayAccessorSegment(BaseSegment):
     type = "array_accessor"
     match_grammar: Matchable = Bracketed(
         Delimited(
-            OneOf(Ref("NumericLiteralSegment"), Ref("ExpressionSegment")),
+            Ref("NumericLiteralSegment"),
+            Ref("ExpressionSegment"),
             delimiter=Ref("SliceSegment"),
         ),
         bracket_type="square",
@@ -1372,6 +1381,21 @@ class AliasExpressionSegment(BaseSegment):
             ),
             Ref("SingleQuotedIdentifierSegment"),
         ),
+        Dedent,
+    )
+
+
+class AsAliasExpressionSegment(BaseSegment):
+    """An explicit `AS` alias without a column alias list.
+
+    In an INSERT target, a following column list belongs to the target table.
+    """
+
+    type = "alias_expression"
+    match_grammar = Sequence(
+        Indent,
+        Ref("AsAliasOperatorSegment"),
+        Ref("SingleIdentifierGrammar"),
         Dedent,
     )
 
@@ -1521,7 +1545,13 @@ class WindowSpecificationSegment(BaseSegment):
         Ref(
             "SingleIdentifierGrammar",
             optional=True,
-            exclude=OneOf(Ref.keyword("PARTITION"), Ref.keyword("ORDER")),
+            # ROWS, RANGE and GROUPS aren't reserved in every dialect, so don't take
+            # the unit of a frame clause as the base window name.
+            exclude=OneOf(
+                Ref.keyword("PARTITION"),
+                Ref.keyword("ORDER"),
+                Ref("FrameClauseSegment"),
+            ),
         ),  # "Base" window name
         Ref("PartitionClauseSegment", optional=True),
         Ref("OrderByClauseSegment", optional=True),
@@ -1547,6 +1577,7 @@ class FunctionNameSegment(BaseSegment):
         OneOf(
             Ref("FunctionNameIdentifierSegment"),
             Ref("QuotedIdentifierSegment"),
+            Ref("NakedIdentifierSegment"),
             terminators=[Ref("BracketedSegment")],
         ),
         allow_gaps=False,
@@ -1562,11 +1593,7 @@ class DateTimeFunctionContentsSegment(BaseSegment):
         Bracketed(
             Delimited(
                 Ref("DatetimeUnitSegment"),
-                Ref(
-                    "FunctionContentsGrammar",
-                    # The brackets might be empty for some functions...
-                    optional=True,
-                ),
+                Ref("FunctionContentsGrammar"),
             ),
         ),
     )
@@ -1605,13 +1632,11 @@ class FunctionSegment(BaseSegment):
         ),
         Ref("ColumnsExpressionGrammar"),
         Sequence(
-            Sequence(
-                Ref(
-                    "FunctionNameSegment",
-                    exclude=Ref("FunctionNameExclusionGrammar"),
-                ),
-                Ref("FunctionContentsSegment"),
+            Ref(
+                "FunctionNameSegment",
+                exclude=Ref("FunctionNameExclusionGrammar"),
             ),
+            Ref("FunctionContentsSegment"),
             Ref("PostFunctionGrammar", optional=True),
         ),
     )
@@ -1714,10 +1739,8 @@ class FromExpressionElementSegment(BaseSegment):
     match_grammar: Matchable = OneOf(
         _base_from_expression_element,
         Bracketed(
-            Sequence(
-                _base_from_expression_element,
-                AnyNumberOf(Ref("JoinClauseSegment")),
-            ),
+            _base_from_expression_element,
+            AnyNumberOf(Ref("JoinClauseSegment")),
         ),
     )
 
@@ -1807,17 +1830,15 @@ class WildcardIdentifierSegment(ObjectReferenceSegment):
     match_grammar: Matchable = Sequence(
         # *, blah.*, blah.blah.*, etc.
         AnyNumberOf(
-            OneOf(
-                Sequence(
-                    Ref("SingleIdentifierGrammar"),
-                    Ref("ObjectReferenceDelimiterGrammar"),
-                    allow_gaps=True,
-                ),
-                Sequence(
-                    Ref("StarSegment"),
-                    Ref("DotSegment"),
-                ),
-            )
+            Sequence(
+                Ref("SingleIdentifierGrammar"),
+                Ref("ObjectReferenceDelimiterGrammar"),
+                allow_gaps=True,
+            ),
+            Sequence(
+                Ref("StarSegment"),
+                Ref("DotSegment"),
+            ),
         ),
         Ref("StarSegment"),
         allow_gaps=False,
@@ -1987,7 +2008,8 @@ class JoinClauseSegment(BaseSegment):
             Indent,
             Ref("JoinTargetGrammar"),
             AnyNumberOf(Ref("NestedJoinGrammar")),
-            Dedent,
+            # indented_using_on_newline keeps this indent open over ON/USING
+            Conditional(Dedent, indented_using_on_newline=False),
             Sequence(
                 # Using nested sequence here so we only get the indents
                 # if we also have content.
@@ -2005,6 +2027,7 @@ class JoinClauseSegment(BaseSegment):
                 Conditional(Dedent, indented_using_on=True),
                 optional=True,
             ),
+            Conditional(Dedent, indented_using_on_newline=True),
         ),
         # Note NATURAL joins do not support Join conditions
         Sequence(
@@ -2147,7 +2170,11 @@ class CaseExpressionSegment(BaseSegment):
         ),
         Sequence(
             "CASE",
-            Ref("ExpressionSegment"),
+            # Operand operators must not inherit the surrounding CASE terminators.
+            Ref(
+                "ExpressionSegment",
+                reset_terminators=True,
+            ),
             ImplicitIndent,
             AnyNumberOf(
                 Ref("WhenClauseSegment"),
@@ -2221,44 +2248,42 @@ ansi_dialect.add(
         # As originally pictured in the diagram, the grammar then repeats itself
         # for any number of times with a loop.
         AnyNumberOf(
-            OneOf(
-                # This corresponds to the big repeating block in the diagram that
-                # has like dozens and dozens of possibilities.  Some of them are
-                # recursive.  If the item __ends__ with a recursive call to "a_expr",
-                # use Ref("Tail_Recurse_Expression_A_Grammar") instead so that the
-                # stack depth can be minimized.  If the item has a recursive call
-                # in the middle of the expression, you'll need to recurse
-                # Expression_A_Grammar normally.
-                #
-                # We need to add a lot more here...
-                Ref("LikeExpressionGrammar"),
-                Sequence(
-                    Ref("BinaryOperatorGrammar"),
-                    Ref("Tail_Recurse_Expression_A_Grammar"),
-                ),
-                Ref("InOperatorGrammar"),
-                # Quantified comparison operators (ANY, ALL, SOME) - ANSI 92
-                Ref("QuantifiedComparisonOperatorGrammar"),
-                Sequence(
-                    "IS",
-                    Ref.keyword("NOT", optional=True),
-                    Ref("IsClauseGrammar"),
-                ),
-                Ref("IsNullGrammar"),
-                Ref("NotNullGrammar"),
-                Ref("CollateGrammar"),
-                Sequence(
-                    Ref.keyword("NOT", optional=True),
-                    "BETWEEN",
-                    Ref("Expression_B_Grammar"),
-                    "AND",
-                    Ref("Tail_Recurse_Expression_A_Grammar"),
-                ),
-                Sequence(
-                    Ref("PatternMatchingGrammar"),
-                    Ref("Expression_A_Grammar"),
-                ),
-            )
+            # This corresponds to the big repeating block in the diagram that
+            # has like dozens and dozens of possibilities.  Some of them are
+            # recursive.  If the item __ends__ with a recursive call to "a_expr",
+            # use Ref("Tail_Recurse_Expression_A_Grammar") instead so that the
+            # stack depth can be minimized.  If the item has a recursive call
+            # in the middle of the expression, you'll need to recurse
+            # Expression_A_Grammar normally.
+            #
+            # We need to add a lot more here...
+            Ref("LikeExpressionGrammar"),
+            Sequence(
+                Ref("BinaryOperatorGrammar"),
+                Ref("Tail_Recurse_Expression_A_Grammar"),
+            ),
+            Ref("InOperatorGrammar"),
+            # Quantified comparison operators (ANY, ALL, SOME) - ANSI 92
+            Ref("QuantifiedComparisonOperatorGrammar"),
+            Sequence(
+                "IS",
+                Ref.keyword("NOT", optional=True),
+                Ref("IsClauseGrammar"),
+            ),
+            Ref("IsNullGrammar"),
+            Ref("NotNullGrammar"),
+            Ref("CollateGrammar"),
+            Sequence(
+                Ref.keyword("NOT", optional=True),
+                "BETWEEN",
+                Ref("Expression_B_Grammar"),
+                "AND",
+                Ref("Tail_Recurse_Expression_A_Grammar"),
+            ),
+            Sequence(
+                Ref("PatternMatchingGrammar"),
+                Ref("Expression_A_Grammar"),
+            ),
         ),
     ),
     # Expression_B_Grammar: Does not directly feed into Expression_A_Grammar
@@ -2285,17 +2310,15 @@ ansi_dialect.add(
         # Always start with tail recursion element!
         Ref("Tail_Recurse_Expression_B_Grammar"),
         AnyNumberOf(
-            OneOf(
-                Sequence(
-                    OneOf(
-                        Ref("ArithmeticBinaryOperatorGrammar"),
-                        Ref("StringBinaryOperatorGrammar"),
-                        Ref("ComparisonOperatorGrammar"),
-                    ),
-                    Ref("Tail_Recurse_Expression_B_Grammar"),
+            Sequence(
+                OneOf(
+                    Ref("ArithmeticBinaryOperatorGrammar"),
+                    Ref("StringBinaryOperatorGrammar"),
+                    Ref("ComparisonOperatorGrammar"),
                 ),
-                # TODO: Add more things from b_expr here
+                Ref("Tail_Recurse_Expression_B_Grammar"),
             ),
+            # TODO: Add more things from b_expr here
         ),
     ),
     # Expression_C_Grammar
@@ -2779,6 +2802,7 @@ class ValuesClauseSegment(BaseSegment):
     type = "values_clause"
     match_grammar: Matchable = Sequence(
         OneOf("VALUE", "VALUES"),
+        Indent,
         Delimited(
             Sequence(
                 # MySQL uses `ROW` in it's value statement.
@@ -2799,6 +2823,7 @@ class ValuesClauseSegment(BaseSegment):
                 ),
             ),
         ),
+        Dedent,
     )
 
 
@@ -3036,14 +3061,18 @@ class InsertStatementSegment(BaseSegment):
         # (It's also Hive but that has full insert grammar implementation)
         Ref.keyword("OVERWRITE", optional=True),
         "INTO",
+        Indent,
         Ref("TableReferenceSegment"),
+        Dedent,
         OneOf(
             # As SelectableGrammar can be bracketed too, the parse gets confused,
             # so we need slightly odd syntax here to allow those to parse (rather
             # than just add optional=True to BracketedColumnReferenceListGrammar).
             Ref("SelectableGrammar"),
             Sequence(
+                Indent,
                 Ref("BracketedColumnReferenceListGrammar"),
+                Dedent,
                 Ref("SelectableGrammar"),
             ),
             # This is part of ANSI SQL since SQL-92
@@ -3171,20 +3200,45 @@ class MergeDeleteClauseSegment(BaseSegment):
 
 
 class TransactionStatementSegment(BaseSegment):
-    """A `COMMIT`, `ROLLBACK` or `TRANSACTION` statement."""
+    """A `COMMIT`, `ROLLBACK`, `SAVEPOINT` or `TRANSACTION` statement.
+
+    https://docs.snowflake.com/en/sql-reference/sql/begin.html
+    https://www.postgresql.org/docs/current/sql-end.html
+    https://www.postgresql.org/docs/current/sql-savepoint.html
+    https://www.postgresql.org/docs/current/sql-rollback-to.html
+    https://www.postgresql.org/docs/current/sql-release-savepoint.html
+    """
 
     type = "transaction_statement"
-    match_grammar: Matchable = Sequence(
+    match_grammar: Matchable = OneOf(
         # COMMIT [ WORK ] [ AND [ NO ] CHAIN ]
-        # ROLLBACK [ WORK ] [ AND [ NO ] CHAIN ]
         # BEGIN | END TRANSACTION | WORK
-        # NOTE: "TO SAVEPOINT" is not yet supported
-        # https://docs.snowflake.com/en/sql-reference/sql/begin.html
-        # https://www.postgresql.org/docs/current/sql-end.html
-        OneOf("START", "BEGIN", "COMMIT", "ROLLBACK", "END"),
-        OneOf("TRANSACTION", "WORK", optional=True),
-        Sequence("NAME", Ref("SingleIdentifierGrammar"), optional=True),
-        Sequence("AND", Ref.keyword("NO", optional=True), "CHAIN", optional=True),
+        Sequence(
+            OneOf("START", "BEGIN", "COMMIT", "END"),
+            OneOf("TRANSACTION", "WORK", optional=True),
+            Sequence("NAME", Ref("SingleIdentifierGrammar"), optional=True),
+            Sequence("AND", Ref.keyword("NO", optional=True), "CHAIN", optional=True),
+        ),
+        # ROLLBACK [ WORK ] [ AND [ NO ] CHAIN ]
+        # ROLLBACK [ WORK | TRANSACTION ] TO [ SAVEPOINT ] savepoint_name
+        Sequence(
+            "ROLLBACK",
+            OneOf("TRANSACTION", "WORK", optional=True),
+            Sequence("NAME", Ref("SingleIdentifierGrammar"), optional=True),
+            OneOf(
+                Sequence("AND", Ref.keyword("NO", optional=True), "CHAIN"),
+                Sequence(
+                    "TO",
+                    Ref.keyword("SAVEPOINT", optional=True),
+                    Ref("ObjectReferenceSegment"),
+                ),
+                optional=True,
+            ),
+        ),
+        # SAVEPOINT savepoint_name
+        Sequence("SAVEPOINT", Ref("ObjectReferenceSegment")),
+        # RELEASE SAVEPOINT savepoint_name
+        Sequence("RELEASE", "SAVEPOINT", Ref("ObjectReferenceSegment")),
     )
 
 
@@ -3233,9 +3287,7 @@ class ColumnDefinitionSegment(BaseSegment):
         Ref("SingleIdentifierGrammar"),  # Column name
         Ref("DatatypeSegment"),  # Column type
         Bracketed(Anything(), optional=True),  # For types like VARCHAR(100)
-        AnyNumberOf(
-            Ref("ColumnConstraintSegment", optional=True),
-        ),
+        AnyNumberOf(Ref("ColumnConstraintSegment")),
     )
 
 
@@ -3326,10 +3378,8 @@ class CreateTableStatementSegment(BaseSegment):
             Sequence(
                 Bracketed(
                     Delimited(
-                        OneOf(
-                            Ref("TableConstraintSegment"),
-                            Ref("ColumnDefinitionSegment"),
-                        ),
+                        Ref("TableConstraintSegment"),
+                        Ref("ColumnDefinitionSegment"),
                     )
                 ),
                 Ref("CommentClauseSegment", optional=True),
@@ -3444,13 +3494,7 @@ class CreateIndexStatementSegment(BaseSegment):
         Ref("IndexReferenceSegment"),
         "ON",
         Ref("TableReferenceSegment"),
-        Sequence(
-            Bracketed(
-                Delimited(
-                    Ref("IndexColumnDefinitionSegment"),
-                ),
-            )
-        ),
+        Bracketed(Delimited(Ref("IndexColumnDefinitionSegment"))),
     )
 
 
@@ -3542,7 +3586,9 @@ class TruncateStatementSegment(BaseSegment):
     match_grammar: Matchable = Sequence(
         "TRUNCATE",
         Ref.keyword("TABLE", optional=True),
+        Indent,
         Ref("TableReferenceSegment"),
+        Dedent,
     )
 
 
@@ -3761,14 +3807,15 @@ class GrantStatementSegment(BaseSegment):
             Sequence("OWNERSHIP", "ON", "USER", Ref("UserReferenceSegment")),
             # In the case where a role is granted non-explicitly,
             # e.g. GRANT ROLE_NAME TO OTHER_ROLE_NAME
+            # The SQL standard allows a comma-separated list of roles.
             # See https://www.postgresql.org/docs/current/sql-grant.html
-            Ref("ObjectReferenceSegment"),
+            Delimited(Ref("ObjectReferenceSegment")),
         ),
         "TO",
         Ref("AccessTargetSegment"),
         OneOf(
             Sequence("WITH", "GRANT", "OPTION"),
-            Sequence("WITH", "ADMIN", "OPTION"),
+            Ref("GrantRoleOptionsGrammar"),
             Sequence("COPY", "CURRENT", "GRANTS"),
             optional=True,
         ),
@@ -3777,6 +3824,7 @@ class GrantStatementSegment(BaseSegment):
             "BY",
             OneOf(
                 "CURRENT_USER",
+                "CURRENT_ROLE",
                 "SESSION_USER",
                 Ref("UserReferenceSegment"),
             ),
@@ -4082,7 +4130,6 @@ class CreateModelStatementSegment(BaseSegment):
                                 # E.g. input_label_cols: list of column names
                                 Delimited(Ref("QuotedLiteralSegment")),
                                 bracket_type="square",
-                                optional=True,
                             ),
                         ),
                     ),
@@ -4142,8 +4189,8 @@ class DropRoleStatementSegment(BaseSegment):
 class DropModelStatementSegment(BaseSegment):
     """A `DROP MODEL` statement."""
 
-    type = "drop_MODELstatement"
-    # DROP MODEL <Model name> [IF EXISTS}
+    type = "drop_model_statement"
+    # DROP MODEL [IF EXISTS] <Model name>
     # https://cloud.google.com/bigquery-ml/docs/reference/standard-sql/bigqueryml-syntax-drop-model
     match_grammar: Matchable = Sequence(
         "DROP",
@@ -4163,7 +4210,8 @@ class MLTableExpressionSegment(BaseSegment):
         Ref("DotSegment"),
         Ref("SingleIdentifierGrammar"),
         Bracketed(
-            Sequence("MODEL", Ref("ObjectReferenceSegment")),
+            "MODEL",
+            Ref("ObjectReferenceSegment"),
             Sequence(
                 Ref("CommaSegment"),
                 Bracketed(
@@ -4321,8 +4369,10 @@ class CreateSequenceOptionsSegment(BaseSegment):
         ),
         Ref("SequenceMinValueGrammar"),
         Ref("SequenceMaxValueGrammar"),
-        OneOf(Sequence("CACHE", Ref("NumericLiteralSegment")), "NOCACHE"),
-        OneOf("CYCLE", "NOCYCLE"),
+        Sequence("CACHE", Ref("NumericLiteralSegment")),
+        "NOCACHE",
+        "CYCLE",
+        "NOCYCLE",
         Ref("OrderNoOrderGrammar"),
     )
 
@@ -4355,8 +4405,10 @@ class AlterSequenceOptionsSegment(BaseSegment):
         Sequence("INCREMENT", "BY", Ref("NumericLiteralSegment")),
         Ref("SequenceMinValueGrammar"),
         Ref("SequenceMaxValueGrammar"),
-        OneOf(Sequence("CACHE", Ref("NumericLiteralSegment")), "NOCACHE"),
-        OneOf("CYCLE", "NOCYCLE"),
+        Sequence("CACHE", Ref("NumericLiteralSegment")),
+        "NOCACHE",
+        "CYCLE",
+        "NOCYCLE",
         Ref("OrderNoOrderGrammar"),
     )
 
@@ -4444,14 +4496,12 @@ class CreateTriggerStatementSegment(BaseSegment):
                 Ref("ParameterNameSegment"),
             ),
             Sequence("FROM", Ref("TableReferenceSegment")),
-            OneOf(
-                Sequence("NOT", "DEFERRABLE"),
-                Sequence(
-                    Ref.keyword("DEFERRABLE", optional=True),
-                    OneOf(
-                        Sequence("INITIALLY", "IMMEDIATE"),
-                        Sequence("INITIALLY", "DEFERRED"),
-                    ),
+            Sequence("NOT", "DEFERRABLE"),
+            Sequence(
+                Ref.keyword("DEFERRABLE", optional=True),
+                OneOf(
+                    Sequence("INITIALLY", "IMMEDIATE"),
+                    Sequence("INITIALLY", "DEFERRED"),
                 ),
             ),
             Sequence(
@@ -4495,7 +4545,7 @@ class SamplingExpressionSegment(BaseSegment):
         OneOf("BERNOULLI", "SYSTEM"),
         Bracketed(Ref("NumericLiteralSegment")),
         Sequence(
-            OneOf("REPEATABLE"),
+            "REPEATABLE",
             Bracketed(Ref("NumericLiteralSegment")),
             optional=True,
         ),

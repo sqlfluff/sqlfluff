@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: 3d5e3e7e446bb59f7fe974bc5c247cb4f1061e02d3d63f1a186c6af6014d67e3
+_hash: a8546fe1a42e7e598054f45318e89790d230fdb45e859ff89692fce4311da56b
 file:
 - statement:
     create_flow_statement:
@@ -281,4 +281,56 @@ file:
           column_reference:
             naked_identifier: city
           end_bracket: )
+- statement_terminator: ;
+- statement:
+    create_flow_statement:
+    - keyword: CREATE
+    - keyword: FLOW
+    - flow_reference:
+        naked_identifier: orders_flow
+    - keyword: AS
+    - keyword: AUTO
+    - keyword: CDC
+    - keyword: INTO
+    - table_reference:
+        naked_identifier: orders
+    - cdc_specification_segment:
+      - from_clause:
+          keyword: FROM
+          from_expression:
+            from_expression_element:
+              keyword: STREAM
+              bracketed:
+                start_bracket: (
+                table_expression:
+                  table_reference:
+                    naked_identifier: orders_raw
+                end_bracket: )
+      - keyword: KEYS
+      - bracketed:
+          start_bracket: (
+          column_reference:
+            naked_identifier: order_id
+          end_bracket: )
+      - keyword: SEQUENCE
+      - keyword: BY
+      - function:
+          function_name:
+            function_name_identifier: STRUCT
+          function_contents:
+            bracketed:
+            - start_bracket: (
+            - expression:
+                column_reference:
+                  naked_identifier: updated_at
+            - comma: ','
+            - expression:
+                column_reference:
+                  naked_identifier: event_id
+            - end_bracket: )
+      - keyword: STORED
+      - keyword: AS
+      - keyword: SCD
+      - keyword: TYPE
+      - numeric_literal: '1'
 - statement_terminator: ;

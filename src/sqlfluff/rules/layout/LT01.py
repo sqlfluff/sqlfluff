@@ -1,10 +1,20 @@
 """Implementation of Rule LT01."""
 
-from typing import Optional
+from typing import Any, Optional
 
+from sqlfluff.core.config import FluffConfig
 from sqlfluff.core.rules import BaseRule, LintResult, RuleContext
+from sqlfluff.core.rules.base import ArenaRuleResult
 from sqlfluff.core.rules.crawlers import RootOnlyCrawler
+from sqlfluff.utils.reflow.helpers import eval_rust_reflow, eval_rust_reflow_raw
 from sqlfluff.utils.reflow.sequence import ReflowSequence
+
+try:
+    import sqlfluffrs
+
+    _HAS_RUST_RESPACE = hasattr(sqlfluffrs, "reflow_respace")
+except ImportError:  # pragma: no cover
+    _HAS_RUST_RESPACE = False
 
 
 class Rule_LT01(BaseRule):
@@ -64,6 +74,23 @@ class Rule_LT01(BaseRule):
     groups = ("all", "core", "layout")
     crawl_behaviour = RootOnlyCrawler()
     is_fix_compatible = True
+
+    def _eval_rust_arena(
+        self,
+        rs_tree: Any,
+        dialect: Any,
+        config: FluffConfig,
+    ) -> Optional[list[ArenaRuleResult]]:
+        """Run spacing checks directly on an unmaterialized arena."""
+        if not _HAS_RUST_RESPACE:
+            return None  # pragma: no cover
+        return eval_rust_reflow_raw(rs_tree, config, sqlfluffrs.reflow_respace)
+
+    def _eval_rust(self, context: RuleContext) -> Optional[list[LintResult]]:
+        """Run spacing checks on the arena, falling back for unsupported cases."""
+        if not _HAS_RUST_RESPACE:
+            return None  # pragma: no cover
+        return eval_rust_reflow(context, sqlfluffrs.reflow_respace)
 
     def _eval(self, context: RuleContext) -> Optional[list[LintResult]]:
         """Unnecessary whitespace."""
