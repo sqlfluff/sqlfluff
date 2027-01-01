@@ -120,7 +120,7 @@ def compute_first_byte_set(pattern: str) -> tuple[int, int, bool]:
     """Compute ``(ascii_lo, ascii_hi, non_ascii)`` for a regex pattern."""
     parsed = _regex_core._parse_pattern(  # type: ignore[attr-defined]
         _regex_core.Source(pattern),  # type: ignore[attr-defined]
-        _regex_core.Info(0, pattern),  # type: ignore[attr-defined]
+        _regex_core.Info(_regex_core.DOTALL, pattern),  # type: ignore[attr-defined]
     )
     mask, non_ascii, nullable = _node_first_bytes(parsed)
     if nullable:
