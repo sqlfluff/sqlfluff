@@ -82,6 +82,7 @@ const USAGE_GUIDES: PageLink[] = [
 ]
 
 const DEVELOPMENT: PageLink[] = [
+    { text: 'Overview', link: '/development/' },
     { text: 'Architecture', link: '/development/architecture' },
     { text: 'Dialect Changes', link: '/development/dialect' },
     { text: 'Developing Rules', link: '/development/developing-rules' },
