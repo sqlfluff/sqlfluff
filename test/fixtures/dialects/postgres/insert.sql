@@ -97,3 +97,21 @@ ON CONFLICT (instance_id) DO UPDATE
 SET
   state = foo,
   state_changed_at = bar;
+
+-- Array elements, array slices and fields of composite types as targets.
+INSERT INTO scores (points[2]) VALUES (7);
+
+INSERT INTO scores (id, points[1:2], grid[2][1]) VALUES (1, '{5,6}', 3);
+
+INSERT INTO orders AS o (id, shipping.city, shipping.lines[1], items[1].price)
+SELECT 1, 'Leeds', 'Flat 4', 3;
+
+INSERT INTO orders (id, note) VALUES (1, 'gift')
+ON CONFLICT (id) DO UPDATE SET items[1].price = 3, tags[1] = EXCLUDED.note;
+
+INSERT INTO orders (id, note) VALUES (1, 'gift')
+ON CONFLICT (id) DO UPDATE SET (items[1].price, tags[1]) = ROW (3, 'gift');
+
+INSERT INTO orders (id, note) VALUES (1, 'gift')
+ON CONFLICT (id) DO UPDATE SET (items[1].price, tags[1]) =
+    (SELECT price, tag FROM products);
