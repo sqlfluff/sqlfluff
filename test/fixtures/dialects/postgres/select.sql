@@ -112,3 +112,6 @@ SELECT 1_000;
 SELECT 1_000_000;
 SELECT 1.0_000;
 SELECT 1_000_000.0_000_000;
+
+-- Reserved keywords are allowed as a column alias after AS
+SELECT a AS table FROM t;

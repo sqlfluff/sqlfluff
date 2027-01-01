@@ -315,6 +315,12 @@ class Rule_RF06(BaseRule):
             name.upper() for name in context.dialect.sets("bare_functions")
         }:
             return None
+        # SQLFluff parses some reserved keywords as names, like `table` in PostgreSQL,
+        # but the database can't: `SELECT "table" FROM t` needs its quotes.
+        if identifier_contents.upper() in context.dialect.sets(
+            "leniently_parsed_reserved_keywords"
+        ):
+            return None
         # Some keywords, like `time` in PostgreSQL, can't be the name of a type or
         # a function. Unquoted there, such a keyword is the SQL syntax for
         # something built in, or PostgreSQL can't parse it: `"char"` is a one-byte
