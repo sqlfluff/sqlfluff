@@ -1461,7 +1461,6 @@ class FromExpressionElementSegment(ansi.FromExpressionElementSegment):
 class PrefixAliasOperatorSegment(ansi.AsAliasOperatorSegment):
     """The colon which follows a prefix alias."""
 
-    type = "prefix_alias_operator"
     match_grammar: Matchable = Ref("ColonSegment")
 
 

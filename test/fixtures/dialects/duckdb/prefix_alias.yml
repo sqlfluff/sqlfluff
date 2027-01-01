@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: 8b6457b5b906b8bce607c54af824d64da66b3177ca0fb2136a81547d2de05166
+_hash: e8f48fcf5f44f18a67dae21856aa782b497060b500cea5b910cdee746434378e
 file:
 - statement:
     select_statement:
@@ -12,7 +12,7 @@ file:
         select_clause_element:
           alias_expression:
             naked_identifier: a
-            prefix_alias_operator:
+            alias_operator:
               colon: ':'
           numeric_literal: '42'
 - statement_terminator: ;
@@ -23,7 +23,7 @@ file:
         select_clause_element:
           alias_expression:
             quoted_identifier: '"forty two"'
-            prefix_alias_operator:
+            alias_operator:
               colon: ':'
           numeric_literal: '42'
 - statement_terminator: ;
@@ -34,7 +34,7 @@ file:
       - select_clause_element:
           alias_expression:
             naked_identifier: e
-            prefix_alias_operator:
+            alias_operator:
               colon: ':'
           expression:
           - numeric_literal: '1'
@@ -44,7 +44,7 @@ file:
       - select_clause_element:
           alias_expression:
             naked_identifier: f
-            prefix_alias_operator:
+            alias_operator:
               colon: ':'
           function:
             function_name:
@@ -59,7 +59,7 @@ file:
       - select_clause_element:
           alias_expression:
             naked_identifier: s
-            prefix_alias_operator:
+            alias_operator:
               colon: ':'
           expression:
             bracketed:
@@ -81,7 +81,7 @@ file:
         select_clause_element:
           alias_expression:
             naked_identifier: x
-            prefix_alias_operator:
+            alias_operator:
               colon: ':'
           column_reference:
           - naked_identifier: tbl
@@ -103,7 +103,7 @@ file:
           from_expression_element:
             alias_expression:
               naked_identifier: x
-              prefix_alias_operator:
+              alias_operator:
                 colon: ':'
             table_expression:
               table_reference:
@@ -130,7 +130,7 @@ file:
           from_expression_element:
             alias_expression:
               naked_identifier: r
-              prefix_alias_operator:
+              alias_operator:
                 colon: ':'
             table_expression:
               function:
@@ -157,7 +157,7 @@ file:
           from_expression_element:
             alias_expression:
               naked_identifier: s
-              prefix_alias_operator:
+              alias_operator:
                 colon: ':'
             table_expression:
               bracketed:
@@ -190,7 +190,7 @@ file:
           from_expression_element:
             alias_expression:
               naked_identifier: p
-              prefix_alias_operator:
+              alias_operator:
                 colon: ':'
             table_expression:
               table_reference:
@@ -201,7 +201,7 @@ file:
           - from_expression_element:
               alias_expression:
                 naked_identifier: q
-                prefix_alias_operator:
+                alias_operator:
                   colon: ':'
               table_expression:
                 table_reference:
@@ -236,7 +236,7 @@ file:
             from_expression_element:
               alias_expression:
                 naked_identifier: x
-                prefix_alias_operator:
+                alias_operator:
                   colon: ':'
               table_expression:
                 table_reference:
@@ -247,7 +247,7 @@ file:
             - from_expression_element:
                 alias_expression:
                   naked_identifier: y
-                  prefix_alias_operator:
+                  alias_operator:
                     colon: ':'
                 table_expression:
                   table_reference:
@@ -287,7 +287,7 @@ file:
           from_expression_element:
             alias_expression:
               naked_identifier: s
-              prefix_alias_operator:
+              alias_operator:
                 colon: ':'
             keyword: LATERAL
             table_expression:
