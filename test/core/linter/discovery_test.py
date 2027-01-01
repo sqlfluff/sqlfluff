@@ -281,3 +281,38 @@ def test__linter__load_specs_from_lines__bare_exclamation(lines):
     spec = _load_specs_from_lines(lines, "<test>")
     assert not spec.match_file("query.sql")
     assert spec.match_file("ignored.sql")
+
+
+def test_discovery_globs(tmp_path, monkeypatch):
+    """Expand file globs with the usual extension and nested ignore checks."""
+    monkeypatch.chdir(tmp_path)
+    sub = tmp_path / "nested"
+    sub.mkdir()
+    (sub / ".sqlfluffignore").write_text("skip.sql")
+    for name in ("a.sql", "a.txt", "nested/b.sql", "nested/skip.sql"):
+        (tmp_path / name).touch()
+    assert paths_from_path("*.sql", working_path=str(tmp_path)) == ["a.sql"]
+    assert paths_from_path("**/*.*", working_path=str(tmp_path)) == [
+        "a.sql",
+        os.path.join("nested", "b.sql"),
+    ]
+    assert paths_from_path(str(sub / "?.sql"), working_path=str(tmp_path)) == [
+        str(sub / "b.sql")
+    ]
+    (tmp_path / "[a].sql").touch()
+    assert paths_from_path("[a].sql") == ["[a].sql"]
+    with pytest.raises(SQLFluffUserError):
+        paths_from_path("missing*.sql")
+    assert paths_from_path("missing*.sql", ignore_non_existent_files=True) == []
+
+
+def test_glob_uses_configured_extensions_and_ignore_settings(tmp_path):
+    """A glob respects custom suffixes and an opt-out of ignore processing."""
+    (tmp_path / "a.ddl").touch()
+    (tmp_path / "b.sql").touch()
+    (tmp_path / ".sqlfluffignore").write_text("a.ddl")
+    pattern = str(tmp_path / "*.*")
+    assert paths_from_path(pattern, target_file_exts=(".ddl",)) == []
+    assert paths_from_path(pattern, target_file_exts=(".ddl",), ignore_files=False) == [
+        str(tmp_path / "a.ddl")
+    ]

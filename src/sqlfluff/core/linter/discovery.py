@@ -6,6 +6,7 @@ into specific file references. The method also processes the
 `.sqlfluffignore` functionality in the process.
 """
 
+import glob
 import logging
 import os
 from collections.abc import Iterable, Iterator, Sequence
@@ -304,6 +305,26 @@ def paths_from_path(
     for the dbt templater without having to additionally pass the project root path.
     """
     if not os.path.exists(path) and not check_non_existent_file:
+        # Prefer existing literal paths, including filenames containing brackets.
+        # Expand file patterns only, then apply the usual ignore and extension
+        # checks to each match, including ignore files in nested directories.
+        if glob.escape(path) != path:
+            matches = sorted(
+                {f for f in glob.iglob(path, recursive=True) if os.path.isfile(f)}
+            )
+            if matches:
+                return [
+                    filename
+                    for match in matches
+                    for filename in paths_from_path(
+                        match,
+                        ignore_non_existent_files=ignore_non_existent_files,
+                        ignore_files=ignore_files,
+                        working_path=working_path,
+                        target_file_exts=target_file_exts,
+                        ignore_paths_case_insensitive=ignore_paths_case_insensitive,
+                    )
+                ]
         if ignore_non_existent_files:
             return []
         else:
