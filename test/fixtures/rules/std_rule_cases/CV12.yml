@@ -308,3 +308,101 @@ test_fail_where_followed_by_limit:
     FROM foo
     INNER JOIN bar ON foo.x = bar.y
     LIMIT 1
+
+test_fail_multiline_where_leading_and:
+  # The newline before AND used to be left on the end of the new ON
+  # expression, which raised an AssertionError.
+  fail_str: |
+    SELECT foo.a
+    FROM foo
+    INNER JOIN bar
+    WHERE foo.x = bar.y
+        AND foo.z = bar.z
+        AND foo.c = 3
+        AND foo.d = 4
+  fix_str: |
+    SELECT foo.a
+    FROM foo
+    INNER JOIN bar ON foo.x = bar.y
+        AND foo.z = bar.z
+    WHERE foo.c = 3
+        AND foo.d = 4
+
+test_fail_multiline_where_trailing_and:
+  fail_str: |
+    SELECT foo.a
+    FROM foo
+    INNER JOIN bar
+    WHERE foo.x = bar.y AND
+        foo.c = 3
+  fix_str: |
+    SELECT foo.a
+    FROM foo
+    INNER JOIN bar ON foo.x = bar.y
+    WHERE foo.c = 3
+
+test_fail_multiline_where_join_condition_last:
+  fail_str: |
+    SELECT foo.a
+    FROM foo
+    INNER JOIN bar
+    WHERE foo.c = 3
+        AND foo.x = bar.y
+  fix_str: |
+    SELECT foo.a
+    FROM foo
+    INNER JOIN bar ON foo.x = bar.y
+    WHERE foo.c = 3
+
+test_fail_comment_after_join_condition_without_fix:
+  # There is no safe place to move the comment to, so don't offer a fix.
+  fail_str: |
+    SELECT foo.a
+    FROM foo
+    INNER JOIN bar
+    WHERE foo.x = bar.y -- join key
+        AND foo.c = 3
+
+test_fail_comment_only_blocks_fix_for_its_own_join:
+  fail_str: |
+    SELECT foo.a
+    FROM foo
+    INNER JOIN bar
+    INNER JOIN baz
+    WHERE foo.x = bar.y -- join key
+        AND bar.t = baz.t
+        AND foo.c = 3
+  fix_str: |
+    SELECT foo.a
+    FROM foo
+    INNER JOIN bar
+    INNER JOIN baz ON bar.t = baz.t
+    WHERE foo.x = bar.y -- join key
+        AND foo.c = 3
+  violations_after_fix:
+  - start_line_no: 3
+    start_line_pos: 1
+    code: CV12
+    description: Use `JOIN ... ON ...` instead of `WHERE ...` for join conditions.
+    name: convention.join_condition
+    warning: false
+    fixes: []
+    start_file_pos: 22
+    end_line_no: 3
+    end_line_pos: 15
+    end_file_pos: 36
+
+test_fail_comment_after_remaining_condition:
+  # The comment must not swallow the GROUP BY.
+  fail_str: |
+    SELECT foo.a
+    FROM foo
+    INNER JOIN bar
+    WHERE foo.c = 3 -- filter
+        AND foo.x = bar.y GROUP BY foo.a
+  fix_str: |
+    SELECT foo.a
+    FROM foo
+    INNER JOIN bar ON foo.x = bar.y
+    WHERE foo.c = 3 -- filter
+     GROUP BY foo.a
