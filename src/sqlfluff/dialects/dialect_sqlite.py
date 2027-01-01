@@ -60,10 +60,10 @@ The dialect for `SQLite <https://www.sqlite.org/>`_.
 """,
 )
 
-sqlite_dialect.sets("reserved_keywords").clear()
-sqlite_dialect.sets("reserved_keywords").update(RESERVED_KEYWORDS)
-sqlite_dialect.sets("unreserved_keywords").clear()
-sqlite_dialect.sets("unreserved_keywords").update(UNRESERVED_KEYWORDS)
+sqlite_dialect.set_keywords(
+    reserved=RESERVED_KEYWORDS,
+    unreserved=UNRESERVED_KEYWORDS,
+)
 
 sqlite_dialect.patch_lexer_matchers(
     [

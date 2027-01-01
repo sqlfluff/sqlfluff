@@ -27,6 +27,24 @@ from sqlfluff.core.parser.segments import (
 from sqlfluff.core.rules import BaseRule
 from sqlfluff.core.templaters import TemplatedFile
 
+
+def pytest_configure(config: pytest.Config) -> None:
+    """Start recording grammar copies before any test loads a dialect.
+
+    The keyword audit needs to know which grammar each copy() was made from,
+    and dialects copy grammar as they load. pytest calls this hook before it
+    collects any test module, in every worker. None of the imports above load
+    a dialect; if one ever does, record_grammar_copies() says so.
+
+    It's a hook, not a call when this file is imported, because scripts such
+    as generate_parse_fixture_yml.py import this file's helpers without the
+    repository root, and so utils/, on their path.
+    """
+    from utils.keyword_audit import record_grammar_copies
+
+    record_grammar_copies()
+
+
 # When writing YAML files, double quotes string values needing escapes.
 yaml.add_representer(str, quoted_presenter)
 

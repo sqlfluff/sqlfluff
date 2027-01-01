@@ -1,10 +1,8 @@
-"""A List of MariaDB SQL keywords.
+"""A List of StarRocks SQL keywords.
 
-The full list can be queried from MariaDB directly
-https://mariadb.com/kb/en/information-schema-keywords-table/
-
-The reserved keywords are listed on
-https://mariadb.com/kb/en/reserved-words/
+A StarRocks keyword is reserved if it is a token in StarRocksLex.g4 and not
+listed in the nonReserved rule of StarRocks.g4. Both are in
+https://github.com/StarRocks/starrocks/tree/main/fe/fe-grammar/src/main/antlr/com/starrocks/grammar
 """
 
 starrocks_reserved_keywords = """

@@ -1,11 +1,8 @@
 """A List of Apache Doris SQL keywords.
 
-See:
-
-https://github.com/apache/doris/blob/master/fe/fe-core/src/main/antlr4/org/apache/doris/nereids/DorisParser.g4
-
-https://github.com/apache/doris/blob/master/fe/fe-core/src/main/antlr4/org/apache/doris/nereids/DorisLexer.g4
-
+A Doris keyword is reserved if it is a token in DorisLexer.g4 and not listed
+in the nonReserved rule of DorisParser.g4. Both are in
+https://github.com/apache/doris/tree/master/fe/fe-sql-parser/src/main/antlr4/org/apache/doris/nereids
 """
 
 doris_reserved_keywords = """

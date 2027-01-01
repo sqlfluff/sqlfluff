@@ -249,25 +249,113 @@ match this.
 
 ## Keywords
 
-Most dialects have a keywords file, listing all the keywords. Some dialects
-just inherit the ANSI keywords and then add or remove keywords from that.
-Not quite as accurate as managing the actual keywords, but a lot quicker
-and easier to manage usually!
+Most dialects have a keywords file, `dialect_<name>_keywords.py`, listing
+the keywords. Some dialects just inherit their parent's keywords and then add
+or recategorize some. Not quite as accurate as managing the actual keywords,
+but a lot quicker and easier to manage usually!
 
-Keywords are separated into RESERVED and UNRESERVED lists. RESERVED keywords
-have extra restrictions meaning they cannot be used as identifiers. If using
-a keyword in grammar (e.g. `"SELECT"`), then it needs to be in one of
-the Keywords lists so you may have to add it or you might see error's like
-this (showing `"NAN"` has not been added as a Keyword in this dialect)
+Each keyword has a status:
+
+- **Reserved**: a keyword everywhere. It can't be used as a bare name, such
+  as a column called `select`.
+- **Unreserved**: a keyword in some places, and an ordinary name in others.
+- **Excluded**: the dialect's database doesn't have it, so it is just a
+  name. The parts of inherited grammar that need it don't match in this
+  dialect; the rest of each rule still does.
+
+Reserved, unreserved and excluded don't overlap.
+
+If grammar uses a word (e.g. `"SELECT"`), the word needs a status in the
+dialect, or you'll see an error like this (showing `"NAN"` has not been added
+as a keyword in this dialect):
 
 ```bash
-RuntimeError: Grammar refers to 'NanKeywordSegment' which was not found in the redshift dialect
+RuntimeError: Grammar refers to the 'NAN' keyword which was not found in the redshift dialect.
 ```
 
-Also if editing the main ANSI dialect, and adding the ANSI keyword list,
-then take care to consider if it needs added to the other dialects if they
-will inherit this syntax - usually yes unless explicitly overridden in those
-dialects.
+The parser raises this as soon as a statement reaches the rule that uses the
+word, even if the statement doesn't contain it. So one missing keyword can stop
+whole statements from parsing.
+
+### Setting keywords
+
+A dialect inherits every keyword's status from its parent and sets its own with
+one call in its dialect file:
+
+```python
+mariadb_dialect.extend_keywords(
+    reserved=mariadb_dialect.keywords_set_from_multiline_string(
+        mariadb_reserved_keywords
+    ),
+    replace_reserved=True,
+    unreserved=mariadb_dialect.keywords_set_from_multiline_string(
+        mariadb_unreserved_keywords
+    ),
+)
+```
+
+Each listed word gets that status. With `replace_reserved=True` the reserved
+list is the complete list, and any reserved word the dialect inherits but
+doesn't list becomes unreserved; without it the parent's reserved words stay.
+Words the server doesn't have go in `exclude=`. Which function you call says
+what happens to the inherited keywords the call doesn't list:
+`extend_keywords()` keeps them as keywords, and `set_keywords()` takes the
+lists as complete and makes the rest excluded. A dialect that follows its
+parent closely usually wants `extend_keywords()`; `set_keywords()` suits one
+that only borrows its parent's syntax and has lists complete for the server
+(see their docstrings). To see what your lists leave out, run
+`python utils/keyword_audit.py <dialect> --level info`: it lists each inherited
+keyword your grammar needs that your lists don't cover, with where grammar uses
+it. Step 3 of the guide in `utils/keyword_audit.py` says what to do with each.
+Nothing is ever dropped from having a present status. Keywords aren't sets:
+read them with `dialect.keywords.reserved` or `.unreserved`.
+`sets("reserved_keywords")` and `sets("unreserved_keywords")` raise an error
+saying so.
+
+The full guide, from the essentials to reconciling every keyword with your
+database, is in the docstring at the top of `utils/keyword_audit.py`.
+
+### The keyword audit
+
+`utils/keyword_audit.py` audits every dialect, and
+`test/dialects/keyword_reference_test.py` runs its checks in CI. It fails if:
+
+- grammar refers to a keyword or segment the dialect doesn't have;
+- a keyword list holds something that isn't a word;
+- the dialect's own grammar uses one of its excluded words;
+- grammar uses a keyword the lexer can never make into one token;
+- a parser registered as `<Word>KeywordSegment` doesn't match WORD;
+- a reserved or unreserved word's `<Word>KeywordSegment` isn't a parser (for
+  example a hand-made `Nothing()`);
+- an excluded word has a hand-made matcher under its name, or a parser
+  that makes a `KeywordSegment` accepts it;
+- a keyword's `<Word>KeywordSegment` name is taken by a segment class, which
+  is an error, since grammar using that keyword crashes the parser;
+- a word's status comes from no declaration, which only a bug in the keyword
+  code or an edit to a dialect's private keyword state can cause.
+
+Each failure says what is wrong, where, and what has to become true, and is
+written for someone who changed a parent dialect and doesn't know this one. If
+you change a parent such as ANSI or MySQL, its children's tests tell you what
+your change does to them.
+
+### Finding these problems in any dialect
+
+Run the audit, with dialect names as arguments:
+
+```bash
+python utils/keyword_audit.py mysql
+```
+
+It shows what the checks find in each named dialect and in every dialect that
+inherits from it, and ends in PASS or FAIL. `--level notice` adds inherited
+grammar switched off implicitly by `set_keywords()`; `--level info` also adds
+grammar switched off explicitly with `exclude=`, the
+keywords no grammar uses, inherited keywords grammar uses that the dialect
+didn't declare, and excluded words no ancestor has. `--no-children` leaves out
+the sections for the dialects that inherit from the named ones; they are still
+audited, and still count toward PASS or FAIL. Passing means nothing crashes and
+no check fails, not that a dialect's keyword lists match its database.
 
 ## Where to find the grammar for your database
 -------------------------------------------

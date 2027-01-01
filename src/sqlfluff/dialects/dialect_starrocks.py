@@ -40,12 +40,17 @@ starrocks_dialect = mysql_dialect.copy_as(
 
     The dialect for `StarRocks <https://www.starrocks.io/>`_.""",
 )
-starrocks_dialect.update_keywords_set_from_multiline_string(
-    "unreserved_keywords", starrocks_unreserved_keywords
-)
-starrocks_dialect.sets("reserved_keywords").clear()
-starrocks_dialect.update_keywords_set_from_multiline_string(
-    "reserved_keywords", starrocks_reserved_keywords
+# Reserved is StarRocks's complete reserved list, so replace_reserved=True:
+# a reserved word starrocks inherits from mysql and doesn't list becomes
+# unreserved.
+starrocks_dialect.extend_keywords(
+    reserved=starrocks_dialect.keywords_set_from_multiline_string(
+        starrocks_reserved_keywords
+    ),
+    replace_reserved=True,
+    unreserved=starrocks_dialect.keywords_set_from_multiline_string(
+        starrocks_unreserved_keywords
+    ),
 )
 
 

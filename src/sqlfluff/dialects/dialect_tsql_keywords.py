@@ -406,7 +406,6 @@ FUTURE_RESERVED_KEYWORDS = [
     "RELATIVE",
     "RELEASE",
     "RESULT",
-    "RETURNING",
     "RETURNS",
     "ROLE",
     "ROLLUP",
@@ -473,7 +472,6 @@ FUTURE_RESERVED_KEYWORDS = [
     "WITHIN",
     "WITHOUT",
     "WORK",
-    "WRAPPER",
     "WRITE",
     "XMLAGG",
     "XMLATTRIBUTES",
@@ -498,14 +496,21 @@ FUTURE_RESERVED_KEYWORDS = [
     "ZONE",
 ]
 
+# Entries marked as from FUTURE_RESERVED_KEYWORDS are future reserved
+# words tsql's grammar uses. A future status alone doesn't make a word a
+# keyword now, so they need a present status here too.
 UNRESERVED_KEYWORDS = [
     "ABORT_AFTER_WAIT",
     "ABORT",
     "ABSENT",
+    "ABSOLUTE",  # From FUTURE_RESERVED_KEYWORDS, used by grammar.
     "ACCELERATED_DATABASE_RECOVERY",
     "ACCENT_SENSITIVITY",
     "ACCESS",
+    "ACTION",  # From FUTURE_RESERVED_KEYWORDS, used by grammar.
     "ADMINISTER",
+    "AFTER",  # From FUTURE_RESERVED_KEYWORDS, used by grammar.
+    "AGGREGATE",  # From FUTURE_RESERVED_KEYWORDS, used by grammar.
     "AI_GENERATE_EMBEDDINGS",
     "ALGORITHM",
     "ALL_CONSTRAINTS",
@@ -537,7 +542,11 @@ UNRESERVED_KEYWORDS = [
     "APPROX_PERCENTILE_DISC",
     "ARITHABORT",
     "ARITHIGNORE",
+    "ARRAY",  # From FUTURE_RESERVED_KEYWORDS, used by grammar.
     "ASSEMBLY",
+    "ASYMMETRIC",  # From FUTURE_RESERVED_KEYWORDS, used by grammar.
+    "AT",  # From FUTURE_RESERVED_KEYWORDS, used by grammar.
+    "ATOMIC",  # From FUTURE_RESERVED_KEYWORDS, used by grammar.
     "ATTACH",
     "ATTACH_REBUILD_LOG",
     "AUDIT",
@@ -557,7 +566,9 @@ UNRESERVED_KEYWORDS = [
     "BACKUP_STORAGE_REDUNDANCY",
     "BASE64",
     "BATCHSIZE",
+    "BEFORE",  # From FUTURE_RESERVED_KEYWORDS, used by grammar.
     "BERNOULLI",
+    "BINARY",  # From FUTURE_RESERVED_KEYWORDS, used by grammar.
     "BINDING",
     "BLOCK",
     "BLOCKERS",
@@ -566,7 +577,10 @@ UNRESERVED_KEYWORDS = [
     "BUFFERCOUNT",
     "BUCKET_COUNT",
     "CACHE",
+    "CALLED",  # From FUTURE_RESERVED_KEYWORDS, used by grammar.
     "CALLER",
+    "CAST",  # From FUTURE_RESERVED_KEYWORDS, used by grammar.
+    "CATALOG",  # From FUTURE_RESERVED_KEYWORDS, used by grammar.
     "CATALOG_COLLATION",
     "CATCH",
     "CHANGE",
@@ -602,6 +616,8 @@ UNRESERVED_KEYWORDS = [
     "CONCAT_NULL_YIELDS_NULL",
     "CONFIGURATION",
     "CONCAT",
+    "CONNECT",  # From FUTURE_RESERVED_KEYWORDS, used by grammar.
+    "CONNECTION",  # From FUTURE_RESERVED_KEYWORDS, used by grammar.
     "CONTINUE_AFTER_ERROR",
     "CONNECTION_OPTIONS",
     "CONTAINED",
@@ -618,8 +634,11 @@ UNRESERVED_KEYWORDS = [
     "CREDENTIAL",
     "CRITICAL",
     "CRYPTOGRAPHIC",
+    "CUBE",  # From FUTURE_RESERVED_KEYWORDS, used by grammar.
     "CURSOR_CLOSE_ON_COMMIT",
     "CURSOR_DEFAULT",
+    "CYCLE",  # From FUTURE_RESERVED_KEYWORDS, used by grammar.
+    "DATA",  # From FUTURE_RESERVED_KEYWORDS, used by grammar.
     "DATA_COMPRESSION",
     "DATA_CONSISTENCY_CHECK",
     "DATA_DELETION",
@@ -652,6 +671,7 @@ UNRESERVED_KEYWORDS = [
     "DENSE_RANK",
     "DENSITY_VECTOR",
     "DESCRIPTION",
+    "DETERMINISTIC",  # From FUTURE_RESERVED_KEYWORDS, used by grammar.
     "DIFFERENTIAL",
     "DIRECTORY_NAME",
     "DISABLE",
@@ -662,6 +682,7 @@ UNRESERVED_KEYWORDS = [
     "DROP_EXISTING",
     "DROPCLEANBUFFERS",
     "DURABILITY",
+    "DYNAMIC",  # From FUTURE_RESERVED_KEYWORDS, used by grammar.
     "EDGE",
     "EDITION",
     "ELASTIC_POOL",
@@ -694,6 +715,7 @@ UNRESERVED_KEYWORDS = [
     "EXTERNALPUSHDOWN",
     "FAILOVER",
     "FAIL_UNSUPPORTED",
+    "FALSE",  # From FUTURE_RESERVED_KEYWORDS, used by grammar.
     "FAST",
     "FAST_FORWARD",
     "FIELD_TERMINATOR",
@@ -712,10 +734,12 @@ UNRESERVED_KEYWORDS = [
     "FILETABLE_FULLPATH_UNIQUE_CONSTRAINT_NAME",
     "FILETABLE_PRIMARY_KEY_CONSTRAINT_NAME",
     "FILETABLE_STREAMID_UNIQUE_CONSTRAINT_NAME",
+    "FILTER",  # From FUTURE_RESERVED_KEYWORDS, used by grammar.
     "FILTER_COLUMN",
     "FILTER_PREDICATE",
     "FIPS_FLAGGER",
     "FIRE_TRIGGERS",
+    "FIRST",  # From FUTURE_RESERVED_KEYWORDS, used by grammar.
     "FIRST_ROW",
     "FIRSTROW",
     "FLUSHAUTHCACHE",
@@ -742,6 +766,8 @@ UNRESERVED_KEYWORDS = [
     "GENERATED",
     "GEO",
     "GEOZONE",
+    "GLOBAL",  # From FUTURE_RESERVED_KEYWORDS, used by grammar.
+    "GROUPING",  # From FUTURE_RESERVED_KEYWORDS, used by grammar.
     "HASH",
     "HASHED",
     "HEAP",
@@ -755,10 +781,12 @@ UNRESERVED_KEYWORDS = [
     "HISTORY_TABLE",
     "HONOR_BROKER_PRIORITY",
     "HOURS",
+    "IGNORE",  # From FUTURE_RESERVED_KEYWORDS, used by grammar.
     "IGNORE_CONSTRAINTS",
     "IGNORE_DUP_KEY",
     "IGNORE_NONCLUSTERED_COLUMNSTORE_INDEX",
     "IGNORE_TRIGGERS",
+    "IMMEDIATE",  # From FUTURE_RESERVED_KEYWORDS, used by grammar.
     "IMPERSONATE",
     "IMPLICIT_TRANSACTIONS",
     "INBOUND",
@@ -772,13 +800,16 @@ UNRESERVED_KEYWORDS = [
     "INFORMATION_TYPE_ID",
     "INIT",
     "INLINE",
+    "INPUT",  # From FUTURE_RESERVED_KEYWORDS, used by grammar.
     "INPUTBUFFER",
     "INSENSITIVE",
     "INSERTED",
     "INSTEAD",
     "INTEGRATION",
+    "INTERVAL",  # From FUTURE_RESERVED_KEYWORDS, used by grammar.
     "IO",
     "ISJSON",
+    "ISOLATION",  # From FUTURE_RESERVED_KEYWORDS, used by grammar.
     "JSON",
     "JSON_ARRAY",
     "JSON_ARRAYAGG",
@@ -798,14 +829,18 @@ UNRESERVED_KEYWORDS = [
     "KILOBYTES_PER_BATCH",
     "LABEL",
     "LABEL_ID",
+    "LANGUAGE",  # From FUTURE_RESERVED_KEYWORDS, used by grammar.
+    "LAST",  # From FUTURE_RESERVED_KEYWORDS, used by grammar.
     "LASTROW",
     "LEDGER_VIEW",
     "LEDGER",
     "LEGACY_CARDINALITY_ESTIMATION",
+    "LEVEL",  # From FUTURE_RESERVED_KEYWORDS, used by grammar.
     "LIBRARY",
     "LINKED",
     "LIST",
     "LOB_COMPACTION",
+    "LOCAL",  # From FUTURE_RESERVED_KEYWORDS, used by grammar.
     "LOCAL_RUNTIME_PATH",
     "LOCATION",
     "LOCK_TIMEOUT",
@@ -835,6 +870,7 @@ UNRESERVED_KEYWORDS = [
     "MAXVALUE",
     "MB",
     "MEDIADESCRIPTION",
+    "MEMBER",  # From FUTURE_RESERVED_KEYWORDS, used by grammar.
     "MEMORY_OPTIMIZED",
     "MEMORY_OPTIMIZED_DATA",
     "MEMORY_PARTITION_MODE",
@@ -845,6 +881,7 @@ UNRESERVED_KEYWORDS = [
     "MIRROR",
     "MODEL",
     "MODEL_TYPE",
+    "MODIFY",  # From FUTURE_RESERVED_KEYWORDS, used by grammar.
     "MOVE",
     "MONTHS",
     "MULTI_USER",
@@ -858,8 +895,11 @@ UNRESERVED_KEYWORDS = [
     "NESTED_TRIGGERS",
     "NEWNAME",
     "NEW_BROKER",
+    "NEXT",  # From FUTURE_RESERVED_KEYWORDS, used by grammar.
+    "NO",  # From FUTURE_RESERVED_KEYWORDS, used by grammar.
     "NOFORMAT",
     "NOINIT",
+    "NONE",  # From FUTURE_RESERVED_KEYWORDS, used by grammar.
     "NOSKIP",
     "NO_COMPRESSION",
     "NO_EVENT_LOSS",
@@ -887,11 +927,13 @@ UNRESERVED_KEYWORDS = [
     "NTILE",
     "NULLS",
     "NUMERIC_ROUNDABORT",
+    "OBJECT",  # From FUTURE_RESERVED_KEYWORDS, used by grammar.
     "OBJECT_ID",
     "OFFLINE",
     "OFFSET",
     "OLD_PASSWORD",
     "ONLINE",
+    "ONLY",  # From FUTURE_RESERVED_KEYWORDS, used by grammar.
     "OPENJSON",
     "OPENTRAN",
     "OPERATION_TYPE_COLUMN_NAME",
@@ -901,7 +943,9 @@ UNRESERVED_KEYWORDS = [
     "OPTIMIZE_FOR_SEQUENTIAL_KEY",
     "OPTIMIZE",
     "ORC",
+    "OUT",  # From FUTURE_RESERVED_KEYWORDS, used by grammar.
     "OUTBOUND",
+    "OUTPUT",  # From FUTURE_RESERVED_KEYWORDS, used by grammar.
     "OUTPUTBUFFER",
     "OVERRIDE",
     "OWNER",
@@ -912,16 +956,22 @@ UNRESERVED_KEYWORDS = [
     "PAGECOUNT",
     "PAGLOCK",
     "PARAMETERIZATION",
+    "PARAMETERS",  # From FUTURE_RESERVED_KEYWORDS, used by grammar.
     "PARQUET",
     "PARSEONLY",
     "PARSER_VERSION",
+    "PARTIAL",  # From FUTURE_RESERVED_KEYWORDS, used by grammar.
+    "PARTITION",  # From FUTURE_RESERVED_KEYWORDS, used by grammar.
     "PARTITIONS",
     "PASSWORD",
+    "PATH",  # From FUTURE_RESERVED_KEYWORDS, used by grammar.
     "PAUSE",
     "PAUSED",
     "PER_CPU",
     "PER_NODE",
     "PERCENTAGE",
+    "PERCENTILE_CONT",  # From FUTURE_RESERVED_KEYWORDS, used by grammar.
+    "PERCENTILE_DISC",  # From FUTURE_RESERVED_KEYWORDS, used by grammar.
     "PERFORM_CUTOVER",
     "PERIOD",
     "PERSIST_SAMPLE_PERCENT",
@@ -933,6 +983,8 @@ UNRESERVED_KEYWORDS = [
     "POPULATION",
     "PRECEDING",
     "PREDICATE",
+    "PRIOR",  # From FUTURE_RESERVED_KEYWORDS, used by grammar.
+    "PRIVILEGES",  # From FUTURE_RESERVED_KEYWORDS, used by grammar.
     "PROCCACHE",
     "PROCEDURE_CACHE",
     "PREDICT",
@@ -949,6 +1001,7 @@ UNRESERVED_KEYWORDS = [
     "QUOTED_IDENTIFIER",
     "R",
     "RANDOMIZED",
+    "RANGE",  # From FUTURE_RESERVED_KEYWORDS, used by grammar.
     "RANK",
     "RAW",
     "RCFILE",
@@ -965,6 +1018,8 @@ UNRESERVED_KEYWORDS = [
     "REBUILD",
     "RECEIVE",
     "RECOMPILE",
+    "RECURSIVE",  # From FUTURE_RESERVED_KEYWORDS, used by grammar.
+    "RELATIVE",  # From FUTURE_RESERVED_KEYWORDS, used by grammar.
     "REMOTE",
     "RESTART",
     "RECOVERY",
@@ -986,7 +1041,9 @@ UNRESERVED_KEYWORDS = [
     "RESAMPLE",
     "RESEED",
     "RESOURCES",
+    "RESULT",  # From FUTURE_RESERVED_KEYWORDS, used by grammar.
     "RETAINDAYS",
+    "RETURNS",  # From FUTURE_RESERVED_KEYWORDS, used by grammar.
     "REWIND",
     "RESPECT",
     "RESULT_SET_CACHING",
@@ -994,10 +1051,15 @@ UNRESERVED_KEYWORDS = [
     "RESTRICTED_USER",
     "RESUME",
     "RETENTION_PERIOD",
+    "RETURNING",  # Used by grammar (JSON_VALUE ... RETURNING type); not in Microsoft's lists.
     "ROBUST",
+    "ROLE",  # From FUTURE_RESERVED_KEYWORDS, used by grammar.
+    "ROLLUP",  # From FUTURE_RESERVED_KEYWORDS, used by grammar.
     "ROOT",
     "ROUND_ROBIN",
     "ROUTE",
+    "ROW",  # From FUTURE_RESERVED_KEYWORDS, used by grammar.
+    "ROWS",  # From FUTURE_RESERVED_KEYWORDS, used by grammar.
     "ROW_NUMBER",
     "ROWLOCK",
     "ROWS_PER_BATCH",
@@ -1013,7 +1075,9 @@ UNRESERVED_KEYWORDS = [
     "SCHEME",
     "SCOPED",
     "SCRIPT",
+    "SCROLL",  # From FUTURE_RESERVED_KEYWORDS, used by grammar.
     "SCROLL_LOCKS",
+    "SEARCH",  # From FUTURE_RESERVED_KEYWORDS, used by grammar.
     "SECONDARY",
     "SECONDS",
     "SECRET",
@@ -1022,6 +1086,7 @@ UNRESERVED_KEYWORDS = [
     "SELF",
     "SEND",
     "SENSITIVITY",
+    "SEQUENCE",  # From FUTURE_RESERVED_KEYWORDS, used by grammar.
     "SEQUENCE_NUMBER_COLUMN_NAME",
     "SEQUENCE_NUMBER",
     "SERDE_METHOD",
@@ -1030,7 +1095,9 @@ UNRESERVED_KEYWORDS = [
     "SERVICE",
     "SERVICEBROKER",
     "SERVICE_OBJECTIVE",
+    "SESSION",  # From FUTURE_RESERVED_KEYWORDS, used by grammar.
     "SETERROR",
+    "SETS",  # From FUTURE_RESERVED_KEYWORDS, used by grammar.
     "SETTINGS",
     "SETVAR",
     "SHOWPLAN",
@@ -1046,6 +1113,7 @@ UNRESERVED_KEYWORDS = [
     "SINGLE_BLOB",
     "SINGLE_CLOB",
     "SINGLE_NCLOB",
+    "SIZE",  # From FUTURE_RESERVED_KEYWORDS, used by grammar.
     "SKIP",
     "SNAPSHOT",
     "SORT_IN_TEMPDB",
@@ -1053,9 +1121,13 @@ UNRESERVED_KEYWORDS = [
     "SPARSE",
     "SPATIAL_WINDOW_MAX_CELLS",
     "SPLIT",
+    "SQL",  # From FUTURE_RESERVED_KEYWORDS, used by grammar.
     "STANDBY",
     "SQLPERF",
+    "START",  # From FUTURE_RESERVED_KEYWORDS, used by grammar.
     "STARTUP_STATE",
+    "STATE",  # From FUTURE_RESERVED_KEYWORDS, used by grammar.
+    "STATIC",  # From FUTURE_RESERVED_KEYWORDS, used by grammar.
     "STAT_HEADER",
     "STATS",
     "STATS_STREAM",
@@ -1069,7 +1141,9 @@ UNRESERVED_KEYWORDS = [
     "STRING_DELIMITER",
     "SUBSCRIBE",
     "SWITCH",
+    "SYMMETRIC",  # From FUTURE_RESERVED_KEYWORDS, used by grammar.
     "SYNONYM",
+    "SYSTEM",  # From FUTURE_RESERVED_KEYWORDS, used by grammar.
     "SYSTEM_TIME",
     "SYSTEM_VERSIONING",
     "TB",
@@ -1083,6 +1157,7 @@ UNRESERVED_KEYWORDS = [
     "TEXTIMAGE_ON",
     "THROW",
     "TIES",
+    "TIME",  # From FUTURE_RESERVED_KEYWORDS, used by grammar.
     "TIMEOUT",
     "TRACE",
     "TRACEOFF",
@@ -1094,6 +1169,7 @@ UNRESERVED_KEYWORDS = [
     "TRANSACTION_ID",
     "TRANSFER",
     "TRANSFORM_NOISE_WORDS",
+    "TRUE",  # From FUTURE_RESERVED_KEYWORDS, used by grammar.
     "TRUNCATE_TARGET",
     "TRUSTWORTHY",
     "TRY",
@@ -1103,6 +1179,7 @@ UNRESERVED_KEYWORDS = [
     "UNBOUNDED",
     "UNCOMMITTED",
     "UNDEFINED",
+    "UNKNOWN",  # From FUTURE_RESERVED_KEYWORDS, used by grammar.
     "UNLIMITED",
     "UNLOCK",
     "UNMASK",
@@ -1115,6 +1192,8 @@ UNRESERVED_KEYWORDS = [
     "USED",
     "USER_DB",
     "USEROPTIONS",
+    "USING",  # From FUTURE_RESERVED_KEYWORDS, used by grammar.
+    "VALUE",  # From FUTURE_RESERVED_KEYWORDS, used by grammar.
     # Also a built-in type name, but a keyword too: CREATE VECTOR INDEX
     # (createVectorIndexStatement in SqlScriptDOM's TSql170.g).
     "VECTOR",
@@ -1124,16 +1203,23 @@ UNRESERVED_KEYWORDS = [
     "WHEN_SUPPORTED",
     "WEEK",
     "WEEKS",
+    "WINDOW",  # From FUTURE_RESERVED_KEYWORDS, used by grammar.
     "WINDOWS",
+    "WITHIN",  # From FUTURE_RESERVED_KEYWORDS, used by grammar.
+    "WITHOUT",  # From FUTURE_RESERVED_KEYWORDS, used by grammar.
     "WITHOUT_ARRAY_WRAPPER",
+    "WORK",  # From FUTURE_RESERVED_KEYWORDS, used by grammar.
+    "WRAPPER",  # Used by grammar (JSON_QUERY ... WITH ARRAY WRAPPER); not in Microsoft's lists.
     "XACT_ABORT",
     "XLOCK",
     "XML_COMPRESSION",
     "XML",
     "XMLDATA",
+    "XMLNAMESPACES",  # From FUTURE_RESERVED_KEYWORDS, used by grammar.
     "XMLSCHEMA",
     "XSINIL",
     "YEARS",
+    "ZONE",  # From FUTURE_RESERVED_KEYWORDS, used by grammar.
     "VERIFY_CLONEDB",
     "WAREHOUSE",
 ]
@@ -1151,8 +1237,10 @@ UNRESERVED_KEYWORDS = [
 # so they aren't here.
 # This list and the keyword lists above are not disjoint; they just
 # happen not to overlap that much. Being a type doesn't stop a word being a
-# keyword too: BINARY, JSON, TIME, TIMESTAMP, VECTOR and XML are keywords
-# in their own right in Microsoft's grammar, so they're in both.
+# keyword too: BINARY, JSON, TIME, VECTOR and XML are keywords in their own
+# right in Microsoft's grammar, so they're in both. TIMESTAMP is a keyword
+# in Microsoft's grammar too, but not in sqlfluff's yet, like a couple hundred
+# other words, so it's not currently in UNRESERVED_KEYWORDS.
 # https://learn.microsoft.com/en-us/sql/t-sql/data-types/data-types-transact-sql
 # https://github.com/microsoft/SqlScriptDOM/blob/main/SqlScriptDom/Parser/TSql/TSql170.g
 BUILTIN_DATA_TYPES = [

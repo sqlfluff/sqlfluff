@@ -240,12 +240,12 @@ ansi_dialect.sets("datetime_units").update(
 
 ansi_dialect.sets("date_part_function_name").update(["DATEADD"])
 
-# Set Keywords
-ansi_dialect.update_keywords_set_from_multiline_string(
-    "unreserved_keywords", ansi_unreserved_keywords
-)
-ansi_dialect.update_keywords_set_from_multiline_string(
-    "reserved_keywords", ansi_reserved_keywords
+# Set Keywords. ansi has no parent, so its lists are all its keywords.
+ansi_dialect.set_keywords(
+    reserved=ansi_dialect.keywords_set_from_multiline_string(ansi_reserved_keywords),
+    unreserved=ansi_dialect.keywords_set_from_multiline_string(
+        ansi_unreserved_keywords
+    ),
 )
 
 # Bracket pairs (a set of tuples).
@@ -337,9 +337,7 @@ ansi_dialect.add(
             r"[A-Z0-9_]*[A-Z][A-Z0-9_]*",
             IdentifierSegment,
             type="naked_identifier",
-            anti_template=r"^("
-            + r"|".join(sorted(dialect.sets("reserved_keywords")))
-            + r")$",
+            anti_template=r"^(" + r"|".join(sorted(dialect.keywords.reserved)) + r")$",
             casefold=str.upper,
         )
     ),
