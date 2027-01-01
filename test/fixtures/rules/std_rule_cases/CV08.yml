@@ -284,3 +284,32 @@ test_no_fix_subquery_refers_to_left:
   configs:
     core:
       dialect: bigquery
+
+test_fix_title_case_keywords:
+  fail_str: SELECT f.a FROM f Right Join b ON f.i = b.i
+  fix_str: SELECT f.a FROM b Left Join f ON f.i = b.i
+
+test_fix_subquery_with_its_own_alias:
+  fail_str: SELECT f.a FROM (SELECT x.a, x.i FROM t AS x) AS f RIGHT JOIN b ON f.i = b.i
+  fix_str: SELECT f.a FROM b LEFT JOIN (SELECT x.a, x.i FROM t AS x) AS f ON f.i = b.i
+
+test_no_fix_bracketed_join:
+  fail_str: SELECT a.x FROM (a RIGHT JOIN b ON a.i = b.i)
+
+test_no_fix_function_side:
+  fail_str: SELECT f.x FROM generate_series(1, 2) AS f RIGHT JOIN b ON f.x = b.i
+  configs:
+    core:
+      dialect: postgres
+
+test_no_fix_using_without_brackets:
+  fail_str: SELECT a.x FROM a GLOBAL RIGHT JOIN b USING id
+  configs:
+    core:
+      dialect: clickhouse
+
+test_no_fix_condition_parsed_with_index_hint:
+  fail_str: SELECT a.x FROM a RIGHT JOIN b USE INDEX (i) ON a.i = b.i
+  configs:
+    core:
+      dialect: mysql

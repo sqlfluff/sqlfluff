@@ -71,8 +71,6 @@ class Rule_CV08(BaseRule):
         """
         join_clause = context.segment
         parents = context.parent_stack
-        if len(parents) < 3:
-            return []
         select, from_clause, from_expression = parents[-3:]
         if not (
             select.is_type("select_statement")
@@ -115,6 +113,10 @@ class Rule_CV08(BaseRule):
         right = join_clause.get_child("from_expression_element")
         if not (left and right and self._is_table(left) and self._is_table(right)):
             return []
+        # e.g. MySQL parses the `ON` which follows an index hint as part of the
+        # table, so moving the table would move the condition too.
+        if any(self._holds_join_condition(element) for element in (left, right)):
+            return []
         # Leave correlated tables alone, e.g. BigQuery `FROM t RIGHT JOIN t.arr`.
         if self._is_correlated(context.parent_stack[0], left, right):
             return []
@@ -123,12 +125,26 @@ class Rule_CV08(BaseRule):
             for seg in join_clause.get_children("keyword")
             if seg.raw_upper == "RIGHT"
         )
-        new_keyword = "LEFT" if keyword.raw.isupper() else "left"
+        if keyword.raw.isupper():
+            new_keyword = "LEFT"
+        elif keyword.raw.istitle():
+            new_keyword = "Left"
+        else:
+            new_keyword = "left"
         return [
             LintFix.replace(left, [right]),
             LintFix.replace(keyword, [KeywordSegment(new_keyword)]),
             LintFix.replace(right, [left]),
         ]
+
+    @staticmethod
+    def _holds_join_condition(element: BaseSegment) -> bool:
+        """Is there a join condition outside of the table itself?"""
+        return any(
+            any(child.recursive_crawl("join_on_condition"))
+            for child in element.segments
+            if not child.is_type("table_expression")
+        )
 
     @staticmethod
     def _is_correlated(
