@@ -176,3 +176,44 @@ test_conditional_fail_templated_no_fix:
     rules:
       convention.select_trailing_comma:
         select_clause_trailing_comma: require_multiline_forbid_single_line
+
+test_pass_create_table_trailing_comma_ignored_by_default:
+  pass_str: |
+    CREATE TABLE t (
+        a INT64,
+        b STRING,
+    )
+  configs:
+    core:
+      dialect: bigquery
+
+test_fail_create_table_trailing_comma_forbidden:
+  fail_str: |
+    CREATE TABLE t (
+        a INT64,
+        b STRING,
+    )
+  fix_str: |
+    CREATE TABLE t (
+        a INT64,
+        b STRING
+    )
+  configs:
+    core:
+      dialect: bigquery
+    rules:
+      convention.select_trailing_comma:
+        create_table_trailing_comma: forbid
+
+test_pass_create_table_without_trailing_comma:
+  pass_str: |
+    CREATE TABLE t (
+        a INT64,
+        b STRUCT<c INT64, d STRING>
+    )
+  configs:
+    core:
+      dialect: bigquery
+    rules:
+      convention.select_trailing_comma:
+        create_table_trailing_comma: forbid

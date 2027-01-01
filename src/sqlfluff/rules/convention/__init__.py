@@ -14,6 +14,10 @@ def get_configs_info() -> dict[str, ConfigInfo]:
                 "The style for using not equal to operator. Defaults to ``consistent``."
             ),
         },
+        "create_table_trailing_comma": {
+            "validation": ["ignore", "forbid"],
+            "definition": "Should trailing commas in CREATE TABLE be flagged",
+        },
         "select_clause_trailing_comma": {
             "validation": [
                 "forbid",
