@@ -1941,6 +1941,11 @@ def _convert_newlines_to_spaces(
         if i < len(elem_buffer) and isinstance(elem_buffer[i], ReflowPoint):
             elem = elem_buffer[i]
 
+            # A newline ends an inline comment. Joining the lines would
+            # turn the following SQL into part of the comment.
+            if i > 0 and "inline_comment" in elem_buffer[i - 1].class_types:
+                continue
+
             if elem.num_newlines() > 0:
                 reflow_logger.debug(
                     "    Converting newline to space at position %s for "
