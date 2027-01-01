@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: 6288c34f8fe941b43daa1c2fad7e3792a8683e7b770743e8180618e67b97b591
+_hash: bb1406842f71db575bb944c480ecbc8e12c74b3ca00cfdcad69be89e84dae92f
 file:
 - batch:
     statement:
@@ -2147,6 +2147,173 @@ file:
           close_statement:
             keyword: CLOSE
             naked_identifier: c1
+      - statement_terminator: ;
+      - keyword: END
+    statement_terminator: ;
+    slash_buffer_executor:
+      slash: /
+- batch:
+    statement:
+      begin_end_block:
+      - declare_segment:
+        - keyword: DECLARE
+        - cursor_variable:
+          - keyword: CURSOR
+          - naked_identifier: c
+          - keyword: IS
+          - select_statement:
+              select_clause:
+                keyword: SELECT
+                select_clause_element:
+                  numeric_literal: '1'
+              from_clause:
+                keyword: FROM
+                from_expression:
+                  from_expression_element:
+                    table_expression:
+                      table_reference:
+                        naked_identifier: dual
+          - statement_terminator: ;
+        - collection_type:
+          - keyword: TYPE
+          - naked_identifier: numtab
+          - keyword: IS
+          - keyword: TABLE
+          - keyword: OF
+          - data_type:
+              data_type_identifier: NUMBER
+        - statement_terminator: ;
+        - naked_identifier: vals
+        - data_type:
+            data_type_identifier: numtab
+        - statement_terminator: ;
+        - naked_identifier: batch_size
+        - data_type:
+            data_type_identifier: PLS_INTEGER
+        - assignment_operator: :=
+        - expression:
+            numeric_literal: '10'
+        - statement_terminator: ;
+      - keyword: BEGIN
+      - statement:
+          open_statement:
+            keyword: OPEN
+            naked_identifier: c
+      - statement_terminator: ;
+      - statement:
+          fetch_statement:
+          - keyword: FETCH
+          - naked_identifier: c
+          - bulk_collect_into_clause:
+            - keyword: BULK
+            - keyword: COLLECT
+            - keyword: INTO
+            - naked_identifier: vals
+          - keyword: LIMIT
+          - naked_identifier: batch_size
+          - binary_operator: +
+          - numeric_literal: '1'
+      - statement_terminator: ;
+      - statement:
+          fetch_statement:
+          - keyword: FETCH
+          - naked_identifier: c
+          - bulk_collect_into_clause:
+            - keyword: BULK
+            - keyword: COLLECT
+            - keyword: INTO
+            - naked_identifier: vals
+          - keyword: LIMIT
+          - bracketed:
+              start_bracket: (
+              naked_identifier: batch_size
+              binary_operator: +
+              numeric_literal: '1'
+              end_bracket: )
+          - binary_operator: '*'
+          - numeric_literal: '2'
+      - statement_terminator: ;
+      - statement:
+          fetch_statement:
+          - keyword: FETCH
+          - naked_identifier: c
+          - bulk_collect_into_clause:
+            - keyword: BULK
+            - keyword: COLLECT
+            - keyword: INTO
+            - naked_identifier: vals
+          - keyword: LIMIT
+          - function:
+              function_name:
+                function_name_identifier: LEAST
+              function_contents:
+                bracketed:
+                - start_bracket: (
+                - expression:
+                    column_reference:
+                      naked_identifier: batch_size
+                - comma: ','
+                - expression:
+                    numeric_literal: '100'
+                - end_bracket: )
+      - statement_terminator: ;
+      - statement:
+          fetch_statement:
+          - keyword: FETCH
+          - naked_identifier: c
+          - bulk_collect_into_clause:
+            - keyword: BULK
+            - keyword: COLLECT
+            - keyword: INTO
+            - naked_identifier: vals
+          - keyword: LIMIT
+          - naked_identifier: c
+          - attribute_indicator: '%'
+          - keyword: ROWCOUNT
+          - binary_operator: +
+          - numeric_literal: '1'
+      - statement_terminator: ;
+      - statement:
+          fetch_statement:
+          - keyword: FETCH
+          - naked_identifier: c
+          - bulk_collect_into_clause:
+            - keyword: BULK
+            - keyword: COLLECT
+            - keyword: INTO
+            - naked_identifier: vals
+          - keyword: LIMIT
+          - keyword: SQL
+          - attribute_indicator: '%'
+          - keyword: ROWCOUNT
+          - binary_operator: +
+          - numeric_literal: '1'
+      - statement_terminator: ;
+      - statement:
+          fetch_statement:
+          - keyword: FETCH
+          - naked_identifier: c
+          - bulk_collect_into_clause:
+            - keyword: BULK
+            - keyword: COLLECT
+            - keyword: INTO
+            - naked_identifier: vals
+          - keyword: LIMIT
+          - keyword: SQL
+          - attribute_indicator: '%'
+          - keyword: BULK_ROWCOUNT
+          - array_accessor:
+              bracketed:
+                start_bracket: (
+                numeric_literal: '1'
+                end_bracket: )
+          - binary_operator: +
+          - numeric_literal: '1'
+      - statement_terminator: ;
+      - statement:
+          close_statement:
+            keyword: CLOSE
+            naked_identifier: c
       - statement_terminator: ;
       - keyword: END
     statement_terminator: ;
