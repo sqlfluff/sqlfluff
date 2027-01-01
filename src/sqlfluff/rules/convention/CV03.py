@@ -55,9 +55,7 @@ class Rule_CV03(BaseRule):
         "select_clause_trailing_comma",
         "create_table_trailing_comma",
     ]
-    crawl_behaviour = SegmentSeekerCrawler(
-        {"select_clause", "create_table_statement"}
-    )
+    crawl_behaviour = SegmentSeekerCrawler({"select_clause", "create_table_statement"})
     is_fix_compatible = True
 
     def _eval(self, context: RuleContext) -> Optional[LintResult]:
