@@ -105,6 +105,33 @@ impl Parser<'_> {
         grammar: GrammarId,
         parent_terminators: &[GrammarId],
     ) -> Result<MatchResult, ParseError> {
+        let depth = self.current_depth;
+        self.parse_table_iterative_match_result_at_depth(grammar, parent_terminators, depth)
+    }
+
+    pub(crate) fn parse_table_iterative_match_result_at_depth(
+        &mut self,
+        grammar: GrammarId,
+        parent_terminators: &[GrammarId],
+        initial_depth: usize,
+    ) -> Result<MatchResult, ParseError> {
+        let saved_depth = self.current_depth;
+        self.current_depth = initial_depth;
+        let res = self.parse_table_iterative_match_result_inner(
+            grammar,
+            parent_terminators,
+            initial_depth,
+        );
+        self.current_depth = saved_depth;
+        res
+    }
+
+    fn parse_table_iterative_match_result_inner(
+        &mut self,
+        grammar: GrammarId,
+        parent_terminators: &[GrammarId],
+        initial_depth: usize,
+    ) -> Result<MatchResult, ParseError> {
         vdebug!(
             "Starting iterative parse (match_result mode) for grammar: {} at pos {}",
             grammar,
@@ -137,6 +164,8 @@ impl Parser<'_> {
             calculated_max_idx: None, // Will be set by handler after calculation
             end_pos: None,
             parse_mode_override: None, // No override for top-level frame
+            depth: initial_depth,
+            skip_own_depth: false,
         });
 
         let mut iteration_count = 0_usize;
@@ -156,18 +185,6 @@ impl Parser<'_> {
                     iteration_count,
                     max_iterations
                 );
-            }
-
-            // Max parse depth (DoS mitigation): frame we're processing was at depth stack.len()+1
-            if self.max_parse_depth > 0 && stack.len() + 1 > self.max_parse_depth {
-                return Err(ParseError::with_context(
-                    format!(
-                        "Maximum parse depth exceeded (limit {}). This may indicate deeply nested SQL or a malicious input.",
-                        self.max_parse_depth
-                    ),
-                    Some(frame_from_stack.pos),
-                    Some(frame_from_stack.grammar_id),
-                ));
             }
 
             // Re-check the cache ONLY for Initial frames
@@ -479,6 +496,7 @@ impl Parser<'_> {
                     grammar_id,
                     &frame.table_terminators,
                     frame.parent_max_idx,
+                    frame.depth,
                 );
                 self.store_sync(stack, &frame, res)
             }
@@ -721,6 +739,7 @@ impl Parser<'_> {
                 &frame.table_terminators,
                 parse_mode,
                 frame.parent_max_idx,
+                frame.depth,
             )?,
         };
         Ok(Some(TableCacheKey::new(

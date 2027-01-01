@@ -38,9 +38,14 @@ impl Parser<'_> {
 
         // Check exclude grammar first (before any other logic)
         if let Some(exclude_id) = self.grammar_ctx.exclude(grammar_id) {
+            let exclude_depth = frame.depth + parity::DEPTH_STEP_COMBINATOR;
+            self.check_parse_depth(exclude_depth, start_pos, Some(grammar_id))?;
             // Try matching exclude grammar, otherwise raise RuntimeError
-            let exclude_result =
-                self.parse_table_iterative_match_result(exclude_id, &frame.table_terminators)?;
+            let exclude_result = self.parse_table_iterative_match_result_at_depth(
+                exclude_id,
+                &frame.table_terminators,
+                exclude_depth,
+            )?;
             self.pos = start_pos;
             if !exclude_result.is_empty() {
                 vdebug!(
@@ -66,6 +71,7 @@ impl Parser<'_> {
             &all_terminators,
             parse_mode,
             frame.parent_max_idx,
+            frame.depth,
         )?;
 
         // Store calculated max_idx in frame for cache consistency
@@ -77,13 +83,28 @@ impl Parser<'_> {
             all_terminators.len()
         );
 
+        // PYTHON PARITY: AnyNumberOf.match checks `matched_idx >= max_idx`
+        // before entering `deeper_match(self.__class__.__name__)`.
+        if start_pos >= max_idx {
+            return Ok(stack.complete_frame_empty(&frame));
+        }
+
+        let child_depth = frame.depth + parity::oneof_depth_step(frame.skip_own_depth);
+
         // Early termination check for GREEDY mode
-        if parse_mode == sqlfluffrs_types::ParseMode::Greedy && self.is_terminated(&all_terminators)
+        if parse_mode == sqlfluffrs_types::ParseMode::Greedy
+            && self.is_terminated_at_depth(&all_terminators, frame.depth)?
         {
             vdebug!("OneOf[table]: Early termination - at terminator position");
             if optional {
                 return Ok(stack.complete_frame_empty(&frame));
             }
+        }
+
+        // PYTHON PARITY: `OneOf.match` enters `deeper_match("OneOf")` BEFORE
+        // `longest_match` / `prune_options`.
+        if child_depth > frame.depth {
+            self.check_parse_depth(child_depth, start_pos, Some(grammar_id))?;
         }
 
         // Get element children (excluding exclude grammar if present)
@@ -155,7 +176,7 @@ impl Parser<'_> {
         // Feed the result straight into the shared candidate-handling logic.
         // PYTHON PARITY: no leading-gap skip; only Sequence skips.
         self.pos = start_pos;
-        if let Some(mr) = self.try_terminal_inline(first_child, Some(max_idx))? {
+        if let Some(mr) = self.try_terminal_inline(first_child, Some(max_idx), child_depth)? {
             let end_pos = self.pos;
             let arc = stack.share_result(mr);
             return self.handle_oneof_waiting_for_child(frame, &arc, &end_pos, stack);
@@ -168,6 +189,7 @@ impl Parser<'_> {
             start_pos,
             &frame.table_terminators,
             Some(max_idx),
+            child_depth,
         );
 
         vdebug!(
@@ -205,13 +227,14 @@ impl Parser<'_> {
         &mut self,
         grammar_id: GrammarId,
         parent_max_idx: Option<usize>,
+        parent_depth: usize,
     ) -> Result<Option<MatchResult>, ParseError> {
         use sqlfluffrs_types::GrammarVariant;
         let variant = self.grammar_ctx.variant(grammar_id);
         // Refs resolving to a terminal target (e.g. keyword segments) are
         // evaluated frame-free too, including the Ref wrapping.
         let result = if matches!(variant, GrammarVariant::Ref) {
-            self.try_ref_terminal_inline(grammar_id, parent_max_idx)
+            self.try_ref_terminal_inline(grammar_id, parent_max_idx, parent_depth)
         } else if !Self::is_terminal_variant(variant) {
             Ok(None)
         } else {
@@ -287,6 +310,7 @@ impl Parser<'_> {
         let mut child_match = Arc::clone(child_match);
         let mut child_end_pos = *child_end_pos;
         let start_pos = frame.pos;
+        let child_depth = frame.depth + parity::oneof_depth_step(frame.skip_own_depth);
 
         loop {
             let FrameContext::OneOf(boxed) = &mut frame.context else {
@@ -408,7 +432,8 @@ impl Parser<'_> {
                     let next_code_pos =
                         self.skip_start_index_forward_to_code(child_end_pos_val, *max_idx);
                     self.pos = next_code_pos;
-                    should_early_terminate = self.is_terminated(&frame.table_terminators);
+                    should_early_terminate =
+                        self.is_terminated_at_depth(&frame.table_terminators, child_depth)?;
                 }
             }
 
@@ -446,7 +471,9 @@ impl Parser<'_> {
                 // try_terminal_inline): loop back to the top with the new
                 // candidate's result instead of recursing, so a run of
                 // consecutive terminal candidates costs no extra native stack.
-                if let Some(mr) = self.try_terminal_inline(next_child, Some(*max_idx))? {
+                if let Some(mr) =
+                    self.try_terminal_inline(next_child, Some(*max_idx), child_depth)?
+                {
                     child_end_pos = self.pos;
                     child_match = stack.share_result(mr);
                     continue;
@@ -461,6 +488,7 @@ impl Parser<'_> {
                     start_pos,
                     &frame.table_terminators,
                     Some(*max_idx),
+                    child_depth,
                 );
 
                 stack.push_child_and_update_parent(frame, child_frame, GrammarVariant::OneOf);

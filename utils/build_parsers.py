@@ -95,6 +95,9 @@ class TableBuilder:
     FLAG_HAS_EXCLUDE = 1 << 6
     FLAG_IS_CONDITIONAL = 1 << 8  # For Meta - whether it's a Conditional Meta
     FLAG_CASE_SENSITIVE = 1 << 9  # For RegexParser: Python ignore_case=False
+    FLAG_SYNTHETIC_ELEMENTS_ONEOF = (
+        1 << 10
+    )  # For Delimited: child 0 is a synthetic OneOf wrapping multiple elements
 
     def __init__(self):
         # Core tables
@@ -840,6 +843,7 @@ class TableBuilder:
                 optional=True,  # Elements in Delimited are implicitly optional
             )
             elements_id = self.flatten_grammar(elements_oneof, parse_context)
+            flags |= self.FLAG_SYNTHETIC_ELEMENTS_ONEOF
             comment = f"Delimited({len(grammar._elements)} elements via OneOf)"
         else:
             # Single element - add it directly

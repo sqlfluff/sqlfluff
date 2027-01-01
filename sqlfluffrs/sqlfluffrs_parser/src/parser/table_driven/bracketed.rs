@@ -4,6 +4,7 @@ use std::sync::Arc;
 
 use crate::parser::{
     table_driven::frame::{TableFrameResult, TableParseFrame, TableParseFrameStack},
+    table_driven::parity,
     BracketedPhase, BracketedState, FrameContext, FrameState, MatchResult, ParseError, Parser,
 };
 
@@ -40,6 +41,9 @@ impl Parser<'_> {
         }
         let (start_bracket_idx, _end_bracket_idx) = self.grammar_ctx.bracketed_config(grammar_id);
         let open_bracket_id = all_children[start_bracket_idx];
+        // PYTHON PARITY: Bracketed.match enters `deeper_match("Bracketed-StartBracket")` (+1).
+        let open_depth = frame.depth + parity::DEPTH_STEP_COMBINATOR;
+        self.check_parse_depth(open_depth, start_idx, Some(grammar_id))?;
         initialize_bracketed_frame(grammar_id, frame, stack, &all_terminators);
         let parent_max_idx = stack.last_mut().unwrap().parent_max_idx;
         let child_frame = create_child_frame(
@@ -50,6 +54,7 @@ impl Parser<'_> {
             FrameContext::None,
             parent_max_idx,
             None, // No override for opening bracket
+            open_depth,
         );
         vdebug!(
             "Bracketed[table] pushed open_bracket child grammar_id={} at pos={} frame_id={}",
@@ -223,6 +228,15 @@ impl Parser<'_> {
             *content_idx += 1;
         }
 
+        // PYTHON PARITY: Bracketed.match enters `deeper_match("Bracketed-Content")` (+1)
+        // before delegating to `Sequence.match()`.
+        let bracket_content_enter_depth = frame.depth + parity::DEPTH_STEP_COMBINATOR;
+        self.check_parse_depth(
+            bracket_content_enter_depth,
+            self.pos,
+            Some(frame.grammar_id),
+        )?;
+
         let content_grammar_id = if *content_idx >= content_ids.len() {
             // No (remaining) elements - skip to closing bracket
             // update the state in the frame context to MatchingClose
@@ -234,6 +248,8 @@ impl Parser<'_> {
                 self.pos,
                 parent_limit
             );
+            let close_depth = frame.depth + parity::DEPTH_STEP_COMBINATOR;
+            self.check_parse_depth(close_depth, self.pos, Some(frame.grammar_id))?;
             let close_frame = create_child_frame(
                 stack.frame_id_counter,
                 close_bracket_id,
@@ -242,6 +258,7 @@ impl Parser<'_> {
                 FrameContext::None,
                 parent_limit,
                 None, // No override for closing bracket
+                close_depth,
             );
 
             *last_child_frame_id = Some(stack.frame_id_counter);
@@ -255,6 +272,10 @@ impl Parser<'_> {
             );
             content_ids[*content_idx]
         };
+
+        // PYTHON PARITY: Bracketed-Content (+1) + Sequence-@idx (+1) = +2.
+        let content_depth = frame.depth + parity::DEPTH_STEP_BRACKETED_CONTENT;
+        self.check_parse_depth(content_depth, self.pos, Some(frame.grammar_id))?;
 
         // Push content frame
         // NOTE: We do NOT pass close_bracket_id as a terminator!
@@ -272,6 +293,7 @@ impl Parser<'_> {
             FrameContext::None,
             *bracket_max_idx,
             *parse_mode_override, // Pass override to content
+            content_depth,
         );
         *last_child_frame_id = Some(stack.frame_id_counter);
         Ok(stack.push_child_and_wait(frame, child_frame, 0))
@@ -389,6 +411,9 @@ impl Parser<'_> {
                 // Instead, we rely on bracket_max_idx to constrain parsing via parent_max_idx.
                 // NOTE: The child frame's context is always overwritten by the handler that
                 // processes it, so we pass None to avoid cloning content_ids and child_matches.
+                let content_depth = frame.depth + parity::DEPTH_STEP_BRACKETED_CONTENT;
+                self.check_parse_depth(content_depth, self.pos, Some(frame.grammar_id))?;
+
                 let child_frame = create_child_frame(
                     stack.frame_id_counter,
                     next_content_id,
@@ -397,6 +422,7 @@ impl Parser<'_> {
                     FrameContext::None,
                     *bracket_max_idx,
                     *parse_mode_override, // Pass override to content
+                    content_depth,
                 );
                 *last_child_frame_id = Some(stack.frame_id_counter);
                 return Ok(stack.push_child_and_wait(frame, child_frame, 0));
@@ -612,6 +638,8 @@ impl Parser<'_> {
                 self.pos,
                 parent_limit
             );
+            let close_depth = frame.depth + parity::DEPTH_STEP_COMBINATOR;
+            self.check_parse_depth(close_depth, self.pos, Some(frame.grammar_id))?;
             let child_frame = create_child_frame(
                 stack.frame_id_counter,
                 close_bracket_id,
@@ -620,6 +648,7 @@ impl Parser<'_> {
                 FrameContext::None,
                 parent_limit,
                 None, // No override for closing bracket
+                close_depth,
             );
             *last_child_frame_id = Some(stack.frame_id_counter);
             Ok(stack.push_child_and_wait(frame, child_frame, 0))
@@ -786,6 +815,7 @@ fn initialize_bracketed_frame(
     stack.push(frame);
 }
 
+#[allow(clippy::too_many_arguments)]
 fn create_child_frame(
     frame_id: usize,
     grammar_id: GrammarId,
@@ -794,6 +824,7 @@ fn create_child_frame(
     context: FrameContext,
     parent_max_idx: Option<usize>,
     parse_mode_override: Option<ParseMode>,
+    depth: usize,
 ) -> TableParseFrame {
     TableParseFrame {
         frame_id,
@@ -806,5 +837,7 @@ fn create_child_frame(
         calculated_max_idx: None,
         end_pos: None,
         parse_mode_override, // Propagate parse mode override!
+        depth,
+        skip_own_depth: false,
     }
 }

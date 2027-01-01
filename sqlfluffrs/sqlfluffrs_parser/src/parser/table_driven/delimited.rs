@@ -3,6 +3,7 @@ use std::sync::Arc;
 
 use crate::parser::{
     table_driven::frame::{TableFrameResult, TableParseFrame, TableParseFrameStack},
+    table_driven::parity,
     DelimitedPhase, DelimitedState, FrameContext, FrameState, MatchResult, ParseError, Parser,
 };
 
@@ -124,15 +125,24 @@ impl Parser<'_> {
 
         // Calculate max_idx with terminators (read from frame)
         let grammar_parse_mode = inst.parse_mode;
+        let skip_elements_oneof = inst.flags.synthetic_elements_oneof();
         let max_idx = self.calculate_max_idx(
             start_pos,
             &frame.table_terminators,
             grammar_parse_mode,
             frame.parent_max_idx,
+            frame.depth,
         )?;
 
         // Store calculated max_idx in frame for cache consistency
         frame.calculated_max_idx = Some(max_idx);
+
+        // PYTHON PARITY: Delimited.match enters `deeper_match("Delimited")` (+1)
+        // when `working_idx < max_idx`.
+        let child_depth = frame.depth + parity::DEPTH_STEP_COMBINATOR;
+        if start_pos < max_idx {
+            self.check_parse_depth(child_depth, start_pos, Some(grammar_id))?;
+        }
 
         #[cfg(feature = "verbose-debug")]
         {
@@ -162,7 +172,7 @@ impl Parser<'_> {
         // parser) needs no frame machinery. Feed the result straight into the
         // element-phase handler.
         self.pos = start_pos;
-        if let Some(mr) = self.try_terminal_inline(elements_id, Some(max_idx))? {
+        if let Some(mr) = self.try_terminal_inline(elements_id, Some(max_idx), child_depth)? {
             let end_pos = self.pos;
             let arc = stack.share_result(mr);
             return self.handle_delimited_waiting_for_child(frame, &arc, &end_pos, stack);
@@ -170,7 +180,7 @@ impl Parser<'_> {
 
         // Pass child_terminators to allow the element matcher to try all candidates
         // without early termination from local terminators (e.g., ObjectReferenceTerminator).
-        let child_frame = {
+        let mut child_frame = {
             let FrameContext::Delimited(state) = &frame.context else {
                 unreachable!("Delimited context was just set");
             };
@@ -180,8 +190,10 @@ impl Parser<'_> {
                 start_pos,
                 &state.child_terminators,
                 Some(max_idx),
+                child_depth,
             )
         };
+        child_frame.skip_own_depth = skip_elements_oneof;
 
         // Push child to match element(s).
         Ok(stack.push_child_and_wait(frame, child_frame, 0))
@@ -252,11 +264,15 @@ impl Parser<'_> {
         *working_idx = self.skip_to_code_if_gaps(*working_idx, *max_idx, allow_gaps);
         self.pos = *working_idx;
 
+        let child_depth = frame.depth + parity::DEPTH_STEP_COMBINATOR;
+
         // Check for terminators BEFORE processing the child match result.
         // The terminator check happens at working_idx, which is positioned AFTER
         // the previous delimiter (if any was matched). This ensures we properly
         // detect terminators that may appear between delimiters and elements.
-        let is_terminated = self.is_terminated(&frame.table_terminators);
+        // PYTHON PARITY: `Delimited.match` checks terminators inside
+        // `deeper_match("Delimited-Term")` (+1).
+        let is_terminated = self.is_terminated_at_depth(&frame.table_terminators, child_depth)?;
 
         // Handle termination or end of input
         if self.is_at_end() || is_terminated {
@@ -401,7 +417,7 @@ impl Parser<'_> {
         // handler always pushes a frame or finalizes, so recursion depth
         // stays bounded.
         self.pos = delimiter_pos;
-        if let Some(mr) = self.try_terminal_inline(delimiter_id, None)? {
+        if let Some(mr) = self.try_terminal_inline(delimiter_id, None, child_depth)? {
             let end_pos = self.pos;
             let arc = stack.share_result(mr);
             return self.handle_delimited_delimiter_result(frame, &arc, &end_pos, stack);
@@ -417,6 +433,7 @@ impl Parser<'_> {
             delimiter_pos,
             &frame.table_terminators,
             None, // Don't constrain delimiter by max_idx
+            child_depth,
         );
 
         stack.push_child_and_update_parent(frame, delimiter_frame, GrammarVariant::Delimited);
@@ -434,6 +451,12 @@ impl Parser<'_> {
         stack: &mut TableParseFrameStack,
     ) -> Result<TableFrameResult, ParseError> {
         let cfg = self.delimited_frame_config(frame.grammar_id);
+        let skip_elements_oneof = self
+            .grammar_ctx
+            .inst(frame.grammar_id)
+            .flags
+            .synthetic_elements_oneof();
+        let child_depth = frame.depth + parity::DEPTH_STEP_COMBINATOR;
         let (allow_gaps, allow_trailing) = (cfg.allow_gaps, cfg.allow_trailing);
         let (min_delimiters, optional_delimiter) = (cfg.min_delimiters, cfg.optional_delimiter);
         let (elements_id, delimiter_id) = (cfg.elements_id, cfg.delimiter_id);
@@ -469,13 +492,15 @@ impl Parser<'_> {
                 let current_max_idx = *max_idx;
 
                 // Use child_terminators (excludes local terminators)
-                let element_frame = TableParseFrame::new_child(
+                let mut element_frame = TableParseFrame::new_child(
                     stack.frame_id_counter,
                     elements_id,
                     *working_idx,
                     &child_terminators_clone,
                     Some(current_max_idx),
+                    child_depth,
                 );
+                element_frame.skip_own_depth = skip_elements_oneof;
 
                 frame.state = FrameState::WaitingForChild { child_index: 0 };
 
@@ -540,7 +565,7 @@ impl Parser<'_> {
         let saved_pos = self.pos;
         let check_pos_1 = pos_before_delimiter.unwrap();
         self.pos = check_pos_1;
-        let is_terminated = self.is_terminated(&frame.table_terminators);
+        let is_terminated = self.is_terminated_at_depth(&frame.table_terminators, child_depth)?;
         self.pos = saved_pos;
 
         if is_terminated {
@@ -613,17 +638,27 @@ impl Parser<'_> {
                 if !delimiter_consumed_parent_limit {
                     let saved_pos = self.pos;
                     self.pos = parent_limit;
-                    delimiter_consumed_parent_limit = self
-                        .parse_table_iterative_match_result(delimiter_id, &[])
-                        .map(|r| !r.is_empty())
-                        .unwrap_or(false);
+                    delimiter_consumed_parent_limit = match self
+                        .parse_table_iterative_match_result_at_depth(delimiter_id, &[], child_depth)
+                    {
+                        Ok(r) => !r.is_empty(),
+                        Err(e) if e.is_budget_error() => {
+                            self.pos = saved_pos;
+                            return Err(e);
+                        }
+                        Err(_) => false,
+                    };
                     self.pos = saved_pos;
                 }
 
                 if delimiter_consumed_parent_limit {
                     // Parent's previous boundary was on the delimiter we just consumed.
                     // Re-trim from the new working position.
-                    self.trim_to_terminator(*working_idx, &frame.table_terminators)?
+                    self.trim_to_terminator_at_depth(
+                        *working_idx,
+                        &frame.table_terminators,
+                        frame.depth,
+                    )?
                 } else {
                     // Genuine parent boundary (e.g., trailing comma with
                     // newline before FROM). Cap to trigger allow_trailing.
@@ -653,13 +688,15 @@ impl Parser<'_> {
             );
 
         // Use child_terminators (excludes local terminators)
-        let element_frame = TableParseFrame::new_child(
+        let mut element_frame = TableParseFrame::new_child(
             stack.frame_id_counter,
             elements_id,
             *working_idx,
             &child_terminators_clone,
             Some(*max_idx), // Use recalculated max_idx
+            child_depth,
         );
+        element_frame.skip_own_depth = skip_elements_oneof;
 
         frame.state = FrameState::WaitingForChild { child_index: 0 };
 

@@ -5,6 +5,7 @@ use std::sync::Arc;
 use crate::parser::{
     match_result::{MatchedClass, SegmentKwargs},
     table_driven::frame::{TableFrameResult, TableParseFrame, TableParseFrameStack},
+    table_driven::parity,
     FrameContext, FrameState, MatchResult, ParseError, Parser, RefState,
 };
 
@@ -47,6 +48,36 @@ impl Parser<'_> {
             rule_name
         );
 
+        // Check exclude grammar first (table-driven exclude id if present).
+        // PYTHON PARITY: Ref.match enters `deeper_match(self._ref + "-Exclude")` (+1)
+        // before matching the exclude grammar.
+        let exclude_id_opt = self.grammar_ctx.exclude(grammar_id);
+        if let Some(exclude_id) = exclude_id_opt {
+            let exclude_depth = frame.depth + parity::DEPTH_STEP_COMBINATOR;
+            self.check_parse_depth(exclude_depth, start_pos, Some(grammar_id))?;
+            self.pos = start_pos;
+            // Try matching exclude grammar, otherwise raise RuntimeError
+            let exclude_mr = self.parse_table_iterative_match_result_at_depth(
+                exclude_id,
+                &frame.table_terminators,
+                exclude_depth,
+            )?;
+            self.pos = start_pos;
+            if !exclude_mr.is_empty() {
+                vdebug!(
+                    "Ref[table]: exclude grammar matched at pos {}, returning Empty",
+                    frame.pos
+                );
+                return Ok(stack.complete_frame_empty(&frame));
+            }
+            vdebug!("Ref[table]: exclude grammar did not match, continuing");
+        }
+
+        // PYTHON PARITY: Ref.match enters `deeper_match(self._ref)` (+1) before
+        // calling `elem.match(segments[:max_idx], idx, ctx)`.
+        let ref_depth = frame.depth + parity::DEPTH_STEP_COMBINATOR;
+        self.check_parse_depth(ref_depth, start_pos, Some(grammar_id))?;
+
         // Python parity: If parent's max_idx is set and we're beyond it,
         // return Empty rather than error so parents (OneOf etc.) can try
         // other options. This matches the Python Ref behavior.
@@ -59,24 +90,6 @@ impl Parser<'_> {
                 );
                 return Ok(stack.complete_frame_empty(&frame));
             }
-        }
-
-        // Check exclude grammar first (table-driven exclude id if present).
-        let exclude_id_opt = self.grammar_ctx.exclude(grammar_id);
-        if let Some(exclude_id) = exclude_id_opt {
-            self.pos = start_pos;
-            // Try matching exclude grammar, otherwise raise RuntimeError
-            let exclude_mr =
-                self.parse_table_iterative_match_result(exclude_id, &frame.table_terminators)?;
-            self.pos = start_pos;
-            if !exclude_mr.is_empty() {
-                vdebug!(
-                    "Ref[table]: exclude grammar matched at pos {}, returning Empty",
-                    frame.pos
-                );
-                return Ok(stack.complete_frame_empty(&frame));
-            }
-            vdebug!("Ref[table]: exclude grammar did not match, continuing");
         }
 
         self.pos = start_pos;
@@ -152,6 +165,18 @@ impl Parser<'_> {
             reset_terminators,
         );
 
+        // PYTHON PARITY: if this Ref targets a BaseSegment subclass with a
+        // match_grammar (not a bare Token or plain Grammar), Python enters an
+        // additional `deeper_match(cls.__name__)` inside `BaseSegment.match()`.
+        let is_segment_class = self.grammar_ctx.segment_class(grammar_id).is_some();
+        let child_variant = self.grammar_ctx.variant(child_grammar_id);
+        let at_eof = start_pos >= self.tokens.len();
+        let child_depth =
+            frame.depth + parity::ref_target_depth_step(is_segment_class, child_variant, at_eof);
+        if child_depth > ref_depth {
+            self.check_parse_depth(child_depth, start_pos, Some(grammar_id))?;
+        }
+
         // PYTHON PARITY: no leading-gap skip; only Sequence skips.
         let child_frame = TableParseFrame::new_child(
             stack.frame_id_counter,
@@ -159,6 +184,7 @@ impl Parser<'_> {
             start_pos,
             &child_terminators,
             frame.parent_max_idx,
+            child_depth,
         );
 
         vdebug!(
@@ -339,6 +365,7 @@ impl Parser<'_> {
         &mut self,
         grammar_id: GrammarId,
         parent_max_idx: Option<usize>,
+        parent_depth: usize,
     ) -> Result<Option<MatchResult>, ParseError> {
         // Excludes can be compound grammars; leave those to the frame path.
         if self.grammar_ctx.exclude(grammar_id).is_some() {
@@ -358,11 +385,23 @@ impl Parser<'_> {
         if !Self::is_terminal_variant(child_variant) {
             return Ok(None);
         }
+        // PYTHON PARITY: Ref.match enters `deeper_match(self._ref)` (+1), and
+        // BaseSegment.match enters `deeper_match(cls.__name__)` (+1 more) if
+        // the target is a BaseSegment subclass with a match_grammar.
+        let ref_depth = parent_depth + parity::DEPTH_STEP_COMBINATOR;
+        self.check_parse_depth(ref_depth, start_pos, Some(grammar_id))?;
         // Python parity: beyond the parent's ceiling a Ref returns Empty.
         if let Some(parent_max) = parent_max_idx {
             if start_pos >= parent_max {
                 return Ok(Some(MatchResult::empty_at(start_pos)));
             }
+        }
+        let is_segment_class = self.grammar_ctx.segment_class(grammar_id).is_some();
+        let at_eof = start_pos >= self.tokens.len();
+        let child_depth =
+            parent_depth + parity::ref_target_depth_step(is_segment_class, child_variant, at_eof);
+        if child_depth > ref_depth {
+            self.check_parse_depth(child_depth, start_pos, Some(grammar_id))?;
         }
         // No leading-gap skip (mirrors handle_ref_initial).
         let mr = self.dispatch_terminal_match(child_variant, child_id)?;
@@ -404,7 +443,7 @@ mod tests {
                 })
                 .expect("Ref(FromKeywordSegment)");
             let mr = parser
-                .try_ref_terminal_inline(ref_id, None)
+                .try_ref_terminal_inline(ref_id, None, 0)
                 .expect("parse")
                 .expect("terminal target takes the inline path");
             let got = (!mr.is_empty()).then(|| mr.end());

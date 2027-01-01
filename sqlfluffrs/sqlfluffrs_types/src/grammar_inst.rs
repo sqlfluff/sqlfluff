@@ -84,7 +84,8 @@ impl GrammarFlags {
     pub const HAS_ANTI_TEMPLATE: u16 = 1 << 7; // For RegexParser
     pub const IS_CONDITIONAL: u16 = 1 << 8; // For Meta - whether it's a Conditional Meta
     pub const CASE_SENSITIVE: u16 = 1 << 9; // For RegexParser: match case-sensitively (Python `ignore_case=False`)
-                                            // Bits 10-15 reserved for future use
+    pub const SYNTHETIC_ELEMENTS_ONEOF: u16 = 1 << 10; // For Delimited: child 0 is a synthetic OneOf wrapping multiple elements
+                                                       // Bits 11-15 reserved for future use
 
     /// Create empty flags
     #[inline]
@@ -137,6 +138,14 @@ impl GrammarFlags {
     #[inline]
     pub const fn case_sensitive(self) -> bool {
         self.has(Self::CASE_SENSITIVE)
+    }
+
+    /// Delimited only: whether child 0 is a synthetic OneOf generated to wrap
+    /// multiple element choices (does not correspond to an extra OneOf depth
+    /// level in Python's `Delimited.match`).
+    #[inline]
+    pub const fn synthetic_elements_oneof(self) -> bool {
+        self.has(Self::SYNTHETIC_ELEMENTS_ONEOF)
     }
 
     #[inline]

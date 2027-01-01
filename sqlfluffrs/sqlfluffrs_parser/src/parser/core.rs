@@ -194,8 +194,11 @@ pub struct Parser<'a> {
     /// Iteration count at which a warning is emitted (the former hard limit).
     /// Configurable via `rust_parser_warn_threshold` in `.sqlfluff`.
     pub(crate) parser_warn_threshold: usize,
-    /// Maximum parse depth (frame stack). 0 = no limit. Used for DoS mitigation.
+    /// Maximum parse depth (mirrors Python's `ParseContext.match_depth`). 0 = no limit.
     pub(crate) max_parse_depth: usize,
+    /// Active Python-parity parse depth for re-entrant sub-parses (excludes,
+    /// terminators, greedy scans). Always restored on return.
+    pub(crate) current_depth: usize,
     /// Maximum parse nodes in the accepted parse tree. 0 = no limit.
     pub(crate) max_parse_nodes: usize,
     /// Frame-stack buffers reused across (re-entrant) iterative parses, so
@@ -253,6 +256,7 @@ impl<'a> Parser<'a> {
             max_parser_iterations: 3_000_000,
             parser_warn_threshold: 2_000_000,
             max_parse_depth,
+            current_depth: 0,
             max_parse_nodes: 0,
             frame_stack_pool: Vec::new(),
             empty_terminators: Arc::from([]),
@@ -275,6 +279,25 @@ impl<'a> Parser<'a> {
     pub fn with_node_limit(mut self, max_parse_nodes: usize) -> Self {
         self.max_parse_nodes = max_parse_nodes;
         self
+    }
+
+    /// Check whether `depth` exceeds `max_parse_depth`.
+    #[inline]
+    pub(crate) fn check_parse_depth(
+        &self,
+        depth: usize,
+        pos: usize,
+        grammar_id: Option<GrammarId>,
+    ) -> Result<(), ParseError> {
+        if crate::parser::table_driven::parity::exceeds_max_parse_depth(depth, self.max_parse_depth)
+        {
+            return Err(ParseError::max_parse_depth_exceeded(
+                self.max_parse_depth,
+                Some(pos),
+                grammar_id,
+            ));
+        }
+        Ok(())
     }
 
     fn check_parse_node_limit(
@@ -1799,6 +1822,15 @@ impl<'a> Parser<'a> {
         if !self.grammar_ctx.inst(grammar_id).flags.reset_terminators() {
             terminators_vec.extend(parent_terminators.iter().cloned());
         }
+        // PYTHON PARITY: Anything.match() calls greedy_match() only when
+        // terminators are present, which enters `deeper_match("GreedyUntil")`.
+        let greedy_depth = if !terminators_vec.is_empty() {
+            let d = frame.depth + crate::parser::table_driven::parity::DEPTH_STEP_COMBINATOR;
+            self.check_parse_depth(d, start_pos, Some(grammar_id))?;
+            d
+        } else {
+            frame.depth
+        };
         // PYTHON PARITY: like greedy_match, keyword terminators need whitespace.
         let glued_terminators: Vec<GrammarId> = terminators_vec
             .iter()
@@ -1834,7 +1866,7 @@ impl<'a> Parser<'a> {
             } else {
                 &glued_terminators
             };
-            if self.is_terminated(terminators) || self.is_at_end() {
+            if self.is_terminated_at_depth(terminators, greedy_depth)? || self.is_at_end() {
                 break;
             }
 
@@ -1849,8 +1881,12 @@ impl<'a> Parser<'a> {
                     .find_by_open(&tok_raw)
                     .map(|p| p.persists);
                 if let Some(persists) = opener_persists {
-                    let bracket_match =
-                        self.match_bracket_recursively(tok_raw.as_str(), persists, true)?;
+                    let bracket_match = self.match_bracket_recursively(
+                        tok_raw.as_str(),
+                        persists,
+                        true,
+                        greedy_depth,
+                    )?;
                     child_matches.push(bracket_match);
                 } else {
                     // Regular token - just bump, it'll be part of the raw content
@@ -1887,10 +1923,11 @@ impl<'a> Parser<'a> {
         grammar_id: GrammarId,
         parent_terminators: &[GrammarId],
         parent_max_idx: Option<usize>,
+        depth: usize,
     ) -> Result<MatchResult, ParseError> {
         // Create a temporary table-driven frame to use the initial handler and then extract MatchResult
         let terms = self.terminators_arc(parent_terminators);
-        let frame = TableParseFrame::new_child(0, grammar_id, self.pos, &terms, None);
+        let frame = TableParseFrame::new_child(0, grammar_id, self.pos, &terms, None, depth);
 
         match self.handle_anything_initial(frame, grammar_id, parent_terminators, parent_max_idx)? {
             TableFrameResult::Push(f) => {
@@ -1915,6 +1952,7 @@ impl<'a> Parser<'a> {
         open_bracket: &str,
         persists: bool,
         nested_match: bool,
+        depth: usize,
     ) -> Result<MatchResult, ParseError> {
         // `get_bracket_pairs` returns a `&'static` reference, so it can be held
         // across the `&mut self` calls in the scan loop below.
@@ -1963,8 +2001,16 @@ impl<'a> Parser<'a> {
                 {
                     // Found a nested bracket (any registered opener) - recurse,
                     // carrying its own dialect persists flag.
-                    let nested_bracket =
-                        self.match_bracket_recursively(inner_raw.as_str(), nested_persists, false)?;
+                    // PYTHON PARITY: `resolve_bracket` enters `deeper_match("Bracket")`.
+                    let nested_depth =
+                        depth + crate::parser::table_driven::parity::DEPTH_STEP_COMBINATOR;
+                    self.check_parse_depth(nested_depth, self.pos, None)?;
+                    let nested_bracket = self.match_bracket_recursively(
+                        inner_raw.as_str(),
+                        nested_persists,
+                        false,
+                        nested_depth,
+                    )?;
                     // Only attach directly-nested brackets; deeper ones flatten.
                     if nested_match {
                         inner_child_matches.push(Arc::new(nested_bracket));
@@ -2108,7 +2154,7 @@ mod tests {
             let (tokens, _) = lexer.lex(LexInput::String(sql.to_string()), false);
             let mut parser = Parser::new(&tokens, dialect, hashbrown::HashMap::new());
             let mr = parser
-                .handle_anything(anything_id, &[from_kw.grammar_id, semicolon], None)
+                .handle_anything(anything_id, &[from_kw.grammar_id, semicolon], None, 0)
                 .expect("parse");
             assert_eq!(mr.end(), expected_end, "{sql:?}");
         }

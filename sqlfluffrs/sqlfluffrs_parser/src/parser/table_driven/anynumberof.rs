@@ -1,5 +1,6 @@
 use crate::parser::{
     table_driven::frame::{TableFrameResult, TableParseFrame, TableParseFrameStack},
+    table_driven::parity,
     AnyNumberOfState, FrameContext, FrameState, MatchResult, ParseError, Parser,
 };
 use std::sync::Arc;
@@ -66,10 +67,15 @@ impl Parser<'_> {
         // Check exclude grammar if present
         if has_exclude {
             if let Some(exclude_id) = self.grammar_ctx.exclude(grammar_id) {
+                let exclude_depth = frame.depth + parity::DEPTH_STEP_COMBINATOR;
+                self.check_parse_depth(exclude_depth, start_pos, Some(grammar_id))?;
                 self.pos = start_pos;
                 // Try matching exclude grammar, otherwise raise RuntimeError
-                let exclude_result =
-                    self.parse_table_iterative_match_result(exclude_id, &frame.table_terminators)?;
+                let exclude_result = self.parse_table_iterative_match_result_at_depth(
+                    exclude_id,
+                    &frame.table_terminators,
+                    exclude_depth,
+                )?;
                 self.pos = start_pos; // Reset position
                 if !exclude_result.is_empty() {
                     vdebug!("AnyNumberOf[table]: Exclude grammar matched, returning Empty");
@@ -77,6 +83,46 @@ impl Parser<'_> {
                 }
             }
         }
+
+        // Combine terminators (read parent terminators from frame directly)
+        let local_terminators = self.grammar_ctx.terminators_slice(grammar_id);
+        let all_terminators = self.combine_terminators(
+            local_terminators,
+            &frame.table_terminators,
+            reset_terminators,
+        );
+
+        // Calculate max_idx using terminators only (match Python behavior)
+        // Python's AnyNumberOf uses a simple trim-to-terminator rather than
+        // calculating max based on element grammar lookahead. Using the
+        // element-aware max_idx here caused the parse window to be too
+        // restrictive in some cases (e.g. bracketed lists). Use the
+        // terminator-only variant for parity.
+        let max_idx = self.calculate_max_idx(
+            start_pos,
+            &all_terminators,
+            parse_mode,
+            frame.parent_max_idx,
+            frame.depth,
+        )?;
+
+        // Store calculated max_idx in frame for cache consistency
+        frame.calculated_max_idx = Some(max_idx);
+
+        // If we're already at or past max_idx, return Empty
+        if start_pos >= max_idx {
+            vdebug!(
+                "AnyNumberOf[table]: start_pos >= max_idx ({} >= {}), returning Empty",
+                start_pos,
+                max_idx
+            );
+            return Ok(stack.complete_frame_empty(&frame));
+        }
+
+        // PYTHON PARITY: AnyNumberOf.match enters `deeper_match(self.__class__.__name__)`
+        // BEFORE calling `longest_match` / `prune_options`.
+        let child_depth = frame.depth + parity::DEPTH_STEP_COMBINATOR;
+        self.check_parse_depth(child_depth, start_pos, Some(grammar_id))?;
 
         // Get all element children (excludes exclude grammar via element_children)
         let element_ids = self.grammar_ctx.element_children(grammar_id);
@@ -107,14 +153,6 @@ impl Parser<'_> {
         let first_element = pruned_children[0];
         let option_counter: hashbrown::HashMap<u64, usize> = hashbrown::HashMap::new();
 
-        // Combine terminators (read parent terminators from frame directly)
-        let local_terminators = self.grammar_ctx.terminators_slice(grammar_id);
-        let all_terminators = self.combine_terminators(
-            local_terminators,
-            &frame.table_terminators,
-            reset_terminators,
-        );
-
         #[cfg(feature = "verbose-debug")]
         {
             // Debug: log pruned_children ids and the combined terminators
@@ -130,22 +168,6 @@ impl Parser<'_> {
             );
         }
 
-        // Calculate max_idx using terminators only (match Python behavior)
-        // Python's AnyNumberOf uses a simple trim-to-terminator rather than
-        // calculating max based on element grammar lookahead. Using the
-        // element-aware max_idx here caused the parse window to be too
-        // restrictive in some cases (e.g. bracketed lists). Use the
-        // terminator-only variant for parity.
-        let max_idx = self.calculate_max_idx(
-            start_pos,
-            &all_terminators,
-            parse_mode,
-            frame.parent_max_idx,
-        )?;
-
-        // Store calculated max_idx in frame for cache consistency
-        frame.calculated_max_idx = Some(max_idx);
-
         vdebug!(
             "AnyNumberOf[table] Initial handler: grammar_id={}, start_pos={}, max_idx={}, parse_mode={:?}, parent_max_idx={:?}",
             grammar_id.0,
@@ -154,16 +176,6 @@ impl Parser<'_> {
             parse_mode,
             frame.parent_max_idx
         );
-
-        // If we're already at or past max_idx, return Empty
-        if start_pos >= max_idx {
-            vdebug!(
-                "AnyNumberOf[table]: start_pos >= max_idx ({} >= {}), returning Empty",
-                start_pos,
-                max_idx
-            );
-            return Ok(stack.complete_frame_empty(&frame));
-        }
 
         frame.state = FrameState::WaitingForChild { child_index: 0 };
 
@@ -188,7 +200,7 @@ impl Parser<'_> {
         // Inline fast path: terminal candidates need no frame machinery.
         // Feed the result straight into the shared candidate-handling logic.
         self.pos = start_pos;
-        if let Some(mr) = self.try_terminal_inline(first_element, Some(max_idx))? {
+        if let Some(mr) = self.try_terminal_inline(first_element, Some(max_idx), child_depth)? {
             let end_pos = self.pos;
             let arc = stack.share_result(mr);
             return self.handle_anynumberof_waiting_for_child(frame, &arc, &end_pos, stack);
@@ -202,6 +214,7 @@ impl Parser<'_> {
             start_pos,
             &frame.table_terminators,
             Some(max_idx),
+            child_depth,
         );
 
         #[cfg(feature = "verbose-debug")]
@@ -285,6 +298,7 @@ impl Parser<'_> {
             // Update longest_match if this child is better. Like Python's
             // longest_match, a new best followed by a terminator ends the
             // search: later (possibly longer) candidates aren't tried.
+            let child_depth = frame.depth + parity::DEPTH_STEP_COMBINATOR;
             let mut terminated = false;
             if !child_match.is_empty()
                 && child_end_pos <= ctx.max_idx
@@ -296,7 +310,7 @@ impl Parser<'_> {
                 && !frame.table_terminators.is_empty()
             {
                 self.pos = self.skip_start_index_forward_to_code(child_end_pos, ctx.max_idx);
-                terminated = self.is_terminated(&frame.table_terminators);
+                terminated = self.is_terminated_at_depth(&frame.table_terminators, child_depth)?;
             }
 
             ctx.tried_elements += 1;
@@ -319,7 +333,9 @@ impl Parser<'_> {
                 // candidate's result instead of recursing, so a run of
                 // consecutive terminal candidates costs no extra native stack.
                 self.pos = working_idx;
-                if let Some(mr) = self.try_terminal_inline(next_candidate, Some(max_idx))? {
+                if let Some(mr) =
+                    self.try_terminal_inline(next_candidate, Some(max_idx), child_depth)?
+                {
                     child_end_pos = self.pos;
                     child_match = stack.share_result(mr);
                     continue;
@@ -337,6 +353,7 @@ impl Parser<'_> {
                     ctx.working_idx,
                     &frame.table_terminators,
                     Some(ctx.max_idx),
+                    child_depth,
                 );
 
                 // Update last_child_frame_id
@@ -500,6 +517,7 @@ impl Parser<'_> {
         // Reset for next repetition
         ctx.reset_for_next_repetition(&repruned_children);
 
+        let child_depth = frame.depth + parity::DEPTH_STEP_COMBINATOR;
         let next_element = repruned_children[0];
         let child_frame = TableParseFrame::new_child(
             stack.frame_id_counter,
@@ -507,6 +525,7 @@ impl Parser<'_> {
             ctx.working_idx,
             &frame.table_terminators,
             Some(ctx.max_idx),
+            child_depth,
         );
 
         // Update context via mutable borrow

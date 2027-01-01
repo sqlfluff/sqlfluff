@@ -4,6 +4,7 @@ use std::sync::Arc;
 
 use crate::parser::{
     table_driven::frame::{TableFrameResult, TableParseFrame, TableParseFrameStack},
+    table_driven::parity,
     FrameContext, FrameState, MatchResult, ParseError, Parser, SequenceState,
 };
 
@@ -70,6 +71,7 @@ impl Parser<'_> {
             &all_terminators,
             parse_mode,
             frame.parent_max_idx,
+            frame.depth,
         )?;
 
         // Store calculated max_idx in frame for cache consistency
@@ -131,12 +133,19 @@ impl Parser<'_> {
             return Ok(stack.transition_to_combining(frame, Some(frame_pos)));
         }
 
+        // PYTHON PARITY: Sequence.match enters `deeper_match("Sequence-@idx")` (+1)
+        // before matching each child element.
+        let child_depth = frame.depth + parity::DEPTH_STEP_COMBINATOR;
+        self.check_parse_depth(child_depth, child_start_pos, Some(seq_grammar_id))?;
+
         // Inline fast path: terminal first elements need no frame machinery
         // (see try_terminal_inline). The context cursor is already at
         // current_element_idx; mirror push_child_and_wait's state transition
         // and feed the result straight to the waiting handler.
         self.pos = child_start_pos;
-        if let Some(mr) = self.try_terminal_inline(elements[current_element_idx], Some(max_idx))? {
+        if let Some(mr) =
+            self.try_terminal_inline(elements[current_element_idx], Some(max_idx), child_depth)?
+        {
             frame.state = FrameState::WaitingForChild {
                 child_index: current_element_idx,
             };
@@ -154,6 +163,7 @@ impl Parser<'_> {
             child_start_pos,
             child_terms,
             Some(max_idx),
+            child_depth,
         );
 
         // Match the first child
@@ -390,10 +400,15 @@ impl Parser<'_> {
                 return Ok(TableFrameResult::Done);
             }
 
+            let child_depth = frame.depth + parity::DEPTH_STEP_COMBINATOR;
+            self.check_parse_depth(child_depth, child_start_pos, Some(frame.grammar_id))?;
+
             // Inline fast path for terminal elements (see try_terminal_inline);
             // mirrors update_sequence_parent_and_push_child's cursor updates.
             self.pos = child_start_pos;
-            if let Some(mr) = self.try_terminal_inline(elements[next_element_idx], Some(max_idx))? {
+            if let Some(mr) =
+                self.try_terminal_inline(elements[next_element_idx], Some(max_idx), child_depth)?
+            {
                 {
                     let ctx = frame.context.as_sequence_mut().unwrap();
                     ctx.current_element_idx = next_element_idx;
@@ -416,6 +431,7 @@ impl Parser<'_> {
                 elements,
                 child_frame_id,
                 child_terms,
+                child_depth,
             );
             stack.push(frame);
             // continue to next element
@@ -578,7 +594,11 @@ impl Parser<'_> {
                 );
             }
 
-            let new_max_idx = self.trim_to_terminator(matched_idx, &frame.table_terminators)?;
+            let new_max_idx = self.trim_to_terminator_at_depth(
+                matched_idx,
+                &frame.table_terminators,
+                frame.depth,
+            )?;
 
             let ctx = frame.context.as_sequence_mut().unwrap();
             ctx.trim_max_idx(new_max_idx);
@@ -640,9 +660,13 @@ impl Parser<'_> {
         if child_start_pos >= max_idx {
             // Check if next element is optional - if so, create child frame for it
             if self.grammar_ctx.is_optional(next_element) {
+                let child_depth = frame.depth + parity::DEPTH_STEP_COMBINATOR;
+                self.check_parse_depth(child_depth, matched_idx, Some(frame.grammar_id))?;
                 // Inline fast path for terminal elements (see try_terminal_inline).
                 self.pos = matched_idx;
-                if let Some(mr) = self.try_terminal_inline(next_element, Some(max_idx))? {
+                if let Some(mr) =
+                    self.try_terminal_inline(next_element, Some(max_idx), child_depth)?
+                {
                     {
                         let ctx = frame.context.as_sequence_mut().unwrap();
                         ctx.current_element_idx = current_idx;
@@ -664,6 +688,7 @@ impl Parser<'_> {
                     matched_idx,
                     child_terms,
                     Some(max_idx),
+                    child_depth,
                 );
                 stack.push(frame);
                 return Ok(stack.update_sequence_parent_and_push_child(child_frame, current_idx));
@@ -717,9 +742,12 @@ impl Parser<'_> {
             return Ok(TableFrameResult::Done);
         }
 
+        let child_depth = frame.depth + parity::DEPTH_STEP_COMBINATOR;
+        self.check_parse_depth(child_depth, child_start_pos, Some(frame.grammar_id))?;
+
         // Inline fast path for terminal elements (see try_terminal_inline).
         self.pos = child_start_pos;
-        if let Some(mr) = self.try_terminal_inline(next_element, Some(max_idx))? {
+        if let Some(mr) = self.try_terminal_inline(next_element, Some(max_idx), child_depth)? {
             {
                 let ctx = frame.context.as_sequence_mut().unwrap();
                 ctx.current_element_idx = current_idx;
@@ -742,6 +770,7 @@ impl Parser<'_> {
             child_start_pos,
             child_terms,
             Some(max_idx),
+            child_depth,
         );
 
         stack.push(frame);
@@ -759,6 +788,7 @@ impl Parser<'_> {
         elements: &[GrammarId],
         child_frame_id: usize,
         child_terminators: &Arc<[GrammarId]>,
+        child_depth: usize,
     ) -> TableParseFrame {
         let child_start_pos = self.calculate_sequence_child_start_position(
             matched_idx,
@@ -775,6 +805,7 @@ impl Parser<'_> {
             child_start_pos,
             child_terminators,
             Some(max_idx),
+            child_depth,
         )
     }
 

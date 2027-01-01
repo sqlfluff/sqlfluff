@@ -568,6 +568,32 @@ impl ParseError {
             children: vec![],
         }
     }
+
+    pub fn max_parse_depth_exceeded(
+        limit: usize,
+        pos: Option<usize>,
+        grammar: Option<GrammarId>,
+    ) -> Self {
+        ParseError::with_context(
+            format!(
+                "Maximum parse depth exceeded (limit {}). This may indicate deeply nested SQL or a malicious input.",
+                limit
+            ),
+            pos,
+            grammar,
+        )
+    }
+
+    /// True if this error signals a DoS budget limit (`max_parse_depth` or
+    /// `max_parse_nodes`) that must always abort parsing rather than being
+    /// absorbed by speculative probes (e.g. terminator checks).
+    #[inline]
+    pub fn is_budget_error(&self) -> bool {
+        self.message.starts_with("Maximum parse depth exceeded")
+            || self
+                .message
+                .starts_with("Maximum parse node count exceeded")
+    }
 }
 
 pub enum ParseErrorType {

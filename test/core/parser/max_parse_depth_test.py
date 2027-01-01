@@ -159,3 +159,117 @@ def test_parse_context_max_parse_depth_zero_disables_limit():
     config = FluffConfig(overrides={"dialect": "ansi", "max_parse_depth": 0})
     ctx = ParseContext.from_config(config)
     assert ctx.max_parse_depth == 0
+
+
+def _accepts_at_depth(sql: str, use_rust: bool, limit: int) -> bool:
+    """Return True if the parser accepts ``sql`` without hitting max_parse_depth."""
+    config = FluffConfig(
+        overrides={
+            "dialect": "ansi",
+            "use_rust_parser": use_rust,
+            "max_parse_nodes": 0,
+            "max_parse_depth": limit,
+        }
+    )
+    return not any(
+        v.rule_code() == "PRS" and MESSAGE_PREFIX in v.desc()
+        for v in Linter(config=config).parse_string(sql).violations
+    )
+
+
+def _min_accepted_depth(sql: str, use_rust: bool, upper: int = 1000) -> int:
+    """Binary-search the smallest max_parse_depth accepted by an engine."""
+    lo, hi = 1, upper
+    while lo < hi:
+        mid = (lo + hi) // 2
+        if _accepts_at_depth(sql, use_rust, mid):
+            hi = mid
+        else:
+            lo = mid + 1
+    return lo
+
+
+def _nested_subqueries(depth: int) -> str:
+    sql = "1"
+    for _ in range(depth):
+        sql = f"(SELECT {sql})"
+    return f"SELECT {sql}"
+
+
+@pytest.mark.parametrize(
+    ("name", "sql"),
+    [
+        ("simple", "SELECT 1"),
+        ("select_eof", "SELECT"),
+        ("flat_plus_pair", "SELECT 1 + 1"),
+        ("nested_brackets", "SELECT " + "(" * 10 + "1" + ")" * 10),
+        ("nested_brackets_deep", "SELECT " + "(" * 25 + "1" + ")" * 25),
+        ("nested_functions", "SELECT " + "f(" * 10 + "1" + ")" * 10),
+        ("nested_subqueries", _nested_subqueries(5)),
+        ("bracketed_arithmetic", "SELECT " + "(1 + " * 10 + "1" + ")" * 10),
+        ("delimited_in_list", "SELECT a, b, c, d FROM t WHERE x IN (1, 2, 3)"),
+        (
+            "cte_join_with_exclude_and_term",
+            "WITH a AS (SELECT 1 AS x), b AS (SELECT 2 AS x) "
+            "SELECT a.x FROM a JOIN b ON a.x = b.x",
+        ),
+        (
+            "window_function",
+            "SELECT ROW_NUMBER() OVER (PARTITION BY a, b ORDER BY c DESC) FROM t",
+        ),
+    ],
+)
+def test_max_parse_depth_boundary_matches_between_python_and_rust(name: str, sql: str):
+    """Python and Rust parsers enforce max_parse_depth at the exact same boundary."""
+    try:
+        from sqlfluff.core.parser.rust_parser import _HAS_RUST_PARSER
+    except ImportError:  # pragma: no cover
+        _HAS_RUST_PARSER = False
+
+    if not _HAS_RUST_PARSER:  # pragma: no cover
+        pytest.skip("Rust parser not available")
+
+    py_threshold = _min_accepted_depth(sql, use_rust=False)
+    rs_threshold = _min_accepted_depth(sql, use_rust=True)
+    assert rs_threshold == py_threshold, (
+        f"{name}: Rust threshold ({rs_threshold}) != Python threshold ({py_threshold})"
+    )
+
+
+@pytest.mark.parametrize(
+    ("name", "sql"),
+    [
+        ("flat_plus_chain", "SELECT " + " + ".join(["1"] * 10)),
+        (
+            "nested_case",
+            "SELECT CASE WHEN a = 1 THEN CASE WHEN b = 2 THEN 1 ELSE 0 END END",
+        ),
+        (
+            "group_having",
+            "SELECT a, COUNT(*) FROM t GROUP BY a HAVING COUNT(*) > 1 ORDER BY a",
+        ),
+    ],
+)
+def test_max_parse_depth_boundary_within_cache_tolerance(name: str, sql: str):
+    """Queries with cache-hit differences stay within a small constant bound.
+
+    Python's element-level ``longest_match`` cache memoizes empty results even
+    under non-empty terminators (and for terminal ``Ref``s), whereas Rust's
+    frame-level ``TableParseCache`` intentionally skips caching empty frames
+    with active terminators and inline terminal ``Ref``s. That can leave a
+    small constant offset (at most 3) that does not grow with nesting depth.
+    """
+    try:
+        from sqlfluff.core.parser.rust_parser import _HAS_RUST_PARSER
+    except ImportError:  # pragma: no cover
+        _HAS_RUST_PARSER = False
+
+    if not _HAS_RUST_PARSER:  # pragma: no cover
+        pytest.skip("Rust parser not available")
+
+    py_threshold = _min_accepted_depth(sql, use_rust=False)
+    rs_threshold = _min_accepted_depth(sql, use_rust=True)
+    assert abs(rs_threshold - py_threshold) <= 3, (
+        f"{name}: Rust threshold ({rs_threshold}) diverged from "
+        f"Python threshold ({py_threshold})"
+    )

@@ -273,10 +273,11 @@ impl<'a> Parser<'a> {
         terminators: &[GrammarId],
         parse_mode: ParseMode,
         parent_max_idx: Option<usize>,
+        depth: usize,
     ) -> Result<usize, crate::parser::ParseError> {
         // Calculate initial max_idx based on parse_mode
         let mut max_idx = if parse_mode == ParseMode::Greedy {
-            self.trim_to_terminator(start_idx, terminators)?
+            self.trim_to_terminator_at_depth(start_idx, terminators, depth)?
         } else {
             self.tokens.len()
         };
@@ -426,10 +427,13 @@ impl<'a> Parser<'a> {
         available_options
     }
 
-    /// Check if we're at a terminator for table-driven parsing, considering elements.
-    ///
-    /// This is the table-driven equivalent of is_terminated_with_elements().
-    pub(crate) fn is_terminated(&mut self, terminators: &[GrammarId]) -> bool {
+    /// Check if we're at a terminator for table-driven parsing, propagating
+    /// parse-budget errors while tracking Python-parity `depth`.
+    pub(crate) fn is_terminated_at_depth(
+        &mut self,
+        terminators: &[GrammarId],
+        depth: usize,
+    ) -> Result<bool, crate::parser::ParseError> {
         self.metrics
             .terminator_checks
             .set(self.metrics.terminator_checks.get() + 1);
@@ -457,7 +461,7 @@ impl<'a> Parser<'a> {
                     self.metrics
                         .terminator_hits
                         .set(self.metrics.terminator_hits.get() + 1);
-                    return true;
+                    return Ok(true);
                 }
             }
         }
@@ -487,7 +491,7 @@ impl<'a> Parser<'a> {
             self.metrics
                 .terminator_hits
                 .set(self.metrics.terminator_hits.get() + 1);
-            return true;
+            return Ok(true);
         }
 
         // Check if current token is end_of_file type
@@ -498,7 +502,7 @@ impl<'a> Parser<'a> {
                 self.metrics
                     .terminator_hits
                     .set(self.metrics.terminator_hits.get() + 1);
-                return true;
+                return Ok(true);
             }
         }
 
@@ -521,7 +525,7 @@ impl<'a> Parser<'a> {
         if current_token.is_none() {
             vdebug!("  NOTERM No current token");
             self.pos = init_pos;
-            return false;
+            return Ok(false);
         }
         // PYTHON PARITY: no whitespace rule here; greedy_match and Anything have it.
         for term_id in pruned_terminators.iter() {
@@ -545,14 +549,20 @@ impl<'a> Parser<'a> {
                     self.metrics
                         .terminator_hits
                         .set(self.metrics.terminator_hits.get() + 1);
-                    return true;
+                    return Ok(true);
                 }
                 // Cached false - skip this terminator
                 continue;
             }
 
             // Cache miss - probe the terminator (frame-free for terminals).
-            let matched = self.terminator_matches_at(*term_id, saved_pos, &[]);
+            let matched = match self.terminator_matches_at(*term_id, saved_pos, &[], depth) {
+                Ok(m) => m,
+                Err(e) => {
+                    self.pos = init_pos;
+                    return Err(e);
+                }
+            };
             self.terminator_match_cache.insert(cache_key, matched);
             if matched {
                 vdebug!("  TERMED Terminator matched (table-driven): {:?}", term_id);
@@ -560,14 +570,14 @@ impl<'a> Parser<'a> {
                 self.metrics
                     .terminator_hits
                     .set(self.metrics.terminator_hits.get() + 1);
-                return true;
+                return Ok(true);
             }
             vdebug!("  Terminator did not match (table-driven): {:?}", term_id);
         }
 
         vdebug!("  NOTERM No terminators matched");
         self.pos = init_pos;
-        false
+        Ok(false)
     }
 
     /// Check whether a single terminator grammar matches at `pos`.
@@ -575,28 +585,33 @@ impl<'a> Parser<'a> {
     /// Terminal terminators (keywords, symbols, typed/token matchers - the
     /// overwhelming majority) are evaluated frame-free via
     /// `try_terminal_inline`; compound terminators fall back to a full
-    /// sub-parse through `try_match_grammar`. The parser position is
-    /// restored afterwards. A probe that errors counts as "no match",
-    /// matching the previous call sites' behaviour.
+    /// sub-parse through `try_match_grammar_at_depth`. The parser position is
+    /// restored afterwards. Budget errors (`max_parse_depth`, `max_parse_nodes`)
+    /// always propagate; other probe errors count as "no match", matching the
+    /// previous call sites' behaviour.
     #[inline]
     pub(crate) fn terminator_matches_at(
         &mut self,
         term_id: GrammarId,
         pos: usize,
         sub_terminators: &[GrammarId],
-    ) -> bool {
+        depth: usize,
+    ) -> Result<bool, crate::parser::ParseError> {
         let saved = self.pos;
         self.pos = pos;
-        let matched = match self.try_terminal_inline(term_id, None) {
-            Ok(Some(mr)) => !mr.is_empty(),
-            Ok(None) => self
-                .try_match_grammar(term_id, pos, sub_terminators)
-                .map(|end_pos| end_pos > pos)
-                .unwrap_or(false),
-            Err(_) => false,
+        let result = match self.try_terminal_inline(term_id, None, depth) {
+            Ok(Some(mr)) => Ok(!mr.is_empty()),
+            Ok(None) => match self.try_match_grammar_at_depth(term_id, pos, sub_terminators, depth)
+            {
+                Ok(end_pos) => Ok(end_pos > pos),
+                Err(e) if e.is_budget_error() => Err(e),
+                Err(_) => Ok(false),
+            },
+            Err(e) if e.is_budget_error() => Err(e),
+            Err(_) => Ok(false),
         };
         self.pos = saved;
-        matched
+        result
     }
 
     /// Prune terminators for table-driven parsing based on simple matchers.
@@ -607,10 +622,11 @@ impl<'a> Parser<'a> {
         self.prune_options(terminators.iter().copied())
     }
 
-    pub(crate) fn trim_to_terminator(
+    pub(crate) fn trim_to_terminator_at_depth(
         &mut self,
         start_idx: usize,
         terminators: &[GrammarId],
+        depth: usize,
     ) -> Result<usize, crate::parser::ParseError> {
         let segments = self.tokens;
 
@@ -623,6 +639,11 @@ impl<'a> Parser<'a> {
             );
             return Ok(segments.len());
         }
+
+        // PYTHON PARITY: `trim_to_terminator` enters `deeper_match("Trim-GreedyA-@0")` (+1)
+        // for the immediate terminator check.
+        let imm_depth = depth + crate::parser::table_driven::parity::DEPTH_STEP_COMBINATOR;
+        self.check_parse_depth(imm_depth, start_idx, None)?;
 
         let pruned_terms = self.prune_options(terminators.iter().copied());
         vdebug!(
@@ -639,7 +660,7 @@ impl<'a> Parser<'a> {
                 grammar_name,
                 start_idx
             );
-            if self.terminator_matches_at(*term, start_idx, &[]) {
+            if self.terminator_matches_at(*term, start_idx, &[], imm_depth)? {
                 vdebug!(
                     "[TRIM_TO_TERM_TABLE] Terminator {:?} (name: {}) matched immediately at idx={}, returning start_idx={}",
                     term,
@@ -661,7 +682,17 @@ impl<'a> Parser<'a> {
             }
         }
 
-        let term_match = self.greedy_match(start_idx, terminators, self.tokens.len())?;
+        // PYTHON PARITY: `trim_to_terminator` enters `deeper_match("Trim-GreedyB-@0")` (+1)
+        // before calling `greedy_match`, which enters `deeper_match("GreedyUntil")` (+1).
+        let greedy_parent_depth =
+            depth + crate::parser::table_driven::parity::DEPTH_STEP_COMBINATOR;
+        self.check_parse_depth(greedy_parent_depth, start_idx, None)?;
+        let term_match = self.greedy_match_at_depth(
+            start_idx,
+            terminators,
+            self.tokens.len(),
+            greedy_parent_depth,
+        )?;
         vdebug!(
             "[TRIM_TO_TERM_TABLE] greedy_match returned {:?}",
             term_match

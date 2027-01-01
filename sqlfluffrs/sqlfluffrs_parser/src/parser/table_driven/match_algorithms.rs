@@ -25,11 +25,12 @@ use crate::parser::{ParseError, Parser};
 ///   which attempts to match the given grammar at the given position and
 ///   returns the end index on success. The closure is expected to perform any
 ///   necessary parser delegation (for example, calling the iterative engine).
-fn try_match_grammar(
+fn try_match_grammar_at_depth(
     parser: &mut Parser<'_>,
     grammar_id: GrammarId,
     pos: usize,
     terminators: &[GrammarId],
+    depth: usize,
 ) -> Result<usize, ParseError> {
     // Save current state
     let saved_pos = parser.pos;
@@ -37,7 +38,7 @@ fn try_match_grammar(
     // Set position for tentative parse
     parser.pos = pos;
 
-    let result = parser.parse_table_iterative_match_result(grammar_id, terminators);
+    let result = parser.parse_table_iterative_match_result_at_depth(grammar_id, terminators, depth);
 
     // Capture end_pos
     let end_pos = parser.pos;
@@ -133,14 +134,15 @@ fn find_mismatched_closing_bracket(
 }
 
 impl Parser<'_> {
-    pub(crate) fn try_match_grammar(
+    pub(crate) fn try_match_grammar_at_depth(
         &mut self,
         grammar_id: GrammarId,
         pos: usize,
         terminators: &[GrammarId],
+        depth: usize,
     ) -> Result<usize, ParseError> {
         // Delegate to module-level implementation
-        try_match_grammar(self, grammar_id, pos, terminators)
+        try_match_grammar_at_depth(self, grammar_id, pos, terminators, depth)
     }
 
     /// Returns true if position `i` in the token stream is preceded (looking
@@ -229,12 +231,27 @@ impl Parser<'_> {
             })
     }
 
+    #[cfg(test)]
     pub(crate) fn greedy_match(
         &mut self,
         start_idx: usize,
         terminators: &[GrammarId],
         max_idx: usize,
     ) -> Result<(usize, usize), ParseError> {
+        self.greedy_match_at_depth(start_idx, terminators, max_idx, 0)
+    }
+
+    pub(crate) fn greedy_match_at_depth(
+        &mut self,
+        start_idx: usize,
+        terminators: &[GrammarId],
+        max_idx: usize,
+        depth: usize,
+    ) -> Result<(usize, usize), ParseError> {
+        // PYTHON PARITY: `greedy_match` enters `deeper_match("GreedyUntil")` (+1).
+        let greedy_depth = depth + crate::parser::table_driven::parity::DEPTH_STEP_COMBINATOR;
+        self.check_parse_depth(greedy_depth, start_idx, None)?;
+
         let tokens = self.tokens;
         let tokens_len = tokens.len();
         let bracket_pairs = self.dialect.get_bracket_pairs();
@@ -281,7 +298,8 @@ impl Parser<'_> {
                 } else {
                     // Frame-free for terminal terminators (see
                     // terminator_matches_at); full sub-parse otherwise.
-                    let result = self.terminator_matches_at(term_id, i, terminators);
+                    let result =
+                        self.terminator_matches_at(term_id, i, terminators, greedy_depth)?;
                     self.terminator_match_cache.insert(cache_key, result);
                     result
                 };
@@ -308,6 +326,36 @@ impl Parser<'_> {
             let is_code = token.is_code();
             if is_code && bracket_pairs.is_open(raw) {
                 if let Some(matching_idx) = token.matching_bracket_idx {
+                    // PYTHON PARITY: `resolve_bracket` recurses with
+                    // `deeper_match("Bracket")` (+1) for every nested opening
+                    // bracket inside the outer pair. O(1) bound check first: a
+                    // span of `matching_idx - i` tokens can hold at most
+                    // `(matching_idx - i) / 2` nested bracket pairs, so normal
+                    // queries never scan inside the bracket.
+                    if self.max_parse_depth > 0 {
+                        let remaining = self.max_parse_depth.saturating_sub(greedy_depth);
+                        if (matching_idx - i) / 2 > remaining {
+                            let mut nested_depth = 0usize;
+                            for (tok_idx, inner_tok) in
+                                tokens.iter().enumerate().take(matching_idx).skip(i + 1)
+                            {
+                                if !inner_tok.is_code() {
+                                    continue;
+                                }
+                                let inner_raw = inner_tok.raw();
+                                if bracket_pairs.is_open(inner_raw) {
+                                    nested_depth += 1;
+                                    self.check_parse_depth(
+                                        greedy_depth + nested_depth,
+                                        tok_idx,
+                                        None,
+                                    )?;
+                                } else if bracket_pairs.is_close(inner_raw) {
+                                    nested_depth = nested_depth.saturating_sub(1);
+                                }
+                            }
+                        }
+                    }
                     vdebug!(
                         "[GREEDY_MATCH_TABLE] greedy_match: skipping bracket at {} to {}",
                         i,

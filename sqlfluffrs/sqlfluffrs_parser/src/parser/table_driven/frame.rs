@@ -347,6 +347,14 @@ pub struct TableParseFrame {
     /// This matches Python behavior where Bracketed(parse_mode=GREEDY) inherits from Sequence
     /// and passes its parse_mode to all content elements.
     pub parse_mode_override: Option<ParseMode>,
+    /// Python-parity parse depth at entry to this frame's `match()`
+    /// (mirrors `ParseContext.match_depth` before entering the grammar's own
+    /// `deeper_match`).
+    pub depth: usize,
+    /// True only for a synthetic `OneOf` created by codegen to wrap multiple
+    /// elements inside a `Delimited` grammar (Python's `Delimited` matches its
+    /// elements directly without an extra `OneOf` depth level).
+    pub skip_own_depth: bool,
 }
 
 impl TableParseFrame {
@@ -357,6 +365,7 @@ impl TableParseFrame {
         pos: usize,
         table_terminators: &Arc<[GrammarId]>,
         parent_max_idx: Option<usize>,
+        depth: usize,
     ) -> Self {
         TableParseFrame {
             frame_id,
@@ -369,6 +378,8 @@ impl TableParseFrame {
             calculated_max_idx: None,
             end_pos: None,
             parse_mode_override: None,
+            depth,
+            skip_own_depth: false,
         }
     }
 
