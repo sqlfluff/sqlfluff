@@ -326,6 +326,8 @@ class Rule_RF06(BaseRule):
             "cannot_be_type_keywords"
         ) and self._is_bare_type_or_function_name(context):
             return None
+        if self._is_oracle_using_index_keyword(identifier_contents, context):
+            return None
         # MySQL rejects an unquoted name that starts with `$` and has another
         # `$` in it, like `$$`, and deprecates a leading `$` in any other.
         if context.dialect.name == "mysql" and identifier_contents.startswith("$"):
@@ -442,6 +444,25 @@ class Rule_RF06(BaseRule):
                 element.raw, context.segment.get_start_point_marker()
             ).is_type("numeric_literal")
             for element in elements[:1]
+        )
+
+    @staticmethod
+    def _is_oracle_using_index_keyword(
+        identifier_contents: str, context: RuleContext
+    ) -> bool:
+        """Whether LOCAL or GLOBAL is a keyword in an Oracle USING INDEX clause."""
+        if context.dialect.name != "oracle":
+            return False
+        if identifier_contents.upper() not in ("LOCAL", "GLOBAL"):
+            return False
+        if len(context.parent_stack) < 2:
+            return False
+        parent = context.parent_stack[-1]
+        grandparent = context.parent_stack[-2]
+        return (
+            parent.is_type("index_reference")
+            and grandparent.is_type("using_index_clause")
+            and not any(segment.is_type("dot") for segment in parent.segments)
         )
 
     @staticmethod
