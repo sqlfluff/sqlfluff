@@ -474,10 +474,8 @@ postgres_dialect.add(
     # https://www.postgresql.org/docs/18/sql-createtable.html
     BracketedForeignKeyColumnReferenceListGrammar=Bracketed(
         Delimited(
-            OneOf(
-                Sequence("PERIOD", Ref("ColumnReferenceSegment")),
-                Ref("ColumnReferenceSegment"),
-            )
+            Sequence("PERIOD", Ref("ColumnReferenceSegment")),
+            Ref("ColumnReferenceSegment"),
         )
     ),
     JsonOperatorSegment=TypedParser(
@@ -717,19 +715,15 @@ postgres_dialect.add(
         "OPTIONS",
         Bracketed(
             Delimited(
-                OneOf(
-                    Sequence(
-                        OneOf("ADD", "SET"),
-                        Ref("AlterOptionNameGrammar"),
-                        Ref("QuotedLiteralSegment"),
-                    ),
-                    Sequence("DROP", Ref("AlterOptionNameGrammar")),
-                    # No ADD, SET or DROP means ADD. This also lets an option be
-                    # called `add`, `set` or `drop`, as in PostgreSQL.
-                    Sequence(
-                        Ref("AlterOptionNameGrammar"), Ref("QuotedLiteralSegment")
-                    ),
-                )
+                Sequence(
+                    OneOf("ADD", "SET"),
+                    Ref("AlterOptionNameGrammar"),
+                    Ref("QuotedLiteralSegment"),
+                ),
+                Sequence("DROP", Ref("AlterOptionNameGrammar")),
+                # No ADD, SET or DROP means ADD. This also lets an option be
+                # called `add`, `set` or `drop`, as in PostgreSQL.
+                Sequence(Ref("AlterOptionNameGrammar"), Ref("QuotedLiteralSegment")),
             )
         ),
     ),
@@ -1594,7 +1588,7 @@ class DatatypeSegment(ansi.DatatypeSegment):
                     "BIGSERIAL",
                     # numeric types [(precision)]
                     Sequence(
-                        OneOf("FLOAT"),
+                        "FLOAT",
                         Ref("BracketedArguments", optional=True),
                     ),
                     # numeric types [precision ["," scale])]
@@ -1605,39 +1599,48 @@ class DatatypeSegment(ansi.DatatypeSegment):
                     # monetary type
                     "MONEY",
                     # character types
-                    OneOf(
-                        Sequence(
-                            OneOf(
-                                "BPCHAR",
-                                "CHAR",
-                                # CHAR VARYING is not documented, but it's
-                                # in the real grammar:
-                                # https://github.com/postgres/postgres/blob/4380c2509d51febad34e1fac0cfaeb98aaa716c5/src/backend/parser/gram.y#L14262
-                                Sequence("CHAR", "VARYING"),
-                                "CHARACTER",
-                                Sequence("CHARACTER", "VARYING"),
-                                "NCHAR",
-                                Sequence("NCHAR", "VARYING"),
-                                Sequence("NATIONAL", "CHARACTER"),
-                                Sequence("NATIONAL", "CHARACTER", "VARYING"),
-                                Sequence("NATIONAL", "CHAR"),
-                                Sequence("NATIONAL", "CHAR", "VARYING"),
-                                "VARCHAR",
-                            ),
-                            Ref("BracketedArguments", optional=True),
+                    Sequence(
+                        OneOf(
+                            "BPCHAR",
+                            "CHAR",
+                            # CHAR VARYING is not documented, but it's
+                            # in the real grammar:
+                            # https://github.com/postgres/postgres/blob/4380c2509d51febad34e1fac0cfaeb98aaa716c5/src/backend/parser/gram.y#L14262
+                            Sequence("CHAR", "VARYING"),
+                            "CHARACTER",
+                            Sequence("CHARACTER", "VARYING"),
+                            "NCHAR",
+                            Sequence("NCHAR", "VARYING"),
+                            Sequence("NATIONAL", "CHARACTER"),
+                            Sequence("NATIONAL", "CHARACTER", "VARYING"),
+                            Sequence("NATIONAL", "CHAR"),
+                            Sequence("NATIONAL", "CHAR", "VARYING"),
+                            "VARCHAR",
                         ),
-                        "TEXT",
+                        Ref("BracketedArguments", optional=True),
                     ),
+                    "TEXT",
                     # binary type
                     "BYTEA",
                     # boolean types
-                    OneOf("BOOLEAN", "BOOL"),
+                    "BOOLEAN",
+                    "BOOL",
                     # geometric types
-                    OneOf("POINT", "LINE", "LSEG", "BOX", "PATH", "POLYGON", "CIRCLE"),
+                    "POINT",
+                    "LINE",
+                    "LSEG",
+                    "BOX",
+                    "PATH",
+                    "POLYGON",
+                    "CIRCLE",
                     # network address types
-                    OneOf("CIDR", "INET", "MACADDR", "MACADDR8"),
+                    "CIDR",
+                    "INET",
+                    "MACADDR",
+                    "MACADDR8",
                     # text search types
-                    OneOf("TSVECTOR", "TSQUERY"),
+                    "TSVECTOR",
+                    "TSQUERY",
                     # bit string types
                     Sequence(
                         "BIT",
@@ -1649,7 +1652,8 @@ class DatatypeSegment(ansi.DatatypeSegment):
                     # xml type
                     "XML",
                     # json types
-                    OneOf("JSON", "JSONB"),
+                    "JSON",
+                    "JSONB",
                     # range types
                     "INT4RANGE",
                     "INT8RANGE",
@@ -1780,8 +1784,8 @@ class CreateCastStatementSegment(ansi.CreateCastStatementSegment):
             Sequence("WITH", "INOUT"),
         ),
         OneOf(
-            Sequence("AS", "ASSIGNMENT", optional=True),
-            Sequence("AS", "IMPLICIT", optional=True),
+            Sequence("AS", "ASSIGNMENT"),
+            Sequence("AS", "IMPLICIT"),
             optional=True,
         ),
     )
@@ -1955,21 +1959,18 @@ class CreateFunctionStatementSegment(ansi.CreateFunctionStatementSegment):
                     "TABLE",
                     Bracketed(
                         Delimited(
-                            OneOf(
-                                Ref("DatatypeSegment"),
-                                Sequence(
-                                    # A column of RETURNS TABLE is an output
-                                    # parameter, like `OUT x int`.
-                                    Ref("ParameterNameSegment"),
-                                    OneOf(
-                                        Ref("DatatypeSegment"),
-                                        Ref("ColumnTypeReferenceSegment"),
-                                    ),
+                            Ref("DatatypeSegment"),
+                            Sequence(
+                                # A column of RETURNS TABLE is an output
+                                # parameter, like `OUT x int`.
+                                Ref("ParameterNameSegment"),
+                                OneOf(
+                                    Ref("DatatypeSegment"),
+                                    Ref("ColumnTypeReferenceSegment"),
                                 ),
                             ),
                         )
                     ),
-                    optional=True,
                 ),
                 Sequence(
                     "SETOF",
@@ -2023,7 +2024,7 @@ class AlterFunctionStatementSegment(BaseSegment):
             )
         ),
         OneOf(
-            Ref("AlterFunctionActionSegment", optional=True),
+            Ref("AlterFunctionActionSegment"),
             Sequence("RENAME", "TO", Ref("FunctionNameSegment")),
             Sequence("SET", "SCHEMA", Ref("SchemaReferenceSegment")),
             Sequence(
@@ -2052,12 +2053,12 @@ class AlterFunctionActionSegment(BaseSegment):
 
     match_grammar = Sequence(
         AnyNumberOf(
-            OneOf(
-                Sequence("CALLED", "ON", "NULL", "INPUT"),
-                Sequence("RETURNS", "NULL", "ON", "NULL", "INPUT"),
-                "STRICT",
-            ),
-            OneOf("IMMUTABLE", "STABLE", "VOLATILE"),
+            Sequence("CALLED", "ON", "NULL", "INPUT"),
+            Sequence("RETURNS", "NULL", "ON", "NULL", "INPUT"),
+            "STRICT",
+            "IMMUTABLE",
+            "STABLE",
+            "VOLATILE",
             Sequence(Ref.keyword("NOT", optional=True), "LEAKPROOF"),
             Sequence(
                 Ref.keyword("EXTERNAL", optional=True),
@@ -2155,7 +2156,7 @@ class AlterProcedureStatementSegment(BaseSegment):
             )
         ),
         OneOf(
-            Ref("AlterProcedureActionSegment", optional=True),
+            Ref("AlterProcedureActionSegment"),
             Sequence("RENAME", "TO", Ref("FunctionNameSegment")),
             Sequence("SET", "SCHEMA", Ref("SchemaReferenceSegment")),
             Sequence(
@@ -2406,13 +2407,11 @@ class WellKnownTextGeometrySegment(BaseSegment):
         Sequence(
             OneOf("GEOMETRY", "GEOGRAPHY"),
             Bracketed(
+                OneOf(*_geometry_type_keywords, "GEOMETRY", "GEOGRAPHY"),
                 Sequence(
-                    OneOf(*_geometry_type_keywords, "GEOMETRY", "GEOGRAPHY"),
-                    Sequence(
-                        Ref("CommaSegment"),
-                        Ref("NumericLiteralSegment"),
-                        optional=True,
-                    ),
+                    Ref("CommaSegment"),
+                    Ref("NumericLiteralSegment"),
+                    optional=True,
                 ),
             ),
         ),
@@ -2433,7 +2432,7 @@ class SemiStructuredAccessorSegment(BaseSegment):
                 Ref("SingleIdentifierGrammar"),
                 allow_gaps=True,
             ),
-            Ref("ArrayAccessorSegment", optional=True),
+            Ref("ArrayAccessorSegment"),
             allow_gaps=True,
         ),
         allow_gaps=True,
@@ -2605,13 +2604,13 @@ class FunctionDefinitionGrammar(ansi.FunctionDefinitionGrammar):
             Ref("LanguageClauseSegment"),
             Sequence("TRANSFORM", "FOR", "TYPE", Ref("ParameterNameSegment")),
             Ref.keyword("WINDOW"),
-            OneOf("IMMUTABLE", "STABLE", "VOLATILE"),
+            "IMMUTABLE",
+            "STABLE",
+            "VOLATILE",
             Sequence(Ref.keyword("NOT", optional=True), "LEAKPROOF"),
-            OneOf(
-                Sequence("CALLED", "ON", "NULL", "INPUT"),
-                Sequence("RETURNS", "NULL", "ON", "NULL", "INPUT"),
-                "STRICT",
-            ),
+            Sequence("CALLED", "ON", "NULL", "INPUT"),
+            Sequence("RETURNS", "NULL", "ON", "NULL", "INPUT"),
+            "STRICT",
             Sequence(
                 Ref.keyword("EXTERNAL", optional=True),
                 "SECURITY",
@@ -2628,10 +2627,8 @@ class FunctionDefinitionGrammar(ansi.FunctionDefinitionGrammar):
                     Sequence(
                         OneOf("TO", Ref("EqualsSegment")),
                         Delimited(
-                            OneOf(
-                                Ref("ParameterNameSegment"),
-                                Ref("LiteralGrammar"),
-                            ),
+                            Ref("ParameterNameSegment"),
+                            Ref("LiteralGrammar"),
                         ),
                     ),
                     Sequence("FROM", "CURRENT"),
@@ -3000,7 +2997,9 @@ class AlterRoleStatementSegment(BaseSegment):
             # name only
             Sequence(
                 Ref("RoleReferenceSegment"),
-                Sequence("RENAME", "TO", Ref("RoleReferenceSegment")),
+                "RENAME",
+                "TO",
+                Ref("RoleReferenceSegment"),
             ),
             # role_specification | all
             Sequence(
@@ -3360,14 +3359,12 @@ class CreateTableStatementSegment(ansi.CreateTableStatementSegment):
             Sequence(
                 Bracketed(
                     Delimited(
-                        OneOf(
-                            Ref("ColumnDefinitionSegment"),
-                            Ref("TableConstraintSegment"),
-                            Sequence(
-                                "LIKE",
-                                Ref("TableReferenceSegment"),
-                                AnyNumberOf(Ref("LikeOptionSegment"), optional=True),
-                            ),
+                        Ref("ColumnDefinitionSegment"),
+                        Ref("TableConstraintSegment"),
+                        Sequence(
+                            "LIKE",
+                            Ref("TableReferenceSegment"),
+                            AnyNumberOf(Ref("LikeOptionSegment"), optional=True),
                         ),
                         optional=True,
                     )
@@ -3433,9 +3430,8 @@ class CreateTableStatementSegment(ansi.CreateTableStatementSegment):
                                     Sequence(
                                         "COLLATE",
                                         Ref("CollationReferenceSegment"),
-                                        optional=True,
                                     ),
-                                    Ref("ParameterNameSegment", optional=True),
+                                    Ref("ParameterNameSegment"),
                                 ),
                             ),
                         )
@@ -3443,10 +3439,8 @@ class CreateTableStatementSegment(ansi.CreateTableStatementSegment):
                 ),
             ),
             Sequence("USING", Ref("ParameterNameSegment")),
-            OneOf(
-                Sequence("WITH", Ref("RelationOptionsSegment")),
-                Sequence("WITHOUT", "OIDS"),
-            ),
+            Sequence("WITH", Ref("RelationOptionsSegment")),
+            Sequence("WITHOUT", "OIDS"),
             Sequence(
                 "ON",
                 "COMMIT",
@@ -3479,46 +3473,39 @@ class CreateTableAsStatementSegment(BaseSegment):
         Ref("IfNotExistsGrammar", optional=True),
         Ref("TableReferenceSegment"),
         AnyNumberOf(
-            Bracketed(
-                Delimited(Ref("ColumnReferenceSegment")),
-                optional=True,
-            ),
-            Sequence("USING", Ref("ParameterNameSegment"), optional=True),
-            OneOf(
-                Sequence(
-                    "WITH",
-                    Bracketed(
-                        Delimited(
+            Bracketed(Delimited(Ref("ColumnReferenceSegment"))),
+            Sequence("USING", Ref("ParameterNameSegment")),
+            Sequence(
+                "WITH",
+                Bracketed(
+                    Delimited(
+                        Sequence(
+                            Ref("ParameterNameSegment"),
                             Sequence(
-                                Ref("ParameterNameSegment"),
-                                Sequence(
-                                    Ref("EqualsSegment"),
-                                    OneOf(
-                                        Ref("LiteralGrammar"),
-                                        Ref("NakedIdentifierSegment"),
-                                    ),
-                                    optional=True,
+                                Ref("EqualsSegment"),
+                                OneOf(
+                                    Ref("LiteralGrammar"),
+                                    Ref("NakedIdentifierSegment"),
                                 ),
-                            )
+                                optional=True,
+                            ),
                         )
-                    ),
+                    )
                 ),
-                Sequence("WITHOUT", "OIDS"),
-                optional=True,
             ),
+            Sequence("WITHOUT", "OIDS"),
             Sequence(
                 "ON",
                 "COMMIT",
                 OneOf(Sequence("PRESERVE", "ROWS"), Sequence("DELETE", "ROWS"), "DROP"),
-                optional=True,
             ),
-            Sequence("TABLESPACE", Ref("TablespaceReferenceSegment"), optional=True),
+            Sequence("TABLESPACE", Ref("TablespaceReferenceSegment")),
         ),
         "AS",
         OneOf(
             OptionallyBracketed(Ref("SelectableGrammar")),
             Ref("ValuesClauseSegment"),
-            OptionallyBracketed(Sequence("EXECUTE", Ref("FunctionSegment"))),
+            OptionallyBracketed("EXECUTE", Ref("FunctionSegment")),
         ),
         Ref("WithDataClauseSegment", optional=True),
     )
@@ -3639,18 +3626,16 @@ class AlterTableActionSegment(BaseSegment):
                     Sequence(
                         "COLLATE", Ref("CollationReferenceSegment"), optional=True
                     ),
-                    Sequence("USING", OneOf(Ref("ExpressionSegment")), optional=True),
+                    Sequence("USING", Ref("ExpressionSegment"), optional=True),
                 ),
                 Sequence(
                     "SET",
                     "DEFAULT",
                     OneOf(
-                        OneOf(
-                            Ref("LiteralGrammar"),
-                            Ref("FunctionSegment"),
-                            Ref("BareFunctionSegment"),
-                            Ref("ExpressionSegment"),
-                        )
+                        Ref("LiteralGrammar"),
+                        Ref("FunctionSegment"),
+                        Ref("BareFunctionSegment"),
+                        Ref("ExpressionSegment"),
                     ),
                 ),
                 Sequence("DROP", "DEFAULT"),
@@ -3680,9 +3665,7 @@ class AlterTableActionSegment(BaseSegment):
                             OneOf("ALWAYS", Sequence("BY", "DEFAULT")),
                         ),
                         Sequence("SET", Ref("AlterSequenceOptionsSegment")),
-                        Sequence(
-                            "RESTART", Sequence("WITH", Ref("NumericLiteralSegment"))
-                        ),
+                        Sequence("RESTART", "WITH", Ref("NumericLiteralSegment")),
                     )
                 ),
                 Sequence(
@@ -3919,11 +3902,9 @@ class AlterExtensionStatementSegment(BaseSegment):
                     Sequence(
                         "CAST",
                         Bracketed(
-                            Sequence(
-                                Ref("ObjectReferenceSegment"),
-                                "AS",
-                                Ref("ObjectReferenceSegment"),
-                            ),
+                            Ref("ObjectReferenceSegment"),
+                            "AS",
+                            Ref("ObjectReferenceSegment"),
                         ),
                     ),
                     Sequence(
@@ -4170,7 +4151,7 @@ class CreateMaterializedViewStatementSegment(BaseSegment):
         OneOf(
             OptionallyBracketed(Ref("SelectableGrammar")),
             Ref("ValuesClauseSegment"),
-            OptionallyBracketed(Sequence("EXECUTE", Ref("FunctionSegment"))),
+            OptionallyBracketed("EXECUTE", Ref("FunctionSegment")),
         ),
         Ref("WithDataClauseSegment", optional=True),
     )
@@ -4580,11 +4561,20 @@ class CreateDatabaseStatementSegment(ansi.CreateDatabaseStatementSegment):
                     "DEFAULT",
                 ),
             ),
-            OneOf(
-                # LOCALE This is a shortcut for setting LC_COLLATE and LC_CTYPE at once.
-                # If you specify this, you cannot specify either of those parameters.
+            # LOCALE This is a shortcut for setting LC_COLLATE and LC_CTYPE at once.
+            # If you specify this, you cannot specify either of those parameters.
+            Sequence(
+                "LOCALE",
+                Ref("EqualsSegment", optional=True),
+                OneOf(
+                    Ref("QuotedLiteralSegment"),
+                    Ref("SingleIdentifierGrammar"),
+                    "DEFAULT",
+                ),
+            ),
+            AnyNumberOf(
                 Sequence(
-                    "LOCALE",
+                    "LC_COLLATE",
                     Ref("EqualsSegment", optional=True),
                     OneOf(
                         Ref("QuotedLiteralSegment"),
@@ -4592,24 +4582,13 @@ class CreateDatabaseStatementSegment(ansi.CreateDatabaseStatementSegment):
                         "DEFAULT",
                     ),
                 ),
-                AnyNumberOf(
-                    Sequence(
-                        "LC_COLLATE",
-                        Ref("EqualsSegment", optional=True),
-                        OneOf(
-                            Ref("QuotedLiteralSegment"),
-                            Ref("SingleIdentifierGrammar"),
-                            "DEFAULT",
-                        ),
-                    ),
-                    Sequence(
-                        "LC_CTYPE",
-                        Ref("EqualsSegment", optional=True),
-                        OneOf(
-                            Ref("QuotedLiteralSegment"),
-                            Ref("SingleIdentifierGrammar"),
-                            "DEFAULT",
-                        ),
+                Sequence(
+                    "LC_CTYPE",
+                    Ref("EqualsSegment", optional=True),
+                    OneOf(
+                        Ref("QuotedLiteralSegment"),
+                        Ref("SingleIdentifierGrammar"),
+                        "DEFAULT",
                     ),
                 ),
             ),
@@ -5066,26 +5045,28 @@ class PartitionBoundSpecSegment(BaseSegment):
             "FROM",
             Bracketed(
                 Delimited(
-                    OneOf(Ref("ExpressionSegment"), "MINVALUE", "MAXVALUE"),
+                    Ref("ExpressionSegment"),
+                    "MINVALUE",
+                    "MAXVALUE",
                 )
             ),
             "TO",
             Bracketed(
                 Delimited(
-                    OneOf(Ref("ExpressionSegment"), "MINVALUE", "MAXVALUE"),
+                    Ref("ExpressionSegment"),
+                    "MINVALUE",
+                    "MAXVALUE",
                 )
             ),
         ),
         Sequence(
             "WITH",
             Bracketed(
-                Sequence(
-                    "MODULUS",
-                    Ref("NumericLiteralSegment"),
-                    Ref("CommaSegment"),
-                    "REMAINDER",
-                    Ref("NumericLiteralSegment"),
-                )
+                "MODULUS",
+                Ref("NumericLiteralSegment"),
+                Ref("CommaSegment"),
+                "REMAINDER",
+                Ref("NumericLiteralSegment"),
             ),
         ),
     )
@@ -5156,12 +5137,13 @@ class TableConstraintSegment(ansi.TableConstraintSegment):
             ),
         ),
         AnyNumberOf(
-            OneOf("DEFERRABLE", Sequence("NOT", "DEFERRABLE")),
-            OneOf(
-                Sequence("INITIALLY", "DEFERRED"), Sequence("INITIALLY", "IMMEDIATE")
-            ),
+            "DEFERRABLE",
+            Sequence("NOT", "DEFERRABLE"),
+            Sequence("INITIALLY", "DEFERRED"),
+            Sequence("INITIALLY", "IMMEDIATE"),
             # [ ENFORCED | NOT ENFORCED ] (PostgreSQL 18)
-            OneOf("ENFORCED", Sequence("NOT", "ENFORCED")),
+            "ENFORCED",
+            Sequence("NOT", "ENFORCED"),
             Sequence("NOT", "VALID"),
             Sequence("NO", "INHERIT"),
         ),
@@ -5182,11 +5164,9 @@ class ForeignTableTableConstraintSegment(ansi.TableConstraintSegment):
             optional=True,
         ),
         # CHECK ( expression ) [ NO INHERIT ]
-        Sequence(
-            "CHECK",
-            Bracketed(Ref("ExpressionSegment")),
-            Sequence("NO", "INHERIT", optional=True),
-        ),
+        "CHECK",
+        Bracketed(Ref("ExpressionSegment")),
+        Sequence("NO", "INHERIT", optional=True),
     )
 
 
@@ -5201,12 +5181,10 @@ class TableConstraintUsingIndexSegment(BaseSegment):
         Sequence(  # [ CONSTRAINT <Constraint name> ]
             "CONSTRAINT", Ref("ObjectReferenceSegment"), optional=True
         ),
-        Sequence(
-            OneOf("UNIQUE", Ref("PrimaryKeyGrammar")),
-            "USING",
-            "INDEX",
-            Ref("IndexReferenceSegment"),
-        ),
+        OneOf("UNIQUE", Ref("PrimaryKeyGrammar")),
+        "USING",
+        "INDEX",
+        Ref("IndexReferenceSegment"),
         OneOf("DEFERRABLE", Sequence("NOT", "DEFERRABLE"), optional=True),
         OneOf(
             Sequence("INITIALLY", "DEFERRED"),
@@ -5572,128 +5550,123 @@ class CommentOnStatementSegment(BaseSegment):
     match_grammar = Sequence(
         "COMMENT",
         "ON",
-        Sequence(
-            OneOf(
-                Sequence(
-                    OneOf(
-                        "TABLE",
-                        # TODO: Create a ViewReferenceSegment
-                        "VIEW",
-                    ),
-                    Ref("TableReferenceSegment"),
+        OneOf(
+            Sequence(
+                OneOf(
+                    "TABLE",
+                    # TODO: Create a ViewReferenceSegment
+                    "VIEW",
                 ),
-                Sequence(
-                    "CAST",
-                    Bracketed(
-                        Sequence(
-                            Ref("ObjectReferenceSegment"),
-                            "AS",
-                            Ref("ObjectReferenceSegment"),
-                        ),
-                    ),
-                ),
-                Sequence(
-                    "COLUMN",
-                    # TODO: Does this correctly emit a Table Reference?
-                    Ref("ColumnReferenceSegment"),
-                ),
-                Sequence(
-                    "CONSTRAINT",
+                Ref("TableReferenceSegment"),
+            ),
+            Sequence(
+                "CAST",
+                Bracketed(
                     Ref("ObjectReferenceSegment"),
+                    "AS",
+                    Ref("ObjectReferenceSegment"),
+                ),
+            ),
+            Sequence(
+                "COLUMN",
+                # TODO: Does this correctly emit a Table Reference?
+                Ref("ColumnReferenceSegment"),
+            ),
+            Sequence(
+                "CONSTRAINT",
+                Ref("ObjectReferenceSegment"),
+                "ON",
+                Ref.keyword("DOMAIN", optional=True),
+                Ref("ObjectReferenceSegment"),
+            ),
+            Sequence(
+                "DATABASE",
+                Ref("DatabaseReferenceSegment"),
+            ),
+            Sequence(
+                "EXTENSION",
+                Ref("ExtensionReferenceSegment"),
+            ),
+            Sequence(
+                "FUNCTION",
+                Ref("FunctionNameSegment"),
+                Sequence(Ref("FunctionParameterListGrammar"), optional=True),
+            ),
+            Sequence(
+                "INDEX",
+                Ref("IndexReferenceSegment"),
+            ),
+            Sequence(
+                "LARGE",
+                "OBJECT",
+                Ref("NumericLiteralSegment"),
+            ),
+            Sequence(
+                "OPERATOR",
+                OneOf(
+                    Ref("OperatorSignatureGrammar"),
                     Sequence(
-                        "ON",
-                        Ref.keyword("DOMAIN", optional=True),
+                        OneOf("CLASS", "FAMILY"),
                         Ref("ObjectReferenceSegment"),
-                    ),
-                ),
-                Sequence(
-                    "DATABASE",
-                    Ref("DatabaseReferenceSegment"),
-                ),
-                Sequence(
-                    "EXTENSION",
-                    Ref("ExtensionReferenceSegment"),
-                ),
-                Sequence(
-                    "FUNCTION",
-                    Ref("FunctionNameSegment"),
-                    Sequence(Ref("FunctionParameterListGrammar"), optional=True),
-                ),
-                Sequence(
-                    "INDEX",
-                    Ref("IndexReferenceSegment"),
-                ),
-                Sequence(
-                    "LARGE",
-                    "OBJECT",
-                    Ref("NumericLiteralSegment"),
-                ),
-                Sequence(
-                    "OPERATOR",
-                    OneOf(
-                        Ref("OperatorSignatureGrammar"),
-                        Sequence(
-                            OneOf("CLASS", "FAMILY"),
-                            Ref("ObjectReferenceSegment"),
-                            "USING",
-                            Ref("IndexAccessMethodSegment"),
-                        ),
-                    ),
-                ),
-                Sequence(
-                    "SCHEMA",
-                    Ref("SchemaReferenceSegment"),
-                ),
-                # TODO: Split out individual items if they have references
-                Sequence(
-                    OneOf(
-                        "COLLATION",
-                        "CONVERSION",
-                        "DOMAIN",
-                        "LANGUAGE",
-                        "POLICY",
-                        "PUBLICATION",
-                        "ROLE",
-                        "RULE",
-                        "SEQUENCE",
-                        "SERVER",
-                        "STATISTICS",
-                        "SUBSCRIPTION",
-                        "TABLESPACE",
-                        "TRIGGER",
-                        "TYPE",
-                        Sequence("ACCESS", "METHOD"),
-                        Sequence("EVENT", "TRIGGER"),
-                        Sequence("FOREIGN", "DATA", "WRAPPER"),
-                        Sequence("FOREIGN", "TABLE"),
-                        Sequence("MATERIALIZED", "VIEW"),
-                        Sequence("TEXT", "SEARCH", "CONFIGURATION"),
-                        Sequence("TEXT", "SEARCH", "DICTIONARY"),
-                        Sequence("TEXT", "SEARCH", "PARSER"),
-                        Sequence("TEXT", "SEARCH", "TEMPLATE"),
-                    ),
-                    Ref("ObjectReferenceSegment"),
-                    Sequence("ON", Ref("ObjectReferenceSegment"), optional=True),
-                ),
-                Sequence(
-                    OneOf(
-                        "AGGREGATE",
-                        "PROCEDURE",
-                        "ROUTINE",
-                    ),
-                    Ref("FunctionNameSegment"),
-                    Bracketed(
-                        Sequence(
-                            # TODO: Is this too permissive?
-                            Anything(),
-                            optional=True,
-                        ),
-                        optional=True,
+                        "USING",
+                        Ref("IndexAccessMethodSegment"),
                     ),
                 ),
             ),
-            Sequence("IS", OneOf(Ref("QuotedLiteralSegment"), "NULL")),
+            Sequence(
+                "SCHEMA",
+                Ref("SchemaReferenceSegment"),
+            ),
+            # TODO: Split out individual items if they have references
+            Sequence(
+                OneOf(
+                    "COLLATION",
+                    "CONVERSION",
+                    "DOMAIN",
+                    "LANGUAGE",
+                    "POLICY",
+                    "PUBLICATION",
+                    "ROLE",
+                    "RULE",
+                    "SEQUENCE",
+                    "SERVER",
+                    "STATISTICS",
+                    "SUBSCRIPTION",
+                    "TABLESPACE",
+                    "TRIGGER",
+                    "TYPE",
+                    Sequence("ACCESS", "METHOD"),
+                    Sequence("EVENT", "TRIGGER"),
+                    Sequence("FOREIGN", "DATA", "WRAPPER"),
+                    Sequence("FOREIGN", "TABLE"),
+                    Sequence("MATERIALIZED", "VIEW"),
+                    Sequence("TEXT", "SEARCH", "CONFIGURATION"),
+                    Sequence("TEXT", "SEARCH", "DICTIONARY"),
+                    Sequence("TEXT", "SEARCH", "PARSER"),
+                    Sequence("TEXT", "SEARCH", "TEMPLATE"),
+                ),
+                Ref("ObjectReferenceSegment"),
+                Sequence("ON", Ref("ObjectReferenceSegment"), optional=True),
+            ),
+            Sequence(
+                OneOf(
+                    "AGGREGATE",
+                    "PROCEDURE",
+                    "ROUTINE",
+                ),
+                Ref("FunctionNameSegment"),
+                Bracketed(
+                    Sequence(
+                        # TODO: Is this too permissive?
+                        Anything(),
+                        optional=True,
+                    ),
+                    optional=True,
+                ),
+            ),
         ),
+        "IS",
+        OneOf(Ref("QuotedLiteralSegment"), "NULL"),
     )
 
 
@@ -5898,22 +5871,18 @@ class CreateSequenceOptionsSegment(ansi.CreateSequenceOptionsSegment):
             Ref("SignedSegmentGrammar", optional=True),
             Ref("NumericLiteralSegment"),
         ),
-        OneOf(
-            Sequence(
-                "MINVALUE",
-                Ref("SignedSegmentGrammar", optional=True),
-                Ref("NumericLiteralSegment"),
-            ),
-            Sequence("NO", "MINVALUE"),
+        Sequence(
+            "MINVALUE",
+            Ref("SignedSegmentGrammar", optional=True),
+            Ref("NumericLiteralSegment"),
         ),
-        OneOf(
-            Sequence(
-                "MAXVALUE",
-                Ref("SignedSegmentGrammar", optional=True),
-                Ref("NumericLiteralSegment"),
-            ),
-            Sequence("NO", "MAXVALUE"),
+        Sequence("NO", "MINVALUE"),
+        Sequence(
+            "MAXVALUE",
+            Ref("SignedSegmentGrammar", optional=True),
+            Ref("NumericLiteralSegment"),
         ),
+        Sequence("NO", "MAXVALUE"),
         Sequence(
             "START",
             Ref.keyword("WITH", optional=True),
@@ -5921,7 +5890,8 @@ class CreateSequenceOptionsSegment(ansi.CreateSequenceOptionsSegment):
             Ref("NumericLiteralSegment"),
         ),
         Sequence("CACHE", Ref("NumericLiteralSegment")),
-        OneOf("CYCLE", Sequence("NO", "CYCLE")),
+        "CYCLE",
+        Sequence("NO", "CYCLE"),
         Sequence("OWNED", "BY", OneOf("NONE", Ref("ColumnReferenceSegment"))),
     )
 
@@ -5958,22 +5928,18 @@ class AlterSequenceOptionsSegment(ansi.AlterSequenceOptionsSegment):
             Ref("SignedSegmentGrammar", optional=True),
             Ref("NumericLiteralSegment"),
         ),
-        OneOf(
-            Sequence(
-                "MINVALUE",
-                Ref("SignedSegmentGrammar", optional=True),
-                Ref("NumericLiteralSegment"),
-            ),
-            Sequence("NO", "MINVALUE"),
+        Sequence(
+            "MINVALUE",
+            Ref("SignedSegmentGrammar", optional=True),
+            Ref("NumericLiteralSegment"),
         ),
-        OneOf(
-            Sequence(
-                "MAXVALUE",
-                Ref("SignedSegmentGrammar", optional=True),
-                Ref("NumericLiteralSegment"),
-            ),
-            Sequence("NO", "MAXVALUE"),
+        Sequence("NO", "MINVALUE"),
+        Sequence(
+            "MAXVALUE",
+            Ref("SignedSegmentGrammar", optional=True),
+            Ref("NumericLiteralSegment"),
         ),
+        Sequence("NO", "MAXVALUE"),
         # N.B. The SEQUENCE NAME keywords are undocumented but are produced
         # by the pg_dump utility. See discussion in issue #1857.
         Sequence("SEQUENCE", "NAME", Ref("SequenceReferenceSegment")),
@@ -6007,7 +5973,7 @@ class AlterSequenceStatementSegment(ansi.AlterSequenceStatementSegment):
         Ref("IfExistsGrammar", optional=True),
         Ref("SequenceReferenceSegment"),
         OneOf(
-            AnyNumberOf(Ref("AlterSequenceOptionsSegment", optional=True)),
+            AnyNumberOf(Ref("AlterSequenceOptionsSegment")),
             Sequence(
                 "OWNER",
                 "TO",
@@ -6219,10 +6185,8 @@ class StatementSegment(ansi.StatementSegment):
             Ref("DropMaterializedViewStatementSegment"),
             Ref("RefreshMaterializedViewStatementSegment"),
             Ref("AlterDatabaseStatementSegment"),
-            Ref("DropDatabaseStatementSegment"),
             Ref("VacuumStatementSegment"),
             Ref("AlterFunctionStatementSegment"),
-            Ref("CreateViewStatementSegment"),
             Ref("AlterViewStatementSegment"),
             Ref("ListenStatementSegment"),
             Ref("NotifyStatementSegment"),
@@ -6353,14 +6317,12 @@ class CreateTriggerStatementSegment(ansi.CreateTriggerStatementSegment):
         Ref("TableReferenceSegment"),
         AnyNumberOf(
             Sequence("FROM", Ref("TableReferenceSegment")),
-            OneOf(
-                Sequence("NOT", "DEFERRABLE"),
-                Sequence(
-                    Ref.keyword("DEFERRABLE", optional=True),
-                    OneOf(
-                        Sequence("INITIALLY", "IMMEDIATE"),
-                        Sequence("INITIALLY", "DEFERRED"),
-                    ),
+            Sequence("NOT", "DEFERRABLE"),
+            Sequence(
+                Ref.keyword("DEFERRABLE", optional=True),
+                OneOf(
+                    Sequence("INITIALLY", "IMMEDIATE"),
+                    Sequence("INITIALLY", "DEFERRED"),
                 ),
             ),
             Sequence(
@@ -6382,11 +6344,9 @@ class CreateTriggerStatementSegment(ansi.CreateTriggerStatementSegment):
             ),
             Sequence("WHEN", Bracketed(Ref("ExpressionSegment"))),
         ),
-        Sequence(
-            "EXECUTE",
-            OneOf("FUNCTION", "PROCEDURE"),
-            Ref("FunctionSegment"),
-        ),
+        "EXECUTE",
+        OneOf("FUNCTION", "PROCEDURE"),
+        Ref("FunctionSegment"),
     )
 
 
@@ -6683,26 +6643,22 @@ class ConflictActionSegment(BaseSegment):
                 "SET",
                 ImplicitIndent,
                 Delimited(
-                    OneOf(
-                        Sequence(
-                            Ref("ColumnReferenceSegment"),
-                            Ref("EqualsSegment"),
-                            OneOf(Ref("ExpressionSegment"), "DEFAULT"),
-                        ),
-                        Sequence(
-                            Bracketed(Delimited(Ref("ColumnReferenceSegment"))),
-                            Ref("EqualsSegment"),
-                            Ref.keyword("ROW", optional=True),
-                            Bracketed(
-                                Delimited(OneOf(Ref("ExpressionSegment"), "DEFAULT"))
-                            ),
-                        ),
-                        Sequence(
-                            Bracketed(Delimited(Ref("ColumnReferenceSegment"))),
-                            Ref("EqualsSegment"),
-                            Bracketed(Ref("SelectableGrammar")),
-                        ),
-                    )
+                    Sequence(
+                        Ref("ColumnReferenceSegment"),
+                        Ref("EqualsSegment"),
+                        OneOf(Ref("ExpressionSegment"), "DEFAULT"),
+                    ),
+                    Sequence(
+                        Bracketed(Delimited(Ref("ColumnReferenceSegment"))),
+                        Ref("EqualsSegment"),
+                        Ref.keyword("ROW", optional=True),
+                        Bracketed(Delimited(Ref("ExpressionSegment"), "DEFAULT")),
+                    ),
+                    Sequence(
+                        Bracketed(Delimited(Ref("ColumnReferenceSegment"))),
+                        Ref("EqualsSegment"),
+                        Bracketed(Ref("SelectableGrammar")),
+                    ),
                 ),
                 Dedent,
                 Sequence("WHERE", Ref("ExpressionSegment"), optional=True),
@@ -6776,12 +6732,10 @@ class InsertStatementSegment(ansi.InsertStatementSegment):
             Ref("ReturningOldNewAliasesGrammar", optional=True),
             Indent,
             Delimited(
-                OneOf(
-                    Ref("StarSegment"),
-                    Sequence(
-                        Ref("ExpressionSegment"),
-                        Ref("AsAliasExpressionSegment", optional=True),
-                    ),
+                Ref("StarSegment"),
+                Sequence(
+                    Ref("ExpressionSegment"),
+                    Ref("AsAliasExpressionSegment", optional=True),
                 ),
             ),
             Dedent,
@@ -7436,15 +7390,13 @@ class TruncateStatementSegment(ansi.TruncateStatementSegment):
         Ref.keyword("TABLE", optional=True),
         Indent,
         Delimited(
-            OneOf(
-                Sequence(
-                    Ref.keyword("ONLY", optional=True),
-                    Ref("TableReferenceSegment"),
-                ),
-                Sequence(
-                    Ref("TableReferenceSegment"),
-                    Ref("StarSegment", optional=True),
-                ),
+            Sequence(
+                Ref.keyword("ONLY", optional=True),
+                Ref("TableReferenceSegment"),
+            ),
+            Sequence(
+                Ref("TableReferenceSegment"),
+                Ref("StarSegment", optional=True),
             ),
         ),
         Dedent,
@@ -7848,12 +7800,10 @@ class DeleteStatementSegment(ansi.DeleteStatementSegment):
             Ref("ReturningOldNewAliasesGrammar", optional=True),
             Indent,
             Delimited(
-                OneOf(
-                    Ref("StarSegment"),
-                    Sequence(
-                        Ref("ExpressionSegment"),
-                        Ref("AliasExpressionSegment", optional=True),
-                    ),
+                Ref("StarSegment"),
+                Sequence(
+                    Ref("ExpressionSegment"),
+                    Ref("AliasExpressionSegment", optional=True),
                 ),
             ),
             Dedent,
@@ -7955,12 +7905,10 @@ class UpdateStatementSegment(BaseSegment):
             Ref("ReturningOldNewAliasesGrammar", optional=True),
             Indent,
             Delimited(
-                OneOf(
-                    Ref("StarSegment"),
-                    Sequence(
-                        Ref("ExpressionSegment"),
-                        Ref("AliasExpressionSegment", optional=True),
-                    ),
+                Ref("StarSegment"),
+                Sequence(
+                    Ref("ExpressionSegment"),
+                    Ref("AliasExpressionSegment", optional=True),
                 ),
             ),
             Dedent,
@@ -8868,20 +8816,18 @@ class CreateForeignTableStatementSegment(BaseSegment):
             Ref("TableReferenceSegment"),
             Bracketed(
                 Delimited(
-                    OneOf(
+                    Sequence(
+                        Ref("ColumnReferenceSegment"),
+                        Ref("DatatypeSegment"),
+                        Ref("OptionsGrammar", optional=True),
                         Sequence(
-                            Ref("ColumnReferenceSegment"),
-                            Ref("DatatypeSegment"),
-                            Ref("OptionsGrammar", optional=True),
-                            Sequence(
-                                "COLLATE",
-                                Ref("CollationReferenceSegment"),
-                                optional=True,
-                            ),
-                            AnyNumberOf(Ref("ForeignTableColumnConstraintSegment")),
+                            "COLLATE",
+                            Ref("CollationReferenceSegment"),
+                            optional=True,
                         ),
-                        Ref("ForeignTableTableConstraintSegment"),
+                        AnyNumberOf(Ref("ForeignTableColumnConstraintSegment")),
                     ),
+                    Ref("ForeignTableTableConstraintSegment"),
                 ),
                 optional=True,
             ),
@@ -8890,42 +8836,34 @@ class CreateForeignTableStatementSegment(BaseSegment):
                 Bracketed(Delimited(Ref("TableReferenceSegment"))),
                 optional=True,
             ),
-            Sequence(
-                "SERVER",
-                Ref("ServerReferenceSegment"),
-            ),
+            "SERVER",
+            Ref("ServerReferenceSegment"),
             Ref("OptionsGrammar", optional=True),
         ),
         Sequence(
             Ref("CreateForeignTableGrammar"),
             Ref("IfNotExistsGrammar", optional=True),
             Ref("TableReferenceSegment"),
-            Sequence(
-                "PARTITION",
-                "OF",
-                Ref("TableReferenceSegment"),
-                Bracketed(
-                    Delimited(
-                        OneOf(
-                            Sequence(
-                                Ref("ColumnReferenceSegment"),
-                                Sequence("WITH", "OPTIONS", optional=True),
-                                AnyNumberOf(Ref("ForeignTableColumnConstraintSegment")),
-                            ),
-                            Ref("ForeignTableTableConstraintSegment"),
-                        )
+            "PARTITION",
+            "OF",
+            Ref("TableReferenceSegment"),
+            Bracketed(
+                Delimited(
+                    Sequence(
+                        Ref("ColumnReferenceSegment"),
+                        Sequence("WITH", "OPTIONS", optional=True),
+                        AnyNumberOf(Ref("ForeignTableColumnConstraintSegment")),
                     ),
-                    optional=True,
+                    Ref("ForeignTableTableConstraintSegment"),
                 ),
-                OneOf(
-                    Sequence("FOR", "VALUES", Ref("PartitionBoundSpecSegment")),
-                    "DEFAULT",
-                ),
+                optional=True,
             ),
-            Sequence(
-                "SERVER",
-                Ref("ServerReferenceSegment"),
+            OneOf(
+                Sequence("FOR", "VALUES", Ref("PartitionBoundSpecSegment")),
+                "DEFAULT",
             ),
+            "SERVER",
+            Ref("ServerReferenceSegment"),
             Ref("OptionsGrammar", optional=True),
         ),
     )
@@ -9115,7 +9053,6 @@ class CreateOperatorStatementSegment(BaseSegment):
                     OneOf("LEFTARG", "RIGHTARG"),
                     Ref("EqualsSegment"),
                     Ref("DatatypeSegment"),
-                    optional=True,
                 ),
                 Sequence(
                     OneOf("COMMUTATOR", "NEGATOR"),
@@ -9125,16 +9062,14 @@ class CreateOperatorStatementSegment(BaseSegment):
                         # pg_dump writes `OPERATOR(schema.name)`.
                         Ref("QualifiedOperatorSegment"),
                     ),
-                    optional=True,
                 ),
                 Sequence(
-                    OneOf("RESTRICT", "JOIN", OneOf("PROCEDURE", "FUNCTION")),
+                    OneOf("RESTRICT", "JOIN", "PROCEDURE", "FUNCTION"),
                     Ref("EqualsSegment"),
                     Ref("FunctionNameSegment"),
-                    optional=True,
                 ),
-                Ref.keyword("HASHES", optional=True),
-                Ref.keyword("MERGES", optional=True),
+                "HASHES",
+                "MERGES",
             )
         ),
     )
@@ -9430,22 +9365,20 @@ class AlterForeignTableStatementSegment(BaseSegment):
         "ALTER",
         "FOREIGN",
         "TABLE",
-        Sequence(
-            Ref("IfExistsGrammar", optional=True),
-            Ref.keyword("ONLY", optional=True),
-            Ref("TableReferenceSegment"),
-            Ref("StarSegment", optional=True),
-            OneOf(
-                Delimited(Ref("AlterForeignTableActionSegment")),
-                Sequence(
-                    "RENAME",
-                    Ref.keyword("COLUMN", optional=True),
-                    Ref("ColumnReferenceSegment"),
-                    "TO",
-                    Ref("ColumnReferenceSegment"),
-                ),
-                Sequence("RENAME", "TO", Ref("TableReferenceSegment")),
+        Ref("IfExistsGrammar", optional=True),
+        Ref.keyword("ONLY", optional=True),
+        Ref("TableReferenceSegment"),
+        Ref("StarSegment", optional=True),
+        OneOf(
+            Delimited(Ref("AlterForeignTableActionSegment")),
+            Sequence(
+                "RENAME",
+                Ref.keyword("COLUMN", optional=True),
+                Ref("ColumnReferenceSegment"),
+                "TO",
+                Ref("ColumnReferenceSegment"),
             ),
+            Sequence("RENAME", "TO", Ref("TableReferenceSegment")),
         ),
     )
 
@@ -9760,12 +9693,10 @@ class MergeStatementSegment(ansi.MergeStatementSegment):
                     Ref("ReturningOldNewAliasesGrammar", optional=True),
                     Indent,
                     Delimited(
-                        OneOf(
-                            Ref("StarSegment"),
-                            Sequence(
-                                Ref("ExpressionSegment"),
-                                Ref("AliasExpressionSegment", optional=True),
-                            ),
+                        Ref("StarSegment"),
+                        Sequence(
+                            Ref("ExpressionSegment"),
+                            Ref("AliasExpressionSegment", optional=True),
                         ),
                     ),
                     Dedent,
