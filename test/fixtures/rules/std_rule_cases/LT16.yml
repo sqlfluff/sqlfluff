@@ -1,0 +1,181 @@
+rule: LT16
+
+# LT16 is disabled by default. The cases below exercise the rule's logic, so
+# they enable it explicitly. Applied to every case without its own `configs`.
+configs:
+  rules:
+    layout.group_order_targets:
+      force_enable: true
+
+test_pass_disabled_by_default:
+  # Setting only the dialect replaces the file-level config above, so no
+  # LT16 config is given and the rule's default (disabled) applies.
+  pass_str: |
+    select a, b from t group by a, b order by a, b
+  configs:
+    core:
+      dialect: ansi
+
+test_fail_group_by_targets_on_same_line:
+  # The example from issue #7842.
+  fail_str: |
+    select
+      a,
+      b
+    from
+      fct
+    group by
+      a, b;
+  fix_str: |
+    select
+      a,
+      b
+    from
+      fct
+    group by
+      a,
+    b;
+
+test_fail_targets_on_keyword_line:
+  fail_str: |
+    select a from t group by a, b order by a desc, b nulls first
+  fix_str: |
+    select a from t group by
+    a,
+    b order by
+    a desc,
+    b nulls first
+
+test_pass_single_target:
+  # A single target may stay on the same line as the keyword.
+  pass_str: |
+    select a from t group by a order by a desc
+
+test_pass_targets_on_separate_lines:
+  pass_str: |
+    select a, b
+    from t
+    group by
+        a,
+        b
+    order by
+        a,
+        b
+
+test_pass_leading_commas:
+  pass_str: |
+    select a, b
+    from t
+    group by
+        a
+        , b
+
+test_fail_multiline_target:
+  # A target must start on a new line if the previous one ends on its line.
+  fail_str: |
+    select a from t
+    group by
+        coalesce(
+            a, b
+        ), c
+  fix_str: |
+    select a from t
+    group by
+        coalesce(
+            a, b
+        ),
+    c
+
+test_fail_comment_between_targets:
+  # The comment stays with the target before it.
+  fail_str: |
+    select a from t
+    group by
+        a, /* first */ b
+  fix_str: |
+    select a from t
+    group by
+        a, /* first */
+    b
+
+test_fail_order_by_after_union:
+  fail_str: |
+    select a, b from t
+    union all
+    select a, b from u
+    order by a, b
+  fix_str: |
+    select a, b from t
+    union all
+    select a, b from u
+    order by
+    a,
+    b
+
+test_pass_rollup_is_single_target:
+  # Commas within `ROLLUP(...)` don't separate the clause's targets.
+  pass_str: |
+    select a, b, count(*) from t group by rollup(a, b)
+
+test_pass_window_order_by:
+  # An ORDER BY within a window is part of an expression.
+  pass_str: |
+    select row_number() over (partition by a order by b, c) from t
+
+test_pass_within_group_order_by:
+  pass_str: |
+    select listagg(a, ',') within group (order by b, c) from t
+  configs:
+    core:
+      dialect: snowflake
+    rules:
+      layout.group_order_targets:
+        force_enable: true
+
+test_pass_aggregate_order_by:
+  pass_str: |
+    select array_agg(a order by b, c) from t
+  configs:
+    core:
+      dialect: bigquery
+    rules:
+      layout.group_order_targets:
+        force_enable: true
+
+test_fail_bigquery_group_and_order_by:
+  fail_str: |
+    from t
+    |> aggregate count(*) group and order by a, b desc
+  fix_str: |
+    from t
+    |> aggregate count(*) group and order by
+    a,
+    b desc
+  configs:
+    core:
+      dialect: bigquery
+    rules:
+      layout.group_order_targets:
+        force_enable: true
+
+test_pass_teradata_stat_order_by:
+  # Teradata's COLLECT STATISTICS ORDER BY only takes a single column.
+  pass_str: |
+    collect statistics index (a, b) order by values (a) on t;
+  configs:
+    core:
+      dialect: teradata
+    rules:
+      layout.group_order_targets:
+        force_enable: true
+
+test_pass_clickhouse_merge_tree_order_by:
+  # A MergeTree sort key with several columns is a single tuple.
+  pass_str: |
+    create table t (a Int32, b Int32) engine = MergeTree order by (a, b);
+  configs:
+    core:
+      dialect: clickhouse
+    rules:
+      layout.group_order_targets:
+        force_enable: true
