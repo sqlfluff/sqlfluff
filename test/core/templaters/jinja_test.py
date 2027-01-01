@@ -3032,3 +3032,52 @@ def test__templater_jinja_single_pass_compile_errors_and_overrides():
     assert custom_render.raw_calls == 1
     assert not viols_r
     assert str(out_r) == "SELECT 5;\n"
+
+
+def test__jinja_analyzer_track_call_preserves_right_trim():
+    """track_call() keeps `-%}` right-trimming without breaking `-`-prefixed delimiters."""
+    cfg = FluffConfig(overrides={"dialect": "ansi"})
+    templater = JinjaTemplater()
+
+    out_ws, viols_ws = templater.process(
+        in_str=(
+            "{% macro wrap() %}[{{ caller() }}]{% endmacro %}"
+            "{% call wrap() -%}\n  SELECT 1\n{% endcall %}"
+        ),
+        fname="test.sql",
+        config=cfg,
+    )
+    assert not viols_ws
+    assert str(out_ws) == "[SELECT 1\n]"
+
+    out_len, viols_len = templater.process(
+        in_str=(
+            "{% macro wrap() %}{{ caller() | length }}{% endmacro %}"
+            "{% call wrap() -%}\nSELECT 1234567890{% endcall %}"
+        ),
+        fname="test.sql",
+        config=cfg,
+    )
+    assert not viols_len
+    assert str(out_len) == "17"
+
+    # A custom closing delimiter starting with `-` must not be mistaken for a
+    # whitespace-trim modifier.
+    class DashDelimTemplater(JinjaTemplater):
+        def _get_jinja_env(self, config=None):
+            return SandboxedEnvironment(
+                keep_trailing_newline=True,
+                block_start_string="<%",
+                block_end_string="-%>",
+            )
+
+    out_dash, viols_dash = DashDelimTemplater().process(
+        in_str=(
+            "<% macro wrap() -%>[{{ caller() }}]<% endmacro -%>"
+            "<% call wrap() -%>  SELECT 1<% endcall -%>"
+        ),
+        fname="test.sql",
+        config=cfg,
+    )
+    assert not viols_dash
+    assert str(out_dash) == "[  SELECT 1]"

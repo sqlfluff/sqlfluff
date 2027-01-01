@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: 0ccd7b74f3eb6e4eb7da2fd32bf670064eef92fad3d1439abca4f02c25f1a724
+_hash: 6f6801c90ae0797a1471383f2ebee2239b38631c8d8067695baccb48f2003a04
 file:
 - statement:
     alter_table_statement:
@@ -754,4 +754,72 @@ file:
           end_bracket: )
     - keyword: PARTITIONS
     - numeric_literal: '4'
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: t
+    - keyword: PARTITION
+    - keyword: BY
+    - keyword: RANGE
+    - expression:
+        bracketed:
+          start_bracket: (
+          expression:
+            function:
+              function_name:
+                function_name_identifier: YEAR
+              function_contents:
+                bracketed:
+                  start_bracket: (
+                  expression:
+                    column_reference:
+                      naked_identifier: d
+                  end_bracket: )
+          end_bracket: )
+    - keyword: SUBPARTITION
+    - keyword: BY
+    - keyword: LINEAR
+    - keyword: HASH
+    - expression:
+        bracketed:
+          start_bracket: (
+          expression:
+            function:
+              function_name:
+                function_name_identifier: TO_DAYS
+              function_contents:
+                bracketed:
+                  start_bracket: (
+                  expression:
+                    column_reference:
+                      naked_identifier: d
+                  end_bracket: )
+          end_bracket: )
+    - keyword: SUBPARTITIONS
+    - numeric_literal: '2'
+    - bracketed:
+      - start_bracket: (
+      - keyword: PARTITION
+      - column_reference:
+          naked_identifier: p0
+      - keyword: VALUES
+      - keyword: LESS
+      - keyword: THAN
+      - bracketed:
+          start_bracket: (
+          expression:
+            numeric_literal: '1990'
+          end_bracket: )
+      - comma: ','
+      - keyword: PARTITION
+      - column_reference:
+          naked_identifier: p1
+      - keyword: VALUES
+      - keyword: LESS
+      - keyword: THAN
+      - keyword: MAXVALUE
+      - end_bracket: )
 - statement_terminator: ;

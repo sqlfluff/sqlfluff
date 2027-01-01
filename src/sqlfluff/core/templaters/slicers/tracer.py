@@ -784,6 +784,14 @@ class JinjaAnalyzer:
         unique_alternate_id = self.next_slice_id()
         open_ = m_open.group(1)
         close_ = m_close.group(1)
+        # Preserve right whitespace stripping (`-%}`) on `{% call %}` because
+        # `inside_set_macro_or_call` suppresses zero-length literal markers on
+        # the trailing whitespace slice right after this tag.
+        if (
+            m_close.start(1) > m_close.start(0)
+            and m_close.string[m_close.start(1) - 1] == "-"
+        ):
+            close_ = f"-{close_}"
         # Here, we still need to evaluate the original tag contents, e.g. in
         # case it has intentional side effects, but also return a slice ID
         # for tracking.
