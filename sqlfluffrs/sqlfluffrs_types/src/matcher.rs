@@ -503,14 +503,16 @@ mod tests {
 
     #[test]
     fn first_byte_set_ascii_and_non_ascii() {
-        assert!(FirstByteSet::ANY.contains_ascii(0));
-        assert!(FirstByteSet::ANY.contains_ascii(63));
-        assert!(FirstByteSet::ANY.contains_ascii(64));
-        assert!(FirstByteSet::ANY.contains_ascii(127));
-        assert!(FirstByteSet::ANY.non_ascii);
+        const {
+            assert!(FirstByteSet::ANY.contains_ascii(0));
+            assert!(FirstByteSet::ANY.contains_ascii(63));
+            assert!(FirstByteSet::ANY.contains_ascii(64));
+            assert!(FirstByteSet::ANY.contains_ascii(127));
+            assert!(FirstByteSet::ANY.non_ascii);
 
-        assert!(!FirstByteSet::EMPTY.contains_ascii(b'a'));
-        assert!(!FirstByteSet::EMPTY.non_ascii);
+            assert!(!FirstByteSet::EMPTY.contains_ascii(b'a'));
+            assert!(!FirstByteSet::EMPTY.non_ascii);
+        }
 
         let lo = FirstByteSet::from_byte(b'\'');
         assert!(lo.contains_ascii(b'\''));
