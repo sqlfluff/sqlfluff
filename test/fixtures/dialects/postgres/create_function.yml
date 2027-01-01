@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: 84d0ba13a7b6d75009d22312e4b1692d0d82a92154e74eb2d10675ef31dae10e
+_hash: a066e43d440e7b0a8e20b46a12d01d84e5c8195d7468c2ecbfa3de7852b06e08
 file:
 - statement:
     create_function_statement:
@@ -347,7 +347,7 @@ file:
     - keyword: CREATE
     - keyword: TYPE
     - data_type:
-        data_type_identifier: dup_result
+        naked_identifier: dup_result
     - keyword: AS
     - bracketed:
       - start_bracket: (
@@ -372,7 +372,7 @@ file:
           end_bracket: )
     - keyword: RETURNS
     - data_type:
-        data_type_identifier: dup_result
+        naked_identifier: dup_result
     - function_definition:
         keyword: AS
         quoted_literal: "$$ SELECT $1, CAST($1 AS text) || ' is text' $$"
@@ -799,7 +799,7 @@ file:
     - keyword: RETURNS
     - keyword: SETOF
     - data_type:
-        data_type_identifier: data
+        naked_identifier: data
     - function_definition:
       - keyword: STABLE
       - keyword: PARALLEL
@@ -953,9 +953,9 @@ file:
         - end_bracket: )
     - keyword: returns
     - data_type:
-        naked_identifier: storage
-        dot: .
-        data_type_identifier: dimensions
+      - naked_identifier: storage
+      - dot: .
+      - naked_identifier: dimensions
     - function_definition:
       - language_clause:
           keyword: language

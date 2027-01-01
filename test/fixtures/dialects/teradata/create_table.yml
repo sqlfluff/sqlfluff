@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: 1e91e7f791ecc53d2168b17a3160ff54a110e9c557547eb04a27c57bafce9182
+_hash: cce9863574e0ac0b74b83976d84761a3cdb2e57296915d76c18636e50c3d1751
 file:
 - statement:
     create_table_statement:
@@ -27,7 +27,7 @@ file:
                 end_bracket: )
           - keyword: character
           - keyword: set
-          - naked_identifier: unicode
+          - character_set: unicode
           column_constraint_segment:
           - keyword: not
           - keyword: 'null'
@@ -44,7 +44,7 @@ file:
                 end_bracket: )
           - keyword: character
           - keyword: set
-          - naked_identifier: unicode
+          - character_set: unicode
           column_constraint_segment:
           - keyword: not
           - keyword: 'null'
@@ -76,7 +76,7 @@ file:
                 end_bracket: )
           - keyword: character
           - keyword: set
-          - naked_identifier: unicode
+          - character_set: unicode
           column_constraint_segment:
           - keyword: not
           - keyword: 'null'
@@ -93,7 +93,7 @@ file:
                 end_bracket: )
           - keyword: character
           - keyword: set
-          - naked_identifier: unicode
+          - character_set: unicode
           column_constraint_segment:
           - keyword: not
           - keyword: 'null'
@@ -428,7 +428,7 @@ file:
                 end_bracket: )
           - keyword: CHARACTER
           - keyword: SET
-          - naked_identifier: LATIN
+          - character_set: LATIN
           - keyword: NOT
           - keyword: CASESPECIFIC
           column_constraint_segment:
@@ -549,7 +549,7 @@ file:
                 end_bracket: )
           - keyword: CHARACTER
           - keyword: SET
-          - naked_identifier: LATIN
+          - character_set: LATIN
           - keyword: NOT
           - keyword: CASESPECIFIC
           td_column_attribute_constraint:
@@ -637,7 +637,7 @@ file:
                 end_bracket: )
           - keyword: character
           - keyword: set
-          - naked_identifier: unicode
+          - character_set: unicode
           column_constraint_segment:
           - keyword: not
           - keyword: 'null'
@@ -654,7 +654,7 @@ file:
                 end_bracket: )
           - keyword: character
           - keyword: set
-          - naked_identifier: unicode
+          - character_set: unicode
           column_constraint_segment:
           - keyword: not
           - keyword: 'null'
@@ -686,7 +686,7 @@ file:
                 end_bracket: )
           - keyword: character
           - keyword: set
-          - naked_identifier: unicode
+          - character_set: unicode
           column_constraint_segment:
           - keyword: not
           - keyword: 'null'
@@ -703,7 +703,7 @@ file:
                 end_bracket: )
           - keyword: character
           - keyword: set
-          - naked_identifier: unicode
+          - character_set: unicode
           column_constraint_segment:
           - keyword: not
           - keyword: 'null'
@@ -978,7 +978,7 @@ file:
                 end_bracket: )
           - keyword: CHARACTER
           - keyword: SET
-          - naked_identifier: LATIN
+          - character_set: LATIN
           - keyword: NOT
           - keyword: CASESPECIFIC
           column_constraint_segment:
