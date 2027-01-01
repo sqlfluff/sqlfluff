@@ -144,6 +144,7 @@ jobs:
               GL03: item => `Nested \`OneOf\` within ${grammar(item.parent)}. Consider flattening its alternatives if matching behavior is preserved.`,
               GL04: () => 'This alternative duplicates an earlier one. Remove the later alternative.',
               GL05: item => `The outer ${grammar(item.parent)} ignores \`optional=True\` on this alternative. Remove the flag.`,
+              GL06: () => 'Use a keyword string in place of this `Ref.keyword()` call.',
             };
             const findings = report.findings.filter(item =>
               validLocation(item?.anchor) && typeof item.rule === 'string' && Object.hasOwn(messages, item.rule));
