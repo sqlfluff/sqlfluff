@@ -54,6 +54,9 @@ class Rule_RF04(BaseRule):
         "ignore_words_regex",
     ]
 
+    quoted_identifiers_policy: str
+    unquoted_identifiers_policy: str
+
     def _eval(self, context: RuleContext) -> Optional[LintResult]:
         """Keywords should not be used as identifiers."""
         # Config type hints
@@ -77,32 +80,32 @@ class Rule_RF04(BaseRule):
         ):
             return LintResult(memory=context.memory)
 
+        # A CTE name declares a table alias without an alias_expression.
+        # Only the declaration, not subsequent table references, belongs here.
+        def applies(policy: str) -> bool:
+            if context.parent_stack and context.parent_stack[-1].is_type(
+                "common_table_expression"
+            ):
+                return policy in ("all", "aliases", "table_aliases")
+            return identifiers_policy_applicable(policy, context.parent_stack)
+
         if (
-            (
-                context.segment.is_type("naked_identifier")
-                and identifiers_policy_applicable(
-                    self.unquoted_identifiers_policy,  # type: ignore
-                    context.parent_stack,
-                )
-                and (
-                    context.segment.raw.upper()
-                    in context.dialect.sets("unreserved_keywords")
-                )
+            context.segment.is_type("naked_identifier")
+            and applies(self.unquoted_identifiers_policy)
+            and (
+                context.segment.raw.upper()
+                in context.dialect.sets("unreserved_keywords")
             )
-            or (
-                context.segment.is_type("quoted_identifier")
-                and identifiers_policy_applicable(
-                    self.quoted_identifiers_policy,  # type: ignore
-                    context.parent_stack,
-                )
-                and (
-                    context.segment.raw.upper()[1:-1]
-                    in context.dialect.sets("unreserved_keywords")
-                    or context.segment.raw.upper()[1:-1]
-                    in context.dialect.sets("reserved_keywords")
-                    or context.segment.raw.upper()[1:-1]
-                    in context.dialect.sets("future_reserved_keywords")
-                )
+        ) or (
+            context.segment.is_type("quoted_identifier")
+            and applies(self.quoted_identifiers_policy)
+            and (
+                context.segment.raw.upper()[1:-1]
+                in context.dialect.sets("unreserved_keywords")
+                or context.segment.raw.upper()[1:-1]
+                in context.dialect.sets("reserved_keywords")
+                or context.segment.raw.upper()[1:-1]
+                in context.dialect.sets("future_reserved_keywords")
             )
         ):
             return LintResult(anchor=context.segment)

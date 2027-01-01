@@ -301,3 +301,52 @@ test_pass_tsql_builtin_type_names_as_aliases:
   configs:
     core:
       dialect: tsql
+
+test_fail_redshift_cte_keyword:
+  fail_str: WITH sum AS (SELECT 1 AS amount) SELECT sum.amount FROM sum
+  configs:
+    core:
+      dialect: redshift
+  violations:
+    - start_line_no: 1
+      start_line_pos: 6
+      start_file_pos: 5
+      end_line_no: 1
+      end_line_pos: 9
+      end_file_pos: 8
+      description: Keywords should not be used as identifiers.
+      name: references.keywords
+      warning: false
+      fixes: []
+
+test_fail_quoted_cte_table_alias:
+  fail_str: WITH "select" AS (SELECT 1) SELECT * FROM "select"
+  configs:
+    rules:
+      references.keywords:
+        quoted_identifiers_policy: table_aliases
+  violations:
+    - start_line_no: 1
+      start_line_pos: 6
+      start_file_pos: 5
+      end_line_no: 1
+      end_line_pos: 14
+      end_file_pos: 13
+      description: Keywords should not be used as identifiers.
+      name: references.keywords
+      warning: false
+      fixes: []
+
+test_pass_cte_name_is_not_a_column_alias:
+  pass_str: WITH parameter AS (SELECT 1) SELECT * FROM parameter
+  configs:
+    rules:
+      references.keywords:
+        unquoted_identifiers_policy: column_aliases
+
+test_pass_ignored_cte_name:
+  pass_str: WITH parameter AS (SELECT 1) SELECT * FROM parameter
+  configs:
+    rules:
+      references.keywords:
+        ignore_words: parameter
