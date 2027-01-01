@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: 829fb4b9fa7c489b4c7d36acd4902530518e6c17ff281bd64ac4e3af748e754a
+_hash: ee687cc2a55cd1ff0b037f3eec5c7551eb46cbb30ae7756a82f64a02d484b421
 file:
 - statement:
     create_table_statement:
@@ -130,5 +130,40 @@ file:
           naked_identifier: compression
           data_type:
             keyword: int
+      - end_bracket: )
+- statement_terminator: ;
+- statement:
+    create_table_statement:
+    - keyword: CREATE
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: like_compression_test
+    - bracketed:
+        start_bracket: (
+        keyword: LIKE
+        table_reference:
+          naked_identifier: compression_test
+        like_option_segment:
+        - keyword: INCLUDING
+        - keyword: COMPRESSION
+        end_bracket: )
+- statement_terminator: ;
+- statement:
+    create_table_statement:
+    - keyword: CREATE
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: like_mixed_test
+    - bracketed:
+      - start_bracket: (
+      - keyword: LIKE
+      - table_reference:
+          naked_identifier: compression_test
+      - like_option_segment:
+        - keyword: INCLUDING
+        - keyword: ALL
+      - like_option_segment:
+        - keyword: EXCLUDING
+        - keyword: COMPRESSION
       - end_bracket: )
 - statement_terminator: ;

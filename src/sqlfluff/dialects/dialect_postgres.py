@@ -4980,7 +4980,7 @@ class VacuumStatementSegment(BaseSegment):
 class LikeOptionSegment(BaseSegment):
     """Like Option Segment.
 
-    As specified in https://www.postgresql.org/docs/13/sql-createtable.html
+    As specified in https://www.postgresql.org/docs/17/sql-createtable.html
     """
 
     type = "like_option_segment"
@@ -4989,6 +4989,7 @@ class LikeOptionSegment(BaseSegment):
         OneOf("INCLUDING", "EXCLUDING"),
         OneOf(
             "COMMENTS",
+            "COMPRESSION",
             "CONSTRAINTS",
             "DEFAULTS",
             "GENERATED",

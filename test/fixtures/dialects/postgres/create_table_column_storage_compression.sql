@@ -22,3 +22,10 @@ CREATE TABLE combined_test (
 
 -- STORAGE and COMPRESSION are non-reserved, so they still work as column names.
 CREATE TABLE kw_names (storage text, compression int);
+
+-- Copying the compression method from another table.
+CREATE TABLE like_compression_test (LIKE compression_test INCLUDING COMPRESSION);
+
+CREATE TABLE like_mixed_test (
+    LIKE compression_test INCLUDING ALL EXCLUDING COMPRESSION
+);
