@@ -1123,6 +1123,10 @@ class SelectClauseElementSegment(ansi.SelectClauseElementSegment):
             Ref("WildcardExpressionSegment"),
         ),
         Sequence(
+            Ref("PrefixAliasExpressionSegment"),
+            Ref("BaseExpressionElementGrammar"),
+        ),
+        Sequence(
             Ref(
                 "BaseExpressionElementGrammar",
             ),
@@ -1430,14 +1434,46 @@ class FromExpressionElementSegment(ansi.FromExpressionElementSegment):
         Ref("SamplingExpressionSegment", optional=True),
     )
 
+    # A prefix alias (`a: tbl`) cannot be combined with a trailing alias.
+    _prefix_aliased_from_expression_element = Sequence(
+        Ref("PrefixAliasExpressionSegment"),
+        OptionallyBracketed(Ref("TableExpressionSegment")),
+        Ref("TemporalQuerySegment", optional=True),
+        Ref("SamplingExpressionSegment", optional=True),
+    )
+
     match_grammar: Matchable = OneOf(
+        _prefix_aliased_from_expression_element,
         _base_from_expression_element,
         Bracketed(
             Sequence(
-                _base_from_expression_element,
+                OneOf(
+                    _prefix_aliased_from_expression_element,
+                    _base_from_expression_element,
+                ),
                 AnyNumberOf(Ref("JoinClauseSegment")),
             ),
         ),
+    )
+
+
+class PrefixAliasOperatorSegment(ansi.AsAliasOperatorSegment):
+    """The colon which follows a prefix alias."""
+
+    type = "prefix_alias_operator"
+    match_grammar: Matchable = Ref("ColonSegment")
+
+
+class PrefixAliasExpressionSegment(BaseSegment):
+    """An alias written before the thing it names, e.g. `a: 1`.
+
+    https://duckdb.org/2025/02/25/prefix-aliases-in-sql
+    """
+
+    type = "alias_expression"
+    match_grammar: Matchable = Sequence(
+        Ref("SingleIdentifierGrammar"),
+        Ref("PrefixAliasOperatorSegment"),
     )
 
 

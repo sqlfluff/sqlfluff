@@ -69,6 +69,10 @@ class Rule_AL01(BaseRule):
             )
 
             if as_keyword:
+                # The colon of a prefix alias (`a: tbl`) cannot be removed.
+                if as_keyword.raw == ":":
+                    return None
+
                 if self.aliasing == "implicit":
                     self.logger.debug("Removing AS keyword and respacing.")
                     whitespace: Optional[BaseSegment] = context.segment.get_child(

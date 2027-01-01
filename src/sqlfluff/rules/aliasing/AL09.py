@@ -158,8 +158,9 @@ class Rule_AL09(BaseRule):
             )
 
             # If the alias keyword is '=', then no whitespace have to be present
-            # between the alias_keyword and the alias_identifier
-            if alias_keyword_raw != "=" and not quoted_without_whitespace:
+            # between the alias_keyword and the alias_identifier. The same is
+            # true of the ':' which follows a prefix alias.
+            if alias_keyword_raw not in ("=", ":") and not quoted_without_whitespace:
                 if not (whitespace and alias_identifier):  # pragma: no cover
                     # We *should* expect all of these to be non-null, but some bug
                     # reports suggest that that isn't always the case for some
