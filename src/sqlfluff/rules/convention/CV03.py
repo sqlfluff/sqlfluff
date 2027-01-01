@@ -3,7 +3,13 @@
 from typing import Optional
 
 from sqlfluff.core.parser import BaseSegment, SymbolSegment
-from sqlfluff.core.rules import BaseRule, LintFix, LintResult, RuleContext
+from sqlfluff.core.rules import (
+    BaseRule,
+    EvalResultType,
+    LintFix,
+    LintResult,
+    RuleContext,
+)
 from sqlfluff.core.rules.crawlers import SegmentSeekerCrawler
 from sqlfluff.utils.functional import FunctionalContext, sp
 
@@ -58,7 +64,7 @@ class Rule_CV03(BaseRule):
     crawl_behaviour = SegmentSeekerCrawler({"select_clause", "create_table_statement"})
     is_fix_compatible = True
 
-    def _eval(self, context: RuleContext) -> Optional[LintResult]:
+    def _eval(self, context: RuleContext) -> EvalResultType:
         """Trailing commas within select clause."""
         # Config type hints
         self.select_clause_trailing_comma: str
@@ -147,10 +153,24 @@ class Rule_CV03(BaseRule):
             # The last code segment is the closing bracket.
             if len(code) < 2 or not code[-2].is_type("comma"):
                 continue
+            # In a templated loop every comma comes from the same place in the
+            # source, so removing the last one would remove them all.
+            comma = code[-2]
+            fixes = [LintFix.delete(comma)]
+            if comma.pos_marker:
+                source_position = comma.pos_marker.source_position()
+                if any(
+                    other is not comma
+                    and other.is_type("comma")
+                    and other.pos_marker
+                    and other.pos_marker.source_position() == source_position
+                    for other in code
+                ):
+                    fixes = []
             results.append(
                 LintResult(
-                    anchor=code[-2],
-                    fixes=[LintFix.delete(code[-2])],
+                    anchor=comma,
+                    fixes=fixes,
                     description="Trailing comma in CREATE TABLE forbidden",
                 )
             )

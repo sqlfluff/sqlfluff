@@ -217,3 +217,17 @@ test_pass_create_table_without_trailing_comma:
     rules:
       convention.select_trailing_comma:
         create_table_trailing_comma: forbid
+
+test_fail_create_table_trailing_comma_from_loop_not_fixed:
+  fail_str: |
+    CREATE TABLE t (
+    {% for c in ['a', 'b'] %}
+        {{ c }} INT64,
+    {% endfor %}
+    )
+  configs:
+    core:
+      dialect: bigquery
+    rules:
+      convention.select_trailing_comma:
+        create_table_trailing_comma: forbid
