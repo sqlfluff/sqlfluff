@@ -22,3 +22,5 @@ FROM p: tbl
 INNER JOIN q: other_tbl ON p.a = q.a;
 
 SELECT * FROM (x: tbl INNER JOIN y: other_tbl ON x.a = y.a);
+
+SELECT * FROM tbl, s: LATERAL (SELECT tbl.a);

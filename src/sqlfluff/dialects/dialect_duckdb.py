@@ -1437,6 +1437,7 @@ class FromExpressionElementSegment(ansi.FromExpressionElementSegment):
     # A prefix alias (`a: tbl`) cannot be combined with a trailing alias.
     _prefix_aliased_from_expression_element = Sequence(
         Ref("PrefixAliasExpressionSegment"),
+        Ref("PreTableFunctionKeywordsGrammar", optional=True),
         OptionallyBracketed(Ref("TableExpressionSegment")),
         Ref("TemporalQuerySegment", optional=True),
         Ref("SamplingExpressionSegment", optional=True),
