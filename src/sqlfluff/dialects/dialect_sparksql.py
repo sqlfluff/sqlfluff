@@ -704,7 +704,6 @@ sparksql_dialect.add(
         # Separated here because these allow for additional commands
         # Similar to DataSourcesV2
         "DELTA",  # https://github.com/delta-io/delta
-        "CSV",
         "ICEBERG",
         "TEXT",
         "BINARYFILE",
@@ -833,24 +832,6 @@ sparksql_dialect.add(
         ),
         Bracketed(
             Delimited(
-                OneOf(
-                    Ref("ColumnDefinitionSegment"),
-                    Sequence(
-                        Ref("ColumnReferenceSegment"),
-                        Ref("EqualsSegment", optional=True),
-                        Ref("LiteralGrammar", optional=True),
-                        Ref("CommentGrammar", optional=True),
-                    ),
-                    Ref("IcebergTransformationSegment", optional=True),
-                ),
-            ),
-        ),
-    ),
-    PartitionFieldGrammar=Sequence(
-        "PARTITION",
-        "FIELD",
-        Delimited(
-            OneOf(
                 Ref("ColumnDefinitionSegment"),
                 Sequence(
                     Ref("ColumnReferenceSegment"),
@@ -858,22 +839,34 @@ sparksql_dialect.add(
                     Ref("LiteralGrammar", optional=True),
                     Ref("CommentGrammar", optional=True),
                 ),
-                Ref("IcebergTransformationSegment", optional=True),
+                Ref("IcebergTransformationSegment"),
             ),
+        ),
+    ),
+    PartitionFieldGrammar=Sequence(
+        "PARTITION",
+        "FIELD",
+        Delimited(
+            Ref("ColumnDefinitionSegment"),
+            Sequence(
+                Ref("ColumnReferenceSegment"),
+                Ref("EqualsSegment", optional=True),
+                Ref("LiteralGrammar", optional=True),
+                Ref("CommentGrammar", optional=True),
+            ),
+            Ref("IcebergTransformationSegment"),
         ),
         Sequence(
             Ref.keyword("WITH", optional=True),
             Delimited(
-                OneOf(
-                    Ref("ColumnDefinitionSegment"),
-                    Sequence(
-                        Ref("ColumnReferenceSegment"),
-                        Ref("EqualsSegment", optional=True),
-                        Ref("LiteralGrammar", optional=True),
-                        Ref("CommentGrammar", optional=True),
-                    ),
-                    Ref("IcebergTransformationSegment", optional=True),
+                Ref("ColumnDefinitionSegment"),
+                Sequence(
+                    Ref("ColumnReferenceSegment"),
+                    Ref("EqualsSegment", optional=True),
+                    Ref("LiteralGrammar", optional=True),
+                    Ref("CommentGrammar", optional=True),
                 ),
+                Ref("IcebergTransformationSegment"),
             ),
             optional=True,
         ),
@@ -1027,11 +1020,11 @@ sparksql_dialect.add(
                     Sequence(
                         OneOf(
                             Ref("ColumnFieldDefinitionSegment"),
-                            Ref("TableConstraintSegment", optional=True),
+                            Ref("TableConstraintSegment"),
                         ),
                         Ref("CommentGrammar", optional=True),
                     ),
-                    Ref("ConstraintStatementSegment", optional=True),
+                    Ref("ConstraintStatementSegment"),
                 ),
             ),
             # Like Syntax
@@ -1376,27 +1369,25 @@ class SemiStructuredAccessorSegment(BaseSegment):
         ),
         Ref("ArrayAccessorSegment", optional=True),
         AnyNumberOf(
-            OneOf(
-                Sequence(
-                    OneOf(
-                        # Can be delimited by dots or colons
-                        Ref("DotSegment"),
-                        Ref("ColonSegment"),
-                    ),
-                    OneOf(
-                        Ref("NakedSemiStructuredElementSegment"),
-                        Bracketed(
-                            Ref("QuotedSemiStructuredElementSegment"),
-                            bracket_type="square",
-                        ),
-                        Ref("BackQuotedIdentifierSegment"),
-                    ),
-                    allow_gaps=True,
+            Sequence(
+                OneOf(
+                    # Can be delimited by dots or colons
+                    Ref("DotSegment"),
+                    Ref("ColonSegment"),
                 ),
-                # `[ * ]` may follow an element directly, with no delimiter.
-                Bracketed(Ref("StarSegment"), bracket_type="square"),
+                OneOf(
+                    Ref("NakedSemiStructuredElementSegment"),
+                    Bracketed(
+                        Ref("QuotedSemiStructuredElementSegment"),
+                        bracket_type="square",
+                    ),
+                    Ref("BackQuotedIdentifierSegment"),
+                ),
+                allow_gaps=True,
             ),
-            Ref("ArrayAccessorSegment", optional=True),
+            # `[ * ]` may follow an element directly, with no delimiter.
+            Bracketed(Ref("StarSegment"), bracket_type="square"),
+            Ref("ArrayAccessorSegment"),
             allow_gaps=True,
         ),
         allow_gaps=True,
@@ -1416,11 +1407,9 @@ class DatatypeSegment(BaseSegment):
         Sequence(
             "MAP",
             Bracketed(
-                Sequence(
-                    Ref("DatatypeSegment"),
-                    Ref("CommaSegment"),
-                    Ref("DatatypeSegment"),
-                ),
+                Ref("DatatypeSegment"),
+                Ref("CommaSegment"),
+                Ref("DatatypeSegment"),
                 bracket_pairs_set="angle_bracket_pairs",
                 bracket_type="angle",
             ),
@@ -1638,7 +1627,7 @@ class AlterTableStatementSegment(ansi.AlterTableStatementSegment):
             Sequence(
                 "WRITE",
                 AnyNumberOf(
-                    Sequence("DISTRIBUTED", "BY", "PARTITION", optional=True),
+                    Sequence("DISTRIBUTED", "BY", "PARTITION"),
                     Sequence(
                         Ref.keyword("LOCALLY", optional=True),
                         "ORDERED",
@@ -1658,7 +1647,6 @@ class AlterTableStatementSegment(ansi.AlterTableStatementSegment):
                             optional=True,
                         ),
                         Dedent,
-                        optional=True,
                     ),
                     min_times=1,
                     max_times_per_element=1,
@@ -1707,7 +1695,7 @@ class ColumnFieldDefinitionSegment(ansi.ColumnDefinitionSegment):
         Ref("DatatypeSegment"),  # Column type
         Bracketed(Anything(), optional=True),  # For types like VARCHAR(100)
         AnyNumberOf(
-            Ref("ColumnConstraintSegment", optional=True),
+            Ref("ColumnConstraintSegment"),
         ),
     )
 
@@ -1791,9 +1779,8 @@ class FunctionParameterListGrammarWithComments(BaseSegment):
                     Sequence(
                         "DEFAULT",
                         Ref("ExpressionSegment"),
-                        optional=True,
                     ),
-                    Ref("CommentClauseSegment", optional=True),
+                    Ref("CommentClauseSegment"),
                 ),
             ),
             optional=True,
@@ -1863,7 +1850,8 @@ class CreateSqlFunctionStatementSegment(BaseSegment):
             Sequence("LANGUAGE", "SQL"),
             Sequence(Ref.keyword("NOT", optional=True), "DETERMINISTIC"),
             Ref("CommentClauseSegment"),
-            OneOf(Sequence("CONTAINS", "SQL"), Sequence("READS", "SQL", "DATA")),
+            Sequence("CONTAINS", "SQL"),
+            Sequence("READS", "SQL", "DATA"),
         ),
         "RETURN",
         OneOf(
@@ -1928,7 +1916,7 @@ class CreateViewStatementSegment(ansi.CreateViewStatementSegment):
                         Ref("DatatypeSegment", optional=True),
                         Ref("CommentGrammar", optional=True),
                     ),
-                    Ref("ConstraintStatementSegment", optional=True),
+                    Ref("ConstraintStatementSegment"),
                 ),
             ),
             optional=True,
@@ -1964,7 +1952,8 @@ class CreateWidgetStatementSegment(BaseSegment):
                 "DROPDOWN",
                 Ref("WidgetNameIdentifierSegment"),
                 Ref("WidgetDefaultGrammar"),
-                Sequence("CHOICES", Ref("SelectStatementSegment")),
+                "CHOICES",
+                Ref("SelectStatementSegment"),
             ),
             Sequence(
                 "TEXT", Ref("WidgetNameIdentifierSegment"), Ref("WidgetDefaultGrammar")
@@ -2413,18 +2402,16 @@ class SelectHintSegment(BaseSegment):
     type = "select_hint"
 
     match_grammar = Sequence(
-        Sequence(
-            Ref("StartHintSegment"),
-            Delimited(
-                AnyNumberOf(
-                    Ref("HintFunctionSegment"),
-                    # At least function should be supplied
-                    min_times=1,
-                ),
-                terminators=[Ref("EndHintSegment")],
+        Ref("StartHintSegment"),
+        Delimited(
+            AnyNumberOf(
+                Ref("HintFunctionSegment"),
+                # At least function should be supplied
+                min_times=1,
             ),
-            Ref("EndHintSegment"),
+            terminators=[Ref("EndHintSegment")],
         ),
+        Ref("EndHintSegment"),
     )
 
 
@@ -3263,10 +3250,8 @@ class StatementSegment(ansi.StatementSegment):
             Ref("FromInsertStatementSegment"),
             # Data Definition Statements
             Ref("AlterDatabaseStatementSegment"),
-            Ref("AlterTableStatementSegment"),
             Ref("AlterViewStatementSegment"),
             Ref("CreateSqlFunctionStatementSegment"),
-            Ref("CreateTableStatementSegment"),
             Ref("MsckRepairTableStatementSegment"),
             Ref("UseDatabaseStatementSegment"),
             # Auxiliary Statements
@@ -4096,11 +4081,9 @@ class IcebergTransformationSegment(BaseSegment):
         Sequence(
             OneOf("BUCKET", "TRUNCATE"),
             Bracketed(
-                Sequence(
-                    Ref("NumericLiteralSegment"),
-                    Ref("CommaSegment"),
-                    Ref("ColumnReferenceSegment"),
-                )
+                Ref("NumericLiteralSegment"),
+                Ref("CommaSegment"),
+                Ref("ColumnReferenceSegment"),
             ),
         ),
     )

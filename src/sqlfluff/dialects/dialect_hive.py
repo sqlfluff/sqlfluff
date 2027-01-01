@@ -495,13 +495,11 @@ class CreateTableStatementSegment(BaseSegment):
             Sequence(
                 Bracketed(
                     Delimited(
-                        OneOf(
-                            # TODO: support all constraints
-                            Ref("TableConstraintSegment", optional=True),
-                            Sequence(
-                                Ref("ColumnDefinitionSegment"),
-                                Ref("CommentGrammar", optional=True),
-                            ),
+                        # TODO: support all constraints
+                        Ref("TableConstraintSegment"),
+                        Sequence(
+                            Ref("ColumnDefinitionSegment"),
+                            Ref("CommentGrammar", optional=True),
                         ),
                         bracket_pairs_set="angle_bracket_pairs",
                     ),
@@ -705,11 +703,9 @@ class DatatypeSegment(BaseSegment):
         Sequence(
             "MAP",
             Bracketed(
-                Sequence(
-                    Ref("PrimitiveTypeSegment"),
-                    Ref("CommaSegment"),
-                    Ref("DatatypeSegment"),
-                ),
+                Ref("PrimitiveTypeSegment"),
+                Ref("CommaSegment"),
+                Ref("DatatypeSegment"),
                 bracket_pairs_set="angle_bracket_pairs",
                 bracket_type="angle",
             ),
@@ -739,9 +735,7 @@ class SkewedByClauseSegment(BaseSegment):
         "ON",
         Bracketed(
             Delimited(
-                OneOf(
-                    Ref("LiteralGrammar"), Bracketed(Delimited(Ref("LiteralGrammar")))
-                )
+                Ref("LiteralGrammar"), Bracketed(Delimited(Ref("LiteralGrammar")))
             )
         ),
         Sequence("STORED", "AS", "DIRECTORIES", optional=True),
@@ -1042,16 +1036,12 @@ class IntervalExpressionSegment(BaseSegment):
     match_grammar = Sequence(
         Ref.keyword("INTERVAL", optional=True),
         OneOf(
-            Sequence(
-                OneOf(
-                    Ref("QuotedLiteralSegment"),
-                    Ref("NumericLiteralSegment"),
-                    Bracketed(Ref("ExpressionSegment")),
-                ),
-                Ref("DatetimeUnitSegment"),
-                Sequence("TO", Ref("DatetimeUnitSegment"), optional=True),
-            ),
+            Ref("QuotedLiteralSegment"),
+            Ref("NumericLiteralSegment"),
+            Bracketed(Ref("ExpressionSegment")),
         ),
+        Ref("DatetimeUnitSegment"),
+        Sequence("TO", Ref("DatetimeUnitSegment"), optional=True),
     )
 
 
@@ -1151,10 +1141,8 @@ class FunctionSegment(BaseSegment):
             # Treat functions which take date parts separately
             # So those functions parse date parts as DatetimeUnitSegment
             # rather than identifiers.
-            Sequence(
-                Ref("DatePartFunctionNameSegment"),
-                Ref("DateTimeFunctionContentsSegment"),
-            ),
+            Ref("DatePartFunctionNameSegment"),
+            Ref("DateTimeFunctionContentsSegment"),
         ),
         Sequence(
             # This unusual syntax is used to cast the Keyword ROW to
@@ -1173,16 +1161,14 @@ class FunctionSegment(BaseSegment):
             ),
         ),
         Sequence(
-            Sequence(
-                Ref(
-                    "FunctionNameSegment",
-                    exclude=OneOf(
-                        Ref("DatePartFunctionNameSegment"),
-                        Ref("ValuesClauseSegment"),
-                    ),
+            Ref(
+                "FunctionNameSegment",
+                exclude=OneOf(
+                    Ref("DatePartFunctionNameSegment"),
+                    Ref("ValuesClauseSegment"),
                 ),
-                Ref("FunctionContentsSegment"),
             ),
+            Ref("FunctionContentsSegment"),
             Ref("PostFunctionGrammar", optional=True),
         ),
     )
