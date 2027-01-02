@@ -1,0 +1,131 @@
+# YML test files are auto-generated from SQL files and should not be edited by
+# hand. To help enforce this, the "hash" field in the file must match a hash
+# computed by SQLFluff when running the tests. Please run
+# `python test/generate_parse_fixture_yml.py`  to generate them after adding or
+# altering SQL files.
+_hash: c25de5629cb9ecc8378f5a7f00642bad53a4c8d6862af9d59c51143198fde54a
+file:
+- statement:
+    select_statement:
+      select_clause:
+        keyword: SELECT
+        select_clause_element:
+          wildcard_expression:
+            wildcard_identifier:
+              star: '*'
+      from_clause:
+        keyword: FROM
+        from_expression:
+          from_expression_element:
+            table_expression:
+              table_reference:
+                naked_identifier: events
+      orderby_clause:
+      - keyword: ORDER
+      - keyword: BY
+      - column_reference:
+          naked_identifier: score
+      - keyword: DESC
+      limit_clause:
+      - keyword: LIMIT
+      - limit_clause_component:
+          numeric_literal: '3'
+      - keyword: WITH
+      - keyword: TIES
+- statement_terminator: ;
+- statement:
+    select_statement:
+      select_clause:
+        keyword: SELECT
+        select_clause_element:
+          wildcard_expression:
+            wildcard_identifier:
+              star: '*'
+      from_clause:
+        keyword: FROM
+        from_expression:
+          from_expression_element:
+            table_expression:
+              table_reference:
+                naked_identifier: events
+      orderby_clause:
+      - keyword: ORDER
+      - keyword: BY
+      - column_reference:
+          naked_identifier: score
+      - keyword: DESC
+      limit_clause:
+      - keyword: LIMIT
+      - limit_clause_component:
+          numeric_literal: '1'
+      - comma: ','
+      - limit_clause_component:
+          numeric_literal: '3'
+      - keyword: WITH
+      - keyword: TIES
+- statement_terminator: ;
+- statement:
+    select_statement:
+      select_clause:
+        keyword: SELECT
+        select_clause_element:
+          wildcard_expression:
+            wildcard_identifier:
+              star: '*'
+      from_clause:
+        keyword: FROM
+        from_expression:
+          from_expression_element:
+            table_expression:
+              table_reference:
+                naked_identifier: events
+      orderby_clause:
+      - keyword: ORDER
+      - keyword: BY
+      - column_reference:
+          naked_identifier: score
+      - keyword: DESC
+      limit_clause:
+      - keyword: LIMIT
+      - limit_clause_component:
+          numeric_literal: '3'
+      - keyword: OFFSET
+      - limit_clause_component:
+          numeric_literal: '1'
+      - keyword: WITH
+      - keyword: TIES
+- statement_terminator: ;
+- statement:
+    select_statement:
+      select_clause:
+        keyword: SELECT
+        select_clause_element:
+          wildcard_expression:
+            wildcard_identifier:
+              star: '*'
+      from_clause:
+        keyword: FROM
+        from_expression:
+          from_expression_element:
+            table_expression:
+              table_reference:
+                naked_identifier: events
+      orderby_clause:
+      - keyword: ORDER
+      - keyword: BY
+      - column_reference:
+          naked_identifier: score
+      - keyword: DESC
+      limit_clause:
+      - keyword: LIMIT
+      - limit_clause_component:
+          numeric_literal: '3'
+      - keyword: WITH
+      - keyword: TIES
+      settings_clause:
+        keyword: SETTINGS
+        naked_identifier: max_threads
+        comparison_operator:
+          raw_comparison_operator: '='
+        numeric_literal: '1'
+- statement_terminator: ;

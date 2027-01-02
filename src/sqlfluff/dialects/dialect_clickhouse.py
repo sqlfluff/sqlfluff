@@ -4805,38 +4805,47 @@ class LimitClauseComponentSegment(BaseSegment):
 
 
 class LimitClauseSegment(ansi.LimitClauseSegment):
-    """Overriding LimitClauseSegment to allow for additional segment parsing."""
+    """Overriding LimitClauseSegment to allow for additional segment parsing.
 
-    match_grammar: Matchable = Sequence(
-        "LIMIT",
-        Indent,
-        Sequence(
-            Ref("LimitClauseComponentSegment"),
-            OneOf(
-                Sequence(
-                    "OFFSET",
-                    Ref("LimitClauseComponentSegment"),
-                ),
-                Sequence(
-                    # LIMIT 1,2 only accepts constants
-                    # and can't be bracketed like that LIMIT (1, 2)
-                    # but can be bracketed like that LIMIT (1), (2)
-                    Ref("CommaSegment"),
-                    Ref("LimitClauseComponentSegment"),
-                ),
-                optional=True,
+    `LIMIT n BY columns` can be followed by a second `LIMIT` for the whole result.
+
+    https://clickhouse.com/docs/sql-reference/statements/select/limit-by
+    """
+
+    _limit = Sequence(
+        Ref("LimitClauseComponentSegment"),
+        OneOf(
+            Sequence(
+                "OFFSET",
+                Ref("LimitClauseComponentSegment"),
             ),
             Sequence(
-                "BY",
-                OneOf(
-                    Ref("BracketedColumnReferenceListGrammar"),
-                    # Unbracketed ``LIMIT n BY a, b`` accepts a list of columns.
-                    Delimited(Ref("ColumnReferenceSegment")),
-                ),
-                optional=True,
+                # LIMIT 1,2 only accepts constants
+                # and can't be bracketed like that LIMIT (1, 2)
+                # but can be bracketed like that LIMIT (1), (2)
+                Ref("CommaSegment"),
+                Ref("LimitClauseComponentSegment"),
             ),
+            optional=True,
         ),
-        Dedent,
+    )
+    _with_ties = Sequence("WITH", "TIES", optional=True)
+
+    match_grammar: Matchable = OneOf(
+        Sequence(
+            "LIMIT",
+            Indent,
+            _limit,
+            "BY",
+            OneOf(
+                Ref("BracketedColumnReferenceListGrammar"),
+                # Unbracketed ``LIMIT n BY a, b`` accepts a list of columns.
+                Delimited(Ref("ColumnReferenceSegment")),
+            ),
+            Dedent,
+            Sequence("LIMIT", Indent, _limit, _with_ties, Dedent, optional=True),
+        ),
+        Sequence("LIMIT", Indent, _limit, _with_ties, Dedent),
     )
 
 
