@@ -50,6 +50,13 @@ def get_configs_info() -> dict[str, ConfigInfo]:
                 "queries)."
             ),
         },
+        "allow_closing_tokens": {
+            "validation": [True, False],
+            "definition": (
+                "When ``multiline_newline`` is enabled, allow the semi-colon to "
+                "share a line with closing tokens such as ``)`` or ``END``."
+            ),
+        },
         "preferred_quoted_literal_style": {
             "validation": ["consistent", "single_quotes", "double_quotes"],
             "definition": (

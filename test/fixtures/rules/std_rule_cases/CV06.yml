@@ -481,6 +481,185 @@ test_fail_newline_create_table:
       convention.terminator:
         multiline_newline: true
 
+# Issue 7350: allow ");" when multiline_newline is enabled.
+test_pass_closing_paren_semicolon_with_allow_closing_tokens:
+  pass_str: |
+    CREATE TABLE my_table (
+      id INTEGER
+    );
+  configs:
+    rules:
+      convention.terminator:
+        multiline_newline: true
+        allow_closing_tokens: true
+
+test_pass_closing_paren_own_line_semicolon_with_allow_closing_tokens:
+  # A lone semicolon after the closing parenthesis is still accepted.
+  pass_str: |
+    CREATE TABLE my_table (
+      id INTEGER
+    )
+    ;
+  configs:
+    rules:
+      convention.terminator:
+        multiline_newline: true
+        allow_closing_tokens: true
+
+test_fail_closing_paren_space_before_semicolon_with_allow_closing_tokens:
+  fail_str: |
+    CREATE TABLE my_table (
+      id INTEGER
+    ) ;
+  fix_str: |
+    CREATE TABLE my_table (
+      id INTEGER
+    );
+  configs:
+    rules:
+      convention.terminator:
+        multiline_newline: true
+        allow_closing_tokens: true
+
+test_fail_non_closing_line_still_needs_newline_semicolon:
+  fail_str: |
+    SELECT a
+    FROM foo;
+  fix_str: |
+    SELECT a
+    FROM foo
+    ;
+  configs:
+    rules:
+      convention.terminator:
+        multiline_newline: true
+        allow_closing_tokens: true
+
+test_pass_tsql_end_semicolon_with_allow_closing_tokens:
+  pass_str: |
+    BEGIN
+        SELECT 1;
+    END;
+  configs:
+    core:
+      dialect: tsql
+    rules:
+      convention.terminator:
+        multiline_newline: true
+        allow_closing_tokens: true
+
+test_fail_tsql_end_semicolon_without_allow_closing_tokens:
+  fail_str: |
+    BEGIN
+        SELECT 1;
+    END;
+  fix_str: |
+    BEGIN
+        SELECT 1;
+    END
+    ;
+  configs:
+    core:
+      dialect: tsql
+    rules:
+      convention.terminator:
+        multiline_newline: true
+
+test_pass_postgres_policy_closing_paren_with_allow_closing_tokens:
+  pass_str: |
+    CREATE POLICY conditional_select
+    ON table_name
+    FOR SELECT
+    USING (
+      owner = current_user
+    );
+  configs:
+    core:
+      dialect: postgres
+    rules:
+      convention.terminator:
+        multiline_newline: true
+        allow_closing_tokens: true
+
+test_fail_missing_semicolon_after_closing_paren_with_allow_closing_tokens:
+  fail_str: |
+    CREATE TABLE my_table (
+      id INTEGER
+    )
+  fix_str: |
+    CREATE TABLE my_table (
+      id INTEGER
+    );
+  configs:
+    rules:
+      convention.terminator:
+        multiline_newline: true
+        allow_closing_tokens: true
+        require_final_semicolon: true
+
+test_fail_missing_semicolon_after_tsql_end_with_allow_closing_tokens:
+  fail_str: |
+    BEGIN
+        SELECT 1;
+    END
+  fix_str: |
+    BEGIN
+        SELECT 1;
+    END;
+  configs:
+    core:
+      dialect: tsql
+    rules:
+      convention.terminator:
+        multiline_newline: true
+        allow_closing_tokens: true
+        require_final_semicolon: true
+
+# Issue 7350: END may be followed by a keyword, e.g. END IF in BigQuery.
+test_pass_bigquery_end_if_semicolon_with_allow_closing_tokens:
+  pass_str: |
+    IF true THEN
+      SELECT 1;
+    END IF;
+  configs:
+    core:
+      dialect: bigquery
+    rules:
+      convention.terminator:
+        multiline_newline: true
+        allow_closing_tokens: true
+
+test_pass_bigquery_end_while_semicolon_with_allow_closing_tokens:
+  pass_str: |
+    WHILE false DO
+      SELECT 1;
+    END WHILE;
+  configs:
+    core:
+      dialect: bigquery
+    rules:
+      convention.terminator:
+        multiline_newline: true
+        allow_closing_tokens: true
+
+test_fail_missing_semicolon_after_bigquery_end_if_with_allow_closing_tokens:
+  fail_str: |
+    IF true THEN
+      SELECT 1;
+    END IF
+  fix_str: |
+    IF true THEN
+      SELECT 1;
+    END IF;
+  configs:
+    core:
+      dialect: bigquery
+    rules:
+      convention.terminator:
+        multiline_newline: true
+        allow_closing_tokens: true
+        require_final_semicolon: true
+
 test_fail_newline_create_table_inline_comment:
   fail_str: |
     CREATE TABLE my_table (

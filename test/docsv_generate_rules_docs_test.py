@@ -56,7 +56,11 @@ def test_rules_without_options_have_configuration_notice(
 @pytest.mark.parametrize(
     ("bundle", "code", "options"),
     [
-        ("convention", "CV06", ("multiline_newline", "require_final_semicolon")),
+        (
+            "convention",
+            "CV06",
+            ("multiline_newline", "require_final_semicolon", "allow_closing_tokens"),
+        ),
         ("capitalisation", "CP04", ("capitalisation_policy",)),
     ],
 )
