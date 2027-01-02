@@ -2262,6 +2262,17 @@ class ShowStatementSegment(BaseSegment):
             "ALL",
             Sequence(
                 "DATABASES",
+                Sequence(
+                    "FROM",
+                    "DATA",
+                    "CATALOG",
+                    Sequence(
+                        "ACCOUNT",
+                        Delimited(Ref("QuotedLiteralSegment")),
+                        optional=True,
+                    ),
+                    optional=True,
+                ),
             ),
             Sequence(
                 "SCHEMAS",
@@ -2297,8 +2308,10 @@ class ShowStatementSegment(BaseSegment):
             "PRIVILEGES",
             Ref("ParameterNameSegment"),
         ),
-        # `DATABASES`, `SCHEMAS`, `TABLES` and `COLUMNS` all take these two options.
+        # `DATABASES`, `SCHEMAS`, `TABLES` and `COLUMNS` all take `LIKE` and `LIMIT`.
+        # `DATABASES FROM DATA CATALOG` also takes `IAM_ROLE`, between those two.
         Sequence("LIKE", Ref("QuotedLiteralSegment"), optional=True),
+        Ref("IamRoleClauseSegment", optional=True),
         Ref("LimitClauseSegment", optional=True),
     )
 
