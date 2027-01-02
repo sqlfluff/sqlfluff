@@ -222,10 +222,10 @@ class BaseGrammar(Matchable):
 
     def copy(
         self: T,
-        insert: Optional[list[Matchable]] = None,
+        insert: Optional[Sequence[Union[str, Matchable]]] = None,
         at: Optional[int] = None,
-        before: Optional[Matchable] = None,
-        remove: Optional[list[Matchable]] = None,
+        before: Optional[Union[str, Matchable]] = None,
+        remove: Optional[Sequence[Union[str, Matchable]]] = None,
         terminators: list[Union[str, Matchable]] = [],
         replace_terminators: bool = False,
         # NOTE: Optionally allow other kwargs to be provided to this
@@ -234,13 +234,14 @@ class BaseGrammar(Matchable):
     ) -> T:
         """Create a copy of this grammar, optionally with differences.
 
-        This is mainly used in dialect inheritance.
-
+        This is mainly used in dialect inheritance. Strings in `insert`,
+        `before`, and `remove` are resolved as keyword references, just as
+        they are when constructing a grammar.
 
         Args:
-            insert (:obj:`list`, optional): Matchable elements to
-                insert. This is inserted pre-expansion so can include
-                unexpanded elements as normal.
+            insert (:obj:`str` or sequence of strings and Matchables, optional):
+                Elements to insert, or a single keyword. This is inserted
+                pre-expansion so can include unexpanded elements as normal.
             at (:obj:`int`, optional): The position in the elements
                 to insert the item. Defaults to `None` which means
                 insert at the end of the elements.
@@ -250,8 +251,8 @@ class BaseGrammar(Matchable):
                 Note that this is not an _index_ but an element to look
                 for (i.e. a Segment or Grammar which will be compared
                 with other elements for equality).
-            remove (:obj:`list`, optional): A list of individual
-                elements to remove from a grammar. Removal is done
+            remove (:obj:`str` or sequence of strings and Matchables, optional):
+                Elements to remove, or a single keyword. Removal is done
                 *after* insertion so that order is preserved.
                 Elements are searched for individually.
             terminators (:obj:`list` of :obj:`str` or Matchable): New
@@ -267,6 +268,10 @@ class BaseGrammar(Matchable):
                 an `AssertionError`.
         """
         assert not kwargs, f"Unexpected kwargs to .copy(): {kwargs}"
+        if isinstance(insert, str):
+            insert = (insert,)
+        if isinstance(remove, str):
+            remove = (remove,)
         # Copy only the *grammar* elements. The rest comes through
         # as is because they should just be classes rather than
         # instances.
@@ -279,24 +284,25 @@ class BaseGrammar(Matchable):
                 raise ValueError(
                     "Cannot specify `at` and `before` in BaseGrammar.copy()."
                 )
+            resolved_insert = [self._resolve_ref(elem) for elem in insert]
             if before is not None:
                 try:
-                    idx = new_elems.index(before)
+                    idx = new_elems.index(self._resolve_ref(before))
                 except ValueError:  # pragma: no cover
                     raise ValueError(
                         "Could not insert {} in copy of {}. {} not Found.".format(
                             insert, self, before
                         )
                     )
-                new_elems = new_elems[:idx] + insert + new_elems[idx:]
+                new_elems[idx:idx] = resolved_insert
             elif at is None:
-                new_elems = new_elems + insert
+                new_elems.extend(resolved_insert)
             else:
-                new_elems = new_elems[:at] + insert + new_elems[at:]
+                new_elems[at:at] = resolved_insert
         if remove:
             for elem in remove:
                 try:
-                    new_elems.remove(elem)
+                    new_elems.remove(self._resolve_ref(elem))
                 except ValueError:  # pragma: no cover
                     raise ValueError(
                         "Could not remove {} from copy of {}. Not Found.".format(

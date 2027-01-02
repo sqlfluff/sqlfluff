@@ -1346,3 +1346,55 @@ test_pass_sqlite_in_table_reference:
   configs:
     core:
       dialect: sqlite
+
+test_pass_tsql_vector_base_type:
+  # The base type of a vector isn't a column reference.
+  pass_str: |
+    SELECT CAST(a.v AS vector(4, float32)) AS v
+    FROM a
+    INNER JOIN b ON a.id = b.id
+  configs:
+    core:
+      dialect: tsql
+
+test_pass_oracle_declared_variable:
+  pass_str: |
+    DECLARE
+        new_name VARCHAR2(128) := 'PK_T';
+        v_count NUMBER;
+    BEGIN
+        SELECT COUNT(*) INTO v_count
+        FROM a
+        INNER JOIN b ON a.id = b.id
+        WHERE a.name = new_name;
+    END;
+    /
+  configs:
+    core:
+      dialect: oracle
+
+test_pass_oracle_procedure_parameter:
+  pass_str: |
+    CREATE OR REPLACE PROCEDURE p(min_value IN NUMBER) AS
+    BEGIN
+        SELECT a.x FROM a
+        INNER JOIN b ON a.id = b.id
+        WHERE a.y > min_value;
+    END;
+    /
+  configs:
+    core:
+      dialect: oracle
+
+test_fail_oracle_loop_record_in_loop_query:
+  # The loop record is only visible within the body of the loop.
+  fail_str: |
+    BEGIN
+        FOR country IN (SELECT country FROM a INNER JOIN b ON a.id = b.id) LOOP
+            SELECT country.country FROM a;
+        END LOOP;
+    END;
+    /
+  configs:
+    core:
+      dialect: oracle

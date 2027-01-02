@@ -1,0 +1,159 @@
+# YML test files are auto-generated from SQL files and should not be edited by
+# hand. To help enforce this, the "hash" field in the file must match a hash
+# computed by SQLFluff when running the tests. Please run
+# `python test/generate_parse_fixture_yml.py`  to generate them after adding or
+# altering SQL files.
+_hash: cae8d251cc777b48a3c06698c0606a8d8f49b876ab177fcf1d2fba51c7c7f98e
+file:
+- statement:
+    create_function_statement:
+    - keyword: CREATE
+    - keyword: FUNCTION
+    - function_name:
+        naked_identifier: mydataset
+        dot: .
+        function_name_identifier: multiplyInputs
+    - function_parameter_list:
+        bracketed:
+        - start_bracket: (
+        - parameter: x
+        - data_type:
+            data_type_identifier: FLOAT64
+        - comma: ','
+        - parameter: y
+        - data_type:
+            data_type_identifier: FLOAT64
+        - end_bracket: )
+    - keyword: RETURNS
+    - data_type:
+        data_type_identifier: FLOAT64
+    - function_definition:
+      - keyword: LANGUAGE
+      - naked_identifier: python
+      - keyword: OPTIONS
+      - bracketed:
+        - start_bracket: (
+        - parameter: entry_point
+        - comparison_operator:
+            raw_comparison_operator: '='
+        - single_quote: "'multiply'"
+        - comma: ','
+        - parameter: runtime_version
+        - comparison_operator:
+            raw_comparison_operator: '='
+        - single_quote: "'python-3.11'"
+        - end_bracket: )
+      - keyword: AS
+      - udf_body: "r\"\"\"\ndef multiply(x, y):\n  return x * y\n\"\"\""
+- statement_terminator: ;
+- statement:
+    create_function_statement:
+    - keyword: CREATE
+    - keyword: FUNCTION
+    - function_name:
+        quoted_identifier: '`my-project.mydataset`'
+        dot: .
+        function_name_identifier: translate_to_es
+    - function_parameter_list:
+        bracketed:
+          start_bracket: (
+          parameter: x
+          data_type:
+            data_type_identifier: STRING
+          end_bracket: )
+    - keyword: RETURNS
+    - data_type:
+        data_type_identifier: STRING
+    - function_definition:
+      - keyword: LANGUAGE
+      - naked_identifier: python
+      - keyword: WITH
+      - keyword: CONNECTION
+      - table_reference:
+          quoted_identifier: '`my-project.us.my-connection`'
+      - options_segment:
+          keyword: OPTIONS
+          bracketed:
+          - start_bracket: (
+          - parameter: entry_point
+          - comparison_operator:
+              raw_comparison_operator: '='
+          - quoted_literal: "'do_translate'"
+          - comma: ','
+          - parameter: runtime_version
+          - comparison_operator:
+              raw_comparison_operator: '='
+          - quoted_literal: "'python-3.11'"
+          - comma: ','
+          - parameter: packages
+          - comparison_operator:
+              raw_comparison_operator: '='
+          - array_literal:
+            - start_square_bracket: '['
+            - quoted_literal: "'google-cloud-translate>=3.11'"
+            - comma: ','
+            - quoted_literal: "'google-api-core'"
+            - end_square_bracket: ']'
+          - end_bracket: )
+      - keyword: AS
+      - udf_body: "r\"\"\"\ndef do_translate(x):\n  return x\n\"\"\""
+- statement_terminator: ;
+- statement:
+    create_function_statement:
+    - keyword: CREATE
+    - keyword: OR
+    - keyword: REPLACE
+    - keyword: FUNCTION
+    - function_name:
+        naked_identifier: mydataset
+        dot: .
+        function_name_identifier: with_volume
+    - function_parameter_list:
+        bracketed:
+          start_bracket: (
+          parameter: x
+          data_type:
+            data_type_identifier: STRING
+          end_bracket: )
+    - keyword: RETURNS
+    - data_type:
+        data_type_identifier: STRING
+    - function_definition:
+      - keyword: LANGUAGE
+      - naked_identifier: python
+      - keyword: WITH
+      - keyword: CONNECTION
+      - table_reference:
+        - quoted_identifier: '`my-project`'
+        - dot: .
+        - naked_identifier: us
+        - dash: '-'
+        - naked_identifier: central1
+        - dot: .
+        - quoted_identifier: '`my-connection`'
+      - options_segment:
+          keyword: OPTIONS
+          bracketed:
+          - start_bracket: (
+          - parameter: entry_point
+          - comparison_operator:
+              raw_comparison_operator: '='
+          - quoted_literal: '"python_func"'
+          - comma: ','
+          - parameter: runtime_version
+          - comparison_operator:
+              raw_comparison_operator: '='
+          - quoted_literal: '"python-3.11"'
+          - comma: ','
+          - parameter: volume_mounts
+          - comparison_operator:
+              raw_comparison_operator: '='
+          - array_literal:
+              start_square_bracket: '['
+              quoted_literal: "'{\"source_path\": \"gs://my-bucket\", \"mount_path\"\
+                : \"/mnt\"}'"
+              end_square_bracket: ']'
+          - end_bracket: )
+      - keyword: AS
+      - udf_body: "r\"\"\"\ndef python_func(x):\n  return x\n\"\"\""
+- statement_terminator: ;

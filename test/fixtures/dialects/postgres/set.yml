@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: d35761777a5185b9bf00add5e5b946bbc548c41091b4209b93708e54e7512e23
+_hash: 5617f5109bd387948aae505c4f8caea3044d735eb03e38869a71d52e54029d83
 file:
 - statement:
     set_statement:
@@ -141,4 +141,70 @@ file:
     - comparison_operator:
         raw_comparison_operator: '='
     - quoted_identifier: '"schema_name"'
+- statement_terminator: ;
+- statement:
+    set_statement:
+    - keyword: SET
+    - keyword: TIME
+    - keyword: ZONE
+    - naked_identifier: UTC
+- statement_terminator: ;
+- statement:
+    set_statement:
+    - keyword: SET
+    - keyword: TIME
+    - keyword: ZONE
+    - quoted_identifier: '"Europe/Rome"'
+- statement_terminator: ;
+- statement:
+    set_statement:
+    - keyword: SET
+    - keyword: TIME
+    - keyword: ZONE
+    - numeric_literal: '5.5'
+- statement_terminator: ;
+- statement:
+    set_statement:
+    - keyword: SET
+    - keyword: TIME
+    - keyword: ZONE
+    - numeric_literal:
+        sign_indicator: '-'
+        numeric_literal: '7'
+- statement_terminator: ;
+- statement:
+    set_statement:
+    - keyword: SET
+    - keyword: TIME
+    - keyword: ZONE
+    - interval_expression:
+        keyword: INTERVAL
+        quoted_literal: "'+02:00'"
+- statement_terminator: ;
+- statement:
+    set_statement:
+    - keyword: SET
+    - keyword: LOCAL
+    - keyword: TIME
+    - keyword: ZONE
+    - interval_expression:
+      - keyword: INTERVAL
+      - quoted_literal: "'-08:00'"
+      - keyword: HOUR
+      - keyword: TO
+      - keyword: MINUTE
+- statement_terminator: ;
+- statement:
+    set_statement:
+    - keyword: SET
+    - keyword: SESSION
+    - keyword: TIME
+    - keyword: ZONE
+    - interval_expression:
+        keyword: INTERVAL
+        bracketed:
+          start_bracket: (
+          numeric_literal: '3'
+          end_bracket: )
+        quoted_literal: "'-08:00'"
 - statement_terminator: ;

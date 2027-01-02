@@ -5,15 +5,16 @@
 //! results the Python side anchors fixes from.
 
 use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 
 use pyo3::prelude::*;
 use pyo3::types::{PyDict, PyList};
-use sqlfluffrs_parser::PyTree;
+use sqlfluffrs_parser::{NodeId, PyTree};
 
 /// Reusable Rust representation of Python's reflow configuration.
 #[pyclass(name = "RsReflowConfig", module = "sqlfluffrs", frozen)]
 pub struct PyReflowConfig {
-    config: crate::reflow::ReflowConfig,
+    config: Arc<crate::reflow::ReflowConfig>,
 }
 
 fn extract_str(value: &Bound<'_, PyAny>) -> PyResult<Option<String>> {
@@ -71,17 +72,20 @@ impl PyReflowConfig {
             types.insert(segment_type, tc);
         }
         Ok(Self {
-            config: crate::reflow::ReflowConfig {
+            config: Arc::new(crate::reflow::ReflowConfig {
                 types,
                 tab_space_size: reflow_config.getattr("tab_space_size")?.extract()?,
                 indent_unit: reflow_config.getattr("indent_unit")?.extract()?,
+                max_line_length: reflow_config.getattr("max_line_length")?.extract()?,
                 implicit_indents: reflow_config.getattr("implicit_indents")?.extract()?,
+                trailing_comments: reflow_config.getattr("trailing_comments")?.extract()?,
+                list_wrapping: reflow_config.getattr("list_wrapping")?.extract()?,
                 ignore_comment_lines: reflow_config.getattr("ignore_comment_lines")?.extract()?,
                 skip_indentation_in: reflow_config.getattr("skip_indentation_in")?.extract()?,
                 skip_implicit_indents_in: reflow_config
                     .getattr("skip_implicit_indents_in")?
                     .extract()?,
-            },
+            }),
         })
     }
 }
@@ -270,21 +274,21 @@ type PyReflowResult = (
     usize,
     String,
     Vec<(&'static str, usize, Vec<(&'static str, Py<PyAny>)>)>,
+    bool,
 );
 
-/// Encode Rust reflow results into the shared leaf-indexed Python wire format:
-/// `[(anchor_leaf_idx, description, [(kind, fix_anchor_leaf_idx, [(edit_kind, value)])])]`.
-fn encode_reflow_results(
+/// Encode Rust rule violations into the shared leaf-indexed Python wire format:
+/// `[(anchor_leaf_idx, description, [(kind, fix_anchor_leaf_idx, [(edit_kind, value)])], defer_to_fix)]`.
+fn encode_violations_with_map(
     py: Python<'_>,
-    seq: &crate::reflow::ReflowSequence,
-    results: Vec<crate::reflow::ReflowLintResult>,
+    leaf: &HashMap<NodeId, usize>,
+    results: Vec<crate::result::RuleViolation>,
 ) -> PyResult<Vec<PyReflowResult>> {
-    use crate::reflow::EditPiece;
+    use crate::result::EditPiece;
 
     if results.is_empty() {
         return Ok(Vec::new());
     }
-    let leaf = seq.leaf_index_map();
     results
         .into_iter()
         .map(|r| {
@@ -296,20 +300,324 @@ fn encode_reflow_results(
                         .edits
                         .into_iter()
                         .map(|e| match e {
+                            EditPiece::Existing(id) => {
+                                Ok(("existing", leaf[&id].into_pyobject(py)?.into_any().unbind()))
+                            }
                             EditPiece::EditTarget(raw) => {
                                 Ok(("edit_target", raw.into_pyobject(py)?.into_any().unbind()))
                             }
                             EditPiece::NewWhitespace(raw) => {
                                 Ok(("whitespace", raw.into_pyobject(py)?.into_any().unbind()))
                             }
+                            EditPiece::NewNewline => Ok(("newline", py.None())),
+                            EditPiece::NewLeaf {
+                                raw,
+                                segment_class,
+                                segment_type,
+                            } => Ok((
+                                "new_leaf_spec",
+                                (raw, segment_class, segment_type)
+                                    .into_pyobject(py)?
+                                    .into_any()
+                                    .unbind(),
+                            )),
                         })
                         .collect::<PyResult<Vec<_>>>()?;
                     Ok((f.kind.as_str(), leaf[&f.fix_anchor], edits))
                 })
                 .collect::<PyResult<Vec<_>>>()?;
-            Ok((leaf[&r.anchor], r.description, fixes))
+            Ok((leaf[&r.anchor], r.description, fixes, r.defer_to_fix))
         })
         .collect()
+}
+
+fn encode_reflow_results(
+    py: Python<'_>,
+    seq: &crate::reflow::ReflowSequence,
+    results: Vec<crate::result::RuleViolation>,
+) -> PyResult<Vec<PyReflowResult>> {
+    if results.is_empty() {
+        return Ok(Vec::new());
+    }
+    let leaf = seq.leaf_index_map();
+    encode_violations_with_map(py, &leaf, results)
+}
+
+/// Pre-parsed specification for one Rust-native lint rule.
+///
+/// Construct via static constructors (`RsRuleSpec.cp01(...)`, `RsRuleSpec.lt01(...)`,
+/// etc.) and combine into a frozen `RsRuleBatch` cached per `(RulePack, config)`.
+#[pyclass(name = "RsRuleSpec", module = "sqlfluffrs", frozen)]
+pub struct PyRuleSpec {
+    spec: crate::registry::RustRuleSpec,
+    reflow_config: Option<Arc<crate::reflow::ReflowConfig>>,
+}
+
+#[pymethods]
+impl PyRuleSpec {
+    #[staticmethod]
+    #[pyo3(signature = (policy, ignore_words=vec![], ignore_templated=false))]
+    fn cp01(policy: String, ignore_words: Vec<String>, ignore_templated: bool) -> Self {
+        Self {
+            spec: crate::registry::RustRuleSpec::Cp01 {
+                policy,
+                ignore_words: ignore_words.into_iter().collect(),
+                ignore_templated,
+            },
+            reflow_config: None,
+        }
+    }
+
+    #[staticmethod]
+    #[pyo3(signature = (policy, unquoted_identifiers_policy="all".to_string(), dialect="ansi".to_string(), ignore_words=vec![]))]
+    fn cp02(
+        policy: String,
+        unquoted_identifiers_policy: String,
+        dialect: String,
+        ignore_words: Vec<String>,
+    ) -> Self {
+        Self {
+            spec: crate::registry::RustRuleSpec::Cp02 {
+                policy,
+                unquoted_identifiers_policy,
+                dialect,
+                ignore_words: ignore_words.into_iter().collect(),
+            },
+            reflow_config: None,
+        }
+    }
+
+    #[staticmethod]
+    #[pyo3(signature = (policy, dialect="ansi".to_string(), ignore_words=vec![], ignore_templated=false))]
+    fn cp03(
+        policy: String,
+        dialect: String,
+        ignore_words: Vec<String>,
+        ignore_templated: bool,
+    ) -> Self {
+        Self {
+            spec: crate::registry::RustRuleSpec::Cp03 {
+                policy,
+                dialect,
+                ignore_words: ignore_words.into_iter().collect(),
+                ignore_templated,
+            },
+            reflow_config: None,
+        }
+    }
+
+    #[staticmethod]
+    #[pyo3(signature = (policy, ignore_words=vec![], ignore_templated=false))]
+    fn cp04(policy: String, ignore_words: Vec<String>, ignore_templated: bool) -> Self {
+        Self {
+            spec: crate::registry::RustRuleSpec::Cp04 {
+                policy,
+                ignore_words: ignore_words.into_iter().collect(),
+                ignore_templated,
+            },
+            reflow_config: None,
+        }
+    }
+
+    #[staticmethod]
+    #[pyo3(signature = (policy, dialect="ansi".to_string(), ignore_words=vec![], ignore_templated=false))]
+    fn cp05(
+        policy: String,
+        dialect: String,
+        ignore_words: Vec<String>,
+        ignore_templated: bool,
+    ) -> Self {
+        Self {
+            spec: crate::registry::RustRuleSpec::Cp05 {
+                policy,
+                dialect,
+                ignore_words: ignore_words.into_iter().collect(),
+                ignore_templated,
+            },
+            reflow_config: None,
+        }
+    }
+
+    #[staticmethod]
+    fn cv02() -> Self {
+        Self {
+            spec: crate::registry::RustRuleSpec::Cv02,
+            reflow_config: None,
+        }
+    }
+
+    #[staticmethod]
+    #[pyo3(signature = (reflow_config=None))]
+    fn lt01(reflow_config: Option<&PyReflowConfig>) -> Self {
+        Self {
+            spec: crate::registry::RustRuleSpec::Lt01,
+            reflow_config: reflow_config.map(|c| Arc::clone(&c.config)),
+        }
+    }
+
+    #[staticmethod]
+    #[pyo3(signature = (reflow_config=None))]
+    fn lt02(reflow_config: Option<&PyReflowConfig>) -> Self {
+        Self {
+            spec: crate::registry::RustRuleSpec::Lt02,
+            reflow_config: reflow_config.map(|c| Arc::clone(&c.config)),
+        }
+    }
+
+    #[staticmethod]
+    #[pyo3(signature = (ignore_comment_lines=false, ignore_comment_clauses=false, ignore_url_comment_lines=false, reflow_config=None))]
+    fn lt05(
+        ignore_comment_lines: bool,
+        ignore_comment_clauses: bool,
+        ignore_url_comment_lines: bool,
+        reflow_config: Option<&PyReflowConfig>,
+    ) -> Self {
+        Self {
+            spec: crate::registry::RustRuleSpec::Lt05 {
+                ignore_comment_lines,
+                ignore_comment_clauses,
+                ignore_url_comment_lines,
+            },
+            reflow_config: reflow_config.map(|c| Arc::clone(&c.config)),
+        }
+    }
+
+    #[getter]
+    fn code(&self) -> &'static str {
+        self.spec.code()
+    }
+
+    #[getter]
+    fn needs_reflow(&self) -> bool {
+        self.spec.needs_reflow()
+    }
+}
+
+/// Frozen, reusable batch of compiled Rust rule specs + optional reflow config.
+///
+/// Built once per `(RulePack, config)` and passed to `eval_rust_rule_batch`
+/// so `ignore_words` `HashSet`s and `ReflowConfig` are never rebuilt per file.
+#[pyclass(name = "RsRuleBatch", module = "sqlfluffrs", frozen)]
+pub struct PyRuleBatch {
+    rules: Vec<crate::registry::RustRuleSpec>,
+    reflow_config: Option<Arc<crate::reflow::ReflowConfig>>,
+}
+
+#[pymethods]
+impl PyRuleBatch {
+    #[new]
+    #[pyo3(signature = (specs, reflow_config=None))]
+    fn new(
+        specs: Vec<PyRef<'_, PyRuleSpec>>,
+        reflow_config: Option<&PyReflowConfig>,
+    ) -> PyResult<Self> {
+        let resolved_reflow = if let Some(cfg) = reflow_config {
+            Some(Arc::clone(&cfg.config))
+        } else {
+            let mut found: Option<Arc<crate::reflow::ReflowConfig>> = None;
+            for spec in &specs {
+                if let Some(cfg) = &spec.reflow_config {
+                    if let Some(existing) = &found {
+                        if !Arc::ptr_eq(existing, cfg) && existing != cfg {
+                            return Err(pyo3::exceptions::PyValueError::new_err(
+                                "All specs in an RsRuleBatch must share the same RsReflowConfig",
+                            ));
+                        }
+                    } else {
+                        found = Some(Arc::clone(cfg));
+                    }
+                }
+            }
+            found
+        };
+        let rules = specs.iter().map(|s| s.spec.clone()).collect();
+        Ok(Self {
+            rules,
+            reflow_config: resolved_reflow,
+        })
+    }
+
+    fn __len__(&self) -> usize {
+        self.rules.len()
+    }
+
+    #[getter]
+    fn codes(&self) -> Vec<&'static str> {
+        self.rules.iter().map(|r| r.code()).collect()
+    }
+}
+
+type PyRuleBatchEntry = (usize, u8, Py<PyAny>, f64);
+
+/// Outcome kind tags returned by `eval_rust_rule_batch`:
+/// - `0`: `Declined` (payload is `None`)
+/// - `1`: `LeafEdits` (payload is `list[tuple[int, str, str]]`)
+/// - `2`: `ArenaViolations` (payload is `list[PyReflowResult]`)
+#[pyfunction]
+#[pyo3(signature = (tree, batch, start_idx=0, stop_on_non_empty=false))]
+fn eval_rust_rule_batch(
+    py: Python<'_>,
+    tree: &PyTree,
+    batch: &PyRuleBatch,
+    start_idx: usize,
+    stop_on_non_empty: bool,
+) -> PyResult<Vec<PyRuleBatchEntry>> {
+    use crate::registry::RuleEvalOutcome;
+
+    tree.with_arena(|arena| {
+        let (results, seq_opt) = crate::registry::eval_rules_on_arena(
+            arena,
+            batch.reflow_config.as_deref(),
+            &batch.rules,
+            start_idx,
+            stop_on_non_empty,
+        );
+
+        let mut leaf_idx_cache: Option<HashMap<NodeId, usize>> = None;
+        let mut out = Vec::with_capacity(results.len());
+
+        for r in results {
+            let elapsed = r.elapsed.as_secs_f64();
+            match r.outcome {
+                RuleEvalOutcome::Declined => {
+                    out.push((r.slot_idx, 0u8, py.None(), elapsed));
+                }
+                RuleEvalOutcome::LeafEdits(edits) => {
+                    let payload = if edits.is_empty() {
+                        PyList::empty(py).into_any().unbind()
+                    } else {
+                        edits.into_pyobject(py)?.into_any().unbind()
+                    };
+                    out.push((r.slot_idx, 1u8, payload, elapsed));
+                }
+                RuleEvalOutcome::Violations(vs) => {
+                    let payload = if vs.is_empty() {
+                        PyList::empty(py).into_any().unbind()
+                    } else {
+                        let leaf_map = leaf_idx_cache.get_or_insert_with(|| {
+                            if let Some(ref seq) = seq_opt {
+                                seq.leaf_index_map()
+                            } else {
+                                arena
+                                    .raw_segments(arena.root())
+                                    .into_iter()
+                                    .enumerate()
+                                    .map(|(i, id)| (id, i))
+                                    .collect()
+                            }
+                        });
+                        encode_violations_with_map(py, leaf_map, vs)?
+                            .into_pyobject(py)?
+                            .into_any()
+                            .unbind()
+                    };
+                    out.push((r.slot_idx, 2u8, payload, elapsed));
+                }
+            }
+        }
+
+        Ok(out)
+    })
 }
 
 /// Run LT01 over the arena, returning leaf-indexed fixes, or decline cases
@@ -329,11 +637,67 @@ fn reflow_respace(
     })
 }
 
+/// Run LT02 (`layout.indent`) over the arena, returning leaf-indexed fixes,
+/// or `None` for templated files / unsupported configs that fall back to Python.
+#[pyfunction]
+fn reflow_reindent(
+    py: Python<'_>,
+    tree: &PyTree,
+    config: &PyReflowConfig,
+) -> PyResult<Option<Vec<PyReflowResult>>> {
+    tree.with_arena(|arena| {
+        let seq = crate::reflow::build(arena, &config.config);
+        let Some(results) = crate::reflow::reindent(arena, &config.config, &seq) else {
+            return Ok(None);
+        };
+        encode_reflow_results(py, &seq, results).map(Some)
+    })
+}
+
+/// Run LT05 (`layout.long_lines`) over the arena, returning leaf-indexed fixes,
+/// or `None` for unsupported edge cases that fall back to Python.
+#[pyfunction]
+#[pyo3(signature = (
+    tree,
+    config,
+    ignore_comment_lines=false,
+    ignore_url_comment_lines=false,
+    ignore_comment_clauses=false,
+))]
+fn reflow_break_long_lines(
+    py: Python<'_>,
+    tree: &PyTree,
+    config: &PyReflowConfig,
+    ignore_comment_lines: bool,
+    ignore_url_comment_lines: bool,
+    ignore_comment_clauses: bool,
+) -> PyResult<Option<Vec<PyReflowResult>>> {
+    tree.with_arena(|arena| {
+        let seq = crate::reflow::build(arena, &config.config);
+        let Some(results) = crate::reflow::break_long_lines(
+            arena,
+            &config.config,
+            &seq,
+            ignore_comment_lines,
+            ignore_url_comment_lines,
+            ignore_comment_clauses,
+        ) else {
+            return Ok(None);
+        };
+        encode_reflow_results(py, &seq, results).map(Some)
+    })
+}
+
 /// Register this crate's rule bindings on the extension module.
 pub fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<PyReflowConfig>()?;
+    m.add_class::<PyRuleSpec>()?;
+    m.add_class::<PyRuleBatch>()?;
+    m.add_function(wrap_pyfunction!(eval_rust_rule_batch, m)?)?;
     m.add_function(wrap_pyfunction!(reflow_sequence, m)?)?;
     m.add_function(wrap_pyfunction!(reflow_respace, m)?)?;
+    m.add_function(wrap_pyfunction!(reflow_reindent, m)?)?;
+    m.add_function(wrap_pyfunction!(reflow_break_long_lines, m)?)?;
     m.add_function(wrap_pyfunction!(cp01_violations, m)?)?;
     m.add_function(wrap_pyfunction!(cp02_violations, m)?)?;
     m.add_function(wrap_pyfunction!(cp03_violations, m)?)?;

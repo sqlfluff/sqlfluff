@@ -14,6 +14,7 @@ from sqlfluff.core.errors import (
     SQLFluffUserError,
     SQLLexError,
     SQLLintError,
+    SQLParseBudgetError,
     SQLParseError,
     SQLTemplaterError,
 )
@@ -35,6 +36,7 @@ __all__ = (
     "SQLBaseError",
     "SQLTemplaterError",
     "SQLLexError",
+    "SQLParseBudgetError",
     "SQLParseError",
     "SQLLintError",
     "SQLFluffUserError",

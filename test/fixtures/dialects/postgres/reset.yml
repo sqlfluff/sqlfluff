@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: f0addcc750a516055a2f60b81c5fb1476adfddf3f5c7ddbcf08ed68ea56d9872
+_hash: 9502463c027243e0d53ced8f05db54688dd67cedba8c574e1fe3acc9fd483402
 file:
 - statement:
     reset_statement:
@@ -19,4 +19,10 @@ file:
     reset_statement:
     - keyword: RESET
     - keyword: ROLE
+- statement_terminator: ;
+- statement:
+    reset_statement:
+    - keyword: RESET
+    - keyword: TIME
+    - keyword: ZONE
 - statement_terminator: ;

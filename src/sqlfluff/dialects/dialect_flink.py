@@ -210,6 +210,8 @@ flink_dialect.add(
     DoubleEqualsSegment=StringParser("==", SymbolSegment, type="double_equals"),
     # Named argument arrow for Process Table Functions
     RightArrowSegment=StringParser("=>", SymbolSegment, type="right_arrow"),
+    # A hyphen which is part of a name, such as `table.local-time-zone`
+    HyphenSegment=StringParser("-", SymbolSegment, type="hyphen"),
     # Row pattern quantifier used by MATCH_RECOGNIZE
     QuestionMarkSegment=StringParser("?", SymbolSegment, type="question_mark"),
     FlinkPropertyWordSegment=OneOf(
@@ -220,7 +222,7 @@ flink_dialect.add(
         Ref("FlinkPropertyWordSegment"),
         AnyNumberOf(
             Sequence(
-                Ref("MinusSegment"),
+                Ref("HyphenSegment"),
                 Ref("FlinkPropertyWordSegment"),
                 allow_gaps=False,
             ),

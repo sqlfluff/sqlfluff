@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: b6e192db6e920b6769958eb9bb5268d91019f785e9f0d43e14bc0facb13c0c12
+_hash: 3a9c835de48a835b59e40efcd504278296eb43097ecb1feedb69ec8ea6a9f4a6
 file:
 - batch:
     statement:
@@ -84,23 +84,25 @@ file:
       - procedure_parameter_list:
         - parameter: '@city_name'
         - data_type:
-            keyword: NVARCHAR
-            bracketed_arguments:
-              bracketed:
-                start_bracket: (
-                expression:
-                  integer_literal: '30'
-                end_bracket: )
+            primitive_type:
+              data_type_identifier: NVARCHAR
+              bracketed_arguments:
+                bracketed:
+                  start_bracket: (
+                  expression:
+                    integer_literal: '30'
+                  end_bracket: )
         - comma: ','
         - parameter: '@postal_code'
         - data_type:
-            keyword: NVARCHAR
-            bracketed_arguments:
-              bracketed:
-                start_bracket: (
-                expression:
-                  integer_literal: '15'
-                end_bracket: )
+            primitive_type:
+              data_type_identifier: NVARCHAR
+              bracketed_arguments:
+                bracketed:
+                  start_bracket: (
+                  expression:
+                    integer_literal: '15'
+                  end_bracket: )
       - keyword: AS
       - procedure_statement:
           statement:

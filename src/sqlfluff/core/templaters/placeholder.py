@@ -53,12 +53,19 @@ KNOWN_STYLES = {
         r"|(?<!\w)\$(?P<param_name>[A-Za-z_][A-Za-z0-9_]*))",
         regex.UNICODE,
     ),
+    # Spark SQL variable substitution, e.g. ${name}, ${env:NAME}, ${system:name}.
+    # Spark reads the `spark`, `sparkconf`, `hivevar` and `hiveconf` prefixes from
+    # the same place as an unprefixed name, so they are not part of the name here.
+    "spark": regex.compile(
+        r"\$\{(?:(?:spark|sparkconf|hivevar|hiveconf):)?(?P<param_name>[^\s}]+)\}",
+        regex.UNICODE,
+    ),
     # e.g. WHERE bla = $name$ (DbUp compatible)
     "dollar_surround": regex.compile(
         r"(?<![:\w\x5c])\$(?P<param_name>[-\w]+)\$", regex.UNICODE
     ),
     # e.g. USE ${flyway:database}.schema_name;
-    "flyway_var": regex.compile(r"\${(?P<param_name>\w+[:\w_]+)}", regex.UNICODE),
+    "flyway_var": regex.compile(r"\${(?P<param_name>\w[:\w]*)}", regex.UNICODE),
     # e.g. WHERE bla = ?
     "question_mark": regex.compile(r"(?<![:\w\x5c])\?", regex.UNICODE),
     # e.g. WHERE bla = $3 or WHERE bla = ${3}
@@ -112,6 +119,24 @@ def _compile_param_styles(param_style: Any) -> regex.Pattern[str]:
         f"(?:{KNOWN_STYLES[style].pattern})" for style in unique_styles
     )
     return regex.compile(combined_pattern, regex.UNICODE)
+
+
+def _get_param_value(context: dict[str, Any], param_name: str) -> str:
+    """Get the sample value of a parameter, or its name if no value is set.
+
+    Config files nest option names on dots, so the value of `a.b` can be
+    stored as either `{"a.b": value}` or `{"a": {"b": value}}`.
+    """
+    value: Any = context
+    if param_name in context:
+        value = context[param_name]
+    else:
+        for part in param_name.split("."):
+            if not isinstance(value, dict) or part not in value:
+                return param_name
+            value = value[part]
+    # A section is not a value, e.g. `a` when only `a.b` is set.
+    return param_name if isinstance(value, dict) else str(value)
 
 
 class PlaceholderTemplater(RawTemplater):
@@ -210,10 +235,7 @@ class PlaceholderTemplater(RawTemplater):
                 param_name = str(param_counter)
                 param_counter += 1
             last_literal_length = span[0] - last_pos_raw
-            if param_name in context:
-                replacement = str(context[param_name])
-            else:
-                replacement = param_name
+            replacement = _get_param_value(context, param_name)
             quotation = found_param.groupdict().get("quotation")
             if quotation:
                 replacement = quotation + replacement + quotation

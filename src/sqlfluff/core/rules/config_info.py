@@ -54,7 +54,10 @@ STANDARD_CONFIG_INFO_DICT: dict[str, ConfigInfo] = {
             "expression. To ignore only full matches you can use ``^`` (beginning "
             "of text) and ``$`` (end of text). Due to regular expression operator "
             "precedence, it is good practice to use parentheses around everything "
-            "between ``^`` and ``$``."
+            "between ``^`` and ``$``. Uses Python's ``regex`` library (compatible "
+            "with Python ``re``). For example, ``^DEV`` ignores words starting with "
+            "``DEV``, and ``^(foo|bar)$`` ignores only exact matches for ``foo`` or "
+            "``bar``."
         ),
     },
     "blocked_words": {
@@ -65,7 +68,10 @@ STANDARD_CONFIG_INFO_DICT: dict[str, ConfigInfo] = {
     },
     "blocked_regex": {
         "definition": (
-            "Optional, regex of blocked pattern which should not be used in statements."
+            "Optional, regex of blocked pattern which should not be used in "
+            "statements. Uses Python's ``regex`` library (compatible with Python "
+            "``re``). For example, ``^.*(2022_06_01|2022_05_01).*$`` blocks strings "
+            "containing those dates."
         ),
     },
     "match_source": {

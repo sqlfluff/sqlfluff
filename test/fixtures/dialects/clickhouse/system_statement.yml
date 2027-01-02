@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: 436644f3306ead70e2d66dc840194b0fda9fd4eedd518462782ccaba91d57b75
+_hash: 2ed54913b7dd0a5a63aa575a2d523cfd4e7d05c6f10fbf86be5fab1d2d01f3b0
 file:
 - statement:
     select_statement:
@@ -78,7 +78,7 @@ file:
       system_replica_segment:
       - keyword: DROP
       - keyword: REPLICA
-      - quoted_identifier: "'replica_name'"
+      - quoted_literal: "'replica_name'"
       - keyword: FROM
       - keyword: TABLE
       - table_reference:
@@ -90,7 +90,7 @@ file:
       system_replica_segment:
       - keyword: DROP
       - keyword: REPLICA
-      - quoted_identifier: "'replica_name'"
+      - quoted_literal: "'replica_name'"
       - keyword: FROM
       - keyword: TABLE
       - table_reference:
@@ -104,7 +104,7 @@ file:
       system_replica_segment:
       - keyword: DROP
       - keyword: REPLICA
-      - quoted_identifier: "'replica_name'"
+      - quoted_literal: "'replica_name'"
       - keyword: FROM
       - keyword: DATABASE
       - object_reference:
@@ -116,7 +116,7 @@ file:
       system_replica_segment:
       - keyword: DROP
       - keyword: REPLICA
-      - quoted_identifier: "'replica_name'"
+      - quoted_literal: "'replica_name'"
 - statement_terminator: ;
 - statement:
     system_statement:
@@ -124,7 +124,7 @@ file:
       system_replica_segment:
       - keyword: DROP
       - keyword: REPLICA
-      - quoted_identifier: "'replica_name'"
+      - quoted_literal: "'replica_name'"
       - keyword: FROM
       - keyword: ZKPATH
       - path_segment:
@@ -767,7 +767,7 @@ file:
       - on_cluster_clause:
         - keyword: 'ON'
         - keyword: CLUSTER
-        - quoted_identifier: "'my_cluster'"
+        - quoted_literal: "'my_cluster'"
       - table_reference:
         - naked_identifier: system
         - dot: .
@@ -826,7 +826,7 @@ file:
       - on_cluster_clause:
         - keyword: 'ON'
         - keyword: CLUSTER
-        - quoted_identifier: "'my_cluster'"
+        - quoted_literal: "'my_cluster'"
       - table_reference:
         - naked_identifier: db
         - dot: .

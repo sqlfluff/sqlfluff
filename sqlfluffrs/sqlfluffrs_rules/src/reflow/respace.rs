@@ -20,15 +20,15 @@ fn single_fix(
     fix_anchor: NodeId,
     edits: Vec<EditPiece>,
 ) -> ReflowLintResult {
-    ReflowLintResult {
+    ReflowLintResult::new(
         anchor,
         description,
-        fixes: vec![ReflowFix {
+        vec![ReflowFix {
             kind,
             fix_anchor,
             edits,
         }],
-    }
+    )
 }
 
 fn is_word_char(c: char) -> bool {
@@ -40,6 +40,22 @@ const OPERATOR_CHARS: &str = "+-*/<>=~!@#%^&|`?";
 fn would_join_words(arena: &Arena, prev: &ReflowBlock, next: &ReflowBlock) -> bool {
     let (p, n) = (arena.raw_cow(prev.segment), arena.raw_cow(next.segment));
     matches!((p.chars().last(), n.chars().next()), (Some(a), Some(b)) if is_word_char(a) && is_word_char(b))
+}
+
+fn is_numeric_literal_size_prefix_boundary(
+    arena: &Arena,
+    prev: &ReflowBlock,
+    next: &ReflowBlock,
+) -> bool {
+    // A size suffix is a separate word segment but semantically part of the number.
+    arena.is_type(prev.segment, "numeric_literal") && arena.is_type(next.segment, "size_prefix")
+}
+
+/// Returns `true` when two word-like blocks may be joined without whitespace.
+///
+/// Add future word-join exceptions here rather than directly at the call site.
+fn boundary_allows_word_join(arena: &Arena, prev: &ReflowBlock, next: &ReflowBlock) -> bool {
+    is_numeric_literal_size_prefix_boundary(arena, prev, next)
 }
 
 fn would_fuse_tokens(
@@ -144,7 +160,7 @@ fn determine_constraints<'a>(
 
     if pre == "touch" || post == "touch" {
         if let (Some(p), Some(n)) = (prev, next) {
-            if would_join_words(arena, p, n) {
+            if would_join_words(arena, p, n) && !boundary_allows_word_join(arena, p, n) {
                 if pre == "touch" {
                     pre = "single";
                 }

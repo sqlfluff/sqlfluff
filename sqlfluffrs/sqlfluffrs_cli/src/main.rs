@@ -202,6 +202,7 @@ fn gather_inputs(core: &CoreArgs, config: &ResolvedConfig, cwd: &Path) -> Result
         &core.paths,
         &config.sql_file_exts(),
         &config.ignore_paths(),
+        config.ignore_paths_case_insensitive(),
         cwd,
     )?;
     let mut inputs = Vec::with_capacity(files.len());

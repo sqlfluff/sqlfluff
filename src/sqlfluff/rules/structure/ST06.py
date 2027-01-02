@@ -321,6 +321,38 @@ class Rule_ST06(BaseRule):
         return False  # pragma: no cover
 
     @staticmethod
+    def _is_cursor_query(parent_stack: tuple[BaseSegment, ...]) -> bool:
+        """Check for a cursor owner without crossing another SELECT or CTE.
+
+        Dialects type the declaring segment differently, but it always holds
+        the keyword itself: ``CURSOR ... FOR <query>``, ``CURSOR ... IS
+        <query>`` or, for a cursor variable, ``OPEN ... FOR <query>``.
+        """
+        for ancestor in reversed(parent_stack[:-1]):
+            # Greenplum wraps the query in a statement.
+            if not ancestor.is_type(
+                "bracketed", "with_compound_statement", "statement"
+            ):
+                return any(
+                    seg.is_type("keyword") and seg.raw_upper in ("CURSOR", "OPEN")
+                    for seg in ancestor.segments
+                )
+        return False  # pragma: no cover
+
+    @staticmethod
+    def _has_into_clause(select: BaseSegment, select_clause: BaseSegment) -> bool:
+        """Check for an INTO clause on this SELECT itself.
+
+        Dialects type the clause differently, and Exasol nests it in the select
+        clause, so look for the keyword instead.
+        """
+        return any(
+            keyword.raw_upper == "INTO"
+            for clause in (*select.segments, *select_clause.segments)
+            for keyword in clause.get_children("keyword")
+        )
+
+    @staticmethod
     def _get_set_wildcard_table_refs(
         with_compound_statement: BaseSegment,
     ) -> frozenset[str]:
@@ -596,10 +628,20 @@ class Rule_ST06(BaseRule):
         if parent_stack and _is_row_comparison_subquery(parent_stack[-1]):
             return None
 
+        # FETCH binds a cursor query's targets to its variables by position.
+        if parent_stack and self._is_cursor_query(parent_stack):
+            return None
+
+        # SELECT ... INTO also binds by position: to variables, a new table or a file.
+        if parent_stack and self._has_into_clause(
+            parent_stack[-1], select_clause_segment
+        ):
+            return None
+
         if parent_stack and any(self._implicit_column_references(parent_stack[-1])):
             # If there are implicit column references (i.e. column
-            # numbers), warn but don't fix, because it's much more
-            # complicated to autofix.
+            # numbers or ORDER BY ALL), warn but don't fix, because
+            # it's much more complicated to autofix.
             return LintResult(anchor=select_clause_segment, memory=context.memory)
         # Create a list of all the edit fixes
         # We have to do this at the end of iterating through all the
@@ -659,10 +701,12 @@ class Rule_ST06(BaseRule):
                 for seg in segment.segments:
                     if "numeric_literal" in seg.class_types:
                         yield segment
+                    # ORDER BY ALL sorts by the select targets from left to right.
+                    # Some dialects parse ALL as a column reference.
+                    elif "orderby_clause" in ctypes and seg.raw_upper == "ALL":
+                        yield segment
             elif segment.segments:
                 desc_types = segment.descendant_type_set
-                if "numeric_literal" in desc_types and not desc_types.isdisjoint(
-                    _IMPLICIT_REF_CLAUSE_TYPES
-                ):
+                if not desc_types.isdisjoint(_IMPLICIT_REF_CLAUSE_TYPES):
                     for seg in segment.segments:
                         yield from cls._implicit_column_references(seg)

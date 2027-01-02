@@ -13,6 +13,8 @@ use std::collections::HashMap;
 
 use sqlfluffrs_parser::{Arena, NodeId};
 
+use crate::result::{EditPiece, FixKind, RuleFix, RuleViolation};
+
 fn walk(arena: &Arena, id: NodeId, hits: &mut Vec<NodeId>) -> bool {
     // Mirrors `SegmentSeekerCrawler.passes_filter` (`works_on_unparsable = False`).
     if arena.is_type(id, "unparsable") {
@@ -47,6 +49,38 @@ fn walk(arena: &Arena, id: NodeId, hits: &mut Vec<NodeId>) -> bool {
         }
     }
     true
+}
+
+/// Detect CV02 violations on a parsed arena using the unified [`RuleViolation`] IR.
+///
+/// Returns `None` if a matching `function_name_identifier` is not a raw leaf
+/// segment so the caller can fall back to Python.
+pub fn cv02_rule_violations(arena: &Arena) -> Option<Vec<RuleViolation>> {
+    let mut hits = Vec::new();
+    if !walk(arena, arena.root(), &mut hits) {
+        return None;
+    }
+
+    Some(
+        hits.into_iter()
+            .map(|id| {
+                let upper = arena.raw_upper(id);
+                RuleViolation::new(
+                    id,
+                    format!("Use 'COALESCE' instead of '{upper}'."),
+                    vec![RuleFix {
+                        kind: FixKind::Replace,
+                        fix_anchor: id,
+                        edits: vec![EditPiece::NewLeaf {
+                            raw: "COALESCE".to_string(),
+                            segment_class: "WordSegment".to_string(),
+                            segment_type: "function_name_identifier".to_string(),
+                        }],
+                    }],
+                )
+            })
+            .collect(),
+    )
 }
 
 /// Detect CV02 violations on a parsed arena.

@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: ba12a69d8c0734412f27932ca95a017075773111b65415cc7fa5055a1712aa67
+_hash: c41c7d01505ea3ea88e0ccf45cf4874029eb8a8c5d27874a167487208ae13c23
 file:
   batch:
   - statement:
@@ -357,4 +357,1793 @@ file:
                     keyword: PCTFREE
                     numeric_literal: '10'
             end_bracket: )
+  - statement_terminator: ;
+  - statement:
+      alter_table_statement:
+      - keyword: ALTER
+      - keyword: TABLE
+      - table_reference:
+          naked_identifier: report
+      - alter_table_move_clause:
+          keyword: MOVE
+  - statement_terminator: ;
+  - statement:
+      alter_table_statement:
+      - keyword: ALTER
+      - keyword: TABLE
+      - table_reference:
+          naked_identifier: report
+      - alter_table_move_clause:
+        - keyword: MOVE
+        - keyword: ONLINE
+  - statement_terminator: ;
+  - statement:
+      alter_table_statement:
+      - keyword: ALTER
+      - keyword: TABLE
+      - table_reference:
+          naked_identifier: REPORT
+      - alter_table_move_clause:
+          keyword: MOVE
+          oracle_physical_attributes:
+            keyword: TABLESPACE
+            object_reference:
+              naked_identifier: ILO_DATA_01
+  - statement_terminator: ;
+  - statement:
+      alter_table_statement:
+      - keyword: ALTER
+      - keyword: TABLE
+      - table_reference:
+        - naked_identifier: app
+        - dot: .
+        - naked_identifier: report
+      - alter_table_move_clause:
+        - keyword: MOVE
+        - keyword: ONLINE
+        - oracle_physical_attributes:
+          - keyword: TABLESPACE
+          - object_reference:
+              naked_identifier: archive_ts
+          - keyword: COMPRESS
+          - keyword: PARALLEL
+          - numeric_literal: '2'
+  - statement_terminator: ;
+  - statement:
+      alter_table_statement:
+      - keyword: ALTER
+      - keyword: TABLE
+      - table_reference:
+          naked_identifier: report
+      - alter_table_move_clause:
+          keyword: MOVE
+          oracle_physical_attributes:
+            keyword: TABLESPACE
+            object_reference:
+              quoted_identifier: '"New Space"'
+            storage_clause:
+              keyword: STORAGE
+              bracketed:
+                start_bracket: (
+                keyword: INITIAL
+                numeric_literal: '64'
+                size_prefix: K
+                end_bracket: )
+  - statement_terminator: ;
+  - statement:
+      alter_table_statement:
+      - keyword: ALTER
+      - keyword: TABLE
+      - table_reference:
+          naked_identifier: report
+      - alter_table_move_clause:
+        - keyword: MOVE
+        - keyword: ONLINE
+        - oracle_physical_attributes:
+            keyword: TABLESPACE
+            object_reference:
+              naked_identifier: users
+        - keyword: UPDATE
+        - keyword: INDEXES
+  - statement_terminator: ;
+  - statement:
+      alter_table_statement:
+      - keyword: ALTER
+      - keyword: TABLE
+      - table_reference:
+          naked_identifier: report
+      - alter_table_move_clause:
+        - keyword: MOVE
+        - keyword: INCLUDING
+        - keyword: ROWS
+        - keyword: WHERE
+        - expression:
+          - column_reference:
+              naked_identifier: id
+          - comparison_operator:
+              raw_comparison_operator: '>'
+          - numeric_literal: '10'
+          - binary_operator: AND
+          - column_reference:
+              naked_identifier: status
+          - comparison_operator:
+              raw_comparison_operator: '='
+          - quoted_literal: "'OPEN'"
+        - keyword: ONLINE
+        - oracle_physical_attributes:
+            keyword: TABLESPACE
+            object_reference:
+              naked_identifier: users
+        - keyword: ALLOW
+        - keyword: CLUSTERING
+        - keyword: UPDATE
+        - keyword: INDEXES
+        - bracketed:
+          - start_bracket: (
+          - index_reference:
+              naked_identifier: report_ix
+          - oracle_index_physical_attributes:
+              keyword: TABLESPACE
+              object_reference:
+                naked_identifier: idx_ts
+          - comma: ','
+          - index_reference:
+              naked_identifier: report_pk
+          - oracle_index_physical_attributes:
+              keyword: TABLESPACE
+              object_reference:
+                naked_identifier: pk_ts
+          - end_bracket: )
+  - statement_terminator: ;
+  - statement:
+      alter_table_statement:
+      - keyword: ALTER
+      - keyword: TABLE
+      - table_reference:
+          naked_identifier: report
+      - alter_table_move_clause:
+        - keyword: MOVE
+        - oracle_physical_attributes:
+            keyword: TABLESPACE
+            object_reference:
+              naked_identifier: users
+        - lob_storage_clause:
+          - keyword: LOB
+          - bracketed:
+              start_bracket: (
+              column_reference:
+                naked_identifier: doc
+              end_bracket: )
+          - keyword: STORE
+          - keyword: AS
+          - bracketed:
+              start_bracket: (
+              keyword: TABLESPACE
+              object_reference:
+                naked_identifier: docs
+              end_bracket: )
+        - lob_storage_clause:
+          - keyword: LOB
+          - bracketed:
+              start_bracket: (
+              column_reference:
+                naked_identifier: photo
+              end_bracket: )
+          - keyword: STORE
+          - keyword: AS
+          - keyword: SECUREFILE
+          - object_reference:
+              naked_identifier: photo_seg
+          - bracketed:
+            - start_bracket: (
+            - keyword: TABLESPACE
+            - object_reference:
+                naked_identifier: photos
+            - keyword: ENABLE
+            - keyword: STORAGE
+            - keyword: IN
+            - keyword: ROW
+            - end_bracket: )
+        - oracle_physical_attributes:
+            keyword: PARALLEL
+            numeric_literal: '2'
+        - keyword: DISALLOW
+        - keyword: CLUSTERING
+  - statement_terminator: ;
+  - statement:
+      alter_table_statement:
+      - keyword: ALTER
+      - keyword: TABLE
+      - table_reference:
+          naked_identifier: report
+      - alter_table_move_clause:
+          keyword: MOVE
+          lob_storage_clause:
+          - keyword: LOB
+          - bracketed:
+            - start_bracket: (
+            - column_reference:
+                naked_identifier: notes
+            - comma: ','
+            - column_reference:
+                naked_identifier: details
+            - end_bracket: )
+          - keyword: STORE
+          - keyword: AS
+          - keyword: BASICFILE
+          - bracketed:
+            - start_bracket: (
+            - keyword: TABLESPACE
+            - object_reference:
+                naked_identifier: docs
+            - keyword: DISABLE
+            - keyword: STORAGE
+            - keyword: IN
+            - keyword: ROW
+            - keyword: CHUNK
+            - numeric_literal: '8192'
+            - end_bracket: )
+  - statement_terminator: ;
+  - statement:
+      alter_table_statement:
+      - keyword: ALTER
+      - keyword: TABLE
+      - table_reference:
+          naked_identifier: report
+      - alter_table_move_clause:
+          keyword: MOVE
+          lob_storage_clause:
+          - keyword: LOB
+          - bracketed:
+              start_bracket: (
+              column_reference:
+                naked_identifier: notes
+              end_bracket: )
+          - keyword: STORE
+          - keyword: AS
+          - keyword: BASICFILE
+          - bracketed:
+            - start_bracket: (
+            - keyword: TABLESPACE
+            - object_reference:
+                naked_identifier: docs
+            - keyword: PCTVERSION
+            - numeric_literal: '10'
+            - keyword: FREEPOOLS
+            - numeric_literal: '2'
+            - end_bracket: )
+  - statement_terminator: ;
+  - statement:
+      alter_table_statement:
+      - keyword: ALTER
+      - keyword: TABLE
+      - table_reference:
+          naked_identifier: report
+      - alter_table_move_clause:
+        - keyword: MOVE
+        - keyword: PARTITION
+        - object_reference:
+            naked_identifier: p1
+        - oracle_physical_attributes:
+            keyword: TABLESPACE
+            object_reference:
+              naked_identifier: users
+        - keyword: UPDATE
+        - keyword: GLOBAL
+        - keyword: INDEXES
+        - keyword: ONLINE
+  - statement_terminator: ;
+  - statement:
+      alter_table_statement:
+      - keyword: ALTER
+      - keyword: TABLE
+      - table_reference:
+          naked_identifier: report
+      - alter_table_move_clause:
+        - keyword: MOVE
+        - keyword: SUBPARTITION
+        - object_reference:
+            naked_identifier: sp1
+        - oracle_physical_attributes:
+            keyword: TABLESPACE
+            object_reference:
+              naked_identifier: archive_ts
+        - keyword: UPDATE
+        - keyword: INDEXES
+  - statement_terminator: ;
+  - statement:
+      alter_table_statement:
+      - keyword: ALTER
+      - keyword: TABLE
+      - table_reference:
+          naked_identifier: report
+      - alter_table_move_clause:
+        - keyword: MOVE
+        - keyword: PARTITION
+        - keyword: FOR
+        - bracketed:
+            start_bracket: (
+            expression:
+              numeric_literal: '42'
+            end_bracket: )
+        - oracle_physical_attributes:
+            keyword: TABLESPACE
+            object_reference:
+              naked_identifier: users
+  - statement_terminator: ;
+  - statement:
+      alter_table_statement:
+      - keyword: ALTER
+      - keyword: TABLE
+      - table_reference:
+          naked_identifier: report
+      - alter_table_move_clause:
+        - keyword: MOVE
+        - keyword: PARTITION
+        - object_reference:
+            naked_identifier: p1
+        - oracle_physical_attributes:
+            keyword: TABLESPACE
+            object_reference:
+              naked_identifier: users
+        - keyword: UPDATE
+        - keyword: INDEXES
+        - bracketed:
+          - start_bracket: (
+          - index_reference:
+              naked_identifier: report_ix
+          - oracle_update_index_partition:
+              bracketed:
+                start_bracket: (
+                keyword: PARTITION
+                naked_identifier: p1
+                oracle_index_physical_attributes:
+                  keyword: TABLESPACE
+                  object_reference:
+                    naked_identifier: idx_ts
+                end_bracket: )
+          - comma: ','
+          - index_reference:
+              naked_identifier: report_ix2
+          - oracle_update_index_partition:
+              bracketed:
+                start_bracket: (
+                keyword: PARTITION
+                end_bracket: )
+          - end_bracket: )
+  - statement_terminator: ;
+  - statement:
+      alter_table_statement:
+      - keyword: ALTER
+      - keyword: TABLE
+      - table_reference:
+          naked_identifier: report
+      - alter_table_move_clause:
+        - keyword: MOVE
+        - keyword: PARTITION
+        - object_reference:
+            naked_identifier: p1
+        - keyword: UPDATE
+        - keyword: INDEXES
+        - bracketed:
+            start_bracket: (
+            index_reference:
+              naked_identifier: report_ix
+            oracle_update_index_partition:
+              bracketed:
+                start_bracket: (
+                keyword: PARTITION
+                naked_identifier: p1
+                bracketed:
+                - start_bracket: (
+                - keyword: SUBPARTITION
+                - naked_identifier: sp1
+                - oracle_index_physical_attributes:
+                    keyword: TABLESPACE
+                    object_reference:
+                      naked_identifier: idx_ts
+                - comma: ','
+                - keyword: SUBPARTITION
+                - naked_identifier: sp2
+                - oracle_index_physical_attributes:
+                    keyword: TABLESPACE
+                    object_reference:
+                      naked_identifier: archive_ts
+                - end_bracket: )
+                end_bracket: )
+            end_bracket: )
+  - statement_terminator: ;
+  - statement:
+      alter_table_statement:
+      - keyword: ALTER
+      - keyword: TABLE
+      - table_reference:
+          naked_identifier: report
+      - alter_table_move_clause:
+        - keyword: MOVE
+        - keyword: SUBPARTITION
+        - object_reference:
+            naked_identifier: sp1
+        - keyword: UPDATE
+        - keyword: INDEXES
+        - bracketed:
+            start_bracket: (
+            index_reference:
+              naked_identifier: report_ix
+            oracle_update_index_partition:
+              bracketed:
+                start_bracket: (
+                keyword: SUBPARTITION
+                naked_identifier: sp1
+                oracle_index_physical_attributes:
+                  keyword: TABLESPACE
+                  object_reference:
+                    naked_identifier: idx_ts
+                end_bracket: )
+            end_bracket: )
+  - statement_terminator: ;
+  - statement:
+      alter_table_statement:
+      - keyword: ALTER
+      - keyword: TABLE
+      - table_reference:
+          naked_identifier: report
+      - alter_table_move_clause:
+          keyword: MOVE
+          oracle_physical_attributes:
+            keyword: TABLESPACE
+            object_reference:
+              naked_identifier: archive_ts
+          lob_storage_clause:
+          - keyword: LOB
+          - bracketed:
+              start_bracket: (
+              column_reference:
+                naked_identifier: notes
+              end_bracket: )
+          - keyword: STORE
+          - keyword: AS
+          - keyword: SECUREFILE
+  - statement_terminator: ;
+  - statement:
+      alter_table_statement:
+      - keyword: ALTER
+      - keyword: TABLE
+      - table_reference:
+          naked_identifier: report
+      - alter_table_move_clause:
+          keyword: MOVE
+          oracle_physical_attributes:
+            storage_clause:
+              keyword: STORAGE
+              bracketed:
+                start_bracket: (
+                keyword: INITIAL
+                numeric_literal: '64'
+                size_prefix: K
+                end_bracket: )
+          lob_storage_clause:
+          - keyword: LOB
+          - bracketed:
+              start_bracket: (
+              column_reference:
+                naked_identifier: notes
+              end_bracket: )
+          - keyword: STORE
+          - keyword: AS
+          - keyword: SECUREFILE
+  - statement_terminator: ;
+  - statement:
+      alter_table_statement:
+      - keyword: ALTER
+      - keyword: TABLE
+      - table_reference:
+          naked_identifier: report
+      - alter_table_move_clause:
+        - keyword: MOVE
+        - keyword: PARTITION
+        - object_reference:
+            naked_identifier: p1
+        - keyword: INDEXING
+        - keyword: 'OFF'
+        - lob_storage_clause:
+          - keyword: LOB
+          - bracketed:
+              start_bracket: (
+              column_reference:
+                naked_identifier: notes
+              end_bracket: )
+          - keyword: STORE
+          - keyword: AS
+          - keyword: SECUREFILE
+  - statement_terminator: ;
+  - statement:
+      alter_table_statement:
+      - keyword: ALTER
+      - keyword: TABLE
+      - table_reference:
+          naked_identifier: report
+      - alter_table_move_clause:
+        - keyword: MOVE
+        - keyword: PARTITION
+        - object_reference:
+            naked_identifier: p1
+        - keyword: INDEXING
+        - keyword: 'ON'
+        - lob_storage_clause:
+          - keyword: LOB
+          - bracketed:
+              start_bracket: (
+              column_reference:
+                naked_identifier: notes
+              end_bracket: )
+          - keyword: STORE
+          - keyword: AS
+          - keyword: SECUREFILE
+  - statement_terminator: ;
+  - statement:
+      alter_table_statement:
+      - keyword: ALTER
+      - keyword: TABLE
+      - table_reference:
+          naked_identifier: report
+      - alter_table_move_clause:
+        - keyword: MOVE
+        - keyword: PARTITION
+        - object_reference:
+            naked_identifier: p1
+        - keyword: READ
+        - keyword: ONLY
+        - lob_storage_clause:
+          - keyword: LOB
+          - bracketed:
+              start_bracket: (
+              column_reference:
+                naked_identifier: notes
+              end_bracket: )
+          - keyword: STORE
+          - keyword: AS
+          - keyword: SECUREFILE
+  - statement_terminator: ;
+  - statement:
+      alter_table_statement:
+      - keyword: ALTER
+      - keyword: TABLE
+      - table_reference:
+          naked_identifier: report
+      - alter_table_move_clause:
+        - keyword: MOVE
+        - keyword: PARTITION
+        - object_reference:
+            naked_identifier: p1
+        - keyword: READ
+        - keyword: WRITE
+        - lob_storage_clause:
+          - keyword: LOB
+          - bracketed:
+              start_bracket: (
+              column_reference:
+                naked_identifier: notes
+              end_bracket: )
+          - keyword: STORE
+          - keyword: AS
+          - keyword: SECUREFILE
+  - statement_terminator: ;
+  - statement:
+      alter_table_statement:
+      - keyword: ALTER
+      - keyword: TABLE
+      - table_reference:
+          naked_identifier: report
+      - alter_table_move_clause:
+        - keyword: MOVE
+        - keyword: PARTITION
+        - object_reference:
+            naked_identifier: p1
+        - lob_storage_clause:
+          - keyword: LOB
+          - bracketed:
+              start_bracket: (
+              column_reference:
+                naked_identifier: notes
+              end_bracket: )
+          - keyword: STORE
+          - keyword: AS
+          - keyword: SECUREFILE
+        - keyword: INCLUDING
+        - keyword: ROWS
+        - keyword: WHERE
+        - expression:
+            column_reference:
+              naked_identifier: id
+            comparison_operator:
+              raw_comparison_operator: '>'
+            numeric_literal: '10'
+  - statement_terminator: ;
+  - statement:
+      alter_table_statement:
+      - keyword: ALTER
+      - keyword: TABLE
+      - table_reference:
+          naked_identifier: report
+      - alter_table_move_clause:
+        - keyword: MOVE
+        - lob_storage_clause:
+          - keyword: LOB
+          - bracketed:
+              start_bracket: (
+              column_reference:
+                naked_identifier: doc
+              end_bracket: )
+          - keyword: STORE
+          - keyword: AS
+          - keyword: SECUREFILE
+          - object_reference:
+              naked_identifier: allow
+        - keyword: ALLOW
+        - keyword: CLUSTERING
+  - statement_terminator: ;
+  - statement:
+      alter_table_statement:
+      - keyword: ALTER
+      - keyword: TABLE
+      - table_reference:
+          naked_identifier: report
+      - alter_table_move_clause:
+        - keyword: MOVE
+        - lob_storage_clause:
+          - keyword: LOB
+          - bracketed:
+              start_bracket: (
+              column_reference:
+                naked_identifier: doc
+              end_bracket: )
+          - keyword: STORE
+          - keyword: AS
+          - keyword: SECUREFILE
+          - object_reference:
+              naked_identifier: disallow
+        - keyword: DISALLOW
+        - keyword: CLUSTERING
+  - statement_terminator: ;
+  - statement:
+      alter_table_statement:
+      - keyword: ALTER
+      - keyword: TABLE
+      - table_reference:
+          naked_identifier: report
+      - alter_table_move_clause:
+        - keyword: MOVE
+        - keyword: PARTITION
+        - object_reference:
+            naked_identifier: p1
+        - lob_storage_clause:
+          - keyword: LOB
+          - bracketed:
+              start_bracket: (
+              column_reference:
+                naked_identifier: doc
+              end_bracket: )
+          - keyword: STORE
+          - keyword: AS
+          - keyword: SECUREFILE
+          - object_reference:
+              naked_identifier: invalidate
+        - keyword: INVALIDATE
+        - keyword: GLOBAL
+        - keyword: INDEXES
+  - statement_terminator: ;
+  - statement:
+      alter_table_statement:
+      - keyword: ALTER
+      - keyword: TABLE
+      - table_reference:
+          naked_identifier: report
+      - alter_table_move_clause:
+        - keyword: MOVE
+        - lob_storage_clause:
+          - keyword: LOB
+          - bracketed:
+              start_bracket: (
+              column_reference:
+                naked_identifier: doc
+              end_bracket: )
+          - keyword: STORE
+          - keyword: AS
+          - keyword: SECUREFILE
+          - object_reference:
+              naked_identifier: lob
+          - bracketed:
+              start_bracket: (
+              keyword: TABLESPACE
+              object_reference:
+                naked_identifier: docs
+              end_bracket: )
+        - lob_storage_clause:
+          - keyword: LOB
+          - bracketed:
+              start_bracket: (
+              column_reference:
+                naked_identifier: notes
+              end_bracket: )
+          - keyword: STORE
+          - keyword: AS
+          - keyword: SECUREFILE
+          - object_reference:
+              naked_identifier: varray
+  - statement_terminator: ;
+  - statement:
+      alter_table_statement:
+      - keyword: ALTER
+      - keyword: TABLE
+      - table_reference:
+          naked_identifier: report
+      - alter_table_move_clause:
+        - keyword: MOVE
+        - lob_storage_clause:
+          - keyword: LOB
+          - bracketed:
+              start_bracket: (
+              column_reference:
+                naked_identifier: doc
+              end_bracket: )
+          - keyword: STORE
+          - keyword: AS
+          - keyword: SECUREFILE
+        - keyword: ALLOW
+        - keyword: CLUSTERING
+  - statement_terminator: ;
+  - statement:
+      alter_table_statement:
+      - keyword: ALTER
+      - keyword: TABLE
+      - table_reference:
+          naked_identifier: report
+      - alter_table_move_clause:
+        - keyword: MOVE
+        - lob_storage_clause:
+          - keyword: LOB
+          - bracketed:
+              start_bracket: (
+              column_reference:
+                naked_identifier: doc
+              end_bracket: )
+          - keyword: STORE
+          - keyword: AS
+          - keyword: SECUREFILE
+        - keyword: DISALLOW
+        - keyword: CLUSTERING
+  - statement_terminator: ;
+  - statement:
+      alter_table_statement:
+      - keyword: ALTER
+      - keyword: TABLE
+      - table_reference:
+          naked_identifier: report
+      - alter_table_move_clause:
+        - keyword: MOVE
+        - keyword: PARTITION
+        - object_reference:
+            naked_identifier: p1
+        - lob_storage_clause:
+          - keyword: LOB
+          - bracketed:
+              start_bracket: (
+              column_reference:
+                naked_identifier: doc
+              end_bracket: )
+          - keyword: STORE
+          - keyword: AS
+          - keyword: SECUREFILE
+        - keyword: INVALIDATE
+        - keyword: GLOBAL
+        - keyword: INDEXES
+  - statement_terminator: ;
+  - statement:
+      alter_table_statement:
+      - keyword: ALTER
+      - keyword: TABLE
+      - table_reference:
+          naked_identifier: report
+      - alter_table_move_clause:
+          keyword: MOVE
+          lob_storage_clause:
+          - keyword: LOB
+          - bracketed:
+              start_bracket: (
+              column_reference:
+                naked_identifier: doc
+              end_bracket: )
+          - keyword: STORE
+          - keyword: AS
+          - keyword: SECUREFILE
+          - bracketed:
+            - start_bracket: (
+            - keyword: NOCACHE
+            - keyword: FILESYSTEM_LIKE_LOGGING
+            - end_bracket: )
+  - statement_terminator: ;
+  - statement:
+      alter_table_statement:
+      - keyword: ALTER
+      - keyword: TABLE
+      - table_reference:
+          naked_identifier: report
+      - alter_table_move_clause:
+          keyword: MOVE
+          lob_storage_clause:
+          - keyword: LOB
+          - bracketed:
+              start_bracket: (
+              column_reference:
+                naked_identifier: notes
+              end_bracket: )
+          - keyword: STORE
+          - keyword: AS
+          - keyword: BASICFILE
+          - bracketed:
+            - start_bracket: (
+            - keyword: RETENTION
+            - keyword: CACHE
+            - keyword: READS
+            - keyword: LOGGING
+            - end_bracket: )
+  - statement_terminator: ;
+  - statement:
+      alter_table_statement:
+      - keyword: ALTER
+      - keyword: TABLE
+      - table_reference:
+          naked_identifier: report
+      - alter_table_move_clause:
+          keyword: MOVE
+          lob_storage_clause:
+          - keyword: LOB
+          - bracketed:
+              start_bracket: (
+              column_reference:
+                naked_identifier: doc
+              end_bracket: )
+          - keyword: STORE
+          - keyword: AS
+          - keyword: SECUREFILE
+          - bracketed:
+            - start_bracket: (
+            - keyword: RETENTION
+            - keyword: MIN
+            - numeric_literal: '60'
+            - keyword: CACHE
+            - keyword: READS
+            - keyword: NOLOGGING
+            - keyword: COMPRESS
+            - keyword: HIGH
+            - keyword: DEDUPLICATE
+            - keyword: ENCRYPT
+            - keyword: USING
+            - quoted_literal: "'AES256'"
+            - end_bracket: )
+  - statement_terminator: ;
+  - statement:
+      alter_table_statement:
+      - keyword: ALTER
+      - keyword: TABLE
+      - table_reference:
+          naked_identifier: report
+      - alter_table_move_clause:
+          keyword: MOVE
+          lob_storage_clause:
+          - keyword: LOB
+          - bracketed:
+              start_bracket: (
+              column_reference:
+                naked_identifier: doc
+              end_bracket: )
+          - keyword: STORE
+          - keyword: AS
+          - keyword: SECUREFILE
+          - bracketed:
+            - start_bracket: (
+            - keyword: RETENTION
+            - keyword: AUTO
+            - keyword: COMPRESS
+            - keyword: MEDIUM
+            - keyword: KEEP_DUPLICATES
+            - keyword: DECRYPT
+            - end_bracket: )
+  - statement_terminator: ;
+  - statement:
+      alter_table_statement:
+      - keyword: ALTER
+      - keyword: TABLE
+      - table_reference:
+          naked_identifier: report
+      - alter_table_move_clause:
+          keyword: MOVE
+          lob_storage_clause:
+          - keyword: LOB
+          - bracketed:
+              start_bracket: (
+              column_reference:
+                naked_identifier: doc
+              end_bracket: )
+          - keyword: STORE
+          - keyword: AS
+          - keyword: SECUREFILE
+          - bracketed:
+            - start_bracket: (
+            - keyword: RETENTION
+            - keyword: NONE
+            - keyword: COMPRESS
+            - keyword: LOW
+            - keyword: ENCRYPT
+            - end_bracket: )
+  - statement_terminator: ;
+  - statement:
+      alter_table_statement:
+      - keyword: ALTER
+      - keyword: TABLE
+      - table_reference:
+          naked_identifier: report
+      - alter_table_move_clause:
+          keyword: MOVE
+          lob_storage_clause:
+          - keyword: LOB
+          - bracketed:
+              start_bracket: (
+              column_reference:
+                naked_identifier: doc
+              end_bracket: )
+          - keyword: STORE
+          - keyword: AS
+          - keyword: SECUREFILE
+          - bracketed:
+            - start_bracket: (
+            - keyword: RETENTION
+            - keyword: MAX
+            - storage_clause:
+                keyword: STORAGE
+                bracketed:
+                  start_bracket: (
+                  keyword: MAXSIZE
+                  numeric_literal: '100'
+                  size_prefix: M
+                  end_bracket: )
+            - keyword: NOCOMPRESS
+            - keyword: ENCRYPT
+            - keyword: USING
+            - quoted_literal: "'AES256'"
+            - keyword: IDENTIFIED
+            - keyword: BY
+            - naked_identifier: example_password
+            - end_bracket: )
+  - statement_terminator: ;
+  - statement:
+      alter_table_statement:
+      - keyword: ALTER
+      - keyword: TABLE
+      - table_reference:
+          naked_identifier: report
+      - alter_table_move_clause:
+        - keyword: MOVE
+        - keyword: PARTITION
+        - object_reference:
+            naked_identifier: p1
+        - oracle_physical_attributes:
+            keyword: TABLESPACE
+            object_reference:
+              naked_identifier: users
+        - keyword: INVALIDATE
+        - keyword: GLOBAL
+        - keyword: INDEXES
+  - statement_terminator: ;
+  - statement:
+      alter_table_statement:
+      - keyword: ALTER
+      - keyword: TABLE
+      - table_reference:
+          naked_identifier: report
+      - alter_table_move_clause:
+        - keyword: MOVE
+        - keyword: PARTITION
+        - object_reference:
+            naked_identifier: p1
+        - keyword: MAPPING
+        - keyword: TABLE
+        - oracle_physical_attributes:
+            keyword: TABLESPACE
+            object_reference:
+              naked_identifier: users
+  - statement_terminator: ;
+  - statement:
+      alter_table_statement:
+      - keyword: ALTER
+      - keyword: TABLE
+      - table_reference:
+          naked_identifier: report
+      - alter_table_move_clause:
+        - keyword: MOVE
+        - keyword: SUBPARTITION
+        - object_reference:
+            naked_identifier: sp1
+        - keyword: INDEXING
+        - keyword: 'OFF'
+        - oracle_physical_attributes:
+            keyword: TABLESPACE
+            object_reference:
+              naked_identifier: archive_ts
+  - statement_terminator: ;
+  - statement:
+      alter_table_statement:
+      - keyword: ALTER
+      - keyword: TABLE
+      - table_reference:
+          naked_identifier: report
+      - alter_table_move_clause:
+        - keyword: MOVE
+        - keyword: PARTITION
+        - object_reference:
+            naked_identifier: p1
+        - keyword: UPDATE
+        - keyword: INDEXES
+        - bracketed:
+            start_bracket: (
+            index_reference:
+              naked_identifier: report_domain_ix
+            oracle_update_index_partition:
+              bracketed:
+              - start_bracket: (
+              - keyword: PARTITION
+              - naked_identifier: p1
+              - keyword: PARAMETERS
+              - bracketed:
+                  start_bracket: (
+                  quoted_literal: "'x'"
+                  end_bracket: )
+              - end_bracket: )
+            end_bracket: )
+  - statement_terminator: ;
+  - statement:
+      alter_table_statement:
+      - keyword: ALTER
+      - keyword: TABLE
+      - table_reference:
+          naked_identifier: report
+      - alter_table_move_clause:
+        - keyword: MOVE
+        - keyword: PARTITION
+        - object_reference:
+            naked_identifier: p1
+        - keyword: UPDATE
+        - keyword: INDEXES
+        - bracketed:
+            start_bracket: (
+            index_reference:
+              naked_identifier: report_ix
+            oracle_update_index_partition:
+              bracketed:
+              - start_bracket: (
+              - keyword: PARTITION
+              - naked_identifier: p1
+              - keyword: USABLE
+              - end_bracket: )
+            end_bracket: )
+  - statement_terminator: ;
+  - statement:
+      alter_table_statement:
+      - keyword: ALTER
+      - keyword: TABLE
+      - table_reference:
+          naked_identifier: report
+      - alter_table_move_clause:
+        - keyword: MOVE
+        - keyword: PARTITION
+        - object_reference:
+            naked_identifier: p1
+        - keyword: UPDATE
+        - keyword: INDEXES
+        - bracketed:
+            start_bracket: (
+            index_reference:
+              naked_identifier: report_ix
+            oracle_update_index_partition:
+              bracketed:
+                start_bracket: (
+                keyword: PARTITION
+                naked_identifier: p1
+                bracketed:
+                - start_bracket: (
+                - keyword: SUBPARTITION
+                - naked_identifier: sp1
+                - keyword: UNUSABLE
+                - comma: ','
+                - keyword: SUBPARTITION
+                - keyword: USABLE
+                - end_bracket: )
+                end_bracket: )
+            end_bracket: )
+  - statement_terminator: ;
+  - statement:
+      alter_table_statement:
+      - keyword: ALTER
+      - keyword: TABLE
+      - table_reference:
+          naked_identifier: report
+      - alter_table_move_clause:
+        - keyword: MOVE
+        - keyword: PARTITION
+        - object_reference:
+            naked_identifier: p1
+        - keyword: UPDATE
+        - keyword: INDEXES
+        - bracketed:
+            start_bracket: (
+            index_reference:
+              naked_identifier: report_ix
+            oracle_update_index_partition:
+              bracketed:
+              - start_bracket: (
+              - keyword: PARTITION
+              - naked_identifier: p1
+              - keyword: STORE
+              - keyword: IN
+              - bracketed:
+                - start_bracket: (
+                - object_reference:
+                    naked_identifier: idx_ts
+                - comma: ','
+                - object_reference:
+                    naked_identifier: archive_ts
+                - end_bracket: )
+              - end_bracket: )
+            end_bracket: )
+  - statement_terminator: ;
+  - statement:
+      alter_table_statement:
+      - keyword: ALTER
+      - keyword: TABLE
+      - table_reference:
+          naked_identifier: report_iot
+      - alter_table_move_clause:
+        - keyword: MOVE
+        - oracle_physical_attributes:
+            keyword: TABLESPACE
+            object_reference:
+              naked_identifier: users
+        - keyword: NOMAPPING
+        - oracle_physical_attributes:
+            keyword: COMPRESS
+            numeric_literal: '2'
+        - keyword: PCTTHRESHOLD
+        - numeric_literal: '25'
+        - oracle_index_organized_overflow:
+          - keyword: INCLUDING
+          - column_reference:
+              naked_identifier: payload
+          - keyword: OVERFLOW
+          - oracle_physical_attributes:
+              keyword: TABLESPACE
+              object_reference:
+                naked_identifier: overflow_ts
+  - statement_terminator: ;
+  - statement:
+      alter_table_statement:
+      - keyword: ALTER
+      - keyword: TABLE
+      - table_reference:
+          naked_identifier: report
+      - alter_table_move_clause:
+        - keyword: MOVE
+        - oracle_physical_attributes:
+            keyword: TABLESPACE
+            object_reference:
+              naked_identifier: users
+        - lob_storage_clause:
+          - keyword: VARRAY
+          - column_reference:
+              naked_identifier: coordinates
+          - keyword: STORE
+          - keyword: AS
+          - keyword: SECUREFILE
+          - keyword: LOB
+          - object_reference:
+              naked_identifier: coord_lob
+          - bracketed:
+              start_bracket: (
+              keyword: TABLESPACE
+              object_reference:
+                naked_identifier: varray_ts
+              end_bracket: )
+        - lob_storage_clause:
+          - keyword: LOB
+          - bracketed:
+              start_bracket: (
+              column_reference:
+                naked_identifier: notes
+              end_bracket: )
+          - keyword: STORE
+          - keyword: AS
+          - bracketed:
+              start_bracket: (
+              keyword: TABLESPACE
+              object_reference:
+                naked_identifier: docs
+              end_bracket: )
+  - statement_terminator: ;
+  - statement:
+      alter_table_statement:
+      - keyword: ALTER
+      - keyword: TABLE
+      - table_reference:
+          naked_identifier: report
+      - alter_table_move_clause:
+          keyword: MOVE
+          lob_storage_clause:
+          - keyword: VARRAY
+          - column_reference:
+              naked_identifier: coordinates
+          - keyword: NOT
+          - keyword: SUBSTITUTABLE
+          - keyword: AT
+          - keyword: ALL
+          - keyword: LEVELS
+          - keyword: STORE
+          - keyword: AS
+          - keyword: SECUREFILE
+          - keyword: LOB
+          - bracketed:
+              start_bracket: (
+              keyword: TABLESPACE
+              object_reference:
+                naked_identifier: varray_ts
+              end_bracket: )
+  - statement_terminator: ;
+  - statement:
+      alter_table_statement:
+      - keyword: ALTER
+      - keyword: TABLE
+      - table_reference:
+          naked_identifier: report
+      - alter_table_move_clause:
+          keyword: MOVE
+          lob_storage_clause:
+          - keyword: VARRAY
+          - column_reference:
+              naked_identifier: coordinates
+          - keyword: NOT
+          - keyword: SUBSTITUTABLE
+          - keyword: AT
+          - keyword: ALL
+          - keyword: LEVELS
+  - statement_terminator: ;
+  - statement:
+      alter_table_statement:
+      - keyword: ALTER
+      - keyword: TABLE
+      - table_reference:
+          naked_identifier: report
+      - alter_table_move_clause:
+          keyword: MOVE
+          lob_storage_clause:
+          - keyword: VARRAY
+          - column_reference:
+              naked_identifier: coordinates
+          - keyword: ELEMENT
+          - keyword: IS
+          - keyword: OF
+          - keyword: TYPE
+          - bracketed:
+              start_bracket: (
+              keyword: ONLY
+              object_reference:
+              - naked_identifier: geometry
+              - dot: .
+              - naked_identifier: coordinate_t
+              end_bracket: )
+          - keyword: STORE
+          - keyword: AS
+          - keyword: SECUREFILE
+          - keyword: LOB
+          - bracketed:
+              start_bracket: (
+              keyword: TABLESPACE
+              object_reference:
+                naked_identifier: varray_ts
+              end_bracket: )
+  - statement_terminator: ;
+  - statement:
+      alter_table_statement:
+      - keyword: ALTER
+      - keyword: TABLE
+      - table_reference:
+          naked_identifier: report
+      - alter_table_move_clause:
+          keyword: MOVE
+          oracle_physical_attributes:
+            keyword: TABLESPACE
+            object_reference:
+              naked_identifier: users
+          lob_storage_clause:
+          - keyword: JSON
+          - bracketed:
+              start_bracket: (
+              column_reference:
+                naked_identifier: payload
+              end_bracket: )
+          - keyword: STORE
+          - keyword: AS
+          - bracketed:
+              start_bracket: (
+              keyword: TABLESPACE
+              object_reference:
+                naked_identifier: json_ts
+              end_bracket: )
+  - statement_terminator: ;
+  - statement:
+      alter_table_statement:
+      - keyword: ALTER
+      - keyword: TABLE
+      - table_reference:
+          naked_identifier: report
+      - alter_table_move_clause:
+        - keyword: MOVE
+        - keyword: PARTITION
+        - object_reference:
+            naked_identifier: p1
+        - keyword: READ
+        - keyword: ONLY
+        - oracle_physical_attributes:
+            keyword: TABLESPACE
+            object_reference:
+              naked_identifier: archive_ts
+  - statement_terminator: ;
+  - statement:
+      alter_table_statement:
+      - keyword: ALTER
+      - keyword: TABLE
+      - table_reference:
+          naked_identifier: report
+      - alter_table_move_clause:
+        - keyword: MOVE
+        - keyword: PARTITION
+        - object_reference:
+            naked_identifier: p1
+        - keyword: READ
+        - keyword: WRITE
+        - oracle_physical_attributes:
+            keyword: TABLESPACE
+            object_reference:
+              naked_identifier: users
+        - keyword: NESTED
+        - keyword: TABLE
+        - column_reference:
+            naked_identifier: entries
+        - keyword: STORE
+        - keyword: AS
+        - table_reference:
+            naked_identifier: entries_store
+        - bracketed:
+            start_bracket: (
+            oracle_physical_attributes:
+              keyword: TABLESPACE
+              object_reference:
+                naked_identifier: nested_ts
+            end_bracket: )
+  - statement_terminator: ;
+  - statement:
+      alter_table_statement:
+      - keyword: ALTER
+      - keyword: TABLE
+      - table_reference:
+          naked_identifier: report
+      - alter_table_move_clause:
+        - keyword: MOVE
+        - keyword: PARTITION
+        - object_reference:
+            naked_identifier: p1
+        - keyword: NESTED
+        - keyword: TABLE
+        - column_reference:
+            naked_identifier: entries
+        - keyword: STORE
+        - keyword: AS
+        - table_reference:
+            naked_identifier: entries_store
+        - keyword: RETURN
+        - keyword: AS
+        - keyword: LOCATOR
+  - statement_terminator: ;
+  - statement:
+      alter_table_statement:
+      - keyword: ALTER
+      - keyword: TABLE
+      - table_reference:
+          naked_identifier: report
+      - alter_table_move_clause:
+        - keyword: MOVE
+        - keyword: PARTITION
+        - object_reference:
+            naked_identifier: p1
+        - keyword: NESTED
+        - keyword: TABLE
+        - column_reference:
+            naked_identifier: entries
+        - keyword: STORE
+        - keyword: AS
+        - table_reference:
+            naked_identifier: entries_store
+        - bracketed:
+            start_bracket: (
+            oracle_physical_attributes:
+              keyword: TABLESPACE
+              object_reference:
+                naked_identifier: nested_ts
+            lob_storage_clause:
+            - keyword: LOB
+            - bracketed:
+                start_bracket: (
+                column_reference:
+                  naked_identifier: doc
+                end_bracket: )
+            - keyword: STORE
+            - keyword: AS
+            - bracketed:
+                start_bracket: (
+                keyword: TABLESPACE
+                object_reference:
+                  naked_identifier: docs
+                end_bracket: )
+            end_bracket: )
+        - keyword: RETURN
+        - keyword: VALUE
+  - statement_terminator: ;
+  - statement:
+      alter_table_statement:
+      - keyword: ALTER
+      - keyword: TABLE
+      - table_reference:
+          naked_identifier: report
+      - alter_table_move_clause:
+        - keyword: MOVE
+        - keyword: PARTITION
+        - object_reference:
+            naked_identifier: p1
+        - lob_storage_clause:
+          - keyword: LOB
+          - bracketed:
+              start_bracket: (
+              column_reference:
+                naked_identifier: doc
+              end_bracket: )
+          - keyword: STORE
+          - keyword: AS
+          - keyword: SECUREFILE
+        - keyword: NESTED
+        - keyword: TABLE
+        - column_reference:
+            naked_identifier: entries
+        - keyword: STORE
+        - keyword: AS
+        - table_reference:
+            naked_identifier: entries_store
+        - bracketed:
+          - start_bracket: (
+          - keyword: NESTED
+          - keyword: TABLE
+          - column_reference:
+              naked_identifier: details
+          - keyword: STORE
+          - keyword: AS
+          - table_reference:
+              naked_identifier: details_store
+          - bracketed:
+              start_bracket: (
+              oracle_physical_attributes:
+                keyword: TABLESPACE
+                object_reference:
+                  naked_identifier: nested_ts
+              end_bracket: )
+          - end_bracket: )
+  - statement_terminator: ;
+  - statement:
+      alter_table_statement:
+      - keyword: ALTER
+      - keyword: TABLE
+      - table_reference:
+          naked_identifier: report
+      - alter_table_move_clause:
+        - keyword: MOVE
+        - keyword: PARTITION
+        - object_reference:
+            naked_identifier: p1
+        - keyword: NESTED
+        - keyword: TABLE
+        - column_reference:
+            naked_identifier: entries
+        - keyword: STORE
+        - keyword: AS
+        - table_reference:
+            naked_identifier: entries_store
+        - bracketed:
+          - start_bracket: (
+          - keyword: NESTED
+          - keyword: TABLE
+          - keyword: COLUMN_VALUE
+          - keyword: STORE
+          - keyword: AS
+          - table_reference:
+              naked_identifier: details_store
+          - bracketed:
+              start_bracket: (
+              oracle_physical_attributes:
+                keyword: TABLESPACE
+                object_reference:
+                  naked_identifier: nested_ts
+              end_bracket: )
+          - end_bracket: )
+  - statement_terminator: ;
+  - statement:
+      alter_table_statement:
+      - keyword: ALTER
+      - keyword: TABLE
+      - table_reference:
+          naked_identifier: report
+      - alter_table_move_clause:
+        - keyword: MOVE
+        - keyword: PARTITION
+        - object_reference:
+            naked_identifier: p1
+        - keyword: NESTED
+        - keyword: TABLE
+        - column_reference:
+            naked_identifier: entries
+        - keyword: STORE
+        - keyword: AS
+        - table_reference:
+            naked_identifier: entries_store
+        - bracketed:
+            start_bracket: (
+            lob_storage_clause:
+            - keyword: VARRAY
+            - keyword: COLUMN_VALUE
+            - keyword: STORE
+            - keyword: AS
+            - keyword: LOB
+            - object_reference:
+                naked_identifier: detail_lob
+            - bracketed:
+                start_bracket: (
+                keyword: TABLESPACE
+                object_reference:
+                  naked_identifier: varray_ts
+                end_bracket: )
+            end_bracket: )
+  - statement_terminator: ;
+  - statement:
+      alter_table_statement:
+      - keyword: ALTER
+      - keyword: TABLE
+      - table_reference:
+          naked_identifier: report
+      - alter_table_move_clause:
+        - keyword: MOVE
+        - keyword: PARTITION
+        - object_reference:
+            naked_identifier: p1
+        - keyword: NESTED
+        - keyword: TABLE
+        - column_reference:
+            naked_identifier: entries
+        - keyword: STORE
+        - keyword: AS
+        - table_reference:
+            naked_identifier: entries_store
+        - bracketed:
+            start_bracket: (
+            bracketed:
+              start_bracket: (
+              table_constraint:
+              - keyword: PRIMARY
+              - keyword: KEY
+              - bracketed:
+                - start_bracket: (
+                - column_reference:
+                    naked_identifier: nested_table_id
+                - comma: ','
+                - column_reference:
+                    naked_identifier: entry_id
+                - end_bracket: )
+              end_bracket: )
+            oracle_physical_attributes:
+              keyword: TABLESPACE
+              object_reference:
+                naked_identifier: nested_ts
+            end_bracket: )
+  - statement_terminator: ;
+  - statement:
+      alter_table_statement:
+      - keyword: ALTER
+      - keyword: TABLE
+      - table_reference:
+          naked_identifier: report
+      - alter_table_move_clause:
+        - keyword: MOVE
+        - keyword: PARTITION
+        - object_reference:
+            naked_identifier: p1
+        - keyword: NESTED
+        - keyword: TABLE
+        - column_reference:
+            naked_identifier: entries
+        - keyword: STORE
+        - keyword: AS
+        - table_reference:
+            naked_identifier: entries_store
+        - bracketed:
+          - start_bracket: (
+          - bracketed:
+              start_bracket: (
+              table_constraint:
+              - keyword: CONSTRAINT
+              - object_reference:
+                  naked_identifier: entries_pk
+              - keyword: PRIMARY
+              - keyword: KEY
+              - bracketed:
+                - start_bracket: (
+                - column_reference:
+                    naked_identifier: nested_table_id
+                - comma: ','
+                - column_reference:
+                    naked_identifier: entry_id
+                - end_bracket: )
+              end_bracket: )
+          - keyword: ORGANIZATION
+          - keyword: INDEX
+          - oracle_physical_attributes:
+              keyword: TABLESPACE
+              object_reference:
+                naked_identifier: nested_ts
+          - end_bracket: )
+        - keyword: RETURN
+        - keyword: AS
+        - keyword: LOCATOR
+  - statement_terminator: ;
+  - statement:
+      alter_table_statement:
+      - keyword: ALTER
+      - keyword: TABLE
+      - table_reference:
+          naked_identifier: report
+      - alter_table_move_clause:
+        - keyword: MOVE
+        - keyword: PARTITION
+        - object_reference:
+            naked_identifier: p1
+        - keyword: NESTED
+        - keyword: TABLE
+        - column_reference:
+            naked_identifier: entries
+        - keyword: STORE
+        - keyword: AS
+        - table_reference:
+            naked_identifier: entries_store
+        - bracketed:
+          - start_bracket: (
+          - bracketed:
+              start_bracket: (
+              table_constraint:
+              - keyword: PRIMARY
+              - keyword: KEY
+              - bracketed:
+                - start_bracket: (
+                - column_reference:
+                    naked_identifier: nested_table_id
+                - comma: ','
+                - column_reference:
+                    naked_identifier: entry_id
+                - end_bracket: )
+              end_bracket: )
+          - keyword: ORGANIZATION
+          - keyword: INDEX
+          - oracle_physical_attributes:
+              keyword: TABLESPACE
+              object_reference:
+                naked_identifier: nested_ts
+          - keyword: PCTTHRESHOLD
+          - numeric_literal: '25'
+          - oracle_index_organized_overflow:
+            - keyword: INCLUDING
+            - column_reference:
+                naked_identifier: payload
+            - keyword: OVERFLOW
+            - oracle_physical_attributes:
+                keyword: TABLESPACE
+                object_reference:
+                  naked_identifier: overflow_ts
+          - end_bracket: )
+  - statement_terminator: ;
+  - statement:
+      alter_table_statement:
+      - keyword: ALTER
+      - keyword: TABLE
+      - table_reference:
+          naked_identifier: report
+      - alter_table_move_clause:
+        - keyword: MOVE
+        - keyword: PARTITION
+        - object_reference:
+            naked_identifier: p1
+        - keyword: NESTED
+        - keyword: TABLE
+        - column_reference:
+            naked_identifier: entries
+        - keyword: STORE
+        - keyword: AS
+        - table_reference:
+            naked_identifier: entries_store
+        - bracketed:
+            start_bracket: (
+            bracketed:
+              start_bracket: (
+              column_reference:
+                naked_identifier: entry_id
+              keyword: DEFAULT
+              expression:
+                bracketed:
+                  start_bracket: (
+                  expression:
+                  - numeric_literal: '1'
+                  - binary_operator: +
+                  - numeric_literal: '2'
+                  end_bracket: )
+              column_constraint_segment:
+              - keyword: NOT
+              - keyword: 'NULL'
+              comma: ','
+              table_constraint:
+                keyword: UNIQUE
+                bracketed:
+                  start_bracket: (
+                  column_reference:
+                    naked_identifier: entry_id
+                  end_bracket: )
+              end_bracket: )
+            oracle_physical_attributes:
+              keyword: TABLESPACE
+              object_reference:
+                naked_identifier: nested_ts
+            end_bracket: )
+  - statement_terminator: ;
+  - statement:
+      alter_table_statement:
+      - keyword: ALTER
+      - keyword: TABLE
+      - table_reference:
+          naked_identifier: report
+      - alter_table_move_clause:
+          keyword: MOVE
+          oracle_physical_attributes:
+          - keyword: COLUMN
+          - keyword: STORE
+          - keyword: COMPRESS
+          - keyword: ROW
+          - keyword: LEVEL
+          - keyword: LOCKING
+  - statement_terminator: ;
+  - statement:
+      alter_table_statement:
+      - keyword: ALTER
+      - keyword: TABLE
+      - table_reference:
+          naked_identifier: report
+      - alter_table_move_clause:
+          keyword: MOVE
+          oracle_physical_attributes:
+          - keyword: COLUMN
+          - keyword: STORE
+          - keyword: COMPRESS
+          - keyword: 'NO'
+          - keyword: ROW
+          - keyword: LEVEL
+          - keyword: LOCKING
   - statement_terminator: ;
