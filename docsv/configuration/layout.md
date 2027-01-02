@@ -217,6 +217,48 @@ entry aligns constraints such as `NOT NULL` in a separate column after the
 data type. If only the data types need to be aligned, the
 `column_constraint_segment` entry can be omitted.
 
+### Aligning operators in WHERE and HAVING
+
+Comparison operators in a `WHERE` or `HAVING` clause can be aligned the same
+way. Predicate keywords that play the same role (`BETWEEN`, `IN`, `LIKE`,
+`ILIKE`, `RLIKE`, `REGEXP`, and `IS`) are aligned with those comparison
+operators.
+
+This SQL:
+
+```sql
+SELECT *
+FROM t
+WHERE o.column1 = '20221214'
+  AND o.column2 = a.column2
+  AND o.bignamedcolumn3 = a.column3
+  AND a.datecolumn BETWEEN '20221214' AND '20221214'
+```
+
+can be fixed to:
+
+```sql
+SELECT *
+FROM t
+WHERE o.column1         = '20221214'
+  AND o.column2         = a.column2
+  AND o.bignamedcolumn3 = a.column3
+  AND a.datecolumn      BETWEEN '20221214' AND '20221214'
+```
+
+with this configuration:
+
+```ini
+[sqlfluff:layout:type:comparison_operator]
+spacing_before = align
+align_within = where_clause
+align_scope = bracketed
+```
+
+Use `align_within = having_clause` to align operators in `HAVING` instead.
+`align_scope = bracketed` keeps a nested subquery's operators in their own
+group.
+
 ## Templating and alignment coordinate space
 
 When using templating (e.g. Jinja), alignment is for human readability and
