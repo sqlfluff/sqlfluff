@@ -12,6 +12,20 @@ from sqlfluff.utils.identifers import identifiers_policy_applicable
 class Rule_RF04(BaseRule):
     """Keywords should not be used as identifiers.
 
+    RF04 treats a word as a keyword when it appears on the selected
+    dialect's keyword lists. Unquoted identifiers are checked against
+    that dialect's unreserved keywords. Quoted identifiers are checked
+    against reserved, unreserved, and future reserved keywords, but only
+    when ``quoted_identifiers_policy`` is not ``none``.
+
+    A dialect should list a word as a keyword when the vendor documents
+    it as one, including published grammar or source when the keyword
+    list is incomplete, or when the dialect grammar needs the word as a
+    keyword. Members of a local interchangeable set, such as the units
+    in ``INTERVAL 1 DAY``, are not keywords unless the vendor lists
+    them. Alternative spellings such as ``TABLE`` and ``TABLES``, or
+    ``TEMP`` and ``TEMPORARY``, are still keywords.
+
     Although `unreserved` keywords `can` be used as identifiers,
     and `reserved words` can be used as quoted identifiers,
     best practice is to avoid where possible, to avoid any
@@ -20,6 +34,8 @@ class Rule_RF04(BaseRule):
     .. note::
        Note that `reserved` keywords cannot be used as unquoted identifiers
        and will cause parsing errors and so are not covered by this rule.
+       One-letter identifiers are also skipped, because some dialects treat
+       short date parts such as ``d`` as keywords.
 
     **Anti-pattern**
 
