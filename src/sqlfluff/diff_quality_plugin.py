@@ -82,7 +82,7 @@ class SQLFluffViolationReporter(QualityReporter):
         src_paths = [
             path
             for path in src_paths
-            if path.endswith(tuple(self.driver.supported_extensions))
+            if path.lower().endswith(tuple(self.driver.supported_extensions))
             and os.path.isfile(path)
         ]
         if not src_paths:

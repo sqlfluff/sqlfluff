@@ -1,0 +1,605 @@
+# YML test files are auto-generated from SQL files and should not be edited by
+# hand. To help enforce this, the "hash" field in the file must match a hash
+# computed by SQLFluff when running the tests. Please run
+# `python test/generate_parse_fixture_yml.py`  to generate them after adding or
+# altering SQL files.
+_hash: d14e2f6778403027108eba8b6a27a35f573c2b76d6fee1cc271b83df4f609c1d
+file:
+- statement:
+    select_statement:
+      select_clause:
+        keyword: SELECT
+        select_clause_element:
+          function:
+            function_name:
+              function_name_identifier: JSON_OBJECT
+            function_contents:
+              bracketed:
+                start_bracket: (
+                end_bracket: )
+- statement_terminator: ;
+- statement:
+    select_statement:
+      select_clause:
+        keyword: SELECT
+        select_clause_element:
+          function:
+            function_name:
+              function_name_identifier: JSON_OBJECT
+            function_contents:
+              bracketed:
+              - start_bracket: (
+              - expression:
+                  quoted_literal: "'code'"
+              - keyword: VALUE
+              - expression:
+                  quoted_literal: "'P123'"
+              - comma: ','
+              - expression:
+                  quoted_literal: "'title'"
+              - colon: ':'
+              - expression:
+                  quoted_literal: "'Jaws'"
+              - end_bracket: )
+- statement_terminator: ;
+- statement:
+    select_statement:
+      select_clause:
+        keyword: SELECT
+        select_clause_element:
+          function:
+            function_name:
+              function_name_identifier: JSON_OBJECT
+            function_contents:
+              bracketed:
+              - start_bracket: (
+              - expression:
+                  quoted_literal: "'a'"
+              - colon: ':'
+              - expression:
+                  numeric_literal: '1'
+              - comma: ','
+              - expression:
+                  quoted_literal: "'b'"
+              - colon: ':'
+              - expression:
+                  null_literal: 'NULL'
+              - keyword: 'NULL'
+              - keyword: 'ON'
+              - keyword: 'NULL'
+              - end_bracket: )
+- statement_terminator: ;
+- statement:
+    select_statement:
+      select_clause:
+        keyword: SELECT
+        select_clause_element:
+          function:
+            function_name:
+              function_name_identifier: JSON_OBJECT
+            function_contents:
+              bracketed:
+              - start_bracket: (
+              - expression:
+                  quoted_literal: "'a'"
+              - keyword: VALUE
+              - expression:
+                  column_reference:
+                    naked_identifier: a
+              - comma: ','
+              - expression:
+                  quoted_literal: "'b'"
+              - keyword: VALUE
+              - expression:
+                  column_reference:
+                    naked_identifier: b
+              - keyword: ABSENT
+              - keyword: 'ON'
+              - keyword: 'NULL'
+              - keyword: WITH
+              - keyword: UNIQUE
+              - keyword: KEYS
+              - keyword: RETURNING
+              - data_type:
+                  keyword: jsonb
+              - end_bracket: )
+      from_clause:
+        keyword: FROM
+        from_expression:
+          from_expression_element:
+            table_expression:
+              table_reference:
+                naked_identifier: t
+- statement_terminator: ;
+- statement:
+    select_statement:
+      select_clause:
+        keyword: SELECT
+        select_clause_element:
+          function:
+            function_name:
+              function_name_identifier: JSON_OBJECT
+            function_contents:
+              bracketed:
+              - start_bracket: (
+              - expression:
+                  quoted_literal: "'a'"
+              - colon: ':'
+              - expression:
+                  column_reference:
+                    naked_identifier: js
+              - keyword: FORMAT
+              - keyword: JSON
+              - keyword: WITHOUT
+              - keyword: UNIQUE
+              - keyword: RETURNING
+              - data_type:
+                  keyword: bytea
+              - keyword: FORMAT
+              - keyword: JSON
+              - keyword: ENCODING
+              - naked_identifier: UTF8
+              - end_bracket: )
+      from_clause:
+        keyword: FROM
+        from_expression:
+          from_expression_element:
+            table_expression:
+              table_reference:
+                naked_identifier: t
+- statement_terminator: ;
+- statement:
+    select_statement:
+      select_clause:
+        keyword: SELECT
+        select_clause_element:
+          function:
+            function_name:
+              function_name_identifier: JSON_OBJECT
+            function_contents:
+              bracketed:
+                start_bracket: (
+                keyword: RETURNING
+                data_type:
+                  keyword: jsonb
+                end_bracket: )
+- statement_terminator: ;
+- statement:
+    select_statement:
+      select_clause:
+        keyword: SELECT
+        select_clause_element:
+          function:
+            function_name:
+              function_name_identifier: JSON_OBJECTAGG
+            function_contents:
+              bracketed:
+              - start_bracket: (
+              - expression:
+                  column_reference:
+                    naked_identifier: k
+              - colon: ':'
+              - expression:
+                  column_reference:
+                    naked_identifier: v
+              - keyword: ABSENT
+              - keyword: 'ON'
+              - keyword: 'NULL'
+              - keyword: WITH
+              - keyword: UNIQUE
+              - keyword: KEYS
+              - keyword: RETURNING
+              - data_type:
+                  keyword: jsonb
+              - end_bracket: )
+      from_clause:
+        keyword: FROM
+        from_expression:
+          from_expression_element:
+            table_expression:
+              table_reference:
+                naked_identifier: t
+- statement_terminator: ;
+- statement:
+    select_statement:
+      select_clause:
+        keyword: SELECT
+        select_clause_element:
+          function:
+            function_name:
+              function_name_identifier: JSON_OBJECTAGG
+            function_contents:
+              bracketed:
+              - start_bracket: (
+              - expression:
+                  column_reference:
+                    naked_identifier: k
+              - keyword: VALUE
+              - expression:
+                  column_reference:
+                    naked_identifier: v
+              - end_bracket: )
+            keyword: FILTER
+            bracketed:
+              start_bracket: (
+              keyword: WHERE
+              expression:
+                column_reference:
+                  naked_identifier: v
+                comparison_operator:
+                  raw_comparison_operator: '>'
+                numeric_literal: '1'
+              end_bracket: )
+            over_clause:
+              keyword: OVER
+              bracketed:
+                start_bracket: (
+                window_specification:
+                  partitionby_clause:
+                  - keyword: PARTITION
+                  - keyword: BY
+                  - expression:
+                      column_reference:
+                        naked_identifier: g
+                end_bracket: )
+      from_clause:
+        keyword: FROM
+        from_expression:
+          from_expression_element:
+            table_expression:
+              table_reference:
+                naked_identifier: t
+- statement_terminator: ;
+- statement:
+    select_statement:
+      select_clause:
+        keyword: SELECT
+        select_clause_element:
+          function:
+            function_name:
+              function_name_identifier: JSON_ARRAY
+            function_contents:
+              bracketed:
+                start_bracket: (
+                end_bracket: )
+- statement_terminator: ;
+- statement:
+    select_statement:
+      select_clause:
+        keyword: SELECT
+        select_clause_element:
+          function:
+            function_name:
+              function_name_identifier: JSON_ARRAY
+            function_contents:
+              bracketed:
+              - start_bracket: (
+              - expression:
+                  numeric_literal: '1'
+              - comma: ','
+              - expression:
+                  boolean_literal: 'TRUE'
+              - comma: ','
+              - expression:
+                  data_type:
+                    keyword: JSON
+                  quoted_literal: "'{\"a\": null}'"
+              - end_bracket: )
+- statement_terminator: ;
+- statement:
+    select_statement:
+      select_clause:
+        keyword: SELECT
+        select_clause_element:
+          function:
+            function_name:
+              function_name_identifier: JSON_ARRAY
+            function_contents:
+              bracketed:
+              - start_bracket: (
+              - expression:
+                  column_reference:
+                    naked_identifier: a
+              - comma: ','
+              - expression:
+                  column_reference:
+                    naked_identifier: b
+              - comma: ','
+              - expression:
+                  column_reference:
+                    naked_identifier: c
+              - keyword: 'NULL'
+              - keyword: 'ON'
+              - keyword: 'NULL'
+              - keyword: RETURNING
+              - data_type:
+                  keyword: jsonb
+              - end_bracket: )
+      from_clause:
+        keyword: FROM
+        from_expression:
+          from_expression_element:
+            table_expression:
+              table_reference:
+                naked_identifier: t
+- statement_terminator: ;
+- statement:
+    select_statement:
+      select_clause:
+        keyword: SELECT
+        select_clause_element:
+          function:
+            function_name:
+              function_name_identifier: JSON_ARRAY
+            function_contents:
+              bracketed:
+              - start_bracket: (
+              - expression:
+                  quoted_literal: "'[1]'"
+              - keyword: FORMAT
+              - keyword: JSON
+              - comma: ','
+              - expression:
+                  numeric_literal: '2'
+              - keyword: ABSENT
+              - keyword: 'ON'
+              - keyword: 'NULL'
+              - end_bracket: )
+- statement_terminator: ;
+- statement:
+    select_statement:
+      select_clause:
+        keyword: SELECT
+        select_clause_element:
+          function:
+            function_name:
+              function_name_identifier: JSON_ARRAY
+            function_contents:
+              bracketed:
+                start_bracket: (
+                select_statement:
+                  select_clause:
+                    keyword: SELECT
+                    select_clause_element:
+                      wildcard_expression:
+                        wildcard_identifier:
+                          star: '*'
+                  from_clause:
+                    keyword: FROM
+                    from_expression:
+                      from_expression_element:
+                        bracketed:
+                          start_bracket: (
+                          table_expression:
+                            values_clause:
+                            - keyword: VALUES
+                            - bracketed:
+                                start_bracket: (
+                                expression:
+                                  numeric_literal: '1'
+                                end_bracket: )
+                            - comma: ','
+                            - bracketed:
+                                start_bracket: (
+                                expression:
+                                  numeric_literal: '2'
+                                end_bracket: )
+                          end_bracket: )
+                        alias_expression:
+                          alias_operator:
+                            keyword: AS
+                          naked_identifier: v
+                keyword: RETURNING
+                data_type:
+                  keyword: jsonb
+                end_bracket: )
+- statement_terminator: ;
+- statement:
+    select_statement:
+      select_clause:
+        keyword: SELECT
+        select_clause_element:
+          function:
+            function_name:
+              function_name_identifier: JSON_ARRAY
+            function_contents:
+              bracketed:
+                start_bracket: (
+                keyword: RETURNING
+                data_type:
+                  keyword: jsonb
+                end_bracket: )
+- statement_terminator: ;
+- statement:
+    select_statement:
+      select_clause:
+        keyword: SELECT
+        select_clause_element:
+          function:
+            function_name:
+              function_name_identifier: JSON_ARRAYAGG
+            function_contents:
+              bracketed:
+              - start_bracket: (
+              - expression:
+                  column_reference:
+                    naked_identifier: v
+              - orderby_clause:
+                - keyword: ORDER
+                - keyword: BY
+                - column_reference:
+                    naked_identifier: v
+                - keyword: DESC
+              - keyword: ABSENT
+              - keyword: 'ON'
+              - keyword: 'NULL'
+              - keyword: RETURNING
+              - data_type:
+                  keyword: jsonb
+              - end_bracket: )
+      from_clause:
+        keyword: FROM
+        from_expression:
+          from_expression_element:
+            table_expression:
+              table_reference:
+                naked_identifier: t
+- statement_terminator: ;
+- statement:
+    select_statement:
+      select_clause:
+        keyword: SELECT
+        select_clause_element:
+          function:
+            function_name:
+              function_name_identifier: JSON_ARRAYAGG
+            function_contents:
+              bracketed:
+              - start_bracket: (
+              - expression:
+                  column_reference:
+                    naked_identifier: v
+              - orderby_clause:
+                - keyword: ORDER
+                - keyword: BY
+                - column_reference:
+                    naked_identifier: v
+              - keyword: 'NULL'
+              - keyword: 'ON'
+              - keyword: 'NULL'
+              - end_bracket: )
+      from_clause:
+        keyword: FROM
+        from_expression:
+          from_expression_element:
+            table_expression:
+              table_reference:
+                naked_identifier: t
+- statement_terminator: ;
+- statement:
+    select_statement:
+      select_clause:
+        keyword: SELECT
+        select_clause_element:
+          function:
+            function_name:
+              function_name_identifier: JSON_ARRAYAGG
+            function_contents:
+              bracketed:
+              - start_bracket: (
+              - expression:
+                  column_reference:
+                    naked_identifier: v
+              - keyword: 'NULL'
+              - keyword: 'ON'
+              - keyword: 'NULL'
+              - end_bracket: )
+            keyword: FILTER
+            bracketed:
+              start_bracket: (
+              keyword: WHERE
+              expression:
+                column_reference:
+                  naked_identifier: v
+                comparison_operator:
+                  raw_comparison_operator: '>'
+                numeric_literal: '1'
+              end_bracket: )
+          alias_expression:
+            alias_operator:
+              keyword: AS
+            naked_identifier: vs
+      from_clause:
+        keyword: FROM
+        from_expression:
+          from_expression_element:
+            table_expression:
+              table_reference:
+                naked_identifier: t
+- statement_terminator: ;
+- statement:
+    select_statement:
+      select_clause:
+        keyword: SELECT
+        select_clause_element:
+          function:
+            function_name:
+              function_name_identifier: json_object
+            function_contents:
+              bracketed:
+                start_bracket: (
+                expression:
+                  quoted_literal: "'{a, 1, b, \"def\", c, 3.5}'"
+                end_bracket: )
+- statement_terminator: ;
+- statement:
+    select_statement:
+      select_clause:
+        keyword: SELECT
+        select_clause_element:
+          function:
+            function_name:
+              function_name_identifier: json_object
+            function_contents:
+              bracketed:
+              - start_bracket: (
+              - expression:
+                  quoted_literal: "'{a, b}'"
+              - comma: ','
+              - expression:
+                  quoted_literal: "'{1, 2}'"
+              - end_bracket: )
+- statement_terminator: ;
+- statement:
+    select_statement:
+      select_clause:
+        keyword: SELECT
+        select_clause_element:
+          function:
+            function_name:
+              function_name_identifier: json_object
+            function_contents:
+              bracketed:
+              - start_bracket: (
+              - expression:
+                  typed_array_literal:
+                    array_type:
+                      keyword: ARRAY
+                    array_literal:
+                    - start_square_bracket: '['
+                    - quoted_literal: "'a'"
+                    - comma: ','
+                    - quoted_literal: "'b'"
+                    - end_square_bracket: ']'
+              - comma: ','
+              - expression:
+                  column_reference:
+                    naked_identifier: vals
+              - end_bracket: )
+      from_clause:
+        keyword: FROM
+        from_expression:
+          from_expression_element:
+            table_expression:
+              table_reference:
+                naked_identifier: t
+- statement_terminator: ;
+- statement:
+    select_statement:
+      select_clause:
+        keyword: SELECT
+        select_clause_element:
+          column_reference:
+            naked_identifier: absent
+      from_clause:
+        keyword: FROM
+        from_expression:
+          from_expression_element:
+            table_expression:
+              table_reference:
+                naked_identifier: t
+            alias_expression:
+              alias_operator:
+                keyword: AS
+              naked_identifier: absent
+- statement_terminator: ;

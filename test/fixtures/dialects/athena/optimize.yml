@@ -1,0 +1,65 @@
+# YML test files are auto-generated from SQL files and should not be edited by
+# hand. To help enforce this, the "hash" field in the file must match a hash
+# computed by SQLFluff when running the tests. Please run
+# `python test/generate_parse_fixture_yml.py`  to generate them after adding or
+# altering SQL files.
+_hash: 5fbab97ca547ad2dd6c1e956dfe20830e86e4d3aba92399acc9714a3cf13cbe1
+file:
+- statement:
+    optimize_table_statement:
+    - keyword: OPTIMIZE
+    - table_reference:
+        naked_identifier: iceberg_table
+    - keyword: REWRITE
+    - keyword: DATA
+    - keyword: USING
+    - keyword: BIN_PACK
+- statement_terminator: ;
+- statement:
+    optimize_table_statement:
+    - keyword: OPTIMIZE
+    - table_reference:
+      - naked_identifier: my_database
+      - dot: .
+      - naked_identifier: iceberg_table
+    - keyword: REWRITE
+    - keyword: DATA
+    - keyword: USING
+    - keyword: BIN_PACK
+    - where_clause:
+        keyword: WHERE
+        expression:
+          column_reference:
+            naked_identifier: category
+          comparison_operator:
+            raw_comparison_operator: '='
+          quoted_literal: "'c1'"
+- statement_terminator: ;
+- statement:
+    optimize_table_statement:
+    - keyword: OPTIMIZE
+    - table_reference:
+        naked_identifier: iceberg_table
+    - keyword: REWRITE
+    - keyword: DATA
+    - keyword: USING
+    - keyword: BIN_PACK
+    - where_clause:
+        keyword: WHERE
+        expression:
+        - column_reference:
+            naked_identifier: year
+        - comparison_operator:
+            raw_comparison_operator: '='
+        - numeric_literal: '2024'
+        - binary_operator: AND
+        - column_reference:
+            naked_identifier: month
+        - keyword: IN
+        - bracketed:
+          - start_bracket: (
+          - numeric_literal: '1'
+          - comma: ','
+          - numeric_literal: '2'
+          - end_bracket: )
+- statement_terminator: ;

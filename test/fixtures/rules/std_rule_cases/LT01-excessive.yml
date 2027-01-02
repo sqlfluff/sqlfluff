@@ -348,6 +348,23 @@ test_pass_bigquery_specific_structs:
     core:
       dialect: bigquery
 
+test_pass_bigquery_range_type:
+  # Test spacing of the RANGE type and its literals
+  pass_str: |
+    SELECT CAST(stay AS RANGE<DATE>) = RANGE<DATE> '[2020-01-01, 2020-12-31)' FROM t
+  configs:
+    core:
+      dialect: bigquery
+
+test_fail_bigquery_range_type:
+  fail_str: |
+    SELECT CAST(stay AS RANGE <DATE>) = RANGE <DATE>'[2020-01-01, 2020-12-31)' FROM t
+  fix_str: |
+    SELECT CAST(stay AS RANGE<DATE>) = RANGE<DATE> '[2020-01-01, 2020-12-31)' FROM t
+  configs:
+    core:
+      dialect: bigquery
+
 test_pass_bigquery_specific_struct_access:
   # Test spacing of function access
   pass_str: |

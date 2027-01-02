@@ -1858,3 +1858,30 @@ test_pass_sqlite_in_table_reference:
     rules:
       references.from:
         force_enable: true
+
+test_pass_mysql_table_statement_order_by_own_table:
+  pass_str: SELECT t1.n FROM t1 WHERE t1.n IN (TABLE t2 ORDER BY t2.a LIMIT 1)
+  configs:
+    core:
+      dialect: mysql
+
+test_pass_postgres_only_bracketed_table:
+  pass_str: SELECT customers.id FROM ONLY (customers)
+  configs:
+    core:
+      dialect: postgres
+
+test_pass_postgres_only_bracketed_table_aliased:
+  pass_str: SELECT c.id FROM ONLY (customers) AS c
+  configs:
+    core:
+      dialect: postgres
+
+test_pass_postgres_only_bracketed_table_join:
+  pass_str: |
+    SELECT customers.id
+    FROM orders
+    INNER JOIN ONLY (customers) ON orders.customer_id = customers.id
+  configs:
+    core:
+      dialect: postgres

@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: 31aed97b2d5afab047766f562a2a91036705c240f8a277701dc7ca455ea97793
+_hash: 4e8f9e6606865bd6dddf3dcfa8ff79df40539ee0da6c98ebde117e14629ecd2f
 file:
 - batch:
     statement:
@@ -19,7 +19,8 @@ file:
         - column_definition:
             quoted_identifier: '[Column A]'
             data_type:
-              data_type_identifier: '[int]'
+              primitive_type:
+                quoted_identifier: '[int]'
             column_constraint_segment:
               identity_grammar:
                 keyword: IDENTITY
@@ -27,7 +28,8 @@ file:
         - column_definition:
           - quoted_identifier: '[Column B]'
           - data_type:
-              data_type_identifier: '[int]'
+              primitive_type:
+                quoted_identifier: '[int]'
           - column_constraint_segment:
               identity_grammar:
                 keyword: IDENTITY
@@ -44,13 +46,14 @@ file:
         - column_definition:
             quoted_identifier: '[ColumnC]'
             data_type:
-              keyword: varchar
-              bracketed_arguments:
-                bracketed:
-                  start_bracket: (
-                  expression:
-                    integer_literal: '100'
-                  end_bracket: )
+              primitive_type:
+                data_type_identifier: varchar
+                bracketed_arguments:
+                  bracketed:
+                    start_bracket: (
+                    expression:
+                      integer_literal: '100'
+                    end_bracket: )
             column_constraint_segment:
               keyword: DEFAULT
               quoted_literal: "'mydefault'"
@@ -58,7 +61,8 @@ file:
         - column_definition:
             quoted_identifier: '[ColumnDecimal]'
             data_type:
-              keyword: DATE
+              primitive_type:
+                data_type_identifier: DATE
             column_constraint_segment:
               keyword: DEFAULT
               function:
@@ -72,13 +76,14 @@ file:
         - column_definition:
             quoted_identifier: '[ColumnUser]'
             data_type:
-              keyword: char
-              bracketed_arguments:
-                bracketed:
-                  start_bracket: (
-                  expression:
-                    integer_literal: '30'
-                  end_bracket: )
+              primitive_type:
+                data_type_identifier: char
+                bracketed_arguments:
+                  bracketed:
+                    start_bracket: (
+                    expression:
+                      integer_literal: '30'
+                    end_bracket: )
             column_constraint_segment:
               keyword: DEFAULT
               bare_function: CURRENT_USER
@@ -86,7 +91,8 @@ file:
         - column_definition:
           - quoted_identifier: '[col1]'
           - data_type:
-              keyword: int
+              primitive_type:
+                data_type_identifier: int
           - column_constraint_segment:
               keyword: default
               bracketed:
@@ -105,7 +111,8 @@ file:
         - column_definition:
           - quoted_identifier: '[col1]'
           - data_type:
-              keyword: int
+              primitive_type:
+                data_type_identifier: int
           - column_constraint_segment:
               keyword: default
               bracketed:
@@ -121,7 +128,8 @@ file:
         - column_definition:
           - quoted_identifier: '[col1]'
           - data_type:
-              keyword: int
+              primitive_type:
+                data_type_identifier: int
           - column_constraint_segment:
               keyword: default
               numeric_literal:
@@ -134,7 +142,8 @@ file:
         - column_definition:
           - quoted_identifier: '[col1]'
           - data_type:
-              keyword: INT
+              primitive_type:
+                data_type_identifier: INT
           - column_constraint_segment:
               keyword: DEFAULT
               bracketed:
@@ -160,7 +169,8 @@ file:
           column_definition:
             quoted_identifier: '[col1]'
             data_type:
-              keyword: INT
+              primitive_type:
+                data_type_identifier: INT
           comma: ','
           table_constraint:
           - keyword: PRIMARY
@@ -190,7 +200,8 @@ file:
           column_definition:
             quoted_identifier: '[col1]'
             data_type:
-              keyword: INT
+              primitive_type:
+                data_type_identifier: INT
           comma: ','
           table_constraint:
           - keyword: CONSTRAINT
@@ -223,13 +234,14 @@ file:
         - column_definition:
           - quoted_identifier: '[ColumnB]'
           - data_type:
-              data_type_identifier: '[varchar]'
-              bracketed_arguments:
-                bracketed:
-                  start_bracket: (
-                  expression:
-                    integer_literal: '100'
-                  end_bracket: )
+              primitive_type:
+                quoted_identifier: '[varchar]'
+                bracketed_arguments:
+                  bracketed:
+                    start_bracket: (
+                    expression:
+                      integer_literal: '100'
+                    end_bracket: )
           - column_constraint_segment:
               keyword: FILESTREAM
           - column_constraint_segment:
@@ -246,13 +258,14 @@ file:
         - column_definition:
           - quoted_identifier: '[ColumnC]'
           - data_type:
-              keyword: varchar
-              bracketed_arguments:
-                bracketed:
-                  start_bracket: (
-                  expression:
-                    integer_literal: '100'
-                  end_bracket: )
+              primitive_type:
+                data_type_identifier: varchar
+                bracketed_arguments:
+                  bracketed:
+                    start_bracket: (
+                    expression:
+                      integer_literal: '100'
+                    end_bracket: )
           - column_constraint_segment:
               keyword: 'NULL'
           - column_constraint_segment:
@@ -263,16 +276,17 @@ file:
         - column_definition:
             quoted_identifier: '[ColumnDecimal]'
             data_type:
-              keyword: decimal
-              bracketed_arguments:
-                bracketed:
-                - start_bracket: (
-                - expression:
-                    integer_literal: '10'
-                - comma: ','
-                - expression:
-                    integer_literal: '3'
-                - end_bracket: )
+              primitive_type:
+                data_type_identifier: decimal
+                bracketed_arguments:
+                  bracketed:
+                  - start_bracket: (
+                  - expression:
+                      integer_literal: '10'
+                  - comma: ','
+                  - expression:
+                      integer_literal: '3'
+                  - end_bracket: )
             column_constraint_segment:
             - keyword: GENERATED
             - keyword: ALWAYS
@@ -284,13 +298,14 @@ file:
         - column_definition:
             quoted_identifier: '[columnE]'
             data_type:
-              keyword: varchar
-              bracketed_arguments:
-                bracketed:
-                  start_bracket: (
-                  expression:
-                    integer_literal: '100'
-                  end_bracket: )
+              primitive_type:
+                data_type_identifier: varchar
+                bracketed_arguments:
+                  bracketed:
+                    start_bracket: (
+                    expression:
+                      integer_literal: '100'
+                    end_bracket: )
             column_constraint_segment:
               encrypted_with_grammar:
               - keyword: ENCRYPTED
@@ -316,13 +331,14 @@ file:
         - column_definition:
             quoted_identifier: '[column1]'
             data_type:
-              keyword: varchar
-              bracketed_arguments:
-                bracketed:
-                  start_bracket: (
-                  expression:
-                    integer_literal: '100'
-                  end_bracket: )
+              primitive_type:
+                data_type_identifier: varchar
+                bracketed_arguments:
+                  bracketed:
+                    start_bracket: (
+                    expression:
+                      integer_literal: '100'
+                    end_bracket: )
             column_constraint_segment:
               keyword: collate
               collation_reference:
@@ -342,7 +358,8 @@ file:
           column_definition:
           - naked_identifier: id
           - data_type:
-              keyword: UNIQUEIDENTIFIER
+              primitive_type:
+                data_type_identifier: UNIQUEIDENTIFIER
           - column_constraint_segment:
             - keyword: NOT
             - keyword: 'NULL'
@@ -373,7 +390,8 @@ file:
           column_definition:
           - naked_identifier: ID
           - data_type:
-              keyword: int
+              primitive_type:
+                data_type_identifier: int
           - column_constraint_segment:
             - keyword: not
             - keyword: 'null'

@@ -629,6 +629,24 @@ class ArrayTypeSegment(ansi.ArrayTypeSegment):
     )
 
 
+class RangeTypeSegment(ArrayTypeSegment):
+    """Expression to construct a RANGE datatype.
+
+    Extends ARRAY so that both follow the same layout rules.
+    https://cloud.google.com/bigquery/docs/reference/standard-sql/data-types#range_type
+    """
+
+    type = "data_type"
+    match_grammar = Sequence(
+        "RANGE",
+        Bracketed(
+            Ref("DatatypeSegment"),
+            bracket_type="angle",
+            bracket_pairs_set="angle_bracket_pairs",
+        ),
+    )
+
+
 class ForSystemTimeAsOfSegment(BaseSegment):
     """A `FOR SYSTEM_TIME AS OF` syntax.
 
@@ -1652,6 +1670,16 @@ class FunctionDefinitionGrammar(ansi.FunctionDefinitionGrammar):
                     optional=True,
                 ),
             ),
+            # Remote functions (`REMOTE WITH CONNECTION`) and Python UDFs
+            # (`WITH CONNECTION`). Like table names, connection names can contain
+            # unquoted dashes, e.g. `us-central1`.
+            # https://cloud.google.com/bigquery/docs/reference/standard-sql/data-definition-language#create_function_statement
+            Sequence(
+                Ref.keyword("REMOTE", optional=True),
+                "WITH",
+                "CONNECTION",
+                Ref("TableReferenceSegment"),
+            ),
             # There is some syntax not implemented here,
             Sequence(
                 "AS",
@@ -1779,6 +1807,7 @@ class DatatypeSegment(ansi.DatatypeSegment):
         ),
         Sequence("ANY", "TYPE"),  # SQL UDFs can specify this "type"
         Ref("ArrayTypeSegment"),
+        Ref("RangeTypeSegment"),
         Ref("StructTypeSegment"),
         Ref("TableTypeSegment"),
     )

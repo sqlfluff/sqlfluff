@@ -347,12 +347,13 @@ class PythonTemplater(RawTemplater):
                             }
                         )
 
-                    def __missing__(self, key: str) -> "_FallbackValue":
-                        return _FallbackValue(key)
+                    def __missing__(self, key: str | int) -> "_FallbackValue":
+                        # str.format uses integer keys for numeric indexes.
+                        return _FallbackValue(str(key))
 
                 class _DotNotationFallbackDict(_FallbackDict):
-                    def __missing__(self, key: str) -> "_FallbackValue":
-                        return _FallbackValue(key.replace(".", "_"))
+                    def __missing__(self, key: str | int) -> "_FallbackValue":
+                        return _FallbackValue(str(key).replace(".", "_"))
 
                 fallback_context = _FallbackDict.from_mapping(live_context)
                 if isinstance(fallback_context.get("sqlfluff"), Mapping):
@@ -375,7 +376,7 @@ class PythonTemplater(RawTemplater):
                 # templating error rather than letting it escape as a crash.
                 raise _invalid_template_error(err) from err
             except KeyError as err:
-                missing_key = err.args[0]
+                missing_key = str(err.args[0])
                 if missing_key == "sqlfluff":
                     # Give more useful error message related to dot notation hack
                     # when user has not created the required, magic context key

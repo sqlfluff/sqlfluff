@@ -38,3 +38,20 @@ VALUES (1, 2, 3)
 ON CONFLICT (a) DO NOTHING
 ON CONFLICT (b) DO UPDATE SET c = excluded.c
 ON CONFLICT DO NOTHING;
+
+-- Conflict target with indexed-column sort directions, expressions, collations,
+-- quoted identifiers, and partial-index WHERE predicate.
+INSERT INTO t1 (a, b)
+VALUES (1, 2)
+ON CONFLICT (a ASC, b DESC) DO NOTHING;
+
+INSERT INTO t1 (a, b)
+VALUES ('x', 1)
+ON CONFLICT ("a" COLLATE NOCASE DESC, b ASC)
+WHERE a IS NOT NULL
+DO UPDATE SET b = excluded.b
+WHERE excluded.b > 0;
+
+INSERT INTO t1 (a, b)
+VALUES ('x', 1)
+ON CONFLICT (lower(a) DESC) DO NOTHING;

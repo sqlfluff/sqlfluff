@@ -5,7 +5,9 @@ use log::debug;
 use sqlfluffrs_dialects::Dialect;
 use sqlfluffrs_types::{
     marker::PositionMarker,
-    matcher::{BracketPairEntry, BracketPairSet, LexMatcher, LexMatcherConfig, LexedElement},
+    matcher::{
+        BracketPairEntry, BracketPairSet, FirstByteSet, LexMatcher, LexMatcherConfig, LexedElement,
+    },
     slice::Slice,
     templater::{fileslice::TemplatedFileSlice, templatefile::TemplatedFile},
     token::{python_repr, Token},
@@ -253,10 +255,71 @@ const DEFAULT_BRACKET_PAIRS: &[BracketPairEntry] = &[
     },
 ];
 
+/// Flat first-byte dispatch table over a dialect's [`LexMatcher`] list.
+///
+/// Maps each leading ASCII byte `0..128` (plus a single fallback bucket for
+/// non-ASCII UTF-8 leading bytes `>= 128`) to a contiguous slice of matcher
+/// indices in priority order, skipping all matchers that cannot start with
+/// that byte in O(1).
+#[derive(Clone)]
+struct FirstByteDispatch {
+    indices: Vec<u16>,
+    ascii_ranges: [(u32, u32); 128],
+    non_ascii_range: (u32, u32),
+}
+
+impl FirstByteDispatch {
+    fn from_matchers(matchers: &[LexMatcher]) -> Self {
+        assert!(
+            matchers.len() <= u16::MAX as usize,
+            "Too many lex matchers for u16 dispatch index: {}",
+            matchers.len()
+        );
+        let mut indices = Vec::new();
+        let mut ascii_ranges = [(0u32, 0u32); 128];
+
+        for (byte, range_slot) in ascii_ranges.iter_mut().enumerate() {
+            let start = indices.len() as u32;
+            let b = byte as u8;
+            for (idx, matcher) in matchers.iter().enumerate() {
+                if matcher.first_bytes.contains_ascii(b) {
+                    indices.push(idx as u16);
+                }
+            }
+            *range_slot = (start, indices.len() as u32);
+        }
+
+        let na_start = indices.len() as u32;
+        for (idx, matcher) in matchers.iter().enumerate() {
+            if matcher.first_bytes.non_ascii {
+                indices.push(idx as u16);
+            }
+        }
+        let non_ascii_range = (na_start, indices.len() as u32);
+
+        Self {
+            indices,
+            ascii_ranges,
+            non_ascii_range,
+        }
+    }
+
+    #[inline]
+    fn candidates(&self, first_byte: u8) -> &[u16] {
+        let (start, end) = if first_byte < 128 {
+            self.ascii_ranges[first_byte as usize]
+        } else {
+            self.non_ascii_range
+        };
+        &self.indices[start as usize..end as usize]
+    }
+}
+
 #[derive(Clone)]
 pub struct Lexer {
     last_resort_lexer: LexMatcher,
     matchers: Vec<LexMatcher>,
+    dispatch: FirstByteDispatch,
     bracket_pairs: BracketPairSet,
     /// Set for a dialect whose scripts run through a command-line client,
     /// which is then lexed with the client's state (see `client_script`).
@@ -270,7 +333,7 @@ static DEFAULT_LAST_RESORT_LEXER: LazyLock<LexMatcher> = LazyLock::new(|| {
         r#"[^\t\n\ ]*"#,
         Token::unlexable_token,
         None,
-        |_| true,
+        FirstByteSet::ANY,
         LexMatcherConfig::default(),
     )
 });
@@ -282,9 +345,11 @@ impl Lexer {
     pub fn new(last_resort_lexer: Option<LexMatcher>, matchers: Vec<LexMatcher>) -> Self {
         let last_resort_lexer =
             last_resort_lexer.unwrap_or_else(|| DEFAULT_LAST_RESORT_LEXER.clone());
+        let dispatch = FirstByteDispatch::from_matchers(&matchers);
         Self {
             last_resort_lexer,
             matchers,
+            dispatch,
             bracket_pairs: BracketPairSet(DEFAULT_BRACKET_PAIRS.to_vec()),
             client_commands: None,
         }
@@ -361,10 +426,15 @@ impl Lexer {
         element_buffer
     }
 
+    #[inline]
     pub fn lex_match<'a>(&'a self, input: &'a str) -> Option<(Vec<LexedElement<'a>>, usize)> {
-        self.matchers
-            .iter()
-            .find_map(|matcher| matcher.scan_match(input))
+        let first = *input.as_bytes().first()?;
+        for &idx in self.dispatch.candidates(first) {
+            if let Some(matched) = self.matchers[idx as usize].scan_match(input) {
+                return Some(matched);
+            }
+        }
+        None
     }
 
     fn map_template_slices(
@@ -1046,5 +1116,48 @@ pub mod python {
                 obj_new,
             )
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn first_byte_dispatch_preserves_priority_and_filters() {
+        let matchers = vec![
+            LexMatcher::string_lexer(
+                "double_equals",
+                "==",
+                Token::symbol_token,
+                LexMatcherConfig::default(),
+            ),
+            LexMatcher::string_lexer(
+                "equals",
+                "=",
+                Token::symbol_token,
+                LexMatcherConfig::default(),
+            ),
+            LexMatcher::emitted("emitted_only", Token::symbol_token),
+            LexMatcher::regex_lexer(
+                "word",
+                r"[a-z]+",
+                Token::word_token,
+                None,
+                FirstByteSet::new(0, 0x07ff_fffe_0000_0000, false),
+                LexMatcherConfig::default(),
+            ),
+        ];
+
+        let dispatch = FirstByteDispatch::from_matchers(&matchers);
+        assert_eq!(dispatch.candidates(b'='), &[0, 1]);
+        assert_eq!(dispatch.candidates(b'a'), &[3]);
+        assert_eq!(dispatch.candidates(b'9'), &[] as &[u16]);
+        assert_eq!(dispatch.candidates(0xC3), &[] as &[u16]);
+
+        let lexer = Lexer::new(None, matchers);
+        let (elems, len) = lexer.lex_match("==x").expect("should match ==");
+        assert_eq!(len, 2);
+        assert_eq!(elems[0].matcher.name, "double_equals");
     }
 }

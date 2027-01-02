@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: a9113b4f61a16017ba798f9635d2b9bb9ab7d7f27019e0e8324d35547248b279
+_hash: 049fbe02b193f034990fe6372d8099b3f182bcee04538b7aca6bc9bc785ca22f
 file:
 - batch:
     statement:
@@ -79,7 +79,8 @@ file:
                         quoted_identifier: '[POPULATION]'
                     keyword: AS
                     data_type:
-                      keyword: BIGINT
+                      primitive_type:
+                        data_type_identifier: BIGINT
                     end_bracket: )
               alias_expression:
                 alias_operator:
@@ -102,7 +103,8 @@ file:
                         quoted_identifier: '[WEEKLY_COUNT]'
                     keyword: AS
                     data_type:
-                      keyword: BIGINT
+                      primitive_type:
+                        data_type_identifier: BIGINT
                     end_bracket: )
               alias_expression:
                 alias_operator:
@@ -123,9 +125,9 @@ file:
                     expression:
                       function:
                         function_name:
-                          quoted_identifier: '[dbo]'
-                          dot: .
-                          function_name_identifier: '[CONVERT_ISO_WEEK_TO_DATETIME]'
+                        - quoted_identifier: '[dbo]'
+                        - dot: .
+                        - quoted_identifier: '[CONVERT_ISO_WEEK_TO_DATETIME]'
                         function_contents:
                           bracketed:
                           - start_bracket: (
@@ -161,7 +163,8 @@ file:
                           - end_bracket: )
                     keyword: AS
                     data_type:
-                      keyword: DATE
+                      primitive_type:
+                        data_type_identifier: DATE
                     end_bracket: )
               alias_expression:
                 alias_operator:
@@ -178,18 +181,18 @@ file:
                     expression:
                       function:
                         function_name:
-                          quoted_identifier: '[dbo]'
-                          dot: .
-                          function_name_identifier: '[WEEK_END]'
+                        - quoted_identifier: '[dbo]'
+                        - dot: .
+                        - quoted_identifier: '[WEEK_END]'
                         function_contents:
                           bracketed:
                             start_bracket: (
                             expression:
                               function:
                                 function_name:
-                                  quoted_identifier: '[dbo]'
-                                  dot: .
-                                  function_name_identifier: '[CONVERT_ISO_WEEK_TO_DATETIME]'
+                                - quoted_identifier: '[dbo]'
+                                - dot: .
+                                - quoted_identifier: '[CONVERT_ISO_WEEK_TO_DATETIME]'
                                 function_contents:
                                   bracketed:
                                   - start_bracket: (
@@ -226,7 +229,8 @@ file:
                             end_bracket: )
                     keyword: AS
                     data_type:
-                      keyword: DATE
+                      primitive_type:
+                        data_type_identifier: DATE
                     end_bracket: )
               alias_expression:
                 alias_operator:
@@ -245,7 +249,8 @@ file:
                         quoted_identifier: '[RATE_14_DAY]'
                     keyword: AS
                     data_type:
-                      keyword: FLOAT
+                      primitive_type:
+                        data_type_identifier: FLOAT
                     end_bracket: )
               alias_expression:
                 alias_operator:
@@ -264,7 +269,8 @@ file:
                         quoted_identifier: '[CUMULATIVE_COUNT]'
                     keyword: AS
                     data_type:
-                      keyword: BIGINT
+                      primitive_type:
+                        data_type_identifier: BIGINT
                     end_bracket: )
               alias_expression:
                 alias_operator:

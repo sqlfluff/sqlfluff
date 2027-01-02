@@ -3,7 +3,7 @@
 from typing import TYPE_CHECKING, Optional
 
 from sqlfluff.core.parser import BaseSegment
-from sqlfluff.core.rules.base import LintResult
+from sqlfluff.core.rules.base import BaseRule, LintResult
 from sqlfluff.core.rules.context import RuleContext
 from sqlfluff.core.rules.crawlers import SegmentSeekerCrawler
 from sqlfluff.rules.capitalisation.CP01 import Rule_CP01
@@ -12,8 +12,12 @@ try:
     import sqlfluffrs
 
     _HAS_SQLFLUFFRS = True
+    _HAS_RUST_RULE_SPEC = hasattr(sqlfluffrs, "RsRuleSpec")
+    _ORIG_CP05_VIOLATIONS = getattr(sqlfluffrs, "cp05_violations", None)
 except ImportError:  # pragma: no cover
     _HAS_SQLFLUFFRS = False
+    _HAS_RUST_RULE_SPEC = False
+    _ORIG_CP05_VIOLATIONS = None
 
 if TYPE_CHECKING:  # pragma: no cover
     from sqlfluff.core.config import FluffConfig
@@ -79,6 +83,33 @@ class Rule_CP05(Rule_CP01):
     ]
     _description_elem = "Datatypes"
 
+    def _is_rust_batch_unpatched(self) -> bool:
+        return (
+            _HAS_RUST_RULE_SPEC
+            and sqlfluffrs.cp05_violations is _ORIG_CP05_VIOLATIONS
+            and type(self)._eval_rust_leaf_edits is _ORIG_CP05_EVAL_LEAF_EDITS
+            and type(self)._get_or_rebuild_rust_tree
+            is BaseRule._get_or_rebuild_rust_tree
+        )
+
+    def _rust_rule_spec(
+        self,
+        dialect: "Dialect",
+        config: "FluffConfig",
+    ) -> Optional[object]:
+        if not self._is_rust_batch_unpatched():
+            return None
+        if self.name != "capitalisation.types":
+            return None  # pragma: no cover
+        if dialect.name != "clickhouse" and getattr(self, "ignore_words_regex", None):
+            return None
+        return sqlfluffrs.RsRuleSpec.cp05(
+            str(getattr(self, "extended_capitalisation_policy")),
+            dialect.name,
+            self.ignore_words_list,
+            bool(config.get("ignore_templated_areas")),
+        )
+
     def _eval_rust_leaf_edits(
         self,
         rs_tree: "RsTree",
@@ -135,3 +166,6 @@ class Rule_CP05(Rule_CP01):
             )  # pragma: no cover
 
         return results
+
+
+_ORIG_CP05_EVAL_LEAF_EDITS = Rule_CP05._eval_rust_leaf_edits

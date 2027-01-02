@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: 0c9ae202eb926be2f9832d9adee7c5cb513c924b26d20a55eef13de0c30eac2b
+_hash: 470d885e061c16890aba1e239314cd273659fea38facb6c84fcd60e632a371f1
 file:
 - batch:
     statement:
@@ -76,13 +76,14 @@ file:
                   system_variable: '@@ROWCOUNT'
                 keyword: as
                 data_type:
-                  keyword: char
-                  bracketed_arguments:
-                    bracketed:
-                      start_bracket: (
-                      expression:
-                        integer_literal: '3'
-                      end_bracket: )
+                  primitive_type:
+                    data_type_identifier: char
+                    bracketed_arguments:
+                      bracketed:
+                        start_bracket: (
+                        expression:
+                          integer_literal: '3'
+                        end_bracket: )
                 end_bracket: )
   - statement_terminator: ;
   - go_statement:
@@ -557,7 +558,8 @@ file:
         - column_definition:
             naked_identifier: ProductID
             data_type:
-              keyword: int
+              primitive_type:
+                data_type_identifier: int
             column_constraint_segment:
             - keyword: NOT
             - keyword: 'NULL'
@@ -565,13 +567,14 @@ file:
         - column_definition:
             naked_identifier: ProductName
             data_type:
-              keyword: nvarchar
-              bracketed_arguments:
-                bracketed:
-                  start_bracket: (
-                  expression:
-                    integer_literal: '50'
-                  end_bracket: )
+              primitive_type:
+                data_type_identifier: nvarchar
+                bracketed_arguments:
+                  bracketed:
+                    start_bracket: (
+                    expression:
+                      integer_literal: '50'
+                    end_bracket: )
             column_constraint_segment:
             - keyword: NOT
             - keyword: 'NULL'
@@ -579,7 +582,8 @@ file:
         - column_definition:
             naked_identifier: ProductModelID
             data_type:
-              keyword: int
+              primitive_type:
+                data_type_identifier: int
             column_constraint_segment:
             - keyword: NOT
             - keyword: 'NULL'
@@ -587,7 +591,8 @@ file:
         - column_definition:
             naked_identifier: PhotoID
             data_type:
-              keyword: int
+              primitive_type:
+                data_type_identifier: int
             column_constraint_segment:
             - keyword: NOT
             - keyword: 'NULL'

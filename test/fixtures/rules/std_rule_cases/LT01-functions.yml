@@ -98,3 +98,20 @@ test_fail_tsql_keyword_functions_space:
   configs:
     core:
       dialect: tsql
+
+test_pass_clickhouse_order_by_tuple:
+  # tuple() is a function, so there is no space before the bracket.
+  pass_str: |
+    CREATE TABLE t (a UInt8) ENGINE = MergeTree ORDER BY tuple();
+  configs:
+    core:
+      dialect: clickhouse
+
+test_pass_duckdb_macro_overloads:
+  # The parameters of the first overload touch the name of the macro, but the
+  # ones of the other overloads don't touch the comma.
+  pass_str: |
+    CREATE MACRO add_x(a, b) AS a + b, (a, b, c) AS a + b + c;
+  configs:
+    core:
+      dialect: duckdb

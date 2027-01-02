@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: 9891315b941eef5d8715916d6e75b520600c58e8f544dcdbb98606250618eeee
+_hash: 3c95057b48fc9c45b2b6683c4e343c17b6305c1d5b9941ff486627da5a45970a
 file:
 - batch:
     statement:
@@ -19,7 +19,8 @@ file:
           column_definition:
             naked_identifier: column_a
             data_type:
-              keyword: INT
+              primitive_type:
+                data_type_identifier: INT
           end_bracket: )
     statement_terminator: ;
     go_statement:
@@ -37,13 +38,14 @@ file:
       - column_definition:
           naked_identifier: column_b
           data_type:
-            keyword: VARCHAR
-            bracketed_arguments:
-              bracketed:
-                start_bracket: (
-                expression:
-                  integer_literal: '20'
-                end_bracket: )
+            primitive_type:
+              data_type_identifier: VARCHAR
+              bracketed_arguments:
+                bracketed:
+                  start_bracket: (
+                  expression:
+                    integer_literal: '20'
+                  end_bracket: )
           column_constraint_segment:
             keyword: 'NULL'
     statement_terminator: ;
@@ -63,7 +65,8 @@ file:
           column_definition:
             naked_identifier: column_a
             data_type:
-              keyword: INT
+              primitive_type:
+                data_type_identifier: INT
           end_bracket: )
     statement_terminator: ;
     go_statement:
@@ -106,12 +109,14 @@ file:
         - column_definition:
             naked_identifier: column_a
             data_type:
-              keyword: INT
+              primitive_type:
+                data_type_identifier: INT
         - comma: ','
         - column_definition:
             naked_identifier: column_b
             data_type:
-              keyword: INT
+              primitive_type:
+                data_type_identifier: INT
         - end_bracket: )
     statement_terminator: ;
     go_statement:
@@ -256,13 +261,14 @@ file:
       - column_definition:
           naked_identifier: rec_number
           data_type:
-            keyword: VARCHAR
-            bracketed_arguments:
-              bracketed:
-                start_bracket: (
-                expression:
-                  integer_literal: '36'
-                end_bracket: )
+            primitive_type:
+              data_type_identifier: VARCHAR
+              bracketed_arguments:
+                bracketed:
+                  start_bracket: (
+                  expression:
+                    integer_literal: '36'
+                  end_bracket: )
     go_statement:
       keyword: GO
 - batch:
@@ -473,12 +479,14 @@ file:
       - column_definition:
           naked_identifier: my_col_1
           data_type:
-            keyword: INT
+            primitive_type:
+              data_type_identifier: INT
       - comma: ','
       - column_definition:
           naked_identifier: my_col_2
           data_type:
-            keyword: INT
+            primitive_type:
+              data_type_identifier: INT
   - go_statement:
       keyword: GO
 - batch:
@@ -991,7 +999,8 @@ file:
                     quoted_identifier: '[InventoryTs]'
                 keyword: AS
                 data_type:
-                  keyword: date
+                  primitive_type:
+                    data_type_identifier: date
                 end_bracket: )
     statement_terminator: ;
     go_statement:
@@ -1087,13 +1096,14 @@ file:
         - column_definition:
             quoted_identifier: '[strUserId]'
             data_type:
-              data_type_identifier: '[char]'
-              bracketed_arguments:
-                bracketed:
-                  start_bracket: (
-                  expression:
-                    integer_literal: '21'
-                  end_bracket: )
+              primitive_type:
+                quoted_identifier: '[char]'
+                bracketed_arguments:
+                  bracketed:
+                    start_bracket: (
+                    expression:
+                      integer_literal: '21'
+                    end_bracket: )
             column_constraint_segment:
             - keyword: NOT
             - keyword: 'NULL'
@@ -1101,26 +1111,28 @@ file:
         - column_definition:
             quoted_identifier: '[strItem]'
             data_type:
-              data_type_identifier: '[binary]'
-              bracketed_arguments:
-                bracketed:
-                  start_bracket: (
-                  expression:
-                    integer_literal: '400'
-                  end_bracket: )
+              primitive_type:
+                quoted_identifier: '[binary]'
+                bracketed_arguments:
+                  bracketed:
+                    start_bracket: (
+                    expression:
+                      integer_literal: '400'
+                    end_bracket: )
             column_constraint_segment:
               keyword: 'NULL'
         - comma: ','
         - column_definition:
             quoted_identifier: '[strSkill]'
             data_type:
-              data_type_identifier: '[binary]'
-              bracketed_arguments:
-                bracketed:
-                  start_bracket: (
-                  expression:
-                    integer_literal: '400'
-                  end_bracket: )
+              primitive_type:
+                quoted_identifier: '[binary]'
+                bracketed_arguments:
+                  bracketed:
+                    start_bracket: (
+                    expression:
+                      integer_literal: '400'
+                    end_bracket: )
             column_constraint_segment:
               keyword: 'NULL'
         - comma: ','
@@ -1207,12 +1219,14 @@ file:
       - column_definition:
           naked_identifier: StartDate
           data_type:
-            keyword: DATETIME2
+            primitive_type:
+              data_type_identifier: DATETIME2
       - comma: ','
       - column_definition:
           naked_identifier: EndDate
           data_type:
-            keyword: DATETIME2
+            primitive_type:
+              data_type_identifier: DATETIME2
       - comma: ','
       - period_segment:
         - keyword: PERIOD
