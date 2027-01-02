@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: a85996eb46a2024fb4d0ea8adbb883763b1842165a6ccde742dd7eb24de494b3
+_hash: 23daec81541d454379a449b9efc97729541469fe227ae4f69f1aef3101f812de
 file:
 - statement:
     create_sequence_statement:
@@ -151,4 +151,12 @@ file:
         sign_indicator: '-'
         numeric_literal: '5'
 - statement_terminator: ;
+- statement_terminator: ;
+- statement:
+    create_sequence_statement:
+    - keyword: CREATE
+    - keyword: UNLOGGED
+    - keyword: SEQUENCE
+    - sequence_reference:
+        naked_identifier: foo
 - statement_terminator: ;

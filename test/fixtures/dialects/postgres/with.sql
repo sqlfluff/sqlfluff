@@ -40,6 +40,47 @@ WITH RECURSIVE search_graph(id, link, data, depth) AS (
 ) CYCLE id SET is_cycle USING path
 SELECT * FROM search_graph;
 
+WITH RECURSIVE search_graph(id, link, data, depth) AS (
+    SELECT g.id, g.link, g.data, 1
+    FROM graph g
+  UNION ALL
+    SELECT g.id, g.link, g.data, sg.depth + 1
+    FROM graph g, search_graph sg
+    WHERE g.id = sg.link
+) SEARCH DEPTH FIRST BY id, link SET ordercol
+SELECT * FROM search_graph;
+
+WITH RECURSIVE search_graph(id, link, data, depth) AS (
+    SELECT g.id, g.link, g.data, 1
+    FROM graph g
+  UNION ALL
+    SELECT g.id, g.link, g.data, sg.depth + 1
+    FROM graph g, search_graph sg
+    WHERE g.id = sg.link
+) CYCLE id, link SET is_cycle USING path
+SELECT * FROM search_graph;
+
+WITH RECURSIVE search_graph(id, link, data, depth) AS (
+    SELECT g.id, g.link, g.data, 1
+    FROM graph g
+  UNION ALL
+    SELECT g.id, g.link, g.data, sg.depth + 1
+    FROM graph g, search_graph sg
+    WHERE g.id = sg.link
+) CYCLE id SET is_cycle TO 'Y' DEFAULT 'N' USING path
+SELECT * FROM search_graph;
+
+WITH RECURSIVE search_graph(id, link, data, depth) AS (
+    SELECT g.id, g.link, g.data, 1
+    FROM graph g
+  UNION ALL
+    SELECT g.id, g.link, g.data, sg.depth + 1
+    FROM graph g, search_graph sg
+    WHERE g.id = sg.link
+) SEARCH BREADTH FIRST BY id SET ordercol
+CYCLE id, link SET is_cycle TO true DEFAULT false USING path
+SELECT * FROM search_graph;
+
 -- test that DML queries are also selectable
 WITH tbl AS (
     INSERT INTO a VALUES (5) RETURNING *

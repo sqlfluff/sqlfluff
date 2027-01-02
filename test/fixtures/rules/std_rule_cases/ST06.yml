@@ -277,6 +277,46 @@ test_fail_no_fix_implicit_column_references:
     FROM table_name
     GROUP BY 1, 2
 
+test_fail_no_fix_order_by_all_clickhouse:
+  fail_str: |
+    SELECT
+        LOWER(a_field) AS a_field,
+        b_field
+    FROM table_name
+    order by all
+  configs:
+    core:
+      dialect: clickhouse
+
+test_fail_no_fix_order_by_all_duckdb:
+  fail_str: |
+    SELECT
+        LOWER(a_field) AS a_field,
+        b_field
+    FROM table_name
+    ORDER BY ALL DESC
+  configs:
+    core:
+      dialect: duckdb
+
+test_fail_fix_group_by_all:
+  # Unlike ORDER BY ALL, the result doesn't depend on the order of the targets.
+  fail_str: |
+    SELECT
+        LOWER(a_field) AS a_field,
+        b_field
+    FROM table_name
+    GROUP BY ALL
+  fix_str: |
+    SELECT
+        b_field,
+        LOWER(a_field) AS a_field
+    FROM table_name
+    GROUP BY ALL
+  configs:
+    core:
+      dialect: duckdb
+
 test_pass_cte_used_in_set:
   pass_str: |
     WITH T1 AS (
@@ -1142,3 +1182,277 @@ test_pass_row_value_global_not_in_subquery_clickhouse:
   pass_str: |
     SELECT id FROM a
     WHERE (id, x) GLOBAL NOT IN (SELECT max(w), x FROM b GROUP BY x);
+
+test_pass_cursor_query_tsql:
+  # FETCH ... INTO binds the cursor's columns to the variables by position,
+  # so reordering the targets would swap the values silently.
+  configs:
+    core:
+      dialect: tsql
+  pass_str: |
+    DECLARE c CURSOR FOR
+    SELECT OBJECT_SCHEMA_NAME(object_id) AS s, name FROM sys.tables;
+    OPEN c;
+    FETCH NEXT FROM c INTO @schema, @name;
+
+test_pass_cursor_query_iso_syntax_tsql:
+  configs:
+    core:
+      dialect: tsql
+  pass_str: |
+    DECLARE c SCROLL CURSOR FOR SELECT a + 1 AS p, b FROM t;
+
+test_pass_cursor_variable_query_tsql:
+  configs:
+    core:
+      dialect: tsql
+  pass_str: |
+    SET @c = CURSOR FOR SELECT a + 1 AS p, b FROM t;
+
+test_pass_cursor_query_mysql:
+  configs:
+    core:
+      dialect: mysql
+  pass_str: |
+    DECLARE c CURSOR FOR SELECT MAX(a), b FROM t;
+
+test_pass_cursor_query_with_options_bracketed_postgres:
+  configs:
+    core:
+      dialect: postgres
+  pass_str: |
+    DECLARE c BINARY NO SCROLL CURSOR WITH HOLD FOR (SELECT a + 1, b FROM t);
+
+test_pass_cursor_query_redshift:
+  configs:
+    core:
+      dialect: redshift
+  pass_str: |
+    DECLARE c CURSOR FOR SELECT a + 1, b FROM t;
+
+test_pass_cursor_query_greenplum:
+  configs:
+    core:
+      dialect: greenplum
+  pass_str: |
+    DECLARE c BINARY CURSOR WITH HOLD FOR SELECT a + 1, b FROM t;
+
+test_pass_cursor_query_databricks:
+  configs:
+    core:
+      dialect: databricks
+  pass_str: |
+    BEGIN
+        DECLARE c CURSOR FOR SELECT a + 1, b FROM t;
+    END;
+
+test_pass_cursor_query_snowflake:
+  configs:
+    core:
+      dialect: snowflake
+  pass_str: |
+    DECLARE
+        c CURSOR FOR SELECT a + 1, b FROM t;
+    BEGIN
+        RETURN 1;
+    END;
+
+test_pass_let_cursor_query_snowflake:
+  configs:
+    core:
+      dialect: snowflake
+  pass_str: |
+    BEGIN
+        LET c CURSOR FOR SELECT a + 1, b FROM t;
+    END;
+
+test_pass_cursor_query_oracle:
+  configs:
+    core:
+      dialect: oracle
+  pass_str: |
+    DECLARE
+        CURSOR c IS SELECT a + 1, b FROM t;
+    BEGIN
+        NULL;
+    END;
+
+test_pass_open_cursor_variable_for_query_oracle:
+  configs:
+    core:
+      dialect: oracle
+  pass_str: |
+    BEGIN
+        OPEN rc FOR SELECT a + 1, b FROM t;
+    END;
+
+test_fail_cte_named_projection_in_cursor_query_tsql:
+  configs:
+    core:
+      dialect: tsql
+  fail_str: |
+    DECLARE c CURSOR FOR
+    WITH x AS (SELECT a + 1 AS p, b FROM t)
+    SELECT p + 1 AS q, b FROM x;
+  fix_str: |
+    DECLARE c CURSOR FOR
+    WITH x AS (SELECT b, a + 1 AS p FROM t)
+    SELECT p + 1 AS q, b FROM x;
+
+test_fail_nested_derived_table_named_projection_in_cursor_query_tsql:
+  configs:
+    core:
+      dialect: tsql
+  fail_str: |
+    DECLARE c CURSOR FOR
+    SELECT s.p, s.b FROM (SELECT a + 1 AS p, b FROM t) AS s;
+  fix_str: |
+    DECLARE c CURSOR FOR
+    SELECT s.p, s.b FROM (SELECT b, a + 1 AS p FROM t) AS s;
+
+test_fail_nested_subquery_in_cursor_query_postgres:
+  configs:
+    core:
+      dialect: postgres
+  fail_str: |
+    DECLARE c CURSOR FOR
+    SELECT a, b FROM t WHERE EXISTS (SELECT u.a + 1, u.b FROM u);
+  fix_str: |
+    DECLARE c CURSOR FOR
+    SELECT a, b FROM t WHERE EXISTS (SELECT u.b, u.a + 1 FROM u);
+
+test_fail_variable_default_beside_cursor_query_snowflake:
+  # Only the cursor's own query is bound, not every query in the declaration.
+  configs:
+    core:
+      dialect: snowflake
+  fail_str: |
+    DECLARE
+        c CURSOR FOR SELECT a + 1, b FROM t;
+        n INT DEFAULT (SELECT COUNT(*) FROM (SELECT a + 1 AS p, b FROM t));
+    BEGIN
+        RETURN n;
+    END;
+  fix_str: |
+    DECLARE
+        c CURSOR FOR SELECT a + 1, b FROM t;
+        n INT DEFAULT (SELECT COUNT(*) FROM (SELECT b, a + 1 AS p FROM t));
+    BEGIN
+        RETURN n;
+    END;
+
+test_fail_for_loop_query_oracle:
+  # A cursor FOR loop record is read by name, so the order is free.
+  configs:
+    core:
+      dialect: oracle
+  fail_str: |
+    BEGIN
+        FOR r IN (SELECT a + 1 AS x, b FROM t) LOOP
+            NULL;
+        END LOOP;
+    END;
+  fix_str: |
+    BEGIN
+        FOR r IN (SELECT b, a + 1 AS x FROM t) LOOP
+            NULL;
+        END LOOP;
+    END;
+
+test_fail_cte_named_open:
+  # The name is an identifier here, not the keyword of a cursor statement.
+  fail_str: |
+    WITH open AS (SELECT a + 1 AS p, b FROM t)
+    SELECT p, b FROM open;
+  fix_str: |
+    WITH open AS (SELECT b, a + 1 AS p FROM t)
+    SELECT p, b FROM open;
+
+test_pass_select_into_variables_mysql:
+  # SELECT ... INTO binds the targets by position as well: to the variables,
+  # or to the columns of the table or file that it creates.
+  configs:
+    core:
+      dialect: mysql
+  pass_str: |
+    SELECT MAX(a), b INTO @x, @y FROM t;
+
+test_pass_select_into_variables_after_from_mysql:
+  configs:
+    core:
+      dialect: mysql
+  pass_str: |
+    SELECT MAX(a), b FROM t INTO @x, @y;
+
+test_pass_select_into_variables_oracle:
+  configs:
+    core:
+      dialect: oracle
+  pass_str: |
+    BEGIN
+        SELECT MAX(a), b INTO v_x, v_y FROM t;
+    END;
+
+test_pass_select_bulk_collect_into_oracle:
+  configs:
+    core:
+      dialect: oracle
+  pass_str: |
+    BEGIN
+        SELECT a + 1, b BULK COLLECT INTO v_x, v_y FROM t;
+    END;
+
+test_pass_select_into_variables_snowflake:
+  configs:
+    core:
+      dialect: snowflake
+  pass_str: |
+    SELECT MAX(a), b INTO :x, :y FROM t;
+
+test_pass_select_into_table_tsql:
+  configs:
+    core:
+      dialect: tsql
+  pass_str: |
+    SELECT a + 1 AS p, b INTO #t FROM t;
+
+test_pass_select_into_table_postgres:
+  configs:
+    core:
+      dialect: postgres
+  pass_str: |
+    SELECT a + 1 AS p, b INTO TEMP t2 FROM t;
+
+test_pass_select_into_table_exasol:
+  configs:
+    core:
+      dialect: exasol
+  pass_str: |
+    SELECT a + 1 AS p, b INTO TABLE t2 FROM t;
+
+test_pass_select_into_outfile_clickhouse:
+  configs:
+    core:
+      dialect: clickhouse
+  pass_str: |
+    SELECT a + 1, b FROM t INTO OUTFILE 'f.tsv';
+
+test_fail_nested_derived_table_named_projection_in_select_into_tsql:
+  configs:
+    core:
+      dialect: tsql
+  fail_str: |
+    SELECT s.p, s.b INTO #t FROM (SELECT a + 1 AS p, b FROM t) AS s;
+  fix_str: |
+    SELECT s.p, s.b INTO #t FROM (SELECT b, a + 1 AS p FROM t) AS s;
+
+test_fail_cte_named_projection_in_select_into_mysql:
+  configs:
+    core:
+      dialect: mysql
+  fail_str: |
+    WITH x AS (SELECT a + 1 AS p, b FROM t)
+    SELECT MAX(p), b INTO @x, @y FROM x;
+  fix_str: |
+    WITH x AS (SELECT b, a + 1 AS p FROM t)
+    SELECT MAX(p), b INTO @x, @y FROM x;

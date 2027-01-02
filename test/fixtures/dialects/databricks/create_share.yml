@@ -1,0 +1,45 @@
+# YML test files are auto-generated from SQL files and should not be edited by
+# hand. To help enforce this, the "hash" field in the file must match a hash
+# computed by SQLFluff when running the tests. Please run
+# `python test/generate_parse_fixture_yml.py`  to generate them after adding or
+# altering SQL files.
+_hash: 903d1a9cfe408b7e51d9fb3c77992def1da91c88d4cb2248344c842f85834c04
+file:
+- statement:
+    create_share_statement:
+    - keyword: CREATE
+    - keyword: SHARE
+    - object_reference:
+        naked_identifier: customer_share
+- statement_terminator: ;
+- statement:
+    create_share_statement:
+    - keyword: CREATE
+    - keyword: SHARE
+    - keyword: IF
+    - keyword: NOT
+    - keyword: EXISTS
+    - object_reference:
+        naked_identifier: customer_share
+- statement_terminator: ;
+- statement:
+    create_share_statement:
+    - keyword: CREATE
+    - keyword: SHARE
+    - keyword: IF
+    - keyword: NOT
+    - keyword: EXISTS
+    - object_reference:
+        naked_identifier: customer_share
+    - keyword: COMMENT
+    - quoted_literal: "'This is customer share'"
+- statement_terminator: ;
+- statement:
+    create_share_statement:
+    - keyword: CREATE
+    - keyword: SHARE
+    - object_reference:
+        quoted_identifier: '`customer-share`'
+    - keyword: COMMENT
+    - quoted_literal: '"This is customer share"'
+- statement_terminator: ;

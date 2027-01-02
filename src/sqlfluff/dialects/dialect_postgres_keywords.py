@@ -933,6 +933,7 @@ postgres_docs_keywords = [
 ]
 
 postgres_nondocs_keywords = [
+    ("ABSENT", "non-reserved"),
     ("ALLOW_CONNECTIONS", "non-reserved"),
     ("BREADTH", "non-reserved"),
     ("BUFFERS", "non-reserved"),

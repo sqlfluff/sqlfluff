@@ -15,6 +15,7 @@ pub(crate) enum PositionType {
 #[derive(Clone, Copy)]
 pub(crate) struct StackPosition {
     pub(crate) idx: u32,
+    #[cfg_attr(not(feature = "python"), allow(dead_code))]
     pub(crate) len: u32,
     pub(crate) ty: PositionType,
 }

@@ -14,8 +14,12 @@ try:
     import sqlfluffrs
 
     _HAS_SQLFLUFFRS = True
+    _HAS_RUST_RULE_SPEC = hasattr(sqlfluffrs, "RsRuleSpec")
+    _ORIG_CP01_VIOLATIONS = getattr(sqlfluffrs, "cp01_violations", None)
 except ImportError:  # pragma: no cover
     _HAS_SQLFLUFFRS = False
+    _HAS_RUST_RULE_SPEC = False
+    _ORIG_CP01_VIOLATIONS = None
 
 if TYPE_CHECKING:  # pragma: no cover
     from sqlfluff.core.config import FluffConfig
@@ -106,6 +110,32 @@ class Rule_CP01(BaseRule):
     config_keywords = ["capitalisation_policy", "ignore_words", "ignore_words_regex"]
     # Human readable target elem for description
     _description_elem = "Keywords"
+
+    def _is_rust_batch_unpatched(self) -> bool:
+        return (
+            _HAS_RUST_RULE_SPEC
+            and sqlfluffrs.cp01_violations is _ORIG_CP01_VIOLATIONS
+            and type(self)._eval_rust_leaf_edits is _ORIG_CP01_EVAL_LEAF_EDITS
+            and type(self)._get_or_rebuild_rust_tree
+            is BaseRule._get_or_rebuild_rust_tree
+        )
+
+    def _rust_rule_spec(
+        self,
+        dialect: "Dialect",
+        config: "FluffConfig",
+    ) -> Optional[object]:
+        if not self._is_rust_batch_unpatched():
+            return None
+        if self.name != "capitalisation.keywords":
+            return None
+        if getattr(self, "ignore_words_regex", None):
+            return None
+        return sqlfluffrs.RsRuleSpec.cp01(
+            str(getattr(self, "capitalisation_policy")),
+            self.ignore_words_list,
+            bool(config.get("ignore_templated_areas")),
+        )
 
     def _eval_rust(self, context: RuleContext) -> Optional[list[LintResult]]:
         """Rust-native CP01 detection over the arena."""
@@ -439,3 +469,6 @@ class Rule_CP01(BaseRule):
         ignore_words_list = self.ignore_words_list
         ignore_templated_areas = context.config.get("ignore_templated_areas")
         return cap_policy, cap_policy_opts, ignore_words_list, ignore_templated_areas
+
+
+_ORIG_CP01_EVAL_LEAF_EDITS = Rule_CP01._eval_rust_leaf_edits

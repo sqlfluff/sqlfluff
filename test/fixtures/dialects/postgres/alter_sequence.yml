@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: 2530532050f63a50b73372d113d54d853016f8657f5e89a818dc32b88f770e6e
+_hash: a6011aa72b69170ff0ef88b9faf27381dabc170521285b61268d3b244b2da8a6
 file:
 - statement:
     alter_sequence_statement:
@@ -177,4 +177,33 @@ file:
         keyword: MAXVALUE
         sign_indicator: +
         numeric_literal: '2'
+- statement_terminator: ;
+- statement:
+    alter_sequence_statement:
+    - keyword: ALTER
+    - keyword: SEQUENCE
+    - sequence_reference:
+        naked_identifier: foo
+    - alter_sequence_options_segment:
+        keyword: RESTART
+- statement_terminator: ;
+- statement:
+    alter_sequence_statement:
+    - keyword: ALTER
+    - keyword: SEQUENCE
+    - sequence_reference:
+        naked_identifier: foo
+    - keyword: SET
+    - keyword: LOGGED
+- statement_terminator: ;
+- statement:
+    alter_sequence_statement:
+    - keyword: ALTER
+    - keyword: SEQUENCE
+    - keyword: IF
+    - keyword: EXISTS
+    - sequence_reference:
+        naked_identifier: foo
+    - keyword: SET
+    - keyword: UNLOGGED
 - statement_terminator: ;

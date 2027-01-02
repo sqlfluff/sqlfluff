@@ -383,12 +383,21 @@ def get_from_expression_element_alias(
         _bracketed = tbl_expression.get_child("bracketed")
         if not _bracketed:
             break
-        tbl_expression = _bracketed.get_child("table_expression")
+        _inner_tbl_expression = _bracketed.get_child("table_expression")
+        if not _inner_tbl_expression:
+            break
+        tbl_expression = _inner_tbl_expression
 
     # Work out the references
     ref: Optional[BaseSegment] = None
     if tbl_expression:
         ref = tbl_expression.get_child("object_reference")
+        if not ref:
+            # The table reference may be bracketed, e.g. Postgres
+            # `FROM ONLY (customers)`.
+            _bracketed = tbl_expression.get_child("bracketed")
+            if _bracketed:
+                ref = _bracketed.get_child("object_reference")
 
     # Handle any aliases
     has_alias = False

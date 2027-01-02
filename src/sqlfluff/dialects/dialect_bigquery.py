@@ -101,15 +101,16 @@ bigquery_dialect.patch_lexer_matchers(
         # Triple quoted variant first, then single quoted
         RegexLexer(
             "single_quote",
-            r"([rR]?[bB]?|[bB]?[rR]?)?('''((?<!\\)(\\{2})*\\'|'{,2}(?!')|[^'])"
-            r"*(?<!\\)(\\{2})*'''|'((?<!\\)(\\{2})*\\'|[^'])*(?<!\\)(\\{2})*')",
+            r"(?:[rR]?[bB]?|[bB]?[rR]?)?"
+            r"(?:(?s:'''(?>[^'\\]*(?:(?:\\.|'{1,2}(?!'))[^'\\]*)*)''')"
+            r"|(?s:'(?>[^'\\]*(?:\\.[^'\\]*)*)'))",
             CodeSegment,
             segment_kwargs={
                 "quoted_value": (
                     r"(?:[rR]?[bB]?|[bB]?[rR]?)?"
-                    r"(?:'''(?<value>(?:(?<!\\)(?:\\{2})*\\'|'{,2}(?!')|[^'])*"
-                    r"(?<!\\)(?:\\{2})*)'''|'(?<value>(?:(?<!\\)(?:\\{2})*\\'"
-                    r"|[^'])*(?<!\\)(?:\\{2})*)')",
+                    r"(?:(?s:'''(?<value>"
+                    r"(?>[^'\\]*(?:(?:\\.|'{1,2}(?!'))[^'\\]*)*))''')"
+                    r"|(?s:'(?<value>(?>[^'\\]*(?:\\.[^'\\]*)*))'))",
                     "value",
                 ),
                 "escape_replacements": [(r"\\([\\`\"'?])", r"\1")],
@@ -117,16 +118,16 @@ bigquery_dialect.patch_lexer_matchers(
         ),
         RegexLexer(
             "double_quote",
-            r"([rR]?[bB]?|[bB]?[rR]?)?(\"\"\"((?<!\\)(\\{2})*\\\"|\"{,2}(?!\")"
-            r'|[^\"])*(?<!\\)(\\{2})*\"\"\"|"((?<!\\)(\\{2})*\\"|[^"])*(?<!\\)'
-            r'(\\{2})*")',
+            r"(?:[rR]?[bB]?|[bB]?[rR]?)?"
+            r'(?:(?s:"""(?>[^"\\]*(?:(?:\\.|"{1,2}(?!"))[^"\\]*)*)""")'
+            r'|(?s:"(?>[^"\\]*(?:\\.[^"\\]*)*)"))',
             CodeSegment,
             segment_kwargs={
                 "quoted_value": (
-                    r"([rR]?[bB]?|[bB]?[rR]?)?"
-                    r"(\"\"\"(?<value>((?<!\\)(\\{2})*\\\"|\"{,2}(?!\")"
-                    r'|[^\"])*(?<!\\)(\\{2})*)\"\"\"|"(?<value>((?<!\\)'
-                    r'(\\{2})*\\"|[^"])*(?<!\\)(\\{2})*)")',
+                    r"(?:[rR]?[bB]?|[bB]?[rR]?)?"
+                    r'(?:(?s:"""(?<value>'
+                    r'(?>[^"\\]*(?:(?:\\.|"{1,2}(?!"))[^"\\]*)*))""")'
+                    r'|(?s:"(?<value>(?>[^"\\]*(?:\\.[^"\\]*)*))"))',
                     "value",
                 ),
                 "escape_replacements": [(r"\\([\\`\"'?])", r"\1")],
@@ -625,6 +626,24 @@ class ArrayTypeSegment(ansi.ArrayTypeSegment):
             bracket_type="angle",
             bracket_pairs_set="angle_bracket_pairs",
             optional=True,
+        ),
+    )
+
+
+class RangeTypeSegment(ArrayTypeSegment):
+    """Expression to construct a RANGE datatype.
+
+    Extends ARRAY so that both follow the same layout rules.
+    https://cloud.google.com/bigquery/docs/reference/standard-sql/data-types#range_type
+    """
+
+    type = "data_type"
+    match_grammar = Sequence(
+        "RANGE",
+        Bracketed(
+            Ref("DatatypeSegment"),
+            bracket_type="angle",
+            bracket_pairs_set="angle_bracket_pairs",
         ),
     )
 
@@ -1652,6 +1671,16 @@ class FunctionDefinitionGrammar(ansi.FunctionDefinitionGrammar):
                     optional=True,
                 ),
             ),
+            # Remote functions (`REMOTE WITH CONNECTION`) and Python UDFs
+            # (`WITH CONNECTION`). Like table names, connection names can contain
+            # unquoted dashes, e.g. `us-central1`.
+            # https://cloud.google.com/bigquery/docs/reference/standard-sql/data-definition-language#create_function_statement
+            Sequence(
+                Ref.keyword("REMOTE", optional=True),
+                "WITH",
+                "CONNECTION",
+                Ref("TableReferenceSegment"),
+            ),
             # There is some syntax not implemented here,
             Sequence(
                 "AS",
@@ -1779,6 +1808,7 @@ class DatatypeSegment(ansi.DatatypeSegment):
         ),
         Sequence("ANY", "TYPE"),  # SQL UDFs can specify this "type"
         Ref("ArrayTypeSegment"),
+        Ref("RangeTypeSegment"),
         Ref("StructTypeSegment"),
         Ref("TableTypeSegment"),
     )

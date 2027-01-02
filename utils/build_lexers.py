@@ -6,15 +6,132 @@ import sys
 from collections.abc import Callable
 from typing import Optional, Union
 
+import regex._regex_core as _regex_core
+
 from sqlfluff.core.dialects import dialect_selector
 from sqlfluff.core.parser.client_commands import ArgumentKind, BufferAction
 from sqlfluff.core.parser.lexer import LexerType
+
+_ALL_ASCII = (1 << 128) - 1
+_MASK_64 = (1 << 64) - 1
+
+
+def _node_first_bytes(node: object) -> tuple[int, bool, bool]:
+    """Return ``(ascii_mask_128, non_ascii, nullable)`` for a regex AST node.
+
+    Sound over-approximation: every byte that can legally start a match of
+    ``node`` is guaranteed to be included in the returned set.
+    """
+    node_type = type(node).__name__
+    if node_type == "Sequence":
+        mask, non_ascii, nullable = 0, False, True
+        for item in node.items:  # type: ignore[attr-defined]
+            m, na, n = _node_first_bytes(item)
+            mask |= m
+            non_ascii |= na
+            if not n:
+                nullable = False
+                break
+        return mask, non_ascii, nullable
+    if node_type == "Branch":
+        mask, non_ascii, nullable = 0, False, False
+        for branch in node.branches:  # type: ignore[attr-defined]
+            m, na, n = _node_first_bytes(branch)
+            mask |= m
+            non_ascii |= na
+            nullable |= n
+        return mask, non_ascii, nullable
+    if node_type in ("Group", "Atomic"):
+        return _node_first_bytes(node.subpattern)  # type: ignore[attr-defined]
+    if node_type in ("GreedyRepeat", "LazyRepeat"):
+        m, na, n = _node_first_bytes(node.subpattern)  # type: ignore[attr-defined]
+        return m, na, (node.min_count == 0 or n)  # type: ignore[attr-defined]
+    if node_type in (
+        "Boundary",
+        "LookAround",
+        "EndOfString",
+        "EndOfStringLine",
+        "StartOfString",
+        "StartOfStringLine",
+        "ZeroWidthBase",
+    ):
+        return 0, False, True
+    if node_type == "Character":
+        ign = bool(node.case_flags & _regex_core.IGNORECASE)  # type: ignore[attr-defined]
+        mask, non_ascii = 0, False
+        val: int = node.value  # type: ignore[attr-defined]
+        if val < 128:
+            mask |= 1 << val
+            if ign:
+                ch = chr(val)
+                for alt in (ch.lower(), ch.upper()):
+                    if len(alt) == 1 and ord(alt) < 128:
+                        mask |= 1 << ord(alt)
+                if ch.lower() in ("k", "s"):
+                    # Unicode Kelvin sign (U+212A) and long s (U+017F) fold to k/s.
+                    non_ascii = True
+        else:
+            non_ascii = True
+        if not node.positive:  # type: ignore[attr-defined]
+            return _ALL_ASCII ^ mask, True, False
+        return mask, non_ascii, False
+    if node_type == "Range":
+        ign = bool(node.case_flags & _regex_core.IGNORECASE)  # type: ignore[attr-defined]
+        lower: int = node.lower  # type: ignore[attr-defined]
+        upper: int = node.upper  # type: ignore[attr-defined]
+        mask, non_ascii = 0, upper >= 128
+        for c in range(max(0, lower), min(127, upper) + 1):
+            mask |= 1 << c
+            if ign:
+                ch = chr(c)
+                for alt in (ch.lower(), ch.upper()):
+                    if len(alt) == 1 and ord(alt) < 128:
+                        mask |= 1 << ord(alt)
+                if ch.lower() in ("k", "s"):
+                    non_ascii = True
+        if not node.positive:  # type: ignore[attr-defined]
+            return _ALL_ASCII ^ mask, True, False
+        return mask, non_ascii, False
+    if node_type == "SetUnion":
+        mask, non_ascii = 0, False
+        for item in node.items:  # type: ignore[attr-defined]
+            im, ina, _ = _node_first_bytes(item)
+            mask |= im
+            non_ascii |= ina
+        if not node.positive:  # type: ignore[attr-defined]
+            return _ALL_ASCII ^ mask, True, False
+        return mask, non_ascii, False
+    if node_type == "Property":
+        mask = 0
+        for c in range(128):
+            if node.matches(c):  # type: ignore[attr-defined]
+                mask |= 1 << c
+        # Conservative for Unicode properties: allow non-ASCII bytes.
+        return mask, True, False
+    if node_type == "Any":
+        return _ALL_ASCII ^ (1 << 10), True, False
+    if node_type == "AnyAll":
+        return _ALL_ASCII, True, False
+    # Unknown AST node: conservatively allow any leading byte.
+    return _ALL_ASCII, True, False
+
+
+def compute_first_byte_set(pattern: str) -> tuple[int, int, bool]:
+    """Compute ``(ascii_lo, ascii_hi, non_ascii)`` for a regex pattern."""
+    parsed = _regex_core._parse_pattern(  # type: ignore[attr-defined]
+        _regex_core.Source(pattern),  # type: ignore[attr-defined]
+        _regex_core.Info(_regex_core.DOTALL, pattern),  # type: ignore[attr-defined]
+    )
+    mask, non_ascii, nullable = _node_first_bytes(parsed)
+    if nullable:
+        mask, non_ascii = _ALL_ASCII, True
+    return mask & _MASK_64, (mask >> 64) & _MASK_64, non_ascii
 
 
 def generate_use():
     """Generates the `use` statements."""
     print("use std::sync::LazyLock;")
-    print("use sqlfluffrs_types::{LexMatcher, LexMatcherConfig};")
+    print("use sqlfluffrs_types::{FirstByteSet, LexMatcher, LexMatcherConfig};")
     print("use sqlfluffrs_types::{Token, RegexModeGroup};")
     print("use sqlfluffrs_types::token::CaseFold;")
     print("use sqlfluffrs_types::{BracketPairEntry, BracketPairSet};")
@@ -175,38 +292,6 @@ def _as_rust_lexer_matcher(lexer_matcher: LexerType, dialect: str, is_subdivide=
         "block_comment": "Some(extract_nested_block_comment)",
     }
 
-    is_match_valid_dict = {
-        "block_comment": '|input| input.starts_with("/")',
-        "dollar_quote": '|input| input.starts_with("$")',
-        "single_quote": r"""|input| match input.as_bytes() {
-        [b'\'', ..] => true,                     // Single quote case
-        [b'R' | b'r', b'\'', ..] => true,        // r' or R'
-        [b'B' | b'b', b'\'', ..] => true,        // b' or B'
-        [b'R' | b'r', b'B' | b'b', b'\'', ..] => true, // rb', RB', etc.
-        [b'B' | b'b', b'R' | b'r', b'\'', ..] => true, // br', Br', etc.
-        _ => false,
-    }""",
-        "double_quote": r"""|input| match input.as_bytes() {
-        [b'"', ..] => true,                     // Just a double quote
-        [b'R' | b'r', b'"', ..] => true,        // r" or R"
-        [b'B' | b'b', b'"', ..] => true,        // b" or B"
-        [b'R' | b'r', b'B' | b'b', b'"', ..] => true, // rb", RB", etc.
-        [b'B' | b'b', b'R' | b'r', b'"', ..] => true, // br", Br", etc.
-        _ => false,
-    }""",
-        "numeric_literal": "|input| input.starts_with("
-        "['x','X','.','0','1','2','3','4','5','6','7','8','9', "
-        "'-', '+', '$', '¢', '£', '¤', '¥', '৲', '৳', '฿', '៛', "
-        "'₠', '₡', '₢', '₣', '₤', '₥', '₦', '₧', '₨', '₩', '₪', "
-        "'₫', '€', '₭', '₮', '₯', '₰', '₱', '﹩', '＄', "
-        "'￠', '￡', '￥', '￦'])",
-        "inline_comment": "|input| input.starts_with(['#','-','/'])",
-        "escaped_single_quote": "|input| input.starts_with(['E', 'e'])",
-        "meta_command": r"|input| input.starts_with(['\\'])",
-        "meta_command_query_buffer": r"|input| input.starts_with(['\\'])",
-        "prompt_command": """|input| input.starts_with("PROMPT")""",
-    }
-
     trim_start: Optional[str] = lexer_matcher.segment_kwargs.get("trim_start")
     if trim_start:
         trim_start = (
@@ -254,16 +339,21 @@ def _as_rust_lexer_matcher(lexer_matcher: LexerType, dialect: str, is_subdivide=
         )
         template = f'"{template}"'
         fallback = ""
-        is_match_valid = ""
+        first_bytes_arg = ""
     elif lexer_class == "RegexLexer":
         rust_fn = "regex_subdivider" if is_subdivide else "regex_lexer"
         template = f'r#"{lexer_matcher.template}"#'
         if template == r'r#"\[{2}([^[\\]|\\.)*\]{2}"#':
             template = r'r#"\[{2}([^\[\\]|\\.)*\]{2}"#'
         fallback = f"\n        {fallback_function.get(lexer_matcher.name, None)},"
-        is_match_valid = (
-            f"\n        {is_match_valid_dict.get(lexer_matcher.name, '|_| true')},"
-        )
+        if is_subdivide:
+            first_bytes_arg = ""
+        else:
+            lo, hi, non_ascii = compute_first_byte_set(lexer_matcher.template)
+            first_bytes_arg = (
+                f"\n        FirstByteSet::new(0x{lo:016x}, 0x{hi:016x},"
+                f" {str(non_ascii).lower()}),"
+            )
     else:
         raise ValueError
 
@@ -319,7 +409,7 @@ def _as_rust_lexer_matcher(lexer_matcher: LexerType, dialect: str, is_subdivide=
     return f"""
     LexMatcher::{rust_fn}(
         "{lexer_matcher.name}",
-        {template},{token_fn},{fallback}{is_match_valid}
+        {template},{token_fn},{fallback}{first_bytes_arg}
         {config},
     )"""
 
