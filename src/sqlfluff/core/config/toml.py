@@ -61,6 +61,9 @@ def _validate_value(
             ("templater", "jinja", "context"),
             ("templater", "python", "context"),
             ("templater", "dbt", "context"),
+        ) or path in (
+            ("extends",),
+            ("core", "extends"),
         ):
             return [_validate_value(item, path) for item in value]
         # Coerce ordinary list items to strings, as with ini configs.
