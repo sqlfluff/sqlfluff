@@ -928,3 +928,94 @@ def test__block_tracker_instances_are_isolated():
     tracker_a.exit()
     assert tracker_a._stack == []
     assert len(tracker_b._stack) == 1
+
+
+@pytest.mark.parametrize(
+    "pattern,expected_chars,expect_non_ascii",
+    [
+        # Plain ASCII char and case-insensitive (incl. Kelvin k / long-s)
+        (r"abc", {"a"}, False),
+        (r"(?i)a", {"a", "A"}, False),
+        (r"(?i)k", {"k", "K"}, True),
+        (r"(?i)s", {"s", "S"}, True),
+        # Non-ASCII literal char and negated char
+        ("\u00e9", set(), True),
+        (r"[^a]", set("bc09"), True),
+        # Ranges: plain, case-insensitive, Kelvin/s in range, negated, non-ASCII
+        (r"[a-c]", {"a", "b", "c"}, False),
+        (r"(?i)[a-c]", {"a", "b", "c", "A", "B", "C"}, False),
+        (r"(?i)[j-l]", {"j", "k", "l", "J", "K", "L"}, True),
+        (r"[^a-z]", {"0", "A"}, True),
+        ("[\u00e0-\u00ff]", set(), True),
+        # SetUnion (positive & negated), Property, Any (non-DOTALL) & AnyAll
+        (r"[a-b0-1]", {"a", "b", "0", "1"}, False),
+        (r"[^a-b0-1]", {"c", "9"}, True),
+        (r"\d+", {"0", "9"}, True),
+        (r"(?-s).", {"a", "0"}, True),
+        (r".", {"a", "\n"}, True),
+        # Sequence with nullable prefix, Branch, Group, Atomic, Repeat, LookAround
+        (r"(?:a)?b", {"a", "b"}, False),
+        (r"(?>a|b)c", {"a", "b"}, False),
+        (r"\b(?:x|y)", {"x", "y"}, False),
+        # Entirely nullable pattern allows any leading byte
+        (r"a*", {"a", "z", "\n"}, True),
+    ],
+)
+def test__compute_first_byte_set(pattern, expected_chars, expect_non_ascii):
+    """Verify compute_first_byte_set covers every AST node kind soundly."""
+    from sqlfluff.core.parser.lexer import compute_first_byte_set
+
+    lo, hi, non_ascii = compute_first_byte_set(pattern)
+    mask = lo | (hi << 64)
+    assert non_ascii is expect_non_ascii
+    for ch in expected_chars:
+        assert mask & (1 << ord(ch)), f"{ch!r} missing from first_byte_set({pattern!r})"
+
+
+def test__py_lexer_dispatch_edge_cases():
+    """Verify first-byte dispatch on empty input, non-ASCII, subdividers, and custom matchers."""
+    import re as stdlib_re
+
+    import regex
+
+    from sqlfluff.core.parser.lexer import LexedElement, PyLexer
+
+    # RegexLexer uses stdlib re when possible and falls back to regex for \p{L}.
+    re_matcher = RegexLexer("word", r"[a-z]+", CodeSegment)
+    assert isinstance(re_matcher._compiled_regex, stdlib_re.Pattern)
+    regex_matcher = RegexLexer("uword", r"[\p{L}]+", CodeSegment)
+    assert isinstance(regex_matcher._compiled_regex, regex.Pattern)
+
+    # Empty string returns empty LexMatch immediately.
+    empty_res = PyLexer.lex_match("", [re_matcher])
+    assert empty_res.forward_string == ""
+    assert empty_res.elements == []
+
+    # Non-ASCII StringLexer + StringLexer with subdivider + custom subclass.
+    class CustomPrefixLexer(StringLexer):
+        def _match(self, forward_string: str):
+            if forward_string.startswith("!"):
+                return LexedElement("!", self)
+            return None
+
+    non_ascii_str = StringLexer("euro", "\u20ac", CodeSegment)
+    subdivided_str = StringLexer(
+        "pair",
+        "a;b",
+        CodeSegment,
+        subdivider=StringLexer("semi", ";", CodeSegment),
+    )
+    custom_matcher = CustomPrefixLexer("bang", "!", CodeSegment)
+
+    res = PyLexer.lex_match(
+        "\u20aca;b!foo?",
+        [non_ascii_str, subdivided_str, custom_matcher, re_matcher],
+    )
+    assert [e.raw for e in res.elements] == ["\u20ac", "a", ";", "b", "!", "foo"]
+    assert res.forward_string == "?"
+
+    # Replacing lexer_matchers on a PyLexer instance invalidates cached dispatch.
+    lex = PyLexer(config=FluffConfig(overrides={"dialect": "ansi"}))
+    lex.lexer_matchers = [StringLexer("x", "x", CodeSegment)]
+    elems = lex.lex_elements("xx")
+    assert [e.raw for e in elems] == ["x", "x"]
