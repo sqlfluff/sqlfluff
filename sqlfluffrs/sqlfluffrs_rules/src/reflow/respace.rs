@@ -405,18 +405,43 @@ struct AlignmentContext {
     templated: Option<Option<AlignmentGroup>>,
 }
 
+fn is_predicate_operator_keyword(arena: &Arena, id: NodeId) -> bool {
+    if !arena.is_type(id, "keyword") {
+        return false;
+    }
+    matches!(
+        arena.raw_cow(id).to_ascii_uppercase().as_str(),
+        "BETWEEN" | "IN" | "LIKE" | "ILIKE" | "RLIKE" | "REGEXP" | "IS"
+    )
+}
+
+fn in_predicate_clause(arena: &Arena, id: NodeId) -> bool {
+    arena.is_type(id, "where_clause") || arena.is_type(id, "having_clause")
+}
+
 impl AlignmentContext {
     fn new(arena: &Arena, parent: NodeId, seg_type: &str, scope: Option<&str>) -> Self {
         let mut siblings = Vec::new();
-        let mut stack = vec![parent];
-        while let Some(id) = stack.pop() {
-            if arena.is_type(id, seg_type) {
+        let align_predicates = seg_type == "comparison_operator";
+        let mut stack = vec![(parent, in_predicate_clause(arena, parent))];
+        while let Some((id, in_clause)) = stack.pop() {
+            let is_match = arena.is_type(id, seg_type)
+                || (align_predicates && in_clause && is_predicate_operator_keyword(arena, id));
+            if is_match {
                 siblings.push(id);
             }
             if scope.is_some_and(|sc| arena.is_type(id, sc)) {
                 continue;
             }
-            stack.extend(arena.children(id).iter().rev().copied());
+            let child_in_clause = in_clause || in_predicate_clause(arena, id);
+            stack.extend(
+                arena
+                    .children(id)
+                    .iter()
+                    .rev()
+                    .copied()
+                    .map(|child| (child, child_in_clause)),
+            );
         }
         let raws = arena.raw_segments(parent);
         let has_templated = siblings.iter().any(|s| !is_literal(arena, *s))
