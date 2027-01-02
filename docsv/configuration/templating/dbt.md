@@ -37,6 +37,12 @@ Cons:
 
   * Note that you can often point SQLFluff and the `dbt` templater at a
     test database (i.e. it doesn't have to be the production database).
+  * Set `offline = True` in `[sqlfluff:templater:dbt]` to compile from the
+    local project and manifest without opening a warehouse connection.
+    `ref()`, `source()`, and macros that do not query the database still
+    render. Macros such as `run_query()` or `dbt_utils.get_query_results_as_dict()`
+    still need a live connection, and those files are skipped unless
+    `dbt_skip_compilation_error` is `False`.
 
 * Runs slower
 
@@ -88,6 +94,7 @@ profiles_dir = <relative or absolute path to the directory that contains the pro
 profile = <dbt profile>
 target = <dbt target>
 dbt_skip_compilation_error = <True or False, default is True>
+offline = <True or False, default is False>
 ```
 
 ::: tip NOTE
