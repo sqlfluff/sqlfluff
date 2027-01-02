@@ -2213,6 +2213,7 @@ class StatementSegment(ansi.StatementSegment):
             Ref("UndropStatementSegment"),
             Ref("CommentStatementSegment"),
             Ref("CallStatementSegment"),
+            Ref("AlterSemanticViewStatementSegment"),
             Ref("AlterViewStatementSegment"),
             Ref("AlterMaterializedViewStatementSegment"),
             Ref("DropProcedureStatementSegment"),
@@ -8312,6 +8313,25 @@ class CreateViewStatementSegment(ansi.CreateViewStatementSegment):
         ),
         "AS",
         OptionallyBracketed(Ref("SelectableGrammar")),
+    )
+
+
+class AlterSemanticViewStatementSegment(BaseSegment):
+    """Manage existing materializations on a Snowflake semantic view.
+
+    https://docs.snowflake.com/en/sql-reference/sql/alter-semantic-view
+    """
+
+    type = "alter_semantic_view_statement"
+
+    match_grammar = Sequence(
+        "ALTER",
+        "SEMANTIC",
+        "VIEW",
+        Ref("SemanticViewObjectReferenceSegment"),
+        OneOf("SUSPEND", "RESUME", "REFRESH", "DROP"),
+        "MATERIALIZATION",
+        Ref("SingleIdentifierGrammar"),
     )
 
 
