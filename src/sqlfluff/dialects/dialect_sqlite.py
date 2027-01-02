@@ -289,8 +289,16 @@ sqlite_dialect.replace(
             "ADD", Sequence("COLUMN", optional=True), Ref("ColumnDefinitionSegment")
         ),
         Sequence(
+            "ADD",
+            Sequence("CONSTRAINT", Ref("ObjectReferenceSegment"), optional=True),
+            "CHECK",
+            Bracketed(Ref("ExpressionSegment")),
+            Ref("ConflictClauseSegment", optional=True),
+        ),
+        Sequence(
             "DROP", Sequence("COLUMN", optional=True), Ref("ColumnReferenceSegment")
         ),
+        Sequence("DROP", "CONSTRAINT", Ref("ObjectReferenceSegment")),
     ),
     AutoIncrementGrammar=Nothing(),
     CommentClauseSegment=Nothing(),
@@ -442,34 +450,32 @@ sqlite_dialect.replace(
     Expression_A_Grammar=Sequence(
         Ref("Tail_Recurse_Expression_A_Grammar"),
         AnyNumberOf(
-            OneOf(
-                Ref("LikeExpressionGrammar"),
-                Sequence(
-                    Ref("BinaryOperatorGrammar"),
-                    Ref("Tail_Recurse_Expression_A_Grammar"),
-                ),
-                Ref("InOperatorGrammar"),
-                # QuantifiedComparisonOperatorGrammar removed - not supported in SQLite
-                Sequence(
-                    "IS",
-                    Ref.keyword("NOT", optional=True),
-                    Ref("IsClauseGrammar"),
-                ),
-                Ref("IsNullGrammar"),
-                Ref("NotNullGrammar"),
-                Ref("CollateGrammar"),
-                Sequence(
-                    Ref.keyword("NOT", optional=True),
-                    "BETWEEN",
-                    Ref("Expression_B_Grammar"),
-                    "AND",
-                    Ref("Tail_Recurse_Expression_A_Grammar"),
-                ),
-                Sequence(
-                    Ref("PatternMatchingGrammar"),
-                    Ref("Expression_A_Grammar"),
-                ),
-            )
+            Ref("LikeExpressionGrammar"),
+            Sequence(
+                Ref("BinaryOperatorGrammar"),
+                Ref("Tail_Recurse_Expression_A_Grammar"),
+            ),
+            Ref("InOperatorGrammar"),
+            # QuantifiedComparisonOperatorGrammar removed - not supported in SQLite
+            Sequence(
+                "IS",
+                Ref.keyword("NOT", optional=True),
+                Ref("IsClauseGrammar"),
+            ),
+            Ref("IsNullGrammar"),
+            Ref("NotNullGrammar"),
+            Ref("CollateGrammar"),
+            Sequence(
+                Ref.keyword("NOT", optional=True),
+                "BETWEEN",
+                Ref("Expression_B_Grammar"),
+                "AND",
+                Ref("Tail_Recurse_Expression_A_Grammar"),
+            ),
+            Sequence(
+                Ref("PatternMatchingGrammar"),
+                Ref("Expression_A_Grammar"),
+            ),
         ),
     ),
     IsDistinctFromGrammar=Sequence(
@@ -592,9 +598,7 @@ class TableReferenceSegment(ansi.TableReferenceSegment):
                     Ref("ColumnPathOperatorSegment"),
                     Ref("InlinePathOperatorSegment"),
                 ),
-                OneOf(
-                    Ref("LiteralGrammar"),
-                ),
+                Ref("LiteralGrammar"),
             ),
         ]
     )
@@ -626,10 +630,10 @@ class DatatypeSegment(ansi.DatatypeSegment):
             OneOf(
                 Sequence(
                     OneOf("VARYING", "NATIVE"),
-                    OneOf("CHARACTER"),
+                    "CHARACTER",
                 ),
                 Sequence(
-                    OneOf("CHARACTER"),
+                    "CHARACTER",
                     OneOf("VARYING", "NATIVE"),
                 ),
                 Ref("DatatypeIdentifierSegment"),
@@ -668,9 +672,7 @@ class ColumnDefinitionSegment(ansi.ColumnDefinitionSegment):
             ),
         ),  # Column type
         Bracketed(Anything(), optional=True),  # For types like VARCHAR(100)
-        AnyNumberOf(
-            Ref("ColumnConstraintSegment", optional=True),
-        ),
+        AnyNumberOf(Ref("ColumnConstraintSegment")),
     )
 
 
@@ -1334,13 +1336,7 @@ class CreateIndexStatementSegment(ansi.CreateIndexStatementSegment):
         Ref("IndexReferenceSegment"),
         "ON",
         Ref("TableReferenceSegment"),
-        Sequence(
-            Bracketed(
-                Delimited(
-                    Ref("IndexColumnDefinitionSegment"),
-                ),
-            )
-        ),
+        Bracketed(Delimited(Ref("IndexColumnDefinitionSegment"))),
         Ref("WhereClauseSegment", optional=True),
     )
 
@@ -1362,25 +1358,23 @@ class CreateVirtualTableStatementSegment(BaseSegment):
         Ref("SingleIdentifierGrammar"),
         Bracketed(
             Delimited(
-                OneOf(
-                    Sequence(
-                        Ref("SingleIdentifierGrammar"),
-                        Ref("EqualsSegment"),
-                        OneOf(
-                            Ref("QuotedLiteralSegment"),
-                            Ref("NumericLiteralSegment"),
-                            Ref("ObjectReferenceSegment"),
-                        ),
-                    ),
-                    # FTS5 column declarations may include the UNINDEXED option.
-                    Sequence(
-                        Ref("SingleIdentifierGrammar"),
-                        "UNINDEXED",
-                    ),
-                    Ref("QuotedLiteralSegment"),
-                    Ref("NumericLiteralSegment"),
+                Sequence(
                     Ref("SingleIdentifierGrammar"),
+                    Ref("EqualsSegment"),
+                    OneOf(
+                        Ref("QuotedLiteralSegment"),
+                        Ref("NumericLiteralSegment"),
+                        Ref("ObjectReferenceSegment"),
+                    ),
                 ),
+                # FTS5 column declarations may include the UNINDEXED option.
+                Sequence(
+                    Ref("SingleIdentifierGrammar"),
+                    "UNINDEXED",
+                ),
+                Ref("QuotedLiteralSegment"),
+                Ref("NumericLiteralSegment"),
+                Ref("SingleIdentifierGrammar"),
             ),
             optional=True,
         ),

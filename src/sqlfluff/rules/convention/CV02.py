@@ -17,8 +17,12 @@ try:
     import sqlfluffrs
 
     _HAS_RUST_CV02 = hasattr(sqlfluffrs, "cv02_violations")
+    _HAS_RUST_RULE_SPEC = hasattr(sqlfluffrs, "RsRuleSpec")
+    _ORIG_CV02_VIOLATIONS = getattr(sqlfluffrs, "cv02_violations", None)
 except ImportError:  # pragma: no cover
     _HAS_RUST_CV02 = False
+    _HAS_RUST_RULE_SPEC = False
+    _ORIG_CV02_VIOLATIONS = None
 
 _CV02_COALESCE_LEAF_META = ArenaNewLeafMeta.from_raw_segment(
     WordSegment(raw="COALESCE", type="function_name_identifier")
@@ -64,6 +68,26 @@ class Rule_CV02(BaseRule):
     # defined function, and replacing it would name another function.
     crawl_behaviour = SegmentSeekerCrawler({"function"})
     is_fix_compatible = True
+
+    def _is_rust_batch_unpatched(self) -> bool:
+        return (
+            _HAS_RUST_RULE_SPEC
+            and sqlfluffrs.cv02_violations is _ORIG_CV02_VIOLATIONS
+            and type(self)._eval_rust_arena is _ORIG_CV02_EVAL_ARENA
+            and type(self)._get_or_rebuild_rust_tree
+            is BaseRule._get_or_rebuild_rust_tree
+        )
+
+    def _rust_rule_spec(
+        self,
+        dialect: "Dialect",
+        config: "FluffConfig",
+    ) -> Optional[object]:
+        if not self._is_rust_batch_unpatched():
+            return None
+        if self.name != "convention.coalesce":
+            return None  # pragma: no cover
+        return sqlfluffrs.RsRuleSpec.cv02()
 
     def _eval_rust_arena(
         self,
@@ -166,3 +190,6 @@ class Rule_CV02(BaseRule):
             fixes=[fix],
             description=f"Use 'COALESCE' instead of '{identifier.raw_upper}'.",
         )
+
+
+_ORIG_CV02_EVAL_ARENA = Rule_CV02._eval_rust_arena

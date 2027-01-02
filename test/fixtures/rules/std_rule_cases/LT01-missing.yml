@@ -285,3 +285,39 @@ test_fail_postgres_psql_variable_excess_space_before_colon:
   configs:
     core:
       dialect: postgres
+
+test_pass_flink_hyphenated_property_name:
+  pass_str: |
+    SET table.local-time-zone = utc;
+    RESET execution.runtime-mode;
+  configs:
+    core:
+      dialect: flink
+
+test_pass_hive_hyphenated_property_name_and_option:
+  pass_str: |
+    SET hive.auto-convert.join = true;
+    SET -v;
+  configs:
+    core:
+      dialect: hive
+
+test_pass_db2_multi_part_version_number:
+  pass_str: COMMENT ON PACKAGE MYSCHEMA.MYPACKAGE VERSION 8.0.3 IS 'comment';
+  configs:
+    core:
+      dialect: db2
+
+test_pass_soql_date_n_literal:
+  pass_str: SELECT Id FROM Account WHERE CreatedDate = LAST_N_WEEKS:5
+  configs:
+    core:
+      dialect: soql
+
+test_pass_hive_set_value_is_opaque:
+  # Adding spaces would change the value which gets set.
+  pass_str: |
+    SET mapred.job.name = my-job;
+  configs:
+    core:
+      dialect: hive

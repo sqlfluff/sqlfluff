@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: 6f13045ccbc00225038a5fa145915f080a65c52eeece14812367dd3fbfaa7015
+_hash: 62cb6bd22d9a759908b39a72d607eef7ef8278d685febd82e9a63611fa18cc35
 file:
 - statement:
     create_table_statement:
@@ -293,18 +293,18 @@ file:
           end_bracket: )
     - keyword: PARTITIONS
     - numeric_literal: '1'
-    - parameter: SUBPARTITION
-    - parameter: BY
-    - parameter: KEY
+    - keyword: SUBPARTITION
+    - keyword: BY
+    - keyword: KEY
     - bracketed:
       - start_bracket: (
-      - table_reference:
+      - column_reference:
           naked_identifier: id
       - comma: ','
-      - table_reference:
+      - column_reference:
           naked_identifier: c
       - end_bracket: )
-    - parameter: SUBPARTITIONS
+    - keyword: SUBPARTITIONS
     - numeric_literal: '1'
     - parameter: PARTITION
     - parameter: first_name

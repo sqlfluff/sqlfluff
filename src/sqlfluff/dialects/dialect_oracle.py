@@ -23,6 +23,7 @@ from sqlfluff.core.parser import (
     Indent,
     LiteralSegment,
     Matchable,
+    MultiStringParser,
     NewlineSegment,
     Nothing,
     OneOf,
@@ -353,6 +354,42 @@ oracle_dialect.add(
         Sequence(
             "UPDATE",
             Sequence("OF", Delimited(Ref("ColumnReferenceSegment")), optional=True),
+        ),
+    ),
+    FetchLimitOperandGrammar=OneOf(
+        Ref("NumericLiteralSegment"),
+        Ref("BindVariableSegment"),
+        Ref("FunctionSegment"),
+        Ref("CaseExpressionSegment", exclude=Sequence("CASE", OneOf("END", "ELSE"))),
+        Sequence(
+            "SQL",
+            Ref("AttributeIndicatorSegment"),
+            OneOf(
+                "ROWCOUNT", Sequence("BULK_ROWCOUNT", Ref("BulkRowcountIndexSegment"))
+            ),
+        ),
+        Sequence(
+            Delimited(
+                Ref(
+                    "SingleIdentifierGrammar",
+                    exclude=OneOf(
+                        "END", "ELSIF", "EXCEPTION", Ref("BooleanLiteralGrammar")
+                    ),
+                ),
+                delimiter=Ref("DotSegment"),
+            ),
+            Sequence(Ref("AttributeIndicatorSegment"), "ROWCOUNT", optional=True),
+        ),
+        Bracketed(Ref("FetchLimitExpressionGrammar")),
+    ),
+    FetchLimitExpressionGrammar=Delimited(
+        Sequence(
+            Ref("SignedSegmentGrammar", optional=True),
+            Ref("FetchLimitOperandGrammar"),
+        ),
+        # In PL/SQL, % introduces a cursor attribute, not a modulo operation.
+        delimiter=MultiStringParser(
+            ["+", "-", "*", "/", "**"], SymbolSegment, type="binary_operator"
         ),
     ),
     IterationBoundsGrammar=OneOf(
@@ -4875,6 +4912,13 @@ class OpenForStatementSegment(BaseSegment):
     )
 
 
+class BulkRowcountIndexSegment(BaseSegment):
+    """The single index in SQL%BULK_ROWCOUNT(i)."""
+
+    type = "array_accessor"
+    match_grammar = Bracketed(Ref("FetchLimitExpressionGrammar"))
+
+
 class FetchStatementSegment(BaseSegment):
     """A `FETCH` statement.
 
@@ -4892,7 +4936,10 @@ class FetchStatementSegment(BaseSegment):
                 Ref("BulkCollectIntoClauseSegment"),
                 Sequence(
                     "LIMIT",
-                    OneOf(Ref("NumericLiteralSegment"), Ref("SingleIdentifierGrammar")),
+                    Ref("FetchLimitExpressionGrammar"),
+                    # Don't reinterpret a partial LIMIT as a separate PL/SQL call.
+                    parse_mode=ParseMode.GREEDY_ONCE_STARTED,
+                    terminators=[Ref("DelimiterGrammar")],
                     optional=True,
                 ),
             ),

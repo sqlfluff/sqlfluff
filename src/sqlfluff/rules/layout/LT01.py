@@ -6,6 +6,7 @@ from sqlfluff.core.config import FluffConfig
 from sqlfluff.core.rules import BaseRule, LintResult, RuleContext
 from sqlfluff.core.rules.base import ArenaRuleResult
 from sqlfluff.core.rules.crawlers import RootOnlyCrawler
+from sqlfluff.utils.reflow.config import ReflowConfig
 from sqlfluff.utils.reflow.helpers import eval_rust_reflow, eval_rust_reflow_raw
 from sqlfluff.utils.reflow.sequence import ReflowSequence
 
@@ -13,8 +14,12 @@ try:
     import sqlfluffrs
 
     _HAS_RUST_RESPACE = hasattr(sqlfluffrs, "reflow_respace")
+    _HAS_RUST_RULE_SPEC = hasattr(sqlfluffrs, "RsRuleSpec")
+    _ORIG_REFLOW_RESPACE = getattr(sqlfluffrs, "reflow_respace", None)
 except ImportError:  # pragma: no cover
     _HAS_RUST_RESPACE = False
+    _HAS_RUST_RULE_SPEC = False
+    _ORIG_REFLOW_RESPACE = None
 
 
 class Rule_LT01(BaseRule):
@@ -75,6 +80,27 @@ class Rule_LT01(BaseRule):
     crawl_behaviour = RootOnlyCrawler()
     is_fix_compatible = True
 
+    def _is_rust_batch_unpatched(self) -> bool:
+        return (
+            _HAS_RUST_RULE_SPEC
+            and sqlfluffrs.reflow_respace is _ORIG_REFLOW_RESPACE
+            and type(self)._eval_rust_arena is _ORIG_LT01_EVAL_ARENA
+            and type(self)._get_or_rebuild_rust_tree
+            is BaseRule._get_or_rebuild_rust_tree
+        )
+
+    def _rust_rule_spec(
+        self,
+        dialect: Any,
+        config: FluffConfig,
+    ) -> Optional[object]:
+        if not self._is_rust_batch_unpatched():
+            return None
+        if self.name != "layout.spacing":
+            return None  # pragma: no cover
+        rs_reflow_cfg = ReflowConfig.from_fluff_config(config).get_rust_config()
+        return sqlfluffrs.RsRuleSpec.lt01(rs_reflow_cfg)
+
     def _eval_rust_arena(
         self,
         rs_tree: Any,
@@ -96,3 +122,6 @@ class Rule_LT01(BaseRule):
         """Unnecessary whitespace."""
         sequence = ReflowSequence.from_root(context.segment, config=context.config)
         return sequence.respace().get_results()
+
+
+_ORIG_LT01_EVAL_ARENA = Rule_LT01._eval_rust_arena

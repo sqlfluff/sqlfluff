@@ -8,7 +8,8 @@ use super::config::{ReflowBlockConfig, ReflowConfig};
 use super::depthmap::{DepthInfo, PositionType, StackPosition};
 use super::elements::{ReflowBlock, ReflowElement, ReflowPoint};
 
-pub(crate) struct ReflowSequence {
+/// Pre-built reflow sequence shared across consecutive reflow rules (`LT01`, `LT02`, `LT05`, ...).
+pub struct ReflowSequence {
     pub(crate) elements: Vec<ReflowElement>,
     /// Depth info for every raw, in raw order (Python's `DepthMap`).
     pub(crate) depth_map: Vec<(NodeId, DepthInfo)>,
@@ -16,7 +17,7 @@ pub(crate) struct ReflowSequence {
 
 impl ReflowSequence {
     /// Map each leaf `NodeId` to its 0-based index in `raw_segments`.
-    pub(crate) fn leaf_index_map(&self) -> HashMap<NodeId, usize> {
+    pub fn leaf_index_map(&self) -> HashMap<NodeId, usize> {
         self.depth_map
             .iter()
             .enumerate()

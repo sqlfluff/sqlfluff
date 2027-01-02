@@ -351,10 +351,8 @@ databricks_dialect.add(
         Bracketed(
             Delimited(
                 AnyNumberOf(
-                    OneOf(
-                        Ref("ColumnReferenceSegment"),
-                        Ref("SetClauseSegment"),
-                    ),
+                    Ref("ColumnReferenceSegment"),
+                    Ref("SetClauseSegment"),
                     min_times=1,
                 ),
             ),
@@ -367,10 +365,8 @@ databricks_dialect.add(
         "ON",
         Bracketed(
             Delimited(
-                OneOf(
-                    Ref("ColumnReferenceSegment"),
-                    Ref("LiteralGrammar"),
-                ),
+                Ref("ColumnReferenceSegment"),
+                Ref("LiteralGrammar"),
                 optional=True,
             ),
         ),
@@ -483,12 +479,6 @@ databricks_dialect.replace(
         ],
         at=0,
     ),
-    # Add ParameterizedSegment to the LiteralGrammar to support named parameters
-    LiteralGrammar=sparksql_dialect.get_grammar("LiteralGrammar").copy(
-        insert=[
-            Ref("ParameterizedSegment"),
-        ]
-    ),
     FunctionContentsExpressionGrammar=sparksql_dialect.get_grammar(
         "FunctionContentsExpressionGrammar"
     ).copy(insert=[Ref("NamedArgumentSegment")]),
@@ -594,7 +584,8 @@ databricks_dialect.replace(
                     optional=True,
                 ),
             ),
-            OneOf("CONNECTIONS", "SERVERS"),
+            Ref.keyword("CONNECTIONS"),
+            Ref.keyword("SERVERS"),
             Sequence(
                 OneOf("STORAGE", "SERVICE", optional=True),
                 "CREDENTIALS",
@@ -1266,6 +1257,46 @@ class CreateVolumeStatementSegment(BaseSegment):
     )
 
 
+class CreateShareStatementSegment(BaseSegment):
+    """A `CREATE SHARE` statement.
+
+    https://docs.databricks.com/aws/en/sql/language-manual/sql-ref-syntax-ddl-create-share
+    """
+
+    type = "create_share_statement"
+
+    match_grammar = Sequence(
+        "CREATE",
+        "SHARE",
+        Ref("IfNotExistsGrammar", optional=True),
+        Ref("ObjectReferenceSegment"),
+        Ref("CommentGrammar", optional=True),
+    )
+
+
+class CreateRecipientStatementSegment(BaseSegment):
+    """A `CREATE RECIPIENT` statement.
+
+    https://docs.databricks.com/aws/en/sql/language-manual/sql-ref-syntax-ddl-create-recipient
+    """
+
+    type = "create_recipient_statement"
+
+    match_grammar = Sequence(
+        "CREATE",
+        "RECIPIENT",
+        Ref("IfNotExistsGrammar", optional=True),
+        Ref("ObjectReferenceSegment"),
+        Sequence("USING", "ID", Ref("QuotedLiteralSegment"), optional=True),
+        Ref("CommentGrammar", optional=True),
+        Sequence(
+            "PROPERTIES",
+            Ref("BracketedPropertyListGrammar"),
+            optional=True,
+        ),
+    )
+
+
 class DropShareStatementSegment(BaseSegment):
     """Drop Share Statement.
 
@@ -1450,7 +1481,7 @@ class CreateViewStatementSegment(BaseSegment):
             ),
             # Pipeline expectations, e.g.
             # CONSTRAINT valid_a EXPECT (a IS NOT NULL)
-            Ref("ConstraintStatementSegment", optional=True),
+            Ref("ConstraintStatementSegment"),
         ),
     )
 
@@ -1565,7 +1596,6 @@ class CreateMaterializedViewStatementSegment(BaseSegment):
                 optional=True,
             ),
         ),
-        optional=True,
     )
 
     _view_clauses = AnyNumberOf(
@@ -1667,10 +1697,8 @@ class MaskStatementSegment(BaseSegment):
             "COLUMNS",
             Bracketed(
                 AnyNumberOf(
-                    OneOf(
-                        Ref("ColumnReferenceSegment"),
-                        Ref("ExpressionSegment"),
-                    ),
+                    Ref("ColumnReferenceSegment"),
+                    Ref("ExpressionSegment"),
                 ),
             ),
             optional=True,
@@ -1721,10 +1749,8 @@ class PropertyNameSegment(sparksql.PropertyNameSegment):
     match_grammar = Sequence(
         OneOf(
             Delimited(
-                OneOf(
-                    Ref("PropertiesNakedIdentifierSegment"),
-                    Ref("PropertiesBackTickedIdentifierSegment"),
-                ),
+                Ref("PropertiesNakedIdentifierSegment"),
+                Ref("PropertiesBackTickedIdentifierSegment"),
                 delimiter=Ref("DotSegment"),
                 allow_gaps=False,
             ),
@@ -1748,7 +1774,7 @@ class TableConstraintSegment(ansi.TableConstraintSegment):
                 Bracketed(
                     Delimited(
                         Ref("ColumnReferenceSegment"),
-                        Ref.keyword("TIMESERIES", optional=True),
+                        "TIMESERIES",
                     ),
                 ),
                 Ref("ConstraintOptionGrammar", optional=True),
@@ -2645,10 +2671,8 @@ class CreateGroupStatementSegment(BaseSegment):
         Sequence(
             "WITH",
             AnyNumberOf(
-                OneOf(
-                    Sequence("USER", Delimited(Ref("ObjectReferenceSegment"))),
-                    Sequence("GROUP", Delimited(Ref("ObjectReferenceSegment"))),
-                ),
+                Sequence("USER", Delimited(Ref("ObjectReferenceSegment"))),
+                Sequence("GROUP", Delimited(Ref("ObjectReferenceSegment"))),
                 min_times=1,
             ),
             optional=True,
@@ -3199,10 +3223,8 @@ class ListStatementSegment(BaseSegment):
         Sequence(
             "WITH",
             Bracketed(
-                Sequence(
-                    "CREDENTIAL",
-                    Ref("ObjectReferenceSegment"),
-                )
+                "CREDENTIAL",
+                Ref("ObjectReferenceSegment"),
             ),
             optional=True,
         ),
@@ -3320,16 +3342,14 @@ class ScriptingConditionValuesGrammar(BaseSegment):
 
     type = "scripting_condition_values"
     match_grammar = Delimited(
-        OneOf(
-            "SQLEXCEPTION",
-            Sequence("NOT", "FOUND"),
-            Sequence(
-                "SQLSTATE",
-                Ref.keyword("VALUE", optional=True),
-                Ref("QuotedLiteralSegment"),
-            ),
-            Ref("SingleIdentifierGrammar"),
-        )
+        "SQLEXCEPTION",
+        Sequence("NOT", "FOUND"),
+        Sequence(
+            "SQLSTATE",
+            Ref.keyword("VALUE", optional=True),
+            Ref("QuotedLiteralSegment"),
+        ),
+        Ref("SingleIdentifierGrammar"),
     )
 
 
@@ -3758,11 +3778,12 @@ class StatementSegment(sparksql.StatementSegment):
                 Ref("DropCatalogStatementSegment"),
                 Ref("AlterVolumeStatementSegment"),
                 Ref("CreateVolumeStatementSegment"),
+                Ref("CreateRecipientStatementSegment"),
+                Ref("CreateShareStatementSegment"),
                 Ref("DropConnectionStatementSegment"),
                 Ref("DropRecipientStatementSegment"),
                 Ref("DropShareStatementSegment"),
                 Ref("DropVolumeStatementSegment"),
-                Ref("CreateDatabaseStatementSegment"),
                 Ref("SetTimeZoneStatementSegment"),
                 Ref("OptimizeTableStatementSegment"),
                 Ref("FsckRepairTableStatementSegment"),
@@ -3833,9 +3854,8 @@ class FunctionParameterListGrammarWithComments(BaseSegment):
                     Sequence(
                         "DEFAULT",
                         OneOf(Ref("LiteralGrammar"), Ref("FunctionSegment")),
-                        optional=True,
                     ),
-                    Ref("CommentClauseSegment", optional=True),
+                    Ref("CommentClauseSegment"),
                 ),
             ),
             optional=True,
@@ -3851,16 +3871,13 @@ class FunctionDefinitionGrammar(ansi.FunctionDefinitionGrammar):
             Sequence(
                 "LANGUAGE",
                 OneOf(Ref.keyword("SQL"), Ref.keyword("PYTHON")),
-                optional=True,
             ),
             Sequence(
                 OneOf("DETERMINISTIC", Sequence("NOT", "DETERMINISTIC")),
-                optional=True,
             ),
-            Ref("CommentClauseSegment", optional=True),
+            Ref("CommentClauseSegment"),
             Sequence(
                 OneOf(Sequence("CONTAINS", "SQL"), Sequence("READS", "SQL", "DATA")),
-                optional=True,
             ),
             Sequence(
                 OneOf(
@@ -4320,20 +4337,16 @@ class MagicCellStatementSegment(BaseSegment):
                     optional=True,
                 ),
                 AnyNumberOf(
-                    OneOf(
-                        Ref("MagicLineGrammar"),
-                        Ref("MagicSingleLineGrammar"),
-                        Ref("MagicStartGrammar"),
-                    ),
+                    Ref("MagicLineGrammar"),
+                    Ref("MagicSingleLineGrammar"),
+                    Ref("MagicStartGrammar"),
                     optional=True,
                 ),
             ),
             # One `bare_magic_cell` token per line (see the lexer subdivider).
             AnyNumberOf(
-                OneOf(
-                    Ref("BareMagicCellGrammar"),
-                    Ref("NotebookStartBareMagicCellGrammar"),
-                )
+                Ref("BareMagicCellGrammar"),
+                Ref("NotebookStartBareMagicCellGrammar"),
             ),
         ),
         terminators=[Ref("CommandCellSegment", optional=True)],
@@ -4465,11 +4478,9 @@ class CDCSpecificationSegment(BaseSegment):
             #     of DELETE and TRUNCATE at most
             max_times=2,
         ),
-        Sequence(
-            "SEQUENCE",
-            "BY",
-            OneOf(Ref("FunctionSegment"), Ref("ColumnReferenceSegment")),
-        ),
+        "SEQUENCE",
+        "BY",
+        OneOf(Ref("FunctionSegment"), Ref("ColumnReferenceSegment")),
         Sequence(
             "COLUMNS",
             OneOf(
@@ -4520,11 +4531,9 @@ class ApplyChangesIntoStatementSegment(BaseSegment):
     type = "apply_changes_into_statement"
 
     match_grammar = Sequence(
-        Sequence(
-            "APPLY",
-            "CHANGES",
-            "INTO",
-        ),
+        "APPLY",
+        "CHANGES",
+        "INTO",
         Indent,
         Ref("TableExpressionSegment"),
         Dedent,
@@ -4548,10 +4557,8 @@ class CreateFlowStatementSegment(BaseSegment):
     type = "create_flow_statement"
 
     match_grammar = Sequence(
-        Sequence(
-            "CREATE",
-            "FLOW",
-        ),
+        "CREATE",
+        "FLOW",
         Ref("FlowReferenceSegment"),
         Ref("CommentGrammar", optional=True),
         "AS",

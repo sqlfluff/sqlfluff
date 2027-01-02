@@ -4720,6 +4720,28 @@ class SetStatementSegment(BaseSegment):
     )
 
 
+class KillStatementSegment(BaseSegment):
+    """A `KILL` statement.
+
+    https://clickhouse.com/docs/en/sql-reference/statements/kill
+    """
+
+    type = "kill_statement"
+    match_grammar: Matchable = Sequence(
+        "KILL",
+        OneOf(
+            "QUERY",
+            "MUTATION",
+            "TRANSACTION",
+            "PART_MOVE_TO_SHARD",
+        ),
+        Ref("OnClusterClauseSegment", optional=True),
+        Ref("WhereClauseSegment"),
+        OneOf("SYNC", "ASYNC", "TEST", optional=True),
+        Ref("FormatClauseSegment", optional=True),
+    )
+
+
 class StatementSegment(ansi.StatementSegment):
     """Overriding StatementSegment to allow for additional segment parsing."""
 
@@ -4759,6 +4781,7 @@ class StatementSegment(ansi.StatementSegment):
             Ref("CheckStatementSegment"),
             Ref("CheckGrantStatementSegment"),
             Ref("SetStatementSegment"),
+            Ref("KillStatementSegment"),
         ]
     )
 

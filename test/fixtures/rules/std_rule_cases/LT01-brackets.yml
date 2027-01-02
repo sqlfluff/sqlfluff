@@ -125,6 +125,14 @@ test_pass_mysql_bracketed_data_types:
     core:
       dialect: mysql
 
+test_pass_mysql_partition_by_range_columns:
+  # COLUMNS is a keyword here, not a function name, so the space is kept.
+  pass_str: |
+    CREATE TABLE t (a INT, b INT) PARTITION BY RANGE COLUMNS (a, b) (PARTITION p0 VALUES LESS THAN (1, 2));
+  configs:
+    core:
+      dialect: mysql
+
 test_pass_mysql_index_prefix_length:
   # A column prefix length in an index shouldn't be spaced, same as a data type
   # length. https://github.com/sqlfluff/sqlfluff/issues/4541

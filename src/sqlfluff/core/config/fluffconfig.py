@@ -6,7 +6,7 @@ import logging
 from collections.abc import Iterable
 from copy import copy, deepcopy
 from functools import cache
-from itertools import chain
+from itertools import chain, count
 from typing import TYPE_CHECKING, Any, Optional
 
 import pluggy
@@ -35,6 +35,11 @@ if TYPE_CHECKING:  # pragma: no cover
 
 # Instantiate the config logger
 config_logger = logging.getLogger("sqlfluff.config")
+
+# Monotonic token incremented whenever a FluffConfig is created or mutated,
+# shared across unmodified `.copy()` instances so per-RulePack Rust rule
+# batches can be cached safely across files without hashing `_configs`.
+_CONFIG_TOKEN_COUNTER = count(1)
 
 # Config keys that must not be modified via inline `-- sqlfluff:` directives
 # in linted SQL files. Allowing untrusted SQL to change these keys would let
@@ -197,6 +202,7 @@ class FluffConfig:
 
         # Guard against an impossible Rust configuration.
         self._verify_rust_config()
+        self._cache_token: int = next(_CONFIG_TOKEN_COUNTER)
 
     def _handle_comma_separated_values(self) -> None:
         for in_key, out_key in [
@@ -291,6 +297,7 @@ class FluffConfig:
         # NOTE: Rather than rehydrating the previous plugin manager, we
         # fetch a fresh one.
         self._plugin_manager = get_plugin_manager()
+        self._cache_token = next(_CONFIG_TOKEN_COUNTER)
         # NOTE: Likewise we don't reinstate the "templater_obj" config value
         # which should also only be used in the main thread rather than child
         # processes.
@@ -321,6 +328,7 @@ class FluffConfig:
         cached_reflow_config = self.__dict__.get("_reflow_config")
         if cached_reflow_config is not None:
             config_copy.__dict__["_reflow_config"] = cached_reflow_config
+        config_copy._cache_token = self._cache_token
         return config_copy
 
     @classmethod
@@ -740,6 +748,7 @@ class FluffConfig:
             dict_buff[-1][elem] = dict_elem
         self._configs = dict_buff[0]
         self.__dict__.pop("_reflow_config", None)
+        self._cache_token = next(_CONFIG_TOKEN_COUNTER)
 
     def iter_vals(
         self, cfg: Optional[ConfigMappingType] = None

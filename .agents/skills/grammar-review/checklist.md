@@ -35,8 +35,8 @@ process (34–38) · Don't flag.
      other kwargs change matching. Keep it at the top level of a segment's `match_grammar`, which must
      be a grammar object (`match_grammar = Sequence("NULL")`).
    - A `Sequence` with no kwargs inside a `Sequence`: flatten.
-   - `Ref.keyword("KW")` with no kwargs → `"KW"`, except inside `.copy(insert=[...])` lists, where a
-     bare string isn't resolved.
+   - `Ref.keyword("KW")` with no matching options → `"KW"` in arguments that accept keyword strings,
+     including `.copy(insert=..., before=..., remove=...)`.
    - `Sequence(x, optional=True)` → `x` with `optional=True`.
 3. **Required:** `optional=True` on a direct child of `OneOf`/`AnySetOf`/`AnyNumberOf`/`Delimited`
    does nothing, so the intended optional form fails. Make the outer grammar optional.
