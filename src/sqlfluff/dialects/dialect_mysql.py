@@ -94,30 +94,33 @@ mysql_dialect.patch_lexer_matchers(
         # (?s)                     DOTALL (dot matches newline)
         #     (                    group1 start
         #         '                single quote (start)
-        #         (?:              non-capturing group: begin
-        #             \\'          MySQL escaped single-quote
-        #             |''          or ANSI escaped single-quotes
-        #             |\\\\        or consecutive [escaped] backslashes
-        #             |[^']        or anything besides a single-quote
-        #         )*               non-capturing group: end (zero or more times)
+        #         (?>              atomic group (prevents backtracking on unclosed quotes)
+        #             [^'\\]*      zero or more non-quote, non-backslash chars
+        #             (?:          non-capturing group: begin
+        #                 (?:
+        #                     \\.  MySQL backslash escape (any char, incl. \' and \\)
+        #                     |''  or ANSI escaped single-quotes
+        #                 )
+        #                 [^'\\]*  followed by zero or more non-quote, non-backslash chars
+        #             )*           zero or more times
+        #         )                atomic group end
         #         '                single quote (end of the single-quoted string)
-        #         (?!')            negative lookahead: not single quote
         #     )                    group1 end
         RegexLexer(
             "single_quote",
-            r"(?s)('(?:\\'|''|\\\\|[^'])*'(?!'))",
+            r"(?s)('(?>[^'\\]*(?:(?:\\.|'')[^'\\]*)*)')",
             CodeSegment,
             segment_kwargs={
-                "quoted_value": (r"(?s)('((?:\\'|''|\\\\|[^'])*)'(?!'))", 2),
+                "quoted_value": (r"(?s)('((?>[^'\\]*(?:(?:\\.|'')[^'\\]*)*))')", 2),
                 "escape_replacements": [(r"\\'|''", "'")],
             },
         ),
         RegexLexer(
             "double_quote",
-            r'(?s)("(?:\\"|""|\\\\|[^"])*"(?!"))',
+            r'(?s)("(?>[^"\\]*(?:(?:\\.|"")[^"\\]*)*)")',
             CodeSegment,
             segment_kwargs={
-                "quoted_value": (r'(?s)("((?:\\"|""|\\\\|[^"])*)"(?!"))', 2),
+                "quoted_value": (r'(?s)("((?>[^"\\]*(?:(?:\\.|"")[^"\\]*)*))")', 2),
                 "escape_replacements": [(r'\\"|""', '"')],
             },
         ),
@@ -196,10 +199,13 @@ mysql_dialect.insert_lexer_matchers(
         # https://dev.mysql.com/doc/refman/8.4/en/charset-national.html
         RegexLexer(
             "single_quote_with_n",
-            r"(?s)([nN]'(?:\\'|''|\\\\|[^'])*'(?!'))",
+            r"(?s)([nN]'(?>[^'\\]*(?:(?:\\.|'')[^'\\]*)*)')",
             CodeSegment,
             segment_kwargs={
-                "quoted_value": (r"(?s)([nN]'((?:\\'|''|\\\\|[^'])*)'(?!'))", 2),
+                "quoted_value": (
+                    r"(?s)([nN]'((?>[^'\\]*(?:(?:\\.|'')[^'\\]*)*))')",
+                    2,
+                ),
                 "escape_replacements": [(r"\\'|''", "'")],
             },
         ),

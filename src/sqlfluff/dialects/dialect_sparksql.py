@@ -216,7 +216,7 @@ sparksql_dialect.insert_lexer_matchers(
             "file_literal",
             (
                 r"[a-zA-Z0-9]+:([a-zA-Z0-9\-_\.]*(\/|\\)){2,}"
-                r"((([a-zA-Z0-9\-_\.]*(:|\?|=|&)[a-zA-Z0-9\-_\.]*)+)"
+                r"(([a-zA-Z0-9\-_\.]*(?:[:?=&][a-zA-Z0-9\-_\.]*)+)"
                 r"|([a-zA-Z0-9\-_\.]*\.[a-z]+))"
             ),
             CodeSegment,
