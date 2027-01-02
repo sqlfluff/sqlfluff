@@ -55,14 +55,19 @@ class Rule_LT08(BaseRule):
         # First we need to find all the commas, the end brackets, the
         # things that come after that and the blank lines in between.
 
-        # Find all the closing brackets. They are our anchor points.
+        # Find all the closing brackets of CTEs. They are our anchor points.
         bracket_indices = []
-        expanded_segments = list(
-            context.segment.iter_segments(expanding=["common_table_expression"])
-        )
-        for idx, seg in enumerate(expanded_segments):
-            if seg.is_type("bracketed"):
-                bracket_indices.append(idx)
+        expanded_segments = []
+        for seg in context.segment.segments:
+            if seg.is_type("common_table_expression"):
+                for cte_seg in seg.iter_segments(
+                    expanding=["common_table_expression"]
+                ):
+                    if cte_seg.is_type("bracketed"):
+                        bracket_indices.append(len(expanded_segments))
+                    expanded_segments.append(cte_seg)
+            else:
+                expanded_segments.append(seg)
 
         # Work through each point and deal with it individually
         for bracket_idx in bracket_indices:
@@ -88,7 +93,7 @@ class Rule_LT08(BaseRule):
                 )
 
             # Work forward to map out the following segments.
-            while (
+            while seg_idx < len(forward_slice) and (
                 forward_slice[seg_idx].is_type("comma")
                 or not forward_slice[seg_idx].is_code
             ):
@@ -109,6 +114,9 @@ class Rule_LT08(BaseRule):
                     comma_line_idx = line_idx
                     comma_seg_idx = seg_idx
                 seg_idx += 1
+
+            if seg_idx >= len(forward_slice):
+                continue
 
             # A bracket followed by AS can't close the CTE, e.g. the key list in
             # DuckDB's ``name USING KEY (a) AS (...)``.
