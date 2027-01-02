@@ -108,6 +108,8 @@ The codebase enforces strict architectural boundaries (via `importlinter` in `py
 - `core` layer cannot import `api`, `cli`, `dialects`, `rules`, or `utils`
 - `api` layer cannot import `cli`
 - Dependencies flow: `linter` → `rules` → `parser` → `errors`/`types` → `helpers`
+- The helpers layer is the `sqlfluff.core.helpers` package. A file named
+  `helpers.py` inside `parser` or `utils` belongs to that package, not this layer.
 
 ### Immutability
 - Segments are immutable - never modify directly
@@ -161,6 +163,10 @@ as designed.
 
 Rare exception: a regression test asserting `unparsable` is acceptable only when
 the permissive parse actively corrupts a neighbouring *valid* construct.
+
+This rule is about dialect SQL validity. Tests for parser safety limits
+(`max_parse_depth`, `max_parse_nodes`), grammar matcher internals, Rust panic
+conversion, and malformed `noqa` directives may still assert `SQLParseError`.
 
 ### Review Scope
 
