@@ -280,6 +280,16 @@ class PythonTemplater(RawTemplater):
         live_context = self.get_context(fname, config)
         ignore_templating = config and "templating" in config.get("ignore")
 
+        missing = object()
+        default_value = (
+            config.get(
+                "default_value", section=("templater", "python"), default=missing
+            )
+            if config
+            else missing
+        )
+        has_default = default_value is not missing
+
         def render_func(raw_str: str) -> str:
             """Render the string using the captured live_context.
 
@@ -298,15 +308,9 @@ class PythonTemplater(RawTemplater):
                 raw_str_with_dot_notation_hack,
             )
 
-            if ignore_templating:
-                # When ignoring templating errors, use a fallback dict that
-                # returns the variable name for missing keys, so that templating
-                # can still succeed and linting can proceed on the result.
-                # This mirrors the behaviour of Jinja's DummyUndefined when
-                # ignore=templating is set. No violations are recorded for
-                # missing variables since the user has explicitly opted to
-                # ignore templating errors.
-
+            if ignore_templating or has_default:
+                # Explicit variables take precedence over the configured default.
+                # Without a default, ignore=templating uses the field name.
                 class _FallbackValue:
                     """A fallback value that acts as a placeholder for missing vars.
 
@@ -318,12 +322,14 @@ class PythonTemplater(RawTemplater):
                         self.name = name
 
                     def __str__(self) -> str:
-                        return self.name
+                        return str(default_value) if has_default else self.name
 
                     def __repr__(self) -> str:
-                        return self.name
+                        return repr(default_value) if has_default else self.name
 
                     def __format__(self, format_spec: str) -> str:
+                        if has_default:
+                            return format(default_value, format_spec)
                         return str(self)
 
                     def __getitem__(self, key: str) -> "_FallbackValue":
@@ -365,7 +371,7 @@ class PythonTemplater(RawTemplater):
 
                 try:
                     return raw_str_with_dot_notation_hack.format_map(fallback_context)
-                except (ValueError, IndexError) as err:
+                except (ValueError, IndexError, TypeError) as err:
                     raise _invalid_template_error(err) from err
 
             try:
