@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: b063729282b81f6b182c5c8bb978919f1e618d5d157e283e8529f98b0a0a375b
+_hash: d82ce2413e9993c127b3d320e480d3cdef41cbf83c43f0d24d4d62053843272d
 file:
 - statement:
     alter_streamlit_statement:
@@ -78,4 +78,104 @@ file:
     - keyword: TO
     - object_reference:
         naked_identifier: new_my_streamlit
+- statement_terminator: ;
+- statement:
+    alter_streamlit_statement:
+    - keyword: ALTER
+    - keyword: STREAMLIT
+    - object_reference:
+        naked_identifier: my_app
+    - keyword: SET
+    - keyword: QUERY_WAREHOUSE
+    - comparison_operator:
+        raw_comparison_operator: '='
+    - object_reference:
+        naked_identifier: new_warehouse
+- statement_terminator: ;
+- statement:
+    alter_streamlit_statement:
+    - keyword: ALTER
+    - keyword: STREAMLIT
+    - object_reference:
+        naked_identifier: my_app
+    - keyword: SET
+    - keyword: RUNTIME_NAME
+    - comparison_operator:
+        raw_comparison_operator: '='
+    - quoted_literal: "'SYSTEM$ST_CONTAINER_RUNTIME_PY3_11'"
+    - keyword: COMPUTE_POOL
+    - comparison_operator:
+        raw_comparison_operator: '='
+    - object_reference:
+        naked_identifier: my_compute_pool
+    - external_access_integration_equals:
+        keyword: EXTERNAL_ACCESS_INTEGRATIONS
+        comparison_operator:
+          raw_comparison_operator: '='
+        bracketed:
+          start_bracket: (
+          naked_identifier: pypi_access_integration
+          end_bracket: )
+- statement_terminator: ;
+- statement:
+    alter_streamlit_statement:
+    - keyword: ALTER
+    - keyword: STREAMLIT
+    - object_reference:
+        naked_identifier: my_app
+    - keyword: SET
+    - keyword: MAIN_FILE
+    - comparison_operator:
+        raw_comparison_operator: '='
+    - quoted_literal: "'streamlit_app.py'"
+    - keyword: TITLE
+    - comparison_operator:
+        raw_comparison_operator: '='
+    - quoted_literal: "'New title'"
+    - keyword: IMPORTS
+    - comparison_operator:
+        raw_comparison_operator: '='
+    - bracketed:
+        start_bracket: (
+        quoted_literal: "'@my_stage/app/utils.py'"
+        end_bracket: )
+    - external_access_integration_equals:
+        keyword: SECRETS
+        comparison_operator:
+          raw_comparison_operator: '='
+        bracketed:
+          start_bracket: (
+          quoted_literal: "'cred'"
+          comparison_operator:
+            raw_comparison_operator: '='
+          naked_identifier: my_secret
+          end_bracket: )
+- statement_terminator: ;
+- statement:
+    alter_streamlit_statement:
+    - keyword: ALTER
+    - keyword: STREAMLIT
+    - object_reference:
+        naked_identifier: my_app
+    - keyword: UNSET
+    - keyword: SECRETS
+    - comma: ','
+    - keyword: EXTERNAL_ACCESS_INTEGRATIONS
+    - comma: ','
+    - keyword: QUERY_WAREHOUSE
+- statement_terminator: ;
+- statement:
+    alter_streamlit_statement:
+    - keyword: ALTER
+    - keyword: STREAMLIT
+    - keyword: IF
+    - keyword: EXISTS
+    - object_reference:
+        naked_identifier: my_app
+    - keyword: SET
+    - comment_equals_clause:
+        keyword: COMMENT
+        comparison_operator:
+          raw_comparison_operator: '='
+        quoted_literal: "'new comment'"
 - statement_terminator: ;
