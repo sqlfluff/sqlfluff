@@ -280,6 +280,11 @@ duckdb_dialect.replace(
         StringParser("/", BinaryOperatorSegment),
     ),
     CreateTableAsStatementSegment=Nothing(),
+    # `ERROR` stops the MERGE, with an optional message.
+    MergeOtherActionGrammar=OneOf(
+        Sequence("DO", "NOTHING"),
+        Sequence("ERROR", Ref("ExpressionSegment", optional=True)),
+    ),
     UnionGrammar=ansi_dialect.get_grammar("UnionGrammar").copy(
         insert=[
             Sequence("BY", "NAME", optional=True),
@@ -794,31 +799,45 @@ class MergeUpdateClauseSegment(ansi.MergeUpdateClauseSegment):
     """`UPDATE` clause within the `MERGE` statement.
 
     Overriding ANSI to make the `SET` list optional. A bare `UPDATE` updates
-    every column from the source row.
+    every column from the source row, as do `UPDATE SET *`, `UPDATE BY NAME`
+    and `UPDATE BY POSITION`.
     https://duckdb.org/docs/stable/sql/statements/merge_into
     """
 
     match_grammar: Matchable = Sequence(
         "UPDATE",
-        Indent,
-        Ref("SetClauseListSegment", optional=True),
-        Dedent,
+        OneOf(
+            Sequence("BY", OneOf("NAME", "POSITION")),
+            Sequence("SET", Ref("WildcardExpressionSegment")),
+            Sequence(
+                Indent,
+                Ref("SetClauseListSegment"),
+                Dedent,
+            ),
+            optional=True,
+        ),
     )
 
 
 class MergeInsertClauseSegment(ansi.MergeInsertClauseSegment):
     """`INSERT` clause within the `MERGE` statement.
 
-    Overriding ANSI to allow `INSERT BY NAME`, which matches the source
-    columns to the target columns by name. It takes no column list or
-    `VALUES` clause.
+    Overriding ANSI to allow `INSERT *`, `INSERT BY NAME` and
+    `INSERT BY POSITION`, which insert the whole source row and take no column
+    list or `VALUES` clause, and `INSERT DEFAULT VALUES`.
     https://duckdb.org/docs/stable/sql/statements/merge_into
     """
 
     match_grammar: Matchable = Sequence(
         "INSERT",
         OneOf(
-            Sequence("BY", "NAME"),
+            Sequence(
+                "BY",
+                OneOf("NAME", "POSITION"),
+                Ref("WildcardExpressionSegment", optional=True),
+            ),
+            Ref("WildcardExpressionSegment"),
+            Sequence("DEFAULT", "VALUES"),
             Sequence(
                 Indent,
                 Ref("BracketedColumnReferenceListGrammar"),

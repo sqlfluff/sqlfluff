@@ -847,6 +847,8 @@ postgres_dialect.add(
         Ref("JsonTypeGrammar", optional=True),
         Ref("JsonUniqueKeysGrammar", optional=True),
     ),
+    # Actions which any `WHEN ... THEN` clause of a MERGE accepts.
+    MergeOtherActionGrammar=Sequence("DO", "NOTHING"),
     # PostgreSQL 18 allows RETURNING to rename the OLD and NEW row references.
     # https://www.postgresql.org/docs/18/sql-update.html
     ReturningOldNewAliasesGrammar=Sequence(
@@ -6955,7 +6957,7 @@ class MergeMatchedClauseSegment(ansi.MergeMatchedClauseSegment):
         OneOf(
             Ref("MergeUpdateClauseSegment"),
             Ref("MergeDeleteClauseSegment"),
-            Sequence("DO", "NOTHING"),
+            Ref("MergeOtherActionGrammar"),
         ),
         Dedent,
     )
@@ -6981,7 +6983,7 @@ class MergeNotMatchedClauseSegment(ansi.MergeNotMatchedClauseSegment):
         Indent,
         OneOf(
             Ref("MergeInsertClauseSegment"),
-            Sequence("DO", "NOTHING"),
+            Ref("MergeOtherActionGrammar"),
         ),
         Dedent,
     )
@@ -9829,7 +9831,7 @@ class MergeNotMatchedBySourceClauseSegment(BaseSegment):
         OneOf(
             Ref("MergeUpdateClauseSegment"),
             Ref("MergeDeleteClauseSegment"),
-            Sequence("DO", "NOTHING"),
+            Ref("MergeOtherActionGrammar"),
         ),
         Dedent,
     )
