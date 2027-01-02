@@ -100,7 +100,8 @@ class Rule_CV12(BaseRule):
 
         # A RIGHT or FULL join can introduce rows with NULLs for all earlier
         # tables. Moving a WHERE predicate to an earlier ON would keep those rows.
-        joins: list[tuple[BaseSegment, set[str], bool]] = []
+        joins: list[tuple[BaseSegment, set[str]]] = []
+        outer_join_clauses: set[BaseSegment] = set()
         last_right_or_full = -1
         for join_clause in select_statement.recursive_crawl(
             "join_clause", no_recursive_seg_type=["select_statement"]
@@ -112,11 +113,20 @@ class Rule_CV12(BaseRule):
             is_outer_join = not keywords.isdisjoint(
                 {"LEFT", "RIGHT", "FULL", "OUTER"}
             ) and keywords.isdisjoint({"SEMI", "ANTI"})
-            if is_outer_join and keywords & {"RIGHT", "FULL"}:
-                last_right_or_full = len(joins)
-            joins.append((join_clause, keywords, is_outer_join))
+            if is_outer_join:
+                if keywords & {"RIGHT", "FULL"}:
+                    last_right_or_full = len(joins)
+                # The crawl visits an outer join before its nested joins, but
+                # moving a predicate into any of them crosses the outer join.
+                if join_clause not in outer_join_clauses:
+                    outer_join_clauses.update(
+                        join_clause.recursive_crawl(
+                            "join_clause", no_recursive_seg_type="select_statement"
+                        )
+                    )
+            joins.append((join_clause, keywords))
 
-        for join_idx, (join_clause, keywords, is_outer_join) in enumerate(joins):
+        for join_idx, (join_clause, keywords) in enumerate(joins):
             # mark table reference as seen
             join_table_reference = next(
                 join_clause.recursive_crawl(
@@ -161,7 +171,7 @@ class Rule_CV12(BaseRule):
                 yield LintResult(anchor=join_clause)
                 continue
 
-            if is_outer_join or join_idx < last_right_or_full:
+            if join_clause in outer_join_clauses or join_idx < last_right_or_full:
                 yield LintResult(anchor=join_clause)
                 continue
 

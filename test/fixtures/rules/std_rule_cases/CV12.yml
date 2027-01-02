@@ -26,6 +26,33 @@ test_fail_sqlite_inner_join_before_full_join_without_fix:
     core:
       dialect: sqlite
 
+test_fail_inner_join_nested_in_full_join_without_fix:
+  fail_str: |
+    SELECT a.k FROM a
+    FULL JOIN (b JOIN c ON b.k = c.k INNER JOIN d) ON a.k = b.k
+    WHERE c.k = d.k;
+  configs:
+    core:
+      dialect: sqlite
+
+test_fail_inner_join_nested_in_left_join_without_fix:
+  fail_str: |
+    SELECT a.k FROM a
+    LEFT JOIN (b JOIN c ON b.k = c.k INNER JOIN d) ON a.k = b.k
+    WHERE c.k = d.k;
+  configs:
+    core:
+      dialect: sqlite
+
+test_fail_inner_join_nested_in_right_join_without_fix:
+  fail_str: |
+    SELECT a.k FROM a
+    RIGHT JOIN (b INNER JOIN c) ON a.k = b.k
+    WHERE a.k = c.k;
+  configs:
+    core:
+      dialect: sqlite
+
 test_fail_join_before_right_join_using_without_fix:
   fail_str: |
     SELECT * FROM a JOIN b JOIN c ON b.k = c.k RIGHT OUTER JOIN d USING (id)
