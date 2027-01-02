@@ -414,3 +414,28 @@ test_fail_duckdb_using_key_no_blank_line_after_cte:
   configs:
     core:
       dialect: duckdb
+
+test_pass_parenthesized_select_after_cte:
+  # Issue #9924
+  pass_str: |
+    WITH c AS (
+        SELECT 1 AS x
+    )
+
+    (SELECT x FROM c)
+  configs:
+    core:
+      dialect: duckdb
+
+test_fail_parenthesized_select_after_cte:
+  fail_str: |
+    WITH c AS (
+        SELECT 1 AS x
+    )
+    (SELECT x FROM c)
+  fix_str: |
+    WITH c AS (
+        SELECT 1 AS x
+    )
+
+    (SELECT x FROM c)
