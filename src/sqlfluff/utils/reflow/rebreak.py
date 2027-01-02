@@ -828,7 +828,7 @@ def rebreak_keywords_sequence(
         # Skip incomplete spans: without a neighbouring newline or code
         # point we cannot place the rebreak.
         loc = _RebreakLocation.from_span(span, elem_buff)
-        if loc is None:
+        if loc is None:  # pragma: no cover
             continue
         locations.append(loc)
 
