@@ -3977,3 +3977,143 @@ test_fail_sparksql_pipe_extend_multiline_fix:
   configs:
     core:
       dialect: sparksql
+
+# T-SQL BEGIN/END as IF/WHILE bodies. Default keeps BEGIN indented under IF.
+test_pass_tsql_if_begin_end_indented_default:
+  pass_str: |
+    IF 1 = 1
+        BEGIN
+            SELECT 1
+        END
+  configs:
+    core:
+      dialect: tsql
+
+test_fail_tsql_if_begin_end_dedented_default:
+  fail_str: |
+    IF 1 = 1
+    BEGIN
+        SELECT 1
+    END
+  fix_str: |
+    IF 1 = 1
+        BEGIN
+            SELECT 1
+        END
+  configs:
+    core:
+      dialect: tsql
+
+test_pass_tsql_if_begin_end_dedented_option:
+  pass_str: |
+    IF 1 = 1
+    BEGIN
+        SELECT 1
+    END
+  configs:
+    core:
+      dialect: tsql
+    indentation:
+      indented_begin_end: false
+
+test_fail_tsql_if_begin_end_indented_option:
+  fail_str: |
+    IF 1 = 1
+        BEGIN
+            SELECT 1
+        END
+  fix_str: |
+    IF 1 = 1
+    BEGIN
+        SELECT 1
+    END
+  configs:
+    core:
+      dialect: tsql
+    indentation:
+      indented_begin_end: false
+
+test_pass_tsql_if_single_statement_with_dedented_begin_end:
+  pass_str: |
+    IF 1 = 1
+        SELECT 1
+  configs:
+    core:
+      dialect: tsql
+    indentation:
+      indented_begin_end: false
+
+test_fail_tsql_if_begin_end_unindented_body:
+  fail_str: |
+    IF 1 = 1
+    BEGIN
+    SELECT 1
+    END
+  fix_str: |
+    IF 1 = 1
+    BEGIN
+        SELECT 1
+    END
+  configs:
+    core:
+      dialect: tsql
+    indentation:
+      indented_begin_end: false
+
+test_pass_tsql_if_else_begin_end_dedented_option:
+  pass_str: |
+    IF 1 = 1
+    BEGIN
+        SELECT 1
+    END
+    ELSE IF 2 = 2
+    BEGIN
+        SELECT 2
+    END
+    ELSE
+    BEGIN
+        SELECT 3
+    END
+  configs:
+    core:
+      dialect: tsql
+    indentation:
+      indented_begin_end: false
+
+test_pass_tsql_while_begin_end_dedented_option:
+  pass_str: |
+    WHILE 1 = 1
+    BEGIN
+        SELECT 1
+    END
+  configs:
+    core:
+      dialect: tsql
+    indentation:
+      indented_begin_end: false
+
+test_pass_tsql_if_try_catch_dedented_option:
+  pass_str: |
+    IF 1 = 1
+    BEGIN TRY
+        SELECT 1
+    END TRY
+    BEGIN CATCH
+        SELECT 2
+    END CATCH
+  configs:
+    core:
+      dialect: tsql
+    indentation:
+      indented_begin_end: false
+
+test_pass_tsql_standalone_begin_end_unaffected:
+  pass_str: |
+    BEGIN
+        SELECT 1
+    END
+  configs:
+    core:
+      dialect: tsql
+    indentation:
+      indented_begin_end: false
