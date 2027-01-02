@@ -6,7 +6,9 @@ from typing import Union
 from sqlfluff.core.parser.context import ParseContext
 from sqlfluff.core.parser.grammar.base import BaseGrammar
 from sqlfluff.core.parser.match_result import MatchResult
+from sqlfluff.core.parser.matchable import Matchable
 from sqlfluff.core.parser.segments import BaseSegment, Indent
+from sqlfluff.core.parser.types import SimpleHintType
 
 
 class Conditional(BaseGrammar):
@@ -106,3 +108,89 @@ class Conditional(BaseGrammar):
         return MatchResult(
             matched_slice=slice(idx, idx), insert_segments=((idx, self._meta),)
         )
+
+
+class ConfigEnabled(BaseGrammar):
+    """Match a child grammar only when indentation config matches.
+
+    Unlike ``Conditional``, which inserts Indent/Dedent metas, this enables or
+    disables an arbitrary child grammar. When the config does not match, the
+    grammar fails rather than matching empty, so it can sit in a ``OneOf``.
+
+    Example:
+        .. code-block:: python
+
+            ConfigEnabled(Ref("BeginEndSegment"), indented_begin_end=False)
+
+        This matches ``BeginEndSegment`` only when ``indented_begin_end`` is
+        ``False``.
+    """
+
+    equality_kwargs = (
+        "_elements",
+        "optional",
+        "allow_gaps",
+        "_config_type",
+        "_config_rules",
+    )
+
+    def __init__(
+        self,
+        elem: Union[Matchable, str],
+        config_type: str = "indentation",
+        **rules: Union[str, bool],
+    ):
+        """Initialize a config-gated grammar.
+
+        Args:
+            elem: The child grammar or segment to match when enabled.
+            config_type: Config section used to evaluate the rules. Defaults to
+                "indentation".
+            **rules: ``rule=boolean`` pairs that must match the current config.
+        """
+        if not config_type:  # pragma: no cover
+            raise ValueError("ConfigEnabled config_type must be set.")
+        elif config_type not in ("indentation"):  # pragma: no cover
+            raise ValueError(
+                "Only 'indentation' is supported as a ConfigEnabled config_type."
+            )
+        if not rules:  # pragma: no cover
+            raise ValueError("ConfigEnabled requires rules to be set.")
+        self._config_type = config_type
+        self._config_rules = rules
+        super().__init__(elem)
+
+    def is_enabled(self, parse_context: ParseContext) -> bool:
+        """Evaluate conditionals and return whether enabled."""
+        if self._config_type != "indentation":  # pragma: no cover
+            raise ValueError(
+                "Only 'indentation' is supported as a ConfigEnabled config_type."
+            )
+        config_section = parse_context.indentation_config
+        for rule, val in self._config_rules.items():
+            conf_val = config_section.get(rule, False)
+            if val != bool(conf_val):
+                return False
+        return True
+
+    def simple(
+        self, parse_context: ParseContext, crumbs: tuple[str, ...] | None = None
+    ) -> SimpleHintType:
+        """Forward the child hint.
+
+        Hints are only an optimisation, so they are returned even when the
+        config currently disables this grammar. Matching still fails in that
+        case.
+        """
+        return self._elements[0].simple(parse_context=parse_context, crumbs=crumbs)
+
+    def match(
+        self,
+        segments: Sequence["BaseSegment"],
+        idx: int,
+        parse_context: "ParseContext",
+    ) -> MatchResult:
+        """Match the child grammar only when the config enables it."""
+        if not self.is_enabled(parse_context):
+            return MatchResult.empty_at(idx)
+        return self._elements[0].match(segments, idx, parse_context)
