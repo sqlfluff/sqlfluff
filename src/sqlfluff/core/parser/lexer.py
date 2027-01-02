@@ -1,11 +1,15 @@
 """The code for the Lexer."""
 
 import logging
+import re
+from collections import OrderedDict
 from collections.abc import Iterator, Sequence
+from functools import lru_cache
 from typing import Any, NamedTuple, Optional, Union
 from uuid import UUID, uuid4
 
 import regex
+import regex._regex_core as _regex_core
 
 from sqlfluff.core.config import FluffConfig
 from sqlfluff.core.errors import SQLLexError
@@ -29,6 +33,184 @@ from sqlfluff.core.templaters.base import TemplatedFileSlice
 
 # Instantiate the lexer logger
 lexer_logger = logging.getLogger("sqlfluff.lexer")
+
+_ALL_ASCII = (1 << 128) - 1
+_MASK_64 = (1 << 64) - 1
+
+
+def _node_first_bytes(node: object) -> tuple[int, bool, bool]:
+    """Return ``(ascii_mask_128, non_ascii, nullable)`` for a regex AST node.
+
+    Sound over-approximation: every byte that can legally start a match of
+    ``node`` is guaranteed to be included in the returned set.
+    """
+    node_type = type(node).__name__
+    if node_type == "Sequence":
+        mask, non_ascii, nullable = 0, False, True
+        for item in node.items:  # type: ignore[attr-defined]
+            m, na, n = _node_first_bytes(item)
+            mask |= m
+            non_ascii |= na
+            if not n:
+                nullable = False
+                break
+        return mask, non_ascii, nullable
+    if node_type == "Branch":
+        mask, non_ascii, nullable = 0, False, False
+        for branch in node.branches:  # type: ignore[attr-defined]
+            m, na, n = _node_first_bytes(branch)
+            mask |= m
+            non_ascii |= na
+            nullable |= n
+        return mask, non_ascii, nullable
+    if node_type in ("Group", "Atomic"):
+        return _node_first_bytes(node.subpattern)  # type: ignore[attr-defined]
+    if node_type in ("GreedyRepeat", "LazyRepeat"):
+        m, na, n = _node_first_bytes(node.subpattern)  # type: ignore[attr-defined]
+        return m, na, (node.min_count == 0 or n)  # type: ignore[attr-defined]
+    if node_type in (
+        "Boundary",
+        "LookAround",
+        "EndOfString",
+        "EndOfStringLine",
+        "StartOfString",
+        "StartOfStringLine",
+        "ZeroWidthBase",
+    ):
+        return 0, False, True
+    if node_type == "Character":
+        ign = bool(node.case_flags & _regex_core.IGNORECASE)  # type: ignore[attr-defined]
+        mask, non_ascii = 0, False
+        val: int = node.value  # type: ignore[attr-defined]
+        if val < 128:
+            mask |= 1 << val
+            if ign:
+                ch = chr(val)
+                for alt in (ch.lower(), ch.upper()):
+                    if len(alt) == 1 and ord(alt) < 128:
+                        mask |= 1 << ord(alt)
+                if ch.lower() in ("i", "k", "s"):
+                    # Unicode dotless/dotted i (U+0130/U+0131), Kelvin sign
+                    # (U+212A), and long s (U+017F) fold to i/k/s.
+                    non_ascii = True
+        else:
+            non_ascii = True
+        if not node.positive:  # type: ignore[attr-defined]
+            return _ALL_ASCII ^ mask, True, False
+        return mask, non_ascii, False
+    if node_type == "Range":
+        ign = bool(node.case_flags & _regex_core.IGNORECASE)  # type: ignore[attr-defined]
+        lower: int = node.lower  # type: ignore[attr-defined]
+        upper: int = node.upper  # type: ignore[attr-defined]
+        mask, non_ascii = 0, upper >= 128
+        for c in range(max(0, lower), min(127, upper) + 1):
+            mask |= 1 << c
+            if ign:
+                ch = chr(c)
+                for alt in (ch.lower(), ch.upper()):
+                    if len(alt) == 1 and ord(alt) < 128:
+                        mask |= 1 << ord(alt)
+                if ch.lower() in ("i", "k", "s"):
+                    non_ascii = True
+        if not node.positive:  # type: ignore[attr-defined]
+            return _ALL_ASCII ^ mask, True, False
+        return mask, non_ascii, False
+    if node_type == "SetUnion":
+        mask, non_ascii = 0, False
+        for item in node.items:  # type: ignore[attr-defined]
+            im, ina, _ = _node_first_bytes(item)
+            mask |= im
+            non_ascii |= ina
+        if not node.positive:  # type: ignore[attr-defined]
+            return _ALL_ASCII ^ mask, True, False
+        return mask, non_ascii, False
+    if node_type == "Property":
+        mask = 0
+        for c in range(128):
+            if node.matches(c):  # type: ignore[attr-defined]
+                mask |= 1 << c
+        # Conservative for Unicode properties: allow non-ASCII bytes.
+        return mask, True, False
+    if node_type == "Any":
+        return _ALL_ASCII ^ (1 << 10), True, False
+    if node_type == "AnyAll":
+        return _ALL_ASCII, True, False
+    # Unknown AST node: conservatively allow any leading byte.
+    return _ALL_ASCII, True, False  # pragma: no cover
+
+
+def _node_needs_suffix(node: object, at_start: bool) -> bool:
+    r"""Return True if ``node`` depends on ``forward_string[pos:]`` starting at 0.
+
+    ``Pattern.match(text, pos)`` anchors ``^`` and ``\A`` to index 0 of ``text``
+    and lets leading lookbehinds / ``\b`` inspect ``text[pos - 1]``. Patterns
+    using those constructs must match against the remaining suffix instead.
+    """
+    node_type = type(node).__name__
+    if node_type in ("StartOfString", "StartOfStringLine"):
+        return True
+    if node_type == "Boundary":
+        return at_start
+    if node_type == "LookAround":
+        if at_start and getattr(node, "behind", False):
+            return True
+        return _node_needs_suffix(node.subpattern, at_start)  # type: ignore[attr-defined]
+    if node_type == "Sequence":
+        cur_start = at_start
+        for item in node.items:  # type: ignore[attr-defined]
+            if _node_needs_suffix(item, cur_start):
+                return True
+            if cur_start and not _node_first_bytes(item)[2]:
+                cur_start = False
+        return False
+    if node_type == "Branch":
+        return any(
+            _node_needs_suffix(branch, at_start)
+            for branch in node.branches  # type: ignore[attr-defined]
+        )
+    if node_type in ("Group", "Atomic", "GreedyRepeat", "LazyRepeat"):
+        return _node_needs_suffix(node.subpattern, at_start)  # type: ignore[attr-defined]
+    if node_type in (
+        "Character",
+        "Range",
+        "SetUnion",
+        "Property",
+        "Any",
+        "AnyAll",
+        "EndOfString",
+        "EndOfStringLine",
+        "ZeroWidthBase",
+    ):
+        return False
+    # Unknown or reference nodes (e.g. RefGroup, CallGroup) may be nullable at
+    # offset 0 (allowing a following lookbehind to see before `pos`), so fall
+    # back conservatively when still at_start.
+    return at_start
+
+
+@lru_cache(maxsize=None)
+def _parse_regex_pattern(pattern: str) -> object:
+    rc: Any = _regex_core
+    return rc._parse_pattern(
+        rc.Source(pattern),
+        rc.Info(rc.DOTALL, pattern),
+    )
+
+
+@lru_cache(maxsize=None)
+def compute_first_byte_set(pattern: str) -> tuple[int, int, bool]:
+    """Compute ``(ascii_lo, ascii_hi, non_ascii)`` for a regex pattern."""
+    parsed = _parse_regex_pattern(pattern)
+    mask, non_ascii, nullable = _node_first_bytes(parsed)
+    if nullable:
+        mask, non_ascii = _ALL_ASCII, True
+    return mask & _MASK_64, (mask >> 64) & _MASK_64, non_ascii
+
+
+@lru_cache(maxsize=None)
+def _needs_suffix_match(pattern: str) -> bool:
+    """Return True if ``pattern`` cannot use ``Pattern.match(text, pos)`` safely."""
+    return _node_needs_suffix(_parse_regex_pattern(pattern), True)
 
 
 class BlockTracker:
@@ -327,10 +509,15 @@ class RegexLexer(StringLexer):
 
     def __post_init__(self) -> None:
         """Handle setup for RegexLexer."""
-        # We might want to configure this at some point, but for now, newlines
-        # do get matched by .
-        flags = regex.DOTALL
-        self._compiled_regex = regex.compile(self.template, flags)
+        # Prefer stdlib `re` (~2x faster per .match() call than third-party
+        # `regex`) and fall back to `regex` for patterns using features stdlib
+        # `re` does not support (e.g. `\p{L}`, `(?R)`, duplicate named groups,
+        # or `(?>...)` on Python 3.10).
+        self._compiled_regex: Union[re.Pattern[str], regex.Pattern[str]]
+        try:
+            self._compiled_regex = re.compile(self.template, re.DOTALL)
+        except re.error:
+            self._compiled_regex = regex.compile(self.template, regex.DOTALL)
 
     def _match(self, forward_string: str) -> Optional[LexedElement]:
         """Use regexes to match chunks."""
@@ -739,6 +926,183 @@ def _iter_segments(
         )
 
 
+_MATCHER_STRING = 0
+_MATCHER_REGEX = 1
+_MATCHER_CUSTOM = 2
+
+_DispatchEntry = tuple["StringLexer", int, Any, Any]
+_FirstByteDispatch = tuple[
+    tuple[tuple[_DispatchEntry, ...], ...], tuple[_DispatchEntry, ...]
+]
+
+
+def _build_dispatch(lexer_matchers: Sequence[StringLexer]) -> _FirstByteDispatch:
+    """Build a 128-entry ASCII + non-ASCII first-byte dispatch table."""
+    ascii_buckets: list[list[_DispatchEntry]] = [[] for _ in range(128)]
+    non_ascii_bucket: list[_DispatchEntry] = []
+
+    for matcher in lexer_matchers:
+        m_type = type(matcher)
+        if m_type is StringLexer and matcher.template:
+            tmpl = matcher.template
+            b0 = ord(tmpl[0])
+            entry: _DispatchEntry = (
+                matcher,
+                _MATCHER_STRING,
+                tmpl,
+                (len(tmpl), matcher.subdivider is not None),
+            )
+            if b0 < 128:
+                ascii_buckets[b0].append(entry)
+            else:
+                non_ascii_bucket.append(entry)
+        elif m_type is RegexLexer:
+            assert isinstance(matcher, RegexLexer)
+            lo, hi, non_ascii = compute_first_byte_set(matcher.template)
+            if _needs_suffix_match(matcher.template):
+                entry = (matcher, _MATCHER_CUSTOM, None, None)
+            else:
+                entry = (
+                    matcher,
+                    _MATCHER_REGEX,
+                    matcher._compiled_regex,
+                    matcher.subdivider is not None,
+                )
+            for b in range(64):
+                if lo & (1 << b):
+                    ascii_buckets[b].append(entry)
+            for b in range(64):
+                if hi & (1 << b):
+                    ascii_buckets[b + 64].append(entry)
+            if non_ascii:
+                non_ascii_bucket.append(entry)
+        else:
+            # Custom matcher subclass (or empty-template StringLexer):
+            # conservatively include in every bucket and delegate to .match().
+            entry = (matcher, _MATCHER_CUSTOM, None, None)
+            for bucket in ascii_buckets:
+                bucket.append(entry)
+            non_ascii_bucket.append(entry)
+
+    return (
+        tuple(tuple(b) for b in ascii_buckets),
+        tuple(non_ascii_bucket),
+    )
+
+
+_MAX_MATCHER_LIST_CACHE = 32
+_MATCHER_LIST_DISPATCH_CACHE: OrderedDict[
+    int, tuple[list[StringLexer], tuple[StringLexer, ...], _FirstByteDispatch]
+] = OrderedDict()
+
+
+def _matchers_unchanged(
+    snapshot: tuple[StringLexer, ...], lexer_matchers: list[StringLexer]
+) -> bool:
+    return len(snapshot) == len(lexer_matchers) and all(
+        a is b for a, b in zip(snapshot, lexer_matchers)
+    )
+
+
+def _get_matchers_dispatch(lexer_matchers: list[StringLexer]) -> _FirstByteDispatch:
+    """Return a cached dispatch table for ``lexer_matchers`` (bounded LRU)."""
+    key = id(lexer_matchers)
+    cached = _MATCHER_LIST_DISPATCH_CACHE.get(key)
+    if (
+        cached is not None
+        and cached[0] is lexer_matchers
+        and _matchers_unchanged(cached[1], lexer_matchers)
+    ):
+        _MATCHER_LIST_DISPATCH_CACHE.move_to_end(key)
+        return cached[2]
+    dispatch = _build_dispatch(lexer_matchers)
+    _MATCHER_LIST_DISPATCH_CACHE[key] = (
+        lexer_matchers,
+        tuple(lexer_matchers),
+        dispatch,
+    )
+    _MATCHER_LIST_DISPATCH_CACHE.move_to_end(key)
+    if len(_MATCHER_LIST_DISPATCH_CACHE) > _MAX_MATCHER_LIST_CACHE:
+        _MATCHER_LIST_DISPATCH_CACHE.popitem(last=False)
+    return dispatch
+
+
+def _get_dialect_dispatch(
+    dialect_obj: Any, lexer_matchers: list[StringLexer]
+) -> _FirstByteDispatch:
+    """Return a cached first-byte dispatch table for ``dialect_obj``."""
+    cached = getattr(dialect_obj, "_py_lexer_dispatch", None)
+    if (
+        cached is not None
+        and cached[0] is lexer_matchers
+        and _matchers_unchanged(cached[1], lexer_matchers)
+    ):
+        dispatch: _FirstByteDispatch = cached[2]
+        return dispatch
+    dispatch = _build_dispatch(lexer_matchers)
+    dialect_obj._py_lexer_dispatch = (
+        lexer_matchers,
+        tuple(lexer_matchers),
+        dispatch,
+    )
+    return dispatch
+
+
+def _lex_match_dispatch(forward_string: str, dispatch: _FirstByteDispatch) -> LexMatch:
+    """Iteratively match ``forward_string`` using first-byte dispatch and ``pos``."""
+    n = len(forward_string)
+    if n == 0:
+        return LexMatch("", [])
+
+    ascii_buckets, non_ascii_bucket = dispatch
+    elem_buff: list[LexedElement] = []
+    append = elem_buff.append
+    extend = elem_buff.extend
+    pos = 0
+
+    while pos < n:
+        o = ord(forward_string[pos])
+        bucket = ascii_buckets[o] if o < 128 else non_ascii_bucket
+        for matcher, kind, obj, extra in bucket:
+            if kind == _MATCHER_REGEX:
+                mt = obj.match(forward_string, pos)
+                if mt is not None:
+                    end = mt.end()
+                    if end > pos:
+                        elem = LexedElement(forward_string[pos:end], matcher)
+                        if extra:
+                            extend(matcher._subdivide(elem))
+                        else:
+                            append(elem)
+                        pos = end
+                        break
+                    else:  # pragma: no cover
+                        lexer_logger.warning(
+                            f"Zero length Lex item returned from {matcher.name!r}. "
+                            "Report this as a bug."
+                        )
+            elif kind == _MATCHER_STRING:
+                if forward_string.startswith(obj, pos):
+                    elem = LexedElement(obj, matcher)
+                    tmpl_len, has_subdivider = extra
+                    if has_subdivider:
+                        extend(matcher._subdivide(elem))
+                    else:
+                        append(elem)
+                    pos += tmpl_len
+                    break
+            else:
+                res = matcher.match(forward_string[pos:])
+                if res.elements:
+                    extend(res.elements)
+                    pos = n - len(res.forward_string)
+                    break
+        else:
+            return LexMatch(forward_string[pos:], elem_buff)
+
+    return LexMatch("", elem_buff)
+
+
 class PyLexer:
     """The Lexer class actually does the lexing step."""
 
@@ -755,7 +1119,10 @@ class PyLexer:
         # Use the provided config or create one from the dialect.
         self.config = config or FluffConfig.from_kwargs(dialect=dialect)
         # Store the matchers
-        self.lexer_matchers = self.config.get("dialect_obj").get_lexer_matchers()
+        dialect_obj = self.config.get("dialect_obj")
+        self.lexer_matchers = dialect_obj.get_lexer_matchers()
+        self._dispatch_matchers = self.lexer_matchers
+        self._dispatch = _get_dialect_dispatch(dialect_obj, self.lexer_matchers)
 
         self.last_resort_lexer = last_resort_lexer or RegexLexer(
             "<unlexable>",
@@ -816,9 +1183,14 @@ class PyLexer:
             )
             return client_lexer.lex(str_buff)
 
+        dispatch = (
+            self._dispatch
+            if self.lexer_matchers is self._dispatch_matchers
+            else _build_dispatch(self.lexer_matchers)
+        )
         element_buffer: list[LexedElement] = []
         while True:
-            res = self.lex_match(str_buff, self.lexer_matchers)
+            res = _lex_match_dispatch(str_buff, dispatch)
             element_buffer += res.elements
             if res.forward_string:
                 resort_res = self.last_resort_lexer.match(res.forward_string)
@@ -884,22 +1256,9 @@ class PyLexer:
     @staticmethod
     def lex_match(forward_string: str, lexer_matchers: list[StringLexer]) -> LexMatch:
         """Iteratively match strings using the selection of submatchers."""
-        elem_buff: list[LexedElement] = []
-        while True:
-            if len(forward_string) == 0:
-                return LexMatch(forward_string, elem_buff)
-            for matcher in lexer_matchers:
-                res = matcher.match(forward_string)
-                if res.elements:
-                    # If we have new segments then whoop!
-                    elem_buff += res.elements
-                    forward_string = res.forward_string
-                    # Cycle back around again and start with the top
-                    # matcher again.
-                    break
-            else:
-                # We've got so far, but now can't match. Return
-                return LexMatch(forward_string, elem_buff)
+        return _lex_match_dispatch(
+            forward_string, _get_matchers_dispatch(lexer_matchers)
+        )
 
     @staticmethod
     def map_template_slices(

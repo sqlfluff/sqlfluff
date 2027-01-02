@@ -928,3 +928,157 @@ def test__block_tracker_instances_are_isolated():
     tracker_a.exit()
     assert tracker_a._stack == []
     assert len(tracker_b._stack) == 1
+
+
+@pytest.mark.parametrize(
+    "pattern,expected_chars,expect_non_ascii",
+    [
+        # Plain ASCII char and case-insensitive (incl. dotted/dotless i, Kelvin k, long-s)
+        (r"abc", {"a"}, False),
+        (r"(?i)a", {"a", "A"}, False),
+        (r"(?i)i", {"i", "I"}, True),
+        (r"(?i)k", {"k", "K"}, True),
+        (r"(?i)s", {"s", "S"}, True),
+        # Non-ASCII literal char and negated char
+        ("\u00e9", set(), True),
+        (r"[^a]", set("bc09"), True),
+        # Ranges: plain, case-insensitive, i/k/s in range, negated, non-ASCII
+        (r"[a-c]", {"a", "b", "c"}, False),
+        (r"(?i)[a-c]", {"a", "b", "c", "A", "B", "C"}, False),
+        (r"(?i)[h-j]", {"h", "i", "j", "H", "I", "J"}, True),
+        (r"(?i)[j-l]", {"j", "k", "l", "J", "K", "L"}, True),
+        (r"[^a-z]", {"0", "A"}, True),
+        ("[\u00e0-\u00ff]", set(), True),
+        # SetUnion (positive & negated), Property, Any (non-DOTALL) & AnyAll
+        (r"[a-b0-1]", {"a", "b", "0", "1"}, False),
+        (r"[^a-b0-1]", {"c", "9"}, True),
+        (r"\d+", {"0", "9"}, True),
+        (r"(?-s).", {"a", "0"}, True),
+        (r".", {"a", "\n"}, True),
+        # Sequence with nullable prefix, Branch, Group, Atomic, Repeat, LookAround
+        (r"(?:a)?b", {"a", "b"}, False),
+        (r"(?>a|b)c", {"a", "b"}, False),
+        (r"\b(?:x|y)", {"x", "y"}, False),
+        # Entirely nullable pattern allows any leading byte
+        (r"a*", {"a", "z", "\n"}, True),
+    ],
+)
+def test__compute_first_byte_set(pattern, expected_chars, expect_non_ascii):
+    """Verify compute_first_byte_set covers every AST node kind soundly."""
+    from sqlfluff.core.parser.lexer import compute_first_byte_set
+
+    lo, hi, non_ascii = compute_first_byte_set(pattern)
+    mask = lo | (hi << 64)
+    assert non_ascii is expect_non_ascii
+    for ch in expected_chars:
+        assert mask & (1 << ord(ch)), f"{ch!r} missing from first_byte_set({pattern!r})"
+
+
+def test__py_lexer_dispatch_edge_cases():
+    """Verify first-byte dispatch on empty input, non-ASCII, subdividers, and custom matchers."""
+    import re as stdlib_re
+
+    import regex
+
+    from sqlfluff.core.parser.lexer import LexedElement, PyLexer
+
+    # RegexLexer uses stdlib re when possible and falls back to regex for \p{L}.
+    re_matcher = RegexLexer("word", r"[a-z]+", CodeSegment)
+    assert isinstance(re_matcher._compiled_regex, stdlib_re.Pattern)
+    regex_matcher = RegexLexer("uword", r"[\p{L}]+", CodeSegment)
+    assert isinstance(regex_matcher._compiled_regex, regex.Pattern)
+
+    # Empty string returns empty LexMatch immediately.
+    empty_res = PyLexer.lex_match("", [re_matcher])
+    assert empty_res.forward_string == ""
+    assert empty_res.elements == []
+
+    # Non-ASCII StringLexer + StringLexer with subdivider + custom subclass.
+    class CustomPrefixLexer(StringLexer):
+        def _match(self, forward_string: str):
+            if forward_string.startswith("!"):
+                return LexedElement("!", self)
+            return None
+
+    non_ascii_str = StringLexer("euro", "\u20ac", CodeSegment)
+    subdivided_str = StringLexer(
+        "pair",
+        "a;b",
+        CodeSegment,
+        subdivider=StringLexer("semi", ";", CodeSegment),
+    )
+    custom_matcher = CustomPrefixLexer("bang", "!", CodeSegment)
+
+    res = PyLexer.lex_match(
+        "\u20aca;b!foo?",
+        [non_ascii_str, subdivided_str, custom_matcher, re_matcher],
+    )
+    assert [e.raw for e in res.elements] == ["\u20ac", "a", ";", "b", "!", "foo"]
+    assert res.forward_string == "?"
+
+    # Replacing lexer_matchers on a PyLexer instance invalidates cached dispatch.
+    lex = PyLexer(config=FluffConfig(overrides={"dialect": "ansi"}))
+    lex.lexer_matchers = [StringLexer("x", "x", CodeSegment)]
+    elems = lex.lex_elements("xx")
+    assert [e.raw for e in elems] == ["x", "x"]
+
+    # Case-insensitive `i` must match Unicode folds İ (U+0130) and ı (U+0131).
+    ci_i_matcher = RegexLexer("ci_i", r"(?i)i+", CodeSegment)
+    ci_res = PyLexer.lex_match("\u0130\u0131i", [ci_i_matcher])
+    assert [e.raw for e in ci_res.elements] == ["\u0130\u0131i"]
+    assert ci_res.forward_string == ""
+
+    # Patterns anchored with ^, \A, leading \b, leading lookbehind, or a
+    # nullable backreference before a lookbehind must preserve suffix matching.
+    anchored_matchers = [
+        StringLexer("prefix", "x", CodeSegment),
+        RegexLexer("caret", r"^foo", CodeSegment),
+        RegexLexer("abs_start", r"\Abar", CodeSegment),
+        RegexLexer("lead_lb", r"(?<!x)baz", CodeSegment),
+        RegexLexer("lead_boundary", r"\bqux", CodeSegment),
+        RegexLexer("lookahead_caret", r"(?=^z)z", CodeSegment),
+        RegexLexer("ref_before_lb", r"(a*)\1(?<!x)w", CodeSegment),
+    ]
+    anch_res = PyLexer.lex_match("xfooxbarxbazxquxxzxw", anchored_matchers)
+    assert [e.raw for e in anch_res.elements] == [
+        "x",
+        "foo",
+        "x",
+        "bar",
+        "x",
+        "baz",
+        "x",
+        "qux",
+        "x",
+        "z",
+        "x",
+        "w",
+    ]
+    assert anch_res.forward_string == ""
+
+    # Verify _get_matchers_dispatch reuses cached entries, invalidates on
+    # same-length in-place replacement, and evicts oldest entries past max size.
+    from sqlfluff.core.parser.lexer import (
+        _MATCHER_LIST_DISPATCH_CACHE,
+        _MAX_MATCHER_LIST_CACHE,
+    )
+
+    cached_dispatch = _MATCHER_LIST_DISPATCH_CACHE[id(anchored_matchers)][2]
+    res_hit = PyLexer.lex_match("xfoo", anchored_matchers)
+    assert [e.raw for e in res_hit.elements] == ["x", "foo"]
+    assert _MATCHER_LIST_DISPATCH_CACHE[id(anchored_matchers)][2] is cached_dispatch
+
+    # Same-length in-place mutation must invalidate the cached dispatch.
+    mut_matchers = [StringLexer("a", "a", CodeSegment)]
+    assert [e.raw for e in PyLexer.lex_match("a", mut_matchers).elements] == ["a"]
+    old_mut_dispatch = _MATCHER_LIST_DISPATCH_CACHE[id(mut_matchers)][2]
+    mut_matchers[0] = StringLexer("b", "b", CodeSegment)
+    assert [e.raw for e in PyLexer.lex_match("b", mut_matchers).elements] == ["b"]
+    assert _MATCHER_LIST_DISPATCH_CACHE[id(mut_matchers)][2] is not old_mut_dispatch
+
+    temp_lists = [[StringLexer(f"s{i}", "a", CodeSegment)] for i in range(35)]
+    for lst in temp_lists:
+        assert [e.raw for e in PyLexer.lex_match("a", lst).elements] == ["a"]
+    assert len(_MATCHER_LIST_DISPATCH_CACHE) == _MAX_MATCHER_LIST_CACHE
+    assert id(temp_lists[0]) not in _MATCHER_LIST_DISPATCH_CACHE
+    assert id(temp_lists[-1]) in _MATCHER_LIST_DISPATCH_CACHE
