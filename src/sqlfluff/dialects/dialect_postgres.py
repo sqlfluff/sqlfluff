@@ -750,9 +750,18 @@ postgres_dialect.add(
         Sequence("VALIDATOR", Ref("FunctionNameSegment")),
         Sequence("NO", "VALIDATOR"),
     ),
-    # https://www.postgresql.org/docs/17/sql-createtable.html
-    # https://www.postgresql.org/docs/17/sql-altertable.html
+    # https://www.postgresql.org/docs/current/sql-createtable.html
+    # https://www.postgresql.org/docs/current/sql-altertable.html
     ColumnStorageModeGrammar=OneOf("PLAIN", "EXTERNAL", "EXTENDED", "MAIN", "DEFAULT"),
+    # CREATE TABLE and ALTER TABLE ADD COLUMN share the same column options.
+    ColumnDefinitionOptionsGrammar=AnyNumberOf(
+        Ref("ColumnConstraintSegment"),
+        # COLLATE can come before or after column constraints.
+        Sequence("COLLATE", Ref("CollationReferenceSegment")),
+        # Column STORAGE (PostgreSQL 16+) and COMPRESSION (PostgreSQL 14+).
+        Sequence("STORAGE", Ref("ColumnStorageModeGrammar")),
+        Sequence("COMPRESSION", Ref("ParameterNameSegment")),
+    ),
     CreateUserMappingGrammar=Sequence("CREATE", "USER", "MAPPING"),
     SessionInformationUserFunctionsGrammar=OneOf(
         "USER", "CURRENT_ROLE", "CURRENT_USER", "SESSION_USER"
@@ -3776,7 +3785,7 @@ class AlterTableStatementSegment(ansi.AlterTableStatementSegment):
 class AlterTableActionSegment(BaseSegment):
     """Alter Table Action Segment.
 
-    https://www.postgresql.org/docs/13/sql-altertable.html
+    https://www.postgresql.org/docs/current/sql-altertable.html
     """
 
     type = "alter_table_action_segment"
@@ -3788,8 +3797,7 @@ class AlterTableActionSegment(BaseSegment):
             Ref("IfNotExistsGrammar", optional=True),
             Ref("ColumnReferenceSegment"),
             Ref("DatatypeSegment"),
-            Sequence("COLLATE", Ref("CollationReferenceSegment"), optional=True),
-            AnyNumberOf(Ref("ColumnConstraintSegment")),
+            Ref("ColumnDefinitionOptionsGrammar", optional=True),
         ),
         Sequence(
             "DROP",
@@ -9777,19 +9785,7 @@ class ColumnDefinitionSegment(ansi.ColumnDefinitionSegment):
     match_grammar: Matchable = Sequence(
         Ref("SingleIdentifierGrammar"),
         Ref("DatatypeSegment"),
-        AnyNumberOf(
-            # A single COLLATE segment can come before or
-            # after constraint segments
-            Ref("ColumnConstraintSegment"),
-            Sequence(
-                "COLLATE",
-                Ref("CollationReferenceSegment"),
-            ),
-            # Column STORAGE (PostgreSQL 16+) and COMPRESSION (PostgreSQL 14+).
-            # https://www.postgresql.org/docs/17/sql-createtable.html
-            Sequence("STORAGE", Ref("ColumnStorageModeGrammar")),
-            Sequence("COMPRESSION", Ref("ParameterNameSegment")),
-        ),
+        Ref("ColumnDefinitionOptionsGrammar", optional=True),
     )
 
 
