@@ -804,6 +804,7 @@ def test__templater_python_dot_notation_linear_time(in_str):
         ("stub", "SELECT {missing}, {a.b}, {known}", "SELECT stub, stub, 7"),
         ("0", "SELECT {count:03d}", "SELECT 000"),
         ("False", "SELECT {flag}", "SELECT False"),
+        ("None", "SELECT {missing}, {a.b!r}, {missing!s}", "SELECT None, None, None"),
     ],
 )
 def test_python_default_value(default, query, expected):

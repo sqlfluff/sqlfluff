@@ -280,11 +280,15 @@ class PythonTemplater(RawTemplater):
         live_context = self.get_context(fname, config)
         ignore_templating = config and "templating" in config.get("ignore")
 
+        missing = object()
         default_value = (
-            config.get("default_value", section=("templater", "python"))
+            config.get(
+                "default_value", section=("templater", "python"), default=missing
+            )
             if config
-            else None
+            else missing
         )
+        has_default = default_value is not missing
 
         def render_func(raw_str: str) -> str:
             """Render the string using the captured live_context.
@@ -304,7 +308,7 @@ class PythonTemplater(RawTemplater):
                 raw_str_with_dot_notation_hack,
             )
 
-            if ignore_templating or default_value is not None:
+            if ignore_templating or has_default:
                 # Explicit variables take precedence over the configured default.
                 # Without a default, ignore=templating uses the field name.
                 class _FallbackValue:
@@ -318,21 +322,13 @@ class PythonTemplater(RawTemplater):
                         self.name = name
 
                     def __str__(self) -> str:
-                        return (
-                            str(default_value)
-                            if default_value is not None
-                            else self.name
-                        )
+                        return str(default_value) if has_default else self.name
 
                     def __repr__(self) -> str:
-                        return (
-                            repr(default_value)
-                            if default_value is not None
-                            else self.name
-                        )
+                        return repr(default_value) if has_default else self.name
 
                     def __format__(self, format_spec: str) -> str:
-                        if default_value is not None:
+                        if has_default:
                             return format(default_value, format_spec)
                         return str(self)
 
