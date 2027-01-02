@@ -981,6 +981,164 @@ def test__context_in_env_is_loaded(
     assert str(var_value) in processed.templated_str
 
 
+def test__flags_config_must_be_mapping(dbt_templater, dbt_fluff_config):
+    """A non-mapping flags value should raise a user error."""
+    config_dict = deepcopy(dbt_fluff_config)
+    config_dict["templater"]["dbt"]["flags"] = "full_refresh"
+    dbt_templater.sqlfluff_config = FluffConfig(config_dict)
+
+    with pytest.raises(SQLFluffUserError, match="flags must be a mapping"):
+        dbt_templater._get_dbt_flags()
+
+
+@pytest.mark.parametrize(
+    ("flag_value", "expected"),
+    [
+        (True, "full_refresh"),
+        (False, "incremental"),
+    ],
+)
+def test__flags_full_refresh_changes_compiled_sql(
+    project_dir,
+    dbt_templater,
+    dbt_fluff_config,
+    flag_value,
+    expected,
+):
+    """`flags.FULL_REFRESH` branches should compile from templater config."""
+    config_dict = deepcopy(dbt_fluff_config)
+    config_dict["templater"]["dbt"]["flags"] = {"full_refresh": flag_value}
+    config = FluffConfig(config_dict)
+
+    path = Path(project_dir) / "models/flags_full_refresh.sql"
+    processed, violations = dbt_templater.process(
+        in_str=path.read_text(), fname=str(path), config=config
+    )
+
+    assert violations == []
+    assert expected in processed.templated_str
+
+
+def _initialise_dbt_flags():
+    """Initialise dbt's global flags object the way dbt itself does.
+
+    Mirrors `dbt.flags.set_from_args()`: build a real `Flags` object
+    from the CLI defaults and register it as the global flags object.
+    Returns the global flags object.
+    """
+    from dbt import flags as dbt_flags
+    from dbt.cli.flags import Flags
+    from dbt.cli.main import cli
+
+    ctx = cli.make_context("run", ["run"])
+    dbt_flags.set_flags(Flags(ctx, None))
+    return dbt_flags.get_flags()
+
+
+def _set_flags_config(dbt_templater, dbt_fluff_config, flags_config):
+    """Point a templater instance at a config with the given flags."""
+    config_dict = deepcopy(dbt_fluff_config)
+    config_dict["templater"]["dbt"]["flags"] = flags_config
+    dbt_templater.sqlfluff_config = FluffConfig(config_dict)
+
+
+def test__flags_unknown_and_unsupported_keys_are_ignored(
+    dbt_templater, dbt_fluff_config
+):
+    """Flags outside the allowlist should be ignored with a warning."""
+    target = _initialise_dbt_flags()
+    _set_flags_config(
+        dbt_templater,
+        dbt_fluff_config,
+        {
+            "not_a_real_flag": True,
+            # A real dbt flag, but deliberately not settable from config
+            # because the templater disables dbt tracking itself.
+            "send_anonymous_usage_stats": False,
+            "full_refresh": True,
+        },
+    )
+    try:
+        with fluff_log_catcher(logging.WARNING, "sqlfluff.templater") as caplog:
+            dbt_templater._apply_configured_dbt_flags()
+        # The allowlisted flag was applied...
+        assert target.FULL_REFRESH is True
+        # ...the unknown flag was not created on the flags object...
+        assert not hasattr(target, "NOT_A_REAL_FLAG")
+        # ...and the excluded flag kept its previous value.
+        assert target.SEND_ANONYMOUS_USAGE_STATS is True
+        assert "not_a_real_flag" in caplog.text
+        assert "send_anonymous_usage_stats" in caplog.text
+    finally:
+        dbt_templater._restore_configured_dbt_flags()
+
+
+def test__flags_values_with_wrong_type_are_ignored(dbt_templater, dbt_fluff_config):
+    """Flag values of the wrong type should be ignored with a warning."""
+    target = _initialise_dbt_flags()
+    _set_flags_config(
+        dbt_templater,
+        dbt_fluff_config,
+        {
+            # Strings are not booleans, even plausible-looking ones.
+            "full_refresh": "true",
+            # bool is a subclass of int, but is not a valid value for
+            # an integer flag.
+            "printer_width": True,
+            "maximum_seed_size_mib": 2.5,
+            # A correctly typed value, which should be applied.
+            "partial_parse": False,
+        },
+    )
+    try:
+        with fluff_log_catcher(logging.WARNING, "sqlfluff.templater") as caplog:
+            dbt_templater._apply_configured_dbt_flags()
+        assert target.FULL_REFRESH is False
+        assert target.PRINTER_WIDTH == 80
+        assert target.MAXIMUM_SEED_SIZE_MIB == 1
+        assert target.PARTIAL_PARSE is False
+        assert "full_refresh" in caplog.text
+        assert "printer_width" in caplog.text
+        assert "maximum_seed_size_mib" in caplog.text
+    finally:
+        dbt_templater._restore_configured_dbt_flags()
+
+
+def test__flags_are_restored_after_apply(dbt_templater, dbt_fluff_config):
+    """Applying configured flags should be undone by restoring."""
+    target = _initialise_dbt_flags()
+    _set_flags_config(dbt_templater, dbt_fluff_config, {"full_refresh": True})
+    assert target.FULL_REFRESH is False
+    assert target.full_refresh is False
+    dbt_templater._apply_configured_dbt_flags()
+    assert target.FULL_REFRESH is True
+    assert target.full_refresh is True
+    dbt_templater._restore_configured_dbt_flags()
+    assert target.FULL_REFRESH is False
+    assert target.full_refresh is False
+
+
+def test__flags_are_restored_after_process(
+    project_dir, dbt_templater, dbt_fluff_config
+):
+    """Configured flags should not leak out of a `process()` call."""
+    from dbt import flags as dbt_flags
+
+    config_dict = deepcopy(dbt_fluff_config)
+    config_dict["templater"]["dbt"]["flags"] = {"full_refresh": True}
+    config = FluffConfig(config_dict)
+
+    path = Path(project_dir) / "models/flags_full_refresh.sql"
+    processed, violations = dbt_templater.process(
+        in_str=path.read_text(), fname=str(path), config=config
+    )
+    assert violations == []
+    # The configured flag took effect during rendering...
+    assert "full_refresh" in processed.templated_str
+    # ...but dbt's global flags are back to their defaults afterwards.
+    assert dbt_flags.get_flags().FULL_REFRESH is False
+
+
 def test__dbt_log_supression(dbt_project_folder):
     """Test that when we try and parse in JSON format we get JSON.
 
