@@ -16,6 +16,7 @@ from sqlfluff.core.parser import (
     CompositeBinaryOperatorSegment,
     CompositeComparisonOperatorSegment,
     Conditional,
+    ConfigEnabled,
     Dedent,
     Delimited,
     IdentifierSegment,
@@ -4604,6 +4605,36 @@ class NextValueSequenceSegment(BaseSegment):
     )
 
 
+# IF/WHILE bodies. By default the body is indented, including BEGIN/END.
+# With indented_begin_end = False, BEGIN/END, TRY/CATCH and ATOMIC blocks
+# align with the parent keyword, like braces in C-style languages. A
+# single-statement body stays indented.
+#
+# The Indent/Dedent pair around the body lives at the call sites (as direct
+# elements of the IF/WHILE Sequence, exactly as upstream) so that the indent
+# meta keeps its position ahead of the newline before the body; rules such
+# as TQ05 rely on that layout. The ConfigEnabled branch below therefore
+# cancels that pair with a leading Dedent and a trailing Indent: the block
+# itself then sits at the parent keyword's level while the metas stay
+# balanced for anything that follows.
+TsqlConditionalBodyGrammar = OneOf(
+    ConfigEnabled(
+        Sequence(
+            Dedent,
+            OneOf(
+                Ref("BeginEndSegment"),
+                Ref("AtomicBeginEndSegment"),
+                Ref("TryCatchSegment"),
+            ),
+            Ref("DelimiterGrammar", optional=True),
+            Indent,
+        ),
+        indented_begin_end=False,
+    ),
+    Ref("StatementAndDelimiterGrammar"),
+)
+
+
 class IfExpressionStatement(BaseSegment):
     """IF-ELSE statement.
 
@@ -4615,7 +4646,7 @@ class IfExpressionStatement(BaseSegment):
     match_grammar = Sequence(
         Ref("IfClauseSegment"),
         Indent,
-        Ref("StatementAndDelimiterGrammar"),
+        TsqlConditionalBodyGrammar,
         Dedent,
         AnyNumberOf(
             # ELSE IF included explicitly to allow for correct indentation
@@ -4623,14 +4654,14 @@ class IfExpressionStatement(BaseSegment):
                 "ELSE",
                 Ref("IfClauseSegment"),
                 Indent,
-                Ref("StatementAndDelimiterGrammar"),
+                TsqlConditionalBodyGrammar,
                 Dedent,
             ),
         ),
         Sequence(
             "ELSE",
             Indent,
-            Ref("StatementAndDelimiterGrammar"),
+            TsqlConditionalBodyGrammar,
             Dedent,
             optional=True,
         ),
@@ -4662,7 +4693,7 @@ class WhileExpressionStatement(BaseSegment):
         "WHILE",
         Ref("ExpressionSegment"),
         Indent,
-        Ref("StatementAndDelimiterGrammar"),
+        TsqlConditionalBodyGrammar,
         Dedent,
     )
 
