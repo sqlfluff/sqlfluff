@@ -82,6 +82,8 @@ hive_dialect.sets("datetime_units").update(
 )
 
 hive_dialect.add(
+    # A hyphen which is part of a name, such as `hive.auto-convert.join`
+    HyphenSegment=StringParser("-", SymbolSegment, type="hyphen"),
     StartAngleBracketSegment=StringParser(
         "<", SymbolSegment, type="start_angle_bracket"
     ),
@@ -828,6 +830,13 @@ class TruncateStatementSegment(BaseSegment):
     )
 
 
+class SetConfigValueSegment(BaseSegment):
+    """The value of a `SET` statement, where spaces are part of the value."""
+
+    type = "set_config_value"
+    match_grammar = Ref("HiveSetValueGrammar")
+
+
 class SetStatementSegment(BaseSegment):
     """A `SET` statement.
 
@@ -851,7 +860,7 @@ class SetStatementSegment(BaseSegment):
                         Ref("ParameterNameSegment"),
                         AnyNumberOf(
                             Sequence(
-                                Ref("MinusSegment"),
+                                Ref("HyphenSegment"),
                                 Ref("ParameterNameSegment"),
                                 allow_gaps=False,
                             ),
@@ -862,7 +871,7 @@ class SetStatementSegment(BaseSegment):
                     allow_gaps=False,
                 ),
                 Ref("RawEqualsSegment"),
-                Ref("HiveSetValueGrammar"),
+                Ref("SetConfigValueSegment"),
             ),
             optional=True,
         ),

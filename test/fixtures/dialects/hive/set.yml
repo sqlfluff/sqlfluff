@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: 01080dc0de2134424e169a92ba18294a0643b0a4b88f46b3459b6f907d21735e
+_hash: 284023edbfba7cb342ec07fed550ffa53a3e6c41a0cde4f930fdb0a495e43dfd
 file:
 - statement:
     set_statement:
@@ -20,16 +20,18 @@ file:
       keyword: set
       parameter: foo
       raw_comparison_operator: '='
-      expression:
-        numeric_literal: '2'
+      set_config_value:
+        expression:
+          numeric_literal: '2'
 - statement_terminator: ;
 - statement:
     set_statement:
       keyword: set
       parameter: foo
       raw_comparison_operator: '='
-      expression:
-        quoted_literal: "'bar'"
+      set_config_value:
+        expression:
+          quoted_literal: "'bar'"
 - statement_terminator: ;
 - statement:
     set_statement:
@@ -38,8 +40,9 @@ file:
     - colon_delimiter: ':'
     - parameter: cat
     - raw_comparison_operator: '='
-    - expression:
-        quoted_literal: '"Chloe"'
+    - set_config_value:
+        expression:
+          quoted_literal: '"Chloe"'
 - statement_terminator: ;
 - statement:
     set_statement:
@@ -52,8 +55,9 @@ file:
     - dot: .
     - parameter: mb
     - raw_comparison_operator: '='
-    - expression:
-        numeric_literal: '12000'
+    - set_config_value:
+        expression:
+          numeric_literal: '12000'
 - statement_terminator: ;
 - statement:
     set_statement:
@@ -64,9 +68,10 @@ file:
     - dot: .
     - parameter: engine
     - raw_comparison_operator: '='
-    - expression:
-        column_reference:
-          naked_identifier: tez
+    - set_config_value:
+        expression:
+          column_reference:
+            naked_identifier: tez
 - statement_terminator: ;
 - statement:
     set_statement:
@@ -78,15 +83,16 @@ file:
     - parameter: enable
     - dot: .
     - parameter: final
-    - binary_operator: '-'
+    - hyphen: '-'
     - parameter: merge
     - dot: .
     - parameter: in
     - dot: .
     - parameter: output
     - raw_comparison_operator: '='
-    - expression:
-        boolean_literal: 'false'
+    - set_config_value:
+        expression:
+          boolean_literal: 'false'
 - statement_terminator: ;
 - statement:
     set_statement:
@@ -99,10 +105,11 @@ file:
     - dot: .
     - parameter: opts
     - raw_comparison_operator: '='
-    - expression:
-        sign_indicator: '-'
-        column_reference:
-          naked_identifier: Xmx13107m
+    - set_config_value:
+        expression:
+          sign_indicator: '-'
+          column_reference:
+            naked_identifier: Xmx13107m
 - statement_terminator: ;
 - statement:
     set_statement:
@@ -111,9 +118,10 @@ file:
     - colon_delimiter: ':'
     - parameter: schema
     - raw_comparison_operator: '='
-    - expression:
-        column_reference:
-          naked_identifier: schema_test
+    - set_config_value:
+        expression:
+          column_reference:
+            naked_identifier: schema_test
 - statement_terminator: ;
 - statement:
     set_statement:
@@ -122,36 +130,39 @@ file:
     - colon_delimiter: ':'
     - parameter: tbl
     - raw_comparison_operator: '='
-    - expression:
-        column_reference:
-          naked_identifier: tbl_test
+    - set_config_value:
+        expression:
+          column_reference:
+            naked_identifier: tbl_test
 - statement_terminator: ;
 - statement:
     set_statement:
       keyword: set
       parameter: datafilter
       raw_comparison_operator: '='
-      expression:
-      - numeric_literal: '2021'
-      - binary_operator: AND
-      - numeric_literal: '2022'
+      set_config_value:
+        expression:
+        - numeric_literal: '2021'
+        - binary_operator: AND
+        - numeric_literal: '2022'
 - statement_terminator: ;
 - statement:
     set_statement:
       keyword: set
       parameter: list
       raw_comparison_operator: '='
-      bracketed:
-      - start_bracket: (
-      - expression:
-          numeric_literal: '1'
-      - comma: ','
-      - expression:
-          numeric_literal: '2'
-      - comma: ','
-      - expression:
-          numeric_literal: '3'
-      - end_bracket: )
+      set_config_value:
+        bracketed:
+        - start_bracket: (
+        - expression:
+            numeric_literal: '1'
+        - comma: ','
+        - expression:
+            numeric_literal: '2'
+        - comma: ','
+        - expression:
+            numeric_literal: '3'
+        - end_bracket: )
 - statement_terminator: ;
 - statement:
     select_statement:

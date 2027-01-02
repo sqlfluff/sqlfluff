@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: 4077d3e4e6a6d8055f0e2f1229576b566fd4629df0b3f19748c15da6b2e3f901
+_hash: d7b586642b58781edc34f9e8c565979fefd80b7893943cc5aeb7c5fc96250e1b
 file:
 - statement:
     comment_clause:
@@ -256,8 +256,9 @@ file:
       - dot: .
       - naked_identifier: MYPACKAGE
     - keyword: VERSION
-    - numeric_literal: '8.0'
-    - numeric_literal: '.3'
+    - version_identifier:
+      - numeric_literal: '8.0'
+      - numeric_literal: '.3'
     - keyword: IS
     - quoted_literal: "'comment'"
 - statement_terminator: ;
@@ -451,8 +452,9 @@ file:
     - keyword: TYPE
     - naked_identifier: DB2
     - keyword: VERSION
-    - numeric_literal: '8.2'
-    - numeric_literal: '.3'
+    - version_identifier:
+      - numeric_literal: '8.2'
+      - numeric_literal: '.3'
     - keyword: IS
     - quoted_literal: "'comment'"
 - statement_terminator: ;
