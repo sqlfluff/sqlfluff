@@ -31,6 +31,7 @@ from sqlfluff.utils.reflow.respace import (
     determine_constraints,
     handle_respace__inline_with_space,
     handle_respace__inline_without_space,
+    predicate_keyword_align_spacing,
     process_spacing,
 )
 
@@ -284,9 +285,16 @@ class ReflowBlock(ReflowElement):
             keyword_line_position_configs,
             keyword_line_position_exclusions_configs,
         ) = parent_configs
+        spacing_before = block_config.spacing_before
+        if len(segments) == 1:
+            aligned = predicate_keyword_align_spacing(
+                segments[0], depth_info.stack_class_types, config
+            )
+            if aligned:
+                spacing_before = aligned
         return cls(
             segments=segments,
-            spacing_before=block_config.spacing_before,
+            spacing_before=spacing_before,
             spacing_after=block_config.spacing_after,
             line_position=block_config.line_position,
             depth_info=depth_info,
@@ -392,9 +400,16 @@ class ReflowBlock(ReflowElement):
                     else _DEFAULT_BLOCK_CONFIG
                 )
 
+        spacing_before = block_config.spacing_before
+        if len(segments) == 1:
+            aligned = predicate_keyword_align_spacing(
+                segments[0], depth_info.stack_class_types, config
+            )
+            if aligned:
+                spacing_before = aligned
         block = cls(
             segments,
-            block_config.spacing_before,
+            spacing_before,
             block_config.spacing_after,
             block_config.line_position,
             depth_info,
