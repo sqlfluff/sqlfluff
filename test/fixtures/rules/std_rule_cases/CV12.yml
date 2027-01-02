@@ -15,6 +15,34 @@ test_fail_ansi_right_join_without_fix:
 test_fail_ansi_full_outer_join_without_fix:
   fail_str: SELECT a.k, b.k FROM a FULL OUTER JOIN b WHERE a.k = b.k;
 
+test_fail_sqlite_inner_join_before_full_join_without_fix:
+  fail_str: |
+    SELECT COUNT(c.k) AS total
+    FROM a
+    INNER JOIN b
+    FULL JOIN c ON b.k = c.k
+    WHERE a.k = b.k;
+  configs:
+    core:
+      dialect: sqlite
+
+test_fail_join_before_right_join_using_without_fix:
+  fail_str: |
+    SELECT * FROM a JOIN b JOIN c ON b.k = c.k RIGHT OUTER JOIN d USING (id)
+    WHERE a.k = b.k;
+
+test_fail_join_before_left_join_with_fix:
+  fail_str: |
+    SELECT * FROM a JOIN b LEFT JOIN c ON b.k = c.k WHERE a.k = b.k;
+  fix_str: |
+    SELECT * FROM a JOIN b ON a.k = b.k LEFT JOIN c ON b.k = c.k;
+
+test_fail_join_after_full_join_with_fix:
+  fail_str: |
+    SELECT * FROM a FULL JOIN b ON a.k = b.k JOIN c WHERE b.k = c.k;
+  fix_str: |
+    SELECT * FROM a FULL JOIN b ON a.k = b.k JOIN c ON b.k = c.k;
+
 test_noop_select_comma:
   # this syntax is currently not covered by CV12
   pass_str: |
