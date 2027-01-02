@@ -43,6 +43,30 @@ def test_merge_delete_requires_where_clause() -> None:
     )
 
 
+@pytest.mark.parametrize(
+    "limit",
+    [
+        "10 % 2",
+        "10 MOD 2",
+        "10 | 2",
+        "10 << 2",
+        "SQL%BULK_ROWCOUNT()",
+        "SQL%BULK_ROWCOUNT(1, 2)",
+        "TRUE",
+        "a..b",
+        "n + END",
+        "n + CASE END",
+        "n + CLOSE c",
+        "2 + 3 LIMIT n",
+        "n +",
+        "",
+    ],
+)
+def test_fetch_rejects_invalid_limit(limit: str) -> None:
+    """Invalid LIMIT expressions must not become separate PL/SQL statements."""
+    assert _violations(f"BEGIN FETCH c BULK COLLECT INTO vals LIMIT {limit}; END;")
+
+
 # OraclePhysicalAttributesSegment - table-level attributes
 @pytest.mark.parametrize(
     "sql",

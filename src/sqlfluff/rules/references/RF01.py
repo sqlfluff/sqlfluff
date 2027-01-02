@@ -36,6 +36,11 @@ class RF01Query(Query):
     standalone_aliases: list[BaseSegment] = field(default_factory=list)
     parent_stack: tuple[BaseSegment, ...] = field(default_factory=tuple)
     is_dbt_bigquery: bool = False
+    # Cached results of `Rule_RF01._get_alias_targets`, keyed by `canonical`.
+    # Must be cleared whenever the aliases above change.
+    alias_targets: dict[bool, tuple[list[tuple[str, ...]], set[tuple[str, ...]]]] = (
+        field(default_factory=dict)
+    )
 
 
 class Rule_RF01(BaseRule):
@@ -206,6 +211,7 @@ class Rule_RF01(BaseRule):
                 # Record the available tables.
                 query.aliases += select_info.table_aliases
                 query.standalone_aliases += select_info.standalone_aliases
+                query.alias_targets.clear()
                 self.logger.debug(
                     "Aliases: %s %s",
                     [alias.ref_str for alias in select_info.table_aliases],
@@ -370,6 +376,31 @@ class Rule_RF01(BaseRule):
                 tbl_refs.append((tr, (tr.segments[0].normalize(tr.part),)))
         return tbl_refs
 
+    def _get_alias_targets(
+        self, query: RF01Query, *, canonical: bool = False
+    ) -> tuple[list[tuple[str, ...]], set[tuple[str, ...]]]:
+        """Get the names which the tables in a query can be referred to by.
+
+        Returns the names, and the distinct names ignoring case. These are the
+        same for every reference in the query, so they're only worked out once.
+        Callers must not modify them.
+        """
+        if canonical not in query.alias_targets:
+            targets: list[tuple[str, ...]] = []
+            for alias in query.aliases:
+                targets += self._alias_info_as_tuples(
+                    alias, query.dialect, canonical=canonical
+                )
+            for standalone_alias in query.standalone_aliases:
+                if canonical:
+                    targets.append((standalone_alias.raw_normalized(),))
+                else:
+                    targets.append((standalone_alias.raw,))
+                    targets.append((standalone_alias.raw_normalized(False),))
+            distinct_targets = set(tuple(s.upper() for s in t) for t in targets)
+            query.alias_targets[canonical] = (targets, distinct_targets)
+        return query.alias_targets[canonical]
+
     def _resolve_reference(
         self,
         r: ObjectReferenceSegment,
@@ -382,18 +413,7 @@ class Rule_RF01(BaseRule):
     ) -> Optional[LintResult]:
         # Does this query define the referenced table?
         possible_references = [tbl_ref[1] for tbl_ref in tbl_refs]
-        targets: list[tuple[str, ...]] = []
-        for alias in query.aliases:
-            targets += self._alias_info_as_tuples(
-                alias, query.dialect, canonical=canonical
-            )
-        for standalone_alias in query.standalone_aliases:
-            if canonical:
-                targets.append((standalone_alias.raw_normalized(),))
-            else:
-                targets.append((standalone_alias.raw,))
-                targets.append((standalone_alias.raw_normalized(False),))
-        distinct_targets = set(tuple(s.upper() for s in t) for t in targets)
+        targets, distinct_targets = self._get_alias_targets(query, canonical=canonical)
         supports_struct_access = query.dialect.name in (
             "athena",
             "clickhouse",
@@ -436,7 +456,8 @@ class Rule_RF01(BaseRule):
             len(self._table_ref_as_tuple(r, query.dialect, canonical=canonical)[0]) == 1
         )
         if not query.is_dbt_bigquery or is_unqualified:
-            targets += self._get_implicit_targets(query, canonical=canonical)
+            # NOTE: Make a new list, because `targets` is shared between references.
+            targets = targets + self._get_implicit_targets(query, canonical=canonical)
         if query.is_dbt_bigquery and is_unqualified:
             # BigQuery scripting variables are case insensitive. normalize()
             # unquotes identifiers but does not fold their case.

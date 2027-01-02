@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: 32aaf947839da38aae5f95caca33cccefa1c52e611a3321b1ff6aa0e0405d60a
+_hash: 28e9bfab0b10c147c6b6e0b56e3f94a25b79d34cac411ca5e28d884691fac7ca
 file:
 - batch:
     statement:
@@ -97,12 +97,14 @@ file:
         - column_definition:
             naked_identifier: ProductID
             data_type:
-              keyword: INT
+              primitive_type:
+                data_type_identifier: INT
         - comma: ','
         - column_definition:
             naked_identifier: Quantity
             data_type:
-              keyword: INT
+              primitive_type:
+                data_type_identifier: INT
         - end_bracket: )
   - statement_terminator: ;
   - statement:
@@ -145,23 +147,26 @@ file:
         - column_definition:
             naked_identifier: NewScrapReasonID
             data_type:
-              keyword: SMALLINT
+              primitive_type:
+                data_type_identifier: SMALLINT
         - comma: ','
         - column_definition:
             naked_identifier: Name
             data_type:
-              keyword: VARCHAR
-              bracketed_arguments:
-                bracketed:
-                  start_bracket: (
-                  expression:
-                    integer_literal: '50'
-                  end_bracket: )
+              primitive_type:
+                data_type_identifier: VARCHAR
+                bracketed_arguments:
+                  bracketed:
+                    start_bracket: (
+                    expression:
+                      integer_literal: '50'
+                    end_bracket: )
         - comma: ','
         - column_definition:
             naked_identifier: ModifiedDate
             data_type:
-              keyword: DATETIME
+              primitive_type:
+                data_type_identifier: DATETIME
         - end_bracket: )
   - statement_terminator: ;
   - statement:
@@ -250,7 +255,8 @@ file:
         - column_definition:
             naked_identifier: EmpID
             data_type:
-              keyword: INT
+              primitive_type:
+                data_type_identifier: INT
             column_constraint_segment:
             - keyword: NOT
             - keyword: 'NULL'
@@ -258,12 +264,14 @@ file:
         - column_definition:
             naked_identifier: OldVacationHours
             data_type:
-              keyword: INT
+              primitive_type:
+                data_type_identifier: INT
         - comma: ','
         - column_definition:
             naked_identifier: NewVacationHours
             data_type:
-              keyword: INT
+              primitive_type:
+                data_type_identifier: INT
         - end_bracket: )
   - statement_terminator: ;
   - statement:
@@ -389,33 +397,38 @@ file:
         - column_definition:
             naked_identifier: OldScrapReasonID
             data_type:
-              keyword: INT
+              primitive_type:
+                data_type_identifier: INT
         - comma: ','
         - column_definition:
             naked_identifier: NewScrapReasonID
             data_type:
-              keyword: INT
+              primitive_type:
+                data_type_identifier: INT
         - comma: ','
         - column_definition:
             naked_identifier: WorkOrderID
             data_type:
-              keyword: INT
+              primitive_type:
+                data_type_identifier: INT
         - comma: ','
         - column_definition:
             naked_identifier: ProductID
             data_type:
-              keyword: INT
+              primitive_type:
+                data_type_identifier: INT
         - comma: ','
         - column_definition:
             naked_identifier: ProductName
             data_type:
-              keyword: NVARCHAR
-              bracketed_arguments:
-                bracketed:
-                  start_bracket: (
-                  expression:
-                    integer_literal: '50'
-                  end_bracket: )
+              primitive_type:
+                data_type_identifier: NVARCHAR
+                bracketed_arguments:
+                  bracketed:
+                    start_bracket: (
+                    expression:
+                      integer_literal: '50'
+                    end_bracket: )
         - end_bracket: )
   - statement_terminator: ;
   - statement:
@@ -520,18 +533,20 @@ file:
         - column_definition:
             naked_identifier: ChangeType
             data_type:
-              keyword: NVARCHAR
-              bracketed_arguments:
-                bracketed:
-                  start_bracket: (
-                  expression:
-                    integer_literal: '10'
-                  end_bracket: )
+              primitive_type:
+                data_type_identifier: NVARCHAR
+                bracketed_arguments:
+                  bracketed:
+                    start_bracket: (
+                    expression:
+                      integer_literal: '10'
+                    end_bracket: )
         - comma: ','
         - column_definition:
             naked_identifier: ProductID
             data_type:
-              keyword: INT
+              primitive_type:
+                data_type_identifier: INT
         - end_bracket: )
   - statement_terminator: ;
   - statement:
@@ -782,12 +797,14 @@ file:
         - column_definition:
             naked_identifier: ProductID
             data_type:
-              keyword: INT
+              primitive_type:
+                data_type_identifier: INT
         - comma: ','
         - column_definition:
             naked_identifier: DeletedQuantity
             data_type:
-              keyword: INT
+              primitive_type:
+                data_type_identifier: INT
         - end_bracket: )
   - statement_terminator: ;
   - statement:
@@ -831,12 +848,14 @@ file:
         - column_definition:
             naked_identifier: ProdID
             data_type:
-              keyword: INT
+              primitive_type:
+                data_type_identifier: INT
         - comma: ','
         - column_definition:
             naked_identifier: Qty
             data_type:
-              keyword: INT
+              primitive_type:
+                data_type_identifier: INT
         - end_bracket: )
   - statement_terminator: ;
   - statement:

@@ -50,6 +50,10 @@ WHERE bla = ${my_name} or WHERE bla = $my_name or
     WHERE bla = ${dotted.name} or WHERE bla = {{ dashboard_param }} or
     WHERE bla = ${}  -- empty widget, filled by position like question_mark
 
+-- spark (Spark SQL variable substitution)
+WHERE bla = ${my_name} or WHERE bla = ${env:MY_NAME} or
+    WHERE bla = ${system:my.name} or WHERE bla = ${hiveconf:my_name}
+
 -- dollar_surround (DbUp compatible variable)
 WHERE bla = $my_name$
 
@@ -90,6 +94,23 @@ param_style = pyformat, percent, colon
 my_name = 'john'
 1 = 42
 ```
+
+With the `spark` style, keep the `env:` and `system:` prefixes in the name of
+the sample value. The `spark:`, `sparkconf:`, `hivevar:` and `hiveconf:`
+prefixes are left out, because Spark treats `${hiveconf:my_name}` the same as
+`${my_name}`:
+
+```ini
+[sqlfluff:templater:placeholder]
+param_style = spark
+my_name = 'john'
+env:SCHEMA = prod
+system:user.name = 'alice'
+```
+
+Set a value for any `env:` or `system:` variable used as a table or schema
+name. Without one, `${env:SCHEMA}` becomes `env:SCHEMA`, which cannot be parsed
+there.
 
 When parameters are positional, like `question_mark`, then their name is
 simply the order in which they appear, starting with `1`.

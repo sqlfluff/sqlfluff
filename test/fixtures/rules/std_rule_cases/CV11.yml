@@ -729,6 +729,76 @@ test_fail_tsql_convert_still_rewritten:
       convention.casting_style:
         preferred_type_casting_style: cast
 
+# ClickHouse also takes the type as a second argument: CAST(expr, 'type').
+# `::` doesn't accept a type given that way, so that form is left alone.
+test_pass_clickhouse_comma_cast_after_shorthand:
+  pass_str: SELECT a::Date, CAST(b, 'Decimal(10, 2)') FROM t;
+  configs:
+    core:
+      dialect: clickhouse
+
+test_pass_clickhouse_comma_cast_does_not_set_style:
+  pass_str: SELECT CAST(b, 'UInt8'), a::Date FROM t;
+  configs:
+    core:
+      dialect: clickhouse
+
+test_pass_clickhouse_comma_cast_when_config_shorthand:
+  # The type can also be an alias or another constant expression.
+  pass_str: WITH 'UInt8' AS c SELECT CAST(b, 'UInt8'), CAST(b, c), CAST(b, concat('U', 'Int8')) FROM t;
+  configs:
+    core:
+      dialect: clickhouse
+    rules:
+      convention.casting_style:
+        preferred_type_casting_style: shorthand
+
+test_pass_clickhouse_comma_cast_when_config_convert:
+  pass_str: SELECT CAST(b, 'UInt8') FROM t;
+  configs:
+    core:
+      dialect: clickhouse
+    rules:
+      convention.casting_style:
+        preferred_type_casting_style: convert
+
+test_fail_clickhouse_only_as_cast_is_fixed_to_shorthand:
+  fail_str: SELECT CAST(a, 'UInt8'), CAST(b AS UInt8), CAST(CAST(c, 'UInt8') AS String) FROM t;
+  fix_str: SELECT CAST(a, 'UInt8'), b::UInt8, (CAST(c, 'UInt8'))::String FROM t;
+  configs:
+    core:
+      dialect: clickhouse
+    rules:
+      convention.casting_style:
+        preferred_type_casting_style: shorthand
+
+test_fail_clickhouse_shorthand_on_comma_cast_to_cast:
+  fail_str: SELECT CAST(b, 'UInt8')::String FROM t;
+  fix_str: SELECT cast(CAST(b, 'UInt8') as String) FROM t;
+  configs:
+    core:
+      dialect: clickhouse
+    rules:
+      convention.casting_style:
+        preferred_type_casting_style: cast
+
+test_pass_clickhouse_shorthand_on_comma_cast:
+  pass_str: SELECT CAST(b, 'UInt8')::String FROM t;
+  configs:
+    core:
+      dialect: clickhouse
+
+test_fail_clickhouse_nested_commas_still_fixed_to_shorthand:
+  # Only a comma directly inside the brackets of CAST separates a type.
+  fail_str: SELECT CAST(greatest(a, b) AS Decimal(10, 2)) FROM t;
+  fix_str: SELECT (greatest(a, b))::Decimal(10, 2) FROM t;
+  configs:
+    core:
+      dialect: clickhouse
+    rules:
+      convention.casting_style:
+        preferred_type_casting_style: shorthand
+
 # https://github.com/sqlfluff/sqlfluff - a `::` shorthand cast whose left
 # operand parses into more than one segment (e.g. an array subscript, which
 # is a column_reference plus one or more array_accessor children) must keep

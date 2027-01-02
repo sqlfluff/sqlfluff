@@ -38,6 +38,7 @@ RULES = {
     "GL03": "Unnecessary nested choice",
     "GL04": "Duplicate alternatives",
     "GL05": "Ineffective optionality",
+    "GL06": "Unnecessary keyword reference",
 }
 
 CHOICES = (OneOf, AnyNumberOf, AnySetOf, *LISTS)
@@ -159,6 +160,21 @@ def _walk(
     named_wrapper_ids: frozenset[int],
     sources: GrammarSources,
 ) -> Iterator[GrammarFinding]:
+    for shorthand in sources.keyword_shorthands(matcher):
+        keyword = json.dumps(shorthand.keyword, ensure_ascii=False)
+        yield GrammarFinding(
+            "GL06",
+            dialect,
+            name,
+            (*path, shorthand.field) if shorthand.field else path,
+            "This `Ref.keyword()` call can be written as a keyword string.",
+            {"keyword": shorthand.keyword},
+            "high",
+            f"Use `{keyword}`.",
+            source=shorthand.source,
+            fingerprint=shorthand.keyword.capitalize(),
+        )
+
     elements = positional_children(matcher)
     if (
         type(matcher) is OneOf
@@ -248,6 +264,27 @@ def _walk(
         )
 
 
+def _dialect_named_wrapper_ids(dialect: Dialect) -> frozenset[int]:
+    """Collect Sequence/OneOf wrappers referenced by name across the dialect.
+
+    Includes named helper attributes on segment classes and their base classes,
+    reused segment `match_grammar` definitions (such as
+    ``OtherSegment.match_grammar`` or ``base.Segment.match_grammar``), and
+    named library grammars. Checking by object identity ensures an
+    independently constructed inline wrapper with equal contents still reports.
+    """
+    ids: set[int] = set()
+    for definition in dialect._library.values():
+        if isinstance(definition, type) and issubclass(definition, BaseSegment):
+            for owner in definition.__mro__:
+                for value in vars(owner).values():
+                    if type(value) in (Sequence, OneOf):
+                        ids.add(id(value))
+        elif type(definition) in (Sequence, OneOf):
+            ids.add(id(definition))
+    return frozenset(ids)
+
+
 def find_smells(
     dialect: Dialect,
     grammar: str | None = None,
@@ -260,20 +297,12 @@ def find_smells(
     if grammar is not None and grammar not in dialect._library:
         raise ValueError(f"{dialect.name} has no grammar named {grammar!r}.")
     sources = sources if sources is not None else GrammarSources()
+    named_wrapper_ids = _dialect_named_wrapper_ids(dialect)
     for name in (grammar,) if grammar is not None else sorted(dialect._library):
         definition = dialect._library[name]
-        named_wrapper_ids: frozenset[int] = frozenset()
         if isinstance(definition, type) and issubclass(definition, BaseSegment):
             matcher = getattr(definition, "match_grammar", None)
             path = ("match_grammar",)
-            # Class attributes can name reusable wrappers. Check identity so
-            # an independently constructed wrapper with equal contents still reports.
-            named_wrapper_ids = frozenset(
-                id(value)
-                for owner in definition.__mro__
-                for attribute, value in vars(owner).items()
-                if attribute != "match_grammar" and type(value) in (Sequence, OneOf)
-            )
         else:
             matcher = definition
             path = ("grammar",)

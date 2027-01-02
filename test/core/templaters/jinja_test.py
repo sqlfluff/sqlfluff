@@ -2866,3 +2866,218 @@ def test__jinja_analyzer_set_fallback_and_tracer_index():
         tracer.find_slice_index("missing")
     with pytest.raises(ValueError, match="Unable to locate slice"):
         tracer.find_slice_index("dup")
+
+
+def test__templater_jinja_single_pass_compile_reuses_generated_source(monkeypatch):
+    """process() compiles in_str once and preserves trace-first render order."""
+    cfg = FluffConfig(overrides={"dialect": "ansi"})
+    raw_sql = "SELECT {{ 1 + 1 }}, {{ missing_var }} FROM t;\n"
+    from_string_calls: list[str] = []
+    orig_from_string = Environment.from_string
+
+    def spy_from_string(self, source, *args, **kwargs):
+        from_string_calls.append(source)
+        return orig_from_string(self, source, *args, **kwargs)
+
+    monkeypatch.setattr(Environment, "from_string", spy_from_string)
+
+    templated, violations = JinjaTemplater().process(
+        in_str=raw_sql,
+        fname="test.sql",
+        config=cfg,
+    )
+    assert str(templated) == "SELECT 2,  FROM t;\n"
+    assert len(violations) == 1
+    assert "missing_var" in violations[0].desc()
+    # Only the instrumented trace template is compiled via from_string; raw_sql
+    # reuses the single-pass generated source.
+    assert len(from_string_calls) == 1
+    assert from_string_calls[0] != raw_sql
+
+    # Trace-first render order is preserved for stateful callables.
+    calls = iter(["100", "200"])
+    stateful_templater = JinjaTemplater(
+        override_context={"next_id": lambda: next(calls)}
+    )
+    out_stateful, viols_stateful = stateful_templater.process(
+        in_str="SELECT {{ next_id() }};\n",
+        fname="test.sql",
+        config=cfg,
+    )
+    assert not viols_stateful
+    assert str(out_stateful) == "SELECT 200;\n"
+
+    # Templates with no literals/outputs (trace_template_str == in_str) reuse
+    # the cached CodeType across both renders without error.
+    out_set, viols_set = JinjaTemplater().process(
+        in_str="{% set x = 1 %}",
+        fname="test.sql",
+        config=cfg,
+    )
+    assert not viols_set
+    assert str(out_set) == ""
+
+
+def test__templater_jinja_single_pass_compile_errors_and_overrides():
+    """Compile errors keep line numbers; custom env and render hooks still run."""
+    from jinja2.compiler import CodeGenerator
+
+    cfg = FluffConfig(overrides={"dialect": "ansi"})
+
+    # Unknown filter raises TemplateAssertionError with line number preserved.
+    with pytest.raises(SQLTemplaterError, match="no_such_filter") as exc_info:
+        JinjaTemplater().process(
+            in_str="SELECT 1,\n{{ x | no_such_filter }};\n",
+            fname="test.sql",
+            config=cfg,
+        )
+    assert exc_info.value.line_no == 2
+
+    # Custom Environment._generate, compile, and from_string hooks must still
+    # run for both the trace template and raw in_str (2 calls each).
+    class CustomGenEnv(SandboxedEnvironment):
+        generate_calls = 0
+
+        def _generate(self, source, name, filename, defer_init=False):
+            self.generate_calls += 1
+            return super()._generate(source, name, filename, defer_init=defer_init)
+
+    custom_gen_env = CustomGenEnv(keep_trailing_newline=True)
+
+    class CustomGenTemplater(JinjaTemplater):
+        def _get_jinja_env(self, config=None):
+            return custom_gen_env
+
+    out_env, viols_env = CustomGenTemplater().process(
+        in_str="SELECT {{ 1 + 2 }};\n",
+        fname="test.sql",
+        config=cfg,
+    )
+    assert custom_gen_env.generate_calls == 2
+    assert not viols_env
+    assert str(out_env) == "SELECT 3;\n"
+
+    class CustomCompileEnv(SandboxedEnvironment):
+        saw_raw = False
+
+        def compile(self, source, *args, **kwargs):
+            if source == "SELECT {{ 1 + 2 }};\n":
+                self.saw_raw = True
+            return super().compile(source, *args, **kwargs)
+
+    custom_compile_env = CustomCompileEnv(keep_trailing_newline=True)
+
+    class CustomCompileTemplater(JinjaTemplater):
+        def _get_jinja_env(self, config=None):
+            return custom_compile_env
+
+    out_cc, viols_cc = CustomCompileTemplater().process(
+        in_str="SELECT {{ 1 + 2 }};\n",
+        fname="test.sql",
+        config=cfg,
+    )
+    assert custom_compile_env.saw_raw
+    assert not viols_cc
+    assert str(out_cc) == "SELECT 3;\n"
+
+    # Custom code_generator_class runs through the single-pass tracking subclass.
+    custom_codegen_visits = 0
+
+    class CustomCodeGenerator(CodeGenerator):
+        def visit_Template(self, node, frame=None):
+            nonlocal custom_codegen_visits
+            custom_codegen_visits += 1
+            super().visit_Template(node, frame)
+
+    class CustomCodegenEnv(SandboxedEnvironment):
+        code_generator_class = CustomCodeGenerator
+
+    class CustomCodegenTemplater(JinjaTemplater):
+        def _get_jinja_env(self, config=None):
+            return CustomCodegenEnv(keep_trailing_newline=True)
+
+    out_cg, viols_cg = CustomCodegenTemplater().process(
+        in_str="SELECT {{ missing_custom }};\n",
+        fname="test.sql",
+        config=cfg,
+    )
+    # Visited once for in_str (single pass) and once for trace_template_str.
+    assert custom_codegen_visits == 2
+    assert len(viols_cg) == 1
+    assert "missing_custom" in viols_cg[0].desc()
+    assert str(out_cg) == "SELECT ;\n"
+
+    # Subclass overriding construct_render_func keeps its wrapped render_func.
+    class CustomRenderTemplater(JinjaTemplater):
+        raw_calls = 0
+
+        def construct_render_func(self, fname=None, config=None):
+            env, live_context, render_func = super().construct_render_func(
+                fname=fname, config=config
+            )
+
+            def wrapped(s):
+                if s == "SELECT {{ 2 + 3 }};\n":
+                    self.raw_calls += 1
+                return render_func(s)
+
+            return env, live_context, wrapped
+
+    custom_render = CustomRenderTemplater()
+    out_r, viols_r = custom_render.process(
+        in_str="SELECT {{ 2 + 3 }};\n",
+        fname="test.sql",
+        config=cfg,
+    )
+    assert custom_render.raw_calls == 1
+    assert not viols_r
+    assert str(out_r) == "SELECT 5;\n"
+
+
+def test__jinja_analyzer_track_call_preserves_right_trim():
+    """track_call() keeps `-%}` right-trimming without breaking `-`-prefixed delimiters."""
+    cfg = FluffConfig(overrides={"dialect": "ansi"})
+    templater = JinjaTemplater()
+
+    out_ws, viols_ws = templater.process(
+        in_str=(
+            "{% macro wrap() %}[{{ caller() }}]{% endmacro %}"
+            "{% call wrap() -%}\n  SELECT 1\n{% endcall %}"
+        ),
+        fname="test.sql",
+        config=cfg,
+    )
+    assert not viols_ws
+    assert str(out_ws) == "[SELECT 1\n]"
+
+    out_len, viols_len = templater.process(
+        in_str=(
+            "{% macro wrap() %}{{ caller() | length }}{% endmacro %}"
+            "{% call wrap() -%}\nSELECT 1234567890{% endcall %}"
+        ),
+        fname="test.sql",
+        config=cfg,
+    )
+    assert not viols_len
+    assert str(out_len) == "17"
+
+    # A custom closing delimiter starting with `-` must not be mistaken for a
+    # whitespace-trim modifier.
+    class DashDelimTemplater(JinjaTemplater):
+        def _get_jinja_env(self, config=None):
+            return SandboxedEnvironment(
+                keep_trailing_newline=True,
+                block_start_string="<%",
+                block_end_string="-%>",
+            )
+
+    out_dash, viols_dash = DashDelimTemplater().process(
+        in_str=(
+            "<% macro wrap() -%>[{{ caller() }}]<% endmacro -%>"
+            "<% call wrap() -%>  SELECT 1<% endcall -%>"
+        ),
+        fname="test.sql",
+        config=cfg,
+    )
+    assert not viols_dash
+    assert str(out_dash) == "[  SELECT 1]"

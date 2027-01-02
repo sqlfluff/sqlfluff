@@ -23,6 +23,7 @@ from sqlfluff.core.parser import (
     Indent,
     LiteralSegment,
     Matchable,
+    MultiStringParser,
     NewlineSegment,
     Nothing,
     OneOf,
@@ -91,10 +92,10 @@ oracle_dialect.patch_lexer_matchers(
         RegexLexer("word", r"[\p{L}][\p{L}\p{N}_$#]*", WordSegment),
         RegexLexer(
             "single_quote",
-            r"'([^'\\]|\\|\\.|'')*'",
+            r"'[^']*(?:''[^']*)*'",
             CodeSegment,
             segment_kwargs={
-                "quoted_value": (r"'((?:[^'\\]|\\|\\.|'')*)'", 1),
+                "quoted_value": (r"'([^']*(?:''[^']*)*)'", 1),
                 "escape_replacements": [(r"''", "'")],
             },
         ),
@@ -137,7 +138,8 @@ oracle_dialect.insert_lexer_matchers(
             "accept_command",
             (
                 r"[aA][cC][cC](?:[eE][pP][tT])?"
-                r"[^\S\r\n]+(?:'(?:[^']|'')*'|[^;(\r\n)])*((?=\n)|(?=\r\n)|$)"
+                r"[^\S\r\n]+(?>(?:[^';(\r\n)]*'[^;(\r\n)]*[;()][^'\r\n]*')*"
+                r"[^;(\r\n)]*)((?=\n)|(?=\r\n)|$)"
             ),
             CommentSegment,
         ),
@@ -145,8 +147,8 @@ oracle_dialect.insert_lexer_matchers(
             "remark_command",
             (
                 r"[rR][eE][mM](?:[aA][rR][kK])?"
-                r"(?:[^\S\r\n]+"
-                r"(?:'(?:[^']|'')*'|[^;(\r\n)])*)?((?=\n)|(?=\r\n)|$)"
+                r"(?:[^\S\r\n]+(?>(?:[^';(\r\n)]*'[^;(\r\n)]*[;()][^'\r\n]*')*"
+                r"[^;(\r\n)]*))?((?=\n)|(?=\r\n)|$)"
             ),
             CommentSegment,
         ),
@@ -355,6 +357,42 @@ oracle_dialect.add(
             Sequence("OF", Delimited(Ref("ColumnReferenceSegment")), optional=True),
         ),
     ),
+    FetchLimitOperandGrammar=OneOf(
+        Ref("NumericLiteralSegment"),
+        Ref("BindVariableSegment"),
+        Ref("FunctionSegment"),
+        Ref("CaseExpressionSegment", exclude=Sequence("CASE", OneOf("END", "ELSE"))),
+        Sequence(
+            "SQL",
+            Ref("AttributeIndicatorSegment"),
+            OneOf(
+                "ROWCOUNT", Sequence("BULK_ROWCOUNT", Ref("BulkRowcountIndexSegment"))
+            ),
+        ),
+        Sequence(
+            Delimited(
+                Ref(
+                    "SingleIdentifierGrammar",
+                    exclude=OneOf(
+                        "END", "ELSIF", "EXCEPTION", Ref("BooleanLiteralGrammar")
+                    ),
+                ),
+                delimiter=Ref("DotSegment"),
+            ),
+            Sequence(Ref("AttributeIndicatorSegment"), "ROWCOUNT", optional=True),
+        ),
+        Bracketed(Ref("FetchLimitExpressionGrammar")),
+    ),
+    FetchLimitExpressionGrammar=Delimited(
+        Sequence(
+            Ref("SignedSegmentGrammar", optional=True),
+            Ref("FetchLimitOperandGrammar"),
+        ),
+        # In PL/SQL, % introduces a cursor attribute, not a modulo operation.
+        delimiter=MultiStringParser(
+            ["+", "-", "*", "/", "**"], SymbolSegment, type="binary_operator"
+        ),
+    ),
     IterationBoundsGrammar=OneOf(
         Ref("NumericLiteralSegment"),
         Ref("FunctionSegment"),
@@ -443,6 +481,113 @@ oracle_dialect.add(
         ),
     ),
     OracleCollectionItemGrammar=OneOf("COLUMN_VALUE", Ref("ColumnReferenceSegment")),
+    OracleInmemoryMemcompressGrammar=OneOf(
+        Sequence("NO", "MEMCOMPRESS"),
+        Sequence(
+            "MEMCOMPRESS",
+            "FOR",
+            OneOf(
+                "DML",
+                Sequence("QUERY", OneOf("LOW", "HIGH", optional=True)),
+                Sequence("CAPACITY", OneOf("LOW", "HIGH", optional=True)),
+                Sequence("ARCHIVE", OneOf("LOW", "HIGH", optional=True)),
+            ),
+        ),
+    ),
+    OracleInmemoryAttributesGrammar=AnySetOf(
+        Ref("OracleInmemoryMemcompressGrammar"),
+        Sequence(
+            "PRIORITY",
+            OneOf("NONE", "LOW", "MEDIUM", "HIGH", "CRITICAL"),
+        ),
+        # NOTE: Both the AUTO/BY and FOR SERVICE sub-options are
+        # individually optional. This means bare `DISTRIBUTE`
+        # (with neither sub-option) is accepted by the grammar.
+        # This is intentional: Oracle allows `DISTRIBUTE` alone
+        # to reset to the default distribution method.
+        Sequence(
+            "DISTRIBUTE",
+            OneOf(
+                "AUTO",
+                Sequence(
+                    "BY",
+                    OneOf(
+                        Sequence("ROWID", "RANGE"),
+                        "PARTITION",
+                        "SUBPARTITION",
+                    ),
+                ),
+                optional=True,
+            ),
+            Sequence(
+                "FOR",
+                "SERVICE",
+                OneOf(
+                    "DEFAULT",
+                    "ALL",
+                    "NONE",
+                    Ref("ObjectReferenceSegment"),
+                ),
+                optional=True,
+            ),
+        ),
+        OneOf(
+            Sequence("DUPLICATE", Ref.keyword("ALL", optional=True)),
+            Sequence("NO", "DUPLICATE"),
+        ),
+    ),
+    OracleTableCompressionGrammar=OneOf(
+        "NOCOMPRESS",
+        Sequence(
+            "COMPRESS",
+            OneOf(
+                Ref("NumericLiteralSegment"),  # Index-organized prefix compression
+                Sequence(
+                    "FOR",
+                    OneOf(
+                        "OLTP",
+                        Sequence(
+                            "QUERY",
+                            OneOf("LOW", "HIGH", optional=True),
+                        ),
+                        Sequence(
+                            "ARCHIVE",
+                            OneOf("LOW", "HIGH", optional=True),
+                        ),
+                    ),
+                ),
+                optional=True,
+            ),
+        ),
+        # ROW STORE COMPRESS [ BASIC | ADVANCED ] (Oracle 11g+)
+        Sequence(
+            "ROW",
+            "STORE",
+            "COMPRESS",
+            OneOf("BASIC", "ADVANCED", optional=True),
+        ),
+        # COLUMN STORE COMPRESS (HCC / Exadata)
+        Sequence(
+            "COLUMN",
+            "STORE",
+            "COMPRESS",
+            Sequence(
+                "FOR",
+                OneOf(
+                    Sequence("QUERY", OneOf("LOW", "HIGH", optional=True)),
+                    Sequence("ARCHIVE", OneOf("LOW", "HIGH", optional=True)),
+                ),
+                optional=True,
+            ),
+            Sequence(
+                Ref.keyword("NO", optional=True),
+                "ROW",
+                "LEVEL",
+                "LOCKING",
+                optional=True,
+            ),
+        ),
+    ),
     OracleIndexOrganizedStorageOptionGrammar=OneOf(
         Sequence("MAPPING", "TABLE"),
         "NOMAPPING",
@@ -1189,6 +1334,7 @@ class AlterTableStatementSegment(ansi.AlterTableStatementSegment):
         Ref("TableReferenceSegment"),
         OneOf(
             Ref("AlterTableMoveClauseSegment"),
+            Ref("AlterTablePropertiesSegment"),
             # @TODO all stuff inside this "Delimited" is not validated for Oracle
             Delimited(
                 OneOf(
@@ -1200,7 +1346,6 @@ class AlterTableStatementSegment(ansi.AlterTableStatementSegment):
                     ),
                 ),
             ),
-            Ref("AlterTablePropertiesSegment"),
             Ref("AlterTableColumnClausesSegment"),
             Ref("AlterTableConstraintClauses"),
         ),
@@ -1258,6 +1403,89 @@ class AlterTableMoveClauseSegment(BaseSegment):
             Sequence("READ", OneOf("ONLY", "WRITE")),
             Sequence("INVALIDATE", "GLOBAL", "INDEXES"),
             _update_indexes,
+            Ref("OracleIlmClauseSegment"),
+        ),
+    )
+
+
+class OracleIlmClauseSegment(BaseSegment):
+    """An Automatic Data Optimization (ILM) clause for a table or partition.
+
+    https://docs.oracle.com/en/database/oracle/oracle-database/19/sqlrf/ALTER-TABLE.html
+    """
+
+    type = "oracle_ilm_clause"
+
+    _time_period = Sequence(
+        Ref("NumericLiteralSegment"),
+        OneOf("DAY", "DAYS", "MONTH", "MONTHS", "YEAR", "YEARS"),
+    )
+    _after = Sequence(
+        "AFTER",
+        _time_period,
+        "OF",
+        OneOf(Sequence("NO", OneOf("ACCESS", "MODIFICATION")), "CREATION"),
+    )
+    _condition = OneOf(_after, Sequence("ON", Ref("FunctionNameSegment")))
+    _level = OneOf("SEGMENT", "GROUP")
+
+    _compression_policy = OneOf(
+        Sequence(Ref("OracleTableCompressionGrammar"), _level, _condition),
+        Sequence(
+            OneOf(
+                Sequence("ROW", "STORE", "COMPRESS", "ADVANCED"),
+                Sequence("COLUMN", "STORE", "COMPRESS", "FOR", "QUERY"),
+            ),
+            "ROW",
+            "AFTER",
+            _time_period,
+            "OF",
+            "NO",
+            "MODIFICATION",
+        ),
+    )
+    _tiering_policy = Sequence(
+        "TIER",
+        "TO",
+        Ref("TablespaceReferenceSegment"),
+        Sequence("READ", "ONLY", optional=True),
+        OneOf("SEGMENT", "GROUP", optional=True),
+        Sequence(_condition, optional=True),
+    )
+    _inmemory_policy = Sequence(
+        OneOf(
+            Sequence(
+                "SET",
+                "INMEMORY",
+                Ref("OracleInmemoryAttributesGrammar", optional=True),
+            ),
+            Sequence(
+                "MODIFY",
+                "INMEMORY",
+                Ref("OracleInmemoryMemcompressGrammar"),
+            ),
+            Sequence("NO", "INMEMORY"),
+        ),
+        Ref.keyword("SEGMENT", optional=True),
+        _condition,
+    )
+
+    match_grammar: Matchable = Sequence(
+        "ILM",
+        OneOf(
+            Sequence(
+                "ADD",
+                "POLICY",
+                OneOf(_compression_policy, _tiering_policy, _inmemory_policy),
+            ),
+            Sequence(
+                OneOf("DELETE", "ENABLE", "DISABLE"),
+                "POLICY",
+                Ref("SingleIdentifierGrammar"),
+            ),
+            "DELETE_ALL",
+            "ENABLE_ALL",
+            "DISABLE_ALL",
         ),
     )
 
@@ -1447,6 +1675,7 @@ class AlterTablePropertiesSegment(BaseSegment):
             "TO",
             Ref("TableReferenceSegment"),
         ),
+        Ref("OracleIlmClauseSegment"),
     )
 
 
@@ -2380,10 +2609,21 @@ class CreateTableStatementSegment(BaseSegment):
     """
 
     type = "create_table_statement"
+    _partitioning = Sequence(
+        Ref("PartitionBySegment"),
+        Ref("OraclePhysicalAttributesSegment", optional=True),
+        optional=True,
+    )
+
     match_grammar: Matchable = Sequence(
         "CREATE",
         Ref("OrReplaceGrammar", optional=True),
-        Ref("TemporaryGrammar", optional=True),
+        OneOf(
+            Ref("TemporaryGrammar"),
+            "SHARDED",
+            "DUPLICATED",
+            optional=True,
+        ),
         "TABLE",
         Ref("IfNotExistsGrammar", optional=True),
         Ref("TableReferenceSegment"),
@@ -2401,11 +2641,15 @@ class CreateTableStatementSegment(BaseSegment):
                 Ref("CommentClauseSegment", optional=True),
                 Ref("OnCommitGrammar", optional=True),
                 Ref("OraclePhysicalAttributesSegment", optional=True),
+                Ref("OracleIlmClauseSegment", optional=True),
+                _partitioning,
             ),
             # Create AS syntax:
             Sequence(
                 Ref("OnCommitGrammar", optional=True),
                 Ref("OraclePhysicalAttributesSegment", optional=True),
+                Ref("OracleIlmClauseSegment", optional=True),
+                _partitioning,
                 "AS",
                 OptionallyBracketed(Ref("SelectableGrammar")),
             ),
@@ -2413,6 +2657,23 @@ class CreateTableStatementSegment(BaseSegment):
             Sequence("LIKE", Ref("TableReferenceSegment")),
         ),
         Ref("TableEndClauseSegment", optional=True),
+    )
+
+
+class PartitionBySegment(BaseSegment):
+    """The `PARTITION BY CONSISTENT HASH` clause of a sharded table.
+
+    https://docs.oracle.com/en/database/oracle/oracle-database/19/sqlrf/CREATE-TABLE.html
+    """
+
+    type = "partition_by_segment"
+    match_grammar: Matchable = Sequence(
+        "PARTITION",
+        "BY",
+        "CONSISTENT",
+        "HASH",
+        Bracketed(Delimited(Ref("ColumnReferenceSegment"))),
+        Sequence("PARTITIONS", "AUTO", optional=True),
     )
 
 
@@ -3046,8 +3307,12 @@ class OraclePhysicalAttributesSegment(BaseSegment):
     match_grammar: Matchable = AnySetOf(
         # Segment creation policy (Oracle 11g+)
         Sequence("SEGMENT", "CREATION", OneOf("IMMEDIATE", "DEFERRED")),
-        # Tablespace placement
-        Sequence("TABLESPACE", Ref("ObjectReferenceSegment")),
+        # Tablespace placement (a tablespace set for sharded tables)
+        Sequence(
+            "TABLESPACE",
+            Ref.keyword("SET", optional=True),
+            Ref("ObjectReferenceSegment"),
+        ),
         # Block-level space management
         Sequence("PCTFREE", Ref("NumericLiteralSegment")),
         Sequence("PCTUSED", Ref("NumericLiteralSegment")),
@@ -3065,52 +3330,7 @@ class OraclePhysicalAttributesSegment(BaseSegment):
         # Buffer cache
         OneOf("NOCACHE", "CACHE"),
         # Table/partition compression
-        OneOf(
-            "NOCOMPRESS",
-            Sequence(
-                "COMPRESS",
-                OneOf(
-                    Ref("NumericLiteralSegment"),  # Index-organized prefix compression
-                    Sequence(
-                        "FOR",
-                        OneOf(
-                            "OLTP",
-                            Sequence(
-                                "QUERY",
-                                OneOf("LOW", "HIGH", optional=True),
-                            ),
-                            Sequence(
-                                "ARCHIVE",
-                                OneOf("LOW", "HIGH", optional=True),
-                            ),
-                        ),
-                    ),
-                    optional=True,
-                ),
-            ),
-            # ROW STORE COMPRESS [ BASIC | ADVANCED ] (Oracle 11g+)
-            Sequence(
-                "ROW",
-                "STORE",
-                "COMPRESS",
-                OneOf("BASIC", "ADVANCED", optional=True),
-            ),
-            # COLUMN STORE COMPRESS (HCC / Exadata)
-            Sequence(
-                "COLUMN",
-                "STORE",
-                "COMPRESS",
-                Sequence(
-                    "FOR",
-                    OneOf(
-                        Sequence("QUERY", OneOf("LOW", "HIGH", optional=True)),
-                        Sequence("ARCHIVE", OneOf("LOW", "HIGH", optional=True)),
-                    ),
-                    optional=True,
-                ),
-                Sequence("NO", "ROW", "LEVEL", "LOCKING", optional=True),
-            ),
-        ),
+        Ref("OracleTableCompressionGrammar"),
         # Monitoring (deprecated but still valid)
         OneOf("MONITORING", "NOMONITORING"),
         # Row movement
@@ -3126,64 +3346,7 @@ class OraclePhysicalAttributesSegment(BaseSegment):
         OneOf(
             Sequence(
                 "INMEMORY",
-                AnySetOf(
-                    OneOf(
-                        Sequence("NO", "MEMCOMPRESS"),
-                        Sequence(
-                            "MEMCOMPRESS",
-                            "FOR",
-                            OneOf(
-                                "DML",
-                                Sequence("QUERY", OneOf("LOW", "HIGH", optional=True)),
-                                Sequence(
-                                    "CAPACITY", OneOf("LOW", "HIGH", optional=True)
-                                ),
-                                Sequence(
-                                    "ARCHIVE", OneOf("LOW", "HIGH", optional=True)
-                                ),
-                            ),
-                        ),
-                    ),
-                    Sequence(
-                        "PRIORITY",
-                        OneOf("NONE", "LOW", "MEDIUM", "HIGH", "CRITICAL"),
-                    ),
-                    # NOTE: Both the AUTO/BY and FOR SERVICE sub-options are
-                    # individually optional. This means bare `DISTRIBUTE`
-                    # (with neither sub-option) is accepted by the grammar.
-                    # This is intentional: Oracle allows `DISTRIBUTE` alone
-                    # to reset to the default distribution method.
-                    Sequence(
-                        "DISTRIBUTE",
-                        OneOf(
-                            "AUTO",
-                            Sequence(
-                                "BY",
-                                OneOf(
-                                    Sequence("ROWID", "RANGE"),
-                                    "PARTITION",
-                                    "SUBPARTITION",
-                                ),
-                            ),
-                            optional=True,
-                        ),
-                        Sequence(
-                            "FOR",
-                            "SERVICE",
-                            OneOf(
-                                "DEFAULT",
-                                "ALL",
-                                "NONE",
-                                Ref("ObjectReferenceSegment"),
-                            ),
-                            optional=True,
-                        ),
-                    ),
-                    OneOf(
-                        Sequence("DUPLICATE", Ref.keyword("ALL", optional=True)),
-                        Sequence("NO", "DUPLICATE"),
-                    ),
-                ),
+                Ref("OracleInmemoryAttributesGrammar", optional=True),
             ),
             Sequence("NO", "INMEMORY"),
         ),
@@ -3528,50 +3691,53 @@ class DeclareSegment(BaseSegment):
 
     match_grammar = Sequence(
         Ref.keyword("DECLARE", optional=True),
-        Indent,
-        AnyNumberOf(
-            Delimited(
-                OneOf(
-                    Sequence(
-                        OneOf(
-                            Sequence(
-                                Ref("SingleIdentifierGrammar"),
-                                Ref.keyword("CONSTANT", optional=True),
-                                OneOf(
-                                    Ref("DatatypeSegment"),
-                                    Ref("ColumnTypeReferenceSegment"),
-                                    Ref("RowTypeReferenceSegment"),
-                                ),
-                            ),
-                            Sequence(
-                                "PRAGMA",
-                                Ref("FunctionSegment"),
-                            ),
-                            Ref("CollectionTypeDefinitionSegment"),
-                            Ref("RecordTypeDefinitionSegment"),
-                            Ref("RefCursorTypeDefinitionSegment"),
-                        ),
-                        Sequence("NOT", "NULL", optional=True),
+        Sequence(
+            Indent,
+            AnyNumberOf(
+                Delimited(
+                    OneOf(
                         Sequence(
                             OneOf(
-                                Ref("AssignmentOperatorSegment"),
-                                "DEFAULT",
+                                Sequence(
+                                    Ref("SingleIdentifierGrammar"),
+                                    Ref.keyword("CONSTANT", optional=True),
+                                    OneOf(
+                                        Ref("DatatypeSegment"),
+                                        Ref("ColumnTypeReferenceSegment"),
+                                        Ref("RowTypeReferenceSegment"),
+                                    ),
+                                ),
+                                Sequence(
+                                    "PRAGMA",
+                                    Ref("FunctionSegment"),
+                                ),
+                                Ref("CollectionTypeDefinitionSegment"),
+                                Ref("RecordTypeDefinitionSegment"),
+                                Ref("RefCursorTypeDefinitionSegment"),
                             ),
-                            Ref("ExpressionSegment"),
-                            optional=True,
+                            Sequence("NOT", "NULL", optional=True),
+                            Sequence(
+                                OneOf(
+                                    Ref("AssignmentOperatorSegment"),
+                                    "DEFAULT",
+                                ),
+                                Ref("ExpressionSegment"),
+                                optional=True,
+                            ),
+                            Ref("DelimiterGrammar"),
                         ),
-                        Ref("DelimiterGrammar"),
+                        Ref("CreateProcedureStatementSegment"),
+                        Ref("CreateFunctionStatementSegment"),
+                        Ref("DeclareCursorVariableSegment"),
                     ),
-                    Ref("CreateProcedureStatementSegment"),
-                    Ref("CreateFunctionStatementSegment"),
-                    Ref("DeclareCursorVariableSegment"),
+                    delimiter=Ref("DelimiterGrammar"),
+                    terminators=["BEGIN", "END"],
                 ),
-                delimiter=Ref("DelimiterGrammar"),
-                terminators=["BEGIN", "END"],
+                min_times=1,
             ),
-            min_times=1,
+            Dedent,
+            optional=True,
         ),
-        Dedent,
     )
 
 
@@ -4747,6 +4913,13 @@ class OpenForStatementSegment(BaseSegment):
     )
 
 
+class BulkRowcountIndexSegment(BaseSegment):
+    """The single index in SQL%BULK_ROWCOUNT(i)."""
+
+    type = "array_accessor"
+    match_grammar = Bracketed(Ref("FetchLimitExpressionGrammar"))
+
+
 class FetchStatementSegment(BaseSegment):
     """A `FETCH` statement.
 
@@ -4764,7 +4937,10 @@ class FetchStatementSegment(BaseSegment):
                 Ref("BulkCollectIntoClauseSegment"),
                 Sequence(
                     "LIMIT",
-                    OneOf(Ref("NumericLiteralSegment"), Ref("SingleIdentifierGrammar")),
+                    Ref("FetchLimitExpressionGrammar"),
+                    # Don't reinterpret a partial LIMIT as a separate PL/SQL call.
+                    parse_mode=ParseMode.GREEDY_ONCE_STARTED,
+                    terminators=[Ref("DelimiterGrammar")],
                     optional=True,
                 ),
             ),

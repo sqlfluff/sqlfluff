@@ -568,3 +568,87 @@ test_pass_directional_operator_not_tilde_postgres:
   configs:
     core:
       dialect: postgres
+
+test_pass_subquery_reusing_outer_table_name:
+  pass_str: |
+    select
+        sub.a,
+        b.c
+    from (
+        select b.a
+        from b
+        inner join x
+            on b.id = x.id
+    ) as sub
+    inner join b
+        on sub.a = b.a
+
+test_fail_subquery_reusing_outer_table_name:
+  fail_str: |
+    select
+        sub.a,
+        b.c
+    from (
+        select b.a
+        from b
+        inner join x
+            on x.id = b.id
+    ) as sub
+    inner join b
+        on b.a = sub.a
+  fix_str: |
+    select
+        sub.a,
+        b.c
+    from (
+        select b.a
+        from b
+        inner join x
+            on b.id = x.id
+    ) as sub
+    inner join b
+        on sub.a = b.a
+
+test_pass_join_on_exists_subquery_with_where:
+  pass_str: |
+    select
+        a.id,
+        b.val
+    from a
+    inner join b
+        on a.id = b.id
+        and exists (
+            select 1
+            from c
+            where c.b_id = b.id
+                and b.id = a.id
+        )
+
+test_pass_subquery_pipe_statement_bigquery:
+  pass_str: |
+    select
+        sub.a,
+        b.c
+    from (
+        from b
+        |> inner join x
+            on b.id = x.id
+        |> select b.a
+    ) as sub
+    inner join b
+        on sub.a = b.a
+  configs:
+    core:
+      dialect: bigquery
+
+test_pass_correlated_subquery_join_on_outer_table:
+  pass_str: |
+    select a.id
+    from a
+    where exists (
+        select 1
+        from b
+        inner join c
+            on b.id = c.id
+            and c.a_id = a.id
+    )

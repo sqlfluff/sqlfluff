@@ -16,13 +16,20 @@ python -m utils.grammar_analysis smells --all-dialects --format json --output gr
 | GL03 | An anonymous nested choice that may be flattenable |
 | GL04 | Structurally identical alternatives in a plain `OneOf` |
 | GL05 | `optional=True` on an alternative whose parent ignores it |
+| GL06 | An explicit `Ref.keyword("...")` where a keyword string works |
 
 The checks inspect the expanded Python grammar. Paths identify positions within
 a named grammar or a segment's `match_grammar`. Findings in inherited definitions
 can appear in multiple dialects. GL02 and GL03 recognise named `Sequence` and
-`OneOf` helpers on the segment class and its base classes and still check their
-contents. GL04 skips alternatives that contain unsupported matcher types or
-custom case-folding functions.
+`OneOf` helpers (class attributes, reused `match_grammar` definitions, and
+named library grammars) and still check their contents. GL04 skips alternatives
+that contain unsupported matcher types or custom case-folding functions.
+
+GL06 checks literal keyword references used directly in grammar arguments that
+accept strings, including `.copy(insert=..., before=..., remove=...)`.
+Calls with matching options such as `optional=True` retain their explicit
+reference. The check uses the authored source to distinguish explicit calls
+from references generated from string shorthand.
 
 Findings are advisory and produce exit status zero. Review any proposed changes
 in the context of the surrounding grammar. The JSON report includes a schema

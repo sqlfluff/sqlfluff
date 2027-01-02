@@ -652,7 +652,7 @@ ansi_dialect.add(
         # more complicated.
         terminators=[
             Ref("CommaSegment"),
-            Ref.keyword("AS"),
+            "AS",
             # TODO: We can almost certainly add a few more here.
         ],
     ),
@@ -1488,7 +1488,7 @@ ansi_dialect.add(
         Ref(
             "AggregateOrderByClause"
         ),  # used by string_agg (postgres), group_concat (exasol),listagg (snowflake)..
-        Sequence(Ref.keyword("SEPARATOR"), Ref("LiteralGrammar")),
+        Sequence("SEPARATOR", Ref("LiteralGrammar")),
         # like a function call: POSITION ( 'QL' IN 'SQL')
         Sequence(
             OneOf(
@@ -1548,8 +1548,8 @@ class WindowSpecificationSegment(BaseSegment):
             # ROWS, RANGE and GROUPS aren't reserved in every dialect, so don't take
             # the unit of a frame clause as the base window name.
             exclude=OneOf(
-                Ref.keyword("PARTITION"),
-                Ref.keyword("ORDER"),
+                "PARTITION",
+                "ORDER",
                 Ref("FrameClauseSegment"),
             ),
         ),  # "Base" window name
@@ -2157,13 +2157,13 @@ class CaseExpressionSegment(BaseSegment):
             AnyNumberOf(
                 Ref("WhenClauseSegment"),
                 reset_terminators=True,
-                terminators=[Ref.keyword("ELSE"), Ref.keyword("END")],
+                terminators=["ELSE", "END"],
             ),
             Ref(
                 "ElseClauseSegment",
                 optional=True,
                 reset_terminators=True,
-                terminators=[Ref.keyword("END")],
+                terminators=["END"],
             ),
             Dedent,
             "END",
@@ -2179,13 +2179,13 @@ class CaseExpressionSegment(BaseSegment):
             AnyNumberOf(
                 Ref("WhenClauseSegment"),
                 reset_terminators=True,
-                terminators=[Ref.keyword("ELSE"), Ref.keyword("END")],
+                terminators=["ELSE", "END"],
             ),
             Ref(
                 "ElseClauseSegment",
                 optional=True,
                 reset_terminators=True,
-                terminators=[Ref.keyword("END")],
+                terminators=["END"],
             ),
             Dedent,
             "END",

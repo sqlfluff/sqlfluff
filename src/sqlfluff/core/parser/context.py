@@ -13,6 +13,7 @@ import uuid
 from collections import defaultdict
 from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
+from types import TracebackType
 from typing import TYPE_CHECKING, Any, NoReturn, Optional
 
 from tqdm import tqdm
@@ -29,6 +30,113 @@ if TYPE_CHECKING:  # pragma: no cover
 
 # Get the parser logger
 parser_logger = logging.getLogger("sqlfluff.parser")
+
+
+class _DeeperMatchContext:
+    """Lightweight context manager for :meth:`ParseContext.deeper_match`.
+
+    Implemented as a ``__slots__`` class rather than ``@contextmanager`` to
+    avoid generator frame allocation on the parser's hottest call path.
+    """
+
+    __slots__ = (
+        "_ctx",
+        "_name",
+        "_clear_terminators",
+        "_push_terminators",
+        "_track_progress",
+        "_saved_terminators",
+        "_saved_track_progress",
+        "_entered",
+    )
+
+    def __init__(
+        self,
+        ctx: "ParseContext",
+        name: str,
+        clear_terminators: bool,
+        push_terminators: Optional[Sequence["Matchable"]],
+        track_progress: Optional[bool],
+    ) -> None:
+        self._ctx = ctx
+        self._name = name
+        self._clear_terminators = clear_terminators
+        self._push_terminators = push_terminators
+        self._track_progress = track_progress
+        self._saved_terminators: Optional[tuple["Matchable", ...]] = None
+        self._saved_track_progress: Optional[bool] = None
+        self._entered = False
+
+    def __enter__(self) -> "ParseContext":
+        if self._entered:
+            raise RuntimeError("_DeeperMatchContext is not re-entrant")
+        ctx = self._ctx
+        next_depth = ctx.match_depth + 1
+        if ctx.max_parse_depth > 0 and next_depth > ctx.max_parse_depth:
+            raise SQLParseBudgetError(
+                f"Maximum parse depth exceeded (limit {ctx.max_parse_depth}). "
+                "This may indicate deeply nested SQL or a malicious input."
+            )
+        track_progress = self._track_progress
+        if track_progress is not None:
+            if track_progress:
+                # We can't go from False to True. Raise an issue if not.
+                assert ctx.track_progress is True, (
+                    "Cannot set tracking from False to True"
+                )
+            else:
+                self._saved_track_progress = ctx.track_progress
+                ctx.track_progress = False
+        ctx._match_stack.append(ctx.match_segment)
+        ctx.match_segment = self._name
+        ctx.match_depth = next_depth
+        clear_terminators = self._clear_terminators
+        push_terminators = self._push_terminators
+        if clear_terminators or push_terminators:
+            current = ctx.terminators
+            if clear_terminators and current:
+                ctx.terminators = tuple(push_terminators) if push_terminators else ()
+                self._saved_terminators = current
+            elif push_terminators:
+                # Hot path: avoid list/tuple allocations when pushing a single
+                # terminator or when all pushed terminators are already present.
+                if len(push_terminators) == 1:
+                    t = push_terminators[0]
+                    if t not in current:
+                        ctx.terminators = (*current, t)
+                        self._saved_terminators = current
+                else:
+                    new_terms: Optional[list[Matchable]] = None
+                    for terminator in push_terminators:
+                        if terminator not in current and (
+                            new_terms is None or terminator not in new_terms
+                        ):
+                            if new_terms is None:
+                                new_terms = [terminator]
+                            else:
+                                new_terms.append(terminator)
+                    if new_terms is not None:
+                        ctx.terminators = current + tuple(new_terms)
+                        self._saved_terminators = current
+        self._entered = True
+        return ctx
+
+    def __exit__(
+        self,
+        exc_type: Optional[type[BaseException]],
+        exc_val: Optional[BaseException],
+        exc_tb: Optional[TracebackType],
+    ) -> None:
+        ctx = self._ctx
+        self._entered = False
+        if self._saved_terminators is not None:
+            ctx.terminators = self._saved_terminators
+            self._saved_terminators = None
+        ctx.match_depth -= 1
+        ctx.match_segment = ctx._match_stack.pop()
+        if self._saved_track_progress is not None:
+            ctx.track_progress = self._saved_track_progress
+            self._saved_track_progress = None
 
 
 class ParseContext:
@@ -52,6 +160,27 @@ class ParseContext:
     config values (stored as attributes of the ParseContext
     itself).
     """
+
+    __slots__ = (
+        "dialect",
+        "indentation_config",
+        "max_parse_depth",
+        "max_parse_nodes",
+        "current_parse_nodes",
+        "logger",
+        "uuid",
+        "_parse_cache",
+        "parse_stats",
+        "match_segment",
+        "_match_stack",
+        "_parse_stack",
+        "match_depth",
+        "parse_depth",
+        "terminators",
+        "_tqdm",
+        "track_progress",
+        "_current_char",
+    )
 
     def __init__(
         self,
@@ -163,87 +292,13 @@ class ParseContext:
         """Seed the current node budget from an existing segment count."""
         self.increment_parse_nodes(count)
 
-    def _set_terminators(
-        self,
-        clear_terminators: bool = False,
-        push_terminators: Optional[Sequence["Matchable"]] = None,
-    ) -> tuple[int, tuple["Matchable", ...]]:
-        """Set the terminators used in the class.
-
-        This private method sets the terminators used in the class. If
-        `clear_terminators` is True and the existing terminators are not
-        already cleared, the method clears the terminators. If `push_terminators` is
-        provided, the method appends them to the existing terminators if they are not
-        already present.
-
-        Args:
-            clear_terminators (bool, optional): A flag indicating whether to clear the
-                existing terminators. Defaults to False.
-            push_terminators (Optional[Sequence["Matchable"]], optional): A sequence of
-                `Matchable` objects to be added as terminators.
-            Defaults to None.
-
-        Returns:
-            tuple[int, tuple["Matchable", ...]]: A tuple containing the
-            number of terminators appended and the original terminators.
-        """
-        _appended = 0
-        # Retain a reference to the original terminators.
-        _terminators = self.terminators
-        # Note: only need to reset if clear _and not already clear_.
-        if clear_terminators and self.terminators:
-            # NOTE: It's really important that we .copy() on the way in, because
-            # we don't know what else has a reference to the input list, and
-            # we rely a lot in this code on having full control over the
-            # list of terminators.
-            self.terminators = tuple(push_terminators) if push_terminators else ()
-        elif push_terminators:
-            # Yes, inefficient for now.
-            for terminator in push_terminators:
-                if terminator not in self.terminators:
-                    self.terminators += (terminator,)
-                    _appended += 1
-        return _appended, _terminators
-
-    def _reset_terminators(
-        self,
-        appended: int,
-        terminators: tuple["Matchable", ...],
-        clear_terminators: bool = False,
-    ) -> None:
-        """Reset the terminators attribute of the class.
-
-        This method is used to reset the terminators attribute of the
-        class. If the clear_terminators parameter is True, the terminators attribute
-        is set to the provided terminators. If the clear_terminators parameter is
-        False and the appended parameter is non-zero, the terminators attribute is
-        trimmed to its original length minus the value of the appended parameter.
-
-        Args:
-            appended (int): The number of terminators that were appended.
-            terminators (tuple["Matchable", ...]): The original terminators.
-            clear_terminators (bool, optional): If True, clear the terminators attribute
-                completely. Defaults to False.
-        """
-        # If we totally reset them, just reinstate the old object.
-        if clear_terminators:
-            self.terminators = terminators
-        # If we didn't, then trim any added ones.
-        # NOTE: Because we dedupe, just because we had push_terminators
-        # doesn't mean any of them actually got added here - we only trim
-        # the number that actually got appended.
-        elif appended:
-            # Trim back to original length.
-            self.terminators = self.terminators[:-appended]
-
-    @contextmanager
     def deeper_match(
         self,
         name: str,
         clear_terminators: bool = False,
         push_terminators: Optional[Sequence["Matchable"]] = None,
         track_progress: Optional[bool] = None,
-    ) -> Iterator["ParseContext"]:
+    ) -> _DeeperMatchContext:
         """Increment match depth.
 
         Args:
@@ -262,32 +317,13 @@ class ParseContext:
                 progress bar jump forward when performing greedy matches on
                 terminators.
         """
-        self._match_stack.append(self.match_segment)
-        self.match_segment = name
-        self.match_depth += 1
-        if self.max_parse_depth > 0 and self.match_depth > self.max_parse_depth:
-            raise SQLParseBudgetError(
-                f"Maximum parse depth exceeded (limit {self.max_parse_depth}). "
-                "This may indicate deeply nested SQL or a malicious input."
-            )
-        _append, _terms = self._set_terminators(clear_terminators, push_terminators)
-        _track_progress = self.track_progress
-        if track_progress is False:
-            self.track_progress = False
-        elif track_progress is True:  # pragma: no cover
-            # We can't go from False to True. Raise an issue if not.
-            assert self.track_progress is True, "Cannot set tracking from False to True"
-        try:
-            yield self
-        finally:
-            self._reset_terminators(
-                _append, _terms, clear_terminators=clear_terminators
-            )
-            self.match_depth -= 1
-            # Reset back to old name
-            self.match_segment = self._match_stack.pop()
-            # Reset back to old progress tracking.
-            self.track_progress = _track_progress
+        return _DeeperMatchContext(
+            self,
+            name,
+            clear_terminators,
+            push_terminators,
+            track_progress,
+        )
 
     @contextmanager
     def progress_bar(self, last_char: int) -> Iterator["ParseContext"]:

@@ -13,7 +13,7 @@ from sqlfluff.core.parser import (
     StringParser,
 )
 from sqlfluff.core.parser.context import ParseContext
-from sqlfluff.core.parser.grammar import OneOf, Sequence
+from sqlfluff.core.parser.grammar import OneOf, Ref, Sequence
 from sqlfluff.core.parser.grammar.anyof import AnyNumberOf, AnySetOf
 from sqlfluff.core.parser.match_result import MatchResult
 
@@ -48,6 +48,24 @@ def test__parser__grammar__oneof__copy():
     # Check copy insert (end)
     g5 = g1.copy(insert=[bs], at=-1)
     assert g5 == OneOf(fs, bs, bs)
+
+
+def test_grammar_copy_resolves_keyword_strings():
+    """Accept keyword strings in insertions and when locating existing elements."""
+    grammar = OneOf("SELECT", "DELETE")
+    optional_keyword = Ref.keyword("TEMPORARY", optional=True)
+
+    assert grammar.copy(insert=["INSERT"]) == OneOf("SELECT", "DELETE", "INSERT")
+    assert grammar.copy(insert=["INSERT"], at=-1) == OneOf("SELECT", "INSERT", "DELETE")
+    assert grammar.copy(insert="INSERT", before="DELETE", remove="SELECT") == OneOf(
+        "INSERT", "DELETE"
+    )
+    assert grammar.copy(
+        insert=["CREATE", optional_keyword, "DROP"],
+        before="DELETE",
+        remove=["SELECT", "DROP"],
+    ) == OneOf("CREATE", optional_keyword, "DELETE")
+    assert grammar == OneOf("SELECT", "DELETE")
 
 
 @pytest.mark.parametrize("allow_gaps", [True, False])

@@ -146,6 +146,7 @@ athena_unreserved_keywords = [
     "ASC",
     "AUTOCOMMIT",
     "BEFORE",
+    "BIN_PACK",
     "BUCKET_COUNT",
     "BUCKET",
     "BUCKETED_BY",

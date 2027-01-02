@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: 39acfd2d35bf34fe95b2295d76043f2e00178f19eb06cf51f0d934bea9090f58
+_hash: 9b9aea9aac4076a370ff41265c813ac20b42cb4cdc0b6503e98a98b0faedb1b2
 file:
   batch:
   - statement:
@@ -19,7 +19,8 @@ file:
         - column_definition:
             naked_identifier: ID
             data_type:
-              data_type_identifier: INTEGER
+              primitive_type:
+                data_type_identifier: INTEGER
             column_constraint_segment:
             - keyword: PRIMARY
             - keyword: KEY
@@ -27,13 +28,14 @@ file:
         - column_definition:
             quoted_identifier: '[name]'
             data_type:
-              keyword: VARCHAR
-              bracketed_arguments:
-                bracketed:
-                  start_bracket: (
-                  expression:
-                    integer_literal: '100'
-                  end_bracket: )
+              primitive_type:
+                data_type_identifier: VARCHAR
+                bracketed_arguments:
+                  bracketed:
+                    start_bracket: (
+                    expression:
+                      integer_literal: '100'
+                    end_bracket: )
         - end_bracket: )
       - keyword: AS
       - keyword: NODE
@@ -49,7 +51,8 @@ file:
         - column_definition:
             naked_identifier: id
             data_type:
-              data_type_identifier: INTEGER
+              primitive_type:
+                data_type_identifier: INTEGER
             column_constraint_segment:
             - keyword: PRIMARY
             - keyword: KEY
@@ -57,7 +60,8 @@ file:
         - column_definition:
             naked_identifier: start_date
             data_type:
-              keyword: DATE
+              primitive_type:
+                data_type_identifier: DATE
         - end_bracket: )
       - keyword: AS
       - keyword: EDGE

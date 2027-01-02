@@ -10,7 +10,6 @@ from sqlfluff.core.dialects.common import (
 from sqlfluff.core.parser import BaseSegment, SymbolSegment
 from sqlfluff.core.rules import BaseRule, LintFix, LintResult, RuleContext
 from sqlfluff.core.rules.crawlers import SegmentSeekerCrawler
-from sqlfluff.utils.functional import FunctionalContext, Segments
 
 
 class Rule_ST09(BaseRule):
@@ -79,6 +78,14 @@ class Rule_ST09(BaseRule):
     _REORDERABLE_OPERATORS: frozenset[str] = frozenset(
         {"=", "!=", "<>", "<=>", "<", ">", "<=", ">="}
     )
+    # Subquery segment types open their own FROM scopes and are evaluated
+    # separately, so crawling must stop at them.
+    _NESTED_QUERY_TYPES: list[str] = [
+        "select_statement",
+        "set_expression",
+        "with_compound_statement",
+        "pipe_statement",
+    ]
 
     def _eval(self, context: RuleContext) -> Optional[LintResult]:
         """Find rule violations and provide fixes.
@@ -103,23 +110,36 @@ class Rule_ST09(BaseRule):
         # STEP 0.
         table_aliases: list[str] = []
 
-        children = FunctionalContext(context).segment.children()
-
-        # we use recursive_crawl to deal with brackets
-        join_clauses = children.recursive_crawl("join_clause")
-
-        join_on_conditions = join_clauses.children().recursive_crawl(
-            "join_on_condition"
+        # Crawl within the current FROM expression to handle bracketed joins
+        # without descending into subqueries, which have their own FROM scopes.
+        join_on_conditions = list(
+            context.segment.recursive_crawl(
+                "join_on_condition",
+                no_recursive_seg_type=self._NESTED_QUERY_TYPES,
+            )
         )
 
         # we only care about join_on_condition segments
         if len(join_on_conditions) == 0:
             return None
 
+        join_clauses = list(
+            context.segment.recursive_crawl(
+                "join_clause",
+                no_recursive_seg_type=self._NESTED_QUERY_TYPES,
+            )
+        )
+
         # the first alias comes from the from clause
+        from_expression_element = next(
+            context.segment.recursive_crawl(
+                "from_expression_element",
+                no_recursive_seg_type=self._NESTED_QUERY_TYPES,
+            )
+        )
         from_expression_alias_info = next(
             get_from_expression_element_alias(
-                children.recursive_crawl("from_expression_element")[0],
+                from_expression_element,
                 context.dialect.name,
             )
         )
@@ -153,13 +173,18 @@ class Rule_ST09(BaseRule):
         # STEP 1.
         conditions: list[list[BaseSegment]] = []
 
-        join_on_condition__expressions = join_on_conditions.children().recursive_crawl(
-            "expression"
-        )
+        join_on_condition__expressions = [
+            expression
+            for join_on_condition in join_on_conditions
+            for expression in join_on_condition.recursive_crawl(
+                "expression",
+                no_recursive_seg_type=self._NESTED_QUERY_TYPES,
+            )
+        ]
 
         for expression in join_on_condition__expressions:
             expression_group = []
-            for element in Segments(expression).children():
+            for element in expression.segments:
                 if element.type not in ("whitespace", "newline"):
                     expression_group.append(element)
             conditions.append(expression_group)

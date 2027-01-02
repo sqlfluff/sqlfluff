@@ -4,6 +4,7 @@ import contextvars
 import logging
 import os
 import pickle
+import sys
 import threading
 from unittest.mock import patch
 
@@ -506,6 +507,25 @@ def test__parallel_runner__iter_partials_deferred():
     assert task.fix is False
 
 
+@pytest.mark.parametrize(
+    "processes, templates_in_worker, file_count, expected_logs",
+    [(2, False, 2, 1), (2, False, 0, 0), (1, False, 2, 0), (2, True, 2, 0)],
+)
+def test__parallel_runner__templating_log(
+    processes, templates_in_worker, file_count, expected_logs, monkeypatch, caplog
+):
+    """Report main-process templating once per parallel run, not per file."""
+    lntr = Linter(dialect="ansi")
+    monkeypatch.setattr(lntr.templater, "templates_in_worker", templates_in_worker)
+    thd_runner = runner.MultiThreadRunner(lntr, lntr.config, processes=processes)
+    fnames = ["test/fixtures/linter/passing.sql"] * file_count
+    with caplog.at_level(logging.INFO, logger="sqlfluff.linter"):
+        list(thd_runner.iter_partials(fnames))
+
+    message = f"The '{lntr.templater.name}' templater renders in the main process"
+    assert sum(message in msg for msg in caplog.messages) == expected_logs
+
+
 def test__parallel_runner__iter_partials_non_worker_path(monkeypatch):
     """iter_partials falls back to callables when templates_in_worker=False.
 
@@ -692,6 +712,26 @@ def test__parallel_runner__worker_base_exception_skips_file(monkeypatch):
     assert [linted_file.path for linted_file in results] == [other]
 
 
+def test__parallel_runner__workers_use_recursion_limit(tmp_path):
+    """Worker processes use the main process's recursion limit."""
+    nested = "ABS(" * 60 + "1" + ")" * 60
+    for fname in ("a.sql", "b.sql"):
+        (tmp_path / fname).write_text(f"SELECT {nested} AS x\n")
+    lntr = Linter(
+        config=FluffConfig(
+            overrides={"dialect": "ansi", "max_parse_depth": 0, "rules": "LT12"}
+        )
+    )
+    original_limit = sys.getrecursionlimit()
+    sys.setrecursionlimit(5000)
+    try:
+        result = lntr.lint_paths((str(tmp_path),), processes=2)
+    finally:
+        sys.setrecursionlimit(original_limit)
+    assert result.stats(1, 0)["files"] == 2
+    assert result.get_violations() == []
+
+
 def test__parallel_runner__apply_unpickles_root_config_once():
     """A worker unpickles root_config and builds its Linter once, then reuses both."""
     fname = "test/fixtures/linter/passing.sql"
@@ -729,8 +769,9 @@ def test__parallel_runner__apply_bad_root_config():
     [
         # The main process won't read the tree of a clean file it doesn't keep.
         ("test/fixtures/linter/passing.sql", False, True, False),
-        # In fix mode, it reads the tree to write fixes.
-        ("test/fixtures/linter/comma_errors.sql", False, True, True),
+        # In fix mode, source_patches are already computed in the worker, so
+        # the tree is dropped too.
+        ("test/fixtures/linter/comma_errors.sql", False, True, False),
         # In lint mode, it never writes fixes, so even fixable files drop the tree.
         ("test/fixtures/linter/comma_errors.sql", False, False, False),
         # And it may read any tree of a file it keeps.
@@ -757,8 +798,9 @@ def test__parallel_runner__apply_leaves_out_unused_tree(
 @pytest.mark.parametrize(
     "fix,expected_trees",
     [
-        # In fix mode, the clean file drops its tree; the fixable one keeps it.
-        (True, {"passing.sql": False, "comma_errors.sql": True}),
+        # In fix mode, source_patches are computed in the worker so both files
+        # drop their trees while still producing identical fixed output/records.
+        (True, {"passing.sql": False, "comma_errors.sql": False}),
         # In lint mode, no fixes are written so both files drop their trees.
         (False, {"passing.sql": False, "comma_errors.sql": False}),
     ],
@@ -789,6 +831,83 @@ def test__linter__parallel_records_without_trees(monkeypatch, fix, expected_tree
     parallel = records(2)
     assert trees_received == expected_trees
     assert parallel == records(1)
+
+
+def test__linter__parallel_apply_fixes_without_trees(monkeypatch, tmp_path):
+    """Parallel fix with retain_files=False writes identical SQL without trees."""
+    monkeypatch.setattr(Linter, "allow_process_parallelism", False)
+    src = os.path.abspath("test/fixtures/linter/comma_errors.sql")
+    with open(src, encoding="utf-8") as f:
+        original_sql = f.read()
+
+    seq_file = tmp_path / "seq.sql"
+    par_file = tmp_path / "par.sql"
+    clean_file = tmp_path / "clean.sql"
+    seq_file.write_text(original_sql, encoding="utf-8")
+    par_file.write_text(original_sql, encoding="utf-8")
+    clean_file.write_text("SELECT 1\n", encoding="utf-8")
+
+    trees_received: dict[str, bool] = {}
+    real_add = LintedDir.add
+
+    def add(self, file):
+        trees_received[os.path.basename(file.path)] = file.tree is not None
+        real_add(self, file)
+
+    monkeypatch.setattr(LintedDir, "add", add)
+
+    Linter(dialect="ansi").lint_paths(
+        (str(seq_file),),
+        fix=True,
+        apply_fixes=True,
+        processes=1,
+        retain_files=False,
+    )
+    # Pass two files so get_runner() uses ParallelRunner rather than SequentialRunner.
+    Linter(dialect="ansi").lint_paths(
+        (str(clean_file), str(par_file)),
+        fix=True,
+        apply_fixes=True,
+        processes=2,
+        retain_files=False,
+    )
+
+    assert trees_received["clean.sql"] is False
+    assert trees_received["par.sql"] is False
+    fixed_par = par_file.read_text(encoding="utf-8")
+    assert fixed_par == seq_file.read_text(encoding="utf-8")
+    assert fixed_par != original_sql
+
+
+def test__parallel_runner__without_unused_tree_edge_cases():
+    """Cover _without_unused_tree when tree is None or retained for fix."""
+    from sqlfluff.core.linter.linted_file import LintedFile
+    from sqlfluff.core.linter.runner import ParallelRunner
+    from sqlfluff.core.templaters import TemplatedFile
+
+    tf = TemplatedFile.from_string("SELECT 1\n")
+
+    linted = Linter(dialect="ansi").lint_string("SELECT a from b\n", fix=True)
+
+    # No tree and no violations: returned unchanged.
+    empty_file = LintedFile(
+        path="empty.sql",
+        violations=[],
+        timings=linted.timings,
+        tree=None,
+        ignore_mask=None,
+        templated_file=tf,
+        encoding="utf8",
+    )
+    assert ParallelRunner._without_unused_tree(empty_file, fix=False) is empty_file
+
+    # Fix mode with fixable violations and no precomputed source_patches: keeps
+    # tree so persist_tree() can still generate patches, while stripping violations.
+    no_patches = linted._replace(source_patches=None)
+    result = ParallelRunner._without_unused_tree(no_patches, fix=True)
+    assert result.tree is no_patches.tree
+    assert result.violations
+    assert result.violations[0].to_dict() == no_patches.violations[0].to_dict()
 
 
 def test__parallel_runner__skip_file_handled_in_run():

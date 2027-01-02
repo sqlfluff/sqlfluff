@@ -907,3 +907,24 @@ def test__parser__pyrs_lexer_custom_subclass_and_mutating_fallback(monkeypatch):
     segs = PyRsLexer._tokens_to_segments(tokens, tf)
     assert isinstance(segs[0], MutatingWord)
     assert segs[0].__dict__.get("custom_marker") is True
+
+
+def test__block_tracker_instances_are_isolated():
+    """Each BlockTracker instance must have its own stack and slice map."""
+    from sqlfluff.core.parser.lexer import BlockTracker
+
+    tracker_a = BlockTracker()
+    tracker_b = BlockTracker()
+
+    tracker_a.enter(slice(0, 10))
+    uuid_a = tracker_a.top()
+
+    assert tracker_b._stack == []
+    assert tracker_b._map == {}
+
+    tracker_b.enter(slice(0, 10))
+    assert tracker_b.top() != uuid_a
+
+    tracker_a.exit()
+    assert tracker_a._stack == []
+    assert len(tracker_b._stack) == 1

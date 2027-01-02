@@ -4,7 +4,7 @@ import logging
 from collections import Counter
 from collections.abc import Iterator
 from dataclasses import dataclass
-from typing import Optional
+from typing import Any, Optional
 
 from sqlfluff.core.helpers.slice import is_zero_slice
 from sqlfluff.core.parser import BaseSegment
@@ -294,9 +294,52 @@ def generate_source_patches(
     """
     # Iterate patches, filtering and translating as we go:
     linter_logger.debug("### Beginning Patch Iteration.")
+    patches = list(_iter_templated_patches(tree, templated_file=templated_file))
+    return _filter_and_sort_source_patches(patches, templated_file)
+
+
+def generate_source_patches_from_rs_tree(
+    rs_tree: Any, templated_file: TemplatedFile
+) -> list[FixPatch]:
+    """Generate source patches directly from an unmaterialized ``RsTree``."""
+    linter_logger.debug("### Beginning Arena Patch Iteration.")
+    raw_patches = rs_tree.iter_templated_patches(templated_file)
+    if not raw_patches:
+        return []
+    templated_str = templated_file.templated_str
+    source_str = templated_file.source_str
+    patches: list[FixPatch] = []
+    for src_opt, t_start, t_end, fixed_raw, cat in raw_patches:
+        templated_slice = slice(t_start, t_end)
+        if src_opt is None:
+            source_slice = templated_file.templated_slice_to_source_slice(
+                templated_slice
+            )
+        else:
+            source_slice = slice(src_opt[0], src_opt[1])
+        patches.append(
+            FixPatch(
+                templated_slice=templated_slice,
+                fixed_raw=fixed_raw,
+                patch_category=cat,
+                source_slice=source_slice,
+                templated_str=""
+                if cat == "mid_point"
+                else templated_str[t_start:t_end],
+                source_str=""
+                if cat == "mid_point"
+                else source_str[source_slice.start : source_slice.stop],
+            )
+        )
+    return _filter_and_sort_source_patches(patches, templated_file)
+
+
+def _filter_and_sort_source_patches(
+    patches: list[FixPatch], templated_file: TemplatedFile
+) -> list[FixPatch]:
+    """Deduplicate, validate against template/loop safety, and sort patches."""
     filtered_source_patches = []
     dedupe_buffer: set[tuple[tuple[int, int], str]] = set()
-    patches = list(_iter_templated_patches(tree, templated_file=templated_file))
     # A loop renders the same source more than once. A patch to that source
     # changes every rendering, so if it changes code, and not just whitespace,
     # it's only safe if each rendering asked for it.

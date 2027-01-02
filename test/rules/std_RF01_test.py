@@ -3,6 +3,7 @@
 import pytest
 
 from sqlfluff.core import FluffConfig, Linter
+from sqlfluff.rules.references.RF01 import Rule_RF01
 
 
 @pytest.mark.parametrize(
@@ -45,6 +46,13 @@ from sqlfluff.core import FluffConfig, Linter
             "SELECT foo._dbt_max_partition FROM events",
             ["foo._dbt_max_partition"],
             ["foo._dbt_max_partition"],
+        ),
+        (
+            # Resolving the variable mustn't make it available to later references.
+            "bigquery",
+            "SELECT _dbt_max_partition, foo._dbt_max_partition FROM events",
+            ["foo._dbt_max_partition"],
+            ["_dbt_max_partition", "foo._dbt_max_partition"],
         ),
         (
             "bigquery",
@@ -98,3 +106,48 @@ def test_rf01_dbt_bigquery_context(
             "not found in the FROM clause or found in ancestor statement."
             for reference in references
         ]
+
+
+@pytest.mark.parametrize("reference_count", [1, 20])
+def test_rf01_expands_each_alias_once_per_query(
+    monkeypatch: pytest.MonkeyPatch, reference_count: int
+) -> None:
+    """The work to list a query's tables doesn't grow with its references."""
+    expanded: list[str] = []
+    original = Rule_RF01._alias_info_as_tuples
+
+    def spy(self, alias_info, dialect, *, canonical=False):
+        expanded.append(alias_info.ref_str)
+        return original(self, alias_info, dialect, canonical=canonical)
+
+    monkeypatch.setattr(Rule_RF01, "_alias_info_as_tuples", spy)
+    columns = ", ".join(f"a.c{i}, b.c{i}" for i in range(reference_count))
+    config = FluffConfig(overrides={"dialect": "ansi", "rules": "RF01"})
+    result = Linter(config=config).lint_string(
+        f"SELECT {columns} FROM foo AS a CROSS JOIN bar AS b\n"
+    )
+    assert not result.violations
+    assert expanded == ["a", "b"]
+
+
+@pytest.mark.parametrize(
+    "sql,unresolved",
+    [
+        # The second SELECT adds `b` after `a.id` has already been resolved.
+        ("SELECT a.id FROM foo AS a UNION ALL SELECT b.id FROM bar AS b", []),
+        # As above, where names only match once they've been casefolded.
+        ("SELECT A.id FROM foo AS a UNION ALL SELECT B.id FROM bar AS b", []),
+        # A name which is missing from both SELECTs is still reported.
+        ("SELECT a.id FROM foo AS a UNION ALL SELECT c.id FROM bar AS b", ["c.id"]),
+    ],
+)
+def test_rf01_set_operator_adds_tables(sql: str, unresolved: list[str]) -> None:
+    """Tables from later SELECTs in a set operator are available to them."""
+    config = FluffConfig(overrides={"dialect": "ansi", "rules": "RF01"})
+    # In a FROM subquery, the SELECTs in a set operator belong to the same query.
+    result = Linter(config=config).lint_string(f"SELECT x.id FROM ({sql}) AS x\n")
+    assert [v.desc() for v in result.violations] == [
+        f"Reference {reference!r} refers to table/view "
+        "not found in the FROM clause or found in ancestor statement."
+        for reference in unresolved
+    ]

@@ -1,18 +1,32 @@
 """Implementation of Rule CV02."""
 
-from typing import Any, Optional
+from typing import TYPE_CHECKING, Optional
 
-from sqlfluff.core.config import FluffConfig
 from sqlfluff.core.parser import WordSegment
+from sqlfluff.core.parser.rust_parser import ArenaNewLeafMeta
 from sqlfluff.core.rules import BaseRule, LintFix, LintResult, RuleContext
+from sqlfluff.core.rules.base import ArenaRuleResult
 from sqlfluff.core.rules.crawlers import SegmentSeekerCrawler
+
+if TYPE_CHECKING:  # pragma: no cover
+    from sqlfluff.core.config import FluffConfig
+    from sqlfluff.core.dialects import Dialect
+    from sqlfluffrs import RsTree
 
 try:
     import sqlfluffrs
 
     _HAS_RUST_CV02 = hasattr(sqlfluffrs, "cv02_violations")
+    _HAS_RUST_RULE_SPEC = hasattr(sqlfluffrs, "RsRuleSpec")
+    _ORIG_CV02_VIOLATIONS = getattr(sqlfluffrs, "cv02_violations", None)
 except ImportError:  # pragma: no cover
     _HAS_RUST_CV02 = False
+    _HAS_RUST_RULE_SPEC = False
+    _ORIG_CV02_VIOLATIONS = None
+
+_CV02_COALESCE_LEAF_META = ArenaNewLeafMeta.from_raw_segment(
+    WordSegment(raw="COALESCE", type="function_name_identifier")
+)
 
 
 class Rule_CV02(BaseRule):
@@ -55,19 +69,52 @@ class Rule_CV02(BaseRule):
     crawl_behaviour = SegmentSeekerCrawler({"function"})
     is_fix_compatible = True
 
-    def _eval_rust_unmaterialized(
+    def _is_rust_batch_unpatched(self) -> bool:
+        return (
+            _HAS_RUST_RULE_SPEC
+            and sqlfluffrs.cv02_violations is _ORIG_CV02_VIOLATIONS
+            and type(self)._eval_rust_arena is _ORIG_CV02_EVAL_ARENA
+            and type(self)._get_or_rebuild_rust_tree
+            is BaseRule._get_or_rebuild_rust_tree
+        )
+
+    def _rust_rule_spec(
         self,
-        rs_tree: Any,
-        dialect: Any,
-        config: FluffConfig,
-    ) -> Optional[bool]:
-        """Fast clean-file check on an unmaterialized arena."""
+        dialect: "Dialect",
+        config: "FluffConfig",
+    ) -> Optional[object]:
+        if not self._is_rust_batch_unpatched():
+            return None
+        if self.name != "convention.coalesce":
+            return None  # pragma: no cover
+        return sqlfluffrs.RsRuleSpec.cv02()
+
+    def _eval_rust_arena(
+        self,
+        rs_tree: "RsTree",
+        dialect: "Dialect",
+        config: "FluffConfig",
+    ) -> Optional[list[ArenaRuleResult]]:
+        """Rust-native CV02 detection directly on an unmaterialized ``RsTree``."""
         if not _HAS_RUST_CV02:
             return None  # pragma: no cover
         found = sqlfluffrs.cv02_violations(rs_tree)
-        if found is not None and not found:
-            return True
-        return None
+        if found is None:
+            return None
+        if not found:
+            return []
+        raws = rs_tree.leaf_raws_at(found)
+        if raws is None:
+            return None  # pragma: no cover
+        return [
+            (
+                leaf_idx,
+                f"Use 'COALESCE' instead of '{raw.upper()}'.",
+                [("replace", leaf_idx, [("new_leaf", _CV02_COALESCE_LEAF_META)])],
+                False,
+            )
+            for leaf_idx, raw in zip(found, raws)
+        ]
 
     def _eval_rust(self, context: RuleContext) -> Optional[list[LintResult]]:
         """Rust-native CV02 detection over the arena.
@@ -143,3 +190,6 @@ class Rule_CV02(BaseRule):
             fixes=[fix],
             description=f"Use 'COALESCE' instead of '{identifier.raw_upper}'.",
         )
+
+
+_ORIG_CV02_EVAL_ARENA = Rule_CV02._eval_rust_arena

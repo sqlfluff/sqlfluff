@@ -1,0 +1,339 @@
+# YML test files are auto-generated from SQL files and should not be edited by
+# hand. To help enforce this, the "hash" field in the file must match a hash
+# computed by SQLFluff when running the tests. Please run
+# `python test/generate_parse_fixture_yml.py`  to generate them after adding or
+# altering SQL files.
+_hash: ef36e4805a77bdf24e83ac690132995a5705722b885e025ce2c90f782ca9c99d
+file:
+- statement:
+    merge_statement:
+    - keyword: MERGE
+    - keyword: INTO
+    - table_reference:
+        naked_identifier: people
+    - keyword: USING
+    - table_reference:
+        naked_identifier: new_people
+    - keyword: USING
+    - bracketed:
+        start_bracket: (
+        naked_identifier: id
+        end_bracket: )
+    - merge_match:
+        merge_when_matched_clause:
+        - keyword: WHEN
+        - keyword: MATCHED
+        - keyword: THEN
+        - merge_update_clause:
+          - keyword: UPDATE
+          - keyword: SET
+          - wildcard_expression:
+              wildcard_identifier:
+                star: '*'
+        merge_when_not_matched_clause:
+        - keyword: WHEN
+        - keyword: NOT
+        - keyword: MATCHED
+        - keyword: THEN
+        - merge_insert_clause:
+            keyword: INSERT
+            wildcard_expression:
+              wildcard_identifier:
+                star: '*'
+- statement_terminator: ;
+- statement:
+    merge_statement:
+    - keyword: MERGE
+    - keyword: INTO
+    - table_reference:
+        naked_identifier: people
+    - alias_expression:
+        alias_operator:
+          keyword: AS
+        naked_identifier: p
+    - keyword: USING
+    - table_reference:
+        naked_identifier: new_people
+    - alias_expression:
+        alias_operator:
+          keyword: AS
+        naked_identifier: n
+    - join_on_condition:
+        keyword: 'ON'
+        expression:
+        - column_reference:
+          - naked_identifier: p
+          - dot: .
+          - naked_identifier: id
+        - comparison_operator:
+            raw_comparison_operator: '='
+        - column_reference:
+          - naked_identifier: n
+          - dot: .
+          - naked_identifier: id
+    - merge_match:
+        merge_when_matched_clause:
+        - keyword: WHEN
+        - keyword: MATCHED
+        - keyword: AND
+        - expression:
+            column_reference:
+            - naked_identifier: n
+            - dot: .
+            - naked_identifier: salary
+            comparison_operator:
+              raw_comparison_operator: '>'
+            numeric_literal: '0'
+        - keyword: THEN
+        - merge_update_clause:
+          - keyword: UPDATE
+          - keyword: SET
+          - wildcard_expression:
+              wildcard_identifier:
+                star: '*'
+        merge_when_not_matched_clause:
+        - keyword: WHEN
+        - keyword: NOT
+        - keyword: MATCHED
+        - keyword: BY
+        - keyword: TARGET
+        - keyword: THEN
+        - merge_insert_clause:
+            keyword: INSERT
+            wildcard_expression:
+              wildcard_identifier:
+                star: '*'
+    - keyword: RETURNING
+    - expression:
+        column_reference:
+          naked_identifier: merge_action
+    - comma: ','
+    - star: '*'
+- statement_terminator: ;
+- statement:
+    merge_statement:
+    - keyword: MERGE
+    - keyword: INTO
+    - table_reference:
+        naked_identifier: people
+    - keyword: USING
+    - table_reference:
+        naked_identifier: new_people
+    - keyword: USING
+    - bracketed:
+        start_bracket: (
+        naked_identifier: id
+        end_bracket: )
+    - merge_match:
+        merge_when_matched_clause:
+        - keyword: WHEN
+        - keyword: MATCHED
+        - keyword: THEN
+        - merge_update_clause:
+          - keyword: UPDATE
+          - keyword: BY
+          - keyword: NAME
+        merge_when_not_matched_clause:
+        - keyword: WHEN
+        - keyword: NOT
+        - keyword: MATCHED
+        - keyword: THEN
+        - merge_insert_clause:
+          - keyword: INSERT
+          - keyword: BY
+          - keyword: NAME
+          - wildcard_expression:
+              wildcard_identifier:
+                star: '*'
+- statement_terminator: ;
+- statement:
+    merge_statement:
+    - keyword: MERGE
+    - keyword: INTO
+    - table_reference:
+        naked_identifier: people
+    - keyword: USING
+    - table_reference:
+        naked_identifier: new_people
+    - keyword: USING
+    - bracketed:
+        start_bracket: (
+        naked_identifier: id
+        end_bracket: )
+    - merge_match:
+      - merge_when_matched_clause:
+        - keyword: WHEN
+        - keyword: MATCHED
+        - keyword: THEN
+        - merge_update_clause:
+          - keyword: UPDATE
+          - keyword: BY
+          - keyword: POSITION
+      - merge_when_not_matched_clause:
+        - keyword: WHEN
+        - keyword: NOT
+        - keyword: MATCHED
+        - keyword: AND
+        - expression:
+            column_reference:
+            - naked_identifier: new_people
+            - dot: .
+            - naked_identifier: salary
+            comparison_operator:
+              raw_comparison_operator: '>'
+            numeric_literal: '0'
+        - keyword: THEN
+        - merge_insert_clause:
+          - keyword: INSERT
+          - keyword: BY
+          - keyword: POSITION
+      - merge_when_not_matched_clause:
+        - keyword: WHEN
+        - keyword: NOT
+        - keyword: MATCHED
+        - keyword: THEN
+        - merge_insert_clause:
+          - keyword: INSERT
+          - keyword: BY
+          - keyword: POSITION
+          - wildcard_expression:
+              wildcard_identifier:
+                star: '*'
+- statement_terminator: ;
+- statement:
+    merge_statement:
+    - keyword: MERGE
+    - keyword: INTO
+    - table_reference:
+        naked_identifier: people
+    - keyword: USING
+    - table_reference:
+        naked_identifier: new_people
+    - keyword: USING
+    - bracketed:
+        start_bracket: (
+        naked_identifier: id
+        end_bracket: )
+    - merge_match:
+        merge_when_not_matched_clause:
+        - keyword: WHEN
+        - keyword: NOT
+        - keyword: MATCHED
+        - keyword: THEN
+        - merge_insert_clause:
+          - keyword: INSERT
+          - keyword: DEFAULT
+          - keyword: VALUES
+- statement_terminator: ;
+- statement:
+    merge_statement:
+    - keyword: MERGE
+    - keyword: INTO
+    - table_reference:
+        naked_identifier: people
+    - keyword: USING
+    - table_reference:
+        naked_identifier: new_people
+    - keyword: USING
+    - bracketed:
+        start_bracket: (
+        naked_identifier: id
+        end_bracket: )
+    - merge_match:
+      - merge_when_matched_clause:
+        - keyword: WHEN
+        - keyword: MATCHED
+        - keyword: THEN
+        - keyword: ERROR
+      - merge_when_not_matched_by_source_clause:
+        - keyword: WHEN
+        - keyword: NOT
+        - keyword: MATCHED
+        - keyword: BY
+        - keyword: SOURCE
+        - keyword: AND
+        - expression:
+            column_reference:
+            - naked_identifier: people
+            - dot: .
+            - naked_identifier: salary
+            comparison_operator:
+              raw_comparison_operator: '>'
+            numeric_literal: '0'
+        - keyword: THEN
+        - keyword: ERROR
+        - expression:
+            quoted_literal: "'missing row'"
+      - merge_when_not_matched_by_source_clause:
+        - keyword: WHEN
+        - keyword: NOT
+        - keyword: MATCHED
+        - keyword: BY
+        - keyword: SOURCE
+        - keyword: THEN
+        - keyword: DO
+        - keyword: NOTHING
+      - merge_when_not_matched_clause:
+        - keyword: WHEN
+        - keyword: NOT
+        - keyword: MATCHED
+        - keyword: THEN
+        - keyword: ERROR
+        - expression:
+            quoted_literal: "'unknown id '"
+            binary_operator:
+            - pipe: '|'
+            - pipe: '|'
+            column_reference:
+            - naked_identifier: new_people
+            - dot: .
+            - naked_identifier: id
+- statement_terminator: ;
+- statement:
+    merge_statement:
+    - keyword: MERGE
+    - keyword: INTO
+    - table_reference:
+        naked_identifier: people
+    - keyword: USING
+    - table_reference:
+        naked_identifier: new_people
+    - keyword: USING
+    - bracketed:
+        start_bracket: (
+        naked_identifier: id
+        end_bracket: )
+    - merge_match:
+        merge_when_matched_clause:
+        - keyword: WHEN
+        - keyword: MATCHED
+        - keyword: THEN
+        - keyword: ERROR
+        - expression:
+            function:
+              function_name:
+                function_name_identifier: concat
+              function_contents:
+                bracketed:
+                - start_bracket: (
+                - expression:
+                    quoted_literal: "'duplicate id '"
+                - comma: ','
+                - expression:
+                    column_reference:
+                    - naked_identifier: new_people
+                    - dot: .
+                    - naked_identifier: id
+                - end_bracket: )
+        merge_when_not_matched_clause:
+        - keyword: WHEN
+        - keyword: NOT
+        - keyword: MATCHED
+        - keyword: THEN
+        - merge_insert_clause:
+            keyword: INSERT
+    - keyword: RETURNING
+    - expression:
+        column_reference:
+          naked_identifier: merge_action
+- statement_terminator: ;

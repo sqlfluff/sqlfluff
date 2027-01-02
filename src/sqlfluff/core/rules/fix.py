@@ -1,12 +1,15 @@
 """Defines the LintFix class, returned by rules when recommending a fix."""
 
 import logging
-from collections.abc import Iterable, Sized
+from collections.abc import Iterable, Sequence, Sized
 from itertools import chain
-from typing import Any, Optional, cast
+from typing import TYPE_CHECKING, Any, Optional, cast
 
 from sqlfluff.core.parser import BaseSegment, PositionMarker, RawSegment, SourceFix
 from sqlfluff.core.templaters import RawFileSlice, TemplatedFile
+
+if TYPE_CHECKING:  # pragma: no cover
+    from sqlfluff.core.errors import _ArenaLintFix
 
 rules_logger = logging.getLogger("sqlfluff.rules")
 
@@ -416,3 +419,61 @@ class LintFix:
                 if file_end_slice is not None:
                     raw_slices.add(file_end_slice)
         return raw_slices
+
+
+def _arena_fix_slices(
+    fix: "_ArenaLintFix",
+    templated_file: TemplatedFile,
+    within_only: bool,
+) -> set[RawFileSlice]:
+    """Return raw slices touched by an unmaterialized ``_ArenaLintFix``.
+
+    Mirrors :meth:`LintFix.get_fix_slices` without requiring Python
+    ``BaseSegment`` anchors.
+    """
+    anchor_slice = fix.anchor.pos_marker.templated_slice
+    templated_slices = [anchor_slice]
+    adjust_boundary = 1 if not within_only else 0
+    if fix.edit_type == "create_before":
+        templated_slices = [
+            slice(anchor_slice.start - 1, anchor_slice.start + adjust_boundary),
+        ]
+    elif fix.edit_type == "create_after":
+        templated_slices = [
+            slice(anchor_slice.stop - adjust_boundary, anchor_slice.stop + 1),
+        ]
+    elif (
+        fix.edit_type == "replace"
+        and fix.anchor.pos_marker.source_slice.stop
+        == fix.anchor.pos_marker.source_slice.start
+    ):
+        return set()
+    return LintFix._raw_slices_from_templated_slices(
+        templated_file,
+        templated_slices,
+        file_end_slice=RawFileSlice("", "literal", -1),
+    )
+
+
+def arena_fixes_unsafe_for_template(
+    fixes: Sequence["_ArenaLintFix"],
+    templated_file: TemplatedFile,
+) -> bool:
+    """Return True if any arena fix touches templated code or spans blocks.
+
+    Mirrors ``BaseRule.discard_unsafe_fixes`` for unmaterialized
+    ``_ArenaLintFix`` objects (which carry no ``source`` segments or explicit
+    ``SourceFix`` edits).
+    """
+    for fix in fixes:
+        check_fn = all if fix.edit_type in ("create_before", "create_after") else any
+        fix_slices = _arena_fix_slices(fix, templated_file, within_only=False)
+        if check_fn(fs.slice_type == "templated" for fs in fix_slices):
+            return True
+
+    block_indices: set[int] = set()
+    for fix in fixes:
+        for fix_slice in _arena_fix_slices(fix, templated_file, within_only=True):
+            if not fix_slice.is_source_only_slice():
+                block_indices.add(fix_slice.block_idx)
+    return len(block_indices) > 1

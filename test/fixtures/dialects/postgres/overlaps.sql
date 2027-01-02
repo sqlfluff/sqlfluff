@@ -48,3 +48,22 @@ SELECT
     end_date
 FROM test_overlaps
 WHERE (DATE '2023-12-30', DATE '2024-01-14') OVERLAPS (GREATEST(start_date_1, start_date_2), end_date);
+
+SELECT (start_date, end_date) OVERLAPS (DATE '2023-02-15', DATE '2023-03-15')
+FROM test_overlaps;
+
+SELECT
+    start_date,
+    (start_date, end_date) OVERLAPS (DATE '2023-02-15', INTERVAL '2 HOURS') AS is_overlapping,
+    end_date
+FROM test_overlaps;
+
+SELECT
+    CASE
+        WHEN (start_date, end_date) OVERLAPS (DATE '2023-02-15', DATE '2023-03-15') THEN 1
+        ELSE 0
+    END AS is_overlapping
+FROM test_overlaps;
+
+SELECT NOT (start_date, end_date) OVERLAPS (DATE '2023-02-15', DATE '2023-03-15')
+FROM test_overlaps;
