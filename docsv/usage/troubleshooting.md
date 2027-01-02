@@ -11,6 +11,22 @@ and point you toward the swiftest resolution.
 There are a few error messages you may get which have relatively
 straightforward resolution paths.
 
+### Lexing, templating, and linting errors
+
+SQLFluff reports problems in a few categories. The code in the lint
+output tells you which one you have:
+
+* `LXR` or a lexing error: SQLFluff could not split the file into tokens.
+* `TMP`: the templater could not render the file.
+* `PRS`: the parser could not match the rendered SQL to the dialect grammar.
+* A rule code such as `LT01`: the file parsed, and a lint rule found a problem.
+
+Run `sqlfluff lint -vvvv` to see more detail. If `sqlfluff fix` prints
+`Discarding fixes that touch templated code`, a rule found a violation but
+the proposed edit overlapped templated SQL, so the fix was dropped. The
+violation can still be reported. See
+[Templating Configuration](../configuration/templating/).
+
 ### Parsing Errors
 
 SQLFluff needs to be able to parse your SQL to understand it's structure.
