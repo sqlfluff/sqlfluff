@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: 114ebc036df2cf8cec886322564883072a43209ebd6e31cd69d7edafb4037acd
+_hash: b5cfa43fee4691cd17ccf53d12657d513d5d83ae1e114fd1d9b5c3947a956630
 file:
 - statement:
     insert_statement:
@@ -949,4 +949,335 @@ file:
       - expression:
           column_reference:
             naked_identifier: bar
+- statement_terminator: ;
+- statement:
+    insert_statement:
+    - keyword: INSERT
+    - keyword: INTO
+    - table_reference:
+        naked_identifier: scores
+    - bracketed:
+        start_bracket: (
+        column_reference:
+          naked_identifier: points
+        array_accessor:
+          start_square_bracket: '['
+          numeric_literal: '2'
+          end_square_bracket: ']'
+        end_bracket: )
+    - values_clause:
+        keyword: VALUES
+        bracketed:
+          start_bracket: (
+          expression:
+            numeric_literal: '7'
+          end_bracket: )
+- statement_terminator: ;
+- statement:
+    insert_statement:
+    - keyword: INSERT
+    - keyword: INTO
+    - table_reference:
+        naked_identifier: scores
+    - bracketed:
+      - start_bracket: (
+      - column_reference:
+          naked_identifier: id
+      - comma: ','
+      - column_reference:
+          naked_identifier: points
+      - array_accessor:
+        - start_square_bracket: '['
+        - numeric_literal: '1'
+        - slice: ':'
+        - numeric_literal: '2'
+        - end_square_bracket: ']'
+      - comma: ','
+      - column_reference:
+          naked_identifier: grid
+      - array_accessor:
+          start_square_bracket: '['
+          numeric_literal: '2'
+          end_square_bracket: ']'
+      - array_accessor:
+          start_square_bracket: '['
+          numeric_literal: '1'
+          end_square_bracket: ']'
+      - end_bracket: )
+    - values_clause:
+        keyword: VALUES
+        bracketed:
+        - start_bracket: (
+        - expression:
+            numeric_literal: '1'
+        - comma: ','
+        - expression:
+            quoted_literal: "'{5,6}'"
+        - comma: ','
+        - expression:
+            numeric_literal: '3'
+        - end_bracket: )
+- statement_terminator: ;
+- statement:
+    insert_statement:
+    - keyword: INSERT
+    - keyword: INTO
+    - table_reference:
+        naked_identifier: orders
+    - alias_expression:
+        alias_operator:
+          keyword: AS
+        naked_identifier: o
+    - bracketed:
+      - start_bracket: (
+      - column_reference:
+          naked_identifier: id
+      - comma: ','
+      - column_reference:
+        - naked_identifier: shipping
+        - dot: .
+        - naked_identifier: city
+      - comma: ','
+      - column_reference:
+        - naked_identifier: shipping
+        - dot: .
+        - naked_identifier: lines
+      - array_accessor:
+          start_square_bracket: '['
+          numeric_literal: '1'
+          end_square_bracket: ']'
+      - comma: ','
+      - column_reference:
+          naked_identifier: items
+      - array_accessor:
+          start_square_bracket: '['
+          numeric_literal: '1'
+          end_square_bracket: ']'
+      - semi_structured_expression:
+          dot: .
+          naked_identifier: price
+      - end_bracket: )
+    - select_statement:
+        select_clause:
+        - keyword: SELECT
+        - select_clause_element:
+            numeric_literal: '1'
+        - comma: ','
+        - select_clause_element:
+            quoted_literal: "'Leeds'"
+        - comma: ','
+        - select_clause_element:
+            quoted_literal: "'Flat 4'"
+        - comma: ','
+        - select_clause_element:
+            numeric_literal: '3'
+- statement_terminator: ;
+- statement:
+    insert_statement:
+    - keyword: INSERT
+    - keyword: INTO
+    - table_reference:
+        naked_identifier: orders
+    - bracketed:
+      - start_bracket: (
+      - column_reference:
+          naked_identifier: id
+      - comma: ','
+      - column_reference:
+          naked_identifier: note
+      - end_bracket: )
+    - values_clause:
+        keyword: VALUES
+        bracketed:
+        - start_bracket: (
+        - expression:
+            numeric_literal: '1'
+        - comma: ','
+        - expression:
+            quoted_literal: "'gift'"
+        - end_bracket: )
+    - keyword: 'ON'
+    - keyword: CONFLICT
+    - conflict_target:
+        bracketed:
+          start_bracket: (
+          column_reference:
+            naked_identifier: id
+          end_bracket: )
+    - conflict_action:
+      - keyword: DO
+      - keyword: UPDATE
+      - keyword: SET
+      - column_reference:
+          naked_identifier: items
+      - array_accessor:
+          start_square_bracket: '['
+          numeric_literal: '1'
+          end_square_bracket: ']'
+      - semi_structured_expression:
+          dot: .
+          naked_identifier: price
+      - comparison_operator:
+          raw_comparison_operator: '='
+      - expression:
+          numeric_literal: '3'
+      - comma: ','
+      - column_reference:
+          naked_identifier: tags
+      - array_accessor:
+          start_square_bracket: '['
+          numeric_literal: '1'
+          end_square_bracket: ']'
+      - comparison_operator:
+          raw_comparison_operator: '='
+      - expression:
+          column_reference:
+          - naked_identifier: EXCLUDED
+          - dot: .
+          - naked_identifier: note
+- statement_terminator: ;
+- statement:
+    insert_statement:
+    - keyword: INSERT
+    - keyword: INTO
+    - table_reference:
+        naked_identifier: orders
+    - bracketed:
+      - start_bracket: (
+      - column_reference:
+          naked_identifier: id
+      - comma: ','
+      - column_reference:
+          naked_identifier: note
+      - end_bracket: )
+    - values_clause:
+        keyword: VALUES
+        bracketed:
+        - start_bracket: (
+        - expression:
+            numeric_literal: '1'
+        - comma: ','
+        - expression:
+            quoted_literal: "'gift'"
+        - end_bracket: )
+    - keyword: 'ON'
+    - keyword: CONFLICT
+    - conflict_target:
+        bracketed:
+          start_bracket: (
+          column_reference:
+            naked_identifier: id
+          end_bracket: )
+    - conflict_action:
+      - keyword: DO
+      - keyword: UPDATE
+      - keyword: SET
+      - bracketed:
+        - start_bracket: (
+        - column_reference:
+            naked_identifier: items
+        - array_accessor:
+            start_square_bracket: '['
+            numeric_literal: '1'
+            end_square_bracket: ']'
+        - semi_structured_expression:
+            dot: .
+            naked_identifier: price
+        - comma: ','
+        - column_reference:
+            naked_identifier: tags
+        - array_accessor:
+            start_square_bracket: '['
+            numeric_literal: '1'
+            end_square_bracket: ']'
+        - end_bracket: )
+      - comparison_operator:
+          raw_comparison_operator: '='
+      - keyword: ROW
+      - bracketed:
+        - start_bracket: (
+        - expression:
+            numeric_literal: '3'
+        - comma: ','
+        - expression:
+            quoted_literal: "'gift'"
+        - end_bracket: )
+- statement_terminator: ;
+- statement:
+    insert_statement:
+    - keyword: INSERT
+    - keyword: INTO
+    - table_reference:
+        naked_identifier: orders
+    - bracketed:
+      - start_bracket: (
+      - column_reference:
+          naked_identifier: id
+      - comma: ','
+      - column_reference:
+          naked_identifier: note
+      - end_bracket: )
+    - values_clause:
+        keyword: VALUES
+        bracketed:
+        - start_bracket: (
+        - expression:
+            numeric_literal: '1'
+        - comma: ','
+        - expression:
+            quoted_literal: "'gift'"
+        - end_bracket: )
+    - keyword: 'ON'
+    - keyword: CONFLICT
+    - conflict_target:
+        bracketed:
+          start_bracket: (
+          column_reference:
+            naked_identifier: id
+          end_bracket: )
+    - conflict_action:
+      - keyword: DO
+      - keyword: UPDATE
+      - keyword: SET
+      - bracketed:
+        - start_bracket: (
+        - column_reference:
+            naked_identifier: items
+        - array_accessor:
+            start_square_bracket: '['
+            numeric_literal: '1'
+            end_square_bracket: ']'
+        - semi_structured_expression:
+            dot: .
+            naked_identifier: price
+        - comma: ','
+        - column_reference:
+            naked_identifier: tags
+        - array_accessor:
+            start_square_bracket: '['
+            numeric_literal: '1'
+            end_square_bracket: ']'
+        - end_bracket: )
+      - comparison_operator:
+          raw_comparison_operator: '='
+      - bracketed:
+          start_bracket: (
+          select_statement:
+            select_clause:
+            - keyword: SELECT
+            - select_clause_element:
+                column_reference:
+                  naked_identifier: price
+            - comma: ','
+            - select_clause_element:
+                column_reference:
+                  naked_identifier: tag
+            from_clause:
+              keyword: FROM
+              from_expression:
+                from_expression_element:
+                  table_expression:
+                    table_reference:
+                      naked_identifier: products
+          end_bracket: )
 - statement_terminator: ;

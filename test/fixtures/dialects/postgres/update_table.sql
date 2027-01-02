@@ -37,3 +37,16 @@ UPDATE employees
 SET deleted_at = NOW()
 WHERE uuid = $1
 RETURNING short_name AS employee_name;
+
+-- Array elements, array slices and fields of composite types as targets.
+UPDATE scores SET points[1] = 5;
+
+UPDATE scores SET points[1:2] = ARRAY[5, 6], grid[2][1] = DEFAULT;
+
+UPDATE orders SET items[1].price = 3, items[2].tags[1] = 'sale'
+  WHERE id = 7;
+
+UPDATE orders SET (items[1].price, shipping.lines[2], note) = (3, 'Flat 4', DEFAULT);
+
+UPDATE orders SET (items[1].price, items[2].price) =
+    (SELECT min(price), max(price) FROM products);

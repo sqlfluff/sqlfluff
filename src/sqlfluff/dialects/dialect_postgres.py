@@ -906,6 +906,17 @@ postgres_dialect.add(
             Bracketed(Delimited(Ref("DatatypeSegment")), optional=True),
         ),
     ),
+    # A column being assigned to. This can be an array element or slice, or a
+    # field of a composite type, e.g. `a[1]`, `a[1:2]` or `a[1].b`.
+    # https://www.postgresql.org/docs/current/sql-insert.html
+    # https://www.postgresql.org/docs/current/sql-update.html
+    AssignmentTargetGrammar=Sequence(
+        Ref("ColumnReferenceSegment"),
+        Ref("AccessorGrammar", optional=True),
+    ),
+    BracketedAssignmentTargetListGrammar=Bracketed(
+        Delimited(Ref("AssignmentTargetGrammar")),
+    ),
 )
 
 postgres_dialect.replace(
@@ -6760,18 +6771,18 @@ class ConflictActionSegment(BaseSegment):
                 ImplicitIndent,
                 Delimited(
                     Sequence(
-                        Ref("ColumnReferenceSegment"),
+                        Ref("AssignmentTargetGrammar"),
                         Ref("EqualsSegment"),
                         OneOf(Ref("ExpressionSegment"), "DEFAULT"),
                     ),
                     Sequence(
-                        Bracketed(Delimited(Ref("ColumnReferenceSegment"))),
+                        Ref("BracketedAssignmentTargetListGrammar"),
                         Ref("EqualsSegment"),
                         Ref.keyword("ROW", optional=True),
                         Bracketed(Delimited(Ref("ExpressionSegment"), "DEFAULT")),
                     ),
                     Sequence(
-                        Bracketed(Delimited(Ref("ColumnReferenceSegment"))),
+                        Ref("BracketedAssignmentTargetListGrammar"),
                         Ref("EqualsSegment"),
                         Bracketed(Ref("SelectableGrammar")),
                     ),
@@ -6829,7 +6840,7 @@ class InsertStatementSegment(ansi.InsertStatementSegment):
         Indent,
         Ref("TableReferenceSegment"),
         Ref("AsAliasExpressionSegment", optional=True),
-        Ref("BracketedColumnReferenceListGrammar", optional=True),
+        Ref("BracketedAssignmentTargetListGrammar", optional=True),
         Dedent,
         Sequence("OVERRIDING", OneOf("SYSTEM", "USER"), "VALUE", optional=True),
         OneOf(
@@ -6921,7 +6932,7 @@ class MergeInsertClauseSegment(ansi.MergeInsertClauseSegment):
     match_grammar: Matchable = Sequence(
         "INSERT",
         Indent,
-        Ref("BracketedColumnReferenceListGrammar", optional=True),
+        Ref("BracketedAssignmentTargetListGrammar", optional=True),
         Dedent,
         Sequence("OVERRIDING", OneOf("SYSTEM", "USER"), "VALUE", optional=True),
         OneOf(
@@ -7947,8 +7958,7 @@ class SetClauseSegment(BaseSegment):
     match_grammar: Matchable = Sequence(
         OneOf(
             Sequence(
-                Ref("ColumnReferenceSegment"),
-                Ref("ArrayAccessorSegment", optional=True),
+                Ref("AssignmentTargetGrammar"),
                 Ref("EqualsSegment"),
                 OneOf(
                     Ref("LiteralGrammar"),
@@ -7961,11 +7971,7 @@ class SetClauseSegment(BaseSegment):
                 AnyNumberOf(Ref("ShorthandCastSegment")),
             ),
             Sequence(
-                Bracketed(
-                    Delimited(
-                        Ref("ColumnReferenceSegment"),
-                    ),
-                ),
+                Ref("BracketedAssignmentTargetListGrammar"),
                 Ref("EqualsSegment"),
                 Bracketed(
                     OneOf(

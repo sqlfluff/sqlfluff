@@ -19,3 +19,12 @@ MERGE INTO t USING s ON t.id = s.id
 WHEN MATCHED AND s.deleted THEN DELETE
 WHEN MATCHED THEN UPDATE SET val = s.val
 WHEN NOT MATCHED THEN DO NOTHING;
+
+-- Array elements and fields of composite types as targets.
+MERGE INTO orders AS o
+USING new_orders AS n
+ON o.id = n.id
+WHEN MATCHED THEN
+  UPDATE SET items[1].price = n.price, tags[1] = n.tag
+WHEN NOT MATCHED THEN
+  INSERT (id, items[1].price, tags[1]) VALUES (n.id, n.price, n.tag);

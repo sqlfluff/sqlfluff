@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: ca3ab8c1066b6ea04881273aa70b7a64bac115fac1efc171e9528ae1f4ea4b6b
+_hash: b0a490a2ce89e6bf99d0b590ae58c9bf88786c7ea070f2f0756d39109ac9f4eb
 file:
 - statement:
     update_statement:
@@ -557,4 +557,224 @@ file:
         alias_operator:
           keyword: AS
         naked_identifier: employee_name
+- statement_terminator: ;
+- statement:
+    update_statement:
+      keyword: UPDATE
+      table_reference:
+        naked_identifier: scores
+      set_clause_list:
+        keyword: SET
+        set_clause:
+          column_reference:
+            naked_identifier: points
+          array_accessor:
+            start_square_bracket: '['
+            numeric_literal: '1'
+            end_square_bracket: ']'
+          comparison_operator:
+            raw_comparison_operator: '='
+          numeric_literal: '5'
+- statement_terminator: ;
+- statement:
+    update_statement:
+      keyword: UPDATE
+      table_reference:
+        naked_identifier: scores
+      set_clause_list:
+      - keyword: SET
+      - set_clause:
+          column_reference:
+            naked_identifier: points
+          array_accessor:
+          - start_square_bracket: '['
+          - numeric_literal: '1'
+          - slice: ':'
+          - numeric_literal: '2'
+          - end_square_bracket: ']'
+          comparison_operator:
+            raw_comparison_operator: '='
+          typed_array_literal:
+            array_type:
+              keyword: ARRAY
+            array_literal:
+            - start_square_bracket: '['
+            - numeric_literal: '5'
+            - comma: ','
+            - numeric_literal: '6'
+            - end_square_bracket: ']'
+      - comma: ','
+      - set_clause:
+        - column_reference:
+            naked_identifier: grid
+        - array_accessor:
+            start_square_bracket: '['
+            numeric_literal: '2'
+            end_square_bracket: ']'
+        - array_accessor:
+            start_square_bracket: '['
+            numeric_literal: '1'
+            end_square_bracket: ']'
+        - comparison_operator:
+            raw_comparison_operator: '='
+        - keyword: DEFAULT
+- statement_terminator: ;
+- statement:
+    update_statement:
+      keyword: UPDATE
+      table_reference:
+        naked_identifier: orders
+      set_clause_list:
+      - keyword: SET
+      - set_clause:
+          column_reference:
+            naked_identifier: items
+          array_accessor:
+            start_square_bracket: '['
+            numeric_literal: '1'
+            end_square_bracket: ']'
+          semi_structured_expression:
+            dot: .
+            naked_identifier: price
+          comparison_operator:
+            raw_comparison_operator: '='
+          numeric_literal: '3'
+      - comma: ','
+      - set_clause:
+          column_reference:
+            naked_identifier: items
+          array_accessor:
+            start_square_bracket: '['
+            numeric_literal: '2'
+            end_square_bracket: ']'
+          semi_structured_expression:
+            dot: .
+            naked_identifier: tags
+            array_accessor:
+              start_square_bracket: '['
+              numeric_literal: '1'
+              end_square_bracket: ']'
+          comparison_operator:
+            raw_comparison_operator: '='
+          quoted_literal: "'sale'"
+      where_clause:
+        keyword: WHERE
+        expression:
+          column_reference:
+            naked_identifier: id
+          comparison_operator:
+            raw_comparison_operator: '='
+          numeric_literal: '7'
+- statement_terminator: ;
+- statement:
+    update_statement:
+      keyword: UPDATE
+      table_reference:
+        naked_identifier: orders
+      set_clause_list:
+        keyword: SET
+        set_clause:
+        - bracketed:
+          - start_bracket: (
+          - column_reference:
+              naked_identifier: items
+          - array_accessor:
+              start_square_bracket: '['
+              numeric_literal: '1'
+              end_square_bracket: ']'
+          - semi_structured_expression:
+              dot: .
+              naked_identifier: price
+          - comma: ','
+          - column_reference:
+            - naked_identifier: shipping
+            - dot: .
+            - naked_identifier: lines
+          - array_accessor:
+              start_square_bracket: '['
+              numeric_literal: '2'
+              end_square_bracket: ']'
+          - comma: ','
+          - column_reference:
+              naked_identifier: note
+          - end_bracket: )
+        - comparison_operator:
+            raw_comparison_operator: '='
+        - bracketed:
+          - start_bracket: (
+          - numeric_literal: '3'
+          - comma: ','
+          - quoted_literal: "'Flat 4'"
+          - comma: ','
+          - keyword: DEFAULT
+          - end_bracket: )
+- statement_terminator: ;
+- statement:
+    update_statement:
+      keyword: UPDATE
+      table_reference:
+        naked_identifier: orders
+      set_clause_list:
+        keyword: SET
+        set_clause:
+        - bracketed:
+          - start_bracket: (
+          - column_reference:
+              naked_identifier: items
+          - array_accessor:
+              start_square_bracket: '['
+              numeric_literal: '1'
+              end_square_bracket: ']'
+          - semi_structured_expression:
+              dot: .
+              naked_identifier: price
+          - comma: ','
+          - column_reference:
+              naked_identifier: items
+          - array_accessor:
+              start_square_bracket: '['
+              numeric_literal: '2'
+              end_square_bracket: ']'
+          - semi_structured_expression:
+              dot: .
+              naked_identifier: price
+          - end_bracket: )
+        - comparison_operator:
+            raw_comparison_operator: '='
+        - bracketed:
+            start_bracket: (
+            select_statement:
+              select_clause:
+              - keyword: SELECT
+              - select_clause_element:
+                  function:
+                    function_name:
+                      function_name_identifier: min
+                    function_contents:
+                      bracketed:
+                        start_bracket: (
+                        expression:
+                          column_reference:
+                            naked_identifier: price
+                        end_bracket: )
+              - comma: ','
+              - select_clause_element:
+                  function:
+                    function_name:
+                      function_name_identifier: max
+                    function_contents:
+                      bracketed:
+                        start_bracket: (
+                        expression:
+                          column_reference:
+                            naked_identifier: price
+                        end_bracket: )
+              from_clause:
+                keyword: FROM
+                from_expression:
+                  from_expression_element:
+                    table_expression:
+                      table_reference:
+                        naked_identifier: products
+            end_bracket: )
 - statement_terminator: ;

@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: f9406205bff222502d2843027b2776e369a6fe1348620b865acaa597ef3280ed
+_hash: b78b239d6b84d4f87395f9060e5bae56307a1de70fe79628d545a68f87147d35
 file:
 - statement:
     merge_statement:
@@ -198,4 +198,125 @@ file:
         - keyword: THEN
         - keyword: DO
         - keyword: NOTHING
+- statement_terminator: ;
+- statement:
+    merge_statement:
+    - keyword: MERGE
+    - keyword: INTO
+    - table_reference:
+        naked_identifier: orders
+    - alias_expression:
+        alias_operator:
+          keyword: AS
+        naked_identifier: o
+    - keyword: USING
+    - table_reference:
+        naked_identifier: new_orders
+    - alias_expression:
+        alias_operator:
+          keyword: AS
+        naked_identifier: n
+    - join_on_condition:
+        keyword: 'ON'
+        expression:
+        - column_reference:
+          - naked_identifier: o
+          - dot: .
+          - naked_identifier: id
+        - comparison_operator:
+            raw_comparison_operator: '='
+        - column_reference:
+          - naked_identifier: n
+          - dot: .
+          - naked_identifier: id
+    - merge_match:
+        merge_when_matched_clause:
+        - keyword: WHEN
+        - keyword: MATCHED
+        - keyword: THEN
+        - merge_update_clause:
+            keyword: UPDATE
+            set_clause_list:
+            - keyword: SET
+            - set_clause:
+              - column_reference:
+                  naked_identifier: items
+              - array_accessor:
+                  start_square_bracket: '['
+                  numeric_literal: '1'
+                  end_square_bracket: ']'
+              - semi_structured_expression:
+                  dot: .
+                  naked_identifier: price
+              - comparison_operator:
+                  raw_comparison_operator: '='
+              - column_reference:
+                - naked_identifier: n
+                - dot: .
+                - naked_identifier: price
+            - comma: ','
+            - set_clause:
+              - column_reference:
+                  naked_identifier: tags
+              - array_accessor:
+                  start_square_bracket: '['
+                  numeric_literal: '1'
+                  end_square_bracket: ']'
+              - comparison_operator:
+                  raw_comparison_operator: '='
+              - column_reference:
+                - naked_identifier: n
+                - dot: .
+                - naked_identifier: tag
+        merge_when_not_matched_clause:
+        - keyword: WHEN
+        - keyword: NOT
+        - keyword: MATCHED
+        - keyword: THEN
+        - merge_insert_clause:
+            keyword: INSERT
+            bracketed:
+            - start_bracket: (
+            - column_reference:
+                naked_identifier: id
+            - comma: ','
+            - column_reference:
+                naked_identifier: items
+            - array_accessor:
+                start_square_bracket: '['
+                numeric_literal: '1'
+                end_square_bracket: ']'
+            - semi_structured_expression:
+                dot: .
+                naked_identifier: price
+            - comma: ','
+            - column_reference:
+                naked_identifier: tags
+            - array_accessor:
+                start_square_bracket: '['
+                numeric_literal: '1'
+                end_square_bracket: ']'
+            - end_bracket: )
+            values_clause:
+              keyword: VALUES
+              bracketed:
+              - start_bracket: (
+              - expression:
+                  column_reference:
+                  - naked_identifier: n
+                  - dot: .
+                  - naked_identifier: id
+              - comma: ','
+              - expression:
+                  column_reference:
+                  - naked_identifier: n
+                  - dot: .
+                  - naked_identifier: price
+              - comma: ','
+              - expression:
+                  column_reference:
+                  - naked_identifier: n
+                  - dot: .
+                  - naked_identifier: tag
+              - end_bracket: )
 - statement_terminator: ;
