@@ -75,3 +75,34 @@ def test_rule_pages_incorrect_notes(generated_rules_docs: Path) -> None:
     for page in generated_rules_docs.glob("*.md"):
         markdown = page.read_text(encoding="utf-8")
         assert ".. note:" not in markdown
+
+
+def test_rules_index_lists_core_rules(generated_rules_docs: Path) -> None:
+    """The overview should define core rules and list them."""
+    index = (generated_rules_docs / "index.md").read_text(encoding="utf-8")
+    assert "The **core** group is the subset of rules enabled by" in index
+    assert "## Core rules" in index
+    assert "[LT01](./layout#lt01): `layout.spacing`" in index
+    assert "[AL04](./aliasing#al04): `aliasing.unique.table`" in index
+    assert (
+        "[AL01]"
+        not in index.split("## Core rules", 1)[1].split("## Rule Categories", 1)[0]
+    )
+
+
+def test_bundle_summary_marks_core_rules(generated_rules_docs: Path) -> None:
+    """Bundle tables should show which rules are in the core group."""
+    layout = (generated_rules_docs / "layout.md").read_text(encoding="utf-8")
+    aliasing = (generated_rules_docs / "aliasing.md").read_text(encoding="utf-8")
+    assert "| Code | Name | Core | Aliases | Fix Compatible |" in layout
+    assert "| [LT01](#lt01) | layout.spacing | Yes |" in layout
+    assert "| [AL04](#al04) | aliasing.unique.table | Yes |" in aliasing
+    assert "| [AL01](#al01) | aliasing.table | - |" in aliasing
+
+
+def test_configurable_rules_show_config_section(
+    generated_rules_docs: Path,
+) -> None:
+    """Configurable rules should show the section used to set their options."""
+    section = _rule_section(generated_rules_docs, "convention", "CV06")
+    assert "Set these options in `[sqlfluff:rules:convention.terminator]`." in section
