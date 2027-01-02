@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: de6eb874700e07b7b0337a146a04939a4121a37728c2e17e391c01fae216d162
+_hash: e990b076e766f4fe91afc20db269220cb06c9ebdaebc9d8c96bd6a87fda373ce
 file:
 - statement:
     pipe_statement:
@@ -560,4 +560,50 @@ file:
                 naked_identifier: n
               binary_operator: +
               numeric_literal: '1'
+- statement_terminator: ;
+- statement:
+    pipe_statement:
+    - from_clause:
+        keyword: FROM
+        from_expression:
+          from_expression_element:
+            table_expression:
+              table_reference:
+                naked_identifier: orders
+    - pipe_operator_clause:
+        pipe_operator: '|>'
+        orderby_clause:
+        - keyword: ORDER
+        - keyword: BY
+        - column_reference:
+            naked_identifier: order_id
+    - pipe_operator_clause:
+        pipe_operator: '|>'
+        limit_clause:
+        - keyword: LIMIT
+        - numeric_literal: '10'
+        - keyword: OFFSET
+        - numeric_literal: '5'
+- statement_terminator: ;
+- statement:
+    pipe_statement:
+    - from_clause:
+        keyword: FROM
+        from_expression:
+          from_expression_element:
+            table_expression:
+              table_reference:
+                naked_identifier: orders
+    - pipe_operator_clause:
+        pipe_operator: '|>'
+        orderby_clause:
+        - keyword: ORDER
+        - keyword: BY
+        - column_reference:
+            naked_identifier: order_id
+    - pipe_operator_clause:
+        pipe_operator: '|>'
+        offset_clause:
+          keyword: OFFSET
+          numeric_literal: '5'
 - statement_terminator: ;

@@ -41,3 +41,12 @@ FROM t
 |> AGGREGATE COUNT(*) GROUP BY k
 |> AS q
 |> SET n = n + 1;
+
+-- LIMIT with OFFSET, and OFFSET on its own
+FROM orders
+|> ORDER BY order_id
+|> LIMIT 10 OFFSET 5;
+
+FROM orders
+|> ORDER BY order_id
+|> OFFSET 5;
