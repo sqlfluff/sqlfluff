@@ -295,6 +295,11 @@ tox -e py312
 
 ## Keywords Management
 
+A word belongs on a dialect's keyword lists when the vendor documents it as a
+keyword, or when that dialect's grammar needs it as a keyword. Local
+interchangeable sets, such as `INTERVAL` units, are not keywords unless the
+vendor lists them. See `docsv/development/dialect.md` and rule RF04.
+
 ### Keyword Files
 
 Each dialect should have a keywords file: `dialect_<name>_keywords.py`
