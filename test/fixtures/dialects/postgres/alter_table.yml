@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: d96e7380aaeaa29705bd5553e92f700cb705c111a2fbfdf80a3f0d48449e0aa0
+_hash: 8918fec8187490318f67dfbe92eb7a80bee448034eddaaa1fdc9a0fccdfd3b48
 file:
 - statement:
     alter_table_statement:
@@ -81,6 +81,91 @@ file:
       - keyword: SET
       - keyword: default
       - quoted_literal: "'current'"
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: documents
+    - alter_table_action_segment:
+      - keyword: ADD
+      - keyword: COLUMN
+      - keyword: IF
+      - keyword: NOT
+      - keyword: EXISTS
+      - column_reference:
+          naked_identifier: body
+      - data_type:
+          keyword: text
+      - keyword: STORAGE
+      - keyword: EXTERNAL
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: documents
+    - alter_table_action_segment:
+      - keyword: ADD
+      - keyword: IF
+      - keyword: NOT
+      - keyword: EXISTS
+      - column_reference:
+          naked_identifier: metadata
+      - data_type:
+          keyword: jsonb
+      - keyword: COMPRESSION
+      - parameter: pglz
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: documents
+    - alter_table_action_segment:
+      - keyword: ADD
+      - keyword: COLUMN
+      - column_reference:
+          quoted_identifier: '"Summary"'
+      - data_type:
+          keyword: text
+      - keyword: STORAGE
+      - keyword: MAIN
+      - keyword: COMPRESSION
+      - parameter: lz4
+      - keyword: COLLATE
+      - collation_reference:
+          quoted_identifier: '"C"'
+      - column_constraint_segment:
+        - keyword: NOT
+        - keyword: 'NULL'
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: documents
+    - alter_table_action_segment:
+      - keyword: ADD
+      - column_reference:
+          naked_identifier: storage
+      - data_type:
+          keyword: text
+      - keyword: STORAGE
+      - keyword: DEFAULT
+    - comma: ','
+    - alter_table_action_segment:
+      - keyword: ADD
+      - column_reference:
+          naked_identifier: compression
+      - data_type:
+          keyword: text
+      - keyword: COMPRESSION
+      - parameter: DEFAULT
 - statement_terminator: ;
 - statement:
     alter_table_statement:

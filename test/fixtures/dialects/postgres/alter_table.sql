@@ -7,6 +7,18 @@ ALTER TABLE transactions
   ADD COLUMN status varchar(30) DEFAULT 'old',
   ALTER COLUMN status SET default 'current';
 
+-- ADD COLUMN accepts the same storage and compression options as CREATE TABLE.
+ALTER TABLE documents ADD COLUMN IF NOT EXISTS body text STORAGE EXTERNAL;
+
+ALTER TABLE documents ADD IF NOT EXISTS metadata jsonb COMPRESSION pglz;
+
+ALTER TABLE documents
+ADD COLUMN "Summary" text STORAGE MAIN COMPRESSION lz4 COLLATE "C" NOT NULL;
+
+ALTER TABLE documents
+ADD storage text STORAGE DEFAULT,
+ADD compression text COMPRESSION DEFAULT;
+
 ALTER TABLE distributors DROP COLUMN address RESTRICT;
 
 ALTER TABLE distributors
