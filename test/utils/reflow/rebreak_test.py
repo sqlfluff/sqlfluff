@@ -9,6 +9,7 @@ import logging
 import pytest
 
 from sqlfluff.core import Linter
+from sqlfluff.utils.reflow.rebreak import _RebreakIndices
 from sqlfluff.utils.reflow.sequence import ReflowSequence
 
 
@@ -99,3 +100,14 @@ def test_reflow__sequence_rebreak_target(
 
     print(new_seq.get_fixes())
     assert new_seq.get_raw() == seq_sql_out
+
+
+def test_reflow__rebreak_indices_incomplete_span(default_config):
+    """An edge span with no neighbouring point is incomplete, not an error."""
+    root = parse_ansi_string("select a<=b", default_config)
+    seq = ReflowSequence.from_root(root, config=default_config)
+    last_idx = len(seq.elements) - 1
+
+    assert _RebreakIndices.from_elements(seq.elements, last_idx, 1) is None
+    assert _RebreakIndices.from_elements(seq.elements, 0, -1) is None
+    assert _RebreakIndices.from_elements(seq.elements, 2, 1) is not None

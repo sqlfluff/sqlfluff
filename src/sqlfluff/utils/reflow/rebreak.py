@@ -2,7 +2,7 @@
 
 import logging
 from dataclasses import dataclass
-from typing import cast
+from typing import Optional, cast
 
 from sqlfluff.core.parser import BaseSegment, RawSegment
 from sqlfluff.core.rules import LintFix, LintResult
@@ -46,8 +46,12 @@ class _RebreakIndices:
         elements: ReflowSequenceType,
         start_idx: int,
         dir: int,
-    ) -> "_RebreakIndices":
-        """Iterate through the elements to deduce important point indices."""
+    ) -> Optional["_RebreakIndices"]:
+        """Iterate through the elements to deduce important point indices.
+
+        Returns None when the span is incomplete: there is no neighbouring
+        point in this direction to search from.
+        """
         assert dir in (1, -1), "Direction must be a unit direction (i.e. 1 or -1)."
         # Limit depends on the direction
         limit = 0 if dir == -1 else len(elements)
@@ -55,15 +59,22 @@ class _RebreakIndices:
         adj_point_idx = start_idx + dir
         # The newline point is next. We hop in 2s because we're checking
         # only points, which alternate with blocks.
+        newline_point_idx: Optional[int] = None
         for newline_point_idx in range(adj_point_idx, limit, 2 * dir):
             if "newline" in elements[newline_point_idx].class_types or any(
                 seg.is_code for seg in elements[newline_point_idx + dir].segments
             ):
                 break
         # Finally we look for the point preceding the next code element.
-        for pre_code_point_idx in range(newline_point_idx, limit, 2 * dir):
-            if any(seg.is_code for seg in elements[pre_code_point_idx + dir].segments):
-                break
+        pre_code_point_idx: Optional[int] = None
+        if newline_point_idx is not None:
+            for pre_code_point_idx in range(newline_point_idx, limit, 2 * dir):
+                if any(
+                    seg.is_code for seg in elements[pre_code_point_idx + dir].segments
+                ):
+                    break
+        if newline_point_idx is None or pre_code_point_idx is None:
+            return None
         return cls(dir, adj_point_idx, newline_point_idx, pre_code_point_idx)
 
 
@@ -81,12 +92,19 @@ class _RebreakLocation:
     @classmethod
     def from_span(
         cls: type["_RebreakLocation"], span: _RebreakSpan, elements: ReflowSequenceType
-    ) -> "_RebreakLocation":
-        """Expand a span to a location."""
+    ) -> Optional["_RebreakLocation"]:
+        """Expand a span to a location.
+
+        Returns None when either side of the span is incomplete.
+        """
+        prev = _RebreakIndices.from_elements(elements, span.start_idx, -1)
+        next_ = _RebreakIndices.from_elements(elements, span.end_idx, 1)
+        if prev is None or next_ is None:
+            return None
         return cls(
             span.target,
-            _RebreakIndices.from_elements(elements, span.start_idx, -1),
-            _RebreakIndices.from_elements(elements, span.end_idx, 1),
+            prev,
+            next_,
             span.line_position,
             span.strict,
             span.attached,
@@ -409,14 +427,12 @@ def rebreak_sequence(
     # 2. The point before the next _code_ segment (ditto comments).
     locations: list[_RebreakLocation] = []
     for span in spans:
-        try:
-            locations.append(_RebreakLocation.from_span(span, elem_buff))
-        # If we try and create a location from an incomplete span (i.e. one
-        # where we're unable to find the next newline effectively), then
-        # we'll get an exception. If we do - skip that one - we won't be
-        # able to effectively work with it even if we could construct it.
-        except UnboundLocalError:
-            pass
+        # Skip incomplete spans: without a neighbouring newline or code
+        # point we cannot place the rebreak.
+        loc = _RebreakLocation.from_span(span, elem_buff)
+        if loc is None:
+            continue
+        locations.append(loc)
 
     # Handle each span:
     for loc in locations:
@@ -809,16 +825,12 @@ def rebreak_keywords_sequence(
     # 2. The point before the next _code_ segment (ditto comments).
     locations: list[_RebreakLocation] = []
     for span in spans:
-        try:
-            locations.append(_RebreakLocation.from_span(span, elem_buff))
-        # If we try and create a location from an incomplete span (i.e. one
-        # where we're unable to find the next newline effectively), then
-        # we'll get an exception. If we do - skip that one - we won't be
-        # able to effectively work with it even if we could construct it.
-        # This would be unlikely to happen when breaking on only keywords,
-        # but was left in that unlikely event.
-        except UnboundLocalError:  # pragma: no cover
-            pass
+        # Skip incomplete spans: without a neighbouring newline or code
+        # point we cannot place the rebreak.
+        loc = _RebreakLocation.from_span(span, elem_buff)
+        if loc is None:  # pragma: no cover
+            continue
+        locations.append(loc)
 
     # Handle each span:
     for loc in locations:
