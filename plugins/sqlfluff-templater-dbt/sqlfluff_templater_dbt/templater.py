@@ -47,6 +47,53 @@ if TYPE_CHECKING:  # pragma: no cover
 # Instantiate the templater logger
 templater_logger = logging.getLogger("sqlfluff.templater")
 
+# dbt flags which may be set from SQLFluff configuration, mapped to the
+# type the configured value must have. The names and types are taken from
+# the fields of dbt's own ``Flags`` object (``dbt.cli.flags.Flags`` in
+# dbt-core 1.12): only boolean and integer flags are listed, because
+# those are the value types which survive the trip through SQLFluff's
+# config files unambiguously. Anything not listed here is ignored.
+# Some boolean/integer flags dbt defines are deliberately excluded:
+# - DEFER and FAVOR_STATE: deferral and state selection rely on
+#   artifacts from a previous dbt run, which the templater never has.
+# - SEND_ANONYMOUS_USAGE_STATS, UPLOAD_TO_ARTIFACTS_INGEST_API and
+#   SNOWFLAKE_PROJECTS_OTEL: telemetry switches. The templater disables
+#   dbt tracking itself and config should not re-enable it.
+# - LOG_CACHE_EVENTS and LOG_FILE_MAX_BYTES: dbt logging is managed
+#   (and usually silenced) by SQLFluff itself.
+_DBT_FLAG_TYPES: dict[str, type] = {
+    # Boolean flags.
+    "CACHE_SELECTED_ONLY": bool,
+    "DEBUG": bool,
+    "FAIL_FAST": bool,
+    "FULL_REFRESH": bool,
+    "HINTS_ENABLED": bool,
+    "INTROSPECT": bool,
+    "MACRO_DEBUGGING": bool,
+    "PARTIAL_PARSE": bool,
+    "PARTIAL_PARSE_FILE_DIFF": bool,
+    "POPULATE_CACHE": bool,
+    "PRINT": bool,
+    "QUIET": bool,
+    "SHOW_ALL_DEPRECATIONS": bool,
+    "SHOW_RESOURCE_REPORT": bool,
+    "SINGLE_THREADED": bool,
+    "STATE_MODIFIED_COMPARE_VARS": bool,
+    "STATIC_PARSER": bool,
+    "STORE_FAILURES": bool,
+    "STRICT_MODE": bool,
+    "USE_COLORS": bool,
+    "USE_COLORS_FILE": bool,
+    "USE_EXPERIMENTAL_PARSER": bool,
+    "USE_FAST_TEST_EDGES": bool,
+    "USE_V2_PARSER": bool,
+    "VERSION_CHECK": bool,
+    "WRITE_JSON": bool,
+    # Integer flags.
+    "MAXIMUM_SEED_SIZE_MIB": int,
+    "PRINTER_WIDTH": int,
+}
+
 
 @dataclass
 class DbtConfigArgs:
@@ -201,6 +248,14 @@ class DbtTemplater(JinjaTemplater):
         self.profiles_dir = None
         self.working_dir = os.getcwd()
         self.dbt_skip_compilation_error = True
+        # State for dbt flags overridden from config. See
+        # `_apply_configured_dbt_flags()` and
+        # `_restore_configured_dbt_flags()`.
+        self._dbt_flag_original_values: dict[str, Any] = {}
+        self._dbt_flag_absent_attrs: set[str] = set()
+        self._dbt_flags_applied: bool = False
+        self._validated_dbt_flags: Optional[dict[str, Any]] = None
+        self._validated_dbt_flags_source: Optional[dict[str, Any]] = None
         super().__init__(override_context=override_context)
 
     def config_pairs(self):
@@ -294,6 +349,7 @@ class DbtTemplater(JinjaTemplater):
             ),
             user_config,
         )
+        self._apply_configured_dbt_flags()
         _dbt_config = DbtRuntimeConfig.from_args(
             DbtConfigArgs(
                 project_dir=self.project_dir,
@@ -468,6 +524,144 @@ class DbtTemplater(JinjaTemplater):
 
         return cli_vars if cli_vars else {}
 
+    def _get_dbt_flags(self) -> dict[str, Any]:
+        """Return dbt flags configured for the templater.
+
+        Values come from ``[sqlfluff:templater:dbt:flags]``. Keys are applied
+        as dbt flag names, so ``full_refresh = true`` sets ``flags.FULL_REFRESH``.
+        """
+        flags_config = self.sqlfluff_config.get_section(
+            (self.templater_selector, self.name, "flags")
+        )
+        if not flags_config:
+            return {}
+        if not isinstance(flags_config, dict):
+            raise SQLFluffUserError(
+                "dbt templater flags must be a mapping, for example "
+                "`[sqlfluff:templater:dbt:flags]`."
+            )
+        return flags_config
+
+    @staticmethod
+    def _dbt_flags_target() -> Any:
+        """Return the object dbt reads its global flags from."""
+        from dbt import flags as dbt_flags
+
+        if hasattr(dbt_flags, "get_flags"):
+            return dbt_flags.get_flags()
+        return dbt_flags  # pragma: no cover
+
+    def _validate_configured_dbt_flags(self, target: Any) -> dict[str, Any]:
+        """Validate configured dbt flags against the allowlist.
+
+        Returns a mapping of canonical (upper-case) flag names to the
+        values which may be applied. Anything else is ignored with a
+        warning: flags which are not on the allowlist, flags the
+        installed dbt version does not define, and values of the wrong
+        type. Ignoring rather than raising means a stale or mistyped
+        config entry cannot break linting outright.
+        """
+        validated: dict[str, Any] = {}
+        for key, value in self._get_dbt_flags().items():
+            flag_name = str(key).upper()
+            expected_type = _DBT_FLAG_TYPES.get(flag_name)
+            if expected_type is None:
+                templater_logger.warning(
+                    "Ignoring unsupported dbt flag %r in templater config. "
+                    "Only the flags documented for the dbt templater can "
+                    "be set this way.",
+                    key,
+                )
+                continue
+            if not hasattr(target, flag_name):
+                templater_logger.warning(
+                    "Ignoring dbt flag %r in templater config: it is not "
+                    "defined by the installed dbt version.",
+                    key,
+                )
+                continue
+            if expected_type is bool:
+                type_matches = isinstance(value, bool)
+            else:
+                # NOTE: bool is a subclass of int, so exclude it
+                # explicitly when an integer is expected.
+                type_matches = isinstance(value, int) and not isinstance(value, bool)
+            if not type_matches:
+                templater_logger.warning(
+                    "Ignoring dbt flag %r in templater config: expected a "
+                    "%s value, got %r.",
+                    key,
+                    expected_type.__name__,
+                    value,
+                )
+                continue
+            validated[flag_name] = value
+        return validated
+
+    def _apply_configured_dbt_flags(self) -> None:
+        """Copy configured flags onto dbt's global flags object.
+
+        dbt exposes CLI flags such as ``FULL_REFRESH`` to Jinja, but
+        ``flags.set_from_args()`` only copies attributes present on the
+        args object. Apply SQLFluff config after that so models using
+        ``{% if flags.FULL_REFRESH %}`` can be linted in either branch.
+
+        Only allowlisted flags with correctly typed values are applied
+        (see `_validate_configured_dbt_flags()`). The previous values
+        are saved the first time each attribute is overridden, so that
+        `_restore_configured_dbt_flags()` can put them back afterwards
+        and leave dbt's global state as we found it.
+        """
+        configured = self._get_dbt_flags()
+        if not configured:
+            return
+
+        target = self._dbt_flags_target()
+        if self._validated_dbt_flags is None or (
+            self._validated_dbt_flags_source != configured
+        ):
+            self._validated_dbt_flags = self._validate_configured_dbt_flags(target)
+            self._validated_dbt_flags_source = configured
+        if not self._validated_dbt_flags:
+            return
+
+        for flag_name, value in self._validated_dbt_flags.items():
+            # dbt's own `set_from_args()` sets both the upper- and
+            # lower-case attribute, so mirror that here.
+            for attr in (flag_name, flag_name.lower()):
+                if (
+                    attr not in self._dbt_flag_original_values
+                    and attr not in self._dbt_flag_absent_attrs
+                ):
+                    if hasattr(target, attr):
+                        self._dbt_flag_original_values[attr] = getattr(target, attr)
+                    else:
+                        self._dbt_flag_absent_attrs.add(attr)
+                object.__setattr__(target, attr, value)
+        self._dbt_flags_applied = True
+
+    def _restore_configured_dbt_flags(self) -> None:
+        """Restore dbt flags changed by `_apply_configured_dbt_flags()`.
+
+        Called when rendering finishes so that flags overridden for one
+        render do not leak into later renders in the same process (e.g.
+        a long-lived process serving several projects or configs).
+        """
+        if not self._dbt_flags_applied:
+            return
+        self._dbt_flags_applied = False
+
+        target = self._dbt_flags_target()
+        for attr, value in self._dbt_flag_original_values.items():
+            object.__setattr__(target, attr, value)
+        self._dbt_flag_original_values.clear()
+        for attr in self._dbt_flag_absent_attrs:
+            try:
+                object.__delattr__(target, attr)
+            except AttributeError:  # pragma: no cover
+                pass
+        self._dbt_flag_absent_attrs.clear()
+
     def _get_dbt_skip_compilation_error(self) -> bool:
         return self.sqlfluff_config.get(
             val="dbt_skip_compilation_error",
@@ -582,9 +776,18 @@ class DbtTemplater(JinjaTemplater):
 
         # NOTE: dbt exceptions are caught and handled safely for pickling by the outer
         # `handle_dbt_errors` decorator.
-        return self._unsafe_process(
-            fname_absolute_path, in_str, config, self.project_dir
-        )
+        # If the dbt config has already been loaded, re-apply any flags
+        # overridden from config, as they are restored after each render.
+        # On first load the flags are applied while loading the config
+        # instead, after `flags.set_from_args()` has run.
+        if "dbt_config" in self.__dict__:
+            self._apply_configured_dbt_flags()
+        try:
+            return self._unsafe_process(
+                fname_absolute_path, in_str, config, self.project_dir
+            )
+        finally:
+            self._restore_configured_dbt_flags()
 
     def _find_node(self, fname, config=None, dbt_dir=os.getcwd()):
         if not config:  # pragma: no cover
