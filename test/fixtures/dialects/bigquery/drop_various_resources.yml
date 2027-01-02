@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: 5f317b1b68df983826c410d4622980da88329aac869915c6c74c15064d3890a9
+_hash: 26ce19f63ec4aa1c3c96d181ecd11eaf33a56096a0407ae593be1ddb88fb683b
 file:
 - statement:
     drop_row_access_policy_statement:
@@ -14,6 +14,19 @@ file:
     - keyword: IF
     - keyword: EXISTS
     - naked_identifier: example_policy_name
+    - keyword: 'ON'
+    - table_reference:
+      - naked_identifier: example_dataset
+      - dot: .
+      - naked_identifier: example_table
+- statement_terminator: ;
+- statement:
+    drop_row_access_policy_statement:
+    - keyword: DROP
+    - keyword: ALL
+    - keyword: ROW
+    - keyword: ACCESS
+    - keyword: POLICIES
     - keyword: 'ON'
     - table_reference:
       - naked_identifier: example_dataset
