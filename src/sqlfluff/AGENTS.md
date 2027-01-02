@@ -380,11 +380,20 @@ try:
 except:
     pass
 
+# ❌ Don't swallow unexpected failures
+try:
+    parse_sql(sql)
+except Exception:
+    pass
+
 # ✅ Catch specific exceptions
 try:
     parse_sql(sql)
 except SQLParseError as e:
     logger.error(f"Parse failed: {e}")
+
+# Expected control flow may catch a specific exception, for example a
+# cache miss (`KeyError`) or an incomplete optional lookup.
 
 # ❌ Don't use mutable default arguments
 def process_segments(segments=[]):  # Bug waiting to happen!
