@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING, Optional
 from sqlfluff.core.config import FluffConfig
 from sqlfluff.core.parser.context import ParseContext
 from sqlfluff.core.parser.helpers import check_still_complete
+from sqlfluff.core.parser.select_indent import apply_select_contents_indent
 
 if TYPE_CHECKING:  # pragma: no cover
     from sqlfluff.core.parser.segments import BaseFileSegment, BaseSegment
@@ -54,6 +55,13 @@ class Parser:
 
         # Basic Validation, that we haven't dropped anything.
         check_still_complete(tuple(segments), (root,), ())
+
+        indented_root = apply_select_contents_indent(
+            root,
+            bool(self.config.get("indented_select_contents", ["indentation"])),
+        )
+        assert indented_root is not None
+        root = indented_root
 
         if parse_statistics:  # pragma: no cover
             # NOTE: We use ctx.logger.warning here to output the statistics.

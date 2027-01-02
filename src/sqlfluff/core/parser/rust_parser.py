@@ -39,6 +39,7 @@ from sqlfluff.core.parser.segments import (
     TemplateSegment,
     UnparsableSegment,
 )
+from sqlfluff.core.parser.select_indent import apply_select_contents_indent
 
 if TYPE_CHECKING:  # pragma: no cover
     from sqlfluff.core.dialects.base import Dialect
@@ -1318,7 +1319,11 @@ try:
             if parse_statistics:  # pragma: no cover
                 print("Warning: parse_statistics not yet implemented for Rust parser")
 
-            return result
+            rewritten = apply_select_contents_indent(
+                result,
+                bool(self.config.get("indented_select_contents", ["indentation"])),
+            )
+            return rewritten if rewritten is not None else result
 
         def materialize_rs_tree(
             self,
