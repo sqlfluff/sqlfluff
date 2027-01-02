@@ -574,16 +574,17 @@ def generate_rules_documentation(output_dir: Path) -> dict[str, Any]:
 
         # Summary table
         md_content += "## Rule Summary\n\n"
-        md_content += "| Code | Name | Aliases | Fix Compatible |\n"
-        md_content += "|------|------|---------|----------------|\n"
+        md_content += "| Code | Name | Core | Aliases | Fix Compatible |\n"
+        md_content += "|------|------|------|---------|----------------|\n"
 
         for rule in rules:
             aliases = ", ".join(f"`{a}`" for a in rule.aliases) if rule.aliases else "-"
+            core = "Yes" if rule.groups and "core" in rule.groups else "-"
             fix_icon = "✅" if rule.is_fix_compatible else "❌"
             # Create anchor link to rule section below
             md_content += (
                 f"| [{rule.code}](#{rule.code.lower()}) | {rule.name} | "
-                f"{aliases} | {fix_icon} |\n"
+                f"{core} | {aliases} | {fix_icon} |\n"
             )
 
         md_content += "\n---\n\n"
@@ -638,7 +639,11 @@ def generate_rules_documentation(output_dir: Path) -> dict[str, Any]:
                     md_content += converted_doc
                     md_content += "\n\n"
 
-            if not rule.config_keywords:
+            if rule.config_keywords:
+                md_content += (
+                    f"Set these options in `[sqlfluff:rules:{rule.name}]`.\n\n"
+                )
+            else:
                 md_content += (
                     "**Configuration**: None (no rule-specific options). "
                     "Shared and global settings may still apply.\n\n"
@@ -657,10 +662,32 @@ def generate_rules_documentation(output_dir: Path) -> dict[str, Any]:
         )
 
     # Generate index page
+    core_rules = sorted(
+        (rule for rule in all_rules if rule.groups and "core" in rule.groups),
+        key=lambda rule: rule.code,
+    )
     index_content = "# SQLFluff Rules\n\n"
     index_content += f"SQLFluff has **{len(all_rules)} linting rules** "
     index_content += f"organized into {len(rule_bundles)} categories.\n\n"
-    index_content += "## Rule Categories\n\n"
+    index_content += (
+        "Rules are grouped in three different ways:\n\n"
+        "- A **bundle** is the first part of a rule name, such as `layout` "
+        "in `layout.spacing`. The pages below are organised by bundle.\n"
+        "- A **group** is a label on a rule, such as `layout`, "
+        "`capitalisation`, `all`, or `core`. `rules` and `exclude_rules` "
+        "accept group names. See [Rule Configuration]"
+        "(../../configuration/rules).\n"
+        "- The **core** group is the subset of rules enabled by "
+        "`rules = core`. Core rules come from several bundles.\n\n"
+    )
+    index_content += "## Core rules\n\n"
+    index_content += f"These {len(core_rules)} rules are in the `core` group:\n\n"
+    for rule in core_rules:
+        bundle_name = rule.name.split(".")[0] if "." in rule.name else "other"
+        index_content += (
+            f"- [{rule.code}](./{bundle_name}#{rule.code.lower()}): `{rule.name}`\n"
+        )
+    index_content += "\n## Rule Categories\n\n"
 
     for bundle_key, rules in sorted_bundles:
         bundle_display = get_bundle_name(bundle_key)
