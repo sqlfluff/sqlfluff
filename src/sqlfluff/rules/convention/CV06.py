@@ -61,12 +61,22 @@ class Rule_CV06(BaseRule):
         [sqlfluff:rules:convention.terminator]
         multiline_newline = False
         require_final_semicolon = True
+
+    With ``multiline_newline`` enabled, ``allow_closing_tokens`` lets the
+    semi-colon share a line with closing syntax such as ``);`` or ``END;``.
     """
 
     name = "convention.terminator"
     aliases = ("L052",)
     groups = ("all", "convention")
-    config_keywords = ["multiline_newline", "require_final_semicolon"]
+    config_keywords = [
+        "multiline_newline",
+        "require_final_semicolon",
+        "allow_closing_tokens",
+    ]
+
+    # Keywords that can follow END on a closing line, e.g. END IF;
+    _end_followers = frozenset({"IF", "LOOP", "CASE", "WHILE", "REPEAT", "FOR"})
     crawl_behaviour = RootOnlyCrawler()
     is_fix_compatible = True
 
@@ -74,6 +84,61 @@ class Rule_CV06(BaseRule):
     def _is_segment_semicolon(segment: BaseSegment) -> bool:
         """Check if a segment is a semicolon statement terminator."""
         return segment.is_type("statement_terminator") and segment.raw == ";"
+
+    @classmethod
+    def _closing_line_code_segments(
+        cls, segments: Sequence[BaseSegment]
+    ) -> Optional[list[BaseSegment]]:
+        """Return the code segments if they form a closing-only line."""
+        if not segments:
+            return None
+        seen_end = False
+        for segment in segments:
+            if segment.is_type("end_bracket"):
+                continue
+            raw = segment.raw.upper()
+            if segment.is_type("keyword") and raw == "END":
+                seen_end = True
+                continue
+            if seen_end and segment.is_type("keyword") and raw in cls._end_followers:
+                continue
+            return None
+        return list(segments)
+
+    def _semicolon_shares_closing_line(
+        self, target_segment: RawSegment, parent_segment: BaseSegment
+    ) -> bool:
+        """Check whether the semicolon sits on a line of closing tokens."""
+        assert target_segment.pos_marker
+        line_no = target_segment.pos_marker.working_line_no
+        line_code: list[BaseSegment] = []
+        for raw_seg in parent_segment.raw_segments:
+            if raw_seg is target_segment:
+                break
+            if not raw_seg.pos_marker or raw_seg.pos_marker.working_line_no != line_no:
+                continue
+            if raw_seg.is_code and not raw_seg.is_comment:
+                line_code.append(raw_seg)
+        return self._closing_line_code_segments(line_code) is not None
+
+    def _statement_ends_with_closing_line(self, statement: BaseSegment) -> bool:
+        """Check whether a statement's last line is only closing tokens."""
+        last_code = next(
+            (seg for seg in reversed(statement.raw_segments) if seg.is_code),
+            None,
+        )
+        if last_code is None or not last_code.pos_marker:
+            return False
+        line_no = last_code.pos_marker.working_line_no
+        line_code = [
+            seg
+            for seg in statement.raw_segments
+            if seg.is_code
+            and not seg.is_comment
+            and seg.pos_marker
+            and seg.pos_marker.working_line_no == line_no
+        ]
+        return self._closing_line_code_segments(line_code) is not None
 
     @staticmethod
     def _get_last_statement(file_segment: BaseSegment) -> Optional[BaseSegment]:
@@ -244,6 +309,14 @@ class Rule_CV06(BaseRule):
         )
         semicolon_newline = self.multiline_newline if not info.is_one_line else False
         self.logger.debug("Semicolon Newline: %s", semicolon_newline)
+
+        # Closing tokens such as ")" or "END" may keep the semi-colon.
+        if (
+            semicolon_newline
+            and self.allow_closing_tokens
+            and self._semicolon_shares_closing_line(target_segment, parent_segment)
+        ):
+            semicolon_newline = False
 
         # Semi-colon on same line.
         if not semicolon_newline:
@@ -527,6 +600,12 @@ class Rule_CV06(BaseRule):
         self.logger.debug("Anchoring on: %s", anchor_segment)
 
         semicolon_newline = self.multiline_newline if not is_one_line else False
+        if (
+            semicolon_newline
+            and self.allow_closing_tokens
+            and self._statement_ends_with_closing_line(last_statement)
+        ):
+            semicolon_newline = False
 
         if not semi_colon_exist_flag:
             # Create the final semi-colon if it does not yet exist.
@@ -582,6 +661,7 @@ class Rule_CV06(BaseRule):
         # Config type hints
         self.multiline_newline: bool
         self.require_final_semicolon: bool
+        self.allow_closing_tokens: bool
 
         # We should only be dealing with a root segment
         assert context.segment.is_type("file")
@@ -626,7 +706,11 @@ class Rule_CV06(BaseRule):
                     _, fix_anchor = self._handle_preceding_inline_comments(
                         segments[before + 1 : after], batch
                     )
-                    edit.append(NewlineSegment())
+                    if not (
+                        self.allow_closing_tokens
+                        and self._statement_ends_with_closing_line(statement)
+                    ):
+                        edit.append(NewlineSegment())
                 edit.append(SymbolSegment(raw=";", type="statement_terminator"))
                 fix = LintFix.create_after(fix_anchor, edit)
                 results.append(LintResult(anchor=anchor, fixes=[fix]))
