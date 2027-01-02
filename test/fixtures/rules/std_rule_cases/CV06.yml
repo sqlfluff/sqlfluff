@@ -615,6 +615,51 @@ test_fail_missing_semicolon_after_tsql_end_with_allow_closing_tokens:
         allow_closing_tokens: true
         require_final_semicolon: true
 
+# Issue 7350: END may be followed by a keyword, e.g. END IF in BigQuery.
+test_pass_bigquery_end_if_semicolon_with_allow_closing_tokens:
+  pass_str: |
+    IF true THEN
+      SELECT 1;
+    END IF;
+  configs:
+    core:
+      dialect: bigquery
+    rules:
+      convention.terminator:
+        multiline_newline: true
+        allow_closing_tokens: true
+
+test_pass_bigquery_end_while_semicolon_with_allow_closing_tokens:
+  pass_str: |
+    WHILE false DO
+      SELECT 1;
+    END WHILE;
+  configs:
+    core:
+      dialect: bigquery
+    rules:
+      convention.terminator:
+        multiline_newline: true
+        allow_closing_tokens: true
+
+test_fail_missing_semicolon_after_bigquery_end_if_with_allow_closing_tokens:
+  fail_str: |
+    IF true THEN
+      SELECT 1;
+    END IF
+  fix_str: |
+    IF true THEN
+      SELECT 1;
+    END IF;
+  configs:
+    core:
+      dialect: bigquery
+    rules:
+      convention.terminator:
+        multiline_newline: true
+        allow_closing_tokens: true
+        require_final_semicolon: true
+
 test_fail_newline_create_table_inline_comment:
   fail_str: |
     CREATE TABLE my_table (
