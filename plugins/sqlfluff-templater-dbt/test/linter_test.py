@@ -100,6 +100,48 @@ profiles_dir = {old_cwd}/{profiles_dir}
         os.chdir(old_cwd)
 
 
+def test__dbt_linter__multiple_projects(tmp_path, dbt_project_folder, profiles_dir):
+    """Lint models from two dbt projects in one run from the monorepo root."""
+    monorepo = tmp_path / "monorepo"
+    monorepo.mkdir()
+    lint_files = []
+    for name in ("project_a", "project_b"):
+        project_dir = monorepo / name
+        shutil.copytree(dbt_project_folder / "dbt_project", project_dir)
+        model_path = project_dir / "models" / "my_new_project" / f"{name}.sql"
+        model_path.write_text(f"select 1 as {name}\n")
+        lint_files.append(str(model_path.relative_to(monorepo)))
+
+    (monorepo / ".sqlfluff").write_text(
+        "\n".join(
+            [
+                "[sqlfluff]",
+                "templater = dbt",
+                "dialect = postgres",
+                "",
+                "[sqlfluff:templater:dbt]",
+                f"profiles_dir = {os.path.abspath(profiles_dir)}",
+                "",
+            ]
+        )
+    )
+
+    old_cwd = os.getcwd()
+    os.chdir(monorepo)
+    try:
+        invoke_assert_code(
+            ret_code=0,
+            args=[
+                lint,
+                [
+                    *lint_files,
+                ],
+            ],
+        )
+    finally:
+        os.chdir(old_cwd)
+
+
 def test__dbt_templater__templates_in_worker_false():
     """DbtTemplater.templates_in_worker must be False.
 
