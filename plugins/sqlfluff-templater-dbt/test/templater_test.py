@@ -848,6 +848,33 @@ def test__project_dir_from_env(dbt_templater, project_dir, monkeypatch):
     assert dbt_templater._get_project_dir() == os.path.abspath(os.getcwd())
 
 
+def test__project_dir_discovered_from_file(dbt_templater, project_dir):
+    """Find the nearest dbt_project.yml when project_dir is unset."""
+    dbt_templater.sqlfluff_config = FluffConfig(
+        configs={
+            "core": {"dialect": "ansi"},
+            "templater": {"dbt": {"project_dir": None}},
+        }
+    )
+    model_path = os.path.join(project_dir, "models/my_new_project/use_var.sql")
+    assert dbt_templater._get_project_dir(model_path) == os.path.abspath(project_dir)
+
+
+def test__explicit_project_dir_beats_discovery(dbt_templater, project_dir, tmp_path):
+    """An explicit project_dir is used even if the file lives elsewhere."""
+    other_project = tmp_path / "other_project"
+    other_project.mkdir()
+    (other_project / "dbt_project.yml").write_text("name: other\n")
+    dbt_templater.sqlfluff_config = FluffConfig(
+        configs={
+            "core": {"dialect": "ansi"},
+            "templater": {"dbt": {"project_dir": str(other_project)}},
+        }
+    )
+    model_path = os.path.join(project_dir, "models/my_new_project/use_var.sql")
+    assert dbt_templater._get_project_dir(model_path) == os.path.abspath(other_project)
+
+
 def test__profile_from_env(dbt_templater, monkeypatch):
     """Test possibility to set profile from dbt profile env variables."""
     dbt_templater.sqlfluff_config = FluffConfig(
