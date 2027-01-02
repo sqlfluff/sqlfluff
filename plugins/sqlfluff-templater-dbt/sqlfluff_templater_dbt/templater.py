@@ -201,6 +201,8 @@ class DbtTemplater(JinjaTemplater):
         self.profiles_dir = None
         self.working_dir = os.getcwd()
         self.dbt_skip_compilation_error = True
+        self._dbt_states: dict[str, dict[str, Any]] = {}
+        self._active_dbt_state_key: Optional[str] = None
         super().__init__(override_context=override_context)
 
     def config_pairs(self):
@@ -260,11 +262,20 @@ class DbtTemplater(JinjaTemplater):
 
             cleanup_event_logger()
 
-    @cached_property
-    def dbt_config(self):
-        """Loads the dbt config."""
-        from dbt import flags
+    def _register_dbt_adapter(self, dbt_config) -> None:
+        """Register the adapter for the active dbt project."""
         from dbt.adapters.factory import register_adapter
+
+        if self.dbt_version_tuple >= (1, 8):
+            from dbt.mp_context import get_mp_context
+
+            register_adapter(dbt_config, get_mp_context())
+        else:
+            register_adapter(dbt_config)
+
+    def _load_dbt_config(self):
+        """Loads the dbt config for the active project."""
+        from dbt import flags
         from dbt.config.runtime import RuntimeConfig as DbtRuntimeConfig
 
         if self.dbt_version_tuple >= (1, 8):
@@ -305,24 +316,53 @@ class DbtTemplater(JinjaTemplater):
                 threads=_threads,
             )
         )
-
-        if self.dbt_version_tuple >= (1, 8):
-            from dbt.mp_context import get_mp_context
-
-            register_adapter(_dbt_config, get_mp_context())
-        else:
-            register_adapter(_dbt_config)
-
+        self._register_dbt_adapter(_dbt_config)
         return _dbt_config
 
-    @cached_property
+    def _ensure_dbt_state(self) -> dict[str, Any]:
+        """Return cached dbt objects for the active project directory."""
+        if not self.project_dir:
+            self.project_dir = self._get_project_dir()
+        key = self.project_dir
+        state = self._dbt_states.setdefault(key, {})
+        if "config" not in state:
+            state["config"] = self._load_dbt_config()
+        elif self._active_dbt_state_key != key:
+            # dbt keeps flags and the adapter factory process-wide, so restore
+            # them when linting moves between projects.
+            from dbt import flags
+
+            flags.set_from_args(
+                DbtConfigArgs(
+                    project_dir=self.project_dir,
+                    profiles_dir=self.profiles_dir,
+                    profile=self._get_profile(),
+                    target_path=self._get_target_path(),
+                    vars=self._get_cli_vars(),
+                    threads=self._get_threads(),
+                ),
+                None,
+            )
+            self._register_dbt_adapter(state["config"])
+        self._active_dbt_state_key = key
+        return state
+
+    @property
+    def dbt_config(self):
+        """Loads the dbt config."""
+        return self._ensure_dbt_state()["config"]
+
+    @property
     def dbt_compiler(self):
         """Loads the dbt compiler."""
-        from dbt.compilation import Compiler as DbtCompiler
+        state = self._ensure_dbt_state()
+        if "compiler" not in state:
+            from dbt.compilation import Compiler as DbtCompiler
 
-        return DbtCompiler(self.dbt_config)
+            state["compiler"] = DbtCompiler(state["config"])
+        return state["compiler"]
 
-    @cached_property
+    @property
     @handle_dbt_errors(
         SQLFluffUserError,
         "dbt failed during project compilation. Consider  running  `dbt debug` "
@@ -330,42 +370,49 @@ class DbtTemplater(JinjaTemplater):
     )
     def dbt_manifest(self):
         """Loads the dbt manifest."""
-        # Set dbt not to run tracking. We don't load
-        # a full project and so some tracking routines
-        # may fail.
-        from dbt.tracking import do_not_track
+        state = self._ensure_dbt_state()
+        if "manifest" not in state:
+            # Set dbt not to run tracking. We don't load
+            # a full project and so some tracking routines
+            # may fail.
+            from dbt.tracking import do_not_track
 
-        do_not_track()
+            do_not_track()
 
-        # dbt 0.20.* and onward
-        from dbt.parser.manifest import ManifestLoader
+            # dbt 0.20.* and onward
+            from dbt.parser.manifest import ManifestLoader
 
-        return ManifestLoader.get_full_manifest(self.dbt_config)
+            state["manifest"] = ManifestLoader.get_full_manifest(state["config"])
+        return state["manifest"]
 
-    @cached_property
+    @property
     def dbt_selector_method(self):
         """Loads the dbt selector method."""
-        if self.formatter:  # pragma: no cover TODO?
-            self.formatter.dispatch_compilation_header(
-                "dbt templater", "Compiling dbt project..."
+        state = self._ensure_dbt_state()
+        if "selector" not in state:
+            if self.formatter:  # pragma: no cover TODO?
+                self.formatter.dispatch_compilation_header(
+                    "dbt templater", "Compiling dbt project..."
+                )
+
+            from dbt.graph.selector_methods import (
+                MethodManager as DbtSelectorMethodManager,
+            )
+            from dbt.graph.selector_methods import MethodName as DbtMethodName
+
+            selector_methods_manager = DbtSelectorMethodManager(
+                self.dbt_manifest, previous_state=None
+            )
+            state["selector"] = selector_methods_manager.get_method(
+                DbtMethodName.Path, method_arguments=[]
             )
 
-        from dbt.graph.selector_methods import MethodManager as DbtSelectorMethodManager
-        from dbt.graph.selector_methods import MethodName as DbtMethodName
+            if self.formatter:  # pragma: no cover TODO?
+                self.formatter.dispatch_compilation_header(
+                    "dbt templater", "Project Compiled."
+                )
 
-        selector_methods_manager = DbtSelectorMethodManager(
-            self.dbt_manifest, previous_state=None
-        )
-        _dbt_selector_method = selector_methods_manager.get_method(
-            DbtMethodName.Path, method_arguments=[]
-        )
-
-        if self.formatter:  # pragma: no cover TODO?
-            self.formatter.dispatch_compilation_header(
-                "dbt templater", "Project Compiled."
-            )
-
-        return _dbt_selector_method
+        return state["selector"]
 
     def _get_profiles_dir(self):
         """Get the dbt profiles directory from the configuration.
@@ -420,16 +467,39 @@ class DbtTemplater(JinjaTemplater):
             or default
         )
 
-    def _get_project_dir(self):
+    def _discover_project_dir(self, fname: Optional[str] = None) -> Optional[str]:
+        """Find the nearest parent directory that contains dbt_project.yml."""
+        if fname and fname != "stdin":
+            start = Path(fname)
+            if not start.is_absolute():
+                start = Path(self.working_dir) / start
+        else:
+            start = Path(os.getcwd())
+
+        start = start.resolve()
+        if start.is_file():
+            start = start.parent
+
+        for candidate in (start, *start.parents):
+            if (candidate / "dbt_project.yml").is_file():
+                return str(candidate)
+        return None
+
+    def _get_project_dir(self, fname: Optional[str] = None):
         """Get the dbt project directory from the configuration.
 
+        An explicit ``project_dir`` or dbt project-dir environment variable
+        still wins. Otherwise the nearest ``dbt_project.yml`` above the file
+        being linted is used, which lets one run cover several projects.
         Defaults to the working directory.
         """
-        dbt_project_dir = os.path.abspath(
-            os.path.expanduser(
-                self._get_dbt_config_value("project_dir", "PROJECT_DIR", os.getcwd())
+        configured = self._get_dbt_config_value("project_dir", "PROJECT_DIR")
+        if configured:
+            dbt_project_dir = os.path.abspath(os.path.expanduser(configured))
+        else:
+            dbt_project_dir = self._discover_project_dir(fname) or os.path.abspath(
+                os.getcwd()
             )
-        )
         if not os.path.exists(dbt_project_dir):
             templater_logger.error(
                 f"dbt_project_dir: {dbt_project_dir} could not be accessed. "
@@ -487,11 +557,24 @@ class DbtTemplater(JinjaTemplater):
 
         # Initialise config if not already done
         self.sqlfluff_config = config
-        if not self.project_dir:
-            self.project_dir = self._get_project_dir()
         if not self.profiles_dir:
             self.profiles_dir = self._get_profiles_dir()
 
+        files_by_project: dict[str, list[str]] = {}
+        for fname in fnames:
+            project_dir = self._get_project_dir(fname)
+            files_by_project.setdefault(project_dir, []).append(fname)
+
+        already_yielded = set()
+        for project_dir, project_fnames in files_by_project.items():
+            self.project_dir = project_dir
+            for fname in self._sequence_project_files(project_fnames):
+                if fname not in already_yielded:
+                    yield fname
+                    already_yielded.add(fname)
+
+    def _sequence_project_files(self, fnames: list[str]) -> Iterator[str]:
+        """Yield ephemeral models for one project before the remaining files."""
         # Populate full paths for selected files
         full_paths: dict[str, str] = {}
         selected_files = set()
@@ -575,8 +658,8 @@ class DbtTemplater(JinjaTemplater):
         # Stash the formatter if provided to use in cached methods.
         self.formatter = formatter
         self.sqlfluff_config = config
-        self.project_dir = self._get_project_dir()
         self.profiles_dir = self._get_profiles_dir()
+        self.project_dir = self._get_project_dir(fname)
         self.dbt_skip_compilation_error = self._get_dbt_skip_compilation_error()
         fname_absolute_path = os.path.abspath(fname) if fname != "stdin" else fname
 
