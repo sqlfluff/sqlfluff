@@ -36,6 +36,23 @@ reflow_logger = logging.getLogger("sqlfluff.rules.reflow")
 _POINT_TYPES = frozenset(("whitespace", "newline", "indent"))
 
 
+def _is_bracketed_values_clause_indent(seg: RawSegment, depth_map: DepthMap) -> bool:
+    """Return True for VALUES indent metas that sit inside brackets.
+
+    `#8635` indents VALUES rows one level under the VALUES keyword. That is
+    right for `INSERT ... VALUES` and unbracketed `FROM VALUES`, but a
+    bracketed constructor such as `FROM (VALUES ...)` already gets its indent
+    from the parentheses. Counting the clause indent as well makes LT02 ask
+    for an extra level (#7543).
+    """
+    if "indent" not in seg.class_types:
+        return False
+    stack = depth_map.get_depth_info(seg).stack_class_types
+    if not stack or "values_clause" not in stack[-1]:
+        return False
+    return any("bracketed" in ancestor for ancestor in stack[:-1])
+
+
 # Tree-scoped cache of what `ReflowSequence.from_root()` built for each live
 # root segment. Several rules (e.g. LT01, LT02, LT05, LT14) reflow the whole
 # file one after another, and until a fix changes the tree they all see the
@@ -208,6 +225,11 @@ class ReflowSequence:
                 "placeholder" in seg_types
                 and (get_consumed_whitespace(seg) or "").isspace()
             ):
+                # Bracketed VALUES already indent via the surrounding
+                # parentheses, so leave those clause indent metas out of
+                # the reflow point. See `_is_bracketed_values_clause_indent`.
+                if _is_bracketed_values_clause_indent(seg, depth_map):
+                    continue
                 # Add to the buffer and move on.
                 append_seg(seg)
                 continue
