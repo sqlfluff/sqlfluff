@@ -1096,7 +1096,10 @@ class RecoveredUnparsableStatementSegment(BaseSegment):
     T-SQL treats the semicolon as optional, so a batch cannot be split on
     ``;`` before parsing. When a statement fails, this matcher claims the
     tokens up to the next ``;`` or ``GO`` and marks them unparsable, so later
-    statements in the same script are still parsed.
+    statements in the same script are still parsed. If the failing statement
+    is not itself terminated, the claim runs on to the first ``;`` or ``GO``
+    after it, which can span a following unterminated statement; with
+    optional semicolons there is no reliable earlier boundary to stop at.
 
     ``simple()`` returns ``None`` because the grammar starts with
     ``Nothing()``. That empty hint would otherwise let option pruning drop
