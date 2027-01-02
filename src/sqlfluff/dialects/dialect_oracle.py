@@ -4528,8 +4528,13 @@ class CaseExpressionSegment(BaseSegment):
             ),
             Dedent,
             "END",
-            Ref.keyword("CASE", optional=True),
-            Ref("SingleIdentifierGrammar", optional=True),
+            # A label can only follow `END CASE`. After a plain `END`, a name is
+            # the alias of the expression.
+            Sequence(
+                "CASE",
+                Ref("SingleIdentifierGrammar", optional=True),
+                optional=True,
+            ),
         ),
         Sequence(
             "CASE",
@@ -4560,8 +4565,11 @@ class CaseExpressionSegment(BaseSegment):
             ),
             Dedent,
             "END",
-            Ref.keyword("CASE", optional=True),
-            Ref("SingleIdentifierGrammar", optional=True),
+            Sequence(
+                "CASE",
+                Ref("SingleIdentifierGrammar", optional=True),
+                optional=True,
+            ),
         ),
         terminators=[
             Ref("ComparisonOperatorGrammar"),

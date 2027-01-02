@@ -522,3 +522,17 @@ test_fail_unnecessary_case_keeps_line_comment_at_line_start:
     select
     -- why
     coalesce(a, b) from t
+
+test_fail_oracle_alias_without_as:
+  # The alias isn't part of the case expression, so it should be kept.
+  fail_str: |
+    select
+        case when fab_rate is null then 0 else fab_rate end rate
+    from fancy_table
+  fix_str: |
+    select
+        coalesce(fab_rate, 0) rate
+    from fancy_table
+  configs:
+    core:
+      dialect: oracle
