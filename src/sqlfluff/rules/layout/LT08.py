@@ -3,7 +3,7 @@
 import logging
 from typing import Optional
 
-from sqlfluff.core.parser import NewlineSegment
+from sqlfluff.core.parser import BaseSegment, NewlineSegment
 from sqlfluff.core.rules import BaseRule, LintFix, LintResult, RuleContext
 from sqlfluff.core.rules.crawlers import SegmentSeekerCrawler
 
@@ -55,14 +55,19 @@ class Rule_LT08(BaseRule):
         # First we need to find all the commas, the end brackets, the
         # things that come after that and the blank lines in between.
 
-        # Find all the closing brackets. They are our anchor points.
-        bracket_indices = []
-        expanded_segments = list(
-            context.segment.iter_segments(expanding=["common_table_expression"])
-        )
-        for idx, seg in enumerate(expanded_segments):
-            if seg.is_type("bracketed"):
-                bracket_indices.append(idx)
+        # Find all the closing brackets inside CTE definitions. They are our
+        # anchor points (ignore any bracketed segments outside a CTE, such as
+        # a parenthesized main query).
+        bracket_indices: list[int] = []
+        expanded_segments: list[BaseSegment] = []
+        for seg in context.segment.segments:
+            if seg.is_type("common_table_expression"):
+                for cte_seg in seg.segments:
+                    if cte_seg.is_type("bracketed"):
+                        bracket_indices.append(len(expanded_segments))
+                    expanded_segments.append(cte_seg)
+            else:
+                expanded_segments.append(seg)
 
         # Work through each point and deal with it individually
         for bracket_idx in bracket_indices:
