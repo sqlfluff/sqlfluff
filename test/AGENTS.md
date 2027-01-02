@@ -455,14 +455,20 @@ python test/generate_parse_fixture_yml.py -d <dialect>
 
 ### Testing Exceptions
 
+Do not use `pytest.raises(SQLParseError)` to assert that invalid SQL is
+rejected. The grammar is intentionally permissive; see root `AGENTS.md`,
+"Grammar is Permissive, Not a Validator". Parser safety limits, grammar
+matcher internals, and similar non-dialect checks may still assert
+`SQLParseError`.
+
 ```python
 import pytest
 from sqlfluff.core.errors import SQLParseError
 
-def test_invalid_sql_raises():
-    """Test that invalid SQL raises error."""
+def test_max_parse_depth_raises():
+    """Parser safety limits may raise SQLParseError."""
     with pytest.raises(SQLParseError):
-        parse_invalid_sql("SELECT * FROM")
+        parse_with_depth_limit("SELECT (((1)))")
 ```
 
 ### Parametrized Tests
