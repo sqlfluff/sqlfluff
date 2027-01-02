@@ -103,8 +103,12 @@ class Rule_AL05(BaseRule):
     # `alias.column.field`, so the first part is also counted as a possible use
     # of an alias. Otherwise the fix would delete an alias that the query needs.
     # https://duckdb.org/docs/stable/sql/data_types/struct#dot-notation-order-of-operations
+    # https://docs.aws.amazon.com/redshift/latest/dg/query-super.html
     _dialects_with_struct_field_access = [
+        "athena",
         "duckdb",
+        "redshift",
+        "trino",
     ]
     is_fix_compatible = True
 
