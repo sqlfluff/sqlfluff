@@ -1,0 +1,57 @@
+# YML test files are auto-generated from SQL files and should not be edited by
+# hand. To help enforce this, the "hash" field in the file must match a hash
+# computed by SQLFluff when running the tests. Please run
+# `python test/generate_parse_fixture_yml.py`  to generate them after adding or
+# altering SQL files.
+_hash: b159ce64fb40b525e1c04f3dea5442ed9a22b0711a7327bc0761ded91b348bed
+file:
+- statement:
+    alter_semantic_view_statement:
+    - keyword: ALTER
+    - keyword: SEMANTIC
+    - keyword: VIEW
+    - semantic_view_object_reference:
+      - naked_identifier: db
+      - dot: .
+      - naked_identifier: sales
+      - dot: .
+      - naked_identifier: metrics
+    - keyword: SUSPEND
+    - keyword: MATERIALIZATION
+    - naked_identifier: daily_totals
+- statement_terminator: ;
+- statement:
+    alter_semantic_view_statement:
+    - keyword: ALTER
+    - keyword: SEMANTIC
+    - keyword: VIEW
+    - semantic_view_object_reference:
+      - naked_identifier: sales
+      - dot: .
+      - naked_identifier: metrics
+    - keyword: RESUME
+    - keyword: MATERIALIZATION
+    - naked_identifier: daily_totals
+- statement_terminator: ;
+- statement:
+    alter_semantic_view_statement:
+    - keyword: ALTER
+    - keyword: SEMANTIC
+    - keyword: VIEW
+    - semantic_view_object_reference:
+        quoted_identifier: '"Sales Metrics"'
+    - keyword: REFRESH
+    - keyword: MATERIALIZATION
+    - quoted_identifier: '"Daily Totals"'
+- statement_terminator: ;
+- statement:
+    alter_semantic_view_statement:
+    - keyword: ALTER
+    - keyword: SEMANTIC
+    - keyword: VIEW
+    - semantic_view_object_reference:
+        naked_identifier: metrics
+    - keyword: DROP
+    - keyword: MATERIALIZATION
+    - naked_identifier: daily_totals
+- statement_terminator: ;
