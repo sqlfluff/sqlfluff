@@ -847,6 +847,20 @@ WITH
 SELECT 1 FROM some_cte
 ```
 
+There is also an `indented_select_contents` config (defaulted to
+`False`) which can be set to `True` to indent continuation
+lines of a wrapped `SELECT` column expression. Alias lines keep
+their existing indent, so a wrapped expression and its alias line up:
+
+```sql
+SELECT
+    id,
+    an_annoying_long_and_overly_descriptive_column_name
+        AND another_less_annoying_long_column_name
+        AS aliased_col
+FROM base_table
+```
+
 There is also a similar `indented_then` config (defaulted to
 `True`) which can be set to `False` to allow `THEN`
 without an indent after `WHEN`:
