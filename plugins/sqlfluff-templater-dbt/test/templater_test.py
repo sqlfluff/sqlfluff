@@ -833,6 +833,61 @@ def test__templater_dbt_handle_database_connection_failure(
     assert "dbt tried to connect to the database" in error_message
 
 
+@mock.patch("dbt.adapters.base.impl.BaseAdapter.acquire_connection")
+def test__templater_dbt_offline_skips_warehouse_connection(
+    acquire_connection,
+    project_dir,
+    dbt_templater,
+    dbt_fluff_config,
+):
+    """Offline mode compiles from the manifest without connecting."""
+    acquire_connection.side_effect = AssertionError(
+        "offline mode should not open a warehouse connection"
+    )
+    DbtTemplater.adapters.clear()
+    offline_config = deepcopy(dbt_fluff_config)
+    offline_config["templater"]["dbt"]["offline"] = True
+    config = FluffConfig(configs=offline_config)
+    path = Path(project_dir) / "models/my_new_project/use_var.sql"
+
+    templated_file, _ = dbt_templater.process(
+        in_str=path.read_text(),
+        fname=str(path),
+        config=config,
+    )
+
+    assert "2020-01-01" in templated_file.templated_str
+    acquire_connection.assert_not_called()
+
+
+def test__templater_dbt_offline_skips_compile_time_queries(
+    project_dir,
+    dbt_templater,
+    dbt_fluff_config,
+    dbt_project_folder,
+):
+    """Compile-time warehouse queries still fail in offline mode."""
+    DbtTemplater.adapters.clear()
+    offline_config = deepcopy(dbt_fluff_config)
+    offline_config["templater"]["dbt"]["offline"] = True
+    src_fpath = dbt_project_folder / "error_models" / "compile_missing_table.sql"
+    target_fpath = os.path.abspath(
+        os.path.join(project_dir, "models/my_new_project/compile_missing_table.sql")
+    )
+    shutil.move(src_fpath, target_fpath)
+    try:
+        with pytest.raises(
+            SQLFluffSkipFile, match="fatal exception during compilation"
+        ):
+            dbt_templater.process(
+                in_str=Path(target_fpath).read_text(),
+                fname=target_fpath,
+                config=FluffConfig(configs=offline_config),
+            )
+    finally:
+        shutil.move(target_fpath, src_fpath)
+
+
 def test__project_dir_from_env(dbt_templater, project_dir, monkeypatch):
     """Test possibility to set project_dir from env variable."""
     dbt_templater.sqlfluff_config = FluffConfig(
