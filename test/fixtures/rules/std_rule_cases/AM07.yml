@@ -728,3 +728,88 @@ test_pass_postgres_wildcard_from_set_of_table_commands:
   configs:
     core:
       dialect: postgres
+
+test_fail_set_expression_in_cte:
+  fail_str: |
+    WITH cte AS (
+        SELECT a FROM t1
+        UNION ALL
+        SELECT b, c FROM t2
+    )
+    SELECT a FROM cte
+  line_numbers: [2]
+
+test_fail_valid_cte_set_expression_with_mismatched_outer:
+  fail_str: |
+    WITH cte AS (
+        SELECT a, b FROM t1
+        UNION ALL
+        SELECT c, d FROM t2
+    )
+    SELECT a FROM cte
+    UNION ALL
+    SELECT a, b FROM t3
+  line_numbers: [6]
+
+test_fail_set_expression_in_cte_referencing_prior_cte:
+  fail_str: |
+    WITH cte1 AS (
+        SELECT a, b FROM t1
+    ),
+    cte2 AS (
+        SELECT * FROM cte1
+        UNION ALL
+        SELECT c FROM t2
+    )
+    SELECT * FROM cte2
+  line_numbers: [5]
+
+test_fail_set_expression_in_subquery_of_with:
+  fail_str: |
+    WITH cte AS (
+        SELECT a, b FROM t1
+    )
+    SELECT *
+    FROM (
+        SELECT * FROM cte
+        UNION ALL
+        SELECT c FROM t2
+    ) AS sub
+  line_numbers: [6]
+
+test_fail_nested_with_set_expression_referencing_outer_cte:
+  fail_str: |
+    WITH c AS (
+        SELECT a, b FROM t1
+    ),
+    a AS (
+        WITH b AS (
+            SELECT * FROM c
+            UNION ALL
+            SELECT x FROM t2
+        )
+        SELECT * FROM b
+    )
+    SELECT * FROM a
+  line_numbers: [6]
+
+test_pass_cte_set_expression_ignores_later_cte:
+  pass_str: |
+    WITH cte1 AS (
+        SELECT * FROM cte2
+        UNION ALL
+        SELECT a, b FROM t1
+    ),
+    cte2 AS (
+        SELECT x FROM t2
+    )
+    SELECT * FROM cte1
+
+test_pass_cte_set_expression_self_table_shadow:
+  pass_str: |
+    WITH t AS (
+        SELECT a, b FROM t1
+        UNION ALL
+        SELECT *, c FROM t
+    )
+    SELECT * FROM t

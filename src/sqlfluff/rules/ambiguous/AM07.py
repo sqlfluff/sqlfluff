@@ -246,17 +246,25 @@ class Rule_AM07(BaseRule):
     def _eval(self, context: RuleContext) -> Optional[LintResult]:
         """All queries in set expression should return the same number of columns."""
         assert context.segment.is_type("set_expression")
-        root = context.segment
-
-        # Is the parent of the set expression a WITH expression?
-        # NOTE: Backward slice to work outward.
-        for parent in context.parent_stack[::-1]:
+        enclosing_ids = {id(seg) for seg in context.parent_stack}
+        parent_query: Optional[Query] = None
+        for parent in context.parent_stack:
             if parent.is_type("with_compound_statement"):
-                # If it is, work from there instead.
-                root = parent
-                break
+                parent_query = Query.from_segment(
+                    parent, dialect=context.dialect, parent=parent_query
+                )
+                # Inside a CTE, only CTEs defined earlier in the same WITH
+                # clause are in scope.
+                visible_ctes: dict[str, Query] = {}
+                for name, cte in parent_query.ctes.items():
+                    if id(cte.cte_definition_segment) in enclosing_ids:
+                        break
+                    visible_ctes[name] = cte
+                parent_query.ctes = visible_ctes
 
-        query: Query = Query.from_segment(root, dialect=context.dialect)
+        query: Query = Query.from_segment(
+            context.segment, dialect=context.dialect, parent=parent_query
+        )
         set_segment_select_sizes, resolve_wildcard = self._get_select_target_counts(
             query
         )
