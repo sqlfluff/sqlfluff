@@ -1021,6 +1021,7 @@ def _get_matchers_dispatch(lexer_matchers: list[StringLexer]) -> _FirstByteDispa
         tuple(lexer_matchers),
         dispatch,
     )
+    _MATCHER_LIST_DISPATCH_CACHE.move_to_end(key)
     if len(_MATCHER_LIST_DISPATCH_CACHE) > _MAX_MATCHER_LIST_CACHE:
         _MATCHER_LIST_DISPATCH_CACHE.popitem(last=False)
     return dispatch
