@@ -302,6 +302,8 @@ def test_discovery_globs(tmp_path, monkeypatch):
     (tmp_path / "[a].sql").touch()
     assert paths_from_path("[a].sql") == ["[a].sql"]
     with pytest.raises(SQLFluffUserError):
+        paths_from_path("*.sql" + os.sep)
+    with pytest.raises(SQLFluffUserError):
         paths_from_path("missing*.sql")
     assert paths_from_path("missing*.sql", ignore_non_existent_files=True) == []
 
@@ -316,3 +318,19 @@ def test_glob_uses_configured_extensions_and_ignore_settings(tmp_path):
     assert paths_from_path(pattern, target_file_exts=(".ddl",), ignore_files=False) == [
         str(tmp_path / "a.ddl")
     ]
+
+
+def test_recursive_glob_skips_directory_symlinks(tmp_path):
+    """Never follow a link outside the tree or back to a parent directory."""
+    root = tmp_path / "models"
+    nested = root / "nested"
+    nested.mkdir(parents=True)
+    (nested / "inside.sql").touch()
+    (tmp_path / "other").mkdir()
+    (tmp_path / "other" / "outside.sql").touch()
+    try:
+        (nested / "loop").symlink_to(root, target_is_directory=True)
+        (root / "external").symlink_to(tmp_path / "other", target_is_directory=True)
+    except OSError:
+        pytest.skip("Directory symlinks unavailable")
+    assert paths_from_path(str(root / "**" / "*.sql")) == [str(nested / "inside.sql")]
