@@ -341,6 +341,27 @@ test_pass_rand_function_comparison_bigquery:
     core:
       dialect: bigquery
 
+test_pass_generate_uuid_function_comparison_bigquery:
+  pass_str: |
+    SELECT GENERATE_UUID() = GENERATE_UUID();
+  configs:
+    core:
+      dialect: bigquery
+
+test_pass_random_function_comparison_greenplum:
+  pass_str: |
+    SELECT random() = random();
+  configs:
+    core:
+      dialect: greenplum
+
+test_fail_random_normal_function_comparison_greenplum:
+  fail_str: |
+    SELECT random_normal() = random_normal();
+  configs:
+    core:
+      dialect: greenplum
+
 test_pass_newid_function_comparison_tsql:
   pass_str: |
     SELECT NEWID() = NEWID();

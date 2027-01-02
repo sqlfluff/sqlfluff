@@ -68,10 +68,9 @@ class Rule_ST10(BaseRule):
             (("sqlite",), {"RANDOM", "RANDOMBLOB"}),
             # https://www.postgresql.org/docs/current/functions-math.html
             # https://www.postgresql.org/docs/current/functions-uuid.html
-            (
-                ("postgres", "greenplum", "materialize"),
-                {"RANDOM", "RANDOM_NORMAL", "GEN_RANDOM_UUID"},
-            ),
+            (("postgres",), {"RANDOM", "RANDOM_NORMAL", "GEN_RANDOM_UUID"}),
+            # https://techdocs.broadcom.com/us/en/vmware-tanzu/data-solutions/tanzu-greenplum/7/greenplum-database/ref_guide-function-summary.html
+            (("greenplum",), {"RANDOM"}),
             # https://duckdb.org/docs/stable/sql/functions/numeric
             (("duckdb",), {"RANDOM"}),
             # https://docs.aws.amazon.com/redshift/latest/dg/r_RANDOM.html
@@ -83,7 +82,8 @@ class Rule_ST10(BaseRule):
             # https://docs.snowflake.com/en/sql-reference/functions/uuid_string
             (("snowflake",), {"RANDOM", "UUID_STRING"}),
             # https://cloud.google.com/bigquery/docs/reference/standard-sql/mathematical_functions
-            (("bigquery",), {"RAND"}),
+            # https://cloud.google.com/bigquery/docs/reference/standard-sql/utility-functions
+            (("bigquery",), {"RAND", "GENERATE_UUID"}),
             # https://learn.microsoft.com/en-us/sql/t-sql/functions/newid-transact-sql
             # https://learn.microsoft.com/en-us/sql/t-sql/functions/rand-transact-sql
             (("tsql",), {"NEWID", "RAND"}),
