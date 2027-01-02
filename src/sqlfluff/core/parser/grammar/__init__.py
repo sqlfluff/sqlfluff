@@ -7,7 +7,7 @@ from sqlfluff.core.parser.grammar.anyof import (
     OptionallyBracketed,
 )
 from sqlfluff.core.parser.grammar.base import Anything, Nothing, Ref
-from sqlfluff.core.parser.grammar.conditional import Conditional
+from sqlfluff.core.parser.grammar.conditional import Conditional, ConfigEnabled
 from sqlfluff.core.parser.grammar.delimited import Delimited, OptionallyDelimited
 from sqlfluff.core.parser.grammar.sequence import Bracketed, Sequence
 
@@ -24,4 +24,5 @@ __all__ = (
     "Sequence",
     "Bracketed",
     "Conditional",
+    "ConfigEnabled",
 )
