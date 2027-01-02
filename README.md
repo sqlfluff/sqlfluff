@@ -10,6 +10,7 @@
 
 [![GitHub Workflow Status](https://img.shields.io/github/actions/workflow/status/sqlfluff/sqlfluff/.github/workflows/ci-tests.yml?logo=github&style=flat-square)](https://github.com/sqlfluff/sqlfluff/actions/workflows/ci-tests.yml?query=branch%3Amain)
 [![Documentation](https://img.shields.io/badge/docs-docs.sqlfluff.com-blue?style=flat-square)](https://docs.sqlfluff.com)
+[![CodSpeed](https://img.shields.io/endpoint?url=https://codspeed.io/badge.json)](https://app.codspeed.io/sqlfluff/sqlfluff?utm_source=badge)
 [![Linting and formatting: Ruff](https://img.shields.io/badge/linting%20%26%20formatting-ruff-D7FF64.svg?style=flat-square)](https://docs.astral.sh/ruff/)
 [![Docker Pulls](https://img.shields.io/docker/pulls/sqlfluff/sqlfluff?logo=docker&style=flat-square)](https://hub.docker.com/r/sqlfluff/sqlfluff)
 [![Gurubase](https://img.shields.io/badge/Gurubase-Ask%20SQLFluff%20Guru-006BFF?style=flat-square)](https://gurubase.io/g/sqlfluff)
@@ -120,16 +121,11 @@ L:   1 | P:  11 | LT01 | Expected only single space before binary operator '+'.
                        | Found '  '. [layout.spacing]
 L:   1 | P:  14 | LT01 | Expected only single space before naked identifier.
                        | Found '  '. [layout.spacing]
-L:   1 | P:  27 | LT01 | Unnecessary trailing whitespace. [layout.spacing]
+L:   1 | P:  27 | LT01 | Unnecessary trailing whitespace at end of file.
+                       | [layout.spacing]
+L:   1 | P:  27 | LT12 | Files must end with a single trailing newline.
+                       | [layout.end_of_file]
 All Finished 📜 🎉!
-```
-
-The first lint reports the spacing errors and exits with code 1. Fix the file
-and lint it again. The final lint exits with code 0.
-
-```shell
-$ sqlfluff fix test.sql --dialect ansi
-$ sqlfluff lint test.sql --dialect ansi
 ```
 
 If you want the optional Rust-backed parser and lexer, install the `rs` extra:
@@ -149,6 +145,9 @@ or have a play using [**SQLFluff online**](https://online.sqlfluff.com/).
 For full [CLI usage](https://docs.sqlfluff.com/en/stable/perma/cli.html) and
 [rules reference](https://docs.sqlfluff.com/en/stable/perma/rules.html), see
 [the SQLFluff docs](https://docs.sqlfluff.com/en/stable/).
+
+Simple `CASE` operands support expressions such as
+`CASE 'a' || 'b' WHEN 'ab' THEN 1 END` without extra parentheses.
 
 # Documentation
 
