@@ -445,6 +445,41 @@ def test__templater_raw():
             "SELECT metadata$filename, $1 FROM @stg_data_export_env_name;",
             {},
         ),
+        (
+            """
+            SELECT ${col}, '${some-label}' AS label, $1, a:b
+            FROM ${env:SCHEMA}.events_${hiveconf:suffix} ${where_clause}
+            LIMIT ${system:row.limit}
+            """,
+            "spark",
+            """
+            SELECT user_id, 'daily' AS label, $1, a:b
+            FROM prod.events_2026 WHERE city_id IN (1, 2)
+            LIMIT 10
+            """,
+            {
+                "col": "user_id",
+                "some-label": "daily",
+                "env:SCHEMA": "prod",
+                "suffix": "2026",
+                "where_clause": "WHERE city_id IN (1, 2)",
+                "system:row.limit": "10",
+            },
+        ),
+        (
+            "SELECT ${x}, ${spark:x}, ${sparkconf:x}, ${hivevar:x}, ${hiveconf:x}, "
+            "${env:x}, ${system:x}",
+            "spark",
+            "SELECT 1, 1, 1, 1, 1, 2, 3",
+            {"x": "1", "env:x": "2", "system:x": "3"},
+        ),
+        (
+            "SELECT ${spark.sql.shuffle.partitions}, ${hivevar:col}, ${}, ${a b} "
+            "FROM tbl",
+            "spark",
+            "SELECT spark.sql.shuffle.partitions, col, ${}, ${a b} FROM tbl",
+            {},
+        ),
     ],
     ids=[
         "no_changes",
@@ -476,6 +511,9 @@ def test__templater_raw():
         "flyway_var",
         "flyway_var",
         "params_not_specified",
+        "spark",
+        "spark_prefixes",
+        "spark_unset_and_invalid",
     ],
 )
 def test__templater_param_style(instr, expected_outstr, param_style, values):
@@ -498,6 +536,38 @@ def test__templater_flyway_single_character_names():
         config=FluffConfig(overrides={"dialect": "ansi"}),
     )
     assert str(outstr) == "SELECT 42, y, 'alice', '${}', '${:x}'"
+
+
+@pytest.mark.parametrize(
+    "param_style,instr,expected_outstr",
+    [
+        (
+            "spark",
+            "SELECT ${spark.app.id}, ${hiveconf:spark.app.id}, ${system:user.name}",
+            "SELECT 42, 42, 'alice'",
+        ),
+        ("databricks", "SELECT ${spark.app.id}", "SELECT 42"),
+        # Names which are only part of a dotted name, or go past one, are not set.
+        (
+            "spark",
+            "SELECT ${spark.app}, ${spark.app.id.x}, ${spark.other}",
+            "SELECT spark.app, spark.app.id.x, spark.other",
+        ),
+    ],
+)
+def test__templater_dotted_names_from_config(param_style, instr, expected_outstr):
+    """Sample values for dotted names can be set in a config file."""
+    config = FluffConfig.from_string(
+        "[sqlfluff]\ndialect = sparksql\ntemplater = placeholder\n"
+        "[sqlfluff:templater:placeholder]\n"
+        f"param_style = {param_style}\n"
+        "spark.app.id = 42\n"
+        "system:user.name = 'alice'\n"
+    )
+    outstr, _ = PlaceholderTemplater().process(
+        in_str=instr, fname="test", config=config
+    )
+    assert str(outstr) == expected_outstr
 
 
 def test__templater_custom_regex():
