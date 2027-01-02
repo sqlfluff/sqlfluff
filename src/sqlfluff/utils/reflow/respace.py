@@ -23,6 +23,48 @@ if TYPE_CHECKING:  # pragma: no cover
 # of the rules logger.
 reflow_logger = logging.getLogger("sqlfluff.rules.reflow")
 
+# Predicate keywords that play the same role as a comparison operator in a
+# WHERE/HAVING condition. They are aligned with comparison operators when
+# comparison-operator alignment is enabled.
+_PREDICATE_OPERATOR_KEYWORDS = frozenset(
+    {"BETWEEN", "IN", "LIKE", "ILIKE", "RLIKE", "REGEXP", "IS"}
+)
+_PREDICATE_CLAUSE_TYPES = frozenset({"where_clause", "having_clause"})
+
+
+def _is_predicate_operator_keyword(segment: BaseSegment) -> bool:
+    """Return True if ``segment`` is a WHERE/HAVING predicate keyword."""
+    return (
+        segment.is_type("keyword")
+        and segment.raw.upper() in _PREDICATE_OPERATOR_KEYWORDS
+    )
+
+
+def comparison_operator_align_constraint(config: object) -> Optional[str]:
+    """Return the comparison-operator align constraint, if alignment is on."""
+    config_dict = getattr(config, "_config_dict", None)
+    if not config_dict:
+        return None
+    spacing_before = config_dict.get("comparison_operator", {}).get("spacing_before")
+    if isinstance(spacing_before, str) and spacing_before.startswith("align"):
+        return spacing_before
+    return None
+
+
+def predicate_keyword_align_spacing(
+    segment: RawSegment,
+    stack_class_types: tuple[frozenset[str], ...],
+    config: object,
+) -> Optional[str]:
+    """Align constraint for a predicate keyword inside WHERE/HAVING, if enabled."""
+    if not _is_predicate_operator_keyword(segment):
+        return None
+    if not any(
+        not types.isdisjoint(_PREDICATE_CLAUSE_TYPES) for types in stack_class_types
+    ):
+        return None
+    return comparison_operator_align_constraint(config)
+
 
 # ---------------------------
 # Small helper functions
@@ -461,12 +503,20 @@ def _find_alignment_siblings(
     which is a performance problem on wide statements.
     """
     siblings: list[BaseSegment] = []
-    # Each entry is a segment, and whether a boundary lies on the path from
-    # the parent down to it.
-    stack: list[tuple[BaseSegment, bool]] = [(parent_segment, False)]
+    # Each entry is a segment, whether a boundary lies on the path from the
+    # parent down to it, and whether that path is inside WHERE/HAVING.
+    stack: list[tuple[BaseSegment, bool, bool]] = [
+        (parent_segment, False, parent_segment.is_type(*_PREDICATE_CLAUSE_TYPES))
+    ]
+    align_predicates = segment_type == "comparison_operator"
     while stack:
-        seg, blocked = stack.pop()
-        if seg.is_type(segment_type):
+        seg, blocked, in_predicate_clause = stack.pop()
+        is_match = seg.is_type(segment_type) or (
+            align_predicates
+            and in_predicate_clause
+            and _is_predicate_operator_keyword(seg)
+        )
+        if is_match:
             if blocked:
                 reflow_logger.debug(
                     "    Purging a sibling because they're blocked by a boundary: %s",
@@ -475,12 +525,20 @@ def _find_alignment_siblings(
             else:
                 siblings.append(seg)
         # Nothing below this segment can match, so don't walk any further.
-        if segment_type not in seg.descendant_type_set:
+        if segment_type not in seg.descendant_type_set and not (
+            align_predicates and "keyword" in seg.descendant_type_set
+        ):
             continue
         child_blocked = blocked or bool(align_scope and seg.is_type(align_scope))
+        child_in_predicate = in_predicate_clause or seg.is_type(
+            *_PREDICATE_CLAUSE_TYPES
+        )
         # Reversed, so that the stack yields children in their original order
         # which matches the order of `recursive_crawl()`.
-        stack.extend((child, child_blocked) for child in reversed(seg.segments))
+        stack.extend(
+            (child, child_blocked, child_in_predicate)
+            for child in reversed(seg.segments)
+        )
     return siblings
 
 
