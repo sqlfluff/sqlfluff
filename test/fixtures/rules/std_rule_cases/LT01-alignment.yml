@@ -628,6 +628,94 @@ test_align_alias_sparksql_named_struct:
     from t
   configs: *sparksql_align_alias
 
+test_align_where_comparison_operators:
+  fail_str: |
+    SELECT *
+    FROM t
+    WHERE o.column1 = '20221214'
+      AND o.column2 = a.column2
+      AND o.bignamedcolumn3 = a.column3
+  fix_str: |
+    SELECT *
+    FROM t
+    WHERE o.column1         = '20221214'
+      AND o.column2         = a.column2
+      AND o.bignamedcolumn3 = a.column3
+  configs: &align_where_operators
+    layout:
+      type:
+        comparison_operator:
+          spacing_before: align
+          align_within: where_clause
+          align_scope: bracketed
+
+test_align_where_comparison_and_between:
+  fail_str: |
+    SELECT *
+    FROM t
+    WHERE o.column1 = '20221214'
+      AND o.column2 = a.column2
+      AND o.bignamedcolumn3 = a.column3
+      AND a.datecolumn BETWEEN '20221214' AND '20221214'
+  fix_str: |
+    SELECT *
+    FROM t
+    WHERE o.column1         = '20221214'
+      AND o.column2         = a.column2
+      AND o.bignamedcolumn3 = a.column3
+      AND a.datecolumn      BETWEEN '20221214' AND '20221214'
+  configs: *align_where_operators
+
+test_align_where_mixed_predicate_operators:
+  fail_str: |
+    SELECT *
+    FROM t
+    WHERE short = 1
+      AND medium_name IN (2, 3)
+      AND c LIKE 'x%'
+      AND longer_name IS NULL
+      AND e >= 4
+  fix_str: |
+    SELECT *
+    FROM t
+    WHERE short       = 1
+      AND medium_name IN (2, 3)
+      AND c           LIKE 'x%'
+      AND longer_name IS NULL
+      AND e           >= 4
+  configs: *align_where_operators
+
+test_align_where_operators_already_aligned:
+  pass_str: |
+    SELECT *
+    FROM t
+    WHERE o.column1         = '20221214'
+      AND o.column2         = a.column2
+      AND o.bignamedcolumn3 = a.column3
+      AND a.datecolumn      BETWEEN '20221214' AND '20221214'
+  configs: *align_where_operators
+
+test_align_having_operators:
+  fail_str: |
+    SELECT a, COUNT(*) AS n
+    FROM t
+    GROUP BY a
+    HAVING COUNT(*) > 1
+      AND SUM(b) >= 10
+  fix_str: |
+    SELECT a, COUNT(*) AS n
+    FROM t
+    GROUP BY a
+    HAVING COUNT(*) > 1
+      AND SUM(b)    >= 10
+  configs:
+    layout:
+      type:
+        comparison_operator:
+          spacing_before: align
+          align_within: having_clause
+          align_scope: bracketed
+
 test_align_alias_sparksql_mixed_struct_and_plain:
   # Mix of plain columns and struct access expressions
   fail_str: |
