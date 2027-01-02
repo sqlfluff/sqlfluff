@@ -254,6 +254,22 @@ just inherit the ANSI keywords and then add or remove keywords from that.
 Not quite as accurate as managing the actual keywords, but a lot quicker
 and easier to manage usually!
 
+A word is a keyword for a dialect when the vendor documents it as one, or
+when that dialect's grammar needs it as a keyword. Vendor lists are often
+incomplete, so published grammar or parser source can fill the gaps. The
+exception is a local set of interchangeable words where parsing does not
+depend on which member appears, such as the units in `INTERVAL 1 DAY` or
+`INTERVAL 1 WEEK`. Those words can be matched as a set without being
+keywords, unless the vendor lists them. Alternative spellings of the same
+construct, such as `TABLE` and `TABLES` or `TEMP` and `TEMPORARY`, are
+still keywords.
+
+If a word is a type, datetime unit, or other set member, parse it as that
+set. Do not drop a grammar keyword from the lists just to silence
+[RF04](../reference/rules/references#rf04). RF04 reports identifiers that
+match the dialect keyword lists, so a false keyword is usually a sign that
+the grammar typed the word incorrectly.
+
 Keywords are separated into RESERVED and UNRESERVED lists. RESERVED keywords
 have extra restrictions meaning they cannot be used as identifiers. If using
 a keyword in grammar (e.g. `"SELECT"`), then it needs to be in one of
