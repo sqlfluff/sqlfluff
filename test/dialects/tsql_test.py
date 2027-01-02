@@ -57,14 +57,17 @@ def test_tsql_noqa_on_parse_error_still_lints_later_statements() -> None:
         "SELECT COL1 FROM TABLE; -- noqa: PRS\n"
         'ALTER ROLE SALES ADD MEMBER "Barry";\n'
         "ALTER ROLE SALES DROP MEMBER 'Barry';\n"
-        "SE:ECT COL2 FROM TABLE:\n"
+        "SE:ECT COL2 FROM TABLE:\n"  # codespell:ignore ect
     )
     linted = Linter(dialect="tsql").lint_string(sql)
     parse_errors = [v for v in linted.violations if v.rule_code() == "PRS"]
     # The noqa covers the reserved-word FROM TABLE error. Later failures
     # should still be reported.
     assert parse_errors
-    assert any("DROP MEMBER" in v.desc() or "SE:ECT" in v.desc() for v in parse_errors)
+    assert any(
+        "DROP MEMBER" in v.desc() or "SE:ECT" in v.desc()  # codespell:ignore ect
+        for v in parse_errors
+    )
 
 
 def test_tsql_optional_semicolons_still_parse() -> None:
