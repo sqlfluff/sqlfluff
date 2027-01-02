@@ -4738,10 +4738,8 @@ class SetStatementSegment(BaseSegment):
                 _role_list,
                 "TO",
                 Delimited(
-                    OneOf(
-                        "CURRENT_USER",
-                        Ref("RoleReferenceSegment"),
-                    ),
+                    "CURRENT_USER",
+                    Ref("RoleReferenceSegment"),
                 ),
                 Ref("OnClusterClauseSegment", optional=True),
             ),
