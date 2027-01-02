@@ -507,6 +507,25 @@ def test__parallel_runner__iter_partials_deferred():
     assert task.fix is False
 
 
+@pytest.mark.parametrize(
+    "processes, templates_in_worker, file_count, expected_logs",
+    [(2, False, 2, 1), (2, False, 0, 0), (1, False, 2, 0), (2, True, 2, 0)],
+)
+def test__parallel_runner__templating_log(
+    processes, templates_in_worker, file_count, expected_logs, monkeypatch, caplog
+):
+    """Report main-process templating once per parallel run, not per file."""
+    lntr = Linter(dialect="ansi")
+    monkeypatch.setattr(lntr.templater, "templates_in_worker", templates_in_worker)
+    thd_runner = runner.MultiThreadRunner(lntr, lntr.config, processes=processes)
+    fnames = ["test/fixtures/linter/passing.sql"] * file_count
+    with caplog.at_level(logging.INFO, logger="sqlfluff.linter"):
+        list(thd_runner.iter_partials(fnames))
+
+    message = f"The '{lntr.templater.name}' templater renders in the main process"
+    assert sum(message in msg for msg in caplog.messages) == expected_logs
+
+
 def test__parallel_runner__iter_partials_non_worker_path(monkeypatch):
     """iter_partials falls back to callables when templates_in_worker=False.
 
