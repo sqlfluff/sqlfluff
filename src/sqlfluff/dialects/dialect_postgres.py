@@ -103,8 +103,7 @@ postgres_dialect.insert_lexer_matchers(
         # There is no UESCAPE block
         RegexLexer(
             "escaped_single_quote",
-            r"(?si)E(('')+?(?!')|'.*?((?<!\\)(?:\\\\)*(?<!')(?:'')*|(?<!\\)(?:\\\\)*\\"
-            r"(?<!')(?:'')*')'(?!'))",
+            r"(?s)[eE]'[^'\\]*(?:(?:\\.|'')[^'\\]*)*'",
             CodeSegment,
         ),
         # Double quote Unicode string cannot be empty, and have no single quote escapes
