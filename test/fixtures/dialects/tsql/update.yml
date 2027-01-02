@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: 411076bc86e760f278ff1c18d47af183f154c64f1456b3f9a11b3e50e99d8b80
+_hash: dcf50395e736efb98013a83a73aaeb26799a2fcf929994a06cd7c1896f3eafd6
 file:
   batch:
   - statement:
@@ -182,4 +182,113 @@ file:
               raw_comparison_operator: '='
             expression:
               quoted_literal: "'Updated'"
+  - statement_terminator: ;
+  - statement:
+      update_statement:
+        keyword: UPDATE
+        table_reference:
+        - naked_identifier: dbo
+        - dot: .
+        - naked_identifier: SomeTable
+        set_clause_list:
+          keyword: SET
+          set_clause:
+          - column_reference:
+              parameter: '@NewValue'
+          - assignment_operator:
+              raw_comparison_operator: '='
+          - column_reference:
+              naked_identifier: SomeColumn
+          - assignment_operator:
+              raw_comparison_operator: '='
+          - expression:
+              null_literal: 'NULL'
+  - statement_terminator: ;
+  - statement:
+      update_statement:
+        keyword: UPDATE
+        table_reference:
+        - naked_identifier: dbo
+        - dot: .
+        - naked_identifier: SomeTable
+        set_clause_list:
+        - keyword: SET
+        - set_clause:
+          - column_reference:
+              parameter: '@NewValue'
+          - assignment_operator:
+              raw_comparison_operator: '='
+          - column_reference:
+              naked_identifier: Counter
+          - assignment_operator:
+              raw_comparison_operator: '='
+          - expression:
+              column_reference:
+                naked_identifier: Counter
+              binary_operator: +
+              integer_literal: '1'
+        - comma: ','
+        - set_clause:
+            column_reference:
+              naked_identifier: OtherColumn
+            assignment_operator:
+              raw_comparison_operator: '='
+            expression:
+              integer_literal: '2'
+        where_clause:
+          keyword: WHERE
+          expression:
+            column_reference:
+              naked_identifier: ID
+            comparison_operator:
+              raw_comparison_operator: '='
+            integer_literal: '1'
+  - statement_terminator: ;
+  - statement:
+      update_statement:
+        keyword: UPDATE
+        table_reference:
+        - naked_identifier: dbo
+        - dot: .
+        - naked_identifier: SomeTable
+        set_clause_list:
+          keyword: SET
+          set_clause:
+          - column_reference:
+              parameter: '@NewValue'
+          - assignment_operator:
+              raw_comparison_operator: '='
+          - column_reference:
+              naked_identifier: Counter
+          - assignment_operator:
+              binary_operator: +
+              raw_comparison_operator: '='
+          - expression:
+              integer_literal: '1'
+  - statement_terminator: ;
+  - statement:
+      update_statement:
+        keyword: UPDATE
+        table_reference:
+        - naked_identifier: dbo
+        - dot: .
+        - naked_identifier: SomeTable
+        set_clause_list:
+        - keyword: SET
+        - set_clause:
+            column_reference:
+              parameter: '@OldValue'
+            assignment_operator:
+              raw_comparison_operator: '='
+            expression:
+              column_reference:
+                naked_identifier: Counter
+        - comma: ','
+        - set_clause:
+            column_reference:
+              naked_identifier: Counter
+            assignment_operator:
+              raw_comparison_operator: '='
+            expression:
+              null_literal: 'NULL'
   - statement_terminator: ;
