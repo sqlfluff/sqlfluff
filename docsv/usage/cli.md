@@ -21,3 +21,16 @@ distinguish between "issues found" (`1`) and "SQLFluff itself broke" (`2`) when
 needed.
 
 For the full list of commands and options, see the [CLI Reference](/reference/cli/).
+
+## Selecting SQL files with patterns
+
+Quote a file pattern to let SQLFluff expand it instead of the shell:
+
+```shell
+sqlfluff lint --dialect postgres 'models/**/*.sql'
+```
+
+This checks SQL files directly under `models/` and in its subdirectories.
+The usual file extension and ignore settings apply. An existing literal
+path takes precedence over a pattern, and an unmatched pattern produces
+the same error as a missing file.

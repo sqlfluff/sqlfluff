@@ -6,6 +6,7 @@ into specific file references. The method also processes the
 `.sqlfluffignore` functionality in the process.
 """
 
+import glob
 import logging
 import os
 from collections.abc import Iterable, Iterator, Sequence
@@ -279,6 +280,24 @@ def _iter_files_in_path(
             yield os.path.normpath(relative_path)
 
 
+def _glob_files(directory: str, parts: Sequence[str]) -> Iterator[str]:
+    """Expand one component at a time without descending into directory links."""
+    part = parts[0]
+    if part == "**" and len(parts) > 1:
+        # A recursive wildcard can match zero directories.
+        yield from _glob_files(directory, parts[1:])
+    for name in glob.iglob(part, root_dir=directory):
+        match = os.path.join(directory, name)
+        if len(parts) == 1 and os.path.isfile(match):
+            yield match
+        elif (
+            (part == "**" or len(parts) > 1)
+            and not os.path.islink(match)
+            and os.path.isdir(match)
+        ):
+            yield from _glob_files(match, parts if part == "**" else parts[1:])
+
+
 def paths_from_path(
     path: str,
     ignore_non_existent_files: bool = False,
@@ -304,6 +323,28 @@ def paths_from_path(
     for the dbt templater without having to additionally pass the project root path.
     """
     if not os.path.exists(path) and not check_non_existent_file:
+        # Prefer existing literal paths, including filenames containing brackets.
+        # Expand file patterns only, then apply the usual ignore and extension
+        # checks to each match, including ignore files in nested directories.
+        if glob.escape(path) != path and os.path.basename(path):
+            # Keep the literal prefix intact (e.g. /tmp may itself be a link).
+            parts = Path(path).parts
+            first = next(i for i, part in enumerate(parts) if glob.escape(part) != part)
+            directory = os.path.join(*parts[:first]) if first else ""
+            matches = sorted(set(_glob_files(directory, parts[first:])))
+            if matches:
+                return [
+                    filename
+                    for match in matches
+                    for filename in paths_from_path(
+                        match,
+                        ignore_non_existent_files=ignore_non_existent_files,
+                        ignore_files=ignore_files,
+                        working_path=working_path,
+                        target_file_exts=target_file_exts,
+                        ignore_paths_case_insensitive=ignore_paths_case_insensitive,
+                    )
+                ]
         if ignore_non_existent_files:
             return []
         else:
