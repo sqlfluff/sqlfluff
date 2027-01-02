@@ -933,17 +933,19 @@ def test__block_tracker_instances_are_isolated():
 @pytest.mark.parametrize(
     "pattern,expected_chars,expect_non_ascii",
     [
-        # Plain ASCII char and case-insensitive (incl. Kelvin k / long-s)
+        # Plain ASCII char and case-insensitive (incl. dotted/dotless i, Kelvin k, long-s)
         (r"abc", {"a"}, False),
         (r"(?i)a", {"a", "A"}, False),
+        (r"(?i)i", {"i", "I"}, True),
         (r"(?i)k", {"k", "K"}, True),
         (r"(?i)s", {"s", "S"}, True),
         # Non-ASCII literal char and negated char
         ("\u00e9", set(), True),
         (r"[^a]", set("bc09"), True),
-        # Ranges: plain, case-insensitive, Kelvin/s in range, negated, non-ASCII
+        # Ranges: plain, case-insensitive, i/k/s in range, negated, non-ASCII
         (r"[a-c]", {"a", "b", "c"}, False),
         (r"(?i)[a-c]", {"a", "b", "c", "A", "B", "C"}, False),
+        (r"(?i)[h-j]", {"h", "i", "j", "H", "I", "J"}, True),
         (r"(?i)[j-l]", {"j", "k", "l", "J", "K", "L"}, True),
         (r"[^a-z]", {"0", "A"}, True),
         ("[\u00e0-\u00ff]", set(), True),
@@ -1019,3 +1021,41 @@ def test__py_lexer_dispatch_edge_cases():
     lex.lexer_matchers = [StringLexer("x", "x", CodeSegment)]
     elems = lex.lex_elements("xx")
     assert [e.raw for e in elems] == ["x", "x"]
+
+    # Case-insensitive `i` must match Unicode folds İ (U+0130) and ı (U+0131).
+    ci_i_matcher = RegexLexer("ci_i", r"(?i)i+", CodeSegment)
+    ci_res = PyLexer.lex_match("\u0130\u0131i", [ci_i_matcher])
+    assert [e.raw for e in ci_res.elements] == ["\u0130\u0131i"]
+    assert ci_res.forward_string == ""
+
+    # Patterns anchored with ^, \A, leading \b, or leading lookbehind must
+    # preserve suffix-based matching at pos > 0.
+    anchored_matchers = [
+        StringLexer("prefix", "x", CodeSegment),
+        RegexLexer("caret", r"^foo", CodeSegment),
+        RegexLexer("abs_start", r"\Abar", CodeSegment),
+        RegexLexer("lead_lb", r"(?<!x)baz", CodeSegment),
+        RegexLexer("lead_boundary", r"\bqux", CodeSegment),
+        RegexLexer("lookahead_caret", r"(?=^z)z", CodeSegment),
+    ]
+    anch_res = PyLexer.lex_match("xfooxbarxbazxquxxz", anchored_matchers)
+    assert [e.raw for e in anch_res.elements] == [
+        "x",
+        "foo",
+        "x",
+        "bar",
+        "x",
+        "baz",
+        "x",
+        "qux",
+        "x",
+        "z",
+    ]
+    assert anch_res.forward_string == ""
+
+    # Exercise _get_matchers_dispatch cache hit and bounded FIFO eviction (>32).
+    res_hit = PyLexer.lex_match("xfoo", anchored_matchers)
+    assert [e.raw for e in res_hit.elements] == ["x", "foo"]
+    temp_lists = [[StringLexer(f"s{i}", "a", CodeSegment)] for i in range(35)]
+    for lst in temp_lists:
+        assert [e.raw for e in PyLexer.lex_match("a", lst).elements] == ["a"]

@@ -2,6 +2,7 @@
 
 import logging
 import re
+from collections import OrderedDict
 from collections.abc import Iterator, Sequence
 from functools import lru_cache
 from typing import Any, NamedTuple, Optional, Union
@@ -88,8 +89,9 @@ def _node_first_bytes(node: object) -> tuple[int, bool, bool]:
                 for alt in (ch.lower(), ch.upper()):
                     if len(alt) == 1 and ord(alt) < 128:
                         mask |= 1 << ord(alt)
-                if ch.lower() in ("k", "s"):
-                    # Unicode Kelvin sign (U+212A) and long s (U+017F) fold to k/s.
+                if ch.lower() in ("i", "k", "s"):
+                    # Unicode dotless/dotted i (U+0130/U+0131), Kelvin sign
+                    # (U+212A), and long s (U+017F) fold to i/k/s.
                     non_ascii = True
         else:
             non_ascii = True
@@ -108,7 +110,7 @@ def _node_first_bytes(node: object) -> tuple[int, bool, bool]:
                 for alt in (ch.lower(), ch.upper()):
                     if len(alt) == 1 and ord(alt) < 128:
                         mask |= 1 << ord(alt)
-                if ch.lower() in ("k", "s"):
+                if ch.lower() in ("i", "k", "s"):
                     non_ascii = True
         if not node.positive:  # type: ignore[attr-defined]
             return _ALL_ASCII ^ mask, True, False
@@ -137,18 +139,63 @@ def _node_first_bytes(node: object) -> tuple[int, bool, bool]:
     return _ALL_ASCII, True, False  # pragma: no cover
 
 
+def _node_needs_suffix(node: object, at_start: bool) -> bool:
+    r"""Return True if ``node`` depends on ``forward_string[pos:]`` starting at 0.
+
+    ``Pattern.match(text, pos)`` anchors ``^`` and ``\A`` to index 0 of ``text``
+    and lets leading lookbehinds / ``\b`` inspect ``text[pos - 1]``. Patterns
+    using those constructs must match against the remaining suffix instead.
+    """
+    node_type = type(node).__name__
+    if node_type in ("StartOfString", "StartOfStringLine"):
+        return True
+    if node_type == "Boundary":
+        return at_start
+    if node_type == "LookAround":
+        if at_start and getattr(node, "behind", False):
+            return True
+        return _node_needs_suffix(node.subpattern, at_start)  # type: ignore[attr-defined]
+    if node_type == "Sequence":
+        cur_start = at_start
+        for item in node.items:  # type: ignore[attr-defined]
+            if _node_needs_suffix(item, cur_start):
+                return True
+            if cur_start and not _node_first_bytes(item)[2]:
+                cur_start = False
+        return False
+    if node_type == "Branch":
+        return any(
+            _node_needs_suffix(branch, at_start)
+            for branch in node.branches  # type: ignore[attr-defined]
+        )
+    if node_type in ("Group", "Atomic", "GreedyRepeat", "LazyRepeat"):
+        return _node_needs_suffix(node.subpattern, at_start)  # type: ignore[attr-defined]
+    return False
+
+
 @lru_cache(maxsize=None)
-def compute_first_byte_set(pattern: str) -> tuple[int, int, bool]:
-    """Compute ``(ascii_lo, ascii_hi, non_ascii)`` for a regex pattern."""
+def _parse_regex_pattern(pattern: str) -> object:
     rc: Any = _regex_core
-    parsed = rc._parse_pattern(
+    return rc._parse_pattern(
         rc.Source(pattern),
         rc.Info(rc.DOTALL, pattern),
     )
+
+
+@lru_cache(maxsize=None)
+def compute_first_byte_set(pattern: str) -> tuple[int, int, bool]:
+    """Compute ``(ascii_lo, ascii_hi, non_ascii)`` for a regex pattern."""
+    parsed = _parse_regex_pattern(pattern)
     mask, non_ascii, nullable = _node_first_bytes(parsed)
     if nullable:
         mask, non_ascii = _ALL_ASCII, True
     return mask & _MASK_64, (mask >> 64) & _MASK_64, non_ascii
+
+
+@lru_cache(maxsize=None)
+def _needs_suffix_match(pattern: str) -> bool:
+    """Return True if ``pattern`` cannot use ``Pattern.match(text, pos)`` safely."""
+    return _node_needs_suffix(_parse_regex_pattern(pattern), True)
 
 
 class BlockTracker:
@@ -897,12 +944,15 @@ def _build_dispatch(lexer_matchers: Sequence[StringLexer]) -> _FirstByteDispatch
         elif m_type is RegexLexer:
             assert isinstance(matcher, RegexLexer)
             lo, hi, non_ascii = compute_first_byte_set(matcher.template)
-            entry = (
-                matcher,
-                _MATCHER_REGEX,
-                matcher._compiled_regex,
-                matcher.subdivider is not None,
-            )
+            if _needs_suffix_match(matcher.template):
+                entry = (matcher, _MATCHER_CUSTOM, None, None)
+            else:
+                entry = (
+                    matcher,
+                    _MATCHER_REGEX,
+                    matcher._compiled_regex,
+                    matcher.subdivider is not None,
+                )
             for b in range(64):
                 if lo & (1 << b):
                     ascii_buckets[b].append(entry)
@@ -923,6 +973,30 @@ def _build_dispatch(lexer_matchers: Sequence[StringLexer]) -> _FirstByteDispatch
         tuple(tuple(b) for b in ascii_buckets),
         tuple(non_ascii_bucket),
     )
+
+
+_MAX_MATCHER_LIST_CACHE = 32
+_MATCHER_LIST_DISPATCH_CACHE: OrderedDict[
+    int, tuple[list[StringLexer], int, _FirstByteDispatch]
+] = OrderedDict()
+
+
+def _get_matchers_dispatch(lexer_matchers: list[StringLexer]) -> _FirstByteDispatch:
+    """Return a cached dispatch table for ``lexer_matchers`` (bounded FIFO)."""
+    key = id(lexer_matchers)
+    cached = _MATCHER_LIST_DISPATCH_CACHE.get(key)
+    if (
+        cached is not None
+        and cached[0] is lexer_matchers
+        and cached[1] == len(lexer_matchers)
+    ):
+        _MATCHER_LIST_DISPATCH_CACHE.move_to_end(key)
+        return cached[2]
+    dispatch = _build_dispatch(lexer_matchers)
+    _MATCHER_LIST_DISPATCH_CACHE[key] = (lexer_matchers, len(lexer_matchers), dispatch)
+    if len(_MATCHER_LIST_DISPATCH_CACHE) > _MAX_MATCHER_LIST_CACHE:
+        _MATCHER_LIST_DISPATCH_CACHE.popitem(last=False)
+    return dispatch
 
 
 def _get_dialect_dispatch(
@@ -1150,7 +1224,9 @@ class PyLexer:
     @staticmethod
     def lex_match(forward_string: str, lexer_matchers: list[StringLexer]) -> LexMatch:
         """Iteratively match strings using the selection of submatchers."""
-        return _lex_match_dispatch(forward_string, _build_dispatch(lexer_matchers))
+        return _lex_match_dispatch(
+            forward_string, _get_matchers_dispatch(lexer_matchers)
+        )
 
     @staticmethod
     def map_template_slices(
