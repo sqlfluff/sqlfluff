@@ -2,7 +2,7 @@
 
 The live documentation at [docs.sqlfluff.com](https://docs.sqlfluff.com) is
 built from this VitePress project. Write pages in Markdown under `docsv/`.
-The [documentation contribution guide](development/documentation.md) covers
+The [documentation contribution guide](contributing/documentation.md) covers
 links, formatting, and generated reference pages.
 
 ## Build locally
@@ -34,7 +34,7 @@ The [Deploy Docs workflow](../.github/workflows/publish-docs.yaml) builds
 `main` as `latest` and release tags as numbered versions. Final releases
 also update `stable`. It merges each build into the site tree stored in R2
 and deploys the assembled tree to Netlify. Deployment and indexing behavior
-are described in the [hosting guide](development/versioned-docs-hosting.md).
+are described in the [hosting guide](contributing/versioned-docs-hosting.md).
 
 The checked-in [permalink map](.vitepress/redirects.json) preserves URLs
 emitted by SQLFluff and linked from older content. `assemble-site.py`

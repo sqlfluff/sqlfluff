@@ -226,7 +226,7 @@ _"This branch is even with sqlfluff:main."_
    git checkout -b postgres-create-table
    ```
 4. Make your changes in your editor.
-5. Test your changes — see [CONTRIBUTING.md](https://github.com/sqlfluff/sqlfluff/blob/main/CONTRIBUTING.md)
+5. Test your changes — see the [development environment setup guide](setting-up-development-environment.md#testing)
    for setup instructions and the relevant `tox` commands.
 6. Stage any new files:
    ```bash
@@ -288,7 +288,9 @@ changes are committed before switching.
 ### Opening a Pull Request
 
 1. Merge in any upstream `main` changes since you branched.
-2. Run the tests locally (see CONTRIBUTING.md for the `tox` command).
+2. Run the tests locally (see the
+   [development environment setup guide](setting-up-development-environment.md#testing)
+   for the `tox` command).
 3. Push all commits to GitHub.
 4. Go to the SQLFluff repo on GitHub and open a pull request.
 5. If the PR closes an issue, add `Closes #123` or `Fixes #123` in the

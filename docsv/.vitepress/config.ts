@@ -71,7 +71,7 @@ const CONFIGURATION_NAV: DefaultTheme.NavItemWithLink[] = [
     { text: 'Layout & Formatting', link: '/configuration/layout' },
 ]
 
-const USAGE_GUIDES: PageLink[] = [
+const USAGE_GUIDES: DefaultTheme.SidebarItem[] = [
     { text: 'CLI Exit Codes', link: '/usage/cli' },
     { text: 'Security', link: '/usage/security' },
     { text: 'Team Rollout', link: '/usage/team-rollout' },
@@ -79,16 +79,23 @@ const USAGE_GUIDES: PageLink[] = [
     { text: 'Pre-commit', link: '/usage/pre-commit' },
     { text: 'Diff Quality', link: '/usage/diff-quality' },
     { text: 'Troubleshooting', link: '/usage/troubleshooting' },
+    {
+        text: 'Extending SQLFluff',
+        collapsed: true,
+        items: [
+            { text: 'Creating Custom Rules', link: '/usage/extending-sqlfluff/custom-rules' },
+            { text: 'Plugins', link: '/usage/extending-sqlfluff/plugins' },
+        ],
+    },
 ]
 
-const DEVELOPMENT: PageLink[] = [
-    { text: 'Architecture', link: '/development/architecture' },
-    { text: 'Dialect Changes', link: '/development/dialect' },
-    { text: 'Developing Rules', link: '/development/developing-rules' },
-    { text: 'Plugins', link: '/development/plugins' },
-    { text: 'Custom Rules', link: '/development/custom-rules' },
-    { text: 'Documentation', link: '/development/documentation' },
-    { text: 'Using Git', link: '/development/git' },
+const CONTRIBUTING: PageLink[] = [
+    { text: 'Setting up development environment', link: '/contributing/setting-up-development-environment' },
+    { text: 'Using Git', link: '/contributing/git' },
+    { text: 'Architecture', link: '/contributing/architecture' },
+    { text: 'Rule Architecture', link: '/contributing/rule-architecture' },
+    { text: 'Contributing to documentation', link: '/contributing/documentation' },
+    { text: 'Contributing dialect changes', link: '/contributing/dialect' },
 ]
 
 const REFERENCES: DefaultTheme.NavItemWithLink[] = [
@@ -233,7 +240,7 @@ export default defineConfig({
         sidebar: [
             { text: 'Getting Started', items: GUIDE },
             { text: 'Usage Guides', items: USAGE_GUIDES },
-            { text: 'Development', items: DEVELOPMENT },
+            { text: 'Contributing', items: CONTRIBUTING },
             { text: 'Configuration', items: CONFIGURATION },
             {
                 text: 'Reference',

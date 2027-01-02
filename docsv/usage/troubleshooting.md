@@ -77,7 +77,7 @@ SQLFluff dialect.
 Many of the issues raised on GitHub relate to parsing errors like this, but
 it's also a great way to support the project if you feel able to contribute
 a dialect improvement yourself. We have a short guide on
-[contributing dialect changes](../development/dialect) to walk you through the process. In the
+[contributing dialect changes](../contributing/dialect) to walk you through the process. In the
 short term you can also ignore specific files from your overall project so
 that this specific file doesn't become a blocker for the rest.
 See [ignoring files configuration](../configuration/ignoring).

@@ -126,13 +126,13 @@ def test_a_permalink_to_a_permalink_is_followed(assemble_site):
         {
             "internals": "perma/internals",
             "perma/internals": "perma/architecture",
-            "perma/architecture": "development/architecture",
+            "perma/architecture": "contributing/architecture",
         },
     )
 
-    assert "/en/:version/internals /en/:version/development/architecture 301" in rules
+    assert "/en/:version/internals /en/:version/contributing/architecture 301" in rules
     assert (
-        "/en/:version/perma/internals /en/:version/development/architecture 301"
+        "/en/:version/perma/internals /en/:version/contributing/architecture 301"
         in rules
     )
     assert not any("perma/internals 301" in rule for rule in rules)
@@ -381,4 +381,4 @@ def test_the_reason_an_entry_was_rejected_is_reported(assemble_site, tmp_path):
 
 def test_the_shipped_map_loads_cleanly(assemble_site):
     """The validation above must not reject the map actually published."""
-    assert len(assemble_site.load_redirect_map(assemble_site.DEFAULT_REDIRECTS)) == 145
+    assert len(assemble_site.load_redirect_map(assemble_site.DEFAULT_REDIRECTS)) == 154

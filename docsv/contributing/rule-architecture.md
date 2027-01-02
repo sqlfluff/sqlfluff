@@ -1,4 +1,4 @@
-# Developing Rules
+# Rule Architecture
 
 `Rules` in `SQLFluff` are implemented as classes inheriting from `BaseRule`.
 SQLFluff crawls through the parse tree of a SQL file, calling the rule's
@@ -13,7 +13,8 @@ i.e. test cases defined in [yaml](https://yaml.org/) files. You can find those [
 While this provides a very simple way to *write* tests, it can be occasionally tedious
 to *run* specific tests.
 
-Within either a `tox` environment or `virtualenv` (as described in the [contributing.md](https://github.com/sqlfluff/sqlfluff/blob/main/CONTRIBUTING.md)
+Within either a `tox` environment or `virtualenv` (as described in the
+[development environment setup guide](setting-up-development-environment.md#creating-a-virtual-environment)
 file), you can either run all of the rule yaml tests with:
 
 ```sh

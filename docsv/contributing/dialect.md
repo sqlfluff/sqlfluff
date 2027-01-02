@@ -366,7 +366,8 @@ of the documentation, as well as refer to the bison grammar.
 So that's a bit of theory but let's go through some actual examples of how
 to add to the SQLFluff code to address any issues you are seeing. In this
 I'm not going to explain about how to set up your Python development
-environment (see the [Installation Guide](../guide/install) and the [`CONTRIBUTING.md`](https://github.com/sqlfluff/sqlfluff/blob/main/CONTRIBUTING.md) file
+environment (see the [Installation Guide](../guide/install) and the
+[development environment setup guide](setting-up-development-environment.md#creating-a-virtual-environment)
 for that), nor how to manage Git (see our Using Git guide if new to
 that, and we use the standard “Fork, and then open a PR” workflow common to
 GitHub projects).
@@ -871,7 +872,8 @@ Well, no. You want to do two further things:
 * Add a test case, so others can check this in future.
 
 To test your changes you'll need to have your environment set up (again see
-the [CONTRIBUTING.md](https://github.com/sqlfluff/sqlfluff/blob/main/CONTRIBUTING.md) file for how to do that).
+the [development environment setup guide](setting-up-development-environment.md#creating-a-virtual-environment)
+for how to do that).
 
 ### Adding test cases for your changes
 
@@ -943,8 +945,8 @@ not assume that everything is working just because no parsing error is raised.
 
 ### Running the test suite
 
-For the basic setup, see the local testing section of the [CONTRIBUTING.md](https://github.com/sqlfluff/sqlfluff/blob/main/CONTRIBUTING.md)
-file first.
+For the basic setup, see the [local testing section of the development environment
+setup guide](setting-up-development-environment.md#testing) first.
 
 There's a few ways of running the test suite. You could just run the
 `tox` command, but this will run all the test suites, for various
@@ -999,7 +1001,7 @@ tox -e py39 -- -k LT01 test
 
 ### Final checks before committing
 
-For formatting and linting it's usually enough to rely on the [pre-commit hook](https://github.com/sqlfluff/sqlfluff/blob/main/CONTRIBUTING.md#pre-commit-config).
+For formatting and linting it's usually enough to rely on the [pre-commit hook](setting-up-development-environment.md#pre-commit-config).
 
 Run all tests (but only on one Python version, and without dbt):
 
