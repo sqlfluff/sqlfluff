@@ -4688,12 +4688,28 @@ class CheckGrantStatementSegment(BaseSegment):
 
 
 class SetStatementSegment(BaseSegment):
-    """A `SET` statement, for settings and query parameters.
+    """A `SET` statement, for settings, query parameters and roles.
 
     https://clickhouse.com/docs/sql-reference/statements/set
+    https://clickhouse.com/docs/sql-reference/statements/set-role
     """
 
     type = "set_statement"
+
+    # {NONE | role [, ...] | ALL | ALL EXCEPT role [, ...]}
+    _role_list = OneOf(
+        "NONE",
+        Sequence(
+            "ALL",
+            Sequence(
+                "EXCEPT",
+                Delimited(Ref("RoleReferenceSegment")),
+                optional=True,
+            ),
+        ),
+        Delimited(Ref("RoleReferenceSegment")),
+    )
+
     match_grammar: Matchable = Sequence(
         "SET",
         OneOf(
@@ -4703,6 +4719,29 @@ class SetStatementSegment(BaseSegment):
                 "ZONE",
                 Ref("EqualsSegment", optional=True),
                 Ref("QuotedLiteralSegment"),
+            ),
+            # SET ROLE {DEFAULT | NONE | role [, ...] | ALL | ALL EXCEPT role [, ...]}
+            Sequence(
+                "ROLE",
+                OneOf(
+                    "DEFAULT",
+                    _role_list,
+                ),
+            ),
+            # SET DEFAULT ROLE [ON CLUSTER cluster] {NONE | role [, ...] | ALL |
+            # ALL EXCEPT role [, ...]} TO {user | CURRENT_USER} [, ...]
+            # [ON CLUSTER cluster]
+            Sequence(
+                "DEFAULT",
+                "ROLE",
+                Ref("OnClusterClauseSegment", optional=True),
+                _role_list,
+                "TO",
+                Delimited(
+                    "CURRENT_USER",
+                    Ref("RoleReferenceSegment"),
+                ),
+                Ref("OnClusterClauseSegment", optional=True),
             ),
             # SET name [= {value | DEFAULT}] [, ...], where a name alone means
             # `= 1`. A `param_` name sets a query parameter.
