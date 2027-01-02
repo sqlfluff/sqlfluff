@@ -3,6 +3,8 @@
 https://docs.microsoft.com/en-us/sql/t-sql/language-elements/language-elements-transact-sql
 """
 
+from typing import Optional
+
 from sqlfluff.core.dialects import load_raw_dialect
 from sqlfluff.core.parser import (
     AnyNumberOf,
@@ -40,6 +42,8 @@ from sqlfluff.core.parser import (
     WhitespaceSegment,
     WordSegment,
 )
+from sqlfluff.core.parser.context import ParseContext
+from sqlfluff.core.parser.types import SimpleHintType
 from sqlfluff.dialects import dialect_ansi as ansi
 from sqlfluff.dialects.dialect_tsql_keywords import (
     BUILTIN_DATA_TYPES,
@@ -509,8 +513,29 @@ tsql_dialect.add(
         ),
         Ref("DelimiterGrammar"),
     ),
+    # Batch-level recovery only. Procedure, function, and BEGIN/END bodies keep
+    # the stricter grammar so valid constructs such as BEGIN ATOMIC and
+    # EXTERNAL NAME are not claimed as unparsable statements.
+    BatchStatementAndDelimiterGrammar=OneOf(
+        Sequence(
+            Ref("StatementSegment"),
+            Ref("DelimiterGrammar", optional=True),
+        ),
+        Ref("DelimiterGrammar"),
+        Sequence(
+            Ref(
+                "RecoveredUnparsableStatementSegment",
+                exclude=Ref("StatementSegment"),
+            ),
+            Ref("DelimiterGrammar", optional=True),
+        ),
+    ),
     OneOrMoreStatementsGrammar=AnyNumberOf(
         Ref("StatementAndDelimiterGrammar"),
+        min_times=1,
+    ),
+    OneOrMoreBatchStatementsGrammar=AnyNumberOf(
+        Ref("BatchStatementAndDelimiterGrammar"),
         min_times=1,
     ),
     TopPercentGrammar=Sequence(
@@ -1043,7 +1068,7 @@ class BatchSegment(BaseSegment):
     type = "batch"
     match_grammar = OneOf(
         Sequence(
-            Ref("OneOrMoreStatementsGrammar"),
+            Ref("OneOrMoreBatchStatementsGrammar"),
             Ref("BatchDelimiterGrammar", optional=True),
         ),
         Ref("BatchDelimiterGrammar"),
@@ -1063,6 +1088,42 @@ class GoStatementSegment(BaseSegment):
         Ref.keyword("GO"),
         Ref("IntegerLiteralSegment", optional=True),
     )
+
+
+class RecoveredUnparsableStatementSegment(BaseSegment):
+    """Recover from a statement that does not parse.
+
+    T-SQL treats the semicolon as optional, so a batch cannot be split on
+    ``;`` before parsing. When a statement fails, this matcher claims the
+    tokens up to the next ``;`` or ``GO`` and marks them unparsable, so later
+    statements in the same script are still parsed. If the failing statement
+    is not itself terminated, the claim runs on to the first ``;`` or ``GO``
+    after it, which can span a following unterminated statement; with
+    optional semicolons there is no reliable earlier boundary to stop at.
+
+    ``simple()`` returns ``None`` because the grammar starts with
+    ``Nothing()``. That empty hint would otherwise let option pruning drop
+    this matcher before it can run.
+    """
+
+    # The inner GREEDY match already produces an UnparsableSegment. This
+    # wrapper exists so the matcher is visible to OneOf pruning.
+    type = "statement"
+    match_grammar = Sequence(
+        Nothing(),
+        parse_mode=ParseMode.GREEDY,
+        terminators=[
+            Ref("DelimiterGrammar"),
+            Ref("BatchDelimiterGrammar"),
+        ],
+    )
+
+    @classmethod
+    def simple(
+        cls, parse_context: ParseContext, crumbs: Optional[tuple[str, ...]] = None
+    ) -> Optional[SimpleHintType]:
+        """Always take the full matching path for recovery."""
+        return None
 
 
 class StatementSegment(ansi.StatementSegment):
