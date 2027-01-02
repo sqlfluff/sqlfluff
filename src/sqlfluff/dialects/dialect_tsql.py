@@ -7422,7 +7422,10 @@ class SetClauseListSegment(BaseSegment):
 class SetClauseSegment(BaseSegment):
     """Set clause.
 
-    Overriding ANSI to allow for ExpressionSegment on the right
+    Overriding ANSI to allow for ExpressionSegment on the right, and for
+    setting a variable and a column together (@variable = column = expression).
+
+    https://learn.microsoft.com/en-us/sql/t-sql/queries/update-transact-sql
     """
 
     type = "set_clause"
@@ -7430,6 +7433,13 @@ class SetClauseSegment(BaseSegment):
     match_grammar = Sequence(
         Ref("ColumnReferenceSegment"),
         Ref("AssignmentOperatorSegment"),
+        # The column in `@variable = column = expression`. Without this, the
+        # second operator would be parsed as a comparison in the expression.
+        Sequence(
+            Ref("ColumnReferenceSegment"),
+            Ref("AssignmentOperatorSegment"),
+            optional=True,
+        ),
         Ref("ExpressionSegment"),
     )
 

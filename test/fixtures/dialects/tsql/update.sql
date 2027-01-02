@@ -21,3 +21,16 @@ WHERE useless = 1;
 UPDATE dbo.SomeTable SET SomeColumn='Update' WHERE CURRENT OF db_cursor;
 
 UPDATE TOP (10) PERCENT SomeTable SET SomeColumn='Updated';
+
+-- Setting variables, alone or together with a column
+UPDATE dbo.SomeTable SET @NewValue = SomeColumn = NULL;
+
+UPDATE dbo.SomeTable
+SET
+    @NewValue = Counter = Counter + 1,
+    OtherColumn = 2
+WHERE ID = 1;
+
+UPDATE dbo.SomeTable SET @NewValue = Counter += 1;
+
+UPDATE dbo.SomeTable SET @OldValue = Counter, Counter = NULL;

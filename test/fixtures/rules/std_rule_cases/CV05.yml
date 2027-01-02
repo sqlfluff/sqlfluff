@@ -130,6 +130,15 @@ test_tsql_variable_assignment:
     core:
       dialect: tsql
 
+test_tsql_update_variable_and_column_assignment:
+  # In `@variable = column = expression` both `=` are assignments, so the
+  # second one should not be treated as a comparison with NULL.
+  pass_str: |
+    UPDATE table1 SET @old_value = col = NULL;
+  configs:
+    core:
+      dialect: tsql
+
 test_pass_mysql_on_duplicate_key_update:
   pass_str: |
     INSERT INTO t (a, b) VALUES (1, 2)
