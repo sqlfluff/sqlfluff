@@ -1447,13 +1447,11 @@ class FromExpressionElementSegment(ansi.FromExpressionElementSegment):
         _prefix_aliased_from_expression_element,
         _base_from_expression_element,
         Bracketed(
-            Sequence(
-                OneOf(
-                    _prefix_aliased_from_expression_element,
-                    _base_from_expression_element,
-                ),
-                AnyNumberOf(Ref("JoinClauseSegment")),
+            OneOf(
+                _prefix_aliased_from_expression_element,
+                _base_from_expression_element,
             ),
+            AnyNumberOf(Ref("JoinClauseSegment")),
         ),
     )
 

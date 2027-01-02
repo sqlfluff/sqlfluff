@@ -304,8 +304,8 @@ test_fail_bigquery_quoted_column_no_space_without_as:
             dialect: bigquery
 
 test_fail_duckdb_prefix_self_alias:
-  fail_str: SELECT a:a, b FROM tbl
-  fix_str: SELECT a, b FROM tbl
-  configs:
-    core:
-      dialect: duckdb
+    fail_str: SELECT a:a, b FROM tbl
+    fix_str: SELECT a, b FROM tbl
+    configs:
+        core:
+            dialect: duckdb
