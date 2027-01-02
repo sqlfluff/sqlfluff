@@ -788,7 +788,7 @@ def rebuild_rs_tree(tree: BaseSegment, templated_file: Any) -> Any:
 # RustParser.parse() is a fast Rust core wrapped in O(nodes) Python work. To find
 # out where the time actually goes (Rust parse vs. the Python re-conversion vs.
 # building the BaseSegment tree vs. building the Rust arena tree (_rs_tree)),
-# the four internal stages can be timed individually. The arena is only built,
+# the internal stages can be timed individually. The arena is only built,
 # and so only timed, when core.use_rust_rules is enabled.
 #
 # This is OFF by default (zero overhead). Enable it either by setting the
@@ -825,6 +825,7 @@ def get_parse_profile() -> dict[str, float]:
     profiling is enabled (see set_profiling / the SQLFLUFF_RS_PROFILE env var).
     Keys, in execution order:
         rust_core      - the Rust parse (parse_match_result_from_tokens)
+        meta_policy    - selecting optional grammar indentation inserts
         convert        - Python rebuild of the tree as a MatchResult (only
                          present when native AST construction is disabled)
         apply          - building the BaseSegment tree (apply_to_python or
@@ -997,7 +998,7 @@ try:
             # config layer can produce int 1 for a truthy setting like
             # `indented_joins = 1`, and filtering by isinstance(v, bool)
             # would silently drop it instead of coercing it.
-            indent_config = self.config.get_section("indentation") or {}
+            indent_config = self.RootSegment.get_indentation_config(self.config)
             if indent_config:
                 indent_config = {k: bool(v) for k, v in indent_config.items()}
 
@@ -1093,7 +1094,7 @@ try:
                 )
 
                 rs_match = self._parse_match_result(
-                    tokens, segments[_start_idx:_end_idx], _prof
+                    tokens, segments, _start_idx, _end_idx, _prof
                 )
 
                 return self._build_eager_tree_from_match(
@@ -1123,19 +1124,18 @@ try:
         def _parse_match_result(
             self,
             tokens: list[Any],
-            code_segments: tuple[BaseSegment, ...],
+            segments: tuple[BaseSegment, ...],
+            start_idx: int,
+            end_idx: int,
             prof: Optional[dict[str, float]],
         ) -> Any:
-            """Run the Rust core parser on ``tokens`` and translate errors."""
+            """Run the Rust parser and resolve optional grammar metadata."""
             _ts = 0.0
             panic: Optional[str] = None
             try:
                 if prof is not None:
                     _ts = time.perf_counter()
                 rs_match = self._rs_parser.parse_match_result_from_tokens(tokens)
-                if prof is not None:
-                    prof["rust_core"] = time.perf_counter() - _ts
-                return rs_match
             except RsParseError as e:
                 # A dangling grammar ref surfaces with the MISSING_REF_PREFIX
                 # sentinel. Re-raise via the dialect's own ref() so both
@@ -1161,7 +1161,7 @@ try:
                     if SQLParseBudgetError.matches(_rs_desc)
                     else SQLParseError
                 )
-                raise err_cls.from_rs_parse_error(e, code_segments) from e
+                raise err_cls.from_rs_parse_error(e, segments[start_idx:end_idx]) from e
             # Any other Exception is a bug in sqlfluff, not in the user's SQL.
             except (Exception, KeyboardInterrupt, SystemExit):
                 raise
@@ -1172,6 +1172,18 @@ try:
                 # the panic can't be pickled, so the error couldn't leave a
                 # worker process.
                 panic = str(e)
+            else:
+                if prof is not None:
+                    prof["rust_core"] = time.perf_counter() - _ts
+                    _ts = time.perf_counter()
+                exclusions = self.RootSegment.get_meta_exclusions(
+                    rs_match, segments, self.config, offset=start_idx
+                )
+                if exclusions:
+                    rs_match = rs_match.without_meta_inserts(exclusions)
+                if prof is not None:
+                    prof["meta_policy"] = time.perf_counter() - _ts
+                return rs_match
             if SQLParseBudgetError.matches(panic):
                 raise SQLParseBudgetError(panic)
             raise SQLParseError(panic)
@@ -1403,7 +1415,7 @@ try:
 
             tokens = self._extract_tokens_from_segments(segments[_start_idx:_end_idx])
             rs_match = self._parse_match_result(
-                tokens, segments[_start_idx:_end_idx], _prof
+                tokens, segments, _start_idx, _end_idx, _prof
             )
 
             _m_start, _m_stop = rs_match.matched_slice
