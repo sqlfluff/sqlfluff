@@ -1,5 +1,39 @@
 rule: ST02
 
+test_pass_sqlite_numeric_conditions:
+  # Issue #9916: COALESCE would preserve 8 instead of returning 1.
+  pass_str: |
+    SELECT SUM(CASE WHEN qty THEN TRUE ELSE FALSE END) AS total
+    FROM orders;
+    SELECT
+        CASE WHEN 8 THEN TRUE ELSE FALSE END,
+        CASE WHEN abs(qty) THEN TRUE ELSE FALSE END,
+        CASE WHEN (qty > 0) * 8 THEN TRUE ELSE FALSE END,
+        CASE WHEN qty IN (1) + 8 THEN TRUE ELSE FALSE END
+    FROM orders;
+  configs:
+    core:
+      dialect: sqlite
+
+test_fail_sqlite_boolean_conditions:
+  fail_str: |
+    SELECT
+        CASE WHEN qty > 0 THEN TRUE ELSE FALSE END,
+        CASE WHEN (qty IS NULL) THEN TRUE ELSE FALSE END,
+        CASE WHEN qty IN (1, 8) THEN TRUE ELSE FALSE END,
+        CASE WHEN qty THEN FALSE ELSE TRUE END
+    FROM orders;
+  fix_str: |
+    SELECT
+        coalesce(qty > 0, false),
+        coalesce((qty IS NULL), false),
+        coalesce(qty IN (1, 8), false),
+        not coalesce(qty, false)
+    FROM orders;
+  configs:
+    core:
+      dialect: sqlite
+
 test_fail_negated_case_is_null:
   fail_str: SELECT CASE WHEN TRUE THEN FALSE ELSE TRUE END IS NULL;
   fix_str: SELECT (not coalesce(TRUE, false)) IS NULL;

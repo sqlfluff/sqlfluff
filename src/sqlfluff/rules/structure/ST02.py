@@ -50,7 +50,8 @@ class Rule_ST02(BaseRule):
 
     **Anti-pattern**
 
-    ``CASE`` statement returns booleans.
+    ``CASE`` statement returns booleans. In SQLite, a numeric condition
+    such as ``WHEN qty`` must still convert nonzero values to true.
 
     .. code-block:: sql
         :force:
@@ -112,6 +113,32 @@ class Rule_ST02(BaseRule):
     groups: tuple[str, ...] = ("all", "structure")
     crawl_behaviour = SegmentSeekerCrawler({"case_expression"})
     is_fix_compatible = True
+
+    @staticmethod
+    def _is_sqlite_boolean(expression: BaseSegment) -> bool:
+        """Recognize conditions that already yield 0, 1 or NULL in SQLite."""
+        parts = [s for s in expression.segments if s.is_code]
+        if len(parts) == 1:
+            part = parts[0]
+            if part.is_type("bracketed") and (inner := part.get_child("expression")):
+                return Rule_ST02._is_sqlite_boolean(inner)
+            return part.is_type("boolean_literal")
+
+        # Check positions because e.g. qty IN (1) + 8 is numeric.
+        if len(parts) >= 2 and (
+            parts[0].raw_upper == "NOT"
+            or parts[-2].raw_upper in {"IN", "EXISTS"}
+            or parts[-1].raw_upper in {"ISNULL", "NOTNULL"}
+        ):
+            return True
+
+        # A comparison inside an operand, e.g. (qty > 0) * 8, isn't enough.
+        return any(
+            s.is_type("comparison_operator")
+            or (s.is_type("binary_operator") and s.raw_upper in {"AND", "OR"})
+            or (s.is_type("keyword") and s.raw_upper in {"IS", "BETWEEN", "LIKE"})
+            for s in parts
+        )
 
     @staticmethod
     def _coalesce_fix_list(
@@ -305,6 +332,15 @@ class Rule_ST02(BaseRule):
                     coalesce_arg_1: BaseSegment = condition_expression
                     coalesce_arg_2: BaseSegment = KeywordSegment("false")
                     preceding_not = then_expression.raw_upper == "FALSE"
+
+                    # SQLite treats nonzero numbers as true, but COALESCE keeps
+                    # their value. A leading NOT already converts it to 0 or 1.
+                    if (
+                        context.dialect.name == "sqlite"
+                        and not preceding_not
+                        and not self._is_sqlite_boolean(condition_expression)
+                    ):
+                        return None
 
                     fixes = self._coalesce_fix_list(
                         context,
