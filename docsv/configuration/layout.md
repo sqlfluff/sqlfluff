@@ -565,11 +565,13 @@ They are however not recommended by many of the major style guides
 at time of writing (including the [dbt Labs SQL style guide](https://github.com/dbt-labs/corp/blob/main/dbt_style_guide.md)
 and the [Mozilla SQL style guide](https://docs.telemetry.mozilla.org/concepts/sql_style.html#joins)), and so are disabled by default.
 To enable them, set the `implicit_indents` flag in
-`sqluff.indentation` to `allow`, or the more strict
+`sqlfluff:indentation` to `allow`, or the more strict
+`require`. The allowed values are `forbid`, `allow`, and
 `require`. When using `require`, the
 `skip_implicit_indents_in` option (defaulting to
 `case_expression`) excludes specific element types from
-collapsing.
+collapsing. Like `skip_indentation_in`, it takes segment types
+from the parse tree.
 
 ### Templated Indents
 
@@ -677,6 +679,32 @@ Configuration for layout is spread across three places:
    for more details.
 
 ### Configuring indent locations
+
+The `[sqlfluff:indentation]` section accepts these options:
+
+| Option | Allowed values | Default |
+|--------|----------------|---------|
+| `indent_unit` | `space`, `tab` | `space` |
+| `tab_space_size` | positive integer | `4` |
+| `indented_joins` | `True`, `False` | `False` |
+| `indented_ctes` | `True`, `False` | `False` |
+| `indented_using_on` | `True`, `False` | `True` |
+| `indented_using_on_newline` | `True`, `False` | `False` |
+| `indented_on_contents` | `True`, `False` | `True` |
+| `indented_then` | `True`, `False` | `True` |
+| `indented_then_contents` | `True`, `False` | `True` |
+| `implicit_indents` | `forbid`, `allow`, `require` | `forbid` |
+| `template_blocks_indent` | `True`, `False` | `True` |
+| `skip_indentation_in` | comma-separated segment types | `script_content` |
+| `skip_implicit_indents_in` | comma-separated segment types | `case_expression` |
+| `trailing_comments` | `before`, `after` | `before` |
+| `list_wrapping` | `one_per_line`, `fill` | `one_per_line` |
+| `ignore_comment_lines` | `True`, `False` | `False` |
+
+`skip_indentation_in` and `skip_implicit_indents_in` take segment
+types from the parse tree, such as `script_content`,
+`select_clause`, or `case_expression`. Parse a representative
+query with `sqlfluff parse` to see the types in that file.
 
 One of the key areas for this is the indentation of the
 `JOIN` expression, which we'll use as an example.
@@ -934,6 +962,79 @@ The labels in the parse tree, such as `select_clause`, `comma`
 and `from_clause`, are the segment types to use in
 `[sqlfluff:layout:type:<type>]` section headings.
 :::
+
+Every layout type accepts the same keys: `spacing_before`,
+`spacing_after`, `spacing_within`, `line_position`,
+`keyword_line_position`, `keyword_line_position_exclusions`,
+`align_within`, `align_scope`, and `alignment_coordinate_space`.
+A key only changes lint results when that type appears in the parse
+tree. `keyword_line_position` only matters for types that start with
+a keyword, such as `where_clause`. An omitted key is unset, which is
+not the same as `any`.
+
+The default configuration sets these types:
+
+| Type | What it matches |
+|------|-----------------|
+| `comma` | `,` |
+| `binary_operator` | arithmetic operators such as `+` and `-` |
+| `column_path_operator` | path operators such as `->` and `->>` |
+| `pipe_operator` | the pipe operator |
+| `statement_terminator` | `;` |
+| `end_of_file` | the end of the file |
+| `set_operator` | `UNION`, `INTERSECT`, and `EXCEPT` |
+| `start_bracket`, `end_bracket` | `(` and `)` |
+| `start_square_bracket`, `end_square_bracket` | `[` and `]` |
+| `start_angle_bracket`, `end_angle_bracket` | `<` and `>` used as brackets |
+| `casting_operator` | `::` |
+| `try_casting_operator` | a try-cast operator |
+| `slice` | array slices |
+| `dot` | `.` in a qualified name |
+| `set_config_value` | the value in a `SET` assignment |
+| `comparison_operator` | operators such as `=` and `>` |
+| `assignment_operator` | assignment operators such as `:=` |
+| `at_sign` | `@` |
+| `attribute_indicator` | an attribute marker |
+| `object_reference` | a qualified object name |
+| `operator_name` | a named operator |
+| `numeric_literal` | a number |
+| `sign_indicator` | a leading `+` or `-` |
+| `tilde` | `~` |
+| `function_name` | a function name |
+| `function_contents` | the contents of a function call |
+| `function_parameter_list` | a function parameter list |
+| `array_type`, `sized_array_type`, `array_type_suffix` | array type syntax |
+| `typed_array_literal`, `typed_struct_literal` | typed array and struct literals |
+| `struct_type`, `vector_type` | struct and vector types |
+| `with_expression` | a `WITH` expression |
+| `bracketed_arguments` | bracketed argument lists |
+| `alias_column_list` | a column list after a table alias |
+| `match_condition` | a `MATCH` condition |
+| `semantic_view` | a semantic view reference |
+| `identifier_clause_segment` | an identifier clause |
+| `semi_structured_expression` | semi-structured field access |
+| `array_accessor` | an array accessor |
+| `colon`, `colon_delimiter` | `:` |
+| `substitution_variable` | substitution variables such as `&var` |
+| `path_segment` | a path segment |
+| `sql_conf_option` | a SQL configuration option |
+| `sqlcmd_operator` | a SQLCMD operator |
+| `slash` | `/` |
+| `comment` | a comment |
+| `pattern_expression` | a pattern expression |
+| `bind_variable` | a bind variable |
+| `parameterized_expression` | a parameter marker |
+| `psql_variable` | a psql variable |
+| `placeholder` | a templater placeholder |
+| `common_table_expression` | a CTE definition |
+| `select_clause`, `from_clause`, `where_clause`, `join_clause` | the matching SELECT clauses |
+| `groupby_clause`, `orderby_clause`, `having_clause`, `limit_clause` | the matching SELECT clauses |
+| `template_loop` | a templater loop marker |
+
+Other types, such as `alias_expression`, `data_type`, and
+`join_on_condition`, have no default section. You can still configure
+them. The examples in [Aligned elements](#aligned-elements) use
+`alias_expression`.
 
 Within these configurable sections there are a few key elements which are
 available:
@@ -1212,7 +1313,10 @@ available:
   exclude specific types of segments from the `keyword_line_position` rule.
   This is useful when certain segments, such as window specifications or aggregate
   functions, should not follow the same keyword line position rules as other segments
-  in the same clause.
+  in the same clause. The values are segment types from the parse tree. The
+  defaults exclude `window_specification`, `aggregate_order_by`,
+  `withingroup_clause`, `pipe_operator_clause`, and `aggregate_clause`
+  on the clauses that contain them.
 
   For example, to exclude window specifications from the `ORDER BY` clause's
   keyword line position rule, you can configure it as follows:

@@ -19,9 +19,10 @@ SeLeCt from tBl ;       -- noqa: PRS
 ```
 
 ::: tip NOTE
-It should be noted that ignoring ``TMP`` and ``PRS`` errors can lead to
-incorrect ``sqlfluff lint`` and ``sqlfluff fix`` results as `SQLFluff` can
-misinterpret the SQL being analysed.
+`TMP` is a templating error and `PRS` is a parsing error. Ignoring either
+can lead to incorrect `sqlfluff lint` and `sqlfluff fix` results, because
+SQLFluff can misinterpret the SQL being analysed. The other categories
+are listed in [Ignoring types of errors](#ignoring-types-of-errors).
 :::
 
 ## Ignoring line ranges

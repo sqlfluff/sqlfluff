@@ -3,6 +3,17 @@
 Rules can be configured with the `.sqlfluff` config files.
 
 Common rule configurations can be set in the `[sqlfluff:rules]` section.
+These three options are shared by more than one rule:
+
+| Option | Used by | Allowed values | Default |
+|--------|---------|----------------|---------|
+| `allow_scalar` | [AL03](../reference/rules/aliasing#al03) | `True`, `False` | `True` |
+| `single_table_references` | [RF03](../reference/rules/references#rf03) | `consistent`, `qualified`, `unqualified` | `consistent` |
+| `unquoted_identifiers_policy` | [CP02](../reference/rules/capitalisation#cp02), [RF04](../reference/rules/references#rf04), [RF05](../reference/rules/references#rf05) | `all`, `aliases`, `column_aliases`, `table_aliases` | `all` |
+
+A rule-specific section overrides the shared value for that rule. For
+example, RF04 defaults to `unquoted_identifiers_policy = aliases` in
+`[sqlfluff:rules:references.keywords]`.
 
 For example:
 
@@ -112,7 +123,11 @@ rules in the `core` group.
 rules = core
 ```
 
-More information about 'core rules' can be found in the [Rules Reference](../reference/rules/).
+A **bundle** is the first part of a rule name, such as `layout` in
+`layout.spacing`. A **group** is a label on the rule, such as `layout`,
+`capitalisation`, `all`, or `core`. Every bundle name is also a group, but
+`all` and `core` are groups that are not bundles. The current core rules
+are listed in the [Rules Reference](../reference/rules/).
 
 Additionally, some rules have a special `force_enable` configuration
 option, which allows to enable the given rule even for dialects where it is

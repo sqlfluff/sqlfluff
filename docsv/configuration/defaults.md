@@ -4,8 +4,14 @@ The default configuration is as follows. Note the [Builtin Jinja Macros](templat
 in the `[sqlfluff:templater:jinja:macros]` section.
 
 ::: tip NOTE
-This shows the *entire* default config. **We do not recommend that users**
+This shows the *entire* built-in default config. Plugin templaters can add
+their own defaults on top of this file. **We do not recommend that users**
 **copy this whole config as the starter config file for their project**.
+
+A layout option that is missing from a `[sqlfluff:layout:type:...]`
+section is unset. Unset is not the same as `any`: unset spacing falls
+back to a single space, while `any` keeps the spacing already in the
+file. See [Layout Configuration](layout#configuring-layout-and-spacing).
 
 This is for two reasons:
 
