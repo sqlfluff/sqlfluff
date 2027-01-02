@@ -202,3 +202,14 @@ test_fail_named_bracketed_column_list_alias:
   configs:
     core:
       dialect: postgres
+
+test_pass_duckdb_prefix_alias_implicit:
+  pass_str: |
+    SELECT x.b, y: x.a
+    FROM x: tbl
+  configs:
+    core:
+      dialect: duckdb
+    rules:
+      aliasing.table:
+        aliasing: implicit

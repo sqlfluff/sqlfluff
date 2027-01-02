@@ -86,3 +86,13 @@ test_pass_bigquery_replace_clause_implicit:
     rules:
       aliasing.column:
         aliasing: implicit
+
+test_pass_duckdb_prefix_alias_implicit:
+  pass_str: |
+    SELECT x: a FROM tbl
+  configs:
+    core:
+      dialect: duckdb
+    rules:
+      aliasing.column:
+        aliasing: implicit
