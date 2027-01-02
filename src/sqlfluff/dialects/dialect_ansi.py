@@ -105,7 +105,7 @@ ansi_dialect.set_lexer_matchers(
         ),
         RegexLexer(
             "block_comment",
-            r"\/\*([^\*]|\*(?!\/))*\*\/",
+            r"/\*[^*]*\*+(?:[^/*][^*]*\*+)*/",
             CommentSegment,
             subdivider=RegexLexer(
                 "newline",

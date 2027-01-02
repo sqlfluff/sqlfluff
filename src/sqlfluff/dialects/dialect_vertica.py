@@ -90,9 +90,7 @@ vertica_dialect.insert_lexer_matchers(
         # There is no UESCAPE block
         RegexLexer(
             "escaped_single_quote",
-            r"(?s)[eE](('')+?(?!')|'.*?((?<!\\)(?:\\\\)*"
-            r"(?<!')(?:'')*|(?<!\\)(?:\\\\)*\\"
-            r"(?<!')(?:'')*')'(?!'))",
+            r"(?s)[eE]'[^'\\]*(?:(?:\\.|'')[^'\\]*)*'",
             CodeSegment,
         ),
     ],
