@@ -738,3 +738,41 @@ def test_reflow_sequence_edge_cases_for_cache_validation_and_respace(
     )
     assert results_multi == []
     assert new_pt_multi is pt
+
+
+def test_bracketed_values_clause_indent_omitted_from_reflow_points(default_config):
+    """FROM (VALUES ...) should not add a VALUES indent impulse (#7543)."""
+    bracketed = parse_ansi_string(
+        "SELECT *\nFROM (\n    VALUES\n    (1, 2)\n);\n", default_config
+    )
+    insert = parse_ansi_string("INSERT INTO t\nVALUES\n    (1, 2);\n", default_config)
+
+    def clause_indents(root, seq):
+        found = []
+        for raw in root.raw_segments:
+            if not raw.is_type("indent"):
+                continue
+            stack = seq.depth_map.get_depth_info(raw).stack_class_types
+            if stack and "values_clause" in stack[-1]:
+                found.append(raw)
+        return found
+
+    def point_segments(seq):
+        return {
+            seg
+            for elem in seq.elements
+            if isinstance(elem, ReflowPoint)
+            for seg in elem.segments
+        }
+
+    insert_seq = ReflowSequence.from_root(insert, config=default_config)
+    insert_clause_indents = clause_indents(insert, insert_seq)
+    assert insert_clause_indents
+    insert_points = point_segments(insert_seq)
+    assert all(seg in insert_points for seg in insert_clause_indents)
+
+    bracketed_seq = ReflowSequence.from_root(bracketed, config=default_config)
+    bracketed_clause_indents = clause_indents(bracketed, bracketed_seq)
+    assert bracketed_clause_indents
+    bracketed_points = point_segments(bracketed_seq)
+    assert all(seg not in bracketed_points for seg in bracketed_clause_indents)
