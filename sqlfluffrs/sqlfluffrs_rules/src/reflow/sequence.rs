@@ -214,6 +214,27 @@ impl<'a> ReflowBuilder<'a> {
                 config.incorporate(tc);
             }
         }
+        if self.arena.is_type(seg, "keyword") {
+            let raw = self.arena.raw_cow(seg);
+            let predicate = matches!(
+                raw.to_ascii_uppercase().as_str(),
+                "BETWEEN" | "IN" | "LIKE" | "ILIKE" | "RLIKE" | "REGEXP" | "IS"
+            );
+            if predicate
+                && depth_info.stack.iter().any(|id| {
+                    self.arena.is_type(*id, "where_clause")
+                        || self.arena.is_type(*id, "having_clause")
+                })
+            {
+                if let Some(tc) = types.get("comparison_operator") {
+                    if let Some(v) = &tc.spacing_before {
+                        if v.starts_with("align") {
+                            config.spacing_before.clone_from(v);
+                        }
+                    }
+                }
+            }
+        }
 
         let mut block = ReflowBlock {
             segment: seg,
