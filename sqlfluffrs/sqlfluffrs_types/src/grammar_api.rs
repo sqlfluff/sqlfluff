@@ -506,6 +506,23 @@ impl<'a> GrammarContext<'a> {
         (meta_type, config_key, expected_value)
     }
 
+    /// Get conditional configuration from aux_data for a Sequence wrapper
+    /// produced by ConfigEnabled. Returns (config_key, expected_value).
+    #[inline]
+    pub fn sequence_conditional_config(&self, id: GrammarId) -> (&'static str, bool) {
+        let inst = self.inst(id);
+        debug_assert_eq!(inst.variant, GrammarVariant::Sequence);
+        debug_assert!(inst.flags.is_conditional());
+
+        let aux_offset = self.tables.aux_data_offsets[id.get() as usize] as usize;
+        let config_key_id = self.tables.aux_data[aux_offset];
+        let expected_value_int = self.tables.aux_data[aux_offset + 1];
+
+        let config_key = self.tables.get_string(config_key_id);
+        let expected_value = expected_value_int != 0;
+        (config_key, expected_value)
+    }
+
     /// Get persists flag for Bracketed variant (from aux_data)
     #[inline]
     pub fn bracketed_persists(&self, id: GrammarId) -> bool {

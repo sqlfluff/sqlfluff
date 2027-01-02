@@ -862,6 +862,36 @@ SELECT
 FROM some_table
 ```
 
+For T-SQL, `indented_begin_end` (defaulted to `True`) controls
+whether a `BEGIN`/`END` block used as the body of `IF`,
+`ELSE IF`, `ELSE` or `WHILE` is indented under that keyword.
+The default keeps the current layout:
+
+```sql
+IF 1 = 1
+    BEGIN
+        SELECT 1
+    END
+```
+
+Set `indented_begin_end = False` to align the block with the
+parent keyword, in the same way as braces in C-style languages.
+A single-statement body is still indented:
+
+```ini
+[sqlfluff:indentation]
+indented_begin_end = False
+```
+
+```sql
+IF 1 = 1
+BEGIN
+    SELECT 1
+END
+ELSE
+    SELECT 2
+```
+
 By default, *SQLFluff* aims to follow the most common approach
 to indentation. However, if you have other versions of indentation which are
 supported by published style guides, then please submit an issue on GitHub

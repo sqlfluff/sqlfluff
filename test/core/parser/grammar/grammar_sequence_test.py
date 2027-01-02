@@ -10,7 +10,12 @@ import pytest
 from sqlfluff.core.errors import SQLParseError
 from sqlfluff.core.parser import Dedent, Indent, KeywordSegment, StringParser
 from sqlfluff.core.parser.context import ParseContext
-from sqlfluff.core.parser.grammar import Bracketed, Conditional, Sequence
+from sqlfluff.core.parser.grammar import (
+    Bracketed,
+    Conditional,
+    ConfigEnabled,
+    Sequence,
+)
 from sqlfluff.core.parser.match_result import MatchResult
 from sqlfluff.core.parser.types import ParseMode
 
@@ -586,3 +591,26 @@ def test__parser__grammar_sequence_indent_conditional_match(test_segments, caplo
             # after the last matched segment.
         ),
     )
+
+
+def test__parser__grammar_config_enabled_match(test_segments):
+    """ConfigEnabled matches its child only when the config rule is met."""
+    bar = StringParser("bar", KeywordSegment)
+    grammar = ConfigEnabled(bar, indented_begin_end=False)
+
+    enabled_ctx = ParseContext(
+        dialect=None,
+        indentation_config={"indented_begin_end": False},
+        max_parse_depth=0,
+    )
+    disabled_ctx = ParseContext(
+        dialect=None,
+        indentation_config={"indented_begin_end": True},
+        max_parse_depth=0,
+    )
+
+    enabled_match = grammar.match(test_segments, 0, parse_context=enabled_ctx)
+    disabled_match = grammar.match(test_segments, 0, parse_context=disabled_ctx)
+
+    assert enabled_match.matched_slice == slice(0, 1)
+    assert not disabled_match

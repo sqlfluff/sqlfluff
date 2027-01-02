@@ -10,6 +10,7 @@ from sqlfluff.core.parser.grammar import (
     Anything,
     Bracketed,
     Conditional,
+    ConfigEnabled,
     Delimited,
     Nothing,
     OneOf,
@@ -41,6 +42,7 @@ GRAMMARS = (
     Anything,
     Bracketed,
     Conditional,
+    ConfigEnabled,
     Nothing,
     Ref,
     Sequence,
@@ -132,6 +134,12 @@ def _parameters(matcher: Matchable) -> Fingerprint | None:
             return (
                 *common,
                 _class_name(grammar._meta),
+                grammar._config_type,
+                tuple(sorted(grammar._config_rules.items())),
+            )
+        if isinstance(grammar, ConfigEnabled):
+            return (
+                *common,
                 grammar._config_type,
                 tuple(sorted(grammar._config_rules.items())),
             )

@@ -21,6 +21,14 @@ impl Parser<'_> {
         self.pos = frame.pos;
         let start_idx = self.pos;
         let seq_grammar_id = frame.grammar_id;
+        if self.grammar_ctx.inst(seq_grammar_id).flags.is_conditional() {
+            let (config_key, expected_value) =
+                self.grammar_ctx.sequence_conditional_config(seq_grammar_id);
+            let actual_value = self.indent_config.get(config_key).copied().unwrap_or(false);
+            if actual_value != expected_value {
+                return Ok(stack.complete_frame_empty(&frame));
+            }
+        }
         let reset_terminators = self
             .grammar_ctx
             .inst(seq_grammar_id)
