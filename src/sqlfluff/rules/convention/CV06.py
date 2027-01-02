@@ -127,7 +127,7 @@ class Rule_CV06(BaseRule):
             (seg for seg in reversed(statement.raw_segments) if seg.is_code),
             None,
         )
-        if last_code is None or not last_code.pos_marker:
+        if last_code is None or not last_code.pos_marker:  # pragma: no cover
             return False
         line_no = last_code.pos_marker.working_line_no
         line_code = [
