@@ -10398,13 +10398,11 @@ class AlterStreamlitStatementSegment(BaseSegment):
             Sequence(
                 "UNSET",
                 Delimited(
-                    OneOf(
-                        "SECRETS",
-                        "EXTERNAL_ACCESS_INTEGRATIONS",
-                        "QUERY_WAREHOUSE",
-                        "TITLE",
-                        "COMMENT",
-                    ),
+                    "SECRETS",
+                    "EXTERNAL_ACCESS_INTEGRATIONS",
+                    "QUERY_WAREHOUSE",
+                    "TITLE",
+                    "COMMENT",
                 ),
             ),
             Sequence("RENAME", "TO", Ref("ObjectReferenceSegment")),
