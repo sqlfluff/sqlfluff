@@ -12,6 +12,7 @@ from sqlfluff.core.parser import (
     Bracketed,
     CodeSegment,
     ComparisonOperatorSegment,
+    Conditional,
     Dedent,
     Delimited,
     IdentifierSegment,
@@ -1474,7 +1475,8 @@ class OrderByClauseSegment(ansi.OrderByClauseSegment):
     match_grammar: Matchable = Sequence(
         "ORDER",
         "BY",
-        Indent,
+        Conditional(Indent, implicit_indents_group_order_by=False),
+        Conditional(ImplicitIndent, implicit_indents_group_order_by=True),
         Delimited(
             Sequence(
                 OneOf(
@@ -1503,7 +1505,8 @@ class GroupByClauseSegment(ansi.GroupByClauseSegment):
     match_grammar: Matchable = Sequence(
         "GROUP",
         "BY",
-        Indent,
+        Conditional(Indent, implicit_indents_group_order_by=False),
+        Conditional(ImplicitIndent, implicit_indents_group_order_by=True),
         Delimited(
             OneOf(
                 "ALL",

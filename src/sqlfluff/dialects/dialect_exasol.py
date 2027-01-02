@@ -13,6 +13,7 @@ from sqlfluff.core.parser import (
     Bracketed,
     CodeSegment,
     CommentSegment,
+    Conditional,
     Dedent,
     Delimited,
     ImplicitIndent,
@@ -553,7 +554,8 @@ class GroupByClauseSegment(BaseSegment):
     match_grammar = Sequence(
         "GROUP",
         "BY",
-        Indent,
+        Conditional(Indent, implicit_indents_group_order_by=False),
+        Conditional(ImplicitIndent, implicit_indents_group_order_by=True),
         Delimited(
             OneOf(
                 Ref("ColumnReferenceSegment"),

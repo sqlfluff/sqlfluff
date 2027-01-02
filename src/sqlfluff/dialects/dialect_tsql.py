@@ -7213,7 +7213,8 @@ class GroupByClauseSegment(BaseSegment):
         "GROUP",
         "BY",
         Ref.keyword("ALL", optional=True),
-        Indent,
+        Conditional(Indent, implicit_indents_group_order_by=False),
+        Conditional(ImplicitIndent, implicit_indents_group_order_by=True),
         Delimited(
             OneOf(
                 Ref("ColumnReferenceSegment"),
@@ -7312,7 +7313,8 @@ class OrderByClauseSegment(BaseSegment):
     match_grammar = Sequence(
         "ORDER",
         "BY",
-        Indent,
+        Conditional(Indent, implicit_indents_group_order_by=False),
+        Conditional(ImplicitIndent, implicit_indents_group_order_by=True),
         Delimited(
             Sequence(
                 OneOf(

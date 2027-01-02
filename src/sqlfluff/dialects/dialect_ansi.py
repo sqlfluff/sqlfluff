@@ -2528,7 +2528,8 @@ class OrderByClauseSegment(BaseSegment):
     match_grammar: Matchable = Sequence(
         "ORDER",
         "BY",
-        Indent,
+        Conditional(Indent, implicit_indents_group_order_by=False),
+        Conditional(ImplicitIndent, implicit_indents_group_order_by=True),
         Delimited(
             Sequence(
                 OneOf(
@@ -2638,7 +2639,8 @@ class GroupByClauseSegment(BaseSegment):
     match_grammar: Matchable = Sequence(
         "GROUP",
         "BY",
-        Indent,
+        Conditional(Indent, implicit_indents_group_order_by=False),
+        Conditional(ImplicitIndent, implicit_indents_group_order_by=True),
         OneOf(
             "ALL",
             Ref("GroupingSetsClauseSegment"),

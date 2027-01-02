@@ -14,6 +14,7 @@ from sqlfluff.core.parser import (
     Bracketed,
     CodeSegment,
     CommentSegment,
+    Conditional,
     Dedent,
     Delimited,
     IdentifierSegment,
@@ -2009,7 +2010,8 @@ class GroupByClauseSegment(ansi.GroupByClauseSegment):
     match_grammar: Matchable = Sequence(
         "GROUP",
         "BY",
-        Indent,
+        Conditional(Indent, implicit_indents_group_order_by=False),
+        Conditional(ImplicitIndent, implicit_indents_group_order_by=True),
         OneOf(
             "ALL",
             Ref("GroupByContentsGrammar"),
@@ -12057,7 +12059,8 @@ class OrderByClauseSegment(ansi.OrderByClauseSegment):
     match_grammar = Sequence(
         "ORDER",
         "BY",
-        Indent,
+        Conditional(Indent, implicit_indents_group_order_by=False),
+        Conditional(ImplicitIndent, implicit_indents_group_order_by=True),
         Delimited(
             Sequence(
                 OneOf(
