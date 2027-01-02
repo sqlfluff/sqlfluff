@@ -1,0 +1,46 @@
+-- SQL/JSON constructor functions (PostgreSQL 16)
+-- https://www.postgresql.org/docs/17/functions-json.html#FUNCTIONS-JSON-CREATION-TABLE
+
+SELECT JSON_OBJECT();
+
+SELECT JSON_OBJECT('code' VALUE 'P123', 'title': 'Jaws');
+
+SELECT JSON_OBJECT('a': 1, 'b': NULL NULL ON NULL);
+
+SELECT JSON_OBJECT('a' VALUE a, 'b' VALUE b ABSENT ON NULL WITH UNIQUE KEYS RETURNING jsonb) FROM t;
+
+SELECT JSON_OBJECT('a': js FORMAT JSON WITHOUT UNIQUE RETURNING bytea FORMAT JSON ENCODING UTF8) FROM t;
+
+SELECT JSON_OBJECT(RETURNING jsonb);
+
+SELECT JSON_OBJECTAGG(k: v ABSENT ON NULL WITH UNIQUE KEYS RETURNING jsonb) FROM t;
+
+SELECT JSON_OBJECTAGG(k VALUE v) FILTER (WHERE v > 1) OVER (PARTITION BY g) FROM t;
+
+SELECT JSON_ARRAY();
+
+SELECT JSON_ARRAY(1, TRUE, JSON '{"a": null}');
+
+SELECT JSON_ARRAY(a, b, c NULL ON NULL RETURNING jsonb) FROM t;
+
+SELECT JSON_ARRAY('[1]' FORMAT JSON, 2 ABSENT ON NULL);
+
+SELECT JSON_ARRAY(SELECT * FROM (VALUES (1), (2)) AS v RETURNING jsonb);
+
+SELECT JSON_ARRAY(RETURNING jsonb);
+
+SELECT JSON_ARRAYAGG(v ORDER BY v DESC ABSENT ON NULL RETURNING jsonb) FROM t;
+
+SELECT JSON_ARRAYAGG(v ORDER BY v NULL ON NULL) FROM t;
+
+SELECT JSON_ARRAYAGG(v NULL ON NULL) FILTER (WHERE v > 1) AS vs FROM t;
+
+-- The older json_object functions are ordinary function calls.
+SELECT json_object('{a, 1, b, "def", c, 3.5}');
+
+SELECT json_object('{a, b}', '{1, 2}');
+
+SELECT json_object(ARRAY['a', 'b'], vals) FROM t;
+
+-- ABSENT is non-reserved, so it still works as a column name.
+SELECT absent FROM t AS absent;

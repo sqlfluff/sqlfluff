@@ -23,7 +23,11 @@ from sqlfluff.core.errors import (
     SQLTemplaterError,
 )
 from sqlfluff.core.formatter import FormatterInterface
-from sqlfluff.core.linter.patch import FixPatch, generate_source_patches
+from sqlfluff.core.linter.patch import (
+    FixPatch,
+    generate_source_patches,
+    generate_source_patches_from_rs_tree,
+)
 
 # Classes needed only for type checking
 from sqlfluff.core.parser.segments import BaseSegment
@@ -384,8 +388,20 @@ class LintedFile:
         """
         assert self.templated_file, "Fixing a string requires successful templating."
         linter_logger.debug("Original Tree: %r", self.templated_file.templated_str)
-        assert self.tree, "Fixing a string requires successful parsing."
-        linter_logger.debug("Fixed Tree: %r", self.tree.raw)
+        assert (
+            self._tree is not None
+            or self._rs_tree is not None
+            or self.source_patches is not None
+        ), "Fixing a string requires successful parsing."
+        if linter_logger.isEnabledFor(logging.DEBUG) and (
+            self._tree is not None or self._rs_tree is not None
+        ):
+            fixed_raw = (
+                self._rs_tree.raw
+                if self._tree is None and self._rs_tree is not None
+                else self.tree.raw  # type: ignore[union-attr]
+            )
+            linter_logger.debug("Fixed Tree: %r", fixed_raw)
 
         # The sliced file is contiguous in the TEMPLATED space.
         # NB: It has gaps and repeats in the source space.
@@ -411,9 +427,15 @@ class LintedFile:
             # NOTE: In normal usage, this clause is not hit, but has been kept
             # for python API users who may rely on it. Consider deprecating
             # this clause in the future if it isn't being used.
-            filtered_source_patches = generate_source_patches(
-                self.tree, self.templated_file
-            )
+            if self._tree is None and self._rs_tree is not None:
+                filtered_source_patches = generate_source_patches_from_rs_tree(
+                    self._rs_tree, self.templated_file
+                )
+            else:
+                assert self.tree
+                filtered_source_patches = generate_source_patches(
+                    self.tree, self.templated_file
+                )
         linter_logger.debug("Filtered source patches:")
         for idx, patch in enumerate(filtered_source_patches):
             linter_logger.debug("    %s: %s", idx, patch)

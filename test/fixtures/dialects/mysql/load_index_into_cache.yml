@@ -1,0 +1,117 @@
+# YML test files are auto-generated from SQL files and should not be edited by
+# hand. To help enforce this, the "hash" field in the file must match a hash
+# computed by SQLFluff when running the tests. Please run
+# `python test/generate_parse_fixture_yml.py`  to generate them after adding or
+# altering SQL files.
+_hash: 54276b264708b5947fe04e42d9a350c9707acd421013a4bcead92f63dfe42135
+file:
+- statement:
+    load_index_into_cache_statement:
+    - keyword: LOAD
+    - keyword: INDEX
+    - keyword: INTO
+    - keyword: CACHE
+    - table_reference:
+        naked_identifier: t1
+- statement_terminator: ;
+- statement:
+    load_index_into_cache_statement:
+    - keyword: LOAD
+    - keyword: INDEX
+    - keyword: INTO
+    - keyword: CACHE
+    - table_reference:
+        naked_identifier: t1
+    - comma: ','
+    - table_reference:
+        naked_identifier: t2
+    - keyword: IGNORE
+    - keyword: LEAVES
+- statement_terminator: ;
+- statement:
+    load_index_into_cache_statement:
+    - keyword: LOAD
+    - keyword: INDEX
+    - keyword: INTO
+    - keyword: CACHE
+    - table_reference:
+      - naked_identifier: db1
+      - dot: .
+      - naked_identifier: t1
+    - keyword: INDEX
+    - bracketed:
+      - start_bracket: (
+      - index_reference:
+          naked_identifier: i1
+      - comma: ','
+      - index_reference:
+          naked_identifier: i2
+      - end_bracket: )
+    - comma: ','
+    - table_reference:
+        naked_identifier: t2
+    - keyword: KEY
+    - bracketed:
+        start_bracket: (
+        index_reference:
+          naked_identifier: i3
+        end_bracket: )
+    - keyword: IGNORE
+    - keyword: LEAVES
+- statement_terminator: ;
+- statement:
+    load_index_into_cache_statement:
+    - keyword: LOAD
+    - keyword: INDEX
+    - keyword: INTO
+    - keyword: CACHE
+    - table_reference:
+        naked_identifier: pt
+    - partition_clause:
+        keyword: PARTITION
+        bracketed:
+          start_bracket: (
+          object_reference:
+            naked_identifier: p0
+          end_bracket: )
+- statement_terminator: ;
+- statement:
+    load_index_into_cache_statement:
+    - keyword: LOAD
+    - keyword: INDEX
+    - keyword: INTO
+    - keyword: CACHE
+    - table_reference:
+        naked_identifier: pt
+    - partition_clause:
+        keyword: PARTITION
+        bracketed:
+        - start_bracket: (
+        - object_reference:
+            naked_identifier: p1
+        - comma: ','
+        - object_reference:
+            naked_identifier: p3
+        - end_bracket: )
+    - keyword: INDEX
+    - bracketed:
+        start_bracket: (
+        index_reference:
+          naked_identifier: i1
+        end_bracket: )
+- statement_terminator: ;
+- statement:
+    load_index_into_cache_statement:
+    - keyword: LOAD
+    - keyword: INDEX
+    - keyword: INTO
+    - keyword: CACHE
+    - table_reference:
+        naked_identifier: pt
+    - partition_clause:
+        keyword: PARTITION
+        bracketed:
+          start_bracket: (
+          keyword: ALL
+          end_bracket: )
+- statement_terminator: ;

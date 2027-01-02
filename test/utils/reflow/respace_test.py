@@ -10,10 +10,13 @@ import pytest
 from sqlfluff.core import FluffConfig, Linter
 from sqlfluff.core.parser import WhitespaceSegment
 from sqlfluff.core.rules import LintResult
-from sqlfluff.utils.reflow.elements import ReflowPoint
+from sqlfluff.utils.reflow.elements import ReflowBlock, ReflowPoint
 from sqlfluff.utils.reflow.helpers import fixes_from_results
 from sqlfluff.utils.reflow.respace import (
+    _boundary_allows_word_join,
     _find_alignment_siblings,
+    _is_numeric_literal_size_prefix_boundary,
+    determine_constraints,
     handle_respace__inline_without_space,
     process_spacing,
 )
@@ -68,6 +71,89 @@ def parse_ansi_string(sql, config):
     """Parse an ansi sql string for testing."""
     linter = Linter(config=config)
     return linter.parse_string(sql).tree
+
+
+def _constraints_between_types(config, sql, left_type, right_type):
+    """Return constraints for the first adjacent block pair with given types."""
+    prev_block, next_block = _blocks_between_types(config, sql, left_type, right_type)
+    return determine_constraints(prev_block, next_block)
+
+
+def _blocks_between_types(config, sql, left_type, right_type):
+    """Return the first adjacent block pair with the given segment types."""
+    root = Linter(config=config).parse_string(sql).tree
+    sequence = ReflowSequence.from_root(root, config=config)
+    blocks = [
+        element for element in sequence.elements if isinstance(element, ReflowBlock)
+    ]
+    for prev_block, next_block in zip(blocks, blocks[1:]):
+        if prev_block.segments[-1].is_type(left_type) and next_block.segments[
+            0
+        ].is_type(right_type):
+            return prev_block, next_block
+    raise AssertionError(f"No adjacent {left_type!r} and {right_type!r} blocks found")
+
+
+def test_reflow_boundary_allows_word_join():
+    """Only explicit word-join exceptions allow adjacent word-like blocks."""
+    config = FluffConfig(overrides={"dialect": "oracle"})
+    assert _boundary_allows_word_join(
+        *_blocks_between_types(
+            config,
+            "CREATE TABLE t (id NUMBER) STORAGE (INITIAL 140 K);",
+            "numeric_literal",
+            "size_prefix",
+        )
+    )
+    assert not _boundary_allows_word_join(
+        *_blocks_between_types(
+            config,
+            "SELECT 1 foo FROM t",
+            "numeric_literal",
+            "naked_identifier",
+        )
+    )
+
+
+def test_reflow_size_suffix_touch_overrides_word_join_guard():
+    """Numeric size suffixes touch despite being separate word segments."""
+    config = FluffConfig(overrides={"dialect": "oracle"})
+    assert _constraints_between_types(
+        config,
+        "CREATE TABLE t (id NUMBER) STORAGE (INITIAL 140 K);",
+        "numeric_literal",
+        "size_prefix",
+    ) == ("single", "touch", True)
+    assert not _is_numeric_literal_size_prefix_boundary(None, None)
+
+
+def test_reflow_other_word_pairs_keep_word_join_guard():
+    """Ordinary adjacent words still require a space under a touch constraint."""
+    config = FluffConfig(
+        overrides={"dialect": "oracle"},
+        configs={"layout": {"type": {"naked_identifier": {"spacing_before": "touch"}}}},
+    )
+    assert _constraints_between_types(
+        config,
+        "SELECT 1 foo FROM t",
+        "numeric_literal",
+        "naked_identifier",
+    ) == ("single", "single", False)
+
+
+def test_reflow_size_suffix_respects_user_spacing_override():
+    """A user-configured single space still overrides the size suffix default."""
+    config = FluffConfig(
+        overrides={"dialect": "oracle"},
+        configs={"layout": {"type": {"size_prefix": {"spacing_before": "single"}}}},
+    )
+    sql = "CREATE TABLE t (id NUMBER) STORAGE (INITIAL 140k);"
+    assert _constraints_between_types(
+        config, sql, "numeric_literal", "size_prefix"
+    ) == ("single", "single", False)
+    assert Linter(config=config).lint_string(sql, fix=True).fix_string()[0] == (
+        "CREATE TABLE t (id NUMBER) STORAGE (INITIAL 140 k);\n"
+    )
 
 
 def test_reflow__respace_does_not_strip_newline_before_comment():

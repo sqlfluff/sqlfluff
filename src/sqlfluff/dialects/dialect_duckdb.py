@@ -6,6 +6,7 @@ https://duckdb.org/docs/
 from sqlfluff.core.dialects import load_raw_dialect
 from sqlfluff.core.parser import (
     AnyNumberOf,
+    AnySetOf,
     BaseSegment,
     BinaryOperatorSegment,
     Bracketed,
@@ -99,6 +100,7 @@ duckdb_dialect.sets("unreserved_keywords").update(
         "OVERWRITE",
         "OVERWRITE_OR_IGNORE",
         "PARQUET_VERSION",
+        "PARTITIONED",
         "PARTITION_BY",
         "PERCENT",
         "PER_THREAD_OUTPUT",
@@ -119,6 +121,7 @@ duckdb_dialect.sets("unreserved_keywords").update(
         "SEMI",
         "SEP",
         "SHREDDING",
+        "SORTED",
         "STRUCT",
         "SUFFIX",
         "TIMESTAMPFORMAT",
@@ -162,6 +165,15 @@ duckdb_dialect.sets("datetime_units").update(
 )
 
 duckdb_dialect.add(
+    # The name of a repository can have dots, e.g. aws.amazon.com
+    ExtensionRepositoryGrammar=OneOf(
+        Delimited(
+            Ref("SingleIdentifierGrammar"),
+            delimiter=Ref("DotSegment"),
+            allow_gaps=False,
+        ),
+        Ref("QuotedLiteralSegment"),
+    ),
     LambdaArrowSegment=StringParser("->", SymbolSegment, type="lambda_arrow"),
     OrIgnoreGrammar=Sequence("OR", "IGNORE"),
     # DuckDB sampling. A percentage (`10%` / `10 PERCENT`) as opposed to a fixed
@@ -224,9 +236,6 @@ duckdb_dialect.add(
     PowerOperatorSegment=TypedParser(
         "power_operator", SymbolSegment, type="binary_operator"
     ),
-    AbsoluteValueOperatorSegment=TypedParser(
-        "at", SymbolSegment, type="sign_indicator"
-    ),
     FactorialOperatorSegment=TypedParser(
         "not", SymbolSegment, type="factorial_operator"
     ),
@@ -272,6 +281,11 @@ duckdb_dialect.replace(
         StringParser("/", BinaryOperatorSegment),
     ),
     CreateTableAsStatementSegment=Nothing(),
+    # `ERROR` stops the MERGE, with an optional message.
+    MergeOtherActionGrammar=OneOf(
+        Sequence("DO", "NOTHING"),
+        Sequence("ERROR", Ref("ExpressionSegment", optional=True)),
+    ),
     UnionGrammar=ansi_dialect.get_grammar("UnionGrammar").copy(
         insert=[
             Sequence("BY", "NAME", optional=True),
@@ -360,13 +374,10 @@ duckdb_dialect.replace(
             Ref("PowerOperatorSegment"),
         ]
     ),
-    # Add @ prefix operator for absolute value
-    Expression_A_Unary_Operator_Grammar=postgres_dialect.get_grammar(
-        "Expression_A_Unary_Operator_Grammar"
-    ).copy(
-        insert=[
-            Ref("AbsoluteValueOperatorSegment"),
-        ]
+    # The `@` prefix operator for absolute value. Unlike postgres, DuckDB types it
+    # as a sign, so LT01 keeps it against its operand.
+    AbsoluteValueOperatorSegment=TypedParser(
+        "at", SymbolSegment, type="sign_indicator"
     ),
     # Add postfix factorial operator support
     Expression_C_Grammar=Sequence(
@@ -394,6 +405,13 @@ duckdb_dialect.replace(
         Bracketed(
             Sequence(Ref.keyword("WHERE", optional=True), Ref("ExpressionSegment"))
         ),
+    ),
+    AccessorGrammar=postgres_dialect.get_grammar("AccessorGrammar").copy(
+        insert=[
+            Ref("ChainedFunctionSegment"),
+        ],
+        # The semi-structured accessor would match the dot and the name.
+        before=Ref("SemiStructuredAccessorSegment"),
     ),
     BaseExpressionElementGrammar=OneOf(
         Ref("MapLiteralSegment"),
@@ -782,31 +800,45 @@ class MergeUpdateClauseSegment(ansi.MergeUpdateClauseSegment):
     """`UPDATE` clause within the `MERGE` statement.
 
     Overriding ANSI to make the `SET` list optional. A bare `UPDATE` updates
-    every column from the source row.
+    every column from the source row, as do `UPDATE SET *`, `UPDATE BY NAME`
+    and `UPDATE BY POSITION`.
     https://duckdb.org/docs/stable/sql/statements/merge_into
     """
 
     match_grammar: Matchable = Sequence(
         "UPDATE",
-        Indent,
-        Ref("SetClauseListSegment", optional=True),
-        Dedent,
+        OneOf(
+            Sequence("BY", OneOf("NAME", "POSITION")),
+            Sequence("SET", Ref("WildcardExpressionSegment")),
+            Sequence(
+                Indent,
+                Ref("SetClauseListSegment"),
+                Dedent,
+            ),
+            optional=True,
+        ),
     )
 
 
 class MergeInsertClauseSegment(ansi.MergeInsertClauseSegment):
     """`INSERT` clause within the `MERGE` statement.
 
-    Overriding ANSI to allow `INSERT BY NAME`, which matches the source
-    columns to the target columns by name. It takes no column list or
-    `VALUES` clause.
+    Overriding ANSI to allow `INSERT *`, `INSERT BY NAME` and
+    `INSERT BY POSITION`, which insert the whole source row and take no column
+    list or `VALUES` clause, and `INSERT DEFAULT VALUES`.
     https://duckdb.org/docs/stable/sql/statements/merge_into
     """
 
     match_grammar: Matchable = Sequence(
         "INSERT",
         OneOf(
-            Sequence("BY", "NAME"),
+            Sequence(
+                "BY",
+                OneOf("NAME", "POSITION"),
+                Ref("WildcardExpressionSegment", optional=True),
+            ),
+            Ref("WildcardExpressionSegment"),
+            Sequence("DEFAULT", "VALUES"),
             Sequence(
                 Indent,
                 Ref("BracketedColumnReferenceListGrammar"),
@@ -862,6 +894,12 @@ class CreateTableStatementSegment(ansi.CreateTableStatementSegment):
     As specified in https://duckdb.org/docs/sql/statements/create_table.html
     """
 
+    _storage = Sequence(
+        AnySetOf(Ref("PartitionedBySegment"), Ref("SortedBySegment")),
+        Sequence("WITH", Ref("RelationOptionsSegment"), optional=True),
+        optional=True,
+    )
+
     match_grammar = Sequence(
         "CREATE",
         Ref("OrReplaceGrammar", optional=True),
@@ -871,40 +909,126 @@ class CreateTableStatementSegment(ansi.CreateTableStatementSegment):
         Ref("TableReferenceSegment"),
         OneOf(
             Sequence(
+                _storage,
                 "AS",
                 OptionallyBracketed(Ref("SelectableGrammar")),
             ),
             # Columns and comment syntax:
-            Bracketed(
-                Delimited(
-                    Sequence(
-                        Ref("ColumnReferenceSegment"),
-                        OneOf(
-                            Sequence(
-                                Ref("DatatypeSegment"),
-                                AnyNumberOf(
-                                    OneOf(
-                                        Ref("ColumnConstraintSegment"),
+            Sequence(
+                Bracketed(
+                    Delimited(
+                        Sequence(
+                            Ref("ColumnReferenceSegment"),
+                            OneOf(
+                                Sequence(
+                                    Ref("DatatypeSegment"),
+                                    AnyNumberOf(
+                                        OneOf(
+                                            Ref("ColumnConstraintSegment"),
+                                        ),
                                     ),
                                 ),
-                            ),
-                            Sequence(
-                                Ref(
-                                    "DatatypeSegment",
-                                    optional=True,
-                                    exclude=Ref.keyword("AS"),
+                                Sequence(
+                                    Ref(
+                                        "DatatypeSegment",
+                                        optional=True,
+                                        exclude=Ref.keyword("AS"),
+                                    ),
+                                    Sequence("GENERATED", "ALWAYS", optional=True),
+                                    "AS",
+                                    Bracketed(Ref("ExpressionSegment")),
+                                    OneOf("STORED", "VIRTUAL", optional=True),
                                 ),
-                                Sequence("GENERATED", "ALWAYS", optional=True),
-                                "AS",
-                                Bracketed(Ref("ExpressionSegment")),
-                                OneOf("STORED", "VIRTUAL", optional=True),
                             ),
                         ),
-                    ),
-                    Ref("TableConstraintSegment"),
-                )
+                        Ref("TableConstraintSegment"),
+                    )
+                ),
+                _storage,
             ),
         ),
+    )
+
+
+class PartitionedBySegment(BaseSegment):
+    """The `PARTITIONED BY` clause of a table.
+
+    The expressions can be transforms such as `day(ts)`.
+
+    https://duckdb.org/docs/stable/sql/statements/create_table.html
+    """
+
+    type = "partitioned_by_clause"
+    match_grammar = Sequence(
+        "PARTITIONED",
+        "BY",
+        Bracketed(Delimited(Ref("ExpressionSegment"))),
+    )
+
+
+class SortedBySegment(BaseSegment):
+    """The `SORTED BY` clause of a table.
+
+    https://duckdb.org/docs/stable/sql/statements/create_table.html
+    """
+
+    type = "sorted_by_clause"
+    match_grammar = Sequence(
+        "SORTED",
+        "BY",
+        Bracketed(
+            Delimited(
+                Sequence(
+                    Ref("ExpressionSegment"),
+                    # Only `ALTER TABLE` accepts a direction.
+                    OneOf("ASC", "DESC", optional=True),
+                    Sequence("NULLS", OneOf("FIRST", "LAST"), optional=True),
+                ),
+            ),
+        ),
+    )
+
+
+class RelationOptionSegment(postgres.RelationOptionSegment):
+    """An option of a table or an index, whose name can be quoted.
+
+    e.g. `'format-version' = 2`
+    """
+
+    match_grammar = Sequence(
+        OneOf(
+            Ref("QuotedLiteralSegment"),
+            Ref("QuotedIdentifierSegment"),
+            Delimited(
+                Ref("PropertiesNakedIdentifierSegment"),
+                delimiter=Ref("DotSegment"),
+            ),
+        ),
+        Sequence(
+            Ref("EqualsSegment"),
+            OneOf(
+                Ref("DefinitionArgumentValueGrammar"),
+                Ref("ExpressionSegment"),
+            ),
+            optional=True,
+        ),
+    )
+
+
+class AlterTableActionSegment(postgres.AlterTableActionSegment):
+    """An action of an `ALTER TABLE` statement.
+
+    https://duckdb.org/docs/stable/sql/statements/alter_table.html
+    """
+
+    match_grammar = postgres.AlterTableActionSegment.match_grammar.copy(
+        insert=[
+            Sequence(
+                "SET",
+                OneOf(Ref("PartitionedBySegment"), Ref("SortedBySegment")),
+            ),
+            Sequence("RESET", OneOf("PARTITIONED", "SORTED"), "BY"),
+        ],
     )
 
 
@@ -1076,6 +1200,30 @@ class LambdaExpressionSegment(BaseSegment):
     )
 
 
+class ChainedFunctionSegment(BaseSegment):
+    """A function called with the dot operator on the value before it.
+
+    https://duckdb.org/docs/stable/sql/functions/overview#function-chaining-via-the-dot-operator
+    """
+
+    type = "function"
+    match_grammar = Sequence(
+        Ref("DotSegment"),
+        Ref("ChainedFunctionNameSegment"),
+        Ref("FunctionContentsSegment"),
+    )
+
+
+class ChainedFunctionNameSegment(BaseSegment):
+    """The name of a chained function, which can't have a schema."""
+
+    type = "function_name"
+    match_grammar = OneOf(
+        Ref("FunctionNameIdentifierSegment"),
+        Ref("QuotedIdentifierSegment"),
+    )
+
+
 class ListComprehensionExpressionSegment(BaseSegment):
     """A list comprehension expression in duckdb.
 
@@ -1223,15 +1371,93 @@ class CTEDefinitionSegment(postgres.CTEDefinitionSegment):
     )
 
 
+class SchemaReferenceSegment(ansi.SchemaReferenceSegment):
+    """A reference to a schema, with keywords allowed after the catalog."""
+
+    match_grammar: Matchable = postgres.TableReferenceSegment.match_grammar
+
+
+class DatabaseReferenceSegment(ansi.DatabaseReferenceSegment):
+    """A reference to a database, or to one of its schemas in a USE statement."""
+
+    match_grammar: Matchable = postgres.TableReferenceSegment.match_grammar
+
+
 class TableReferenceSegment(ansi.TableReferenceSegment):
     """A reference to an table, CTE, subquery or alias.
 
     Overload for DuckDB as only tables can be single quoted identifiers
-    when used by the httpfs extension.
+    when used by the httpfs extension. As in Postgres, keywords are allowed after
+    the first part of a qualified name (e.g. ``my_catalog.default.my_table``).
     """
 
-    match_grammar = ansi.TableReferenceSegment.match_grammar.copy(
-        insert=[Ref("SingleQuotedIdentifierSegment")],
+    match_grammar: Matchable = Sequence(
+        OneOf(
+            Ref("SingleIdentifierGrammar"),
+            Ref("SingleQuotedIdentifierSegment"),
+        ),
+        AnyNumberOf(
+            Sequence(
+                Ref("ObjectReferenceDelimiterGrammar"),
+                OneOf(
+                    Ref("SingleIdentifierFullGrammar"),
+                    Ref("SingleQuotedIdentifierSegment"),
+                ),
+                allow_gaps=False,
+            ),
+        ),
+        allow_gaps=False,
+    )
+
+
+class TemporalQuerySegment(ansi.TemporalQuerySegment):
+    """An `AT` clause to query an earlier version of a table.
+
+    https://duckdb.org/docs/stable/sql/query_syntax/from#time-travel
+    """
+
+    match_grammar: Matchable = Sequence(
+        "AT",
+        Bracketed(
+            OneOf("VERSION", "TIMESTAMP"),
+            Ref("RightArrowSegment"),
+            Ref("ExpressionSegment"),
+        ),
+    )
+
+
+class FromExpressionElementSegment(ansi.FromExpressionElementSegment):
+    """A table expression.
+
+    Unlike in other dialects, the time travel clause follows the alias.
+    """
+
+    _base_from_expression_element = Sequence(
+        Ref("PreTableFunctionKeywordsGrammar", optional=True),
+        OptionallyBracketed(Ref("TableExpressionSegment")),
+        Ref(
+            "AliasExpressionSegment",
+            exclude=OneOf(
+                Ref("FromClauseTerminatorGrammar"),
+                Ref("TemporalQuerySegment"),
+                Ref("SamplingExpressionSegment"),
+                Ref("JoinLikeClauseGrammar"),
+                Ref("JoinClauseSegment"),
+            ),
+            optional=True,
+        ),
+        Ref("TemporalQuerySegment", optional=True),
+        Ref("SamplingExpressionSegment", optional=True),
+    )
+
+    match_grammar: Matchable = OneOf(
+        _base_from_expression_element,
+        Bracketed(
+            Sequence(
+                _base_from_expression_element,
+                AnyNumberOf(Ref("JoinClauseSegment")),
+            ),
+        ),
     )
 
 
@@ -1328,7 +1554,7 @@ class ObjectLiteralElementSegment(ansi.ObjectLiteralElementSegment):
 
 
 class InstallStatementSegment(BaseSegment):
-    """An `INSTALL` statement.
+    """An `INSTALL` or `INSTALL AND LOAD` statement.
 
     https://duckdb.org/docs/stable/sql/statements/load_and_install
     """
@@ -1337,12 +1563,9 @@ class InstallStatementSegment(BaseSegment):
     match_grammar = Sequence(
         Ref.keyword("FORCE", optional=True),
         "INSTALL",
+        Sequence("AND", "LOAD", optional=True),
         OneOf(Ref("SingleIdentifierGrammar"), Ref("QuotedLiteralSegment")),
-        Sequence(
-            "FROM",
-            OneOf(Ref("SingleIdentifierGrammar"), Ref("QuotedLiteralSegment")),
-            optional=True,
-        ),
+        Sequence("FROM", Ref("ExtensionRepositoryGrammar"), optional=True),
         Sequence(
             "VERSION",
             OneOf(Ref("SingleIdentifierGrammar"), Ref("QuotedLiteralSegment")),
@@ -1402,6 +1625,7 @@ class LoadStatementSegment(postgres.LoadStatementSegment):
     match_grammar = Sequence(
         "LOAD",
         OneOf(Ref("SingleIdentifierGrammar"), Ref("QuotedLiteralSegment")),
+        Sequence("FROM", Ref("ExtensionRepositoryGrammar"), optional=True),
     )
 
 
@@ -1807,6 +2031,32 @@ class CreateFunctionStatementSegment(postgres.CreateFunctionStatementSegment):
             Sequence("TABLE", Indent, Ref("SelectableGrammar"), Dedent),
             Ref("ExpressionSegment"),
         ),
+        Sequence(
+            Ref("CommaSegment"),
+            Indent,
+            Delimited(Ref("MacroOverloadSegment")),
+            Dedent,
+            optional=True,
+        ),
+    )
+
+
+class MacroOverloadSegment(BaseSegment):
+    """Another overload of a macro, after the first one.
+
+    e.g. `(a, b) AS a + b`. In a table macro, its query has to be bracketed.
+
+    https://duckdb.org/docs/stable/sql/statements/create_macro
+    """
+
+    type = "macro_overload"
+    match_grammar = Sequence(
+        Bracketed(Delimited(Ref("FunctionParameterGrammar"), optional=True)),
+        "AS",
+        OneOf(
+            Sequence("TABLE", Bracketed(Ref("SelectableGrammar"))),
+            Ref("ExpressionSegment"),
+        ),
     )
 
 
@@ -1855,8 +2105,12 @@ class CopyStatementSegment(postgres.CopyStatementSegment):
 
     type = "copy_statement"
 
-    _target_subset = OneOf(
-        Ref("QuotedLiteralSegment"), Sequence("PROGRAM", Ref("QuotedLiteralSegment"))
+    _file = OneOf(
+        Ref("QuotedLiteralSegment"),
+        Ref("QuotedIdentifierSegment"),
+        Ref("ParameterizedSegment"),
+        Ref("DollarNumericLiteralSegment"),
+        Bracketed(Ref("ExpressionSegment")),
     )
 
     _table_definition = Sequence(
@@ -1864,9 +2118,8 @@ class CopyStatementSegment(postgres.CopyStatementSegment):
         Bracketed(Delimited(Ref("ColumnReferenceSegment")), optional=True),
     )
 
-    # DuckDB COPY TO options
     # https://duckdb.org/docs/stable/sql/statements/copy.html
-    _copy_to_option = Sequence(
+    _options = Sequence(
         Ref.keyword("WITH", optional=True),
         Bracketed(
             Delimited(
@@ -2011,14 +2264,22 @@ class CopyStatementSegment(postgres.CopyStatementSegment):
                         Ref("ObjectLiteralSegment"),
                     ),
                     Sequence("ARRAY", Ref("BooleanLiteralGrammar", optional=True)),
+                    # Extensions can add formats with their own options, so any
+                    # name is valid. An option without a value means true.
+                    Sequence(
+                        Ref("ParameterNameSegment"),
+                        OneOf(
+                            Ref("ExpressionSegment"),
+                            Bracketed(Delimited(Ref("ExpressionSegment"))),
+                            Ref("StarSegment"),
+                            optional=True,
+                        ),
+                    ),
                 )
             )
         ),
         optional=True,
     )
-
-    # DuckDB COPY FROM options (keeping PostgreSQL compatibility for now)
-    _copy_from_option = postgres.CopyStatementSegment._option
 
     match_grammar = Sequence(
         "COPY",
@@ -2027,15 +2288,15 @@ class CopyStatementSegment(postgres.CopyStatementSegment):
             Sequence(
                 OneOf(_table_definition, Bracketed(Ref("SelectableGrammar"))),
                 "TO",
-                Ref("QuotedLiteralSegment"),
-                _copy_to_option,
+                _file,
+                _options,
             ),
             # COPY FROM
             Sequence(
                 _table_definition,
                 "FROM",
-                Ref("QuotedLiteralSegment"),
-                _copy_from_option,
+                _file,
+                _options,
             ),
             # COPY FROM DATABASE
             # https://duckdb.org/docs/stable/sql/statements/copy#copy-from-database--to
@@ -2065,7 +2326,7 @@ class ExportStatementSegment(BaseSegment):
         "DATABASE",
         Sequence(Ref("DatabaseReferenceSegment"), "TO", optional=True),
         Ref("QuotedLiteralSegment"),
-        CopyStatementSegment._copy_to_option,
+        CopyStatementSegment._options,
     )
 
 

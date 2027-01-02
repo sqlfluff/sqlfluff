@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: 01157e33e1017266161216d219487c3cb4ca486be93bd454e7fbf99df15e367f
+_hash: 4a89266b61f8f20b4ed8a0a692043236d3dfc4ce3eec3846df1d6c7221917978
 file:
 - statement:
     alter_setting_profile_statement:
@@ -136,4 +136,23 @@ file:
         numeric_literal: '4'
     - keyword: TO
     - keyword: ALL
+- statement_terminator: ;
+- statement:
+    alter_setting_profile_statement:
+    - keyword: ALTER
+    - keyword: SETTINGS
+    - keyword: PROFILE
+    - object_reference:
+        naked_identifier: p
+    - keyword: DROP
+    - keyword: SETTINGS
+    - naked_identifier: readonly
+    - comma: ','
+    - keyword: ADD
+    - keyword: SETTINGS
+    - settings_profile_element:
+        naked_identifier: max_threads
+        comparison_operator:
+          raw_comparison_operator: '='
+        numeric_literal: '8'
 - statement_terminator: ;

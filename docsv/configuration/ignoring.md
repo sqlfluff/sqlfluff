@@ -71,6 +71,18 @@ testing.sql
 Ignore files can also be placed in subdirectories of a path which is being
 linted and the sub files will also be applied within that subdirectory.
 
+Patterns are case-sensitive on every platform by default. To ignore case, set
+`ignore_paths_case_insensitive` in the configuration file at the root of your
+project:
+
+```ini
+[sqlfluff]
+ignore_paths_case_insensitive = True
+```
+
+This is useful if your project is used on Windows or macOS, where
+`DATABASE/skip.sql` and `database/skip.sql` are usually the same file.
+
 ## `pyproject.toml`
 
 If you use `pyproject.toml` for SQLFluff configuration, you can also
@@ -108,6 +120,7 @@ The supported categories are:
 
 * `lexing`: errors splitting SQL into tokens.
 * `linting`: violations of linting rules.
+* `parse_budget`: parser safety-budget limits (`max_parse_nodes`, `max_parse_depth`, `rust_parser_max_iterations`); not hidden by `ignore = parsing`.
 * `parsing`: errors matching SQL to the selected dialect's grammar.
 * `templating`: errors rendering templated SQL.
 

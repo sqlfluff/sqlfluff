@@ -59,6 +59,12 @@ if TYPE_CHECKING:  # pragma: no cover
 else:
     _LoggerAdapter = logging.LoggerAdapter
 
+# Shared leaf-indexed arena wire types for `_eval_rust_arena`:
+# `(anchor_leaf_idx, description, [(edit_type, fix_leaf_idx, [(edit_kind, val)])], defer_to_fix)`
+ArenaEditPiece = tuple[str, Any]
+ArenaRawFix = tuple[str, int, list[ArenaEditPiece]]
+ArenaRuleResult = tuple[int, str, list[ArenaRawFix], bool]
+
 # The ghost of a rule (mostly used for testing)
 RuleGhost = namedtuple("RuleGhost", ["code", "name", "description"])
 
@@ -589,25 +595,47 @@ class BaseRule(metaclass=RuleMetaclass):
         """
         return None  # pragma: no cover
 
-    def _eval_rust_unmaterialized(
+    def _eval_rust_arena(
         self,
         rs_tree: "RsTree",
         dialect: "Dialect",
         config: "FluffConfig",
-    ) -> Optional[bool]:
-        """Fast check on an unmaterialized ``RsTree`` (Model A lazy interop).
+    ) -> Optional[list[ArenaRuleResult]]:
+        """Optionally return leaf-indexed arena results directly on ``rs_tree``.
 
-        Returns ``True`` if the rule ran purely on ``rs_tree`` and produced
-        zero violations (so Python ``BaseSegment`` materialization can stay
-        deferred), or ``None`` if Python ``BaseSegment`` materialization is
-        needed (either because violations were found, the rule fell back, or
-        the rule is Python-only).
+        Returns ``(anchor_leaf_idx, description, raw_fixes, defer_to_fix)``
+        tuples (matching the Rust reflow wire format) so the linter can report
+        violations and apply fixes directly on ``RsTree`` without materializing
+        Python ``BaseSegment`` trees. Return ``None`` (the default) to fall
+        back to materialized ``crawl()``.
         """
-        if type(self)._eval_rust_leaf_edits is not BaseRule._eval_rust_leaf_edits:
-            edits = self._eval_rust_leaf_edits(rs_tree, dialect, config)
-            if edits is not None and not edits:
-                return True
+        return None  # pragma: no cover
+
+    def _rust_rule_spec(
+        self,
+        dialect: "Dialect",
+        config: "FluffConfig",
+    ) -> Optional[Any]:
+        """Optionally return a compiled ``sqlfluffrs.RsRuleSpec`` for batch execution.
+
+        Override in a Rust-native rule so the linter can compile consecutive
+        rules into a cached ``RsRuleBatch`` and evaluate them in a single FFI
+        call (sharing a single ``ReflowSequence`` across reflow rules). Return
+        ``None`` (the default) when the rule is Python-only or when its config
+        requires fallback to individual dispatch / Python ``crawl()``.
+        """
         return None
+
+    def _is_rust_batch_unpatched(self) -> bool:
+        """Return True if this rule's Rust dispatch hooks have not been monkeypatched."""
+        return True
+
+    def _supports_rust_arena(self) -> bool:
+        """Return True if this rule can evaluate directly on an unmaterialized arena."""
+        return (
+            type(self)._eval_rust_leaf_edits is not BaseRule._eval_rust_leaf_edits
+            or type(self)._eval_rust_arena is not BaseRule._eval_rust_arena
+        )
 
     def crawl(
         self,
@@ -823,7 +851,8 @@ class BaseRule(metaclass=RuleMetaclass):
         # NOTE: We use `.passes_filter` here to do the test for unparsable
         # to avoid duplicating code because that test is already implemented
         # there.
-        anchors = [lerr.segment] + [fix.anchor for fix in lerr.fixes]
+        assert res.anchor is not None
+        anchors = [res.anchor] + [fix.anchor for fix in res.fixes]
         for anchor in anchors:
             if not self.crawl_behaviour.passes_filter(anchor):  # pragma: no cover
                 # NOTE: This clause is untested, because it's a hard to produce
@@ -1075,6 +1104,12 @@ class RulePack:
 
     rules: list[BaseRule]
     reference_map: dict[str, set[str]]
+
+    def __getstate__(self) -> dict[str, Any]:
+        """Strip non-picklable runtime caches (e.g. compiled Rust rule batches)."""
+        state = self.__dict__.copy()
+        state.pop("_rust_batch_cache", None)
+        return state
 
     def codes(self) -> Iterator[str]:
         """Returns an iterator through the codes contained in the pack."""

@@ -1,0 +1,43 @@
+# YML test files are auto-generated from SQL files and should not be edited by
+# hand. To help enforce this, the "hash" field in the file must match a hash
+# computed by SQLFluff when running the tests. Please run
+# `python test/generate_parse_fixture_yml.py`  to generate them after adding or
+# altering SQL files.
+_hash: 3f2649385a83f1e992ab352c9fc7c357af9dc93d167d10de4144c5e975f7e75c
+file:
+  statement:
+    select_statement:
+      select_clause:
+        keyword: SELECT
+        select_clause_element:
+          expression:
+            overlaps_clause:
+            - bracketed:
+              - start_bracket: (
+              - column_reference:
+                  naked_identifier: start_date
+              - comma: ','
+              - column_reference:
+                  naked_identifier: end_date
+              - end_bracket: )
+            - keyword: OVERLAPS
+            - bracketed:
+              - start_bracket: (
+              - datetime_literal:
+                  datetime_type_identifier:
+                    keyword: DATE
+                  quoted_literal: "'2023-02-15'"
+              - comma: ','
+              - datetime_literal:
+                  datetime_type_identifier:
+                    keyword: DATE
+                  quoted_literal: "'2023-03-15'"
+              - end_bracket: )
+      from_clause:
+        keyword: FROM
+        from_expression:
+          from_expression_element:
+            table_expression:
+              table_reference:
+                naked_identifier: test_overlaps
+  statement_terminator: ;

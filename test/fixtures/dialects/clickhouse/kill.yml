@@ -1,0 +1,161 @@
+# YML test files are auto-generated from SQL files and should not be edited by
+# hand. To help enforce this, the "hash" field in the file must match a hash
+# computed by SQLFluff when running the tests. Please run
+# `python test/generate_parse_fixture_yml.py`  to generate them after adding or
+# altering SQL files.
+_hash: 750f4e3bd0079c4865f302176565e7873da384e3f2546fa0fd59a3c64f9efe3e
+file:
+- statement:
+    kill_statement:
+    - keyword: KILL
+    - keyword: QUERY
+    - where_clause:
+        keyword: WHERE
+        expression:
+          column_reference:
+            naked_identifier: query_id
+          comparison_operator:
+            raw_comparison_operator: '='
+          quoted_literal: "'2-857d-4a57-9ee0-327da5d60a90'"
+- statement_terminator: ;
+- statement:
+    kill_statement:
+    - keyword: KILL
+    - keyword: QUERY
+    - where_clause:
+        keyword: WHERE
+        expression:
+          column_reference:
+            naked_identifier: user
+          comparison_operator:
+            raw_comparison_operator: '='
+          quoted_literal: "'username'"
+    - keyword: SYNC
+- statement_terminator: ;
+- statement:
+    kill_statement:
+    - keyword: KILL
+    - keyword: QUERY
+    - on_cluster_clause:
+      - keyword: 'ON'
+      - keyword: CLUSTER
+      - naked_identifier: default
+    - where_clause:
+        keyword: WHERE
+        expression:
+          column_reference:
+            naked_identifier: query_id
+          comparison_operator:
+            raw_comparison_operator: '='
+          quoted_literal: "'abc'"
+    - keyword: ASYNC
+- statement_terminator: ;
+- statement:
+    kill_statement:
+    - keyword: KILL
+    - keyword: QUERY
+    - where_clause:
+        keyword: WHERE
+        expression:
+          column_reference:
+            naked_identifier: query_id
+          comparison_operator:
+            raw_comparison_operator: '='
+          quoted_literal: "'abc'"
+    - keyword: TEST
+- statement_terminator: ;
+- statement:
+    kill_statement:
+    - keyword: KILL
+    - keyword: MUTATION
+    - where_clause:
+        keyword: WHERE
+        expression:
+        - column_reference:
+            naked_identifier: database
+        - comparison_operator:
+            raw_comparison_operator: '='
+        - quoted_literal: "'default'"
+        - binary_operator: AND
+        - column_reference:
+            naked_identifier: table
+        - comparison_operator:
+            raw_comparison_operator: '='
+        - quoted_literal: "'table'"
+- statement_terminator: ;
+- statement:
+    kill_statement:
+    - keyword: KILL
+    - keyword: MUTATION
+    - where_clause:
+        keyword: WHERE
+        expression:
+        - column_reference:
+            naked_identifier: database
+        - comparison_operator:
+            raw_comparison_operator: '='
+        - quoted_literal: "'default'"
+        - binary_operator: AND
+        - column_reference:
+            naked_identifier: table
+        - comparison_operator:
+            raw_comparison_operator: '='
+        - quoted_literal: "'table'"
+        - binary_operator: AND
+        - column_reference:
+            naked_identifier: mutation_id
+        - comparison_operator:
+            raw_comparison_operator: '='
+        - quoted_literal: "'mutation_3.txt'"
+    - keyword: SYNC
+- statement_terminator: ;
+- statement:
+    kill_statement:
+    - keyword: KILL
+    - keyword: MUTATION
+    - where_clause:
+        keyword: WHERE
+        expression:
+          column_reference:
+            naked_identifier: mutation_id
+          comparison_operator:
+            raw_comparison_operator: '='
+          quoted_literal: "'mutation_3.txt'"
+    - keyword: TEST
+- statement_terminator: ;
+- statement:
+    kill_statement:
+    - keyword: KILL
+    - keyword: TRANSACTION
+    - where_clause:
+        keyword: WHERE
+        expression:
+          column_reference:
+            naked_identifier: tid_hash
+          comparison_operator:
+            raw_comparison_operator: '='
+          numeric_literal: '17701405580889899494'
+- statement_terminator: ;
+- statement:
+    kill_statement:
+    - keyword: KILL
+    - keyword: PART_MOVE_TO_SHARD
+    - where_clause:
+        keyword: WHERE
+        expression:
+        - column_reference:
+            naked_identifier: database
+        - comparison_operator:
+            raw_comparison_operator: '='
+        - quoted_literal: "'default'"
+        - binary_operator: AND
+        - column_reference:
+            naked_identifier: table
+        - comparison_operator:
+            raw_comparison_operator: '='
+        - quoted_literal: "'src'"
+    - format_clause:
+        keyword: FORMAT
+        format_name:
+          format_name_identifier: Vertical
+- statement_terminator: ;

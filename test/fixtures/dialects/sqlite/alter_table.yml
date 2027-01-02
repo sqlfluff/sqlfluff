@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: 752b7fc012b17e70ad36f108082b3eba1114fa8c60a90291ce1f6e1c0dc6020b
+_hash: 8dfd5e26d4cc06aad988fbdf5c49309318732f9eac220c98e7089850134dbc5a
 file:
 - statement:
     alter_table_statement:
@@ -93,4 +93,133 @@ file:
     - keyword: COLUMN
     - column_reference:
         naked_identifier: age
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: users
+    - keyword: ALTER
+    - keyword: COLUMN
+    - column_reference:
+        naked_identifier: name
+    - keyword: SET
+    - keyword: NOT
+    - keyword: 'NULL'
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: users
+    - keyword: ALTER
+    - keyword: COLUMN
+    - column_reference:
+        naked_identifier: name
+    - keyword: DROP
+    - keyword: NOT
+    - keyword: 'NULL'
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: users
+    - keyword: ALTER
+    - column_reference:
+        naked_identifier: name
+    - keyword: SET
+    - keyword: NOT
+    - keyword: 'NULL'
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: users
+    - keyword: ALTER
+    - column_reference:
+        naked_identifier: name
+    - keyword: DROP
+    - keyword: NOT
+    - keyword: 'NULL'
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: users
+    - keyword: ADD
+    - keyword: CONSTRAINT
+    - object_reference:
+        naked_identifier: age_check
+    - keyword: CHECK
+    - bracketed:
+        start_bracket: (
+        expression:
+          column_reference:
+            naked_identifier: age
+          comparison_operator:
+            raw_comparison_operator: '>'
+          numeric_literal: '0'
+        end_bracket: )
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: users
+    - keyword: ADD
+    - keyword: CHECK
+    - bracketed:
+        start_bracket: (
+        expression:
+          column_reference:
+            naked_identifier: age
+          comparison_operator:
+            raw_comparison_operator: '>'
+          numeric_literal: '0'
+        end_bracket: )
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: users
+    - keyword: ADD
+    - keyword: CONSTRAINT
+    - object_reference:
+        naked_identifier: age_check
+    - keyword: CHECK
+    - bracketed:
+        start_bracket: (
+        expression:
+          column_reference:
+            naked_identifier: age
+          comparison_operator:
+            raw_comparison_operator: '>'
+          numeric_literal: '0'
+        end_bracket: )
+    - conflict_clause:
+      - keyword: 'ON'
+      - keyword: CONFLICT
+      - keyword: FAIL
+- statement_terminator: ;
+- statement:
+    alter_table_statement:
+    - keyword: ALTER
+    - keyword: TABLE
+    - table_reference:
+        naked_identifier: users
+    - keyword: DROP
+    - keyword: CONSTRAINT
+    - object_reference:
+        naked_identifier: age_check
 - statement_terminator: ;

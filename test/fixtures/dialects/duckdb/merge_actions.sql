@@ -1,0 +1,34 @@
+-- The other actions of the WHEN clauses of MERGE INTO.
+-- https://duckdb.org/docs/stable/sql/statements/merge_into
+
+MERGE INTO people USING new_people USING (id)
+WHEN MATCHED THEN UPDATE SET *
+WHEN NOT MATCHED THEN INSERT *;
+
+MERGE INTO people AS p USING new_people AS n ON p.id = n.id
+WHEN MATCHED AND n.salary > 0 THEN UPDATE SET *
+WHEN NOT MATCHED BY TARGET THEN INSERT *
+RETURNING merge_action, *;
+
+MERGE INTO people USING new_people USING (id)
+WHEN MATCHED THEN UPDATE BY NAME
+WHEN NOT MATCHED THEN INSERT BY NAME *;
+
+MERGE INTO people USING new_people USING (id)
+WHEN MATCHED THEN UPDATE BY POSITION
+WHEN NOT MATCHED AND new_people.salary > 0 THEN INSERT BY POSITION
+WHEN NOT MATCHED THEN INSERT BY POSITION *;
+
+MERGE INTO people USING new_people USING (id)
+WHEN NOT MATCHED THEN INSERT DEFAULT VALUES;
+
+MERGE INTO people USING new_people USING (id)
+WHEN MATCHED THEN ERROR
+WHEN NOT MATCHED BY SOURCE AND people.salary > 0 THEN ERROR 'missing row'
+WHEN NOT MATCHED BY SOURCE THEN DO NOTHING
+WHEN NOT MATCHED THEN ERROR 'unknown id ' || new_people.id;
+
+MERGE INTO people USING new_people USING (id)
+WHEN MATCHED THEN ERROR concat('duplicate id ', new_people.id)
+WHEN NOT MATCHED THEN INSERT
+RETURNING merge_action;

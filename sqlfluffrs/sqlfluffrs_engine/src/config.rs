@@ -430,6 +430,18 @@ impl ResolvedConfig {
             .collect()
     }
 
+    /// Whether ignore patterns match regardless of case (default false). Any
+    /// truthy value counts, as in Python.
+    pub fn ignore_paths_case_insensitive(&self) -> bool {
+        match self.get(&["core", "ignore_paths_case_insensitive"]) {
+            Some(ConfigValue::Bool(b)) => *b,
+            Some(ConfigValue::Int(i)) => *i != 0,
+            // Floats are kept as strings here, but Python reads them as numbers.
+            Some(ConfigValue::Str(s)) => s.parse::<f64>().map_or(!s.is_empty(), |f| f != 0.0),
+            Some(ConfigValue::None | ConfigValue::Section(_)) | None => false,
+        }
+    }
+
     /// Comma-separated `sql_file_exts` as a list (lowercased, dot-prefixed).
     pub fn sql_file_exts(&self) -> Vec<String> {
         self.get_str(&["core", "sql_file_exts"])
@@ -480,6 +492,28 @@ mod tests {
         let rc = ResolvedConfig { map: cfg };
         assert_eq!(rc.dialect().as_deref(), Some("postgres"));
         assert_eq!(rc.indentation_bools().get("indented_joins"), Some(&true));
+    }
+
+    #[test]
+    fn ignore_paths_case_insensitive_follows_truthiness() {
+        let read = |line: &str| {
+            let map = parse_ini(&format!("[sqlfluff]\n{line}\n"));
+            ResolvedConfig { map }.ignore_paths_case_insensitive()
+        };
+        for (value, expected) in [
+            ("True", true),
+            ("1", true),
+            ("yes", true),
+            ("False", false),
+            ("0", false),
+            ("0.0", false),
+            ("0.5", true),
+            ("None", false),
+        ] {
+            let line = format!("ignore_paths_case_insensitive = {value}");
+            assert_eq!(read(&line), expected, "{value}");
+        }
+        assert!(!read("dialect = ansi"));
     }
 
     #[test]
