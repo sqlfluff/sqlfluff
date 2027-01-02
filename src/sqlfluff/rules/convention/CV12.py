@@ -98,9 +98,35 @@ class Rule_CV12(BaseRule):
             for table_ref in select_table_references
         }
 
+        # A RIGHT or FULL join can introduce rows with NULLs for all earlier
+        # tables. Moving a WHERE predicate to an earlier ON would keep those rows.
+        joins: list[tuple[BaseSegment, set[str]]] = []
+        outer_join_clauses: set[BaseSegment] = set()
+        last_right_or_full = -1
         for join_clause in select_statement.recursive_crawl(
             "join_clause", no_recursive_seg_type=["select_statement"]
         ):
+            keywords = {
+                seg.raw_upper for seg in join_clause.segments if seg.type == "keyword"
+            }
+            # SEMI and ANTI joins filter rows without adding NULLs.
+            is_outer_join = not keywords.isdisjoint(
+                {"LEFT", "RIGHT", "FULL", "OUTER"}
+            ) and keywords.isdisjoint({"SEMI", "ANTI"})
+            if is_outer_join:
+                if keywords & {"RIGHT", "FULL"}:
+                    last_right_or_full = len(joins)
+                # The crawl visits an outer join before its nested joins, but
+                # moving a predicate into any of them crosses the outer join.
+                if join_clause not in outer_join_clauses:
+                    outer_join_clauses.update(
+                        join_clause.recursive_crawl(
+                            "join_clause", no_recursive_seg_type="select_statement"
+                        )
+                    )
+            joins.append((join_clause, keywords))
+
+        for join_idx, (join_clause, keywords) in enumerate(joins):
             # mark table reference as seen
             join_table_reference = next(
                 join_clause.recursive_crawl(
@@ -120,14 +146,7 @@ class Rule_CV12(BaseRule):
             )
             encountered_references.add(this_join_reference)
 
-            join_clause_keywords = [
-                seg for seg in join_clause.segments if seg.type == "keyword"
-            ]
-
-            if any(
-                kw.raw_upper in ("CROSS", "NATURAL", "POSITIONAL", "USING", "APPLY")
-                for kw in join_clause_keywords
-            ):
+            if keywords & {"CROSS", "NATURAL", "POSITIONAL", "USING", "APPLY"}:
                 # If explicit CROSS JOIN is used, disregard lack of condition
                 # If NATURAL JOIN is used, disregard lack of condition
                 # If explicit POSITIONAL JOIN is used, disregard lack of condition
@@ -152,18 +171,7 @@ class Rule_CV12(BaseRule):
                 yield LintResult(anchor=join_clause)
                 continue
 
-            # Moving a WHERE predicate into ON changes which null-extended
-            # rows survive an outer join, so retain the diagnostic but
-            # suppress the fix for all outer joins. SEMI and ANTI joins are
-            # filtering joins, not null-extending outer joins.
-            is_outer_join = any(
-                kw.raw_upper in ("LEFT", "RIGHT", "FULL", "OUTER")
-                for kw in join_clause_keywords
-            )
-            is_semi_or_anti_join = any(
-                kw.raw_upper in ("SEMI", "ANTI") for kw in join_clause_keywords
-            )
-            if is_outer_join and not is_semi_or_anti_join:
+            if join_clause in outer_join_clauses or join_idx < last_right_or_full:
                 yield LintResult(anchor=join_clause)
                 continue
 
