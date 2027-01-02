@@ -107,9 +107,16 @@ process (34–38) · Don't flag.
 
 ## Keywords (Required)
 
-24. Keywords are unreserved unless the vendor reserves them in the versions the dialect targets.
-25. Edit keyword lists in `dialect_<x>_keywords.py`, in uppercase. Add only keywords the grammar
-    uses, and drop newly unused ones.
+24. A word is a keyword when the vendor documents it as one, including published grammar or
+    source when the keyword list is incomplete, or when the dialect grammar needs it as a
+    keyword. Members of a local interchangeable set, such as `DAY`/`WEEK` in `INTERVAL`, are
+    not keywords unless the vendor lists them. Alternative spellings such as `TABLE`/`TABLES`
+    or `TEMP`/`TEMPORARY` are still keywords. Keywords are unreserved unless the vendor
+    reserves them in the versions the dialect targets.
+25. Edit keyword lists in `dialect_<x>_keywords.py`, in uppercase. Keep the lists aligned with
+    item 24: add grammar keywords, and drop words that are neither vendor keywords nor needed
+    by the grammar. Do not hide a grammar keyword from RF04 to reduce noise; if the word is a
+    type, unit, or other set member, parse it as that set.
 
 ## Docs and fixtures
 
