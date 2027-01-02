@@ -92,6 +92,11 @@ dbt_skip_compilation_error = <True or False, default is True>
 
 ::: tip NOTE
 
+If `project_dir` is omitted, the dbt templater looks for the nearest
+`dbt_project.yml` above each file being linted. That lets one SQLFluff run
+cover a monorepo with several dbt projects. Set `project_dir` only when every
+file should use the same project.
+
 If any of the settings above are omitted, SQLFluff also supports some dbt
 equivalent environment variables. The `DBT_ENGINE_*` variables introduced
 in dbt Core 1.11.8 take precedence over the legacy `DBT_*` variables, while
@@ -158,6 +163,9 @@ dbt run --vars '{"my_variable": 1}'
 - To use the dbt templater, you must set `templater = dbt` in the `.sqlfluff`
   config file in the directory where sqlfluff is run. The templater cannot
   be changed in `.sqlfluff` files in subdirectories.
+- A repository can contain more than one dbt project. Leave `project_dir`
+  unset so each file uses the nearest `dbt_project.yml`. Profiles still come
+  from `profiles_dir` or the default dbt profiles directory.
 - In SQLFluff 0.4.0 using the dbt templater requires that all files
   within the root and child directories of the dbt project must be part
   of the project. If there are deployment scripts which refer to SQL files
