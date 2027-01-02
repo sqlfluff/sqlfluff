@@ -129,6 +129,18 @@ impl<'a> GrammarContext<'a> {
                 let variant_name = format!("{:?}", variant);
                 format!("<{}: '{}'>", variant_name, template)
             }
+            GrammarVariant::Nothing => {
+                // PYTHON PARITY: Nothing is a childless BaseGrammar, so
+                // BaseGrammar.__repr__ gives "<Nothing: []>". The catch-all
+                // below would emit a bare "Nothing", which surfaces verbatim
+                // in "Expected:" unparsable messages (e.g. from a GREEDY
+                // Sequence led by Nothing()) and diverges from Python.
+                "<Nothing: []>".to_string()
+            }
+            GrammarVariant::Anything => {
+                // PYTHON PARITY: as for Nothing, "<Anything: []>".
+                "<Anything: []>".to_string()
+            }
             _ => format!("{:?}", variant),
         }
     }
