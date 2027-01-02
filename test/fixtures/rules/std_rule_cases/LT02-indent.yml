@@ -3186,19 +3186,58 @@ test_pass_from_values_separate_line_implicit_allow:
       implicit_indents: allow
 
 test_pass_from_values_bracketed_implicit_allow:
-  # FROM with bracketed VALUES should pass
+  # FROM with bracketed VALUES should pass. Rows align with VALUES
+  # because the parentheses already provide the indent (#7543).
   pass_str: |
     SELECT *
     FROM (
         VALUES
-            (1, 'something'),
-            (2, 'something')
+        (1, 'something'),
+        (2, 'something')
     );
   configs:
     core:
       dialect: snowflake
     indentation:
       implicit_indents: allow
+
+test_fail_from_values_bracketed_rows_over_indented:
+  fail_str: |
+    SELECT *
+    FROM (
+        VALUES
+            (1, 'something'),
+            (2, 'something')
+    );
+  fix_str: |
+    SELECT *
+    FROM (
+        VALUES
+        (1, 'something'),
+        (2, 'something')
+    );
+
+test_pass_issue_9055_from_values:
+  pass_str: |
+    SELECT *
+    FROM (
+        VALUES
+        ('v1', 'v2')
+    ) AS x (c1, c2);
+
+test_fail_issue_9055_from_values:
+  fail_str: |
+    SELECT *
+    FROM (
+        VALUES
+            ('v1', 'v2')
+    ) AS x (c1, c2);
+  fix_str: |
+    SELECT *
+    FROM (
+        VALUES
+        ('v1', 'v2')
+    ) AS x (c1, c2);
 
 test_pass_ansi_values_rows_indented:
   # VALUES rows nest one level under the VALUES keyword, like any clause.
@@ -3594,17 +3633,19 @@ test_pass_jinja_if_with_in_clause_multi_value:
       template_blocks_indent: false
 
 test_pass_issue_7543_indentation:
-  # Issue 7543: VALUES clause indentation inside FROM
+  # Issue 7543: VALUES rows inside FROM (...) align with VALUES.
   pass_str: |
     WITH cte_example (col1, col2) AS (
       SELECT
-        $1,
-        $2
+        $1
+        , $2
       FROM (
-        VALUES ('value1', 'value2')
+        VALUES
+        ('value1', 'value2')
       )
     )
-    SELECT * FROM cte_example;
+    SELECT * FROM cte_example
+    ;
   configs:
     core:
       dialect: snowflake
@@ -3616,6 +3657,10 @@ test_pass_issue_7543_indentation:
       indented_using_on: true
       template_blocks_indent: true
       implicit_indents: require
+    layout:
+      type:
+        comma:
+          line_position: leading
 
 test_pass_mysql_group_by_with_rollup_indented:
   # `WITH ROLLUP` stays inside the GROUP BY indentation block (#8066); it must
