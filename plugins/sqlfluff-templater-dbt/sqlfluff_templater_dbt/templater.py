@@ -475,6 +475,17 @@ class DbtTemplater(JinjaTemplater):
             default=True,
         )
 
+    def _get_dbt_offline(self) -> bool:
+        """Return whether dbt templating should avoid warehouse connections."""
+        value = self.sqlfluff_config.get(
+            val="offline",
+            section=(self.templater_selector, self.name),
+            default=False,
+        )
+        if isinstance(value, str):
+            return value.strip().lower() in ("true", "1", "yes")
+        return bool(value)
+
     def sequence_files(
         self, fnames: list[str], config=None, formatter=None
     ) -> Iterator[str]:
@@ -901,6 +912,21 @@ class DbtTemplater(JinjaTemplater):
     def connection(self):
         """Context manager that manages a dbt connection, if needed."""
         from dbt.adapters.factory import get_adapter
+
+        # Offline mode still registers the adapter so compilation can resolve
+        # refs and sources from the manifest, but it never opens a warehouse
+        # connection or populates the relations cache. Drop any connection left
+        # by an earlier online compile in this process so macros cannot reuse it.
+        if self._get_dbt_offline():
+            adapter = get_adapter(self.dbt_config)
+            cleanup_all = getattr(adapter.connections, "cleanup_all", None)
+            if cleanup_all:
+                cleanup_all()
+            else:  # pragma: no cover
+                adapter.connections.release()
+            self.adapters.pop(self.project_dir, None)
+            yield
+            return
 
         # We have to register the connection in dbt >= 1.0.0 ourselves
         # In previous versions, we relied on the functionality removed in
