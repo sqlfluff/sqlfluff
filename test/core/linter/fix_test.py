@@ -839,3 +839,43 @@ def test__position_segments_reuses_unparented_segment_with_same_position():
     )
     assert positioned_parented[0] is not stmt
     assert stmt.get_parent()[0] is tree
+
+
+def test__apply_fixes_propagates_fix_even_unparsable():
+    """apply_fixes must pass fix_even_unparsable to recursive child calls."""
+    config = FluffConfig(overrides={"dialect": "ansi"})
+    linter = Linter(config=config)
+    parsed = linter.parse_string("SELECT a  FROM foo WHERE = 1;\n")
+    tree = parsed.tree
+    assert tree is not None
+
+    stmt = next(tree.recursive_crawl("statement"))
+    assert "unparsable" in stmt.descendant_type_set | stmt.class_types
+    target = next(seg for seg in stmt.recursive_crawl("whitespace") if seg.raw == "  ")
+    fixes = dict(compute_anchor_edit_info([LintFix.delete(target)]))
+
+    # With fix_even_unparsable=False, the validation-requiring delete inside
+    # the unparsable statement is dropped.
+    unchanged, _, _, valid = apply_fixes(
+        tree,
+        dialect=config.get("dialect_obj"),
+        rule_code="TEST",
+        fixes=dict(fixes),
+        max_parse_depth=config.get("max_parse_depth"),
+        fix_even_unparsable=False,
+    )
+    assert valid is True
+    assert unchanged.raw == "SELECT a  FROM foo WHERE = 1;\n"
+
+    # With fix_even_unparsable=True, the flag must propagate into child
+    # segments so the fix is applied instead of silently reverted.
+    fixed, _, _, valid = apply_fixes(
+        tree,
+        dialect=config.get("dialect_obj"),
+        rule_code="TEST",
+        fixes=dict(fixes),
+        max_parse_depth=config.get("max_parse_depth"),
+        fix_even_unparsable=True,
+    )
+    assert valid is True
+    assert fixed.raw == "SELECT aFROM foo WHERE = 1;\n"
