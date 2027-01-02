@@ -118,27 +118,42 @@ class Rule_ST02(BaseRule):
     def _is_sqlite_boolean(expression: BaseSegment) -> bool:
         """Recognize conditions that already yield 0, 1 or NULL in SQLite."""
         parts = [s for s in expression.segments if s.is_code]
+        if not parts:
+            return False
         if len(parts) == 1:
             part = parts[0]
             if part.is_type("bracketed") and (inner := part.get_child("expression")):
                 return Rule_ST02._is_sqlite_boolean(inner)
-            return part.is_type("boolean_literal")
+            return part.is_type("boolean_literal", "null_literal") or (
+                part.is_type("numeric_literal") and part.raw in {"0", "1"}
+            )
 
-        # Check positions because e.g. qty IN (1) + 8 is numeric.
-        if len(parts) >= 2 and (
-            parts[0].raw_upper == "NOT"
-            or parts[-2].raw_upper in {"IN", "EXISTS"}
-            or parts[-1].raw_upper in {"ISNULL", "NOTNULL"}
+        # Logical operators bind more loosely than arithmetic and comparisons.
+        if parts[0].raw_upper == "NOT" or any(
+            s.is_type("binary_operator") and s.raw_upper in {"AND", "OR"} for s in parts
         ):
             return True
+        if len(parts) == 2 and parts[0].raw_upper == "EXISTS":
+            return True
 
-        # A comparison inside an operand, e.g. (qty > 0) * 8, isn't enough.
-        return any(
-            s.is_type("comparison_operator")
-            or (s.is_type("binary_operator") and s.raw_upper in {"AND", "OR"})
-            or (s.is_type("keyword") and s.raw_upper in {"IS", "BETWEEN", "LIKE"})
-            for s in parts
-        )
+        # SQLFluff stores these predicates as a flat sequence. Work backwards:
+        # in "qty > 0 IN (1) + 8", IN consumes the comparison and the sum
+        # is numeric. A further comparison would make it boolean again.
+        for i in reversed(range(len(parts))):
+            part = parts[i]
+            if part.is_type("comparison_operator"):
+                return True
+            if not part.is_type("keyword"):
+                continue
+            if part.raw_upper in {"IS", "BETWEEN", "GLOB", "LIKE"}:
+                return True
+            if part.raw_upper == "IN":
+                return i == len(parts) - 2
+            if part.raw_upper in {"ISNULL", "NOTNULL"} or (
+                part.raw_upper == "NULL" and i > 0 and parts[i - 1].raw_upper == "NOT"
+            ):
+                return i == len(parts) - 1
+        return False
 
     @staticmethod
     def _coalesce_fix_list(

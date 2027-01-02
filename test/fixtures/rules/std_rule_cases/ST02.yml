@@ -7,9 +7,50 @@ test_pass_sqlite_numeric_conditions:
     FROM orders;
     SELECT
         CASE WHEN 8 THEN TRUE ELSE FALSE END,
+        CASE WHEN 1.0 THEN TRUE ELSE FALSE END,
         CASE WHEN abs(qty) THEN TRUE ELSE FALSE END,
         CASE WHEN (qty > 0) * 8 THEN TRUE ELSE FALSE END,
-        CASE WHEN qty IN (1) + 8 THEN TRUE ELSE FALSE END
+        CASE WHEN qty IN (1) + 8 THEN TRUE ELSE FALSE END,
+        CASE WHEN 1 + EXISTS (SELECT 1) THEN TRUE ELSE FALSE END,
+        CASE WHEN EXISTS (SELECT 1) + 8 THEN TRUE ELSE FALSE END,
+        CASE WHEN qty > 0 IN (1) + 8 THEN TRUE ELSE FALSE END,
+        CASE WHEN qty > 0 ISNULL + 8 THEN TRUE ELSE FALSE END,
+        CASE WHEN qty > 0 NOTNULL * 8 THEN TRUE ELSE FALSE END,
+        CASE WHEN qty > 0 NOT NULL * 8 THEN TRUE ELSE FALSE END
+    FROM orders;
+  configs:
+    core:
+      dialect: sqlite
+
+test_fail_sqlite_boolean_constants:
+  fail_str: |
+    SELECT
+        CASE WHEN 0 THEN TRUE ELSE FALSE END,
+        CASE WHEN 1 THEN TRUE ELSE FALSE END,
+        CASE WHEN NULL THEN TRUE ELSE FALSE END;
+  fix_str: |
+    SELECT
+        coalesce(0, false),
+        coalesce(1, false),
+        coalesce(NULL, false);
+  configs:
+    core:
+      dialect: sqlite
+
+test_fail_sqlite_logical_conditions:
+  fail_str: |
+    SELECT
+        CASE WHEN NOT qty THEN TRUE ELSE FALSE END,
+        CASE WHEN qty AND qty ISNULL + 8 THEN TRUE ELSE FALSE END,
+        CASE WHEN qty OR 8 THEN TRUE ELSE FALSE END,
+        CASE WHEN qty BETWEEN 1 AND 8 THEN TRUE ELSE FALSE END
+    FROM orders;
+  fix_str: |
+    SELECT
+        coalesce(NOT qty, false),
+        coalesce(qty AND qty ISNULL + 8, false),
+        coalesce(qty OR 8, false),
+        coalesce(qty BETWEEN 1 AND 8, false)
     FROM orders;
   configs:
     core:
@@ -21,6 +62,10 @@ test_fail_sqlite_boolean_conditions:
         CASE WHEN qty > 0 THEN TRUE ELSE FALSE END,
         CASE WHEN (qty IS NULL) THEN TRUE ELSE FALSE END,
         CASE WHEN qty IN (1, 8) THEN TRUE ELSE FALSE END,
+        CASE WHEN EXISTS (SELECT 1) THEN TRUE ELSE FALSE END,
+        CASE WHEN qty GLOB '8' THEN TRUE ELSE FALSE END,
+        CASE WHEN qty NOT NULL THEN TRUE ELSE FALSE END,
+        CASE WHEN qty IN (1) + 8 > 0 THEN TRUE ELSE FALSE END,
         CASE WHEN qty THEN FALSE ELSE TRUE END
     FROM orders;
   fix_str: |
@@ -28,6 +73,10 @@ test_fail_sqlite_boolean_conditions:
         coalesce(qty > 0, false),
         coalesce((qty IS NULL), false),
         coalesce(qty IN (1, 8), false),
+        coalesce(EXISTS (SELECT 1), false),
+        coalesce(qty GLOB '8', false),
+        coalesce(qty NOT NULL, false),
+        coalesce(qty IN (1) + 8 > 0, false),
         not coalesce(qty, false)
     FROM orders;
   configs:
