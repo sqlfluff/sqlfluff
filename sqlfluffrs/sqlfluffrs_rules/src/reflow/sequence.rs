@@ -272,6 +272,27 @@ pub(super) fn point(arena: &Arena, segments: Vec<NodeId>) -> ReflowPoint {
     }
 }
 
+/// Indent/Dedent belonging to a `values_clause` that is already inside
+/// brackets (`FROM (VALUES ...)`, CTE `AS (VALUES ...)`, etc.). The
+/// parentheses already provide the indent level, so these metas should
+/// not change LT02 balance. Mirrors Python's
+/// `_is_bracketed_values_clause_indent`.
+fn is_bracketed_values_clause_indent(arena: &Arena, seg: NodeId, depth_info: &DepthInfo) -> bool {
+    if !arena.is_type(seg, "indent") {
+        return false;
+    }
+    let stack = &depth_info.stack_class_types;
+    let Some(parent) = stack.last() else {
+        return false;
+    };
+    if !parent.iter().any(|t| t == "values_clause") {
+        return false;
+    }
+    stack[..stack.len() - 1]
+        .iter()
+        .any(|ancestor| ancestor.iter().any(|t| t == "bracketed"))
+}
+
 /// Is this raw point-like: whitespace, newline, indent, or a literal
 /// placeholder that consumed only whitespace.
 fn is_point_segment(arena: &Arena, seg: NodeId) -> bool {
@@ -314,6 +335,9 @@ pub(crate) fn build(arena: &Arena, config: &ReflowConfig) -> ReflowSequence {
     let mut buff: Vec<NodeId> = Vec::new();
     for (seg, depth_info) in &depth_map {
         if is_point_segment(arena, *seg) {
+            if is_bracketed_values_clause_indent(arena, *seg, depth_info) {
+                continue;
+            }
             buff.push(*seg);
             continue;
         }
