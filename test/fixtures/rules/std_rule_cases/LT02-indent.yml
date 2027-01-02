@@ -578,6 +578,114 @@ test_fail_indented_on_contents_false_fix:
     indentation:
       indented_on_contents: false
 
+test_pass_indented_select_contents_default:
+  # Wrapped select-list expressions keep the column indent by default.
+  pass_str: |
+    SELECT
+        id,
+        an_annoying_long_and_overly_descriptive_column_name
+        AND another_less_annoying_long_column_name AS aliased_col
+    FROM base_table
+
+test_pass_indented_select_contents_true:
+  # Continuation lines of a wrapped select expression indent one extra level.
+  pass_str: |
+    SELECT
+        id,
+        an_annoying_long_and_overly_descriptive_column_name
+            AND another_less_annoying_long_column_name
+            AS aliased_col
+    FROM base_table
+  configs:
+    indentation:
+      indented_select_contents: true
+
+test_fail_indented_select_contents_true_fix:
+  fail_str: |
+    SELECT
+        id,
+        an_annoying_long_and_overly_descriptive_column_name
+        AND another_less_annoying_long_column_name
+        AS aliased_col
+    FROM base_table
+  fix_str: |
+    SELECT
+        id,
+        an_annoying_long_and_overly_descriptive_column_name
+            AND another_less_annoying_long_column_name
+            AS aliased_col
+    FROM base_table
+  configs:
+    indentation:
+      indented_select_contents: true
+
+test_pass_indented_select_contents_true_single_line:
+  # Single-line select targets are unchanged when the option is enabled.
+  pass_str: |
+    SELECT
+        id,
+        short_col AS aliased_col
+    FROM base_table
+  configs:
+    indentation:
+      indented_select_contents: true
+
+test_fail_indented_select_contents_false_fix:
+  fail_str: |
+    SELECT
+        id,
+        an_annoying_long_and_overly_descriptive_column_name
+            AND another_less_annoying_long_column_name AS aliased_col
+    FROM base_table
+  fix_str: |
+    SELECT
+        id,
+        an_annoying_long_and_overly_descriptive_column_name
+        AND another_less_annoying_long_column_name AS aliased_col
+    FROM base_table
+  configs:
+    indentation:
+      indented_select_contents: false
+
+test_pass_indented_select_contents_true_tsql:
+  pass_str: |
+    SELECT
+        id,
+        an_annoying_long_and_overly_descriptive_column_name
+            AND another_less_annoying_long_column_name AS aliased_col
+    FROM base_table
+  configs:
+    core:
+      dialect: tsql
+    indentation:
+      indented_select_contents: true
+
+test_pass_indented_select_contents_true_redshift:
+  pass_str: |
+    SELECT
+        id,
+        an_annoying_long_and_overly_descriptive_column_name
+            AND another_less_annoying_long_column_name AS aliased_col
+    FROM base_table
+  configs:
+    core:
+      dialect: redshift
+    indentation:
+      indented_select_contents: true
+
+test_pass_indented_select_contents_true_duckdb:
+  pass_str: |
+    SELECT
+        id,
+        an_annoying_long_and_overly_descriptive_column_name
+            AND another_less_annoying_long_column_name AS aliased_col
+    FROM base_table
+  configs:
+    core:
+      dialect: duckdb
+    indentation:
+      indented_select_contents: true
+
 test_pass_indented_from_with_comment:
   pass_str: |
     SELECT *
