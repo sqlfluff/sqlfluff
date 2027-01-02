@@ -121,16 +121,11 @@ L:   1 | P:  11 | LT01 | Expected only single space before binary operator '+'.
                        | Found '  '. [layout.spacing]
 L:   1 | P:  14 | LT01 | Expected only single space before naked identifier.
                        | Found '  '. [layout.spacing]
-L:   1 | P:  27 | LT01 | Unnecessary trailing whitespace. [layout.spacing]
+L:   1 | P:  27 | LT01 | Unnecessary trailing whitespace at end of file.
+                       | [layout.spacing]
+L:   1 | P:  27 | LT12 | Files must end with a single trailing newline.
+                       | [layout.end_of_file]
 All Finished 📜 🎉!
-```
-
-The first lint reports the spacing errors and exits with code 1. Fix the file
-and lint it again. The final lint exits with code 0.
-
-```shell
-$ sqlfluff fix test.sql --dialect ansi
-$ sqlfluff lint test.sql --dialect ansi
 ```
 
 If you want the optional Rust-backed parser and lexer, install the `rs` extra:
