@@ -1028,8 +1028,8 @@ def test__py_lexer_dispatch_edge_cases():
     assert [e.raw for e in ci_res.elements] == ["\u0130\u0131i"]
     assert ci_res.forward_string == ""
 
-    # Patterns anchored with ^, \A, leading \b, or leading lookbehind must
-    # preserve suffix-based matching at pos > 0.
+    # Patterns anchored with ^, \A, leading \b, leading lookbehind, or a
+    # nullable backreference before a lookbehind must preserve suffix matching.
     anchored_matchers = [
         StringLexer("prefix", "x", CodeSegment),
         RegexLexer("caret", r"^foo", CodeSegment),
@@ -1037,8 +1037,9 @@ def test__py_lexer_dispatch_edge_cases():
         RegexLexer("lead_lb", r"(?<!x)baz", CodeSegment),
         RegexLexer("lead_boundary", r"\bqux", CodeSegment),
         RegexLexer("lookahead_caret", r"(?=^z)z", CodeSegment),
+        RegexLexer("ref_before_lb", r"(a*)\1(?<!x)w", CodeSegment),
     ]
-    anch_res = PyLexer.lex_match("xfooxbarxbazxquxxz", anchored_matchers)
+    anch_res = PyLexer.lex_match("xfooxbarxbazxquxxzxw", anchored_matchers)
     assert [e.raw for e in anch_res.elements] == [
         "x",
         "foo",
@@ -1050,12 +1051,34 @@ def test__py_lexer_dispatch_edge_cases():
         "qux",
         "x",
         "z",
+        "x",
+        "w",
     ]
     assert anch_res.forward_string == ""
 
-    # Exercise _get_matchers_dispatch cache hit and bounded FIFO eviction (>32).
+    # Verify _get_matchers_dispatch reuses cached entries, invalidates on
+    # same-length in-place replacement, and evicts oldest entries past max size.
+    from sqlfluff.core.parser.lexer import (
+        _MATCHER_LIST_DISPATCH_CACHE,
+        _MAX_MATCHER_LIST_CACHE,
+    )
+
+    cached_dispatch = _MATCHER_LIST_DISPATCH_CACHE[id(anchored_matchers)][2]
     res_hit = PyLexer.lex_match("xfoo", anchored_matchers)
     assert [e.raw for e in res_hit.elements] == ["x", "foo"]
+    assert _MATCHER_LIST_DISPATCH_CACHE[id(anchored_matchers)][2] is cached_dispatch
+
+    # Same-length in-place mutation must invalidate the cached dispatch.
+    mut_matchers = [StringLexer("a", "a", CodeSegment)]
+    assert [e.raw for e in PyLexer.lex_match("a", mut_matchers).elements] == ["a"]
+    old_mut_dispatch = _MATCHER_LIST_DISPATCH_CACHE[id(mut_matchers)][2]
+    mut_matchers[0] = StringLexer("b", "b", CodeSegment)
+    assert [e.raw for e in PyLexer.lex_match("b", mut_matchers).elements] == ["b"]
+    assert _MATCHER_LIST_DISPATCH_CACHE[id(mut_matchers)][2] is not old_mut_dispatch
+
     temp_lists = [[StringLexer(f"s{i}", "a", CodeSegment)] for i in range(35)]
     for lst in temp_lists:
         assert [e.raw for e in PyLexer.lex_match("a", lst).elements] == ["a"]
+    assert len(_MATCHER_LIST_DISPATCH_CACHE) == _MAX_MATCHER_LIST_CACHE
+    assert id(temp_lists[0]) not in _MATCHER_LIST_DISPATCH_CACHE
+    assert id(temp_lists[-1]) in _MATCHER_LIST_DISPATCH_CACHE

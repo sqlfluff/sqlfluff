@@ -170,7 +170,22 @@ def _node_needs_suffix(node: object, at_start: bool) -> bool:
         )
     if node_type in ("Group", "Atomic", "GreedyRepeat", "LazyRepeat"):
         return _node_needs_suffix(node.subpattern, at_start)  # type: ignore[attr-defined]
-    return False
+    if node_type in (
+        "Character",
+        "Range",
+        "SetUnion",
+        "Property",
+        "Any",
+        "AnyAll",
+        "EndOfString",
+        "EndOfStringLine",
+        "ZeroWidthBase",
+    ):
+        return False
+    # Unknown or reference nodes (e.g. RefGroup, CallGroup) may be nullable at
+    # offset 0 (allowing a following lookbehind to see before `pos`), so fall
+    # back conservatively when still at_start.
+    return at_start
 
 
 @lru_cache(maxsize=None)
@@ -977,23 +992,35 @@ def _build_dispatch(lexer_matchers: Sequence[StringLexer]) -> _FirstByteDispatch
 
 _MAX_MATCHER_LIST_CACHE = 32
 _MATCHER_LIST_DISPATCH_CACHE: OrderedDict[
-    int, tuple[list[StringLexer], int, _FirstByteDispatch]
+    int, tuple[list[StringLexer], tuple[StringLexer, ...], _FirstByteDispatch]
 ] = OrderedDict()
 
 
+def _matchers_unchanged(
+    snapshot: tuple[StringLexer, ...], lexer_matchers: list[StringLexer]
+) -> bool:
+    return len(snapshot) == len(lexer_matchers) and all(
+        a is b for a, b in zip(snapshot, lexer_matchers)
+    )
+
+
 def _get_matchers_dispatch(lexer_matchers: list[StringLexer]) -> _FirstByteDispatch:
-    """Return a cached dispatch table for ``lexer_matchers`` (bounded FIFO)."""
+    """Return a cached dispatch table for ``lexer_matchers`` (bounded LRU)."""
     key = id(lexer_matchers)
     cached = _MATCHER_LIST_DISPATCH_CACHE.get(key)
     if (
         cached is not None
         and cached[0] is lexer_matchers
-        and cached[1] == len(lexer_matchers)
+        and _matchers_unchanged(cached[1], lexer_matchers)
     ):
         _MATCHER_LIST_DISPATCH_CACHE.move_to_end(key)
         return cached[2]
     dispatch = _build_dispatch(lexer_matchers)
-    _MATCHER_LIST_DISPATCH_CACHE[key] = (lexer_matchers, len(lexer_matchers), dispatch)
+    _MATCHER_LIST_DISPATCH_CACHE[key] = (
+        lexer_matchers,
+        tuple(lexer_matchers),
+        dispatch,
+    )
     if len(_MATCHER_LIST_DISPATCH_CACHE) > _MAX_MATCHER_LIST_CACHE:
         _MATCHER_LIST_DISPATCH_CACHE.popitem(last=False)
     return dispatch
@@ -1007,12 +1034,16 @@ def _get_dialect_dispatch(
     if (
         cached is not None
         and cached[0] is lexer_matchers
-        and cached[1] == len(lexer_matchers)
+        and _matchers_unchanged(cached[1], lexer_matchers)
     ):
         dispatch: _FirstByteDispatch = cached[2]
         return dispatch
     dispatch = _build_dispatch(lexer_matchers)
-    dialect_obj._py_lexer_dispatch = (lexer_matchers, len(lexer_matchers), dispatch)
+    dialect_obj._py_lexer_dispatch = (
+        lexer_matchers,
+        tuple(lexer_matchers),
+        dispatch,
+    )
     return dispatch
 
 
