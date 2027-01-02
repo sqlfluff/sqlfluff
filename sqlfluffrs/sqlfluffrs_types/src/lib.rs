@@ -21,7 +21,7 @@ pub use grammar_tables::{
     NO_REGEX, NO_REPEAT_LIMIT, NO_SIMPLE_HINT, NO_STRING,
 };
 pub use marker::PositionMarker;
-pub use matcher::{BracketPairEntry, BracketPairSet, LexMatcher, LexMatcherConfig};
+pub use matcher::{BracketPairEntry, BracketPairSet, FirstByteSet, LexMatcher, LexMatcherConfig};
 pub use parser::{ParseMode, RootGrammar};
 pub use regex::{RegexMode, RegexModeGroup};
 pub use slice::Slice;
