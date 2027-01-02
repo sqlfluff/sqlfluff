@@ -1300,6 +1300,14 @@ def _map_line_buffers(
                 if "start_bracket" in elements[loc + 1].class_types:
                     continue
 
+                # `WHEN ... THEN` may keep THEN on the same line. The indent
+                # before THEN only places THEN when it is on its own line; the
+                # result expression has a separate indent. Closing that indent
+                # after a later WHEN should not force THEN onto a new line.
+                # https://github.com/sqlfluff/sqlfluff/issues/4590
+                if elements[loc + 1].raw.upper() == "THEN":
+                    continue
+
                 # If the location was in the line we're just closing. That's
                 # not a problem because it's an untaken indent which is closed
                 # on the same line.

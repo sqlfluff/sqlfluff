@@ -739,6 +739,14 @@ fn map_line_buffers(
                 {
                     continue;
                 }
+                // Same-line THEN is a valid CASE layout. See the matching
+                // comment in sqlfluff/utils/reflow/reindent.py (#4590).
+                if seq.elements.get(loc + 1).is_some_and(|e| {
+                    e.first_segment()
+                        .is_some_and(|id| arena.raw_upper(id) == "THEN")
+                }) {
+                    continue;
+                }
                 if point_buffer.iter().any(|ip| ip.idx == loc) {
                     continue;
                 }

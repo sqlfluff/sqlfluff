@@ -3977,3 +3977,102 @@ test_fail_sparksql_pipe_extend_multiline_fix:
   configs:
     core:
       dialect: sparksql
+
+test_pass_case_multi_when_then_same_line:
+  # A later WHEN closes the indent opened before THEN. That used to be
+  # treated as an untaken indent and forced THEN onto its own line.
+  # https://github.com/sqlfluff/sqlfluff/issues/4590
+  pass_str: |
+    SELECT
+        CASE
+            WHEN bar != 0 THEN
+                1
+            WHEN bar = 0 THEN
+                2
+            ELSE
+                3
+        END
+    FROM t
+
+test_pass_case_when_implicit_indent_4590:
+  # CASE WHEN ... THEN on one line is an implicit indent. The result
+  # expression stays on the next line, indented for the CASE and THEN
+  # content levels.
+  pass_str: |
+    SELECT
+        'foo',
+        CASE WHEN @bar != 0 THEN
+                1
+        END
+    FROM t
+  configs:
+    core:
+      dialect: tsql
+    indentation:
+      implicit_indents: allow
+
+test_fail_case_when_implicit_indent_4590:
+  # The issue example keeps CASE WHEN THEN together, but the result
+  # still needs the CASE and THEN content indents.
+  fail_str: |
+    SELECT
+        'foo',
+        CASE WHEN @bar != 0 THEN
+            1
+        END
+    FROM t
+  fix_str: |
+    SELECT
+        'foo',
+        CASE WHEN @bar != 0 THEN
+                1
+        END
+    FROM t
+  configs:
+    core:
+      dialect: tsql
+    indentation:
+      implicit_indents: allow
+
+test_pass_case_multi_when_implicit_indent_4590:
+  pass_str: |
+    SELECT
+        'foo',
+        CASE WHEN @bar != 0 THEN
+                1
+            WHEN @bar = 0 THEN
+                2
+            ELSE
+                3
+        END
+    FROM t
+  configs:
+    core:
+      dialect: tsql
+    indentation:
+      implicit_indents: allow
+
+test_fail_case_when_then_still_indents_own_line:
+  # THEN on its own line is still indented, and the result one level further.
+  fail_str: |
+    SELECT
+        CASE
+            WHEN bar != 0
+            THEN
+            1
+            WHEN bar = 0
+            THEN
+            2
+        END
+    FROM t
+  fix_str: |
+    SELECT
+        CASE
+            WHEN bar != 0
+                THEN
+                    1
+            WHEN bar = 0
+                THEN
+                    2
+        END
+    FROM t
